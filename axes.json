@@ -1,6 +1,6 @@
 {
   "meta": {
-    "axesCount": 41,
+    "axesCount": 44,
     "presetsCount": 37,
     "generatedFrom": "seedance-master-builder.html (AXES·BUILTIN_PRESETS) — node tools/sync-axes.mjs 로 생성, 직접 수정 금지"
   },
@@ -1514,6 +1514,65 @@
       ]
     },
     {
+      "id": "microact",
+      "title": "⑦-2 작은 연기 — 자연스러운 사람",
+      "tag": "opt",
+      "type": "multi",
+      "group": "B. 인물·대사 — 누가 나오지",
+      "requires": [],
+      "dependsOn": {},
+      "options": [
+        {
+          "key": "latesmile",
+          "label": "웃음이 반 박자 늦게"
+        },
+        {
+          "key": "blink",
+          "label": "자연스러운 깜빡임"
+        },
+        {
+          "key": "breath",
+          "label": "숨이 보임"
+        },
+        {
+          "key": "breathin",
+          "label": "말 앞에 짧은 숨"
+        },
+        {
+          "key": "pause",
+          "label": "문장 사이 짧은 멈춤"
+        },
+        {
+          "key": "glance",
+          "label": "잠깐 시선을 내렸다 렌즈로"
+        },
+        {
+          "key": "swallow",
+          "label": "가벼운 침 삼킴"
+        },
+        {
+          "key": "tilt",
+          "label": "고개 살짝 기울임"
+        },
+        {
+          "key": "nod",
+          "label": "작게 끄덕임"
+        },
+        {
+          "key": "shrug",
+          "label": "어깨 살짝 들썩"
+        },
+        {
+          "key": "busyhands",
+          "label": "말하면서 손은 하던 일 계속"
+        },
+        {
+          "key": "relaxed",
+          "label": "힘 뺀 말투 (아나운서 톤 아님)"
+        }
+      ]
+    },
+    {
       "id": "emotionflow",
       "title": "⑧ 감정 전환 — 감정이 변하는 장면",
       "tag": "opt",
@@ -1726,6 +1785,52 @@
         {
           "key": "I",
           "label": "I. 리바운드 변속 — 빠름↔느림 리듬 ⚡확장"
+        }
+      ]
+    },
+    {
+      "id": "cambody",
+      "title": "⑪-2 카메라 몸체 — 누가 무엇으로 찍나",
+      "tag": "opt",
+      "type": "single",
+      "group": "D. 카메라 — 어떻게 찍지",
+      "requires": [
+        "t2v",
+        "r2v"
+      ],
+      "dependsOn": {},
+      "options": [
+        {
+          "key": "none",
+          "label": "선택 안 함"
+        },
+        {
+          "key": "tripod",
+          "label": "삼각대 거치 — 인터뷰처럼 차분하게"
+        },
+        {
+          "key": "selfie",
+          "label": "셀카 — 본인이 휴대폰을 들고"
+        },
+        {
+          "key": "camcorder",
+          "label": "캠코더 — 브이로그 느낌"
+        },
+        {
+          "key": "gimbal",
+          "label": "짐벌 기사 — 부드럽게 따라감"
+        },
+        {
+          "key": "dolly",
+          "label": "달리·크레인 — 영화식 이동"
+        },
+        {
+          "key": "broadcast",
+          "label": "방송 멀티캠 — 예능·다큐"
+        },
+        {
+          "key": "drone",
+          "label": "드론 — 하늘에서"
         }
       ]
     },
@@ -2315,6 +2420,32 @@
         {
           "key": "window",
           "label": "창문 빛 — 자연스러운 역광 ⚡확장"
+        }
+      ]
+    },
+    {
+      "id": "lightlock",
+      "title": "㉒-2 조명 고정",
+      "tag": "opt",
+      "type": "single",
+      "group": "F. 마무리 — 화질·스타일·제약",
+      "requires": [
+        "t2v",
+        "r2v"
+      ],
+      "dependsOn": {},
+      "options": [
+        {
+          "key": "none",
+          "label": "선택 안 함"
+        },
+        {
+          "key": "lock",
+          "label": "전 컷 조명 하나로 고정"
+        },
+        {
+          "key": "change",
+          "label": "고정 + 의도한 변화 1번"
         }
       ]
     },

@@ -1,6 +1,6 @@
 # Seedance 2.5 Master Prompt Builder
 
-ByteDance Seedance 2.5 공식 문서 기반 **마스터 프롬프트 생성기** — 41개 선택 축을 조합해 공식 규칙을 준수하는 영상 생성 프롬프트를 만드는 단일 HTML 도구.
+ByteDance Seedance 2.5 공식 문서 기반 **마스터 프롬프트 생성기** — 44개 선택 축을 조합해 공식 규칙을 준수하는 영상 생성 프롬프트를 만드는 단일 HTML 도구.
 
 > 🇰🇷 **한국 특화**: 대사는 한국어 전용(⑤ 축에서 서울·경상·전라·충청·강원·제주 억양 선택) · 한국 장르 프리셋(K-드라마·사극·먹방·K-예능·한국 전통문화) · 한국식 감정(애교·버럭·울컥·쾌재·허탈) · 한국적 화자 역할(누나/언니·아주머니·선비·주모)
 >
@@ -12,7 +12,7 @@ ByteDance Seedance 2.5 공식 문서 기반 **마스터 프롬프트 생성기**
 >
 > 🤖 **LLM 연동 규칙서**: [LLM_RULES.md](LLM_RULES.md) — LLM에 연결해 프롬프트를 만들 때 주입할 공식 규칙(4기호·번호 지칭·트리거 키워드·파라미터·근거 레벨)
 >
-> 🗂️ **개발 통합 자산**: [axes.json](axes.json)(41축 레지스트리) · [PROMPT_LLM.md](PROMPT_LLM.md)(LLM 주입용 시스템 프롬프트) · `seedance-llm/`(스키마 생성기·서버 검증기)
+> 🗂️ **개발 통합 자산**: [axes.json](axes.json)(44축 레지스트리) · [PROMPT_LLM.md](PROMPT_LLM.md)(LLM 주입용 시스템 프롬프트) · `seedance-llm/`(스키마 생성기·서버 검증기)
 >
 > 🛡️ **파일 무결성·백업**: [FILE_MANIFEST.md](FILE_MANIFEST.md) 참조 — 파일 수정 후 `powershell -ExecutionPolicy Bypass -File backup.ps1` 실행 (최신 백업 `_backup_latest/`)
 
@@ -60,7 +60,7 @@ python -m http.server 8765 --directory "C:\Dev\2026-08-08_193228"
 
 ---
 
-## 축 구조 (41축 · 7그룹)
+## 축 구조 (44축 · 7그룹)
 
 축 순서는 공식 문서의 **프롬프트 작성 순서**(②③ 진보 공식: 主体→场景→光影→运镜→风格→画质→约束)를 따릅니다.
 
@@ -190,7 +190,7 @@ AI 컴포저의 탭(한 번에 구성 · 💬 자유대화 · 🔁 영상 업그
 
 | 구분 | 위치 | 내용 |
 |---|---|---|
-| 본체 스크립트 | `seedance-master-builder.html`의 첫 `<script>` | 41축·프롬프트 조립·프리셋·인터뷰 + **탭 틀 `AITabs`** + **AI 탭 공용 도구** |
+| 본체 스크립트 | `seedance-master-builder.html`의 첫 `<script>` | 44축·프롬프트 조립·프리셋·인터뷰 + **탭 틀 `AITabs`** + **AI 탭 공용 도구** |
 | 탭 스크립트 | 파일 맨 아래, 탭마다 `<script>` 하나 | 그 탭의 화면 동작만. 마지막에 `AITabs.register({...})` |
 
 **새 탭 추가 (HTML 패널 1개 + script 1개 + 테스트 기대값 1줄)**
@@ -247,13 +247,13 @@ npm run test:update                  # 프롬프트를 일부러 바꿨을 때: 
 
 ## 🔌 개발자 통합 가이드 (LLM → 빌더)
 
-이 저장소는 단일 HTML 빌더일 뿐 아니라, **LLM이 정해진 41축 틀에서 벗어나지 않고 축·키를 선택**하도록 하는 개발 통합 자산을 포함합니다. "사용자 대화 → 축 선택 → 프롬프트 생성" 파이프라인을 자체 앱에 붙이는 방법입니다.
+이 저장소는 단일 HTML 빌더일 뿐 아니라, **LLM이 정해진 44축 틀에서 벗어나지 않고 축·키를 선택**하도록 하는 개발 통합 자산을 포함합니다. "사용자 대화 → 축 선택 → 프롬프트 생성" 파이프라인을 자체 앱에 붙이는 방법입니다.
 
 ### 통합 자산 구성
 
 | 자산 | 역할 |
 |---|---|
-| `axes.json` | 41축(id·tag·type·requires·dependsOn·옵션 키) + 프리셋 37종 레지스트리. **원본은 HTML의 `AXES`이고 이 파일은 `node tools/sync-axes.mjs`로 생성**한다 — 직접 고치지 말 것 (`seedance-llm/axes.json`도 같은 파일) |
+| `axes.json` | 44축(id·tag·type·requires·dependsOn·옵션 키) + 프리셋 37종 레지스트리. **원본은 HTML의 `AXES`이고 이 파일은 `node tools/sync-axes.mjs`로 생성**한다 — 직접 고치지 말 것 (`seedance-llm/axes.json`도 같은 파일) |
 | `PROMPT_LLM.md` | LLM 시스템 프롬프트 — 축 사용 규칙·4기호·출력 JSON 계약 (LLM에 주입) |
 | `seedance-llm/seedance-schema.js` | JSON Schema 생성기 — task 확정 후 유효 축만 enum으로 강제 (`additionalProperties:false`) |
 | `seedance-llm/seedance-validate.js` | 서버 검증기 — 무효 키 오류 · dependsOn 자동 정리 · 콘텐츠 규칙 |

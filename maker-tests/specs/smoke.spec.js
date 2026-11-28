@@ -8,7 +8,7 @@ test('메이커가 오류 없이 열리고 탭 3개가 순서대로 등록된다
   await expect(page.locator('#aiTabs .ai-tab')).toHaveText(['한 번에 구성', '💬 자유대화로 기획하기', '🔁 영상 업그레이드 (A→B)']);
   await expect(page.locator('#aiPanelOnce')).toBeVisible();
   await expect(page.locator('#aiPanelChat')).toBeHidden();
-  expect(await page.evaluate(() => AXES.length)).toBe(41);
+  expect(await page.evaluate(() => AXES.length)).toBe(44);
   await expect(page.locator('#promptOut')).toContainText('【任务类型】');
   expect(errors).toEqual([]);
 });
