@@ -1519,7 +1519,10 @@
       "tag": "opt",
       "type": "multi",
       "group": "B. 인물·대사 — 누가 나오지",
-      "requires": [],
+      "requires": [
+        "t2v",
+        "r2v"
+      ],
       "dependsOn": {},
       "options": [
         {

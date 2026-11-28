@@ -1506,8 +1506,8 @@ const AXES = [
   {
     /* 합격 사례 분석(2026-11-28): 「자연스럽게」 같은 말은 효과가 없고, 보이는 작은 행동 1~3개를 적은 프롬프트가 자연스러웠다.
        「감정 한 박자에 보이는 신호 몇 개만」은 공식 스킬 sd25-pe 「情绪与可观察表现」과 같은 취지 */
-    id: 'microact', title: '⑦-2 작은 연기 — 자연스러운 사람', tag: 'opt', type: 'multi', group: 'B. 인물·대사 — 누가 나오지',
-    desc: '사람이 자연스러워 보이게 하는 작은 행동 2~3개 (많이 고르면 오히려 부자연스러움) ⚡확장',
+    id: 'microact', title: '⑦-2 작은 연기 — 자연스러운 사람', tag: 'opt', type: 'multi', maxPick: 3, group: 'B. 인물·대사 — 누가 나오지', requires: ['t2v','r2v'],
+    desc: '사람이 자연스러워 보이게 하는 작은 행동 — 최대 3개 (많이 고르면 오히려 부자연스러움) ⚡확장',
     options: [
       { k: 'latesmile', label: '웃음이 반 박자 늦게', value: '笑意慢半拍才浮现' },
       { k: 'blink',     label: '자연스러운 깜빡임', value: '偶尔自然眨眼' },
@@ -1870,10 +1870,6 @@ const AI_MODELS = Object.freeze(['deepseek-flash', 'deepseek-v4-pro']);
 const AI_CONTENT_FIELDS = Object.freeze(['subject', 'event', 'scene', 'dialog', 'ending', 'constraint', 'cta', 'hook', 'amb', 'fx', 'emo', 'speaker', 'look']);
 /* 장면 문장 안에 카메라 움직임이 적혀 있는지 (컷당 카메라 하나 규칙 — 카메라는 전용 칸에만) */
 const CAMERA_IN_SCENE = /镜头[^，。；、]{0,8}(推|拉|横移|平移|摇|环绕|跟随|跟拍|上升|下降|下压|升起|旋转|后退|前进|靠近|贴近|远离)|机位|运镜/;
-/* 카메라 칸(cam / 기획 카드 camera) 쓰는 법 — AI 컴포저·자유대화·업그레이드가 모두 이 하나를 쓴다.
-   근거: 공식 가이드 「进阶写作 > 镜头语言」(기본 용어·인기 운경은 그대로 쓴다, 드문 용어는 [名词 + 描述性解释]),
-   sd25-pe 「专业摄影表达」 두 공식과 다주체 문장. 「컷마다 다른 움직임」은 이 메이커의 영상미 연출 규칙(2026-11-28).
-   탭 스크립트는 이 상수가 없을 때(코어 고장) 빈 문자열로 넘어가 기존 규칙만으로 동작한다 */
 /* 자연스러운 움직임 규칙 — 합격 사례 21건 vs 불합격 68건 분석(2026-11-28, 사용자 기준: 결과물 품질·자연스러움·운경의 자연스러움).
    결과를 가른 것은 쓰는 방식보다 「한 컷에 시키는 물리적 일의 양」이었다. 세 탭이 모두 이 하나를 쓴다 ⚡확장(실측 근거) */
 const NATURAL_RULE = Object.freeze({
@@ -1882,11 +1878,17 @@ const NATURAL_RULE = Object.freeze({
     + 'Avoid chains of fine hand manipulation (tearing, sticking, tying, pulling someone) and impossible physics. '
     + 'A speaker keeps doing a simple task while talking instead of stopping for the line. '
     + 'Write acting as one to three concrete visible micro-behaviours per beat (a late half-smile, a blink, a breath before the line), never adjectives such as natural or realistic. '
-    + 'Slow motion, freeze or orbit only at a single peak moment.',
+    + 'Slow motion, freeze or orbit only at a single peak moment (unless the user chose a bullet-time or slow-motion style; then still keep it to one cut). '
+    + 'When axes.lightlock is lock, timeline[0].light states the single light (source, direction, colour temperature) and every later cut light keeps that same source and direction, writing only what visibly changes on the subject (never a new source); with change, exactly one later cut may introduce one motivated change.',
   ko: '자연스러운 움직임: 서로 닿는 사람은 2명까지, 나머지는 클로즈업·립싱크·접촉 없는 흐린 배경. 한 컷에 주된 몸 동작은 하나, 복잡한 동작은 컷을 나눈다(3초에 주고받기 한 번 이하). '
     + '찢기·붙이기·묶기·잡아끌기 같은 세밀한 손 조작 연쇄와 불가능한 물리는 피한다. 말하는 사람은 대사 때문에 멈추지 않고 하던 일을 하면서 말한다. '
-    + '연기는 "자연스럽게" 같은 말 대신 보이는 작은 행동 1~3개(반 박자 늦은 웃음, 깜빡임, 말 앞의 숨)로 쓴다. 슬로모·정지·오비트는 정점 한 순간만.'
+    + '연기는 "자연스럽게" 같은 말 대신 보이는 작은 행동 1~3개(반 박자 늦은 웃음, 깜빡임, 말 앞의 숨)로 쓴다. 슬로모·정지·오비트는 정점 한 순간만(사용자가 불릿타임·슬로모를 골라도 한 컷까지). '
+    + '조명 고정(㉒-2)을 고르면 첫 컷에 조명 하나(광원·방향·색온도)를 정하고, 이후 컷의 light는 같은 광원·방향을 유지하며 바뀐 점만 쓴다(새 광원 금지, 「변화 1번」이면 한 컷만 바뀜).'
 });
+/* 카메라 칸(cam / 기획 카드 camera) 쓰는 법 — AI 컴포저·자유대화·업그레이드가 모두 이 하나를 쓴다.
+   근거: 공식 가이드 「进阶写作 > 镜头语言」(기본 용어·인기 운경은 그대로 쓴다, 드문 용어는 [名词 + 描述性解释]),
+   sd25-pe 「专业摄影表达」 두 공식과 다주체 문장. 「컷마다 다른 움직임」은 이 메이커의 영상미 연출 규칙(2026-11-28).
+   탭 스크립트는 이 상수가 없을 때(코어 고장) 빈 문자열로 넘어가 기존 규칙만으로 동작한다 */
 const CAM_TERMS_ZH = Object.freeze({
   shot: ['大全景', '全景', '中景', '近景', '特写'],
   move: ['推', '拉', '摇', '移', '跟', '环绕', '俯冲', '后拉', '上摇', '手持晃动'],
@@ -1898,10 +1900,13 @@ const CAM_WRITING_RULE = Object.freeze({
     + 'Official terms can be written as they are: shot sizes ' + CAM_TERMS_ZH.shot.join('/') + '; moves ' + CAM_TERMS_ZH.move.join('/') + '; angles ' + CAM_TERMS_ZH.angle.join('/') + '; popular moves ' + CAM_TERMS_ZH.hot.join('/') + '. '
     + 'For a less common term use <term> + <subject> + <what changes on screen> + <foreground/background relation> + <direction or speed>. '
     + 'With several subjects, say who the camera moves around, where it starts and where it ends. Never write a bare term with no subject. '
-    + 'Give each cut a different camera move from the previous cut (cinematic rule of this maker). When the request names a move for a cut, keep that move.',
+    + 'Priority: a move the user wrote for a cut > axes.cambody (camera body) > axes.camera (camera preset) > these general rules. Fill cam only when the request names a move for that cut; otherwise leave it empty so the maker uses the chosen camera body or preset. '
+    + 'Every move you write must be physically possible for the chosen camera body (tripod: fixed or a very slow push only; selfie: arm-length handheld only; drone: aerial only). '
+    + 'When you do write moves, use a different move from the previous cut (cinematic rule of this maker), except for one-take, first-person or handheld styles, which keep one continuous move.',
   ko: '카메라 칸 쓰는 법: "움직임 이름 + 누구를 + 어디서 시작 + 어느 방향 + 어디서 끝". 예: "천천히 푸시인, 그녀의 가슴 위에서 얼굴 클로즈업까지". 움직임 이름만 덜렁 쓰지 않는다. '
     + '공식 용어(풀샷·미디엄·근경·클로즈업, 푸시·풀·팬·트래킹·팔로우·오비트·급강하·틸트업·핸드헬드, 원테이크·히치콕 줌·항공·FPV·불릿타임·리바운드 변속)는 그대로 써도 된다. '
-    + '컷마다 앞 컷과 다른 움직임을 쓴다(영상미 연출 규칙). 사용자가 정한 움직임은 그대로 둔다.',
+    + '우선순위: 사용자가 컷에 쓴 움직임 > 카메라 몸체(⑪-2) > 운경 프리셋(⑪) > 공통 규칙. 카메라 몸체로 불가능한 움직임은 쓰지 않는다(삼각대는 고정·아주 느린 푸시만, 셀카는 팔 길이 핸드헬드만, 드론은 항공만). '
+    + '컷마다 앞 컷과 다른 움직임을 쓴다(영상미 연출 규칙). 단 원테이크·1인칭·핸드헬드 스타일은 한 흐름을 유지한다. 사용자가 정한 움직임은 그대로 둔다.',
   zh: '镜头写法为「运镜名称 + 作用主体 + 起始位置或状态 + 运动方向 + 到达位置或状态」；基础景别、运镜、机位与热门运镜直接用标准名称（' + CAM_TERMS_ZH.shot.concat(CAM_TERMS_ZH.move, CAM_TERMS_ZH.hot).join('、') + '）；较少见的术语写成「术语 + 作用主体 + 画面变化 + 前景/背景关系 + 方向或速度」。'
 });
 /* 한국어 대사 분량 기준: 컷 길이 1초당 한글 4자. 넘어도 사용자가 정한 문장은 고치지 않고 알리기만 한다 */
@@ -2106,6 +2111,7 @@ function buildAIAllowedContract(task) {
       'An option\'s "text" is the exact sentence that option puts into the prompt. Never choose an option whose text contradicts the plan or the cuts (for example a city-lights night option for an indoor candle scene, or an anxiety-to-relief emotion arc for a playful video); leave that axis out or use none instead.',
       'Every chosen option must agree with the cuts. cutprinciple (independent scenes) is only for videos where each cut changes place, costume and props; when the cuts continue in one place with the same subject, use none. timeweather must agree with the light written in the cuts. Quality options about human skin are only for human subjects.',
       'content.hook: leave it empty when the first timeline scene already shows the hook; never repeat the first scene there.',
+      'timeline[].hands is optional: in Chinese, the simple task the speaker\'s hands keep doing while the line is spoken in that cut (for example 把茶杯轻轻推到桌前), so the speaker talks while doing instead of stopping for the line. Leave it empty when nothing fits; do not repeat it in scene.',
       'timeline[].sfx must be a sound that the action written in that same cut really makes. Do not invent a sound for something that does not happen in the cut.',
       'content.ending is only the final visible state, in one short clause with no speaking. Leave it empty when the last timeline scene already shows the final state.',
       'Do not end content or scene strings with punctuation.',
@@ -2247,7 +2253,7 @@ async function callDeepSeekOnce(apiKey, model, messages, opts) {
 function buildCompositionTool(task) {
   const axisProps = {};
   AXES.filter(axis => axisAppliesToTask(axis, task)).forEach(axis => {
-    axisProps[axis.id] = { type: 'array', items: { type: 'string', enum: allowedOptionsForTask(axis, task).map(option => option.k) } };
+    axisProps[axis.id] = Object.assign({ type: 'array', items: { type: 'string', enum: allowedOptionsForTask(axis, task).map(option => option.k) } }, axis.maxPick ? { maxItems: axis.maxPick } : {});
   });
   const contentProps = {};
   AI_CONTENT_FIELDS.forEach(field => { contentProps[field] = { type: 'string' }; });
@@ -2265,8 +2271,8 @@ function buildCompositionTool(task) {
           timeline: {
             type: 'array',
             items: {
-              type: 'object', additionalProperties: false, required: ['scene', 'dialog', 'light', 'sfx', 'cam', 'narration'],
-              properties: { scene: { type: 'string' }, dialog: { type: 'string' }, light: { type: 'string' }, sfx: { type: 'string' }, cam: { type: 'string' }, narration: { type: 'boolean' } }
+              type: 'object', additionalProperties: false, required: ['scene', 'dialog', 'light', 'sfx', 'cam', 'hands', 'narration'],
+              properties: { scene: { type: 'string' }, dialog: { type: 'string' }, light: { type: 'string' }, sfx: { type: 'string' }, cam: { type: 'string' }, hands: { type: 'string' }, narration: { type: 'boolean' } }
             }
           }
         }
@@ -2283,7 +2289,7 @@ function compactComposition(content) {
   if (isPlainObject(value.content)) Object.keys(value.content).forEach(field => { if (value.content[field] === '') delete value.content[field]; });
   if (Array.isArray(value.timeline)) value.timeline.forEach(entry => {
     if (!isPlainObject(entry)) return;
-    ['cam', 'sfx'].forEach(field => { if (entry[field] === '') delete entry[field]; });
+    ['cam', 'sfx', 'hands'].forEach(field => { if (entry[field] === '') delete entry[field]; });
   });
   return JSON.stringify(value);
 }
@@ -2359,6 +2365,9 @@ function validateComposition(payload, task, options) {
       if (axis.type === 'multi' && new Set(values).size !== values.length) {
         errors.push(aiError(`$.axes.${axisId}`, 'multi 축의 키는 중복될 수 없습니다.'));
       }
+      if (axis.maxPick && values.length > axis.maxPick) {
+        errors.push(aiError(`$.axes.${axisId}`, `이 축은 최대 ${axis.maxPick}개까지 고릅니다.`));
+      }
       const allowedKeys = new Set(allowedOptionsForTask(axis, task).map(option => option.k));
       values.forEach((value, index) => {
         if (typeof value !== 'string') errors.push(aiError(`$.axes.${axisId}[${index}]`, '옵션 키는 문자열이어야 합니다.'));
@@ -2415,7 +2424,7 @@ function validateComposition(payload, task, options) {
         errors.push(aiError(`$.timeline[${index}]`, '타임라인 항목은 객체여야 합니다.'));
         return;
       }
-      const item = { scene: '', dialog: '', cam: '', narration: false, light: '', sfx: '' };
+      const item = { scene: '', dialog: '', cam: '', narration: false, light: '', sfx: '', hands: '' };
       AI_TIMELINE_FIELDS.forEach(field => {
         if (!Object.prototype.hasOwnProperty.call(entry, field)) errors.push(aiError(`$.timeline[${index}].${field}`, '필수 필드가 없습니다.'));
       });
@@ -2423,11 +2432,11 @@ function validateComposition(payload, task, options) {
         if (field === 'narration') {
           if (typeof value !== 'boolean') errors.push(aiError(`$.timeline[${index}].narration`, 'narration은 true 또는 false여야 합니다.'));
           else item.narration = value;
-        } else if (field === 'cam' || field === 'light' || field === 'sfx') {
+        } else if (field === 'cam' || field === 'light' || field === 'sfx' || field === 'hands') {
           if (typeof value !== 'string') errors.push(aiError(`$.timeline[${index}].${field}`, '타임라인 값은 문자열이어야 합니다.'));
           else { item[field] = field === 'sfx' ? value.trim() : trimTailPunct(value.trim()); validateVisualText(item[field], `$.timeline[${index}].${field}`, errors); }
         } else if (!AI_TIMELINE_FIELDS.includes(field)) {
-          errors.push(aiError(`$.timeline[${index}].${field}`, 'scene, dialog, cam, narration, light, sfx만 허용됩니다.'));
+          errors.push(aiError(`$.timeline[${index}].${field}`, 'scene, dialog, cam, hands, narration, light, sfx만 허용됩니다.'));
         } else if (typeof value !== 'string') {
           errors.push(aiError(`$.timeline[${index}].${field}`, '타임라인 값은 문자열이어야 합니다.'));
         } else {
@@ -2519,7 +2528,7 @@ function applyAIComposition(candidate) {
   AI_CONTENT_FIELDS.forEach(field => {
     nextContent[field] = candidate.content[field] || '';
   });
-  const nextTimeline = candidate.timeline.map(entry => ({ scene: entry.scene, dialog: entry.dialog, cam: entry.cam || '', mode: entry.narration ? 'vo' : 'say', light: entry.light || '', sfx: entry.sfx || '' }));
+  const nextTimeline = candidate.timeline.map(entry => ({ scene: entry.scene, dialog: entry.dialog, cam: entry.cam || '', mode: entry.narration ? 'vo' : 'say', light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '' }));
   const spokenEntries = candidate.timeline.filter(entry => entry.dialog);
   const nextDialogMode = spokenEntries.length && spokenEntries.every(entry => entry.narration) ? 'vo' : 'say';
 
@@ -2622,12 +2631,12 @@ function enforcePlanOnComposition(aiValue, task, plan, baselineAxes) {
     const usable = valid;                       // 사용자가 정한 문장은 길어도 그대로 넣는다
     if (usable) dialogKept++;
     if (valid && !fits) dialogShortened++;      // 컷 길이에 비해 긴 대사 수 (알림용)
-    return { scene: entry.scene, dialog: usable ? planned : (dialogueOff ? '' : entry.dialog), cam: entry.cam || '', narration: usable ? cut.narration === true : entry.narration === true, light: entry.light || '', sfx: entry.sfx || '' };
+    return { scene: entry.scene, dialog: usable ? planned : (dialogueOff ? '' : entry.dialog), cam: entry.cam || '', narration: usable ? cut.narration === true : entry.narration === true, light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '' };
   });
   const check = validateComposition({ axes, content: aiValue.content, timeline }, task, { skipDialogLength: true });
   if (check.ok) return { value: check.value, enforced: true, source, dropped, dialogKept, dialogShortened, errors: [] };
   /* 카드 대사를 넣어서 규칙에 걸리면(예: 목소리 미정) 축 강제는 유지하고 대사만 AI 구성본으로 되돌려 다시 본다 */
-  const aiTimeline = aiValue.timeline.map(entry => ({ scene: entry.scene, dialog: entry.dialog, cam: entry.cam || '', narration: entry.narration === true, light: entry.light || '', sfx: entry.sfx || '' }));
+  const aiTimeline = aiValue.timeline.map(entry => ({ scene: entry.scene, dialog: entry.dialog, cam: entry.cam || '', narration: entry.narration === true, light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '' }));
   const retry = validateComposition({ axes, content: aiValue.content, timeline: aiTimeline }, task, { skipDialogLength: true });
   if (retry.ok) return { value: retry.value, enforced: true, source, dropped, dialogKept: 0, errors: check.errors };
   return { value: aiValue, enforced: false, source: {}, dropped, dialogKept: 0, errors: retry.errors };
@@ -2907,7 +2916,9 @@ function toggleOpt(axisId, key) {
   const a = AXES.find(x => x.id === axisId);
   const s = state[axisId];
   if (a.type === 'single') { s.clear(); s.add(key); }
-  else { s.has(key) ? s.delete(key) : s.add(key); }
+  else if (s.has(key)) s.delete(key);
+  else if (a.maxPick && s.size >= a.maxPick) { showToast(`「${a.title}」은 최대 ${a.maxPick}개까지 고를 수 있어요`, true); return; }
+  else s.add(key);
   cleanupDependsOn();
   renderSlots();
 }
@@ -3106,7 +3117,8 @@ function buildPrompt() {
     close2bust: ['特写', '胸像'],
     wmcm: ['全景', '中景', '特写', '中景'],
   };
-  const shotArc = shotArcMap[shotsize] || shotArcMap.wide2wide;
+  /* 셀카는 팔 길이 거리라 풀샷이 나올 수 없다 → 근경·클로즈업으로 */
+  const shotArc = sel('cambody')[0] === 'selfie' ? ['近景', '特写', '近景'] : (shotArcMap[shotsize] || shotArcMap.wide2wide);
 
   /* ⑦ 카메라 + ⑭ 구도 + ⑮ 전환 */
   const angleText = optVal('angle', angle) || '平视';
@@ -3122,10 +3134,21 @@ function buildPrompt() {
     E: ['手持轻微晃动', '手持跟随', '手持微晃观察', '手持稳定收尾'],
     F: ['希区柯克变焦，镜头推近主体的同时背景向后拉伸，主体大小保持不变', '希区柯克变焦持续，背景空间感逐渐变化，主体始终居中', '镜头稳定，主体居中', '镜头缓慢稳定收尾'],
     G: ['航拍视角，镜头从高空俯瞰主体', '航拍环绕鸟瞰', '航拍拉升后下降', '航拍缓速拉升'],
-    H: ['子弹时间，动作瞬间定格，镜头围绕主体从正面环绕至侧面', '子弹时间，时间减慢，镜头继续围绕主体环绕约180度', '时间逐渐恢复，镜头停在主体侧前方', '恢复正常速度，镜头稳定收尾'],
+    H: ['子弹时间，动作瞬间定格，镜头围绕主体从正面环绕至侧面', '时间逐渐恢复，镜头缓慢绕回主体正面', '恢复正常速度，镜头停在主体侧前方', '镜头稳定收尾'],   /* 정지·회전은 정점 한 컷만 (자연스러운 움직임 규칙) */
     I: ['回弹变速，镜头先快速推近主体再减速回弹停稳', '回弹变速，镜头快速后撤后再回弹靠近主体', '速度交错，镜头随动作节奏推拉', '缓速收尾，节奏归稳'],
   };
-  const camSeq = camSeqMap[cameras[0]] || camSeqMap.A;
+  /* 우선순위: 컷별 카메라 칸(사용자) > ⑪-2 카메라 몸체 > ⑪ 운경 프리셋 > 공통 규칙.
+     카메라 몸체가 움직임을 제한하면(삼각대·셀카·캠코더·방송·드론) 프리셋 대신 그 기기로 가능한 움직임을 쓴다 — 「삼각대 고정 + 핸드헬드 추적」 같은 모순 방지 */
+  const CAM_BODY_SEQ = {
+    tripod:    ['固定机位，镜头极缓慢推近', '固定机位，画面保持稳定', '固定机位，镜头极缓慢推近至近景', '固定机位，稳定收尾'],
+    selfie:    ['手持自拍，手臂伸直举着手机', '手持自拍，手臂轻微调整角度跟随人物', '手持自拍，手机稍微拉近脸部', '手持自拍，手臂放低结束录制'],
+    camcorder: ['手持摄像机缓慢跟随人物', '手持摄像机轻微晃动观察', '摄像机放在台面上固定拍摄', '手持摄像机缓慢收尾'],
+    broadcast: ['固定机位全景', '手持机位跟拍人物', '固定机位近景', '手持机位缓慢收尾'],
+    drone:     camSeqMap.G
+  };
+  const camBodySel = sel('cambody')[0];
+  const camBodyOverrides = !!CAM_BODY_SEQ[camBodySel];
+  const camSeq = camBodyOverrides ? CAM_BODY_SEQ[camBodySel] : (camSeqMap[cameras[0]] || camSeqMap.A);
   const optLine = optics.length ? optics.map(o=>optVal('optical',o)).join('，') : '';
 
   /* ⑩ 시간대·날씨 */
@@ -3192,10 +3215,12 @@ function buildPrompt() {
     const cutEnd = timeSlots ? Number(timeSlots[i].split('-')[1]) : 0;
     const transHere = sel('transition').length && transition !== 'hard' && i < stageCount - 1
       ? `${cutEnd ? `第${cutEnd}秒` : ''}以${transText}转入下一镜头。` : '';
-    /* 「그동안 손은」: 말하는 컷이면 하면서 말하게(대사 때문에 동작을 멈추지 않음), 아니면 손동작만 */
+    /* 「그동안 손은」: 화면 속 인물이 직접 말하는 컷이면 하면서 말하게(대사 때문에 동작을 멈추지 않음).
+       내레이션 컷은 「화면 속 인물은 입을 열지 않음」과 부딪히므로 손동작만 쓴다. 끝 상태보다 앞에 둔다 */
+    const spokenHere = (ownDialog && tl.mode !== 'vo') || (globalHere && !globalNarration);
     const handsText = trimTailPunct(tl.hands || '');
-    const handsHere = handsText ? (dialogHere ? `，一边${handsText}一边开口，动作不中断` : `，手上${handsText}`) : '';
-    stages += `${hookHere}镜头 ${seqNames(i)}${timeTag}：${shotHead}。${sceneText}${emoHere}${endingHere}${handsHere}${dialogHere ? '，' + dialogHere : ''}。${lightHere ? `光线与质感：${lightHere}。` : ''}${sfxHere ? `音效：${sfxHere}。` : ''}${transHere}\n`;
+    const handsHere = handsText ? (spokenHere ? `，一边${handsText}一边开口，动作不中断` : `，${handsText}`) : '';
+    stages += `${hookHere}镜头 ${seqNames(i)}${timeTag}：${shotHead}。${sceneText}${emoHere}${handsHere}${endingHere}${dialogHere ? '，' + dialogHere : ''}。${lightHere ? `光线与质感：${lightHere}。` : ''}${sfxHere ? `音效：${sfxHere}。` : ''}${transHere}\n`;
   }
 
   /* ⑧ 사운드 + ⑰ 음악 + ⑱ 효과음 */
@@ -3270,7 +3295,10 @@ output_format=${p_fmt} | watermark=${p_wm} | return_last_frame=${p_ret}
   const styleBlock = `【画质·风格·约束】${styleParts.join('')}`;
   /* ⑪-2 카메라 몸체 · ⑦-2 작은 연기 · ㉒-2 조명 고정 — 고른 것만 한 줄씩 (아무것도 안 고르면 출력 변화 없음) */
   const camBodyKey = sel('cambody')[0];
-  const microKeys = sel('microact');
+  /* 작은 연기: 최대 3개. 「힘 뺀 말투」는 버럭·애교·쾌재 감정과 부딪히므로 빼고, 손 칸을 채운 컷이 있으면 「손은 하던 일 계속」은 중복이라 뺀다 */
+  const strongEmotion = sel('emotion').some(k => ['burst', 'aegyo', 'cheer'].includes(k));
+  const anyHands = (contentInput.timeline || []).some(t => t.hands);
+  const microKeys = sel('microact').filter(k => !(k === 'relaxed' && strongEmotion) && !(k === 'busyhands' && anyHands)).slice(0, 3);
   const lightLockKey = sel('lightlock')[0];
   const naturalBlock = [
     camBodyKey && camBodyKey !== 'none' ? `【${optVal('cambody', camBodyKey).replace(/^机位设定：/, '机位设定】')}。` : '',
@@ -3361,6 +3389,10 @@ let promptLang = 'cn';   // 'cn' = 중국어 원문 (복사용) / 'ko' = 한국�
 const contentInput = { look:'', dialogfmt:'brace', amb:'', fx:'', emo:'', dialogmode:'say', subject:'', event:'', scene:'', dialog:'', ending:'', constraint:'', cta:'', refcount:'', hook:'', timeline:[], subjects:[] };   // ✍️ 콘텐츠 입력 (자리표시자 채움)
 
 const CN_KO_MAP = [
+  /* 새 블록 제목 — 일반 단어(光线·机位)보다 먼저 치환해야 제목이 반만 번역되지 않는다 */
+  ['【机位设定】', '【카메라 몸체】'],
+  ['【表演】', '【작은 연기】'],
+  ['【光线统一】', '【조명 고정】'],
   ['画外音旁白（画面内人物不开口）', '화면 밖 내레이션(화면 속 인물은 말하지 않음)'],
   /* ---- 문구 단위 (개별 단어보다 먼저 치환 — 결합 오류 방지) ---- */
   ['全程保持该声线', '전체 과정에서 그 음색 유지'],
@@ -3428,9 +3460,6 @@ const CN_KO_MAP = [
   ['【镜头1】', '【컷 1】'], ['【镜头2】', '【컷 2】'], ['【镜头3】', '【컷 3】'], ['【镜头4】', '【컷 4】'], ['【镜头5】', '【컷 5】'], ['【镜头6】', '【컷 6】'], ['【镜头7】', '【컷 7】'],
   ['【声音总则】', '【소리 총칙】'],
   ['【画质·风格·约束】', '【화질·스타일·제약】'],
-  ['【机位设定】', '【카메라 몸체】'],
-  ['【表演】', '【작은 연기】'],
-  ['【光线统一】', '【조명 고정】'],
   ['【严格排除】', '【엄격 제외】'],
   ['【风格参考】', '【스타일 참조】'],
   ['【保持一致】', '【일관성 유지】'],
@@ -3627,24 +3656,36 @@ function renderPlaceholderWarn(cn) {
 /* 🎬 자연스러움 점검 — 합격 사례 분석(2026-11-28): 부자연스러운 결과는 「한 컷에 시킨 물리적 일의 양」에서 갈렸다.
    서로 닿는 사람·세밀한 손 조작·효과·군중·컷당 동작 수·대사 길이를 세어 알리기만 한다 (사용자가 쓴 내용은 고치지 않음) */
 const NATURAL_CHECKS = Object.freeze({
-  contact: /抓住|拉住|拽|拉扯|递给|交给|塞给|贴上|粘上|绑|系上|撕|扯下|推倒|抱起|扶起|搀扶|잡아|끌어|건네|붙이|묶|찢|당기|안아 올/,
-  vfx: /魔法|法术|能量|爆炸|冲击波|变身|光芒四射|特效|灵力|마법|폭발|변신|초능력/,
-  crowd: /人群|一群|众人|群众|几个人|三个人|四个人|五个人|一大群|군중|여러 명|사람들이 몰려/,
-  split: /[，,；;。]|然后|接着|随后|紧接着|再把|并且/
+  /* 오탐을 줄이려고 사람끼리·사람을 상대로 한 동작만 잡는다 (「系上围裙」「묶은 머리」「끌어안기」는 제외) */
+  contact: /抓住(他|她|对方|男人|女人|手臂|胳膊|衣领)|拉住|拽住|拉扯|递给|交给|塞给|贴上|粘上|捆|撕开|扯下|推倒|抱起|扶起|搀扶|잡아끌|끌고 가|건네주|건네준|붙여|찢어|잡아당/,
+  /* 「能量饮料」 같은 제품명은 제외 */
+  vfx: /魔法|法术|能量(波|球|爆发|光束)|爆炸|冲击波|变身|光芒四射|特效|灵力|마법|폭발|변신|초능력/,
+  /* 「一群鸽子」 같은 동물은 제외 — 사람 무리만 */
+  crowd: /人群|一群人|众人|群众|几个人|三个人|四个人|五个人|一大群人|군중|여러 명|사람들이 몰려/,
+  /* 쉼표는 한 동작을 꾸미는 경우가 많아 세지 않는다 — 순서를 나타내는 말과 ；。만 */
+  split: /[；;。]|然后|接着|随后|紧接着|之后再|再把/,
+  /* 카메라 몸체로 불가능한 움직임 */
+  bodyMove: { tripod: /环绕|跟拍|跟随|横移|航拍|俯冲|手持|FPV|甩/, selfie: /航拍|俯冲|环绕.*(一周|180|360)|轨道|摇臂|FPV/, drone: /手持|自拍|固定机位/ }
 });
 function naturalnessWarnings(timeline, slots) {
   const out = [];
+  const body = sel('cambody')[0];
+  const preset = sel('camera')[0];
+  if (['tripod', 'selfie', 'camcorder', 'broadcast', 'drone'].includes(body) && preset && preset !== 'none') {
+    out.push(`카메라 몸체가 ⑪ 운경 프리셋보다 우선 — 컷 운경은 「${AXES.find(a => a.id === 'cambody').options.find(o => o.k === body).label.split(' — ')[0]}」로 가능한 움직임으로 바뀜`);
+  }
   timeline.forEach((t, i) => {
     const text = [t.scene, t.hands].filter(Boolean).join('，');
-    if (!text && !t.dialog) return;
     const n = i + 1;
+    if (t.cam && NATURAL_CHECKS.bodyMove[body] && NATURAL_CHECKS.bodyMove[body].test(t.cam)) out.push(`구간 ${n}: 카메라 칸 움직임이 카메라 몸체와 맞지 않음`);
+    if (!text && !t.dialog) return;
     const sec = slots && slots[i] ? (Number(slots[i].split('-')[1]) - Number(slots[i].split('-')[0])) : 0;
     if (NATURAL_CHECKS.crowd.test(text)) out.push(`구간 ${n}: 여러 사람 — 서로 닿는 사람은 2명까지, 나머지는 흐린 배경`);
     if (NATURAL_CHECKS.contact.test(text)) out.push(`구간 ${n}: 몸 접촉·세밀한 손 조작 — 한 컷에 하나만, 되도록 컷을 나누기`);
     if (NATURAL_CHECKS.vfx.test(text)) out.push(`구간 ${n}: 효과(마법·폭발·변신) — 움직임이 부자연스러워지기 쉬움`);
-    const actions = (t.scene || '').split(NATURAL_CHECKS.split).map(s => s.trim()).filter(s => s.length >= 2).length;
-    const allowed = sec ? Math.max(2, Math.ceil(sec / 3) + 1) : 3;
-    if (actions > allowed) out.push(`구간 ${n}: 동작 ${actions}개 — 주된 동작 하나로 줄이거나 컷 나누기`);
+    const actions = (t.scene || '').split(NATURAL_CHECKS.split).map(x => x.trim()).filter(x => x.length >= 2).length;
+    const allowed = sec ? Math.max(1, Math.ceil(sec / 3)) : 2;
+    if (actions > allowed) out.push(`구간 ${n}: 이어지는 동작 ${actions}개 — 주된 동작 하나로 줄이거나 컷 나누기`);
     if (t.dialog && sec && hangulCount(t.dialog) > sec * DIALOG_SYLLABLES_PER_SECOND) out.push(`구간 ${n}: 대사 ${hangulCount(t.dialog)}자 — ${sec}초 컷은 ${sec * DIALOG_SYLLABLES_PER_SECOND}자 안팎`);
   });
   return out;
@@ -3667,6 +3708,8 @@ function renderPrompt() {
     rows.forEach(r => {
       const sc = r.querySelector('.tl-scene'); const dl = r.querySelector('.tl-dialog'); const cm = r.querySelector('.tl-cam'); const md = r.querySelector('.tl-mode');
       const lt = r.querySelector('.tl-light'); const sx = r.querySelector('.tl-sfx'); const hd = r.querySelector('.tl-hands');
+      /* 입력 중에는 타임라인을 다시 그리지 않으므로 한글 경고 테두리를 여기서도 바로 갱신한다 */
+      [cm, hd].forEach(el => { if (el) el.style.outline = el.value && containsKorean(el.value) ? '2px solid #d97706' : ''; });
       contentInput.timeline.push({
         scene: sc ? sc.value.trim() : '', dialog: dl ? dl.value.trim() : '', cam: cm ? cm.value.trim() : '', mode: md && md.value === 'vo' ? 'vo' : 'say',
         light: lt ? lt.value.trim() : '', sfx: sx ? sx.value.trim() : '', hands: hd ? hd.value.trim() : ''
@@ -4549,7 +4592,7 @@ const CHAT_SYSTEM_RULES = [
   '[남은 질문] plan.open에는 아직 물어봐야 할 것을 중요한 순서로 최대 5개, 각 25자 이내로 적는다. 이번 답에서 묻는 질문이 맨 앞이다. 더 물을 것이 없으면 빈 배열.',
   '[메이커 축] 아래 "축 메뉴"가 메이커에 실제로 있는 선택지 전부다. 사용자에게는 축 ID나 옵션 키를 말하지 말고 라벨의 뜻을 쉬운 말로 제안한다. plan.axes에는 반드시 메뉴에 있는 축 ID와 옵션 키만 쓴다. single 축은 키 1개, multi 축은 여러 개. 대화에서 정해졌거나 네가 제안해 사용자가 받아들인 것만 넣는다. "필수" 축은 기획이 끝나기 전에 모두 정한다. "작업 전용"·"조건" 표시가 있는 축은 그 조건이 맞을 때만 고른다.',
   '[길이와 컷] 길이는 10s·15s·20s·30s·auto 중 하나다. 컷 수는 길이로 고정된다: 10s=3컷, 15s=4컷, 20s=5컷, 30s=6컷, auto=4컷(영상 편집 작업은 항상 4컷). 길이가 정해지면 정확히 그 수만큼 컷을 사용자와 함께 짜서 plan.cuts에 순서대로 넣는다. 첫 컷은 시선을 잡는 훅이다.',
-  '[컷 규칙] 한 컷에 카메라 움직임은 하나만. ' + (typeof CAM_WRITING_RULE !== 'undefined' ? CAM_WRITING_RULE.ko + ' ' : '') + (typeof NATURAL_RULE !== 'undefined' ? NATURAL_RULE.ko + ' ' : '') + '컷마다 보이는 동작이 달라야 한다(장소는 같아도 된다). 컷의 scene에는 화면에 실제로 보이는 것만 쓴다: 누가, 어떤 동작을, 어디를 보며, 어떤 소품으로. "분위기가 고조된다" 같은 추상적인 말이나 줄거리 요약은 쓰지 않는다. 주체는 모든 컷에서 같은 말로 부른다. 주체의 겉모습(종류나 나이·성별, 색, 옷·소품, 눈에 띄는 특징)은 초안에서 한 번 정해 plan.subject에 함께 적는다. 컷의 scene에는 카메라 움직임을 쓰지 않고 camera 칸에만 쓴다. 한 컷에는 주된 동작을 하나만 넣는다. 인물이나 동물이 직접 말하는 컷은 말하는 이의 얼굴과 입이 화면에 보이게 짠다. 눈에 맺히는 빛·반사·반짝임은 적지 않는다(눈이 발광하는 영상이 나온다). 빛은 얼굴·털·윤곽에 닿는 것으로 적는다. 컷은 촬영 대본처럼 순서대로 짠다: 컷마다 light에 그 컷의 조명과 질감(빛이 어디서 어떤 색으로 드는지, 앞 컷에서 바뀌면 어떻게 바뀌는지)을, sound에 그 컷에서 실제로 나는 효과음(어떤 동작에서 나는 소리인지)을 적는다. "고급스럽게", "영화처럼", "하이퍼리얼" 같은 추상적인 채움말은 쓰지 않고 보이는 것과 들리는 것으로 풀어 쓴다. 대사는 한국어다. 사용자가 정한 대사는 기본적으로 그대로 둔다. 분량 기준은 컷 길이 1초당 한글 4자 정도다(3초 컷 12자, 4초 컷 16자, 5초 컷 20자). 실제 생성 시험에서 이보다 많으면 말이 급하고 어색해졌다. 30초 영상 전체로는 120자 안팎이 한계다. 사용자가 준 대본이 이 기준을 넘으면 초안을 내기 전에 먼저 알리고, 대사를 고치지 않는 방법부터 제안한다: 영상을 두 편으로 나누기, 길이 늘리기. 넘는 컷이 있으면 먼저 문장을 통째로 옆 컷으로 옮기는 안을 낸다. 그래도 넘치고, 고쳐도 어색해지지 않는 경우에만 다듬는다: 말투·추임새·끝맺음·핵심 단어·반전 문장은 살리고 겹치는 말만 덜어 낸다. 다듬은 문장은 반드시 "원래 → 수정"으로 나란히 보여 주고 사용자가 좋다고 한 뒤에만 plan에 넣는다. 뚝뚝 끊기는 전보체나 뜻이 바뀌는 축약은 하지 않는다. 자연스럽게 다듬을 수 없으면 손대지 말고 영상 길이를 늘리거나 그대로 두자고 한다. 화면 글자·자막은 사용자가 원할 때만 넣는다. 해상도 같은 생성 파라미터와 최종 프롬프트 문장은 다루지 않는다. 최종 프롬프트는 메이커가 규칙대로 만든다.',
+  '[컷 규칙] 한 컷에 카메라 움직임은 하나만. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko + ' '; } catch (e) { return ''; } })() + '컷마다 보이는 동작이 달라야 한다(장소는 같아도 된다). 컷의 scene에는 화면에 실제로 보이는 것만 쓴다: 누가, 어떤 동작을, 어디를 보며, 어떤 소품으로. "분위기가 고조된다" 같은 추상적인 말이나 줄거리 요약은 쓰지 않는다. 주체는 모든 컷에서 같은 말로 부른다. 주체의 겉모습(종류나 나이·성별, 색, 옷·소품, 눈에 띄는 특징)은 초안에서 한 번 정해 plan.subject에 함께 적는다. 컷의 scene에는 카메라 움직임을 쓰지 않고 camera 칸에만 쓴다. 한 컷에는 주된 동작을 하나만 넣는다. 인물이나 동물이 직접 말하는 컷은 말하는 이의 얼굴과 입이 화면에 보이게 짠다. 눈에 맺히는 빛·반사·반짝임은 적지 않는다(눈이 발광하는 영상이 나온다). 빛은 얼굴·털·윤곽에 닿는 것으로 적는다. 컷은 촬영 대본처럼 순서대로 짠다: 컷마다 light에 그 컷의 조명과 질감(빛이 어디서 어떤 색으로 드는지, 앞 컷에서 바뀌면 어떻게 바뀌는지)을, sound에 그 컷에서 실제로 나는 효과음(어떤 동작에서 나는 소리인지)을 적는다. "고급스럽게", "영화처럼", "하이퍼리얼" 같은 추상적인 채움말은 쓰지 않고 보이는 것과 들리는 것으로 풀어 쓴다. 대사는 한국어다. 사용자가 정한 대사는 기본적으로 그대로 둔다. 분량 기준은 컷 길이 1초당 한글 4자 정도다(3초 컷 12자, 4초 컷 16자, 5초 컷 20자). 실제 생성 시험에서 이보다 많으면 말이 급하고 어색해졌다. 30초 영상 전체로는 120자 안팎이 한계다. 사용자가 준 대본이 이 기준을 넘으면 초안을 내기 전에 먼저 알리고, 대사를 고치지 않는 방법부터 제안한다: 영상을 두 편으로 나누기, 길이 늘리기. 넘는 컷이 있으면 먼저 문장을 통째로 옆 컷으로 옮기는 안을 낸다. 그래도 넘치고, 고쳐도 어색해지지 않는 경우에만 다듬는다: 말투·추임새·끝맺음·핵심 단어·반전 문장은 살리고 겹치는 말만 덜어 낸다. 다듬은 문장은 반드시 "원래 → 수정"으로 나란히 보여 주고 사용자가 좋다고 한 뒤에만 plan에 넣는다. 뚝뚝 끊기는 전보체나 뜻이 바뀌는 축약은 하지 않는다. 자연스럽게 다듬을 수 없으면 손대지 말고 영상 길이를 늘리거나 그대로 두자고 한다. 화면 글자·자막은 사용자가 원할 때만 넣는다. 해상도 같은 생성 파라미터와 최종 프롬프트 문장은 다루지 않는다. 최종 프롬프트는 메이커가 규칙대로 만든다.',
   '[화면 비율] 올릴 곳이 정해지면 plan.ratio에 비율을 적는다: 쇼츠·릴스·틱톡 등 세로 영상은 9:16, 유튜브·TV 등 가로 영상은 16:9, 정사각 피드는 1:1. 그 밖에 4:3, 3:4, 21:9도 가능하다. 올릴 곳을 모르면 비워 두고, 목적을 물을 때 함께 확인한다.',
   '[만든 뒤 수정] 프롬프트를 만든 뒤 사용자가 값을 바꾸자고 하면 plan.axes나 plan.cuts에 반영하고, 다시 "이 기획으로 프롬프트 만들기"를 누르라고 안내한다. plan.axes에 이미 있는 값은 사용자가 바꾸자고 하기 전에는 그대로 둔다.',
   '[사진] 사용자가 사진을 첨부하면 첨부 순서대로 사진1, 사진2로 부르고, 보이는 내용을 짧게 확인한 뒤 쓰임(인물·제품 참조, 시작 프레임, 끝 프레임, 배경·스타일 참조)을 정해 plan.photos에 넣는다. 실존 인물의 얼굴 사진은 참조로 쓸 수 없다고 안내한다. 사진을 쓰면 작업 유형도 그에 맞게 고른다.',
@@ -4896,7 +4939,7 @@ function chatFinalRequest() {
     return `아래는 사용자와 기획 도우미가 나눈 영상 기획 대화다. 대화에서 최종 합의된 내용을 기준으로 구성하고, 뒤에 나온 결정이 앞선 내용보다 우선한다.${photoNote}\n\n${transcript.text}`;
   }
   return [
-    `아래 기획 카드(JSON)가 사용자와 합의한 최종 기획이다. 카드의 axes에 있는 선택은 허용 계약 안에서 그대로 따르고, 카드에 없는 필수 축만 기획에 어울리게 고른다. 카드의 cuts는 순서 그대로 timeline의 각 단계가 된다(컷 수가 단계 수와 다르면 단계 수에 맞춰 나누거나 합친다). 컷에 camera가 있으면 그 컷의 cam에 중국어로 옮기고(${typeof CAM_WRITING_RULE !== 'undefined' ? CAM_WRITING_RULE.zh : '运镜写清作用主体与起止位置。'} 움직임 이름은 공식 용어로), 컷의 light는 timeline의 light에, 컷의 sound는 timeline의 sfx에 중국어로 옮긴다(sfx는 소리마다 <>로 감싼다). 컷의 narration 값은 timeline의 narration에 그대로 옮긴다. 카드에서 정하지 않은 축도 기획에 어울리게 모두 정한다. 카드의 한국어 내용은 계약대로 옮기되 대사는 한국어 그대로 둔다.${photoNote}`,
+    `아래 기획 카드(JSON)가 사용자와 합의한 최종 기획이다. 카드의 axes에 있는 선택은 허용 계약 안에서 그대로 따르고, 카드에 없는 필수 축만 기획에 어울리게 고른다. 카드의 cuts는 순서 그대로 timeline의 각 단계가 된다(컷 수가 단계 수와 다르면 단계 수에 맞춰 나누거나 합친다). 컷에 camera가 있으면 그 컷의 cam에 중국어로 옮기고(${(() => { try { return CAM_WRITING_RULE.zh; } catch (e) { return '运镜写清作用主体与起止位置。'; } })()} 움직임 이름은 공식 용어로), 말하면서 손이 하는 일이 카드에 있으면 그 컷의 hands에 중국어로 옮기고(scene에 중복해 쓰지 않음), 컷의 light는 timeline의 light에, 컷의 sound는 timeline의 sfx에 중국어로 옮긴다(sfx는 소리마다 <>로 감싼다). 컷의 narration 값은 timeline의 narration에 그대로 옮긴다. 카드에서 정하지 않은 축도 기획에 어울리게 모두 정한다. 카드의 한국어 내용은 계약대로 옮기되 대사는 한국어 그대로 둔다.${photoNote}`,
     `[기획 카드]\n${JSON.stringify(chatPlan)}`,
     `[대화 발췌 — 카드에 없는 뉘앙스 참고용]\n${transcript.text}`
   ].concat(loadMyDefaults().note ? [`[내 기본값 메모 — 카드와 충돌하지 않는 한 따른다]\n${loadMyDefaults().note}`] : []).join('\n\n');
@@ -5507,7 +5550,7 @@ function upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice) 
       ? '5. CM송이다. 각 컷의 dialog에 그 컷에서 부르는 가사를 한국어로 적고 narration은 true(화면 밖 보컬)로 한다. 화면 속 인물은 노래하지 않는다. 피드백이 "노래는 그대로"라고 하면 가사·멜로디 느낌을 A와 같게 둔다.'
       : '5. 대사 광고다. 각 컷의 dialog에 그 컷의 한국어 대사를 한 화자 기준으로 적고(말하는 사람이 둘이면 더 중요한 대사), 화면 밖 내레이션이면 narration을 true로 한다.',
     '6. 대사·가사는 컷 길이 1초당 한글 4자 안쪽이 자연스럽다. 피드백이 정한 문장은 길어도 그대로 두고 대신 컷 시간을 그 문장에 맞게 배치한다.',
-    '7. scene은 그 컷에 보이는 장소·인물·동작·표정을 한국어로 구체적으로, camera는 샷 크기와 카메라 움직임 하나, light는 빛, sound는 효과음을 적는다. ' + (typeof CAM_WRITING_RULE !== 'undefined' ? CAM_WRITING_RULE.ko + ' ' : '') + (typeof NATURAL_RULE !== 'undefined' ? NATURAL_RULE.ko : ''),
+    '7. scene은 그 컷에 보이는 장소·인물·동작·표정을 한국어로 구체적으로, camera는 샷 크기와 카메라 움직임 하나, light는 빛, sound는 효과음을 적는다. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko; } catch (e) { return ''; } })(),
     '8. 화면 속 글자는 꼭 필요한 브랜드명만 둔다(자막은 편집에서 넣는다).',
     keepVoice ? '9. A의 목소리 음색을 그대로 쓴다(음성 참조). 말하는 사람은 A의 화자 한 명으로 두고 다른 목소리의 인물을 새로 넣지 않는다. voiceNote에는 "음성 1(A 목소리)의 음색 그대로"와 말투·속도·감정 지시만 적는다.' : '',
     '[출력] JSON 객체 하나만. 형식:',
@@ -5522,7 +5565,7 @@ function upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice) 
 function upComposerRequest(planCard, analysisText, feedback, keep, voiceNote, musicNote, keepVoice) {
   return [
     '이 요청은 기존 광고 영상 A를 광고주 피드백대로 고친 영상 B를 만드는 것이다.',
-    `아래 기획 카드(JSON)가 확정된 B 기획이다. 카드의 axes에 있는 선택은 허용 계약 안에서 그대로 따르고, 카드에 없는 필수 축만 기획에 어울리게 고른다. 카드의 cuts는 순서 그대로 timeline의 각 단계가 된다. 컷에 camera가 있으면 그 컷의 cam에 중국어로 옮기고(${typeof CAM_WRITING_RULE !== 'undefined' ? CAM_WRITING_RULE.zh : '运镜写清作用主体与起止位置。'} 움직임 이름은 공식 용어로), 컷의 light는 timeline의 light에, 컷의 sound는 timeline의 sfx에 중국어로 옮긴다(sfx는 소리마다 <>로 감싼다). 컷의 narration 값은 timeline의 narration에 그대로 옮긴다. 대사는 한국어 그대로 둔다.`,
+    `아래 기획 카드(JSON)가 확정된 B 기획이다. 카드의 axes에 있는 선택은 허용 계약 안에서 그대로 따르고, 카드에 없는 필수 축만 기획에 어울리게 고른다. 카드의 cuts는 순서 그대로 timeline의 각 단계가 된다. 컷에 camera가 있으면 그 컷의 cam에 중국어로 옮기고(${(() => { try { return CAM_WRITING_RULE.zh; } catch (e) { return '运镜写清作用主体与起止位置。'; } })()} 움직임 이름은 공식 용어로), 말하면서 손이 하는 일이 카드에 있으면 그 컷의 hands에 중국어로 옮기고(scene에 중복해 쓰지 않음), 컷의 light는 timeline의 light에, 컷의 sound는 timeline의 sfx에 중국어로 옮긴다(sfx는 소리마다 <>로 감싼다). 컷의 narration 값은 timeline의 narration에 그대로 옮긴다. 대사는 한국어 그대로 둔다.`,
     `[기획 카드]\n${JSON.stringify(planCard)}`,
     keepVoice
       ? `[목소리 — 참조 음성] 작업 유형은 참조 영상(r2v)이고 참조 재료는 음성 1개뿐이다(음성 1 = 영상 A에서 뽑은 화자의 목소리). refmat은 audiovoice만 고르고 이미지·영상 참조는 넣지 않는다(실사 얼굴은 참조 불가 — 인물 외모는 A 분석대로 장면 문장에 글로 묘사). 모든 대사는 음성 1의 음색 그대로 말한다. content.speaker에 "音频1的音色"를 따른다는 뜻을 넣는다.\n말투 지시: ${voiceNote || 'A와 같게'}`

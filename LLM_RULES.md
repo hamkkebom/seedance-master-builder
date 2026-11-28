@@ -115,7 +115,10 @@
 근거: LearnPrompt/awesome-seedance의 Seedance 2.5 사례를 사용자가 결과 영상으로 직접 판정(2026-11-28, 기준 = 결과물 품질·자연스러움·운경의 자연스러움). 합격 21 / 불합격 68. 결과를 가른 것은 쓰는 방식보다 **한 컷에 시키는 물리적 일의 양**: 서로 부딪히는 3명 이상 2/21 vs 32/68, 초당 요구 동작 0.87 vs 1.53. 「자연스럽게」 같은 말·긴 금지 목록·컷별 mm는 차이 없음. 분석 문서: `.omc/research/2026-11-28_합격21건_분석_제안.md`.
 
 - 코어 상수 `NATURAL_RULE`(ko/en)을 세 탭 AI 규칙이 함께 씀: 서로 닿는 사람 2명까지(나머지는 흐린 배경, 클로즈업·립싱크·접촉 없음) · 컷당 주된 몸 동작 1개, 3초에 주고받기 1번 이하 · 세밀한 손 조작 연쇄·불가능한 물리 피함 · 하면서 말하기 · 연기는 보이는 작은 행동 1~3개 · 슬로모·정지·오비트는 정점 한 순간만
-- 새 축(⚡확장): **⑦-2 작은 연기**(`microact`, 다중 → 【表演】 + sd25-pe 「不要堆满所有微表情」 취지), **⑪-2 카메라 몸체**(`cambody` → 【机位设定】 삼각대·셀카·캠코더·짐벌·달리·방송 멀티캠·드론), **㉒-2 조명 고정**(`lightlock` → 【光线统一】). 고르지 않으면 출력 변화 없음
+- 새 축(⚡확장): **⑦-2 작은 연기**(`microact`, 다중·최대 3개 → 【表演】 + sd25-pe 「不要堆满所有微表情」 취지), **⑪-2 카메라 몸체**(`cambody` → 【机位设定】 삼각대·셀카·캠코더·짐벌·달리·방송 멀티캠·드론), **㉒-2 조명 고정**(`lightlock` → 【光线统一】). 고르지 않으면 출력 변화 없음
+- **우선순위**: 사용자가 컷에 쓴 카메라 > ⑪-2 카메라 몸체 > ⑪ 운경 프리셋 > 공통 규칙. 삼각대·셀카·캠코더·방송·드론을 고르면 운경 프리셋 대신 그 기기로 가능한 움직임을 출력(셀카는 화면 크기도 근경·클로즈업), 점검 패널에 「카메라 몸체가 우선」 표시
+- 모순 정리: 불릿타임(H)은 정지·회전을 첫 컷에만 · 「힘 뺀 말투」는 버럭·애교·쾌재 감정과 함께 출력하지 않음 · 손 칸을 채우면 「손은 하던 일 계속」 생략 · 조명 고정이면 AI는 첫 컷에 조명 하나를 정하고 이후 컷은 바뀐 점만 · 내레이션 컷의 손 칸은 「하면서 말하기」 대신 손동작만
+- AI 구성 스키마에 `timeline[].hands`(중국어, 선택) 추가 — 세 탭 모두 손 칸을 채우거나 유지
 - 타임라인 「그동안 손은」(`tl.hands`, 중국어): 말하는 컷이면 `一边…一边开口，动作不中断`, 아니면 `手上…`
 - 「🎬 자연스러움 점검」(막지 않음): 구간마다 군중·몸 접촉/세밀한 손 조작·효과 단어·동작 개수(구간 초/3 + 1 초과)·대사 글자 수(초당 4자 초과)를 「채울 곳」 패널에 표시
 
@@ -204,11 +207,11 @@
 | 그룹 | 축 id | 필수 |
 |---|---|---|
 | A. 장르·구조 | task · extra · genre · duration · shotseq | task·duration |
-| B. 인물·대사 | lang · voice · speaker · speakerflow · sp1~4_role · sp1~4_char · emotion · emotionflow | lang·emotion |
+| B. 인물·대사 | lang · voice · speaker · speakerflow · sp1~4_role · sp1~4_char · emotion · microact · emotionflow | lang·emotion |
 | C. 장면 | shotsize · timeweather · cutprinciple | — |
-| D. 카메라 | camera · angle · optical · composition · transition | camera |
+| D. 카메라 | camera · cambody · angle · optical · composition · transition | camera |
 | E. 소리 | audio · musicgenre · fxpreset | audio |
-| F. 마무리 | quality · negaudio · stylepreset · stylelock · lighting · textgen | quality |
+| F. 마무리 | quality · negaudio · stylepreset · stylelock · lighting · lightlock · textgen | quality |
 | G. 참조(R2V) | refmat · storyboard · subjectdef · whitemodel · keyframe | (r2v 전용) |
 
 > ⚠️ **축·키는 axes.json을 우선으로**: LLM 통합 시 이 문서의 축 요약 대신 axes.json의 `axes[].id`·`axes[].options[].key`를 참조할 것. 아래 §14 시나리오 B의 설정 예시도 axes.json 기준.
