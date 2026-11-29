@@ -1696,6 +1696,23 @@
   .hf-warn:empty { display: none; }
   .hf-setup { width: min(520px, 100%); }
   .hf-setup .hf-helper { margin: 0; border: 0; background: transparent; padding: 0; }
+  .hf-refs { border: 1px dashed var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .hf-refs-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+  .hf-refs-head span { color: var(--muted); font-size: 11.5px; flex: 1 1 auto; }
+  .hf-refs-add { padding: 4px 10px !important; font-size: 12px !important; cursor: pointer; }
+  .hf-refs-list { display: flex; gap: 6px; flex-wrap: wrap; }
+  .hf-refs-list:empty { display: none; }
+  .hf-ref { position: relative; width: 64px; height: 64px; border-radius: 8px; overflow: hidden; background: #000; }
+  .hf-ref img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hf-ref-no { position: absolute; left: 3px; bottom: 3px; font-size: 10px; font-weight: 800; background: rgba(0,0,0,.65); color: #fff; padding: 0 4px; border-radius: 4px; }
+  .hf-ref-x { position: absolute; right: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; cursor: pointer; }
+  .hf-draft { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--muted); line-height: 1.5; cursor: pointer; }
+  .hf-draft b { color: var(--text); margin-right: 4px; }
+  .hf-draft input { accent-color: var(--accent2); width: 16px; height: 16px; margin-top: 2px; }
+  .hf-confirm.finalize .hf-refs, .hf-confirm.finalize .hf-draft, .hf-confirm.finalize .hf-grid > label:not(:nth-child(3)) { display: none; }
+  .hf-draft-badge { background: rgba(var(--ac-rgb), .16) !important; color: var(--accent) !important; }
+  .hf-final-badge { background: rgba(60, 207, 145, .16) !important; color: var(--accent2) !important; }
+  .ai-chip.make { background: var(--accent2); border-color: var(--accent2); color: #062016; font-weight: 800; }
   .hf-cost { font-size: 12.5px; font-weight: 800; color: var(--accent2); }
   .hf-cost:empty { display: none; }
   .hf-btns { display: flex; justify-content: flex-end; gap: 8px; }
@@ -2120,7 +2137,13 @@
 <div class="hf-confirm" id="hfConfirm" role="dialog" aria-modal="true" aria-labelledby="hfConfirmTitle" hidden>
   <div class="hf-dialog">
     <h3 id="hfConfirmTitle">🎞 바로 생성할까요?</h3>
-    <p class="hf-sub">복사한 프롬프트로 <b>내 Higgsfield 계정</b>(내 컴퓨터의 CLI)에서 Seedance 2.5 영상을 만듭니다. <b>내 크레딧이 사용됩니다.</b></p>
+    <p class="hf-sub">지금 프롬프트로 Higgsfield에서 Seedance 2.5 영상을 만듭니다. <b>크레딧이 사용됩니다.</b></p>
+    <div class="hf-refs" id="hfRefsBox">
+      <div class="hf-refs-head"><b>📷 참조 사진</b> <span id="hfRefsNote">없으면 글로만 만들어요</span>
+        <label class="btn ghost hf-refs-add">＋ 사진 추가<input type="file" id="hfRefsFile" accept="image/png,image/jpeg,image/webp" multiple hidden></label></div>
+      <div class="hf-refs-list" id="hfRefsList"></div>
+    </div>
+    <label class="hf-draft" id="hfDraftRow"><input type="checkbox" id="hfDraft" checked> <span><b>✏️ 초안 먼저 (싸게)</b> 마음에 들면 결과에서 「✅ 이걸로 확정」을 눌러 고화질로 만들어요</span></label>
     <div class="hf-grid">
       <label>길이 <select id="hfDur"><option value="4">4초</option><option value="5">5초</option><option value="6">6초</option><option value="7">7초</option><option value="8">8초</option><option value="9">9초</option><option value="10">10초</option><option value="11">11초</option><option value="12">12초</option><option value="13">13초</option><option value="14">14초</option><option value="15">15초</option><option value="16">16초</option><option value="17">17초</option><option value="18">18초</option><option value="19">19초</option><option value="20">20초</option><option value="21">21초</option><option value="22">22초</option><option value="23">23초</option><option value="24">24초</option><option value="25">25초</option><option value="26">26초</option><option value="27">27초</option><option value="28">28초</option><option value="29">29초</option><option value="30">30초</option></select></label>
       <label>화면 비율 <select id="hfRatio"><option>9:16</option><option>16:9</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></label>
@@ -5512,6 +5535,9 @@ let chatThinking = '';     // AI가 답을 쓰는 중이면 그 말 (생각 중 
 let chatFailedText = null; // 보내지 못한 메시지 (다시 보내기 버튼)
 const CHAT_ACTION_COPY = '📋 프롬프트 복사';
 const CHAT_ACTION_KO = '🇰🇷 한글로 보기';
+const CHAT_ACTION_MAKE = '🎞 바로 영상 만들기';
+// 「🎞 생성 결과」 탭이 참조 사진으로 쓰도록 대화에 넣은 사진을 순서대로 내보낸다 (图1, 图2 …)
+window.SeedanceChatPhotos = () => chatMessages.filter(message => message.role === 'user').flatMap(message => message.images || []);
 const chatMessages = [];   // { role: 'user'|'assistant'|'note', text, images: [dataURL] }
 let chatPendingImages = [];
 
@@ -5553,9 +5579,11 @@ function renderChatSuggestions() {
     chip.className = 'ai-chip';
     chip.textContent = text;
     chip.disabled = AITabs.isBusy();
-    if (text === CHAT_ACTION_COPY || text === CHAT_ACTION_KO) chip.classList.add('action');
+    if (text === CHAT_ACTION_COPY || text === CHAT_ACTION_KO || text === CHAT_ACTION_MAKE) chip.classList.add('action');
+    if (text === CHAT_ACTION_MAKE) chip.classList.add('make');
     chip.addEventListener('click', () => {
       if (text === CHAT_FORCE_FINALIZE) return finalizeChatPlan(true);
+      if (text === CHAT_ACTION_MAKE) { window.dispatchEvent(new CustomEvent('seedance:make-video')); return; }
       if (text === CHAT_ACTION_COPY) { const b = document.getElementById('copyBtn'); if (b) b.click(); return; }
       if (text === CHAT_ACTION_KO) { const b = document.getElementById('langToggleBtn'); if (b) b.click(); return; }
       sendChatMessage(text);
@@ -6180,7 +6208,8 @@ async function finalizeChatPlan(force) {
       }
       /* 적용된 축을 카드에 고정해 다음에 다시 만들어도 흔들리지 않게 한다 */
       Object.entries(result.value.axes).forEach(([axisId, keys]) => { chatPlan.axes[axisId] = keys.slice(); });
-      chatMessages.push({ role: 'assistant', images: [], text: chatAppliedSummary(result), suggestions: [CHAT_ACTION_COPY, CHAT_ACTION_KO, '바꾸고 싶은 게 있어'] });
+      const canMake = !!(window.SeedanceHF && window.SeedanceHF.connected);
+      chatMessages.push({ role: 'assistant', images: [], text: chatAppliedSummary(result), suggestions: [...(canMake ? [CHAT_ACTION_MAKE] : []), CHAT_ACTION_COPY, CHAT_ACTION_KO, '바꾸고 싶은 게 있어'] });
     } else {
       chatMessages.push({ role: 'note', text: '이 기획을 메이커에 적용했습니다. 아래 축 선택과 프롬프트를 확인한 뒤 복사하세요.', images: [] });
     }
@@ -6989,7 +7018,8 @@ function waitForHelper(untilReady = false) {
 
 function token() { if (FILE_MODE) return ''; try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
 function setToken(value) { if (FILE_MODE) return; try { value ? localStorage.setItem(TOKEN_KEY, value) : localStorage.removeItem(TOKEN_KEY); } catch (e) { /* 저장 못 함 */ } }
-function canUse() { return helper.found && helper.paired && helper.cli && !(helper.account && helper.account.locked && helper.account.accountOk === false); }
+const FRAMED = (() => { try { return window.top !== window.self; } catch (e) { return true; } })();
+function canUse() { return !FRAMED && helper.found && helper.paired && helper.cli && !(helper.account && helper.account.locked && helper.account.accountOk === false); }
 async function call(path, init) {
   const res = await fetch(`${HELPER}${path}`, Object.assign({}, init, {
     headers: Object.assign({ 'X-Helper-Token': token() }, init && init.body ? { 'Content-Type': 'application/json' } : {})
@@ -7145,7 +7175,7 @@ function render() {
   list.textContent = '';
   const count = $('hfCount');
   if (!canUse()) { note.textContent = ''; if (count) count.textContent = ''; return; }
-  note.textContent = items.length ? '' : '아직 만든 Seedance 영상이 없어요. 프롬프트를 복사하면 「바로 생성할까요?」를 물어봅니다.';
+  note.textContent = items.length ? '' : '아직 만든 Seedance 영상이 없어요. 「🎬 마무리」 뒤 「🎞 영상 만들기」를 누르면 여기에 모여요.';
   items.forEach(item => {
     const card = el('div', `hf-card st-${String(item.status).replace(/[^\w-]/g, '')}`);
     const media = el('div', 'hf-media');
@@ -7162,6 +7192,9 @@ function render() {
     const top = el('div', 'hf-top');
     const p = item.params || {};
     top.appendChild(el('span', 'hf-badge', STATUS_KO[item.status] || item.status));
+    if (item.draft) top.appendChild(el('span', 'hf-badge hf-draft-badge', '✏️ 초안'));
+    if (item.from_draft) top.appendChild(el('span', 'hf-badge hf-final-badge', '✅ 확정본'));
+    if (item.refs) top.appendChild(el('span', 'hf-badge', `📷 ${item.refs}`));
     top.appendChild(el('span', 'hf-meta', `${fmtTime(item.created_at)} · ${p.duration || '?'}초 · ${p.aspect_ratio || ''} · ${p.resolution || ''}${p.generate_audio === false ? ' · 무음' : ''}`));
     body.appendChild(top);
     body.appendChild(el('div', 'hf-prompt', item.prompt || ''));
@@ -7170,6 +7203,11 @@ function render() {
       const a = el('a', 'btn ghost', '⬇ 내려받기');
       a.href = safeUrl; a.target = '_blank'; a.rel = 'noopener'; a.download = `seedance-${item.id}.mp4`;
       actions.appendChild(a);
+    }
+    if (item.draft && item.status === 'completed') {
+      const fin = el('button', 'btn hf-make', '✅ 이걸로 확정 (고화질)'); fin.type = 'button';
+      fin.addEventListener('click', () => openFinalize(item));
+      actions.appendChild(fin);
     }
     const reuse = el('button', 'btn ghost', '📋 이 프롬프트 복사'); reuse.type = 'button';
     reuse.addEventListener('click', async () => {
@@ -7182,24 +7220,54 @@ function render() {
   });
   if (count) count.textContent = items.length ? `${items.length}개 · 만드는 중 ${items.filter(i => ACTIVE.includes(i.status)).length}개` : '';
 }
+let lastStatus = null;   // id → 상태 (완성 순간을 알아채려고)
+let unseen = 0;         // 결과 탭을 열기 전에 완성된 개수
+function updateBadge() {
+  const button = $('aiTabResults');
+  if (!button) return;
+  const active = items.filter(i => ACTIVE.includes(i.status)).length;
+  button.textContent = `🎞 생성 결과${active ? ` ⏳${active}` : ''}${unseen ? ` ✅${unseen}` : ''}`;
+}
+function noticeFinished(next) {
+  if (lastStatus) {
+    next.forEach(item => {
+      const before = lastStatus.get(item.id);
+      if (!before || !ACTIVE.includes(before) || ACTIVE.includes(item.status)) return;
+      const panel = $('aiPanelResults');
+      if (!panel || panel.hidden) unseen += 1;
+      const ok = item.status === 'completed';
+      const what = item.draft ? '초안' : '영상';
+      showToast(ok ? `✅ ${what}이 완성됐어요 — 「🎞 생성 결과」에서 보세요` : `⚠ ${what}을 만들지 못했어요 (${STATUS_KO[item.status] || item.status})`, !ok);
+      try {
+        if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+          new Notification(ok ? `시던스 메이커 — ${what} 완성` : '시던스 메이커 — 생성 실패', { body: (item.prompt || '').slice(0, 80) });
+        }
+      } catch (e) { /* 알림 못 띄워도 화면 알림은 있음 */ }
+    });
+  }
+  lastStatus = new Map(next.map(item => [item.id, item.status]));
+}
+let loadAgain = false;   // 불러오는 중에 또 부르면 끝난 뒤 한 번 더 (연결 직후 목록이 빠지지 않게)
 async function load() {
-  if (loading) return;
+  if (loading) { loadAgain = true; return; }
   loading = true;
   try {
     await probe();
     if (canUse()) {
-      try { const r = await call('/list'); items = r.items || []; }
+      try { const r = await call('/list'); items = r.items || []; noticeFinished(items); }
       catch (error) { const note = $('hfNote'); if (note) note.textContent = `목록을 불러오지 못했습니다: ${error.message || error}`; }
     } else items = [];
   } finally { loading = false; }
   render();
+  updateBadge();
   schedulePoll();
+  if (loadAgain) { loadAgain = false; load(); }
 }
 function schedulePoll() {
   clearTimeout(pollTimer);
+  if (!items.some(i => ACTIVE.includes(i.status))) return;
   const panel = $('aiPanelResults');
-  if (!items.some(i => ACTIVE.includes(i.status)) || !panel || panel.hidden) return;
-  pollTimer = setTimeout(load, 10000);
+  pollTimer = setTimeout(load, panel && !panel.hidden ? 10000 : 20000);   // 다른 탭에 있어도 완성되면 알려 준다
 }
 
 /* ---------- 복사하면 「바로 생성할까요?」 ---------- */
@@ -7212,21 +7280,70 @@ function defaultRatio() {
   const r = ($('p_ratio') || {}).value || '';
   return HF_RATIOS.includes(r) ? r : '9:16';
 }
+const PHOTO_TASKS = ['r2v', 'fl'];       // 사진이 있어야 하는 작업
+const VIDEO_TASKS = ['edit', 'ext'];     // 영상이 있어야 하는 작업 (아직 바로 생성 안 됨)
+const MAX_REFS = 9;
+let refs = [];                           // 이번에 보낼 참조 사진 (data URL)
+function renderRefs() {
+  const list = $('hfRefsList'), note = $('hfRefsNote');
+  if (!list) return;
+  list.textContent = '';
+  refs.forEach((src, index) => {
+    const box = el('div', 'hf-ref');
+    const img = document.createElement('img'); img.src = src; img.alt = `图${index + 1}`;
+    box.appendChild(img);
+    box.appendChild(el('span', 'hf-ref-no', `图${index + 1}`));
+    const x = el('button', 'hf-ref-x', '✕'); x.type = 'button'; x.title = '빼기';
+    x.addEventListener('click', () => { refs.splice(index, 1); renderRefs(); checkReady(); updateCost(); });
+    box.appendChild(x);
+    list.appendChild(box);
+  });
+  const task = currentTask();
+  const frames = task === 'fl' && refs.length === 2;
+  const draftRow = $('hfDraftRow');
+  if (draftRow) draftRow.hidden = frames;   // 첫·끝 장면은 초안 없이 바로 만든다
+  note.textContent = refs.length ? `${refs.length}장 — 프롬프트의 图1·图2… 순서대로 보내요${frames ? ' (첫 장면·끝 장면, 초안 없이 바로)' : ''}`
+    : PHOTO_TASKS.includes(task) ? '이 작업은 사진이 필요해요 — 「＋ 사진 추가」' : '없으면 글로만 만들어요';
+}
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return reject(new Error('PNG·JPG·WEBP 사진만 넣을 수 있어요.'));
+    if (file.size > 10 * 1024 * 1024) return reject(new Error('사진 한 장은 10MB까지예요.'));
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('사진을 읽지 못했어요.'));
+    reader.readAsDataURL(file);
+  });
+}
+function checkReady() {
+  const task = currentTask(), warn = $('hfWarn'), go = $('hfGo'), dlg = $('hfConfirm');
+  if (dlg.dataset.mode === 'finalize') { go.disabled = false; return; }
+  const text = dlg.dataset.prompt || '';
+  const placeholders = (text.match(/<[^<>\n]{1,24}>/g) || []).filter(t => /[一-鿿]/.test(t) && /画面|主体|事件|描述|文案|台词/.test(t)).length;
+  let block = '';
+  if (VIDEO_TASKS.includes(task)) block = '영상 편집·이어 붙이기는 아직 바로 만들 수 없어요 (영상 업로드가 필요).';
+  else if (PHOTO_TASKS.includes(task) && !refs.length) block = '이 작업은 참조 사진이 필요해요. 「＋ 사진 추가」로 넣어 주세요.';
+  warn.textContent = block || (placeholders ? `⚠ 아직 채우지 않은 자리(${placeholders}곳)가 남아 있어요. 「🎬 마무리」 뒤에 만드는 걸 권해요.` : '');
+  go.disabled = !!block;
+}
 function openConfirm() {
   const dlg = $('hfConfirm');
   if (!dlg || !canUse()) return;
+  dlg.dataset.mode = 'new';
+  dlg.classList.remove('finalize');
+  $('hfConfirmTitle').textContent = '🎞 영상을 만들까요?';
+  $('hfGo').textContent = '🎞 만들기';
+  // 대화에 넣은 사진을 참조 사진으로 그대로 (메이커 프롬프트의 图1·图2… 순서)
+  try { refs = (window.SeedanceChatPhotos ? window.SeedanceChatPhotos() : []).filter(src => /^data:image\/(png|jpeg|webp);base64,/.test(src)).slice(0, MAX_REFS); } catch (e) { refs = []; }
+  renderRefs();
   const text = (typeof lastPromptCn === 'string' && lastPromptCn) ? lastPromptCn : (($('promptOut') || {}).textContent || '');
   const placeholders = (text.match(/<[^<>\n]{1,24}>/g) || []).filter(t => /[一-鿿]/.test(t) && /画面|主体|事件|描述|文案|台词/.test(t)).length;
   $('hfDur').value = String(defaultDuration());
   $('hfRatio').value = defaultRatio();
   $('hfRes').value = ['480p', '720p', '1080p'].includes(($('p_res') || {}).value) ? $('p_res').value : '720p';
   $('hfAudio').checked = (($('p_audio') || {}).value || 'true') !== 'false';
-  const warn = $('hfWarn');
-  const t2v = currentTask() === 't2v';
-  warn.textContent = !t2v ? '지금은 「텍스트만」 작업만 바로 생성할 수 있어요 (참조·편집은 사진·영상 업로드가 필요).'
-    : placeholders ? `⚠ 아직 채우지 않은 자리(${placeholders}곳)가 프롬프트에 남아 있어요. 「🎬 마무리」 뒤에 생성하는 걸 권해요.` : '';
-  $('hfGo').disabled = !t2v;
   dlg.dataset.prompt = text;
+  checkReady();
   updateCost();
   dlg.hidden = false;
   $('hfGo').focus();
@@ -7238,37 +7355,77 @@ async function updateCost() {
   if (!out) return;
   const seq = ++costSeq;
   out.textContent = '예상 크레딧 계산 중…';
+  const dlg = $('hfConfirm');
   const q = new URLSearchParams({ duration: $('hfDur').value, aspect_ratio: $('hfRatio').value, resolution: $('hfRes').value, generate_audio: String($('hfAudio').checked) });
+  if (dlg.dataset.mode === 'finalize') q.set('draft_job_id', dlg.dataset.draftId || '');
+  else { if ($('hfDraft').checked) q.set('draft', 'true'); if (refs.length) q.set('images', String(refs.length)); }
   try {
     const r = await call(`/cost?${q}`);
     if (seq === costSeq) out.textContent = `예상 ${r.credits} 크레딧${helper.account && helper.account.credits != null ? ` · 내 잔액 ${helper.account.credits}` : ''}`;
   } catch (e) { if (seq === costSeq) out.textContent = ''; }
 }
-['hfDur', 'hfRatio', 'hfRes', 'hfAudio'].forEach(id => { const n = $(id); if (n) n.addEventListener('change', updateCost); });
+['hfDur', 'hfRatio', 'hfRes', 'hfAudio', 'hfDraft'].forEach(id => { const n = $(id); if (n) n.addEventListener('change', updateCost); });
+$('hfRefsFile').addEventListener('change', async event => {
+  const files = Array.from(event.target.files || []);
+  event.target.value = '';
+  for (const file of files) {
+    if (refs.length >= MAX_REFS) { showToast(`참조 사진은 ${MAX_REFS}장까지예요`, true); break; }
+    try { refs.push(await fileToDataUrl(file)); } catch (e) { showToast(String(e.message || e), true); }
+  }
+  renderRefs(); checkReady(); updateCost();
+});
+// 초안 확정: 초안의 프롬프트·길이·비율·사진은 도우미가 초안에서 그대로 가져온다 → 여기서는 해상도만
+function openFinalize(item) {
+  const dlg = $('hfConfirm');
+  if (!dlg || !canUse()) return;
+  dlg.dataset.mode = 'finalize';
+  dlg.dataset.draftId = item.id;
+  dlg.classList.add('finalize');
+  $('hfConfirmTitle').textContent = '✅ 이 초안을 고화질로 확정할까요?';
+  $('hfGo').textContent = '✅ 확정하기';
+  const p = item.params || {};
+  if (p.duration) $('hfDur').value = String(p.duration);
+  if (HF_RATIOS.includes(p.aspect_ratio)) $('hfRatio').value = p.aspect_ratio;
+  $('hfRes').value = '1080p';
+  $('hfWarn').textContent = '';
+  checkReady();
+  updateCost();
+  dlg.hidden = false;
+  $('hfGo').focus();
+}
 
 async function confirmGenerate() {
   const dlg = $('hfConfirm'), go = $('hfGo');
   if (go.disabled) return;
-  const body = {
+  const finalize = dlg.dataset.mode === 'finalize';
+  const body = finalize ? { draft_job_id: dlg.dataset.draftId, resolution: $('hfRes').value } : {
     prompt: dlg.dataset.prompt || '',
     duration: Number($('hfDur').value),
     aspect_ratio: $('hfRatio').value,
     resolution: $('hfRes').value,
-    generate_audio: $('hfAudio').checked
+    generate_audio: $('hfAudio').checked,
+    draft: $('hfDraft').checked && !(currentTask() === 'fl' && refs.length === 2),
+    images: refs.slice(),
+    frames: currentTask() === 'fl' && refs.length === 2
   };
-  go.disabled = true; go.textContent = '접수하는 중…';
+  const label = go.textContent;
+  go.disabled = true; go.textContent = refs.length && !finalize ? '사진 올리고 접수하는 중…' : '접수하는 중…';
+  // 완성 알림을 받을 수 있게 처음 한 번만 물어본다 (버튼을 누른 순간이라 브라우저가 허락 창을 띄울 수 있음)
+  try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* 무시 */ }
   try {
     await call('/generate', { method: 'POST', body: JSON.stringify(body) });
     dlg.hidden = true;
-    showToast('🎞 생성을 접수했어요 — 「생성 결과」 탭에서 확인하세요');
+    showToast(finalize ? '✅ 확정을 접수했어요 — 완성되면 알려 드릴게요' : body.draft ? '✏️ 초안을 접수했어요 — 완성되면 알려 드릴게요' : '🎞 생성을 접수했어요 — 완성되면 알려 드릴게요');
     try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ }
     load();
   } catch (error) {
     $('hfWarn').textContent = String(error.message || error);
   } finally {
-    go.disabled = false; go.textContent = '🎞 생성하기';
+    go.disabled = false; go.textContent = label;
   }
 }
+// 대화의 「🎞 바로 영상 만들기」 칩 (자유대화 탭이 보낸다 — 탭끼리는 이벤트로만 이야기)
+window.addEventListener('seedance:make-video', () => { if (canUse()) openConfirm(); else { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } } });
 
 const copy = $('copyBtn');
 if (copy) copy.addEventListener('click', () => { if (canUse()) setTimeout(openConfirm, 350); });
@@ -7313,7 +7470,7 @@ if (!FILE_MODE) pairFromLink.then(() => probe());
 
 AITabs.register({
   key: 'results', label: '🎞 생성 결과', panelId: 'aiPanelResults', buttonId: 'aiTabResults', order: 30,
-  onShow: load
+  onShow() { unseen = 0; updateBadge(); load(); }
 });
 })();
 </script>
