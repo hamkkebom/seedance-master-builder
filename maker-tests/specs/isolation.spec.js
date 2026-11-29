@@ -29,7 +29,8 @@ test('자유대화 탭에 문법 오류가 있어도 나머지는 동작한다',
   await expectMakerAlive(page);
   expect(await page.evaluate(() => AITabs.list())).toEqual(['once', 'upgrade']);
   await expect(page.locator('#aiStatus')).toContainText('「자유대화로 기획하기」 탭을 불러오지 못했습니다');
-  await page.click('#chatOpenBtn');   // 대화 탭이 없어도 상단 버튼이 오류를 내지 않는다
+  /* 시즌2에서 「자유대화로 기획」 바로가기는 화면에 내지 않지만(AI 탭과 중복) 처리기는 남아 있다 — 대화 탭이 없어도 오류를 내지 않는지 그대로 본다 */
+  await page.locator('#chatOpenBtn').dispatchEvent('click');
   await page.click('#aiTabUpgrade');
   await expect(page.locator('#aiPanelUpgrade')).toBeVisible();
 });

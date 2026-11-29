@@ -6,58 +6,62 @@
 <title>시던스 2.5 프롬프트 메이커 (44축)</title>
 <style>
   :root {
-    /* ===== 기존 변수 유지 (하위 호환 — 인라인 스타일·JS 참조) ===== */
-    --bg: #0b0e1a;
-    --panel: #151a2b;
-    --panel2: #1c2238;
-    --border: #262d47;
-    --text: #e8eaf0;
-    --muted: #8b90a3;
-    --accent: #6c8cff;
-    --accent2: #4ade80;
-    --warn: #fbbf24;
-    --danger: #f87171;
+    /* ===== 시즌2 「편집실」 — 차콜 바탕 + 앰버 한 색 (변수 이름은 하위 호환으로 유지 — 인라인 스타일·JS 참조) ===== */
+    --bg: #0f1012;
+    --bg2: #1d1f23;
+    --panel: #16171a;
+    --panel2: #1d1f23;
+    --panel3: #26282d;
+    --border: #2c2f35;
+    --text: #ecebe8;
+    --muted: #a3a19b;
+    --accent: #f2a93b;
+    --ac-rgb: 242, 169, 59;
+    --on-accent: #1a1408;
+    --accent2: #3ccf91;
+    --warn: #f0c24b;
+    --danger: #f0706a;
 
-    /* ===== 디자인 시스템 확장 ===== */
-    --accent3: #a78bfa;
-    --bg-top: #10132e;
-    --bg-mid: #0b0e1a;
-    --bg-low: #150f2e;
-    --glass: rgba(21, 26, 45, .6);
-    --glass-strong: rgba(28, 34, 58, .82);
-    --glass-light: rgba(140, 160, 220, .07);
-    --border-soft: rgba(148, 168, 224, .14);
-    --grad: linear-gradient(135deg, #6c8cff 0%, #a78bfa 55%, #c084fc 100%);
-    --radius: 14px;
-    --radius-sm: 10px;
-    --radius-xs: 8px;
-    --shadow: 0 14px 36px rgba(0, 0, 0, .42);
-    --shadow-sm: 0 4px 16px rgba(0, 0, 0, .3);
-    --glow: 0 0 26px rgba(108, 140, 255, .3);
-    --glow-soft: 0 0 18px rgba(108, 140, 255, .18);
-    --trans: all .22s cubic-bezier(.4, 0, .2, 1);
-    --header-h: 62px;
-    --summary-h: 50px;
-    --scrollbar: rgba(148, 168, 224, .18);
+    --accent3: #e2b877;
+    --bg-top: #0f1012;
+    --bg-mid: #0f1012;
+    --bg-low: #0f1012;
+    --glass: #16171a;
+    --glass-strong: #1d1f23;
+    --glass-light: rgba(255, 255, 255, .04);
+    --border-soft: #2c2f35;
+    --grad: #f2a93b;
+    --radius: 10px;
+    --radius-sm: 8px;
+    --radius-xs: 7px;
+    --shadow: 0 16px 40px rgba(0, 0, 0, .5);
+    --shadow-sm: none;
+    --glow: none;
+    --glow-soft: none;
+    --trans: border-color .15s ease, background-color .15s ease, color .15s ease, opacity .15s ease;
+    --header-h: 54px;
+    --summary-h: 0px;
+    --scrollbar: rgba(255, 255, 255, .12);
 
-    /* ===== DESIGN.md canonical aliases (new surfaces) ===== */
-    --color-surface: rgba(21, 26, 45, .72);
-    --color-control: rgba(28, 34, 58, .82);
-    --color-border: rgba(143, 155, 196, .18);
-    --color-text: #e8eaf0;
-    --color-muted: #9aa0b4;
-    --color-blue: #6c8cff;
-    --color-violet: #a78bfa;
-    --color-success: #4ade80;
-    --color-warning: #fbbf24;
-    --color-danger: #f87171;
-    --motion-standard: .22s cubic-bezier(.2, .8, .2, 1);
+    --color-surface: #16171a;
+    --color-control: #1d1f23;
+    --color-border: #2c2f35;
+    --color-text: #ecebe8;
+    --color-muted: #a3a19b;
+    --color-blue: #f2a93b;
+    --color-violet: #f2a93b;
+    --color-success: #3ccf91;
+    --color-warning: #f0c24b;
+    --color-danger: #f0706a;
+    --motion-standard: .15s ease;
+    --font-ui: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', sans-serif;
+    --font-prompt: 'Pretendard', 'Microsoft YaHei', 'PingFang SC', 'Malgun Gothic', sans-serif;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
-  ::selection { background: rgba(108, 140, 255, .35); }
-  button:focus-visible, input:focus-visible, .toggle-chip:focus-visible { outline: 2px solid rgba(108,140,255,.6); outline-offset: 2px; }
+  ::selection { background: rgba(var(--ac-rgb), .35); }
+  button:focus-visible, input:focus-visible, .toggle-chip:focus-visible { outline: 2px solid rgba(var(--ac-rgb),.6); outline-offset: 2px; }
 
   body {
     color: var(--text);
@@ -65,8 +69,8 @@
     line-height: 1.5;
     min-height: 100vh;
     background:
-      radial-gradient(1100px 620px at 88% -12%, rgba(167, 139, 250, .17), transparent 62%),
-      radial-gradient(900px 640px at -12% 8%, rgba(108, 140, 255, .15), transparent 58%),
+      radial-gradient(1100px 620px at 88% -12%, rgba(var(--ac-rgb), .17), transparent 62%),
+      radial-gradient(900px 640px at -12% 8%, rgba(var(--ac-rgb), .15), transparent 58%),
       linear-gradient(165deg, var(--bg-top) 0%, var(--bg-mid) 48%, var(--bg-low) 100%);
     background-attachment: fixed;
   }
@@ -102,7 +106,7 @@
     -webkit-background-clip: text; background-clip: text;
     -webkit-text-fill-color: transparent;
   }
-  header h1 .title-emoji { -webkit-text-fill-color: initial; filter: drop-shadow(0 0 8px rgba(167,139,250,.5)); }
+  header h1 .title-emoji { -webkit-text-fill-color: initial; filter: drop-shadow(0 0 8px rgba(var(--ac-rgb),.5)); }
   header .badge {
     font-size: 10.5px; font-weight: 600;
     color: var(--accent2); border: 1px solid rgba(74, 222, 128, .35);
@@ -143,7 +147,7 @@
     white-space: nowrap; max-width: 230px; overflow: hidden;
     transition: var(--trans);
   }
-  .chip:hover { border-color: rgba(108,140,255,.5); box-shadow: var(--glow-soft); }
+  .chip:hover { border-color: rgba(var(--ac-rgb),.5); box-shadow: var(--glow-soft); }
   .chip em { font-style: normal; color: var(--accent); font-weight: 600; }
   .chip .c-txt { overflow: hidden; text-overflow: ellipsis; }
   .chip.warn { border-color: rgba(248, 113, 113, .4); background: rgba(248, 113, 113, .08); color: #fca5a5; }
@@ -188,7 +192,7 @@
     transition: var(--trans);
   }
   #searchInput::placeholder { color: var(--muted); }
-  #searchInput:focus { border-color: rgba(108,140,255,.55); box-shadow: 0 0 0 3px rgba(108,140,255,.12); }
+  #searchInput:focus { border-color: rgba(var(--ac-rgb),.55); box-shadow: 0 0 0 3px rgba(var(--ac-rgb),.12); }
   .toolbar-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .seg { display: inline-flex; background: rgba(10,13,26,.6); border: 1px solid var(--border-soft); border-radius: 999px; padding: 3px; gap: 2px; }
   .seg button {
@@ -198,7 +202,7 @@
     transition: var(--trans);
   }
   .seg button:hover { color: var(--text); }
-  .seg button.on { background: var(--grad); color: #fff; box-shadow: 0 2px 10px rgba(108,140,255,.35); }
+  .seg button.on { background: var(--grad); color: #fff; box-shadow: 0 2px 10px rgba(var(--ac-rgb),.35); }
   .toggle-chip {
     display: inline-flex; align-items: center; gap: 6px;
     font-size: 11px; font-weight: 600; color: var(--muted);
@@ -206,8 +210,8 @@
     padding: 5px 11px; border-radius: 999px; cursor: pointer;
     transition: var(--trans); user-select: none;
   }
-  .toggle-chip:hover { color: var(--text); border-color: rgba(108,140,255,.4); }
-  .toggle-chip.on { color: var(--accent); border-color: rgba(108,140,255,.5); background: rgba(108,140,255,.1); }
+  .toggle-chip:hover { color: var(--text); border-color: rgba(var(--ac-rgb),.4); }
+  .toggle-chip.on { color: var(--accent); border-color: rgba(var(--ac-rgb),.5); background: rgba(var(--ac-rgb),.1); }
   .toggle-chip .tbox {
     width: 14px; height: 14px; border-radius: 4px;
     border: 1.5px solid currentColor; display: grid; place-items: center;
@@ -237,16 +241,16 @@
     box-shadow: var(--shadow-sm);
     transition: var(--trans);
   }
-  .axis:hover { border-color: rgba(108,140,255,.35); box-shadow: var(--glow-soft); }
+  .axis:hover { border-color: rgba(var(--ac-rgb),.35); box-shadow: var(--glow-soft); }
   .axis.axis-warn { border-left: 2.5px solid var(--danger); }
   .axis-head {
     padding: 12px 14px;
     display: flex; justify-content: space-between; align-items: center; gap: 10px;
     cursor: pointer; user-select: none;
-    background: linear-gradient(120deg, rgba(108,140,255,.07), transparent 55%);
+    background: linear-gradient(120deg, rgba(var(--ac-rgb),.07), transparent 55%);
     transition: var(--trans);
   }
-  .axis-head:hover { background: linear-gradient(120deg, rgba(108,140,255,.14), rgba(167,139,250,.05)); }
+  .axis-head:hover { background: linear-gradient(120deg, rgba(var(--ac-rgb),.14), rgba(var(--ac-rgb),.05)); }
   .axis-head-left { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .axis-title {
     font-size: 13px; font-weight: 700; letter-spacing: -.01em;
@@ -256,7 +260,7 @@
     font-size: 9.5px; padding: 2px 8px; border-radius: 999px; font-weight: 700;
     letter-spacing: .02em;
   }
-  .tag.core { background: rgba(108,140,255,.16); color: var(--accent); box-shadow: inset 0 0 0 1px rgba(108,140,255,.3); }
+  .tag.core { background: rgba(var(--ac-rgb),.16); color: var(--accent); box-shadow: inset 0 0 0 1px rgba(var(--ac-rgb),.3); }
   .tag.opt  { background: rgba(251,191,36,.12); color: var(--warn); box-shadow: inset 0 0 0 1px rgba(251,191,36,.28); }
   .tag.r2v  { background: rgba(74,222,128,.12); color: var(--accent2); box-shadow: inset 0 0 0 1px rgba(74,222,128,.28); }
   .tag.lock-tag { background: rgba(248,113,113,.14); color: #f87171; box-shadow: inset 0 0 0 1px rgba(248,113,113,.3); }
@@ -276,9 +280,9 @@
     transition: var(--trans);
   }
   .count-badge.has {
-    color: var(--accent); border-color: rgba(108,140,255,.45);
-    background: rgba(108,140,255,.12);
-    box-shadow: 0 0 10px rgba(108,140,255,.15);
+    color: var(--accent); border-color: rgba(var(--ac-rgb),.45);
+    background: rgba(var(--ac-rgb),.12);
+    box-shadow: 0 0 10px rgba(var(--ac-rgb),.15);
   }
   .count-badge.miss {
     color: #fca5a5; border-color: rgba(248,113,113,.4);
@@ -292,15 +296,15 @@
   .refmat-slots { display: flex; flex-direction: column; gap: 6px; }
   .refmat-slot {
     display: flex; align-items: center; gap: 8px;
-    background: rgba(108,140,255,.08);
-    border: 1px solid rgba(108,140,255,.35);
+    background: rgba(var(--ac-rgb),.08);
+    border: 1px solid rgba(var(--ac-rgb),.35);
     border-radius: 8px; padding: 7px 10px;
     font-size: 12px;
   }
   .rs-num {
     font-weight: 800; color: var(--accent);
-    background: rgba(108,140,255,.15);
-    border: 1px solid rgba(108,140,255,.4);
+    background: rgba(var(--ac-rgb),.15);
+    border: 1px solid rgba(var(--ac-rgb),.4);
     padding: 1px 8px; border-radius: 6px; white-space: nowrap;
   }
   .rs-icon { font-size: 14px; }
@@ -326,8 +330,8 @@
     color: var(--text); border-radius: 999px; padding: 3.5px 10px;
     transition: var(--trans);
   }
-  .rg-chip:hover { border-color: rgba(108,140,255,.5); }
-  .rg-chip.sel { background: rgba(108,140,255,.15); border-color: rgba(108,140,255,.5); color: var(--accent); }
+  .rg-chip:hover { border-color: rgba(var(--ac-rgb),.5); }
+  .rg-chip.sel { background: rgba(var(--ac-rgb),.15); border-color: rgba(var(--ac-rgb),.5); color: var(--accent); }
   .refmat-note {
     font-size: 10.5px; color: #fbbf77;
     background: rgba(251,191,119,.08);
@@ -361,7 +365,7 @@
     border: 1px solid var(--border-soft); border-radius: 6px;
     padding: 5px 8px; font-size: 11.5px; width: 100%;
   }
-  .tl-field input:focus { border-color: rgba(108,140,255,.5); outline: none; }
+  .tl-field input:focus { border-color: rgba(var(--ac-rgb),.5); outline: none; }
   .tl-field select.tl-mode, #ci_dialogmode { margin-top: 4px; font-size: 10.5px; padding: 3px 6px; }
 
   /* ===== 주체 바인딩 매트릭스 ===== */
@@ -379,12 +383,12 @@
     border: 1px solid var(--border-soft); border-radius: 6px;
     padding: 5px 8px; font-size: 11.5px; width: 100%;
   }
-  .sm-field input:focus, .sm-field select:focus { border-color: rgba(108,140,255,.5); outline: none; }
+  .sm-field input:focus, .sm-field select:focus { border-color: rgba(var(--ac-rgb),.5); outline: none; }
 
   /* ===== 인터뷰 (질문 답변 → 프롬프트 구성) ===== */
   .wizard {
-    border: 1px solid rgba(108,140,255,.35);
-    background: rgba(108,140,255,.06);
+    border: 1px solid rgba(var(--ac-rgb),.35);
+    background: rgba(var(--ac-rgb),.06);
     border-radius: 10px; padding: 10px 12px; margin-bottom: 12px;
   }
   .wz-title { font-size: 12px; font-weight: 800; color: var(--accent); margin-bottom: 8px; }
@@ -396,15 +400,15 @@
     border: 1px solid var(--border-soft); border-radius: 6px;
     padding: 5px 8px; font-size: 11.5px; min-width: 0;
   }
-  .wz-step select:focus, .wz-step input:focus { border-color: rgba(108,140,255,.5); outline: none; }
+  .wz-step select:focus, .wz-step input:focus { border-color: rgba(var(--ac-rgb),.5); outline: none; }
   .wizard .btn { margin-top: 8px; width: 100%; }
 
   /* ===== 인라인 위저드 (메인 노출) ===== */
   .wizard-inline {
     margin-bottom: 12px;
-    border-color: rgba(108,140,255,.45);
-    background: linear-gradient(135deg, rgba(108,140,255,.09), rgba(108,140,255,.03));
-    box-shadow: 0 2px 12px rgba(108,140,255,.12);
+    border-color: rgba(var(--ac-rgb),.45);
+    background: linear-gradient(135deg, rgba(var(--ac-rgb),.09), rgba(var(--ac-rgb),.03));
+    box-shadow: 0 2px 12px rgba(var(--ac-rgb),.12);
   }
   .wz-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
   .wz-close {
@@ -415,8 +419,8 @@
   .wz-result {
     margin-top: 8px; font-size: 11.5px; line-height: 1.6;
     color: var(--accent);
-    background: rgba(108,140,255,.08);
-    border: 1px solid rgba(108,140,255,.3);
+    background: rgba(var(--ac-rgb),.08);
+    border: 1px solid rgba(var(--ac-rgb),.3);
     border-radius: 8px; padding: 8px 10px;
   }
 
@@ -443,12 +447,12 @@
     color: var(--text);
     position: relative;
   }
-  .opt:hover { border-color: rgba(108,140,255,.5); transform: translateY(-1px); box-shadow: var(--glow-soft); }
+  .opt:hover { border-color: rgba(var(--ac-rgb),.5); transform: translateY(-1px); box-shadow: var(--glow-soft); }
   .opt.selected {
     border-color: var(--accent);
-    background: linear-gradient(135deg, rgba(108,140,255,.2), rgba(167,139,250,.14));
+    background: linear-gradient(135deg, rgba(var(--ac-rgb),.2), rgba(var(--ac-rgb),.14));
     color: #fff;
-    box-shadow: 0 0 16px rgba(108,140,255,.2), inset 0 0 0 1px rgba(108,140,255,.25);
+    box-shadow: 0 0 16px rgba(var(--ac-rgb),.2), inset 0 0 0 1px rgba(var(--ac-rgb),.25);
     animation: optPop .28s cubic-bezier(.34,1.56,.64,1);
   }
   @keyframes optPop {
@@ -461,7 +465,7 @@
     background: rgba(140,160,220,.1); padding: 1px 5px; border-radius: 4px;
     letter-spacing: .02em;
   }
-  .opt.selected .k { color: var(--accent); background: rgba(108,140,255,.15); }
+  .opt.selected .k { color: var(--accent); background: rgba(var(--ac-rgb),.15); }
   .opt .check {
     width: 14px; height: 14px; border-radius: 50%;
     border: 1.5px solid var(--border-soft);
@@ -471,7 +475,7 @@
   }
   .opt.selected .check {
     background: var(--grad); border-color: transparent; color: #fff;
-    box-shadow: 0 0 8px rgba(108,140,255,.5);
+    box-shadow: 0 0 8px rgba(var(--ac-rgb),.5);
   }
 
   .single .opt { flex: 1 1 auto; }
@@ -482,7 +486,7 @@
     padding: 7px 10px; border-radius: var(--radius-xs);
     outline: none; transition: var(--trans);
   }
-  .opt-row input[type="text"]:focus { border-color: rgba(108,140,255,.55); box-shadow: 0 0 0 3px rgba(108,140,255,.12); }
+  .opt-row input[type="text"]:focus { border-color: rgba(var(--ac-rgb),.55); box-shadow: 0 0 0 3px rgba(var(--ac-rgb),.12); }
   .phw-head { font-size: 11px; font-weight: 700; color: var(--warn); margin-bottom: 5px; }
   .phw-ok { font-size: 11px; font-weight: 700; color: var(--accent2); }
   .phw-list { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -504,12 +508,12 @@
     outline: none;
     transition: var(--trans);
   }
-  select:focus { border-color: rgba(108,140,255,.55); box-shadow: 0 0 0 3px rgba(108,140,255,.12); }
+  select:focus { border-color: rgba(var(--ac-rgb),.55); box-shadow: 0 0 0 3px rgba(var(--ac-rgb),.12); }
   select option { background: #14192e; color: var(--text); }
 
-  .params-axis { border-color: rgba(108,140,255,.35); background: linear-gradient(135deg, rgba(108,140,255,.07), rgba(167,139,250,.04)); }
-  .params-axis .axis-head { background: linear-gradient(120deg, rgba(108,140,255,.13), rgba(167,139,250,.05)); }
-  .params-axis .axis-head:hover { background: linear-gradient(120deg, rgba(108,140,255,.2), rgba(167,139,250,.08)); }
+  .params-axis { border-color: rgba(var(--ac-rgb),.35); background: linear-gradient(135deg, rgba(var(--ac-rgb),.07), rgba(var(--ac-rgb),.04)); }
+  .params-axis .axis-head { background: linear-gradient(120deg, rgba(var(--ac-rgb),.13), rgba(var(--ac-rgb),.05)); }
+  .params-axis .axis-head:hover { background: linear-gradient(120deg, rgba(var(--ac-rgb),.2), rgba(var(--ac-rgb),.08)); }
   .content-input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
   /* ---- 프리뷰 패널 (오른쪽) ---- */
@@ -533,15 +537,15 @@
     transition: var(--trans);
     display: inline-flex; align-items: center; gap: 7px;
   }
-  .btn:hover { border-color: rgba(108,140,255,.5); transform: translateY(-1px); box-shadow: var(--glow-soft); }
+  .btn:hover { border-color: rgba(var(--ac-rgb),.5); transform: translateY(-1px); box-shadow: var(--glow-soft); }
   .btn:active { transform: translateY(0); }
   .btn.primary {
     background: linear-gradient(135deg, #6c8cff, #8b6cff);
-    border-color: rgba(108,140,255,.6);
+    border-color: rgba(var(--ac-rgb),.6);
     color: #fff;
-    box-shadow: 0 6px 20px rgba(108,140,255,.3);
+    box-shadow: 0 6px 20px rgba(var(--ac-rgb),.3);
   }
-  .btn.primary:hover { box-shadow: 0 8px 26px rgba(108,140,255,.45); }
+  .btn.primary:hover { box-shadow: 0 8px 26px rgba(var(--ac-rgb),.45); }
   .btn.ghost { background: rgba(140,160,220,.06); }
   .btn.danger { color: #fca5a5; border-color: rgba(248,113,113,.35); }
   .btn.danger:hover { border-color: var(--danger); box-shadow: 0 0 14px rgba(248,113,113,.25); }
@@ -673,7 +677,7 @@
     font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all;
     border: 1px solid var(--color-border);
   }
-  .ai-msg.user { align-self: flex-end; background: rgba(108,140,255,.16); border-color: rgba(108,140,255,.4); }
+  .ai-msg.user { align-self: flex-end; background: rgba(var(--ac-rgb),.16); border-color: rgba(var(--ac-rgb),.4); }
   .ai-msg.assistant { align-self: flex-start; background: var(--color-surface); }
   .ai-msg.note { align-self: center; max-width: 100%; font-size: 11px; color: var(--color-muted); border-style: dashed; }
   .ai-msg-imgs, .ai-attach-list { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -692,10 +696,10 @@
   .ai-suggest:empty { display: none; }
   .ai-chip {
     appearance: none; cursor: pointer; font: inherit; font-size: 11.5px; font-weight: 600;
-    color: var(--color-text); background: rgba(108,140,255,.12);
-    border: 1px solid rgba(108,140,255,.45); border-radius: 999px; padding: 5px 11px;
+    color: var(--color-text); background: rgba(var(--ac-rgb),.12);
+    border: 1px solid rgba(var(--ac-rgb),.45); border-radius: 999px; padding: 5px 11px;
   }
-  .ai-chip:hover { background: rgba(108,140,255,.24); }
+  .ai-chip:hover { background: rgba(var(--ac-rgb),.24); }
   .ai-chip:disabled { opacity: .5; cursor: not-allowed; }
   .ai-plan {
     background: var(--color-control); border: 1px solid var(--color-border);
@@ -743,20 +747,20 @@
     font-size: 12.5px; line-height: 1.75;
     white-space: pre-wrap; word-break: break-word;
     min-height: 300px; max-height: calc(100vh - 280px); overflow-y: auto;
-    box-shadow: inset 0 0 40px rgba(108,140,255,.04);
+    box-shadow: inset 0 0 40px rgba(var(--ac-rgb),.04);
   }
 
   .empty-hint {
     display: none;
-    border: 1px dashed rgba(108,140,255,.4);
-    background: linear-gradient(135deg, rgba(108,140,255,.08), rgba(167,139,250,.06));
+    border: 1px dashed rgba(var(--ac-rgb),.4);
+    background: linear-gradient(135deg, rgba(var(--ac-rgb),.08), rgba(var(--ac-rgb),.06));
     border-radius: var(--radius);
     padding: 13px 18px;
     font-size: 12.5px; color: var(--text);
     align-items: center; gap: 11px;
   }
   .empty-hint.show { display: flex; }
-  .empty-hint .eh-icon { font-size: 20px; filter: drop-shadow(0 0 10px rgba(108,140,255,.5)); }
+  .empty-hint .eh-icon { font-size: 20px; filter: drop-shadow(0 0 10px rgba(var(--ac-rgb),.5)); }
   .empty-hint b { color: var(--accent); }
 
   .rule-note {
@@ -802,12 +806,12 @@
   .preset-section-title:first-child { border-top: none; padding-top: 0; }
   .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 4px; }
   .preset-chip {
-    border: 1px solid var(--border-soft); background: rgba(108,140,255,.06);
+    border: 1px solid var(--border-soft); background: rgba(var(--ac-rgb),.06);
     color: var(--text); font-size: 11px; font-weight: 600; font-family: inherit;
     padding: 8px 6px; border-radius: var(--radius-xs); cursor: pointer;
     transition: var(--trans); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .preset-chip:hover { border-color: var(--accent); background: rgba(108,140,255,.14); transform: translateY(-1px); }
+  .preset-chip:hover { border-color: var(--accent); background: rgba(var(--ac-rgb),.14); transform: translateY(-1px); }
   .preset-chip.chip-full { border-color: rgba(251,191,36,.35); background: rgba(251,191,36,.07); }
   .preset-chip.chip-full:hover { border-color: var(--warn); background: rgba(251,191,36,.14); }
   .preset-new { display: flex; gap: 7px; }
@@ -819,7 +823,7 @@
     padding: 8px 11px; border-radius: var(--radius-xs);
     outline: none; transition: var(--trans);
   }
-  #presetName:focus { border-color: rgba(108,140,255,.55); box-shadow: 0 0 0 3px rgba(108,140,255,.12); }
+  #presetName:focus { border-color: rgba(var(--ac-rgb),.55); box-shadow: 0 0 0 3px rgba(var(--ac-rgb),.12); }
   .preset-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
   .preset-item {
     display: flex; align-items: center; gap: 8px;
@@ -837,7 +841,7 @@
     color: var(--muted); font-size: 10px; font-weight: 600; font-family: inherit;
     padding: 3px 8px; border-radius: 6px; cursor: pointer; transition: var(--trans);
   }
-  .preset-item .pi-load:hover { color: var(--accent); border-color: rgba(108,140,255,.5); }
+  .preset-item .pi-load:hover { color: var(--accent); border-color: rgba(var(--ac-rgb),.5); }
   .preset-item .pi-del:hover { color: var(--danger); border-color: rgba(248,113,113,.5); }
   .preset-empty { font-size: 11px; color: var(--muted); text-align: center; padding: 8px 0; }
 
@@ -892,13 +896,371 @@
     *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     .btn:hover, .opt:hover, .preset-chip:hover { transform: none; }
   }
+
+  /* =====================================================================
+     시즌2 「편집실」 — 3단(축 레일 · 작업대 · 프롬프트 패널), 차콜 + 앰버 한 색
+     기존 규칙 위에 덮어쓰는 층. 기능·출력과 무관한 화면 규칙만 둔다.
+     ===================================================================== */
+  body { background: var(--bg); font-family: var(--font-ui); font-size: 13px; }
+  body::before { display: none; }
+  ::selection { background: rgba(var(--ac-rgb), .3); }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, .toggle-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ripple { display: none; }
+
+  /* ---- 헤더 ---- */
+  header {
+    min-height: var(--header-h); padding: 8px 16px; gap: 12px;
+    justify-content: flex-start; flex-wrap: nowrap;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  header h1 {
+    font-size: 15px; gap: 9px; flex-wrap: nowrap; white-space: nowrap;
+    background: none; -webkit-text-fill-color: currentColor; color: var(--text);
+  }
+  .logo-mark { width: 24px; height: 24px; border-radius: 6px; background: var(--accent); position: relative; flex: 0 0 auto; }
+  .logo-mark::after { content: ''; position: absolute; left: 9px; top: 6px; border-left: 9px solid var(--on-accent); border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
+  header .badge { color: var(--muted); -webkit-text-fill-color: var(--muted); border-color: var(--border); background: transparent; box-shadow: none; font-weight: 600; }
+  .header-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .header-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .header-actions .btn { padding: 6px 11px; font-size: 12px; text-decoration: none; }
+
+  /* ---- 버튼 ---- */
+  .btn { background: var(--panel2); border-color: var(--border); border-radius: var(--radius-sm); box-shadow: none; }
+  .btn:hover { border-color: #43464e; background: var(--panel3); transform: none; box-shadow: none; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; box-shadow: none; }
+  .btn.primary:hover { background: #f6b955; border-color: #f6b955; box-shadow: none; }
+  .btn.ghost { background: transparent; }
+  .btn.ghost:hover { background: var(--panel2); }
+  .btn:disabled:hover { background: var(--panel2); }
+  .btn.primary:disabled:hover { background: var(--accent); }
+
+  /* ---- 선택 요약 바 ---- */
+  .summary-bar { background: var(--panel); border-bottom: 1px solid var(--border); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .chip { background: var(--panel2); border-color: var(--border); }
+  .chip:hover { box-shadow: none; }
+
+  /* ---- 3단 레이아웃 ---- */
+  .layout { grid-template-columns: 300px minmax(0, 1fr) 430px; }
+  @media (max-width: 1279px) and (min-width: 1001px) { .layout { grid-template-columns: 260px minmax(0, 1fr) 360px; } }
+
+  /* ---- 왼쪽: 축 레일 ---- */
+  .slots-col { background: var(--panel); border-right: 1px solid var(--border); }
+  .slots-toolbar { background: var(--panel); border-bottom: 1px solid var(--border); padding: 12px 12px 10px; gap: 8px; }
+  #searchInput { background: var(--panel2); border-color: var(--border); border-radius: var(--radius-sm); }
+  #searchInput:focus { border-color: var(--accent); box-shadow: none; }
+  .seg { background: var(--panel2); border-color: var(--border); border-radius: var(--radius-sm); }
+  .seg button { border-radius: 6px; }
+  .seg button.on { background: var(--panel3); color: var(--text); box-shadow: none; }
+  .toggle-chip { background: var(--panel2); border-color: var(--border); border-radius: var(--radius-sm); }
+  .toggle-chip.on { color: var(--accent); border-color: rgba(var(--ac-rgb), .6); background: rgba(var(--ac-rgb), .08); }
+  .group-nav { display: flex; flex-wrap: wrap; gap: 4px; }
+  .group-nav:empty { display: none; }
+  .gn-chip {
+    appearance: none; border: 1px solid transparent; background: var(--panel2); color: var(--muted);
+    font: inherit; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; cursor: pointer;
+  }
+  .gn-chip:hover { color: var(--text); border-color: var(--border); }
+  .gn-chip b { color: var(--accent); margin-left: 3px; }
+  #slots { padding: 0 12px 24px; }
+  .group-head {
+    position: sticky; top: 0; z-index: 2; background: var(--panel);
+    color: var(--accent3); font-size: 10.5px; letter-spacing: .06em; padding: 12px 2px 7px; margin: 0;
+  }
+  .group-head:first-child { padding-top: 12px; }
+  .group-head::after { background: var(--border); }
+
+  /* ---- 축 카드 ---- */
+  .axis {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    margin-bottom: 8px; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .axis:hover { border-color: #3a3d44; box-shadow: none; }
+  .axis.axis-warn { border-left: 3px solid var(--accent); }
+  .axis-head { padding: 9px 11px; background: none; gap: 8px; }
+  .axis-head:hover { background: var(--panel2); }
+  .axis-head-left { flex: 1; }
+  .axis-title { font-size: 12.5px; gap: 5px; }
+  .axis-title .tag { font-size: 9.5px; padding: 1px 6px; border-radius: 5px; }
+  .tag.core { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px rgba(var(--ac-rgb), .55); }
+  .tag.opt { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
+  #slots .tag.opt { display: none; }
+  .tag.r2v { background: transparent; box-shadow: inset 0 0 0 1px rgba(60, 207, 145, .45); }
+  .tag.lock-tag { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); font-weight: 600; }
+  .count-badge {
+    margin-left: auto; max-width: 150px; overflow: hidden; text-overflow: ellipsis;
+    background: transparent; border: 0; padding: 0; font-size: 11px; font-weight: 700; color: var(--muted);
+  }
+  .count-badge.has { color: var(--accent); background: transparent; box-shadow: none; }
+  .count-badge.miss { color: var(--danger); background: transparent; }
+  .axis-desc { font-size: 11px; margin-top: 1px; }
+  .axis-arrow { font-size: 10px; }
+  .axis-body { padding: 4px 11px 11px; border-top: 0; }
+  .axis-locked .axis-body { display: none; }
+  .axis-locked .axis-desc { display: none; }
+
+  .options { gap: 5px; }
+  .single .opt { flex: 0 1 auto; }
+  .opt {
+    padding: 5px 10px; border-radius: 7px; font-size: 12px; gap: 5px;
+    background: var(--panel2); border: 1px solid var(--border); color: #d6d4cf;
+  }
+  .opt:hover { border-color: #4a4d55; transform: none; box-shadow: none; }
+  .opt .k { display: none; }
+  .opt .check { display: none; }
+  .opt.selected {
+    background: rgba(var(--ac-rgb), .13); border-color: var(--accent); color: #ffdcaa; font-weight: 700;
+    box-shadow: none; animation: none;
+  }
+  .opt.selected .check { display: grid; width: 13px; height: 13px; background: var(--accent); color: var(--on-accent); border: 0; box-shadow: none; font-size: 9px; }
+  .axis-locked .opt-disabled, .opt.opt-disabled { opacity: .4; }
+
+  .refmat-slot, .rs-num, .rg-chip.sel { background: rgba(var(--ac-rgb), .1); }
+  .rg-chip { background: var(--panel2); }
+  .no-result { background: var(--panel2); border-color: var(--border); }
+
+  /* ---- 가운데: 작업대 ---- */
+  .preview { background: var(--bg); padding: 14px 18px 24px; gap: 12px; }
+  .preview-toolbar { gap: 6px; }
+  .pt-label { font-size: 11px; font-weight: 700; color: var(--muted); margin-right: 2px; }
+  .preview-toolbar .btn { padding: 6px 11px; font-size: 12px; }
+  .wizard, .wizard-inline { background: var(--panel); border: 1px solid var(--border); box-shadow: none; border-radius: var(--radius); padding: 12px 14px; }
+  .wz-title { color: var(--text); }
+  .wz-result { background: rgba(var(--ac-rgb), .07); color: #ffdcaa; }
+
+  .ai-composer { background: var(--panel); border: 1px solid var(--border); box-shadow: none; }
+  .ai-composer .axis-head, .ai-composer .axis-head:hover { background: none; padding: 12px 14px 4px; }
+  .ai-composer .axis-title { font-size: 14px; }
+  .ai-composer .axis-body { padding: 8px 14px 14px; }
+  .ai-title-icon { color: var(--accent); }
+  .ai-tabs {
+    border-bottom: 0; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 9px; padding: 3px; gap: 2px; align-self: flex-start; max-width: 100%;
+  }
+  .ai-tab { border: 0; border-radius: 6px; margin-bottom: 0; padding: 6px 13px; }
+  .ai-tab[aria-selected="true"] { background: var(--panel3); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .ai-field label { font-size: 11px; }
+  .ai-field input, .ai-field textarea, .ai-field select, .ai-chat-input-row textarea, .ai-defaults textarea { background: var(--panel2); border-color: var(--border); }
+  .ai-composer input:focus-visible, .ai-composer textarea:focus-visible, .ai-composer select:focus-visible, .ai-composer button:focus-visible { outline-offset: 2px; }
+  .ai-security-note {
+    background: transparent; border: 0; border-left: 3px solid rgba(240, 194, 75, .6); border-radius: 0;
+    color: var(--muted); padding: 2px 0 2px 10px; font-size: 11px;
+  }
+  .ai-security-note b { color: var(--warn); }
+  .ai-chat-log, .ai-plan, .up-voice, .up-drop { background: var(--panel2); border-color: var(--border); }
+  .ai-msg.user { background: rgba(var(--ac-rgb), .12); border-color: rgba(var(--ac-rgb), .35); }
+  .ai-msg.assistant { background: var(--panel); }
+  .ai-chip { background: var(--panel2); border-color: var(--border); }
+  .ai-chip:hover { background: var(--panel3); border-color: rgba(var(--ac-rgb), .5); }
+  .ai-defaults { background: var(--panel2); border-color: var(--border); }
+  .up-table th { background: var(--panel2); }
+
+  .params-axis { background: var(--panel); border-color: var(--border); }
+  .params-axis .axis-head, .params-axis .axis-head:hover { background: none; padding: 12px 14px; }
+  .params-axis .axis-head:hover { background: var(--panel2); }
+  .params-axis .axis-title { font-size: 14px; }
+  .params-axis .axis-body { padding: 4px 14px 14px; }
+  .opt-row input[type="text"], .opt-row input[type="number"], select, .tl-field input, .sm-field input, .sm-field select, .dur-extra input, .wz-step select, .wz-step input, #presetName {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-xs); color: var(--text);
+  }
+  .opt-row input[type="number"] { width: 100%; padding: 7px 10px; font: inherit; font-size: 12px; }
+  .opt-row input[type="text"]:focus, select:focus, .tl-field input:focus, .sm-field input:focus, .sm-field select:focus, #presetName:focus { border-color: var(--accent); box-shadow: none; }
+  select option { background: var(--panel2); }
+  .opt-label, .tl-label, .sm-label { font-size: 11px; color: var(--muted); }
+
+  /* ---- 컷 타임라인 ---- */
+  .tl-ruler { margin-top: 12px; }
+  .tlr-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .tlr-title { font-size: 13px; font-weight: 800; }
+  .tlr-sub { font-size: 11px; color: var(--muted); }
+  .tlr-all { margin-left: auto; padding: 4px 10px; font-size: 11.5px; }
+  .tlr-cuts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(84px, 1fr); gap: 4px; overflow-x: auto; padding-bottom: 2px; }
+  .tlr-cut {
+    appearance: none; text-align: left; font: inherit; color: var(--text); cursor: pointer;
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px;
+  }
+  .tlr-cut:hover { border-color: #4a4d55; }
+  .tlr-cut b { display: block; font-size: 12px; }
+  .tlr-cut small { display: block; font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tlr-cut[aria-pressed="true"] { border-color: var(--accent); background: rgba(var(--ac-rgb), .08); }
+  .tlr-bar { display: block; height: 3px; border-radius: 2px; background: var(--panel3); margin-top: 6px; overflow: hidden; }
+  .tlr-bar i { display: block; height: 100%; background: var(--accent2); }
+  .tlr-cut.warn small { color: var(--warn); }
+  .has-ruler .tl-head { display: none; }
+  .tl-focus .tl-row:not(.tl-active) { display: none; }
+  .tl-head { color: var(--text); font-size: 12.5px; }
+  .tl-row { background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
+  .tl-focus .tl-row.tl-active { border-color: rgba(var(--ac-rgb), .45); }
+  .tl-sec { font-size: 12.5px; }
+  .tl-time { color: var(--accent); }
+  .tl-fields { gap: 8px 10px; }
+  .tl-field input { padding: 7px 9px; font-size: 12px; }
+  .sm-head { color: var(--text); }
+  .sm-row { background: transparent; border-color: var(--border); }
+  .dur-extra b { color: var(--accent); }
+
+  /* ---- 오른쪽: 프롬프트 패널 ---- */
+  .out-col { display: flex; flex-direction: column; min-width: 0; background: var(--panel); border-left: 1px solid var(--border); }
+  .out-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .out-title { font-size: 14px; font-weight: 800; margin-right: auto; }
+  .out-head .btn { padding: 5px 10px; font-size: 12px; }
+  .out-warn { padding: 9px 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 5px; }
+  .out-warn:empty { display: none; }
+  .phw-head { font-size: 11.5px; margin: 0; }
+  .phw-list { gap: 4px; }
+  .phw-chip { font-size: 11px; background: transparent; border-color: rgba(240, 194, 75, .4); }
+  .empty-hint { margin: 12px 14px 0; background: var(--panel2); border: 1px dashed var(--border); }
+  .empty-hint .eh-icon { filter: none; }
+  #promptOut {
+    flex: 1 1 auto; min-height: 240px; max-height: none;
+    background: transparent; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+    padding: 14px 16px; font-family: var(--font-prompt); font-size: 13px; line-height: 1.85; color: #dedcd6;
+  }
+  #promptOut .pm-sec { color: var(--accent); font-weight: 700; }
+  #promptOut .pm-cut { color: var(--accent); font-weight: 700; }
+  #promptOut .pm-ph { color: var(--warn); background: rgba(240, 194, 75, .14); border-radius: 3px; }
+  .rule-note {
+    margin: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent;
+    color: var(--muted); font-size: 10.5px; line-height: 1.6; padding: 8px 14px;
+  }
+  .meta-bar { padding: 8px 14px; gap: 4px 12px; font-size: 10.5px; border-top: 1px solid var(--border); }
+  .meta-bar .warn-line { display: none; }
+  .copy-bar { padding: 10px 14px 12px; border-top: 1px solid var(--border); }
+  .copy-bar .btn { width: 100%; justify-content: center; padding: 11px 16px; font-size: 13.5px; }
+
+  /* ---- 프리셋 팝오버 · 토스트 ---- */
+  .preset-pop { background: var(--panel); border-color: var(--border); backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
+  .preset-chip { background: var(--panel2); border-color: var(--border); }
+  .preset-chip:hover { transform: none; background: var(--panel3); }
+  .preset-item { background: var(--panel2); }
+  .toast { background: var(--panel3); border-color: rgba(60, 207, 145, .45); box-shadow: var(--shadow); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+  /* ---- 넓은 화면: 세 열이 각자 스크롤 ---- */
+  @media (min-width: 1001px) {
+    .out-col { min-height: 0; overflow: hidden; }
+    #promptOut { min-height: 0; overflow-y: auto; }
+    .header-sub { display: none; }
+  }
+  @media (min-width: 1440px) { .header-sub { display: block; } }
+
+  /* ---- 좁은 화면: 한 열 + 아래 탭바 (탭바 스크립트가 없으면 세 열을 차례로 쌓는다) ---- */
+  .pane-tabs { display: none; }
+  @media (max-width: 1000px) {
+    header { flex-wrap: wrap; padding: 10px 12px; gap: 8px; }
+    header h1 { font-size: 15px; }
+    header .badge, .header-sub { display: none; }
+    .header-actions { width: 100%; margin-left: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+    .header-actions > * { flex: 0 0 auto; }
+    .preset-wrap { position: static; }
+    .preset-pop { position: fixed; top: 96px; left: 12px; right: 12px; width: auto; max-height: calc(100vh - 180px); }
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .slots-col { border-right: 0; }
+    .out-col { border-left: 0; border-top: 1px solid var(--border); }
+    #promptOut { max-height: 70vh; overflow-y: auto; }
+    .group-head { position: static; }
+    body[data-pane] { padding-bottom: 76px; }
+    body[data-pane="axes"] .preview, body[data-pane="axes"] .out-col,
+    body[data-pane="make"] .slots-col, body[data-pane="make"] .out-col,
+    body[data-pane="out"] .slots-col, body[data-pane="out"] .preview { display: none; }
+    body[data-pane="out"] #promptOut { max-height: none; }
+    body[data-pane="out"] .out-col { border-top: 0; min-height: calc(100vh - 170px); }
+    .pane-tabs {
+      display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
+      gap: 4px; align-items: center; padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+      background: var(--panel); border-top: 1px solid var(--border);
+    }
+    .pane-tab {
+      flex: 1; appearance: none; border: 0; background: transparent; color: var(--muted);
+      font: inherit; font-size: 12px; font-weight: 700; padding: 9px 4px; border-radius: 8px; cursor: pointer; position: relative;
+    }
+    .pane-tab[aria-selected="true"] { color: var(--accent); background: var(--panel2); }
+    .pane-tab .pt-badge { display: inline-block; min-width: 16px; margin-left: 3px; padding: 0 4px; border-radius: 99px; background: rgba(240, 194, 75, .2); color: var(--warn); font-size: 10px; }
+    .pane-tabs .btn.primary { flex: 1.3; justify-content: center; padding: 10px 8px; }
+    .toast { bottom: 86px; }
+  }
+  @media (max-width: 640px) {
+    .preview { padding: 12px; }
+    .tl-fields { grid-template-columns: 1fr; }
+    .ai-tabs { align-self: stretch; }
+    .ai-tab { flex: 1 0 auto; padding: 6px 9px; font-size: 11.5px; }
+  }
+  .count-badge:not(.has):not(.miss) { display: none; }
+  .ci-sub { font-size: 12.5px; font-weight: 800; margin: 16px 0 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .tl-ruler { margin-top: 4px; }
+  @media (max-width: 1000px) { body[data-pane] .copy-bar { display: none; } }
+  @media (max-width: 640px) { .ai-tabs { flex-wrap: wrap; } .ai-tab { flex: 1 1 auto; } }
+  .wz-result:empty { display: none; }
+  .summary-bar.show { max-height: 30vh; overflow-y: auto; }
+  .out-col > * { flex-shrink: 0; }
+  .out-col > #promptOut { flex-shrink: 1; }
+  .out-warn { max-height: 28vh; overflow-y: auto; }
+  .pane-tab .pt-badge[hidden] { display: none; }
+  /* 현재 선택: 기본은 닫힘(토글). 열어도 한 줄 띠로만 — 옆으로 밀어서 본다 */
+  .summary-bar.show { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-height: none; min-height: 0; padding: 6px 16px; scrollbar-width: thin; }
+  .summary-bar .chip { flex: 0 0 auto; max-width: 260px; }
+  #summaryToggleBtn[aria-pressed="true"] { color: var(--accent); border-color: rgba(var(--ac-rgb), .6); background: rgba(var(--ac-rgb), .08); }
+  /* ===== 시즌2 정리 — 과한 정보 줄이기 ===== */
+  .axis.collapsed .axis-desc { display: none; }
+  #slots .axis.collapsed .axis-head { padding-top: 8px; padding-bottom: 8px; }
+  .opt-more { display: none; }
+  .ai-composer .axis-desc { display: none; }
+  .ai-composer .axis-head { align-items: center; }
+  .ai-composer #wizardOpenBtn { padding: 5px 10px; font-size: 12px; flex: 0 0 auto; }
+  .ai-connect { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel2); }
+  .ai-connect > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: 12px; }
+  .ai-connect > summary::-webkit-details-marker { display: none; }
+  .ai-connect > summary::after { content: '▾'; margin-left: auto; color: var(--muted); font-size: 10px; }
+  .ai-connect[open] > summary::after { content: '▴'; }
+  .ac-title { font-weight: 700; }
+  .ac-state { color: var(--warn); font-size: 11.5px; }
+  .ai-connect.ok .ac-state { color: var(--accent2); }
+  .ac-body { padding: 4px 10px 10px; display: flex; flex-direction: column; gap: 10px; }
+  .ai-connect .ai-field input, .ai-connect .ai-field select { background: var(--panel); }
+  .ci-hint { font-weight: 500; font-size: 11px; color: var(--muted); margin-left: 6px; }
+  .ci-more { margin-top: 10px; }
+  .ci-more > summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); padding: 6px 0; }
+  .ci-more > summary:hover { color: var(--text); }
+  .ci-more.has-value > summary span { color: var(--accent); }
+  .ci-more > .content-input-grid { margin-top: 6px; }
+  .rule-note > summary { cursor: pointer; color: var(--accent2); font-weight: 600; list-style: none; }
+  .rule-note > summary::-webkit-details-marker { display: none; }
+  .rule-note > summary::after { content: ' ▾'; color: var(--muted); }
+  .rule-note[open] > summary::after { content: ' ▴'; }
+  .rn-body { margin-top: 4px; }
+  .meta-bar { display: none; }
+  .btn[hidden] { display: none; }
+  .axis.collapsed .title-more { display: none; }
+  [data-axis="content"] .axis-desc { display: none; }
 </style>
 </head>
 <body>
 
 <header>
-  <h1><span class="title-emoji">🎬</span> 시던스 2.5 프롬프트 메이커 <span class="badge">44축 · 공식 규칙 준수</span></h1>
-  <div class="header-sub">🌐 UI는 한국어 · 프롬프트는 중국어 · 대사만 한국어 — 시던스 2.5 공식 규칙 준수 · <a href="README.html" target="_blank" style="color:var(--accent)">📖 사용 가이드</a></div>
+  <h1><span class="logo-mark" aria-hidden="true"></span>시던스 2.5 프롬프트 메이커 <span class="badge">44축 · 공식 규칙 준수</span></h1>
+  <div class="header-actions">
+    <button class="btn ghost" id="summaryToggleBtn" title="현재 선택 요약 표시/숨김">👁️ 현재 선택</button>
+    <div class="preset-wrap">
+        <button class="btn ghost" id="presetBtn">📁 프리셋</button>
+        <div class="preset-pop" id="presetPop">
+          <h4>📁 프리셋 불러오기</h4>
+          <!-- A. 기본 12종 (핵심 축 빠르게) -->
+          <div class="preset-section-title">기본 (핵심 축 세팅)</div>
+          <div class="preset-grid" id="presetGrid"></div>
+          <!-- B. 세부 확장 (기본 + 인물·소리·조명까지) -->
+          <div class="preset-section-title">세부 확장 (⚡ 풀 세팅)</div>
+          <div class="preset-grid" id="presetGridFull"></div>
+          <!-- 사용자 저장 -->
+          <div class="preset-section-title">💾 저장한 프리셋 <span style="font-weight:400;color:var(--muted);font-size:10px">localStorage</span></div>
+          <div class="preset-new">
+            <input id="presetName" type="text" placeholder="새 프리셋 이름" maxlength="24">
+            <button class="btn primary" id="presetSave">저장</button>
+          </div>
+          <div class="preset-list" id="presetList"></div>
+        </div>
+      </div>
+    <button class="btn ghost" id="resetBtn">초기화</button>
+    <a class="btn ghost" href="README.html" target="_blank">📖 사용 가이드</a>
+  </div>
 </header>
 
 <div class="summary-bar" id="summaryBar"></div>
@@ -920,39 +1282,15 @@
           <span class="tbox"></span> 필수 축만
         </div>
       </div>
+      <nav class="group-nav" id="groupNav" aria-label="축 그룹 바로가기"></nav>
     </div>
     <div id="slots"></div>
   </aside>
 
   <!-- ===================== 오른쪽: 프롬프트 프리뷰 ===================== -->
   <main class="preview">
-    <div class="preview-toolbar">
-      <button class="btn primary" id="wizardOpenBtn">🎤 인터뷰로 시작</button>
-      <button class="btn primary" id="chatOpenBtn" title="DeepSeek와 대화하며 영상을 기획하고 메이커 규칙대로 프롬프트 생성">💬 자유대화로 기획</button>
-      <button class="btn primary" id="copyBtn">📋 프롬프트 복사</button>
-      <button class="btn ghost" id="summaryToggleBtn" title="현재 선택 요약 표시/숨김">👁️ 현재 선택</button>
-      <button class="btn ghost" id="langToggleBtn" title="작성된 프롬프트를 한국어로 번역해서 봅니다. 복사는 항상 중국어 원문으로 됩니다.">🇰🇷 한글로 보기</button>
-      <button class="btn ghost" id="resetBtn">초기화</button>
-      <div class="preset-wrap">
-        <button class="btn ghost" id="presetBtn">📁 프리셋</button>
-        <div class="preset-pop" id="presetPop">
-          <h4>📁 프리셋 불러오기</h4>
-          <!-- A. 기본 12종 (핵심 축 빠르게) -->
-          <div class="preset-section-title">기본 (핵심 축 세팅)</div>
-          <div class="preset-grid" id="presetGrid"></div>
-          <!-- B. 세부 확장 (기본 + 인물·소리·조명까지) -->
-          <div class="preset-section-title">세부 확장 (⚡ 풀 세팅)</div>
-          <div class="preset-grid" id="presetGridFull"></div>
-          <!-- 사용자 저장 -->
-          <div class="preset-section-title">💾 저장한 프리셋 <span style="font-weight:400;color:var(--muted);font-size:10px">localStorage</span></div>
-          <div class="preset-new">
-            <input id="presetName" type="text" placeholder="새 프리셋 이름" maxlength="24">
-            <button class="btn primary" id="presetSave">저장</button>
-          </div>
-          <div class="preset-list" id="presetList"></div>
-        </div>
-      </div>
-    </div>
+    <!-- 「자유대화로 기획」 바로가기는 AI 탭과 겹쳐 시즌2에서 화면에 내지 않는다 (기존 처리기와 호환용으로 남김) -->
+    <button class="btn ghost" id="chatOpenBtn" hidden title="DeepSeek와 대화하며 영상을 기획하고 메이커 규칙대로 프롬프트 생성">💬 자유대화로 기획</button>
 
     <!-- ===== 🎤 인라인 인터뷰 (메인 노출 — 발견성 개선) ===== -->
     <div class="wizard wizard-inline" id="wizardInline" style="display:none">
@@ -993,9 +1331,13 @@
           </h2>
           <div class="axis-desc">한국어 요청을 검증된 44축과 콘텐츠로 구성한 뒤 <span class="nowrap ai-subtitle-modifier ai-generator-name">기존 결정론적 프롬프트 생성기</span>에 적용</div>
         </div>
+        <button class="btn ghost" id="wizardOpenBtn" type="button" title="질문에 답하면 영상 프롬프트를 한 번에 구성">🎤 인터뷰로 시작</button>
       </div>
       <div class="axis-body">
         <form class="ai-form" id="aiComposerForm" novalidate>
+          <details class="ai-connect" id="aiConnect" open>
+            <summary><span class="ac-title">⚙ 연결 설정</span> <span class="ac-state" id="aiConnectState">DeepSeek 키를 넣어 주세요</span></summary>
+            <div class="ac-body">
           <div class="ai-config-grid">
             <div class="ai-field">
               <label for="aiApiKey">DeepSeek API 키</label>
@@ -1011,6 +1353,9 @@
               </select>
             </div>
           </div>
+          <div class="ai-security-note" id="aiSecurityNote"><b>보안·연결 안내:</b> 키는 이 탭의 입력 메모리에만 둡니다. <span class="nowrap ai-copy-token">브라우저 개발자 도구나 확장 프로그램</span>에서는 키를 볼 수 있습니다. DeepSeek는 <span class="nowrap ai-copy-token">브라우저 직접 호출과 <code>file://</code> 지원을 공식 보장하지 않습니다.</span> CORS 오류가 나면 문서의 로컬 HTTP 서버를 시도해 보세요. <span class="nowrap ai-copy-token">항상 해결되는 것은 아닙니다.</span> 계속 차단되면 <span class="nowrap ai-copy-token">프록시/백엔드가 필요합니다.</span></div>
+            </div>
+          </details>
           <!-- 탭 버튼은 각 탭 스크립트가 AITabs.register()로 만든다. 패널만 여기에 둔다 (data-tab-label = 탭 이름) -->
           <div class="ai-tabs" id="aiTabs" role="tablist" aria-label="AI 구성 방식"></div>
           <div class="ai-panel" id="aiPanelOnce" data-tab-label="한 번에 구성" hidden>
@@ -1112,7 +1457,6 @@
             </div>
             <div class="up-result" id="upResult" hidden></div>
           </div>
-          <div class="ai-security-note" id="aiSecurityNote"><b>보안·연결 안내:</b> 키는 이 탭의 입력 메모리에만 둡니다. <span class="nowrap ai-copy-token">브라우저 개발자 도구나 확장 프로그램</span>에서는 키를 볼 수 있습니다. DeepSeek는 <span class="nowrap ai-copy-token">브라우저 직접 호출과 <code>file://</code> 지원을 공식 보장하지 않습니다.</span> CORS 오류가 나면 문서의 로컬 HTTP 서버를 시도해 보세요. <span class="nowrap ai-copy-token">항상 해결되는 것은 아닙니다.</span> 계속 차단되면 <span class="nowrap ai-copy-token">프록시/백엔드가 필요합니다.</span></div>
           <div class="ai-status" id="aiStatus" role="status" aria-live="polite" aria-atomic="true" data-state="default">API 키와 요청을 입력하면 현재 수동 설정을 검증된 결과로 <span class="nowrap ai-status-predicate">한 번에 교체합니다.</span></div>
         </form>
       </div>
@@ -1128,6 +1472,8 @@
         <div class="axis-arrow">▼</div>
       </div>
       <div class="axis-body">
+        <div id="timelineWrap" style="margin-top:10px"></div>
+        <div class="ci-sub">공통 내용 <span class="ci-hint">비우면 &lt;...&gt; 자리표시자 유지</span></div>
         <div class="content-input-grid">
           <div class="opt-row"><div class="opt-label">주체 (누가)</div>
             <input id="ci_subject" type="text" placeholder="예: 카페 테라스의 여자 친구 둘" oninput="renderPrompt()">
@@ -1150,6 +1496,10 @@
               <option value="kodef">대사 표기: 목소리 정의를 한국어로 — 대사 언어: 한국어 + 서울 억양, 말투: …, 猫说：{대사} (시험용)</option>
             </select>
           </div>
+        </div>
+        <details class="ci-more" id="ciMore">
+          <summary>더 보기 — 끝 상태·톤·CTA·훅·소리·외모 등 <span id="ciMoreCount">10칸</span></summary>
+          <div class="content-input-grid">
           <div class="opt-row"><div class="opt-label">끝 상태 (컷 마무리)</div>
             <input id="ci_ending" type="text" placeholder="예: 두 사람이 마주 보며 웃는다" oninput="renderPrompt()">
           </div>
@@ -1180,10 +1530,9 @@
           <div class="opt-row"><div class="opt-label">말하는 주체 (중국어 명사 — 비우면 주체·외모 글을 보고 他说/她说)</div>
             <input id="ci_speaker" type="text" placeholder="예: 猫 → 猫说：{대사}" oninput="renderPrompt()">
           </div>
-        </div>
-        <div id="timelineWrap" style="margin-top:10px"></div>
+          </div>
+        </details>
         <div id="subjectMatrixWrap" style="margin-top:10px"></div>
-        <div id="placeholderWarn" style="margin-top:10px"></div>
       </div>
     </div>
 
@@ -1249,14 +1598,27 @@
       </div>
     </div>
 
+  </main>
+
+  <!-- ===================== 오른쪽: 프롬프트 출력 (시즌2 — 늘 보이는 패널) ===================== -->
+  <aside class="out-col" id="outCol" aria-label="프롬프트">
+    <div class="out-head">
+      <h2 class="out-title">프롬프트</h2>
+      <button class="btn ghost" id="langToggleBtn" title="작성된 프롬프트를 한국어로 번역해서 봅니다. 복사는 항상 중국어 원문으로 됩니다.">🇰🇷 한글로 보기</button>
+    </div>
+    <div class="out-warn" id="placeholderWarn"></div>
     <div class="empty-hint" id="emptyHint">
       <span class="eh-icon">✨</span>
       <div>좌측 패널에서 <b>① 작업 유형</b>부터 선택하세요 — 축을 고르면 프롬프트가 여기에 자동으로 조립됩니다.</div>
     </div>
     <div id="promptOut" contenteditable="false"></div>
-    <div class="rule-note">⚠️ 공식 규칙 자동 적용: 파라미터(비율·fps·길이)는 프롬프트에 미포함 · 대사는 대사언어 명시 · 효과음 &lt;&gt; / 음악 () / 대사 {} 기호 · 네거티브 최소화<br>🎬 영상미 연출 규칙: 컷마다 다른 카메라 움직임 1개 · 운경 이름은 공식 용어로</div>
+    <details class="rule-note"><summary>✓ 공식 규칙 적용됨 · 영상미 규칙 적용됨</summary><div class="rn-body">⚠️ 공식 규칙 자동 적용: 파라미터(비율·fps·길이)는 프롬프트에 미포함 · 대사는 대사언어 명시 · 효과음 &lt;&gt; / 음악 () / 대사 {} 기호 · 네거티브 최소화<br>🎬 영상미 연출 규칙: 컷마다 다른 카메라 움직임 1개 · 운경 이름은 공식 용어로</div></details>
     <div class="meta-bar" id="metaBar"></div>
-  </main>
+    <div class="copy-bar">
+      <button class="btn primary" id="copyBtn">📋 프롬프트 복사</button>
+    </div>
+
+  </aside>
 </div>
 
 <div class="toast" id="toast"><span class="t-ico">✅</span><span id="toastMsg">복사됨!</span></div>
@@ -2837,13 +3199,15 @@ function renderSlots() {
       ? `<div class="group-head">${a.group}</div>`
       : '';
     lastGroup = a.group;
-    const countBadge = `<span class="count-badge ${nSel ? 'has' : ''} ${miss ? 'miss' : ''}">선택됨: ${nSel}개${miss ? ' · 미선택!' : ''}</span>`;
+    /* 시즌2: 몇 개를 골랐는지 대신 고른 값을 보여 준다 (접어 둬도 무엇을 골랐는지 보이게) */
+    const firstSel = nSel ? String((a.options.find(o => o.k === Array.from(state[a.id])[0]) || {}).label || Array.from(state[a.id])[0]).split(' — ')[0] : '';
+    const countBadge = `<span class="count-badge ${nSel ? 'has' : ''} ${miss ? 'miss' : ''}" title="선택됨: ${nSel}개">${nSel ? escapeHtml(firstSel) + (nSel > 1 ? ` 외 ${nSel - 1}` : '') : (miss ? '미선택' : '—')}</span>`;
     return `${groupHtml}
-    <div class="axis ${lockFinal ? 'axis-locked' : ''} ${miss ? 'axis-warn' : ''}" data-axis="${a.id}">
+    <div class="axis ${lockFinal ? 'axis-locked' : ''} ${miss ? 'axis-warn' : ''} ${openAxes.has(a.id) || q || miss ? '' : 'collapsed'}" data-axis="${a.id}">
       <div class="axis-head" onclick="${lockFinal ? '' : `toggleAxis('${a.id}')`}" ${lockFinal ? 'style="cursor:not-allowed;opacity:.55"' : ''}>
         <div class="axis-head-left">
           <div class="axis-title">
-            ${a.title}
+            ${a.title.includes(' — ') ? `${a.title.slice(0, a.title.indexOf(' — '))}<span class="title-more">${a.title.slice(a.title.indexOf(' — '))}</span>` : a.title}
             <span class="tag ${a.tag}">${a.tag === 'core' ? '필수' : a.tag === 'r2v' ? 'R2V' : '선택'}</span>
             ${locked ? '<span class="tag lock-tag">🔒 현재 작업 해당 없음</span>' : ''}
             ${depLocked ? `<span class="tag lock-tag">🔒 ${depNote}</span>` : ''}
@@ -2862,9 +3226,9 @@ function renderSlots() {
             const lockLabel = optLocked ? (o.requires ? ` (①에서 ${o.requires.join('/')} 선택 시)` : '') : '';
             return `
             <div class="opt ${state[a.id].has(o.k) ? 'selected' : ''} ${optLocked ? 'opt-disabled' : ''}"
-                 onclick="${optLocked ? '' : `toggleOpt('${a.id}','${o.k}')`}" title="${escapeHtml(o.value || '')}">
+                 onclick="${optLocked ? '' : `toggleOpt('${a.id}','${o.k}')`}" title="${escapeHtml([o.label + lockLabel, o.value || ''].filter(Boolean).join(' · '))}">
               <span class="check">✓</span>
-              <span class="k">${o.k}</span> ${o.label}${lockLabel}
+              <span class="k">${o.k}</span> ${o.label.includes(' — ') ? `${o.label.slice(0, o.label.indexOf(' — '))}<span class="opt-more">${o.label.slice(o.label.indexOf(' — '))}${lockLabel}</span>` : `${o.label}<span class="opt-more">${lockLabel}</span>`}
             </div>
           `}).join('')}
         </div>`}
@@ -2904,8 +3268,12 @@ function renderSummary() {
   bar.innerHTML = `<span class="sb-label"><span class="dot"></span> 현재 선택</span>${chips.join('')}${warnChips}${empty}`;
 }
 
+/* 시즌2: 축은 기본으로 접혀 있고, 펼친 축만 기억한다 (다시 그려도 펼친 상태 유지) */
+const openAxes = new Set();
 function toggleAxis(id) {
-  document.querySelector(`[data-axis="${id}"]`).classList.toggle('collapsed');
+  const el = document.querySelector(`[data-axis="${id}"]`);
+  el.classList.toggle('collapsed');
+  if (el.classList.contains('collapsed')) openAxes.delete(id); else openAxes.add(id);
 }
 /* dependsOn 정리: 부모 축의 요구 옵션이 없어지면 자식 축 선택값 자동 해제 (선택 착각 방지) */
 function cleanupDependsOn() {
@@ -3612,11 +3980,11 @@ function renderTimeline() {
         <div class="tl-sec">구간 ${i+1}<span class="tl-time">(${s})</span></div>
         <div class="tl-fields">
           <div class="tl-field"><div class="tl-label">장면·동작</div><input class="tl-scene" type="text" value="${escapeHtml(p.scene||'')}" placeholder="예: 제품 클로즈업, 포장 뜯는 손" oninput="renderPrompt()"></div>
-          <div class="tl-field"><div class="tl-label">대사 (공식 ${'{'}${'}'})</div><input class="tl-dialog" type="text" value="${escapeHtml(p.dialog||'')}" placeholder="예: 이거 진짜 좋아요" oninput="renderPrompt()"><select class="tl-mode" onchange="renderPrompt()" title="인물이 직접 말하는 대사인지, 화면 밖 내레이션인지"><option value="say"${p.mode === 'vo' ? '' : ' selected'}>인물 대사</option><option value="vo"${p.mode === 'vo' ? ' selected' : ''}>내레이션</option></select></div>
-          <div class="tl-field"><div class="tl-label">카메라·운경 (중국어 · 목록에서 골라 이어 쓰기)</div><input class="tl-cam" type="text" list="camTermList" value="${escapeHtml(p.cam||'')}"${p.cam && containsKorean(p.cam) ? ' style="outline:2px solid #d97706" title="카메라 칸 값은 번역 없이 중국어 프롬프트에 들어갑니다. 중국어로 적어 주세요 (대사만 한국어)."' : ''} placeholder="예: 缓慢推近，从她的胸像推到面部近景" oninput="renderPrompt()"></div>
-          <div class="tl-field"><div class="tl-label">그동안 손은 (중국어 · 말하면서 하는 일)</div><input class="tl-hands" type="text" value="${escapeHtml(p.hands||'')}"${p.hands && containsKorean(p.hands) ? ' style="outline:2px solid #d97706" title="이 칸 값은 번역 없이 중국어 프롬프트에 들어갑니다. 중국어로 적어 주세요."' : ''} placeholder="예: 把茶杯轻轻推到桌前" oninput="renderPrompt()"></div>
-          <div class="tl-field"><div class="tl-label">조명·질감 (이 컷에서 보이는 빛)</div><input class="tl-light" type="text" value="${escapeHtml(p.light||'')}" placeholder="예: 暖色台灯从左侧照亮，桌布绒面可见" oninput="renderPrompt()"></div>
-          <div class="tl-field"><div class="tl-label">효과음 큐 (&lt;소리&gt; 형식)</div><input class="tl-sfx" type="text" value="${escapeHtml(p.sfx||'')}" placeholder="예: <纸牌滑动声>" oninput="renderPrompt()"></div>
+          <div class="tl-field"><div class="tl-label">대사</div><input class="tl-dialog" type="text" value="${escapeHtml(p.dialog||'')}" placeholder="예: 이거 진짜 좋아요" oninput="renderPrompt()"><select class="tl-mode" onchange="renderPrompt()" title="인물이 직접 말하는 대사인지, 화면 밖 내레이션인지"><option value="say"${p.mode === 'vo' ? '' : ' selected'}>인물 대사</option><option value="vo"${p.mode === 'vo' ? ' selected' : ''}>내레이션</option></select></div>
+          <div class="tl-field"><div class="tl-label">카메라·운경</div><input class="tl-cam" type="text" list="camTermList" value="${escapeHtml(p.cam||'')}"${p.cam && containsKorean(p.cam) ? ' style="outline:2px solid #d97706" title="카메라 칸 값은 번역 없이 중국어 프롬프트에 들어갑니다. 중국어로 적어 주세요 (대사만 한국어)."' : ''} placeholder="중국어 · 목록에서 고르기 — 예: 缓慢推近" oninput="renderPrompt()"></div>
+          <div class="tl-field"><div class="tl-label">그동안 손은</div><input class="tl-hands" type="text" value="${escapeHtml(p.hands||'')}"${p.hands && containsKorean(p.hands) ? ' style="outline:2px solid #d97706" title="이 칸 값은 번역 없이 중국어 프롬프트에 들어갑니다. 중국어로 적어 주세요."' : ''} placeholder="중국어 — 예: 把茶杯轻轻推到桌前" oninput="renderPrompt()"></div>
+          <div class="tl-field"><div class="tl-label">조명·질감</div><input class="tl-light" type="text" value="${escapeHtml(p.light||'')}" placeholder="예: 暖色台灯从左侧照亮，桌布绒面可见" oninput="renderPrompt()"></div>
+          <div class="tl-field"><div class="tl-label">효과음</div><input class="tl-sfx" type="text" value="${escapeHtml(p.sfx||'')}" placeholder="&lt;소리&gt; 형식 — 예: &lt;纸牌滑动声&gt;" oninput="renderPrompt()"></div>
         </div>
       </div>`;
     }).join('')}`;
@@ -4115,10 +4483,11 @@ document.getElementById('langToggleBtn').addEventListener('click', () => {
 
 /* ---- 전체 접기 / 펼치기 ---- */
 document.getElementById('collapseAllBtn').addEventListener('click', () => {
-  document.querySelectorAll('.axis').forEach(el => el.classList.add('collapsed'));
+  document.querySelectorAll('#slots .axis').forEach(el => el.classList.add('collapsed'));
+  openAxes.clear();
 });
 document.getElementById('expandAllBtn').addEventListener('click', () => {
-  document.querySelectorAll('.axis').forEach(el => el.classList.remove('collapsed'));
+  document.querySelectorAll('#slots .axis').forEach(el => { el.classList.remove('collapsed'); openAxes.add(el.dataset.axis); });
 });
 
 /* ---- 검색 필터 ---- */
@@ -5779,6 +6148,188 @@ upEl('upResetBtn').addEventListener('click', () => {
 });
 /* onSubmit이 없으므로 이 탭에서 Enter를 눌러도 아무 일도 일어나지 않는다 */
 AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', panelId: 'aiPanelUpgrade', buttonId: 'aiTabUpgrade', order: 30, setLocked: upSetLocked });
+})();
+</script>
+<script>
+/* ================================================================
+   시즌2 화면 도우미 — 보기만 돕는 독립 스크립트 (프롬프트 내용은 건드리지 않음)
+   네 부분이 각자 try 안에서 돈다. 하나가 망가져도 그 부분만 빠지고 메이커는 그대로 동작한다.
+   ① 축 그룹 바로가기  ② 컷 타임라인 눈금  ③ 프롬프트 강조 표시  ④ 좁은 화면 아래 탭바
+   ================================================================ */
+(function season2Ui() {
+  const $ = id => document.getElementById(id);
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function part(name, fn) {
+    try { fn(); } catch (err) { console.warn(`[시즌2 화면] ${name} 꺼짐:`, err); }
+  }
+
+  /* ① 축 그룹 바로가기 — 그룹마다 고른 축 수를 보여 주고, 누르면 그 그룹으로 이동 */
+  part('그룹 바로가기', () => {
+    const nav = $('groupNav'), slots = $('slots');
+    if (!nav || !slots || typeof AXES === 'undefined') return;
+    let groups = [];
+    const shortName = g => g.split(' — ')[0].replace(/^([A-Z])\.\s*/, '$1 ').replace(/\s*\(.*\)$/, '');
+    function draw() {
+      /* 지금 화면에 그려진 그룹만 (R2V 전용 그룹처럼 숨은 그룹은 빼고) */
+      groups = [...slots.querySelectorAll('.group-head')].map(h => h.textContent.trim());
+      nav.innerHTML = groups.map((g, i) => {
+        const n = AXES.filter(a => a.group === g && typeof state !== 'undefined' && state[a.id] && state[a.id].size).length;
+        return `<button type="button" class="gn-chip" data-g="${i}" title="${esc(g)}">${esc(shortName(g))}${n ? `<b>${n}</b>` : ''}</button>`;
+      }).join('');
+    }
+    nav.addEventListener('click', e => {
+      const btn = e.target.closest('.gn-chip');
+      if (!btn) return;
+      const g = groups[Number(btn.dataset.g)];
+      const head = [...slots.querySelectorAll('.group-head')].find(h => h.textContent.trim() === g);
+      if (head) slots.scrollTo({ top: head.offsetTop - slots.offsetTop, behavior: 'smooth' });
+      if (head && window.matchMedia('(max-width: 1000px)').matches) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    new MutationObserver(draw).observe(slots, { childList: true });
+    draw();
+  });
+
+  /* ② 컷 타임라인 눈금 — 컷을 가로로 늘어놓고, 고른 컷의 칸만 펼쳐 보여 준다 (「전체 보기」로 모두 펼침) */
+  part('컷 눈금', () => {
+    const wrap = $('timelineWrap');
+    if (!wrap) return;
+    const ruler = document.createElement('div');
+    ruler.className = 'tl-ruler';
+    ruler.id = 'tlRuler';
+    wrap.parentNode.insertBefore(ruler, wrap);
+    wrap.classList.add('has-ruler');
+    let active = 0, showAll = false;
+    const FIELDS = ['scene', 'dialog', 'cam', 'hands', 'light', 'sfx'];
+    function apply() {
+      const rows = [...wrap.querySelectorAll('.tl-row')];
+      if (active >= rows.length) active = Math.max(0, rows.length - 1);
+      wrap.classList.toggle('tl-focus', !showAll && rows.length > 1);
+      rows.forEach((r, i) => r.classList.toggle('tl-active', i === active));
+      ruler.innerHTML = `
+        <div class="tlr-head">
+          <span class="tlr-title">⏱️ 컷 타임라인</span>
+          ${rows.length > 1 ? `<button type="button" class="btn ghost tlr-all" aria-pressed="${showAll}">${showAll ? '한 컷씩 보기' : '전체 보기'}</button>` : ''}
+        </div>
+        <div class="tlr-cuts" role="group" aria-label="컷 고르기">${rows.map((r, i) => {
+          const filled = FIELDS.filter(f => { const el = r.querySelector('.tl-' + f); return el && el.value.trim(); }).length;
+          const time = (r.querySelector('.tl-time') || {}).textContent || '';
+          const warn = [r.querySelector('.tl-cam'), r.querySelector('.tl-hands')].some(el => el && el.style.outline);
+          const scene = (r.querySelector('.tl-scene') || {}).value || '';
+          return `<button type="button" class="tlr-cut${warn ? ' warn' : ''}" data-i="${i}" aria-pressed="${i === active && !showAll}" title="${esc(scene || '비어 있음')}">
+            <b>컷 ${i + 1}</b><small>${esc(time.replace(/[()]/g, ''))}${warn ? ' · 중국어로' : ''}</small>
+            <span class="tlr-bar"><i style="width:${Math.round(filled / FIELDS.length * 100)}%"></i></span></button>`;
+        }).join('')}</div>`;
+    }
+    ruler.addEventListener('click', e => {
+      const cut = e.target.closest('.tlr-cut');
+      if (cut) { active = Number(cut.dataset.i); showAll = false; apply(); return; }
+      if (e.target.closest('.tlr-all')) { showAll = !showAll; apply(); }
+    });
+    /* 메이커가 타임라인을 다시 그리면(축·길이 변경) 눈금도 다시 맞춘다. 입력 중에는 채움 막대만 갱신 */
+    new MutationObserver(apply).observe(wrap, { childList: true });
+    let raf = 0;
+    wrap.addEventListener('input', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(apply); });
+    apply();
+  });
+
+  /* ③ 프롬프트 강조 — 【섹션】·镜头 N(…)·채울 자리표시자에 색만 입힌다. 글자는 그대로라 복사·textContent는 바뀌지 않는다 */
+  part('프롬프트 강조', () => {
+    const out = $('promptOut');
+    if (!out) return;
+    const placeholders = typeof PLACEHOLDER_MAP !== 'undefined' ? Object.keys(PLACEHOLDER_MAP).filter(Boolean).map(esc) : [];
+    const phRe = placeholders.length ? new RegExp(placeholders.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null;
+    let busy = false;
+    function paint() {
+      if (busy) return;
+      if (out.childNodes.length !== 1 || out.firstChild.nodeType !== Node.TEXT_NODE) return;
+      const text = out.textContent;
+      let html = esc(text)
+        .replace(/【[^】\n]{1,24}】/g, m => `<span class="pm-sec">${m}</span>`)
+        .replace(/(^|\n)(镜头\s*\d+\s*[(（][^)）\n]{1,20}[)）])/g, (m, a, b) => `${a}<span class="pm-cut">${b}</span>`);
+      if (phRe) html = html.replace(phRe, m => `<span class="pm-ph">${m}</span>`);
+      if (!html.includes('<span')) return;   // 칠할 곳이 없으면 그대로 둔다 (다시 쓰면 관찰자가 끝없이 돈다)
+      busy = true;
+      out.innerHTML = html;
+      busy = false;
+      if (out.textContent !== text) { busy = true; out.textContent = text; busy = false; }
+    }
+    new MutationObserver(paint).observe(out, { childList: true, characterData: true, subtree: true });
+    paint();
+  });
+
+  /* 「현재 선택」 버튼에 켜짐/꺼짐 표시 */
+  part('현재 선택 표시', () => {
+    const bar = $('summaryBar'), btn = $('summaryToggleBtn');
+    if (!bar || !btn) return;
+    const sync = () => btn.setAttribute('aria-pressed', String(bar.classList.contains('show')));
+    new MutationObserver(sync).observe(bar, { attributes: true, attributeFilter: ['class'] });
+    sync();
+  });
+
+  /* 연결 설정 — 키 상태를 제목에 보여 주고, AI 구성이 한 번 성공하면 접는다 (입력 도중에 접으면 화면이 밀려 다음 클릭이 빗나간다) */
+  part('연결 설정', () => {
+    const box = $('aiConnect'), key = $('aiApiKey'), model = $('aiModel'), state = $('aiConnectState');
+    if (!box || !key || !state) return;
+    const sync = () => {
+      const has = !!key.value.trim();
+      state.textContent = has ? `DeepSeek 키 입력됨 · ${model ? model.value : ''}` : 'DeepSeek 키를 넣어 주세요';
+      box.classList.toggle('ok', has);
+    };
+    key.addEventListener('input', sync);
+    if (model) model.addEventListener('change', sync);
+    const status = $('aiStatus');
+    if (status) new MutationObserver(() => { if (status.dataset.state === 'success' && key.value.trim()) box.open = false; })
+      .observe(status, { attributes: true, attributeFilter: ['data-state'] });
+    sync();
+  });
+
+  /* 콘텐츠 「더 보기」 — 접힌 칸 중 채워진 칸 수를 제목에 보여 준다 (AI가 채운 값도 놓치지 않게) */
+  part('더 보기 칸 수', () => {
+    const more = $('ciMore'), label = $('ciMoreCount'), out = $('promptOut');
+    if (!more || !label) return;
+    const fields = [...more.querySelectorAll('input, select')].filter(el => el.tagName === 'INPUT');
+    const count = () => {
+      const n = fields.filter(el => el.value.trim()).length;
+      label.textContent = n ? `${fields.length}칸 · ${n}칸 채워짐` : `${fields.length}칸`;
+      more.classList.toggle('has-value', n > 0);
+    };
+    if (out) new MutationObserver(count).observe(out, { childList: true });
+    more.addEventListener('input', count);
+    count();
+  });
+
+  /* ④ 좁은 화면 아래 탭바 — 축 설정 / 만들기 / 프롬프트 + 복사. 넓은 화면에서는 CSS가 숨긴다 */
+  part('아래 탭바', () => {
+    const PANES = [['axes', '축 설정'], ['make', '만들기'], ['out', '프롬프트']];
+    const bar = document.createElement('nav');
+    bar.className = 'pane-tabs';
+    bar.setAttribute('aria-label', '화면 바꾸기');
+    bar.innerHTML = PANES.map(([k, label]) => `<button type="button" class="pane-tab" data-pane="${k}">${label}${k === 'out' ? '<span class="pt-badge" hidden></span>' : ''}</button>`).join('')
+      + '<button type="button" class="btn primary" data-copy>📋 복사</button>';
+    document.body.appendChild(bar);
+    function setPane(k) {
+      document.body.dataset.pane = k;
+      bar.querySelectorAll('.pane-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.pane === k)));
+    }
+    bar.addEventListener('click', e => {
+      const tab = e.target.closest('.pane-tab');
+      if (tab) { setPane(tab.dataset.pane); window.scrollTo({ top: 0 }); return; }
+      if (e.target.closest('[data-copy]')) { const c = $('copyBtn'); if (c) c.click(); }
+    });
+    /* 「프롬프트」 탭에 채울 곳 수를 붙인다 */
+    const warn = $('placeholderWarn');
+    const badge = bar.querySelector('.pt-badge');
+    if (warn && badge) {
+      const count = () => {
+        const m = /채울 곳 (\d+)/.exec(warn.textContent);
+        badge.hidden = !m;
+        badge.textContent = m ? m[1] : '';
+      };
+      new MutationObserver(count).observe(warn, { childList: true, subtree: true });
+      count();
+    }
+    setPane('make');
+  });
 })();
 </script>
 </body>
