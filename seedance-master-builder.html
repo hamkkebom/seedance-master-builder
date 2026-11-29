@@ -1531,6 +1531,14 @@
   #aiPanelChat.drop .ai-chat-log::after { content: '여기에 놓으면 사진이 첨부됩니다'; display: block; text-align: center; color: var(--accent); font-weight: 700; padding: 20px; }
   @media (prefers-reduced-motion: reduce) { .ai-msg.typing .dots i { animation: none; opacity: .7; } }
   @media (max-width: 640px) { .chat-hint { display: none; } .chat-ready { flex-wrap: wrap; } .chat-ready #aiChatFinalizeBtn { width: 100%; justify-content: center; } }
+  /* ===== 대화 정리: 안내 문구 없앰 · 상태는 오류만 · 마무리는 왼쪽 ===== */
+  #aiStatus[data-state="default"], #aiStatus:empty { display: none; }
+  #aiPanelChat #aiStatus { order: 1; padding: 0 2px; margin-top: -4px; }
+  .rail-plan { display: flex; flex-direction: column; }
+  .rail-plan .chat-ready { position: sticky; bottom: 0; margin-top: 12px; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; box-shadow: 0 -8px 18px rgba(0, 0, 0, .35); }
+  .rail-plan .chat-ready #aiChatFinalizeBtn { width: 100%; justify-content: center; padding: 10px; font-size: 13.5px; }
+  .rail-plan .chat-ready[data-state="empty"] { display: none; }
+  .rail-plan .cr-text { white-space: normal; }
 </style>
 </head>
 <body>
@@ -1580,6 +1588,13 @@
     <div class="rail-plan" id="railPlan">
       <div class="rail-plan-empty">💬 자유대화를 시작하면 여기에 기획 카드가 채워집니다.<br>무엇을·누구에게·몇 초로 만들지부터 말해 보세요.</div>
       <div class="ai-plan" id="aiChatPlan" aria-label="기획 카드" hidden></div>
+      <div class="chat-ready" id="aiChatReady" aria-live="polite">
+              <div class="cr-info">
+                <div class="cr-bar" aria-hidden="true"><i id="aiChatReadyBar"></i></div>
+                <span class="cr-text" id="aiChatReadyText">대화로 기획을 시작하세요</span>
+              </div>
+              <button class="btn primary" id="aiChatFinalizeBtn" type="button" title="장면 문장까지 중국어로 채우고 검증해 프롬프트를 완성합니다">🎬 마무리</button>
+            </div>
     </div>
     <div class="rail-axes" id="railAxes">
       <div class="rail-settings">
@@ -1668,13 +1683,6 @@
               <button class="btn ghost chat-new" id="aiChatResetBtn" type="button" title="대화와 기획 카드를 비우고 새로 시작 (메이커 선택은 그대로)">＋ 새 대화</button>
             </div>
             <div class="ai-chat-log" id="aiChatLog" role="log" aria-live="polite" aria-label="기획 대화"></div>
-            <div class="chat-ready" id="aiChatReady" aria-live="polite">
-              <div class="cr-info">
-                <div class="cr-bar" aria-hidden="true"><i id="aiChatReadyBar"></i></div>
-                <span class="cr-text" id="aiChatReadyText">대화로 기획을 시작하세요</span>
-              </div>
-              <button class="btn primary" id="aiChatFinalizeBtn" type="button" title="장면 문장까지 중국어로 채우고 검증해 프롬프트를 완성합니다">🎬 마무리</button>
-            </div>
             <div class="ai-suggest" id="aiChatSuggest" aria-label="빠른 답"></div>
             <div class="ai-attach-list" id="aiChatAttachList" aria-label="첨부할 사진"></div>
             <div class="ai-chat-input-row">
@@ -1683,7 +1691,6 @@
               <textarea id="aiChatInput" rows="1" aria-label="메시지" aria-describedby="aiStatus" placeholder="만들고 싶은 영상을 편하게 말해 보세요"></textarea>
               <button class="btn primary" id="aiChatSendBtn" type="button" aria-label="보내기">보내기 ↑</button>
             </div>
-            <div class="chat-hint">Enter 보내기 · Shift+Enter 줄바꿈 · 사진은 붙여넣기나 끌어다 놓기로도 첨부</div>
           </div>
           <div class="ai-panel up-panel" id="aiPanelUpgrade" data-tab-label="영상 업그레이드 (A→B)" hidden>
             <div class="up-help">이미 만든 광고 <b>영상 A</b>와 받은 피드백을 넣으면, A를 분석해 피드백을 반영한 <b>영상 B</b> 프롬프트를 메이커에 적용합니다. 영상 분석은 Gemini, 메이커 구성은 위의 DeepSeek 키를 씁니다. Gemini 키는 이 탭의 입력 메모리에만 두며, 14MB가 넘는 영상은 Gemini 파일 저장소에 올려 분석합니다(Google이 48시간 뒤 자동 삭제).</div>
@@ -1744,7 +1751,7 @@
             <div class="up-result" id="upResult" hidden></div>
           </div>
           </div>
-          <div class="ai-status" id="aiStatus" role="status" aria-live="polite" aria-atomic="true" data-state="default">API 키와 요청을 입력하면 현재 수동 설정을 검증된 결과로 <span class="nowrap ai-status-predicate">한 번에 교체합니다.</span></div>
+          <div class="ai-status" id="aiStatus" role="status" aria-live="polite" aria-atomic="true" data-state="default"></div>
         </form>
       </div>
     </section>
@@ -5328,7 +5335,7 @@ function renderChatSuggestions() {
   const box = document.getElementById('aiChatSuggest');
   box.textContent = '';
   const last = chatMessages.length ? chatMessages[chatMessages.length - 1] : null;
-  const items = !chatMessages.length ? CHAT_STARTERS : (last.role === 'assistant' && last.suggestions ? last.suggestions : []);
+  const items = last && last.role === 'assistant' && last.suggestions ? last.suggestions : [];
   items.forEach(text => {
     const chip = document.createElement('button');
     chip.type = 'button';
@@ -5468,12 +5475,8 @@ function renderChatLog() {
   if (!chatMessages.length) {
     const opening = document.createElement('div');
     opening.className = 'ai-msg assistant';
-    opening.textContent = '어떤 영상을 만들고 싶으세요? 무엇을, 누구에게 보여 주려는 영상인지부터 편하게 말씀해 주세요. 제가 빠진 부분을 하나씩 여쭤보면서 같이 완성하겠습니다. 원하는 걸 한 번에 다 적고 바로 「🎬 마무리」를 눌러도 됩니다.';
+    opening.textContent = '어떤 영상을 만들고 싶으세요? 무엇을, 누구에게 보여 주려는 영상인지부터 편하게 말씀해 주세요. 제가 빠진 부분을 하나씩 여쭤보면서 같이 완성하겠습니다. 원하는 걸 한 번에 다 적고 왼쪽의 「🎬 마무리」를 눌러도 됩니다.';
     log.appendChild(opening);
-    const empty = document.createElement('div');
-    empty.className = 'ai-chat-empty';
-    empty.textContent = '대화할 때마다 정해진 내용이 오른쪽 프롬프트에 바로 반영됩니다(스타일·카메라·목소리·길이·컷 대사). 장면 문장은 「🎬 마무리」를 누르면 중국어로 채워집니다. 사진도 첨부할 수 있습니다.';
-    log.appendChild(empty);
     return;
   }
   let imageNumber = 0;
@@ -6765,6 +6768,19 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
     if (slots) new MutationObserver(sync).observe(slots, { childList: true });
     sync();
     setView('plan');
+  });
+
+  /* 상태 줄 자리 — 자유대화에서는 대화 기록 바로 아래, 다른 탭에서는 원래 자리(폼 끝) */
+  part('상태 줄 자리', () => {
+    const status = $('aiStatus'), log = $('aiChatLog'), form = $('aiComposerForm');
+    if (!status || !log || !form) return;
+    const home = status.parentNode, next = status.nextSibling;
+    const place = () => {
+      if (document.body.dataset.mode === 'chat') { if (status.previousElementSibling !== log) log.after(status); }
+      else if (status.parentNode !== home) home.insertBefore(status, next && next.parentNode === home ? next : null);
+    };
+    new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
+    place();
   });
 
   /* ④ 좁은 화면 아래 탭바 — 축 설정 / 만들기 / 프롬프트 + 복사. 넓은 화면에서는 CSS가 숨긴다 */
