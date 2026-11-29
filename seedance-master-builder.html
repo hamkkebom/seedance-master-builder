@@ -1607,6 +1607,17 @@
   .out-gate .og-t-empty { font-size: 16px; }
   .out-gate .og-title { align-self: center; padding: 10px 18px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); }
   .out-gate:has(#aiChatReady:not([data-state="empty"])) .og-title { background: transparent; border: 0; box-shadow: none; padding: 0; }
+  /* ===== 입력창 고도화: 하나의 상자(첨부 미리보기 + 줄) · 음성 · 비었을 때 보내기 흐림 ===== */
+  #aiPanelChat .chat-composer { order: 5; background: var(--bg); border: 1px solid #3a3d44; border-radius: 14px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+  #aiPanelChat .chat-composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--ac-rgb), .12); }
+  #aiPanelChat .chat-composer .ai-chat-input-row { border: 0; background: transparent; padding: 0; box-shadow: none; }
+  #aiPanelChat .chat-composer .ai-attach-list:not(:empty) { padding: 4px 4px 2px; }
+  #aiPanelChat .chat-composer .ai-attach-list:empty { display: none; }
+  #aiChatSendBtn.empty { opacity: .45; }
+  #aiChatMicBtn.listening { color: #fff; background: var(--danger); animation: micPulse 1.2s ease-in-out infinite; }
+  @keyframes micPulse { 50% { box-shadow: 0 0 0 6px rgba(240, 112, 106, .25); } }
+  @media (prefers-reduced-motion: reduce) { #aiChatMicBtn.listening { animation: none; } }
+  @media (max-width: 1000px) { #aiPanelChat .chat-composer { position: sticky; bottom: 84px; z-index: 5; box-shadow: 0 -10px 24px rgba(0, 0, 0, .45); } #aiPanelChat .ai-chat-input-row { position: static; box-shadow: none; } }
 </style>
 </head>
 <body>
@@ -1750,12 +1761,15 @@
             </div>
             <div class="ai-chat-log" id="aiChatLog" role="log" aria-live="polite" aria-label="기획 대화"></div>
             <div class="ai-suggest" id="aiChatSuggest" aria-label="빠른 답"></div>
+            <div class="chat-composer" id="aiChatComposer">
             <div class="ai-attach-list" id="aiChatAttachList" aria-label="첨부할 사진"></div>
             <div class="ai-chat-input-row">
               <input id="aiChatFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
               <button class="chat-icon-btn" id="aiChatAttachBtn" type="button" title="사진 첨부 (붙여넣기·끌어다 놓기도 됨)" aria-label="사진 첨부">📎</button>
+              <button class="chat-icon-btn" id="aiChatMicBtn" type="button" title="말로 입력 (Chrome 음성 인식 · 한국어)" aria-label="음성 입력" aria-pressed="false" hidden>🎤</button>
               <textarea id="aiChatInput" rows="1" aria-label="메시지" aria-describedby="aiStatus" placeholder="만들고 싶은 영상을 편하게 말해 보세요"></textarea>
-              <button class="btn primary" id="aiChatSendBtn" type="button" aria-label="보내기">보내기 ↑</button>
+              <button class="btn primary" id="aiChatSendBtn" type="button" aria-label="보내기" title="보내기 (Enter) · 줄바꿈은 Shift+Enter">보내기 ↑</button>
+            </div>
             </div>
           </div>
           <div class="ai-panel up-panel" id="aiPanelUpgrade" data-tab-label="영상 업그레이드 (A→B)" hidden>
@@ -5513,6 +5527,32 @@ function renderChatPlan() {
   });
 }
 
+/* 입력창 안내 문구를 대화 상황에 맞춘다 — AI가 지금 묻는 것 / 다 됐으면 마무리 안내 */
+function updateChatPlaceholder() {
+  const input = document.getElementById('aiChatInput');
+  if (!input) return;
+  let hint = '만들고 싶은 영상을 편하게 말해 보세요';
+  if (chatMessages.length && chatPlan) {
+    const missing = chatPlanUnresolved(chatPlan);
+    if (chatPlan.open.length) hint = `「${chatPlan.open[0]}」에 대해 답해 보세요 · 맡기면 제가 정해요`;
+    else if (missing.length) hint = `남은 것: ${missing.slice(0, 2).join(', ')} — 말해 주거나 「채워서 만들어줘」`;
+    else hint = '바꿀 게 있으면 말해 주세요 · 다 됐으면 🎬 마무리';
+  } else if (chatMessages.length) {
+    hint = '이어서 말해 보세요';
+  }
+  input.placeholder = hint;
+}
+/* 보내기 전 쓰던 글은 이 브라우저에 임시 저장 (새로고침해도 남게) — 보내면 지운다 */
+const CHAT_DRAFT_KEY = 'seedanceChatDraft';
+function saveChatDraft(value) {
+  try { if (value) localStorage.setItem(CHAT_DRAFT_KEY, value.slice(0, 4000)); else localStorage.removeItem(CHAT_DRAFT_KEY); } catch (error) { /* 저장 못 해도 입력은 그대로 */ }
+}
+function syncSendState() {
+  const input = document.getElementById('aiChatInput');
+  const send = document.getElementById('aiChatSendBtn');
+  if (send) send.classList.toggle('empty', !input.value.trim() && !chatPendingImages.length);
+}
+
 /* 마무리 준비도: 기획 카드가 얼마나 찼는지와 남은 것 — 마무리 버튼 바로 옆에서 늘 보이게 */
 function renderChatReady() {
   const text = document.getElementById('aiChatReadyText');
@@ -5524,6 +5564,7 @@ function renderChatReady() {
     const photos = chatImageCount();
     meta.textContent = turns ? `대화 ${turns}번${photos ? ` · 사진 ${photos}장` : ''}` : '';
   }
+  updateChatPlaceholder();
   if (!text || !bar || !box) return;
   if (!chatPlan) {
     text.textContent = chatMessages.length ? '기획 카드를 만드는 중입니다' : '원하는 영상을 말하면 기획이 시작됩니다';
@@ -5603,6 +5644,7 @@ function renderChatLog() {
 function renderChatAttachments() {
   const list = document.getElementById('aiChatAttachList');
   list.textContent = '';
+  setTimeout(syncSendState, 0);
   const base = chatImageCount();
   chatPendingImages.forEach((dataUrl, index) => {
     list.appendChild(makeChatThumb(dataUrl, base + index + 1, () => {
@@ -5743,6 +5785,7 @@ async function sendChatMessage(presetText) {
   const userMessage = { role: 'user', text, images: chatPendingImages.slice() };
   chatFailedText = null;
   chatMessages.push(userMessage);
+  saveChatDraft('');
   chatPendingImages = [];
   if (!fromChip) input.value = '';
   renderChatAttachments();
@@ -5780,6 +5823,7 @@ async function sendChatMessage(presetText) {
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
     onError() {
       chatFailedText = text;
+      saveChatDraft(text);
       const index = chatMessages.indexOf(userMessage);
       if (index !== -1) chatMessages.splice(index, 1);
       chatPendingImages = userMessage.images;
@@ -6015,7 +6059,69 @@ function autoGrowChatInput() {
   input.style.height = 'auto';
   input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
 }
-document.getElementById('aiChatInput').addEventListener('input', autoGrowChatInput);
+document.getElementById('aiChatInput').addEventListener('input', event => {
+  autoGrowChatInput();
+  saveChatDraft(event.currentTarget.value);
+  syncSendState();
+});
+/* 입력칸이 비었을 때 ↑ — 마지막으로 보낸 말을 다시 불러와 고쳐 보낸다 */
+document.getElementById('aiChatInput').addEventListener('keydown', event => {
+  if (event.key !== 'ArrowUp' || event.isComposing || event.currentTarget.value) return;
+  const last = chatMessages.slice().reverse().find(message => message.role === 'user' && message.text);
+  if (!last) return;
+  event.preventDefault();
+  event.currentTarget.value = last.text;
+  autoGrowChatInput();
+  syncSendState();
+});
+/* 처음 열 때 임시 저장한 글 되살리기 */
+(() => {
+  try {
+    const draft = localStorage.getItem(CHAT_DRAFT_KEY);
+    const input = document.getElementById('aiChatInput');
+    if (draft && !input.value) { input.value = draft; setTimeout(autoGrowChatInput, 0); }
+  } catch (error) { /* 저장소를 못 쓰면 그냥 빈 칸 */ }
+  syncSendState();
+})();
+/* 🎤 말로 입력 — Chrome 음성 인식(한국어). 지원하지 않는 브라우저에서는 버튼을 숨긴다.
+   말소리는 브라우저의 음성 인식 서비스로 보내져 글자로 바뀐다 (버튼을 누를 때만) */
+(() => {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const mic = document.getElementById('aiChatMicBtn');
+  if (!Recognition || !mic) return;
+  mic.hidden = false;
+  let rec = null;
+  let base = '';
+  const stop = () => { if (rec) { try { rec.stop(); } catch (error) { /* 이미 멈춤 */ } } };
+  mic.addEventListener('click', () => {
+    if (rec) return stop();
+    const input = document.getElementById('aiChatInput');
+    rec = new Recognition();
+    rec.lang = 'ko-KR';
+    rec.interimResults = true;
+    rec.continuous = true;
+    base = input.value ? input.value.replace(/\s*$/, ' ') : '';
+    rec.onresult = event => {
+      let heard = '';
+      for (let i = 0; i < event.results.length; i++) heard += event.results[i][0].transcript;
+      input.value = base + heard;
+      autoGrowChatInput();
+      syncSendState();
+      saveChatDraft(input.value);
+    };
+    rec.onerror = event => {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') setAIStatus('error', '마이크를 쓸 수 없습니다. 브라우저 주소창의 마이크 권한을 허용해 주세요.');
+      else if (event.error !== 'no-speech' && event.error !== 'aborted') setAIStatus('error', `음성 인식이 멈췄습니다 (${event.error}).`);
+    };
+    rec.onend = () => { rec = null; mic.classList.remove('listening'); mic.setAttribute('aria-pressed', 'false'); input.focus(); };
+    try {
+      rec.start();
+      mic.classList.add('listening');
+      mic.setAttribute('aria-pressed', 'true');
+    } catch (error) { rec = null; setAIStatus('error', '음성 인식을 시작하지 못했습니다.'); }
+  });
+  document.getElementById('aiChatSendBtn').addEventListener('click', stop, true);
+})();
 /* 사진을 대화창에 끌어다 놓으면 첨부 */
 (() => {
   const panel = document.getElementById('aiPanelChat');
@@ -6063,7 +6169,7 @@ AITabs.register({
   key: 'chat', label: '💬 자유대화로 기획하기', panelId: 'aiPanelChat', buttonId: 'aiTabChat', order: 20,
   onShow: renderChatLog,
   setLocked(busy) {
-    ['aiChatInput', 'aiChatSendBtn', 'aiChatAttachBtn', 'aiChatFinalizeBtn', 'aiChatResetBtn'].forEach(id => { document.getElementById(id).disabled = busy; });
+    ['aiChatInput', 'aiChatSendBtn', 'aiChatAttachBtn', 'aiChatMicBtn', 'aiChatFinalizeBtn', 'aiChatResetBtn'].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = busy; });
     document.querySelectorAll('#aiChatSuggest .ai-chip, #aiChatLog .chat-failed .ai-chip').forEach(chip => { chip.disabled = busy; });
   }
 });

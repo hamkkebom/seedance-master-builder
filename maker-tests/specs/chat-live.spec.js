@@ -39,3 +39,21 @@ test('자유대화 답을 받으면 축·길이·컷 대사가 프롬프트에 �
   expect(r.prompt).not.toContain('휴대폰을 보는 여자');   // 한국어 장면은 「마무리」에서 중국어로
   expect(r.prompt).toContain('<镜头1画面>');
 });
+
+test('입력창: 보내기 전 쓰던 글은 새로고침해도 남고, 비었을 때 ↑로 마지막 보낸 말을 불러온다', async ({ page }) => {
+  await openMaker(page);
+  await page.route('https://api.deepseek.com/**', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '네, 알겠어요.', suggestions: [], plan: PLAN }) } }] })
+  }));
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.fill('#aiChatInput', '20초짜리 카페 광고');
+  await page.click('#aiChatSendBtn');
+  await expect(page.locator('#aiChatInput')).toHaveValue('');
+  await page.locator('#aiChatInput').press('ArrowUp');
+  await expect(page.locator('#aiChatInput')).toHaveValue('20초짜리 카페 광고');
+  await page.fill('#aiChatInput', '아직 안 보낸 글');
+  await page.reload();
+  await page.waitForFunction(() => typeof AITabs !== 'undefined');
+  await expect(page.locator('#aiChatInput')).toHaveValue('아직 안 보낸 글');
+});
