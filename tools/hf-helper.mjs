@@ -24,7 +24,7 @@ import { homedir } from 'node:os';
 import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 1;
+const VERSION = 2;
 const PORT = Number(process.env.SEEDANCE_HF_PORT) || 8766;   // 8765는 CLI 로그인이 쓴다
 const DAILY_LIMIT = Math.max(1, Number(process.env.SEEDANCE_HF_DAILY_LIMIT) || 30);
 const DAILY_SECONDS = Math.max(4, Number(process.env.SEEDANCE_HF_DAILY_SECONDS) || 600);
@@ -201,6 +201,23 @@ function readBody(req, max = 64 * 1024) {
 }
 
 let creating = false;
+let confirming = false;
+let denyUntil = 0, asks = [];   // 확인 창을 계속 띄워 지치게 하지 못하게: [아니요] 뒤 2분 쉬고, 한 시간에 5번까지
+// 사람이 이 컴퓨터 앞에서 [예]를 눌러야만 짝맞춤 코드를 준다 (웹페이지 혼자서는 코드를 못 받는다)
+function askOnScreen(message) {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve(false);
+    const ps = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    // 4 = 예/아니요, 32 = 물음표, 256 = 기본 버튼은 [아니요], 4096 = 맨 위에 — 60초 안에 안 누르면 -1
+    const script = `$r = (New-Object -ComObject WScript.Shell).Popup($env:SEEDANCE_ASK, 60, '시던스 메이커', 4 + 32 + 256 + 4096); [Console]::Out.Write($r)`;
+    const child = spawn(ps, ['-NoProfile', '-NonInteractive', '-Command', script], { shell: false, windowsHide: true, env: { ...process.env, SEEDANCE_ASK: message } });
+    let out = '';
+    const timer = setTimeout(() => child.kill(), 70_000);
+    child.stdout.on('data', (d) => { out += d.toString('utf8'); });
+    child.on('error', () => { clearTimeout(timer); resolve(false); });
+    child.on('close', () => { clearTimeout(timer); resolve(out.trim() === '6'); });
+  });
+}
 let relogging = false;
 const server = http.createServer(async (req, res) => {
   // 다른 이름으로 우회해 들어오는 것(DNS 리바인딩)을 막는다
@@ -214,6 +231,20 @@ const server = http.createServer(async (req, res) => {
   if (path === '/health' && req.method === 'GET') {
     const given = req.headers['x-helper-token'];
     return send(res, 200, { ok: true, app: 'seedance-hf-helper', version: VERSION, cli: !!CLI, paired: given ? tokenOk(given) : false }, cors);
+  }
+  if (path === '/pair-confirm' && req.method === 'POST') {   // 코드 없이 연결: 이 컴퓨터 화면에 확인 창
+    if (confirming) return send(res, 409, { error: '이미 확인 창이 떠 있어요. 화면을 확인해 주세요.' }, cors);
+    const now = Date.now();
+    asks = asks.filter((t) => now - t < 3_600_000);
+    if (now < denyUntil || asks.length >= 5) return send(res, 429, { error: '잠시 뒤에 다시 눌러 주세요.' }, cors);
+    confirming = true;
+    asks.push(now);
+    try {
+      const yes = await askOnScreen('시던스 메이커를 이 컴퓨터의 Higgsfield 도우미와 연결할까요?\n\n직접 「연결하기」를 누른 게 아니라면 [아니요]를 누르세요.');
+      if (!yes) { denyUntil = Date.now() + 120_000; return send(res, 403, { error: '연결을 허락하지 않았어요.' }, cors); }
+      console.log(`[${new Date().toLocaleTimeString()}] 화면 확인으로 메이커와 연결했습니다.`);
+      return send(res, 200, { code: state.token }, cors);
+    } finally { confirming = false; }
   }
   if (!tokenOk(req.headers['x-helper-token'])) return send(res, 401, { error: '짝맞춤 코드가 맞지 않습니다. 도우미 창에 보이는 코드를 넣어 주세요.' }, cors);
   if (path === '/unpair' && req.method === 'POST') {   // 연결 끊기 → 코드를 바꿔 예전 코드를 못 쓰게

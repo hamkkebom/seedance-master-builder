@@ -35,6 +35,7 @@ async function fakeHelper(page, { items = [], running = true, account = { accoun
     const paired = req.headers()['x-helper-token'] === CODE;
     const ok = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
     if (path === '/health') return ok({ ok: true, app: 'seedance-hf-helper', version: 1, cli: true, paired });
+    if (path === '/pair-confirm') { sent.confirmed = (sent.confirmed || 0) + 1; return ok({ code: CODE }); }
     if (!paired) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: '짝맞춤 코드가 맞지 않습니다.' }) });
     if (path === '/account') return ok(Object.assign({ signedIn: true, plan: 'team', credits: 120, usedToday: 1, dailyLimit: 30 }, account));
     if (path === '/list') return ok({ items });
@@ -47,6 +48,7 @@ async function fakeHelper(page, { items = [], running = true, account = { accoun
 }
 async function pair(page) {
   await page.click('#aiTabResults');
+  await page.click('summary:has-text("코드로 연결하기")');
   await page.fill('#hfPairInput', CODE.toLowerCase());
   await page.click('#hfPairBtn');
   await expect(page.locator('#hfHelper')).toContainText('연결됨');
@@ -107,6 +109,7 @@ test('틀린 짝맞춤 코드는 연결되지 않는다', async ({ page }) => {
   await openWebMaker(page);
   await fakeHelper(page);
   await page.click('#aiTabResults');
+  await page.click('summary:has-text("코드로 연결하기")');
   await page.fill('#hfPairInput', 'WRONG000');
   await page.click('#hfPairBtn');
   await expect(page.locator('#hfPairInput')).toBeVisible();
@@ -128,6 +131,7 @@ test('도우미가 정해진 계정으로 고정돼 있는데 다른 계정으�
   await openWebMaker(page);
   const sent = await fakeHelper(page, { account: { account: 'me***@gmail.com', locked: true, lockedAccount: 'te***@team.com', accountOk: false } });
   await page.click('#aiTabResults');
+  await page.click('summary:has-text("코드로 연결하기")');
   await page.fill('#hfPairInput', CODE);
   await page.click('#hfPairBtn');
   await expect(page.locator('#hfHelper')).toContainText('정해진 Higgsfield 계정(te***@team.com)으로 로그인해 주세요');
@@ -182,4 +186,30 @@ test('로그인했을 때 도우미가 이미 연결돼 있으면 설치 안내 
   await openWebMaker(page, '', () => fakeHelper(page), 'Win32', false);
   await page.waitForTimeout(800);
   await expect(page.locator('#hfSetup')).toHaveCount(0);
+});
+
+test('「🔗 이 컴퓨터와 연결하기」를 누르면 (도우미 화면 확인 뒤) 코드를 넣지 않아도 연결되고 「🎞 영상 만들기」 버튼이 생긴다', async ({ page }) => {
+  let sent;
+  await openWebMaker(page, '', async () => { sent = await fakeHelper(page); });
+  await page.click('#aiTabResults');
+  await expect(page.locator('#hfMakeBtn')).toBeHidden();
+  await page.click('#hfConnectBtn');
+  await expect(page.locator('#hfHelper')).toContainText('연결됨');
+  expect(sent.confirmed).toBe(1);
+  expect(await page.evaluate(() => localStorage.getItem('seedanceHfHelperToken'))).toBe(CODE);
+  await expect(page.locator('#hfMakeBtn')).toBeVisible();
+  await page.click('#aiTabChat');
+  await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
+  await page.click('#outGatePeek');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+});
+
+test('로그인했는데 도우미는 있고 연결이 안 돼 있으면, 로그인 직후 창에 「연결하기」 버튼이 뜬다', async ({ page }) => {
+  await openWebMaker(page, '', () => fakeHelper(page), 'Win32', false);
+  const dlg = page.locator('#hfSetup');
+  await expect(dlg).toBeVisible();
+  await dlg.locator('#hfConnectBtn').click();
+  await expect(dlg).toHaveCount(0);
+  await expect(page.locator('#hfMakeBtn')).toBeVisible();
 });
