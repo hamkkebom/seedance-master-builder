@@ -1,71 +1,116 @@
 import { test, expect } from '@playwright/test';
-import { blockNetwork, MAKER_URL } from './helpers.js';
+import { readFileSync } from 'node:fs';
+import { openMaker, blockNetwork, passGate, MAKER_FILE } from './helpers.js';
 
-/* Higgsfield 바로 생성: 비밀번호 로그인(서버에 Higgsfield 키 있음) → 복사하면 「바로 생성할까요?」 →
-   생성하기를 누르면 서버 /hf/generate 로 프롬프트·길이·비율을 보낸다 → 「생성 결과」 탭에 목록이 보인다.
-   실제 서버·Higgsfield는 부르지 않는다 (가짜 응답) */
-const PROXY = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
-const TOKEN = 'mk1.9999999999999.' + 'b'.repeat(64);
+/* Higgsfield 바로 생성: 각자 자기 컴퓨터의 로컬 도우미(127.0.0.1:8766)가 자기 CLI로 만든다.
+   짝맞춤 코드 → 복사하면 「바로 생성할까요?」 → 도우미 /generate 로 프롬프트·길이·비율을 보낸다 → 「생성 결과」 탭.
+   실제 도우미·Higgsfield는 부르지 않는다 (가짜 응답) */
+const HELPER = 'http://127.0.0.1:8766';
+const CODE = 'K7M2Q9XA';
+const WEB = 'http://localhost:5500/seedance-master-builder.html';
 
-async function loginWithHiggsfield(page, items) {
+/* 도우미는 웹 주소로 연 메이커에서만 쓴다 → 같은 HTML을 localhost 주소로 내어 준다 */
+async function openWebMaker(page) {
   await blockNetwork(page);
-  await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: TOKEN, expiresAt: 9999999999999, gemini: false, higgsfield: true }) }));
-  await page.route(`${PROXY}/hf/list`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) }));
-  await page.goto(MAKER_URL);
+  const html = readFileSync(MAKER_FILE, 'utf8');
+  await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
+  await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  await page.fill('#gatePw', '44134413');
-  await page.click('#gateGo');
-  await expect(page.locator('#keyGate')).toBeHidden();
+  await passGate(page);
 }
 
-test('복사하면 「바로 생성할까요?」 → 생성하기로 서버에 프롬프트·길이·비율을 보내고 결과 탭으로 간다', async ({ page }) => {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await loginWithHiggsfield(page, []);
-  await expect(page.locator('#aiConnectState')).toContainText('Higgsfield ✓');
-  let sent = null;
-  await page.route(`${PROXY}/hf/generate`, async route => {
-    sent = { body: JSON.parse(route.request().postData() || '{}'), auth: route.request().headers().authorization };
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ request_id: 'req-123', status: 'queued' }) });
+async function fakeHelper(page, { items = [], running = true } = {}) {
+  const sent = { generate: null };
+  await page.route(`${HELPER}/**`, async route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (!running) return route.abort();
+    const paired = req.headers()['x-helper-token'] === CODE;
+    const ok = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    if (path === '/health') return ok({ ok: true, app: 'seedance-hf-helper', version: 1, cli: true, paired });
+    if (!paired) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: '짝맞춤 코드가 맞지 않습니다.' }) });
+    if (path === '/account') return ok({ signedIn: true, plan: 'team', credits: 120, usedToday: 1, dailyLimit: 30 });
+    if (path === '/list') return ok({ items });
+    if (path === '/cost') return ok({ credits: 45 });
+    if (path === '/generate') { sent.generate = { body: JSON.parse(req.postData() || '{}'), token: req.headers()['x-helper-token'] }; return ok({ id: 'job-123', status: 'queued' }); }
+    return route.fulfill({ status: 404, body: '{}' });
   });
+  return sent;
+}
+async function pair(page) {
+  await page.click('#aiTabResults');
+  await page.fill('#hfPairInput', CODE.toLowerCase());
+  await page.click('#hfPairBtn');
+  await expect(page.locator('#hfHelper')).toContainText('내 Higgsfield 연결됨');
+}
+
+test('짝맞춤 후 복사하면 「바로 생성할까요?」 → 생성하기로 도우미에 프롬프트·길이·비율을 보내고 결과 탭으로 간다', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openWebMaker(page);
+  const sent = await fakeHelper(page);
+  await pair(page);
+  await expect(page.locator('#hfHelper')).toContainText('team 플랜');
+  await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
   await page.click('#outGatePeek');
   await page.click('#copyBtn');
   await expect(page.locator('#hfConfirm')).toBeVisible();
+  await expect(page.locator('#hfCost')).toContainText('45 크레딧');
   await page.selectOption('#hfRatio', '9:16');
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden();
-  expect(sent.auth).toBe(`Bearer ${TOKEN}`);
-  expect(sent.body.prompt).toContain('【任务类型】');
-  expect(sent.body.aspect_ratio).toBe('9:16');
-  expect(sent.body.duration).toBeGreaterThanOrEqual(4);
+  expect(sent.generate.token).toBe(CODE);
+  expect(sent.generate.body.prompt).toContain('【任务类型】');
+  expect(sent.generate.body.aspect_ratio).toBe('9:16');
+  expect(sent.generate.body.duration).toBeGreaterThanOrEqual(4);
   await expect(page.locator('#aiPanelResults')).toBeVisible();
 });
 
-test('「생성 결과」 탭은 서버 기록을 카드로 보여 준다 (완료는 영상, 대기 중은 취소 버튼)', async ({ page }) => {
-  await loginWithHiggsfield(page, [
-    { request_id: 'req-a', created_at: '2026-11-29T05:00:00Z', status: 'completed', prompt: '【任务类型】文生视频', params: { duration: 15, aspect_ratio: '9:16', resolution: '720p', generate_audio: true }, video_url: 'https://example.com/a.mp4', expires_at: '2026-12-06T05:00:00Z', error: null },
-    { request_id: 'req-b', created_at: '2026-11-29T05:05:00Z', status: 'queued', prompt: '【任务类型】文生视频', params: { duration: 10, aspect_ratio: '16:9', resolution: '720p', generate_audio: false }, video_url: null, expires_at: null, error: null }
-  ]);
-  await page.click('#aiTabResults');
-  await expect(page.locator('.hf-card')).toHaveCount(2);
-  await expect(page.locator('.hf-card.st-completed video')).toHaveAttribute('src', 'https://example.com/a.mp4');
-  await expect(page.locator('.hf-card.st-queued')).toContainText('취소');
-  await expect(page.locator('#hfCount')).toContainText('2개');
+test('「생성 결과」 탭은 내 Higgsfield 기록을 카드로 보여 주고, https가 아닌 영상 주소는 쓰지 않는다', async ({ page }) => {
+  await openWebMaker(page);
+  await fakeHelper(page, { items: [
+    { id: 'job-a', created_at: '2026-11-29T05:00:00Z', status: 'completed', prompt: '【任务类型】文生视频', params: { duration: 15, aspect_ratio: '9:16', resolution: '720p', generate_audio: true }, video_url: 'https://example.com/a.mp4' },
+    { id: 'job-b', created_at: '2026-11-29T05:05:00Z', status: 'in_progress', prompt: '【任务类型】文生视频', params: { duration: 10, aspect_ratio: '16:9', resolution: '720p', generate_audio: false }, video_url: '' },
+    { id: 'job-c', created_at: '2026-11-29T05:06:00Z', status: 'completed', prompt: 'x', params: {}, video_url: 'javascript:alert(1)' }
+  ] });
+  await pair(page);
+  await expect(page.locator('.hf-card')).toHaveCount(3);
+  await expect(page.locator('.hf-card.st-completed video').first()).toHaveAttribute('src', 'https://example.com/a.mp4');
+  await expect(page.locator('.hf-card.st-completed video')).toHaveCount(1);
+  await expect(page.locator('.hf-card.st-in_progress')).toContainText('만드는 중');
+  await expect(page.locator('#hfCount')).toContainText('3개');
 });
 
-test('내 키로 로그인하면 Higgsfield 바로 생성은 쓰지 않는다 (복사해도 묻지 않음)', async ({ page }) => {
+test('도우미가 꺼져 있으면 설치·실행 안내를 보이고, 복사해도 생성을 묻지 않는다', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await blockNetwork(page);
-  await page.goto(MAKER_URL);
-  await page.waitForFunction(() => typeof AITabs !== 'undefined');
-  await page.click('#gateTabKey');
-  await page.fill('#gateDsKey', 'sk-test-0000');
-  await page.click('#gateGo');
-  await expect(page.locator('#keyGate')).toBeHidden();
+  await openWebMaker(page);
+  await fakeHelper(page, { running: false });
+  await page.click('#aiTabResults');
+  await expect(page.locator('#hfHelper')).toContainText('도우미가 꺼져 있어요');
+  await expect(page.locator('#hfHelper a[download="seedance-helper.bat"]')).toBeVisible();
+  await page.click('#aiTabChat');
   await page.click('#outGatePeek');
   await page.click('#copyBtn');
   await page.waitForTimeout(600);
   await expect(page.locator('#hfConfirm')).toBeHidden();
+});
+
+test('틀린 짝맞춤 코드는 연결되지 않는다', async ({ page }) => {
+  await openWebMaker(page);
+  await fakeHelper(page);
   await page.click('#aiTabResults');
-  await expect(page.locator('#hfNote')).toContainText('비밀번호');
+  await page.fill('#hfPairInput', 'WRONG000');
+  await page.click('#hfPairBtn');
+  await expect(page.locator('#hfPairInput')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('seedanceHfHelperToken'))).toBeNull();
+});
+
+test('파일로 연 메이커는 도우미에 짝맞춤 코드를 보내지 않고 웹 주소로 열라고 안내한다', async ({ page }) => {
+  await openMaker(page);
+  let calls = 0;
+  await page.route(`${HELPER}/**`, route => { calls++; return route.abort(); });
+  await page.click('#aiTabResults');
+  await expect(page.locator('#hfHelper')).toContainText('웹 주소로 연 메이커에서만');
+  await expect(page.locator('#hfPairInput')).toHaveCount(0);
+  expect(calls).toBe(0);
 });

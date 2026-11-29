@@ -13,10 +13,6 @@
 //   POST /deepseek/beta/chat/completions
 //   *    /gemini/v1beta/...           (x-goog-api-key: <통행증>)
 //   POST /gemini/upload/v1beta/files
-//   POST /hf/generate                (Authorization: Bearer <통행증>) Higgsfield Seedance 2.5 텍스트→영상 접수
-//   GET  /hf/list                    최근 생성 기록(서버 DB) + 진행 중인 것 상태 갱신
-//   POST /hf/cancel/<request_id>     대기 중인 생성 취소
-// Higgsfield 비밀 값: HF_KEY = "KEY_ID:KEY_SECRET", HF_DAILY_LIMIT(선택, 기본 30 — 24시간 생성 수 상한)
 import postgres from 'https://deno.land/x/postgresjs@v3.4.5/mod.js';
 
 const SESSION_HOURS = 12;
@@ -41,11 +37,6 @@ const GEMINI_ROUTES = [
   { re: /^v1beta\/files\/[\w-]+$/, methods: ['GET'] },
   { re: /^upload\/v1beta\/files$/, methods: ['POST'] },
 ];
-
-const HF_BASE = 'https://api.higgsfield.ai';
-const HF_RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
-const HF_RESOLUTIONS = ['480p', '720p', '1080p'];
-const HF_ACTIVE = ['queued', 'in_progress'];
 
 const env = (name: string) => (Deno.env.get(name) || '').trim();
 const enc = new TextEncoder();
@@ -144,7 +135,7 @@ async function login(req: Request) {
     const left = Math.max(0, MAX_FAIL_PER_CLIENT - mine - 1);
     return json(req, 401, { error: left ? `비밀번호가 맞지 않습니다 (${left}번 더 틀리면 잠시 잠깁니다).` : '비밀번호가 맞지 않습니다. 잠시 잠깁니다.' });
   }
-  return json(req, 200, { ...(await issueToken()), gemini: !!env('GEMINI_API_KEY'), higgsfield: !!env('HF_KEY') });
+  return json(req, 200, { ...(await issueToken()), gemini: !!env('GEMINI_API_KEY') });
 }
 
 async function relay(req: Request, upstream: string, headers: Headers, body?: string) {
@@ -161,115 +152,6 @@ async function relay(req: Request, upstream: string, headers: Headers, body?: st
   return new Response(res.body, { status: res.status, headers: out });
 }
 
-// ---------- Higgsfield (Seedance 2.5) ----------
-function hfHeaders(extra: Record<string, string> = {}) {
-  return { 'Authorization': `Key ${env('HF_KEY')}`, ...extra };
-}
-function hfMessage(status: number, body: string) {
-  let detail = '';
-  try { const j = JSON.parse(body); detail = String(j.detail || j.error || j.message || ''); } catch { detail = body.slice(0, 200); }
-  detail = detail.replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 120);
-  if (status === 401) return 'Higgsfield 키가 맞지 않습니다 (서버 HF_KEY 확인).';
-  if (status === 403) return 'Higgsfield 잔액이 부족하거나 키가 만료·중지되었습니다.';
-  if (status === 429) return 'Higgsfield 대기열이 가득 찼습니다. 잠시 뒤 다시 시도하세요.';
-  if (status === 423 || status === 503) return 'Higgsfield 모델이 잠시 준비 중입니다. 잠시 뒤 다시 시도하세요.';
-  return `Higgsfield 요청 실패 (HTTP ${status})${detail ? `: ${detail}` : ''}`;
-}
-async function hfRefresh(row: { request_id: string }) {
-  const res = await fetch(`${HF_BASE}/requests/${encodeURIComponent(row.request_id)}/status`, { headers: hfHeaders() });
-  if (!res.ok) return null;
-  const j = await res.json().catch(() => null);
-  if (!j || !j.status) return null;
-  let videoUrl: string | null = null;
-  try { const u = new URL(String((j.video && j.video.url) || '')); if (u.protocol === 'https:') videoUrl = u.href; } catch { /* 주소 없음 */ }
-  const expires = j.expires_at ? new Date(j.expires_at) : null;
-  const error = j.error ? String(j.error).replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 300) : null;
-  await db()`update maker.generations set status = ${String(j.status)}, video_url = coalesce(${videoUrl}, video_url),
-    expires_at = coalesce(${expires}, expires_at), error = ${error}, updated_at = now() where request_id = ${row.request_id}`;
-  return true;
-}
-async function higgsfield(req: Request, sub: string) {
-  const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-  if (!(await tokenValid(bearer))) return json(req, 401, { error: { message: '로그인이 만료되었습니다. 메이커에서 다시 로그인하세요.' } });
-  if (!env('HF_KEY')) return json(req, 503, { error: { message: '서버에 Higgsfield 키가 없습니다 (HF_KEY 비밀 값 필요).' } });
-  const s = db();
-
-  if (sub === 'generate' && req.method === 'POST') {
-    const raw = await req.text();
-    if (raw.length > 60000) return json(req, 413, { error: { message: '프롬프트가 너무 깁니다.' } });
-    let b: Record<string, unknown>;
-    try { b = JSON.parse(raw); } catch { return json(req, 400, { error: { message: '요청 본문이 JSON이 아닙니다.' } }); }
-    const prompt = String(b.prompt || '').trim();
-    const duration = Math.round(Number(b.duration));
-    const aspect = String(b.aspect_ratio || '16:9');
-    const resolution = String(b.resolution || '720p');
-    const audio = b.generate_audio !== false;
-    const idem = /^[\w-]{8,64}$/.test(String(b.idempotency_key || '')) ? String(b.idempotency_key) : crypto.randomUUID();
-    if (!prompt) return json(req, 400, { error: { message: '프롬프트가 비어 있습니다.' } });
-    if (!(duration >= 4 && duration <= 30)) return json(req, 400, { error: { message: '길이는 4~30초여야 합니다.' } });
-    if (!HF_RATIOS.includes(aspect)) return json(req, 400, { error: { message: '허용되지 않은 화면 비율입니다.' } });
-    if (!HF_RESOLUTIONS.includes(resolution)) return json(req, 400, { error: { message: '허용되지 않은 해상도입니다.' } });
-    const limit = Math.max(1, Number(env('HF_DAILY_LIMIT')) || 30);
-    const params = { duration, aspect_ratio: aspect, resolution, generate_audio: audio };
-    // 한도 확인과 자리 잡기를 한 잠금 안에서 — 동시에 여러 번 보내 한도를 넘기지 못하게
-    const slot = await s.begin(async (t) => {
-      await t`select pg_advisory_xact_lock(727275)`;
-      const [dup] = await t`select request_id, status from maker.generations where request_id = ${'idem-' + idem}`;
-      if (dup) return { dup };
-      const [{ n }] = await t`select count(*)::int as n from maker.generations
-        where created_at > now() - interval '1 day' and status <> 'submit_failed'`;
-      if (n >= limit) return null;
-      const [r] = await t`insert into maker.generations (request_id, status, prompt, params)
-        values (${'idem-' + idem}, 'submitting', ${prompt}, ${s.json(params)}) returning id`;
-      return { id: r.id as number };
-    });
-    if (!slot) return json(req, 429, { error: { message: `하루 생성 한도(${limit}개)에 닿았습니다. 내일 다시 시도하거나 서버 HF_DAILY_LIMIT를 늘리세요.` } });
-    if ('dup' in slot) return json(req, 409, { error: { message: '같은 생성 요청을 이미 받았습니다. 「생성 결과」 탭을 확인하세요.' } });
-    const res = await fetch(`${HF_BASE}/bytedance/seedance-2.5/text-to-video`, {
-      method: 'POST',
-      headers: hfHeaders({ 'Content-Type': 'application/json', 'Idempotency-Key': idem }),
-      body: JSON.stringify({ prompt, ...params }),
-    });
-    const text = await res.text();
-    let j: { request_id?: string; status?: string } = {};
-    try { j = JSON.parse(text); } catch { /* 아래에서 처리 */ }
-    if (!res.ok || !j.request_id) {
-      const message = !res.ok ? hfMessage(res.status, text) : 'Higgsfield 응답에 접수 번호가 없습니다.';
-      await s`update maker.generations set status = 'submit_failed', error = ${message}, updated_at = now() where id = ${slot.id}`;
-      return json(req, res.status === 429 ? 429 : 502, { error: { message } });
-    }
-    await s`update maker.generations set request_id = ${j.request_id}, status = ${j.status || 'queued'}, updated_at = now() where id = ${slot.id}`;
-    return json(req, 200, { request_id: j.request_id, status: j.status || 'queued' });
-  }
-
-  if (sub === 'list' && req.method === 'GET') {
-    const rows = await s`select request_id, created_at, updated_at, status, left(prompt, 600) as prompt, params, video_url, expires_at, error
-      from maker.generations where status not in ('submitting', 'submit_failed') order by created_at desc limit 40`;
-    const active = rows.filter((r: { status: string; created_at: Date; updated_at: Date }) => HF_ACTIVE.includes(r.status) && Date.now() - new Date(r.created_at).getTime() < 86400000 && Date.now() - new Date(r.updated_at).getTime() > 5000).slice(0, 8);
-    if (active.length) {
-      await Promise.all(active.map((r: { request_id: string }) => hfRefresh(r).catch(() => null)));
-      const fresh = await s`select request_id, created_at, updated_at, status, left(prompt, 600) as prompt, params, video_url, expires_at, error
-        from maker.generations where status not in ('submitting', 'submit_failed') order by created_at desc limit 40`;
-      return json(req, 200, { items: fresh });
-    }
-    return json(req, 200, { items: rows });
-  }
-
-  const cancel = /^cancel\/([\w-]{6,80})$/.exec(sub);
-  if (cancel && req.method === 'POST') {
-    const id = cancel[1];
-    const [row] = await s`select request_id from maker.generations where request_id = ${id}`;
-    if (!row) return json(req, 404, { error: { message: '없는 생성 기록입니다.' } });
-    const res = await fetch(`${HF_BASE}/requests/${encodeURIComponent(id)}/cancel`, { method: 'POST', headers: hfHeaders() });
-    if (res.status === 202 || res.ok) {
-      await s`update maker.generations set status = 'canceled', updated_at = now() where request_id = ${id}`;
-      return json(req, 200, { ok: true });
-    }
-    return json(req, 409, { error: { message: res.status === 400 ? '이미 만들기 시작해서 취소할 수 없습니다.' : hfMessage(res.status, await res.text()) } });
-  }
-  return json(req, 404, { error: { message: '없는 Higgsfield 경로입니다.' } });
-}
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
   const url = new URL(req.url);
@@ -277,8 +159,7 @@ Deno.serve(async (req) => {
   const path = url.pathname.replace(/^\/(functions\/v1\/)?seedance-maker\/?/, '');
   try {
     if (path === 'login' && req.method === 'POST') return await login(req);
-    if (path === 'health') return json(req, 200, { ok: true, configured: !!(env('MAKER_PASSWORD') && env('DEEPSEEK_API_KEY')), gemini: !!env('GEMINI_API_KEY'), higgsfield: !!env('HF_KEY') });
-    if (path.startsWith('hf/')) return await higgsfield(req, path.slice(3));
+    if (path === 'health') return json(req, 200, { ok: true, configured: !!(env('MAKER_PASSWORD') && env('DEEPSEEK_API_KEY')), gemini: !!env('GEMINI_API_KEY') });
 
     if (path.startsWith('deepseek/')) {
       const rest = path.slice('deepseek/'.length);
