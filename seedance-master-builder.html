@@ -1292,12 +1292,66 @@
   #slots .group-head.open + .axis, #slots .group-head.open ~ .axis { }
   #slots .axis:not(.grp-closed) { margin-top: 0; }
   #slots .group-head.open { margin-bottom: 6px; }
+  /* ===== 최상단 = 만드는 방식 탭, 그 아래 = 작업 공간 ===== */
+  header { align-items: stretch; padding-top: 0; padding-bottom: 0; gap: 14px; }
+  header h1, .header-actions { align-self: center; }
+  .top-tabs { display: flex; align-items: stretch; align-self: stretch; margin-left: 10px; min-width: 0; }
+  header .ai-tabs {
+    display: flex; align-items: stretch; gap: 0; background: none; border: 0; border-radius: 0; padding: 0;
+    overflow-x: auto; scrollbar-width: none; align-self: stretch; max-width: none;
+  }
+  header .ai-tab {
+    flex: 0 0 auto; border: 0; border-radius: 0; margin: 0; padding: 0 16px; background: none;
+    font-size: 13px; font-weight: 700; color: var(--muted); box-shadow: none; text-align: center;
+  }
+  header .ai-tab:hover { color: var(--text); background: var(--panel2); }
+  header .ai-tab[aria-selected="true"] { color: var(--text); background: none; box-shadow: inset 0 -3px 0 var(--accent); }
+  .top-tabs #wizardOpenBtn {
+    border: 0; border-left: 1px solid var(--border); border-radius: 0; background: none;
+    padding: 0 16px; margin: 12px 0 12px 6px; font-size: 12.5px; color: var(--muted);
+  }
+  .top-tabs #wizardOpenBtn:hover { color: var(--text); }
+  /* 작업 공간 카드: 머리 없이 바로 연결 띠 + 고른 탭의 내용 */
+  .ai-composer > .axis-head { display: none; }
+  .ai-composer { border-top: 2px solid var(--accent); }
+  .ai-composer .axis-body { padding: 0 0 14px; }
+  .ai-connect { border-radius: 8px 8px 0 0; }
+  .ac-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; background: var(--warn); box-shadow: 0 0 0 3px rgba(240, 194, 75, .18); }
+  .ai-connect.ok .ac-dot { background: var(--accent2); box-shadow: 0 0 0 3px rgba(60, 207, 145, .18); }
+  .ai-make { padding-top: 14px; }
+  @media (max-width: 1000px) {
+    header { padding: 10px 12px 0; align-items: center; }
+    .top-tabs { order: 2; width: 100%; margin: 0 -12px; padding: 0 4px; border-top: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; flex: 0 0 calc(100% + 24px); }
+    header .ai-tab { padding: 12px 12px; font-size: 12.5px; }
+    .top-tabs #wizardOpenBtn { margin: 8px 0 8px 4px; padding: 0 12px; flex: 0 0 auto; }
+    .header-actions { order: 1; padding-bottom: 2px; }
+  }
+  @media (max-width: 640px) { header .ai-tabs { flex-wrap: nowrap; } header .ai-tab { flex: 0 0 auto; } }
+  .header-actions .btn, .top-tabs .btn { white-space: nowrap; }
+  header h1 { flex: 0 0 auto; }
+  @media (max-width: 1365px) and (min-width: 1001px) {
+    header .badge { display: none; }
+    header .ai-tab { padding: 0 11px; font-size: 12.5px; }
+    .top-tabs { margin-left: 2px; }
+    .top-tabs #wizardOpenBtn { padding: 0 10px; }
+    .header-actions { gap: 4px; }
+    .header-actions .btn { padding: 6px 9px; }
+  }
+  @media (max-width: 1180px) and (min-width: 1001px) {
+    header h1 { font-size: 0; gap: 0; }
+    header h1 .logo-mark { font-size: 13px; }
+  }
 </style>
 </head>
 <body>
 
 <header>
   <h1><span class="logo-mark" aria-hidden="true"></span>시던스 2.5 프롬프트 메이커 <span class="badge">44축 · 공식 규칙 준수</span></h1>
+  <!-- 최상단 탭: 만드는 방식 (탭 버튼은 각 탭 스크립트가 AITabs.register()로 #aiTabs에 붙인다) -->
+  <nav class="top-tabs" aria-label="만드는 방식">
+    <div class="ai-tabs" id="aiTabs" role="tablist" aria-label="AI 구성 방식"></div>
+    <button class="btn ghost" id="wizardOpenBtn" type="button" title="질문에 답하면 영상 프롬프트를 한 번에 구성">🎤 인터뷰</button>
+  </nav>
   <div class="header-actions">
     <button class="btn ghost" id="summaryToggleBtn" title="현재 선택 요약 표시/숨김">👁️ 현재 선택</button>
     <div class="preset-wrap">
@@ -1391,12 +1445,11 @@
           </h2>
           <div class="axis-desc">한국어 요청을 검증된 44축과 콘텐츠로 구성한 뒤 <span class="nowrap ai-subtitle-modifier ai-generator-name">기존 결정론적 프롬프트 생성기</span>에 적용</div>
         </div>
-        <button class="btn ghost" id="wizardOpenBtn" type="button" title="질문에 답하면 영상 프롬프트를 한 번에 구성">🎤 인터뷰로 시작</button>
       </div>
       <div class="axis-body">
         <form class="ai-form" id="aiComposerForm" novalidate>
           <details class="ai-connect" id="aiConnect" open>
-            <summary><span class="ai-step-no">1</span><span class="ac-title">연결</span> <span class="ac-state" id="aiConnectState">DeepSeek 키를 넣어 주세요</span></summary>
+            <summary><span class="ac-dot" aria-hidden="true"></span><span class="ac-title">DeepSeek 연결</span> <span class="ac-state" id="aiConnectState">DeepSeek 키를 넣어 주세요</span></summary>
             <div class="ac-body">
           <div class="ai-config-grid">
             <div class="ai-field">
@@ -1418,8 +1471,6 @@
           </details>
           <!-- 탭 버튼은 각 탭 스크립트가 AITabs.register()로 만든다. 패널만 여기에 둔다 (data-tab-label = 탭 이름) -->
           <div class="ai-make">
-          <div class="ai-step-head"><span class="ai-step-no">2</span><span class="ai-step-title">만들기</span><span class="ai-step-hint">방식을 고르고 원하는 영상을 적어 주세요</span></div>
-          <div class="ai-tabs" id="aiTabs" role="tablist" aria-label="AI 구성 방식"></div>
           <div class="ai-panel" id="aiPanelOnce" data-tab-label="한 번에 구성" hidden>
             <div class="ai-field">
               <label for="aiRequest">만들고 싶은 영상</label>
@@ -6432,6 +6483,20 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
     if (out) new MutationObserver(count).observe(out, { childList: true });
     more.addEventListener('input', count);
     count();
+  });
+
+  /* 최상단 탭을 누르면 그 아래 작업 공간을 보여 준다 */
+  part('최상단 탭', () => {
+    const bar = $('aiTabs'), main = document.querySelector('.preview');
+    if (!bar || !main) return;
+    bar.addEventListener('click', e => {
+      if (!e.target.closest('.ai-tab')) return;
+      if (document.body.dataset.pane && document.body.dataset.pane !== 'make') {
+        const t = document.querySelector('.pane-tab[data-pane="make"]');
+        if (t) t.click();
+      }
+      main.scrollTo({ top: 0, behavior: 'smooth' });
+    });
   });
 
   /* ④ 좁은 화면 아래 탭바 — 축 설정 / 만들기 / 프롬프트 + 복사. 넓은 화면에서는 CSS가 숨긴다 */
