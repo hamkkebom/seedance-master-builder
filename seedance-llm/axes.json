@@ -1,7 +1,7 @@
 {
   "meta": {
     "axesCount": 44,
-    "presetsCount": 37,
+    "presetsCount": 39,
     "generatedFrom": "seedance-master-builder.html (AXES·BUILTIN_PRESETS) — node tools/sync-axes.mjs 로 생성, 직접 수정 금지"
   },
   "axes": [
@@ -2504,6 +2504,10 @@
           "label": "이미지 — 인물 외형·얼굴"
         },
         {
+          "key": "imgface",
+          "label": "이미지 — 얼굴만 (옷·배경은 글대로) ⚡확장"
+        },
+        {
           "key": "imgscene",
           "label": "이미지 — 배경·장면·스타일"
         },
@@ -2777,6 +2781,18 @@
       "id": "ad_luxury",
       "name": "💎 럭셔리·브랜드 필름",
       "icon": "💎",
+      "category": "광고"
+    },
+    {
+      "id": "counsel_interview",
+      "name": "🪑 상담사 소개 — 삼각대 인터뷰형",
+      "icon": "🪑",
+      "category": "광고"
+    },
+    {
+      "id": "counsel_selfie",
+      "name": "🤳 상담사 소개 — 셀카 토크형",
+      "icon": "🤳",
       "category": "광고"
     },
     {

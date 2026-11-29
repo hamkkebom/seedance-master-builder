@@ -149,3 +149,28 @@ test('사람 사진을 참조로 넣으면 부정 블록에 「现实人脸」�
   expect(result.photo).not.toContain('现实人脸');
   expect(result.voiceOnly).toContain('现实人脸');
 });
+
+test('상담사 프리셋 2개: 모든 키가 유효하고 사진(얼굴만)+음성 참조·카메라 몸체가 나간다', async ({ page }) => {
+  await openMaker(page);
+  const result = await page.evaluate(() => ['counsel_interview', 'counsel_selfie'].map(id => {
+    const preset = BUILTIN_PRESETS.find(item => item.id === id);
+    const bad = [];
+    ['basic', 'full'].forEach(mode => Object.entries(preset[mode]).forEach(([axisId, keys]) => {
+      const axis = AXES.find(a => a.id === axisId);
+      if (!axis) bad.push(`${mode}.${axisId}`);
+      else keys.forEach(k => { if (!axis.options.some(o => o.k === k)) bad.push(`${mode}.${axisId}.${k}`); });
+    }));
+    applySelection({ axes: preset.full }); renderPrompt();
+    return { id, bad, out: buildPrompt() };
+  }));
+  for (const r of result) {
+    expect(r.bad).toEqual([]);
+    expect(r.out).toContain('只采用图 1的五官');
+    expect(r.out).toContain('图 1 中的人物使用音频 1 的音色说话');
+    expect(r.out).not.toContain('现实人脸');
+    expect(r.out).toContain('【机位设定】');
+    expect(r.out).toContain('【光线统一】');
+  }
+  expect(result[0].out).toContain('三脚架');
+  expect(result[1].out).toContain('自拍');
+});

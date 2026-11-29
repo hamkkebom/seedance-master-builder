@@ -1095,7 +1095,11 @@
             </div>
             <label class="up-check-row">
               <input id="upKeepVoice" type="checkbox">
-              <span><b>A 목소리 음색 유지</b> — B를 참조 영상(r2v)으로 만들고, A에서 뽑은 목소리를 <b>음성 1</b> 참조로 씁니다. 대사는 새로 생성되지만 음색은 A를 따릅니다. 실사 얼굴은 참조할 수 없어 외모는 글로 묘사합니다.</span>
+              <span><b>A 목소리 음색 유지</b> — B를 참조 영상(r2v)으로 만들고, A에서 뽑은 목소리를 <b>음성 1</b> 참조로 씁니다. 대사는 새로 생성되지만 음색은 A를 따릅니다.</span>
+            </label>
+            <label class="up-check-row">
+              <input id="upUsePhoto" type="checkbox">
+              <span><b>프로필 사진 참조 (얼굴만)</b> — 생성할 때 인물 프로필 사진을 <b>이미지 1</b>로 함께 올립니다. 얼굴·머리·나이감만 사진을 따르고 옷·배경은 B 기획 글대로 갑니다. ⚠ 공식 API(화산방주·BytePlus)는 실존 얼굴을 바로 올릴 수 없고 승인된 초상 자산만 됩니다 — 사진 참조가 되는 생성 경로에서 쓰세요.</span>
             </label>
             <div class="ai-actions">
               <button class="btn primary" id="upAnalyzeBtn" type="button">🔍 A 분석하기</button>
@@ -1813,6 +1817,8 @@ const AXES = [
     desc: '이미지·영상·음성 업로드 — 순서대로 번호(이미지N/영상N/음성N) 부여 · 제한: 이미지30·영상10·오디오10(총50) · 실사 얼굴 불가 · 주체1~5 · 오디오 단독 가능(2.5)',
     options: [
       { k: 'imgchar',   label: '이미지 — 인물 외형·얼굴', value: '图N 图片参考：定义<主体>的外貌、发型与服装' },
+      /* 얼굴만: 공식 가이드 「参考哪一部分」 + sd25-pe `只采用/不采用`. 블랙퀸 v6에서 사진의 옷이 프롬프트의 옷을 덮어쓴 문제 대응 */
+      { k: 'imgface',   label: '이미지 — 얼굴만 (옷·배경은 글대로) ⚡확장', value: '图N 图片参考：<主体>的长相只采用图N的五官、脸型、发型与年龄感；服装、背景、道具与姿势按文字描述，不采用图N中的服装、背景与构图，图N不是首帧' },
       { k: 'imgscene',  label: '이미지 — 배경·장면·스타일', value: '图N 图片参考：定义场景的空间、材质与光线' },
       { k: 'imgmulti',  label: '이미지 — 여러 주체 각각 바인딩', value: '图N 图片参考：分别定义不同主体' },
       { k: 'imgview',   label: '이미지 — 같은 대상의 다중 뷰 (2.5 전용)', value: '图N 图片参考：同一主体的多视角图，分别定义正面/侧面/背面，全程保持同一主体' },
@@ -2757,7 +2763,7 @@ function renderSlots() {
   /* ========== R2V 참조 슬롯 UI (refmat — 선택 순서 = 업로드 순서 번호) ========== */
   function renderRefmatSlots(a, curTask, lockFinal) {
     const TYPE_META = {
-      imgchar: { t: '이미지', icon: '🖼️' }, imgscene: { t: '이미지', icon: '🖼️' },
+      imgchar: { t: '이미지', icon: '🖼️' }, imgface: { t: '이미지', icon: '🖼️' }, imgscene: { t: '이미지', icon: '🖼️' },
       imgmulti: { t: '이미지', icon: '🖼️' }, imgview: { t: '이미지', icon: '🖼️' },
       videoact: { t: '영상', icon: '🎬' }, videofx: { t: '영상', icon: '🎬' },
       audiovoice: { t: '오디오', icon: '🎵' },
@@ -2998,11 +3004,14 @@ function buildPrompt() {
     refmat.forEach(k => {
       const base = optVal('refmat', k);
       let line = base;
-      if (base.startsWith('图N')) line = base.replace('图N', '图 ' + (++imgN));
+      if (base.startsWith('图N')) line = base.split('图N').join('图 ' + (++imgN));   /* 한 줄에 여러 번 나오는 图N은 같은 번호 */
       else if (base.startsWith('视频N')) line = base.replace('视频N', '视频 ' + (++vidN));
       else if (base.startsWith('音频N')) line = base.replace('音频N', '音频 ' + (++audN));
       if (line) refLines.push(line);
     });
+    /* 사람 사진과 음성을 함께 넣으면 공식 문형으로 묶는다: 「图片1使用音频1音色」 (가이드 참조류) */
+    const personImgIdx = refmat.filter(k => k.startsWith('img')).findIndex(k => ['imgchar', 'imgface', 'imgview'].includes(k));
+    if (personImgIdx >= 0 && refmat.includes('audiovoice')) refLines.push(`图 ${personImgIdx + 1} 中的人物使用音频 1 的音色说话。`);
   }
   const sbLine = storyboard !== 'none' ? `【多宫格分镜】${optVal('storyboard', storyboard)}` : '';
   const subjLine = subjectdef ? `【主体定义】${optVal('subjectdef', subjectdef) || optLabel('subjectdef', subjectdef)}` : '';
@@ -3315,7 +3324,7 @@ output_format=${p_fmt} | watermark=${p_wm} | return_last_frame=${p_ret}
   const negParts = [
     textgen === 'none' ? '保持无字幕，避免生成任何文字或字幕。' : '除上述指定的韩文文字外，不生成其他任何文字或字幕。',
     /* 사람 얼굴 사진을 참조로 넣었으면 「现实人脸 금지」가 그 참조와 부딪히므로 뺀다 (2026-11-29 블랙퀸 검증) */
-    `不要生成水印，不要生成Logo。无多余人物，无变形的手，无模糊面部。禁止出现现实品牌、${refmat.some(k => ['imgchar', 'imgmulti', 'imgview'].includes(k)) ? '' : '现实人脸、'}现实应用UI。`,
+    `不要生成水印，不要生成Logo。无多余人物，无变形的手，无模糊面部。禁止出现现实品牌、${refmat.some(k => ['imgchar', 'imgface', 'imgmulti', 'imgview'].includes(k)) ? '' : '现实人脸、'}现实应用UI。`,
     phoneMentioned ? '手机屏幕保持空白（不生成任何文字、图标或UI，后编辑合成）。' : '',
     lang === 'none' ? '' : (usedNarration && !usedSpeech) ? '禁止机器感声音、不自然的口音；旁白期间画面内人物不要张口说话。' : '禁止口型与台词错位、机器感声音、不自然的口音。',
     negAudioLine ? `${negAudioLine}。` : ''
@@ -4333,6 +4342,18 @@ const BUILTIN_PRESETS = [
     basic: { task:['t2v'], genre:['brand'], duration:['20s'], shotseq:['ts'], camera:['B'], stylepreset:['docu'], stylelock:['both'], audio:['mus','amb'] },
     full: { task:['t2v'], genre:['brand'], duration:['20s'], shotseq:['ts'], lang:['ko'], voice:['calm'], speaker:['fem40','lowV','slowP'], emotion:['relief'], emotionflow:['none'], shotsize:['close2wide'], timeweather:['evening'], camera:['B'], angle:['low'], optical:['dof','bokeh'], composition:['center'], transition:['cross'], audio:['mus','amb'], musicgenre:['orchestra'], fxpreset:['nature'], quality:['hd','nat','skin'], stylepreset:['docu'], stylelock:['both'], lighting:['lowkey'], textgen:['none'] }
   },
+  /* 상담사 소개 광고 — 합격 사례 21건 분석(2026-11-28): 한 사람·한 조명·말하면서 하는 일·카메라 몸체가 정해진 영상이 자연스러웠다.
+     얼굴은 프로필 사진(이미지 1, 얼굴만), 목소리는 본인 음성(음성 1)을 참조로 올리는 전제 ⚡확장 */
+  {
+    id: 'counsel_interview', name: '🪑 상담사 소개 — 삼각대 인터뷰형', icon: '🪑', category: '광고',
+    basic: { task:['r2v'], genre:['tvc'], duration:['15s'], shotseq:['ts'], camera:['B'], cambody:['tripod'], stylepreset:['docu'], stylelock:['both'], audio:['amb'], negaudio:['nobgm'], refmat:['imgface','audiovoice'] },
+    full: { task:['r2v'], genre:['tvc'], duration:['15s'], shotseq:['ts'], lang:['ko'], voice:['warm'], emotion:['relief'], microact:['latesmile','breathin','glance'], emotionflow:['none'], shotsize:['wide2close'], camera:['B'], cambody:['tripod'], angle:['eye'], optical:['dof'], transition:['hard'], audio:['amb'], negaudio:['nobgm'], quality:['hd','nat'], stylepreset:['docu'], stylelock:['both'], lighting:['window'], lightlock:['lock'], textgen:['none'], refmat:['imgface','audiovoice'] }
+  },
+  {
+    id: 'counsel_selfie', name: '🤳 상담사 소개 — 셀카 토크형', icon: '🤳', category: '광고',
+    basic: { task:['r2v'], genre:['tvc'], duration:['15s'], shotseq:['ts'], camera:['E'], cambody:['selfie'], stylepreset:['vlog'], stylelock:['both'], audio:['amb'], negaudio:['nobgm'], refmat:['imgface','audiovoice'] },
+    full: { task:['r2v'], genre:['tvc'], duration:['15s'], shotseq:['ts'], lang:['ko'], voice:['warm'], emotion:['amused'], microact:['latesmile','blink','relaxed'], emotionflow:['none'], shotsize:['close2bust'], camera:['E'], cambody:['selfie'], angle:['eye'], transition:['hard'], audio:['amb'], negaudio:['nobgm'], quality:['hd','nat'], stylepreset:['vlog'], stylelock:['both'], lighting:['natural'], lightlock:['lock'], textgen:['none'], refmat:['imgface','audiovoice'] }
+  },
   {
     id: 'ad_promo', name: '🎉 프로모션·이벤트형', icon: '🎉', category: '광고',
     basic: { task:['t2v'], genre:['tvc'], duration:['15s'], shotseq:['ts'], camera:['E'], stylepreset:['vlog'], stylelock:['both'], audio:['mus','fx'] },
@@ -5234,7 +5255,7 @@ function upStatus(stateName, message) { setAIStatus(stateName, message); }
 function upGeminiKeyValue() { return upEl('upGeminiKey').value.trim(); }
 /* AI 컴포저가 일하는 동안(어느 탭이든) 이 탭의 입력칸도 잠근다 */
 function upSetLocked(busy) {
-  ['upGeminiKey', 'upAnalyzeBtn', 'upResetBtn', 'upFile', 'upKeepVoice'].forEach(id => { upEl(id).disabled = busy; });
+  ['upGeminiKey', 'upAnalyzeBtn', 'upResetBtn', 'upFile', 'upKeepVoice', 'upUsePhoto'].forEach(id => { upEl(id).disabled = busy; });
   upEl('upBuildBtn').disabled = busy || !upEl('upAnalysis').value.trim();
 }
 function upRedact(text) {
@@ -5544,7 +5565,7 @@ function upTargetSeconds() {
 function upDurationKeyFor(seconds) {
   return ({ 3: '10s', 4: '15s', 5: '20s', 6: '30s' })[stageCountForSeconds(seconds)] || '20s';
 }
-function upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice) {
+function upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice, usePhoto) {
   const slots = timeSlotsForSeconds(seconds);
   return [
     '너는 한국 숏폼 광고 연출가다. 영상 A의 분석과 광고주 피드백을 받아, 피드백을 모두 반영한 새 광고 영상 B의 컷 기획을 만든다.',
@@ -5560,6 +5581,7 @@ function upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice) 
     '7. scene은 그 컷에 보이는 장소·인물·동작·표정을 한국어로 구체적으로, camera는 샷 크기와 카메라 움직임 하나, light는 빛, sound는 효과음을 적는다. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko; } catch (e) { return ''; } })(),
     '8. 화면 속 글자는 꼭 필요한 브랜드명만 둔다(자막은 편집에서 넣는다).',
     keepVoice ? '9. A의 목소리 음색을 그대로 쓴다(음성 참조). 말하는 사람은 A의 화자 한 명으로 두고 다른 목소리의 인물을 새로 넣지 않는다. voiceNote에는 "음성 1(A 목소리)의 음색 그대로"와 말투·속도·감정 지시만 적는다.' : '',
+    usePhoto ? '10. 주인공 얼굴은 생성할 때 올리는 프로필 사진(이미지 1)을 따른다. subject와 scene에 얼굴 생김새(눈·코·얼굴형)를 새로 지어 쓰지 말고, 옷·머리 모양·자세·표정만 적는다. 옷은 A와 같게(피드백이 바꾸라면 그대로).' : '',
     '[출력] JSON 객체 하나만. 형식:',
     '{"changes":[{"feedback":"피드백 항목 원문","change":"B에서 무엇을 어떻게 바꿨는지(어느 컷)"}],"plan":{"kind":"영상 유형","goal":"광고 목적·볼 사람","subject":"주인공과 외모·옷","event":"전체 사건 흐름","scene":"주요 장소","dialog":"핵심 대사 요약","tone":"전체 톤","hook":"첫 2초 훅","cta":"마지막 화면 문구(없으면 빈 문자열)","ending":"끝 장면","cuts":[{"scene":"","dialog":"","narration":false,"camera":"","light":"","sound":""}]},"voiceNote":"화자·보컬별 목소리(성별·나이·톤·말투·발음 지시)","musicNote":"음악(장르·악기·빠르기·언제 시작·끝)","editNotes":["편집 단계에서 챙길 점(효과자막 후보, 강조할 문장 등)"]}',
     '',
@@ -5569,13 +5591,18 @@ function upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice) 
     `[영상 A 분석]\n${analysisText}`
   ].join('\n');
 }
-function upComposerRequest(planCard, analysisText, feedback, keep, voiceNote, musicNote, keepVoice) {
+function upComposerRequest(planCard, analysisText, feedback, keep, voiceNote, musicNote, keepVoice, usePhoto) {
   return [
     '이 요청은 기존 광고 영상 A를 광고주 피드백대로 고친 영상 B를 만드는 것이다.',
     `아래 기획 카드(JSON)가 확정된 B 기획이다. 카드의 axes에 있는 선택은 허용 계약 안에서 그대로 따르고, 카드에 없는 필수 축만 기획에 어울리게 고른다. 카드의 cuts는 순서 그대로 timeline의 각 단계가 된다. 컷에 camera가 있으면 그 컷의 cam에 중국어로 옮기고(${(() => { try { return CAM_WRITING_RULE.zh; } catch (e) { return '运镜写清作用主体与起止位置。'; } })()} 움직임 이름은 공식 용어로), 말하면서 손이 하는 일이 카드에 있으면 그 컷의 hands에 중국어로 옮기고(scene에 중복해 쓰지 않음), 컷의 light는 timeline의 light에, 컷의 sound는 timeline의 sfx에 중국어로 옮긴다(sfx는 소리마다 <>로 감싼다). 컷의 narration 값은 timeline의 narration에 그대로 옮긴다. 대사는 한국어 그대로 둔다.`,
     `[기획 카드]\n${JSON.stringify(planCard)}`,
-    keepVoice
-      ? `[목소리 — 참조 음성] 작업 유형은 참조 영상(r2v)이고 참조 재료는 음성 1개뿐이다(음성 1 = 영상 A에서 뽑은 화자의 목소리). refmat은 audiovoice만 고르고 이미지·영상 참조는 넣지 않는다(실사 얼굴은 참조 불가 — 인물 외모는 A 분석대로 장면 문장에 글로 묘사). 모든 대사는 음성 1의 음색 그대로 말한다. content.speaker에 "音频1的音色"를 따른다는 뜻을 넣는다.\n말투 지시: ${voiceNote || 'A와 같게'}`
+    (keepVoice || usePhoto)
+      ? `[참조 재료] 작업 유형은 참조 영상(r2v)이다. refmat은 ${[usePhoto ? 'imgface(이미지 1 = 주인공 프로필 사진, 얼굴만 참조)' : '', keepVoice ? 'audiovoice(음성 1 = 영상 A에서 뽑은 화자의 목소리)' : ''].filter(Boolean).join('와 ')}만 이 순서로 고르고 다른 이미지·영상 참조는 넣지 않는다. `
+        + (usePhoto ? '주인공 얼굴은 이미지 1을 따르므로 content.subject·look과 장면 문장에 얼굴 생김새를 새로 쓰지 말고 옷·머리·자세만 글로 쓴다. ' : '인물 외모는 A 분석대로 장면 문장에 글로 묘사한다. ')
+        + (keepVoice ? `모든 대사는 음성 1의 음색 그대로 말한다. content.speaker에 "音频1的音色"를 따른다는 뜻을 넣는다.
+말투 지시: ${voiceNote || 'A와 같게'}` : `
+[목소리 설정 — voice·speaker 축과 content.speaker에 반영]
+${voiceNote || '영상 A와 같게'}`)
       : `[목소리 설정 — voice·speaker 축과 content.speaker에 반영]\n${voiceNote || '영상 A와 같게'}`,
     `[음악 — 음악 축에 반영]\n${musicNote || '영상 A와 같게'}`,
     `[바꾸지 말 것]\n${keep || '없음'}`,
@@ -5657,6 +5684,7 @@ function upRecordText() {
     const slots = timeSlotsForSeconds(result.seconds);
     (result.plan.cuts || []).forEach((cut, index) => lines.push(`컷 ${index + 1} (${slots[index]}초) ${cut.scene}${cut.dialog ? ` / ${cut.narration ? '(화면 밖) ' : ''}"${cut.dialog}"` : ''}`));
     if (result.voiceNote) lines.push(`목소리: ${result.voiceNote}`);
+    if (result.usePhoto) lines.push('사진 참조: 이미지 1 = 주인공 프로필 사진 (얼굴·머리·나이감만, 옷·배경은 글대로) — 생성할 때 함께 올리기');
     if (result.keepVoice && upState.voice) lines.push(`음성 참조: 음성 1 = A 목소리 (${upState.voice.name}, A의 ${upState.voice.from}초 지점부터 ${upState.voice.seconds}초 길이) — 작업 유형 r2v`);
     if (result.musicNote) lines.push(`음악: ${result.musicNote}`);
     lines.push('', '## 편집 체크리스트');
@@ -5688,27 +5716,30 @@ async function upBuild() {
   const format = upEl('upFormat').value === 'song' ? 'song' : 'dialog';
   const seconds = upTargetSeconds();
   const keepVoice = upEl('upKeepVoice').checked;
-  const task = keepVoice ? 'r2v' : 't2v';
+  const usePhoto = upEl('upUsePhoto').checked;
+  const task = keepVoice || usePhoto ? 'r2v' : 't2v';
   const applied = await runAIJob(async () => {
     if (keepVoice) await upPrepareVoice();   // 목소리를 못 뽑으면 Gemini를 부르기 전에 멈춘다
     upStatus('loading', `1/2 Gemini가 피드백을 반영한 ${seconds}초 B 기획을 짜고 있습니다...`);
-    const payload = await callGemini(geminiKey, [{ text: upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice) }], { label: 'B 기획', temperature: 0.4 });
+    const payload = await callGemini(geminiKey, [{ text: upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice, usePhoto) }], { label: 'B 기획', temperature: 0.4 });
     if (!payload.plan || !Array.isArray(payload.plan.cuts) || !payload.plan.cuts.length) throw new Error('B 기획에 컷이 없습니다. 다시 시도해 주세요.');
     const durationKey = upDurationKeyFor(seconds);
     const ratio = PLAN_RATIOS.includes(upState.ratio) ? upState.ratio : '9:16';
-    const axes = Object.assign({ task: [task], duration: [durationKey] }, keepVoice ? { refmat: ['audiovoice'] } : {});
+    /* 참조 순서: 사진(이미지 1) → 목소리(음성 1) */
+    const refmat = [usePhoto ? 'imgface' : '', keepVoice ? 'audiovoice' : ''].filter(Boolean);
+    const axes = Object.assign({ task: [task], duration: [durationKey] }, refmat.length ? { refmat } : {});
     const planCard = normalizePlanCard(Object.assign({}, payload.plan, { duration: durationKey, ratio, axes }), null);
     planCard.axes.task = [task];
     applyMyDefaultsToPlan(planCard);
-    upState.result = Object.assign({}, payload, { seconds, plan: planCard, keepVoice });
+    upState.result = Object.assign({}, payload, { seconds, plan: planCard, keepVoice, usePhoto });
     upRenderResult(upState.result, false);
     upStatus('loading', '2/2 DeepSeek가 B 기획을 메이커 44축·컷 대본으로 구성하고 있습니다...');
-    await runAIComposer(credentials.apiKey, credentials.model, upComposerRequest(planCard, analysisText, feedback, keep, payload.voiceNote, payload.musicNote, keepVoice), { plan: planCard });
+    await runAIComposer(credentials.apiKey, credentials.model, upComposerRequest(planCard, analysisText, feedback, keep, payload.voiceNote, payload.musicNote, keepVoice, usePhoto), { plan: planCard });
     /* 길이·비율은 A(또는 입력한 길이)에 맞춘다. 컷 수는 구성할 때와 같다 */
     setMakerDurationSeconds(seconds);
     setMakerRatio(ratio);
     upRenderResult(upState.result, true);
-    upStatus('success', `영상 B 프롬프트를 메이커에 적용했습니다 — ${keepVoice ? '참조 영상(음성 1 = A 목소리) · ' : ''}${seconds}초 · ${ratio} · 컷 ${planCard.cuts.length}개. 대조표와 체크리스트는 탭 아래에 있습니다.`);
+    upStatus('success', `영상 B 프롬프트를 메이커에 적용했습니다 — ${usePhoto ? '이미지 1 = 프로필 사진(얼굴만) · ' : ''}${keepVoice ? '음성 1 = A 목소리 · ' : ''}${seconds}초 · ${ratio} · 컷 ${planCard.cuts.length}개. 대조표와 체크리스트는 탭 아래에 있습니다.`);
     showToast('🔁 영상 B 프롬프트를 적용했습니다');
   }, [geminiKey, credentials.apiKey]);
   if (applied) {
@@ -5733,6 +5764,7 @@ upEl('upResetBtn').addEventListener('click', () => {
   upClearVoice();
   Object.assign(upState, { file: null, url: '', seconds: 0, ratio: '', frames: [], uploaded: null, analysis: null, result: null });
   upEl('upKeepVoice').checked = false;
+  upEl('upUsePhoto').checked = false;
   const video = upEl('upVideo');
   video.removeAttribute('src'); video.load(); video.hidden = true;
   ['upFile', 'upFeedback', 'upSeconds', 'upKeep', 'upAnalysis'].forEach(id => { upEl(id).value = ''; });
