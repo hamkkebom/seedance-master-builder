@@ -39,7 +39,12 @@ async function fakeHelper(page, { items = [], running = true, account = { accoun
     if (!paired) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: '짝맞춤 코드가 맞지 않습니다.' }) });
     if (path === '/account') return ok(Object.assign({ signedIn: true, plan: 'team', credits: 120, usedToday: 1, dailyLimit: 30 }, account));
     if (path === '/list') return ok({ items: typeof items === 'function' ? items() : items });
-    if (path === '/cost') { sent.cost = Object.fromEntries(new URL(req.url()).searchParams); return ok({ credits: 45 }); }
+    if (path === '/cost') {
+      const q = Object.fromEntries(new URL(req.url()).searchParams);
+      sent.costBy = sent.costBy || {}; sent.costBy[q.model || 'seedance_2_5'] = q;
+      if ((q.model || 'seedance_2_5') === 'seedance_2_5') sent.cost = q;
+      return ok({ credits: q.model === 'magi_2' ? 12 : 45 });
+    }
     if (path === '/relogin') { sent.relogin = true; return route.fulfill({ status: 202, contentType: 'application/json', body: '{"ok":true}' }); }
     if (path === '/generate') { sent.generate = { body: JSON.parse(req.postData() || '{}'), token: req.headers()['x-helper-token'] }; return ok({ id: 'job-123', status: 'queued' }); }
     return route.fulfill({ status: 404, body: '{}' });
@@ -293,4 +298,46 @@ test('대화의 「🎞 바로 영상 만들기」(seedance:make-video)는 연�
   await page.click('#aiTabChat');
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:make-video')));
   await expect(page.locator('#hfConfirm')).toBeVisible();
+});
+
+test('영상 만들기: Seedance 2.5 / MAGI-2 중 고르고, 두 모델 가격과 현재 크레딧이 보이며, MAGI-2는 1080p·초안 없이 보낸다', async ({ page }) => {
+  let sent;
+  await openWebMaker(page, '', async () => { sent = await fakeHelper(page); });
+  await pair(page);
+  await page.click('#aiTabChat');
+  await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
+  await page.click('#outGatePeek');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfCostSeedance')).toContainText('45 크레딧');
+  await expect(page.locator('#hfCostMagi')).toContainText('12 크레딧');
+  await expect(page.locator('#hfBalance')).toContainText('현재 크레딧 120');
+  await expect(page.locator('#hfCost')).toContainText('이번에 45 크레딧 → 만든 뒤 75 남음');
+  await page.click('.hf-model:has(input[value="magi_2"])');
+  await expect(page.locator('#hfDraftRow')).toBeHidden();
+  await expect(page.locator('#hfRes')).toBeDisabled();
+  await expect(page.locator('#hfRes')).toHaveValue('1080p');
+  await expect(page.locator('#hfCost')).toContainText('이번에 12 크레딧 → 만든 뒤 108 남음');
+  expect(sent.costBy.magi_2.resolution).toBe('1080p');
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  expect(sent.generate.body.model).toBe('magi_2');
+  expect(sent.generate.body.draft).toBe(false);
+  expect(sent.generate.body.resolution).toBe('1080p');
+  // 다음에 열면 고른 모델을 기억한다
+  await page.click('#aiTabChat');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('input[name="hfModel"][value="magi_2"]')).toBeChecked();
+  await page.click('.hf-model:has(input[value="seedance_2_5"])');
+  await expect(page.locator('#hfRes')).toBeEnabled();
+  await expect(page.locator('#hfDraftRow')).toBeVisible();
+});
+
+test('결과 카드에 어느 모델로 만들었는지 표시한다', async ({ page }) => {
+  await openWebMaker(page, '', () => fakeHelper(page, { items: [
+    { id: 'm1', job_type: 'magi_2', created_at: '2026-11-30T05:00:00Z', status: 'completed', prompt: 'x', params: { duration: 30 }, video_url: 'https://example.com/m.mp4' },
+    { id: 's1', job_type: 'seedance_2_5', created_at: '2026-11-30T04:00:00Z', status: 'completed', prompt: 'y', params: { duration: 15 }, video_url: 'https://example.com/s.mp4' },
+  ] }));
+  await pair(page);
+  await expect(page.locator('.hf-card').nth(0)).toContainText('MAGI-2');
+  await expect(page.locator('.hf-card').nth(1)).toContainText('Seedance 2.5');
 });

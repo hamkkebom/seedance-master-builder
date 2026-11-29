@@ -1707,12 +1707,28 @@
   .hf-ref-no { position: absolute; left: 3px; bottom: 3px; font-size: 10px; font-weight: 800; background: rgba(0,0,0,.65); color: #fff; padding: 0 4px; border-radius: 4px; }
   .hf-ref-x { position: absolute; right: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; cursor: pointer; }
   .hf-draft { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--muted); line-height: 1.5; cursor: pointer; }
+  .hf-draft[hidden] { display: none; }
   .hf-draft b { color: var(--text); margin-right: 4px; }
   .hf-draft input { accent-color: var(--accent2); width: 16px; height: 16px; margin-top: 2px; }
   .hf-confirm.finalize .hf-refs, .hf-confirm.finalize .hf-draft, .hf-confirm.finalize .hf-grid > label:not(:nth-child(3)) { display: none; }
   .hf-draft-badge { background: rgba(var(--ac-rgb), .16) !important; color: var(--accent) !important; }
   .hf-final-badge { background: rgba(60, 207, 145, .16) !important; color: var(--accent2) !important; }
   .ai-chip.make { background: var(--accent2); border-color: var(--accent2); color: #062016; font-weight: 800; }
+  .hf-models { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hf-model { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px; cursor: pointer; background: var(--panel2); }
+  .hf-model input { position: absolute; opacity: 0; pointer-events: none; }
+  .hf-model.on { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2) inset; }
+  .hf-model:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hf-model-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  .hf-model-top b { font-size: 14px; white-space: nowrap; }
+  .hf-model-top { flex-wrap: wrap; }
+  .hf-model-cost { font-size: 13px; font-weight: 800; color: var(--accent2); white-space: nowrap; }
+  .hf-model small { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .hf-balance { font-size: 12.5px; color: var(--text); margin: 0; }
+  .hf-balance:empty { display: none; }
+  .hf-confirm.finalize .hf-models { display: none; }
+  .hf-cost.short { color: var(--danger); }
+  .hf-model-badge { background: rgba(255,255,255,.08) !important; color: var(--text) !important; }
   .hf-cost { font-size: 12.5px; font-weight: 800; color: var(--accent2); }
   .hf-cost:empty { display: none; }
   .hf-btns { display: flex; justify-content: flex-end; gap: 8px; }
@@ -2137,7 +2153,16 @@
 <div class="hf-confirm" id="hfConfirm" role="dialog" aria-modal="true" aria-labelledby="hfConfirmTitle" hidden>
   <div class="hf-dialog">
     <h3 id="hfConfirmTitle">🎞 바로 생성할까요?</h3>
-    <p class="hf-sub">지금 프롬프트로 Higgsfield에서 Seedance 2.5 영상을 만듭니다. <b>크레딧이 사용됩니다.</b></p>
+    <p class="hf-sub">지금 프롬프트로 Higgsfield에서 영상을 만듭니다. 모델을 고르세요 — <b>크레딧이 사용됩니다.</b></p>
+    <div class="hf-models" id="hfModels" role="radiogroup" aria-label="모델">
+      <label class="hf-model"><input type="radio" name="hfModel" value="seedance_2_5" checked>
+        <span class="hf-model-top"><b>Seedance 2.5</b><span class="hf-model-cost" id="hfCostSeedance">…</span></span>
+        <small>지시를 가장 정확히 따름 · 초안·해상도 선택</small></label>
+      <label class="hf-model"><input type="radio" name="hfModel" value="magi_2">
+        <span class="hf-model-top"><b>MAGI-2</b><span class="hf-model-cost" id="hfCostMagi">…</span></span>
+        <small>훨씬 저렴 · 1080p만 · 초안 없음</small></label>
+    </div>
+    <p class="hf-balance" id="hfBalance"></p>
     <div class="hf-refs" id="hfRefsBox">
       <div class="hf-refs-head"><b>📷 참조 사진</b> <span id="hfRefsNote">없으면 글로만 만들어요</span>
         <label class="btn ghost hf-refs-add">＋ 사진 추가<input type="file" id="hfRefsFile" accept="image/png,image/jpeg,image/webp" multiple hidden></label></div>
@@ -7192,6 +7217,7 @@ function render() {
     const top = el('div', 'hf-top');
     const p = item.params || {};
     top.appendChild(el('span', 'hf-badge', STATUS_KO[item.status] || item.status));
+    top.appendChild(el('span', 'hf-badge hf-model-badge', item.job_type === 'magi_2' ? 'MAGI-2' : 'Seedance 2.5'));
     if (item.draft) top.appendChild(el('span', 'hf-badge hf-draft-badge', '✏️ 초안'));
     if (item.from_draft) top.appendChild(el('span', 'hf-badge hf-final-badge', '✅ 확정본'));
     if (item.refs) top.appendChild(el('span', 'hf-badge', `📷 ${item.refs}`));
@@ -7301,7 +7327,7 @@ function renderRefs() {
   const task = currentTask();
   const frames = task === 'fl' && refs.length === 2;
   const draftRow = $('hfDraftRow');
-  if (draftRow) draftRow.hidden = frames;   // 첫·끝 장면은 초안 없이 바로 만든다
+  if (draftRow) draftRow.hidden = frames || chosenModel() === 'magi_2';   // 첫·끝 장면·MAGI-2는 초안 없이 바로 만든다
   note.textContent = refs.length ? `${refs.length}장 — 프롬프트의 图1·图2… 순서대로 보내요${frames ? ' (첫 장면·끝 장면, 초안 없이 바로)' : ''}`
     : PHOTO_TASKS.includes(task) ? '이 작업은 사진이 필요해요 — 「＋ 사진 추가」' : '없으면 글로만 만들어요';
 }
@@ -7326,6 +7352,38 @@ function checkReady() {
   warn.textContent = block || (placeholders ? `⚠ 아직 채우지 않은 자리(${placeholders}곳)가 남아 있어요. 「🎬 마무리」 뒤에 만드는 걸 권해요.` : '');
   go.disabled = !!block;
 }
+const MODEL_KEY = 'seedanceHfModel';
+function chosenModel() {
+  const dlg = $('hfConfirm');
+  if (dlg && dlg.dataset.mode === 'finalize') return 'seedance_2_5';   // 초안 확정은 Seedance만
+  const on = document.querySelector('input[name="hfModel"]:checked');
+  return on ? on.value : 'seedance_2_5';
+}
+// 모델에 맞게 창을 바꾼다: MAGI-2는 1080p 고정, 초안 없음
+function applyModelUI() {
+  const magi = chosenModel() === 'magi_2';
+  const res = $('hfRes'), draftRow = $('hfDraftRow');
+  if (magi) { if (!res.dataset.before) res.dataset.before = res.value; res.value = '1080p'; res.disabled = true; }
+  else { res.disabled = false; if (res.dataset.before) { res.value = res.dataset.before; delete res.dataset.before; } }
+  const frames = currentTask() === 'fl' && refs.length === 2;
+  if (draftRow) draftRow.hidden = magi || frames;
+  document.querySelectorAll('.hf-model').forEach(label => label.classList.toggle('on', label.querySelector('input').checked));
+}
+document.querySelectorAll('input[name="hfModel"]').forEach(input => input.addEventListener('change', () => {
+  try { localStorage.setItem(MODEL_KEY, chosenModel()); } catch (e) { /* 기억 못 해도 됨 */ }
+  applyModelUI(); updateCost();
+}));
+// 현재 크레딧은 창을 열 때마다 새로 읽는다 (도우미가 CLI로 확인)
+async function refreshBalance() {
+  const out = $('hfBalance');
+  if (!out) return;
+  try { helper.account = await call('/account'); } catch (e) { /* 이전 값 */ }
+  const c = helper.account && helper.account.credits;
+  out.textContent = c != null ? `💰 현재 크레딧 ${Number(c).toLocaleString('ko-KR')}` : '';
+  out.dataset.credits = c != null ? String(c) : '';
+  updateCost();
+}
+
 function openConfirm() {
   const dlg = $('hfConfirm');
   if (!dlg || !canUse()) return;
@@ -7343,8 +7401,14 @@ function openConfirm() {
   $('hfRes').value = ['480p', '720p', '1080p'].includes(($('p_res') || {}).value) ? $('p_res').value : '720p';
   $('hfAudio').checked = (($('p_audio') || {}).value || 'true') !== 'false';
   dlg.dataset.prompt = text;
+  let saved = 'seedance_2_5';
+  try { saved = localStorage.getItem(MODEL_KEY) || saved; } catch (e) { /* 기본값 */ }
+  document.querySelectorAll('input[name="hfModel"]').forEach(input => { input.checked = input.value === saved; });
+  if (!document.querySelector('input[name="hfModel"]:checked')) document.querySelector('input[name="hfModel"]').checked = true;
+  applyModelUI();
   checkReady();
   updateCost();
+  refreshBalance();
   dlg.hidden = false;
   $('hfGo').focus();
 }
@@ -7356,13 +7420,28 @@ async function updateCost() {
   const seq = ++costSeq;
   out.textContent = '예상 크레딧 계산 중…';
   const dlg = $('hfConfirm');
-  const q = new URLSearchParams({ duration: $('hfDur').value, aspect_ratio: $('hfRatio').value, resolution: $('hfRes').value, generate_audio: String($('hfAudio').checked) });
-  if (dlg.dataset.mode === 'finalize') q.set('draft_job_id', dlg.dataset.draftId || '');
-  else { if ($('hfDraft').checked) q.set('draft', 'true'); if (refs.length) q.set('images', String(refs.length)); }
-  try {
-    const r = await call(`/cost?${q}`);
-    if (seq === costSeq) out.textContent = `예상 ${r.credits} 크레딧${helper.account && helper.account.credits != null ? ` · 내 잔액 ${helper.account.credits}` : ''}`;
-  } catch (e) { if (seq === costSeq) out.textContent = ''; }
+  const finalize = dlg.dataset.mode === 'finalize';
+  const base = { duration: $('hfDur').value, aspect_ratio: $('hfRatio').value, generate_audio: String($('hfAudio').checked) };
+  const frames = currentTask() === 'fl' && refs.length === 2;
+  const seedQ = new URLSearchParams({ ...base, model: 'seedance_2_5', resolution: $('hfRes').dataset.before || $('hfRes').value });
+  if (finalize) seedQ.set('draft_job_id', dlg.dataset.draftId || '');
+  else { if ($('hfDraft').checked && !frames) seedQ.set('draft', 'true'); if (refs.length) seedQ.set('images', String(refs.length)); }
+  const magiQ = new URLSearchParams({ ...base, model: 'magi_2', resolution: '1080p' });
+  if (refs.length) magiQ.set('images', String(refs.length));
+  const ask = q => call(`/cost?${q}`).then(r => r.credits).catch(() => null);
+  const [seed, magi] = await Promise.all([ask(seedQ), finalize ? Promise.resolve(null) : ask(magiQ)]);
+  if (seq !== costSeq) return;
+  const fmt = n => (n == null ? '—' : `${Number(n).toLocaleString('ko-KR')} 크레딧`);
+  const draftNote = !finalize && $('hfDraft').checked && !frames ? ' (초안)' : '';
+  $('hfCostSeedance').textContent = fmt(seed) + (seed != null ? draftNote : '');
+  $('hfCostMagi').textContent = fmt(magi);
+  const pick = chosenModel() === 'magi_2' ? magi : seed;
+  const balance = Number($('hfBalance').dataset.credits);
+  if (pick == null) { out.textContent = ''; return; }
+  const after = Number.isFinite(balance) && $('hfBalance').dataset.credits !== '' ? balance - pick : null;
+  out.textContent = `이번에 ${Number(pick).toLocaleString('ko-KR')} 크레딧${after != null ? ` → 만든 뒤 ${after.toLocaleString('ko-KR')} 남음` : ''}`;
+  out.classList.toggle('short', after != null && after < 0);
+  if (after != null && after < 0) out.textContent += ' · 크레딧이 모자라요';
 }
 ['hfDur', 'hfRatio', 'hfRes', 'hfAudio', 'hfDraft'].forEach(id => { const n = $(id); if (n) n.addEventListener('change', updateCost); });
 $('hfRefsFile').addEventListener('change', async event => {
@@ -7386,10 +7465,12 @@ function openFinalize(item) {
   const p = item.params || {};
   if (p.duration) $('hfDur').value = String(p.duration);
   if (HF_RATIOS.includes(p.aspect_ratio)) $('hfRatio').value = p.aspect_ratio;
-  $('hfRes').value = '1080p';
+  const res = $('hfRes'); res.disabled = false; delete res.dataset.before;
+  res.value = '1080p';
   $('hfWarn').textContent = '';
   checkReady();
   updateCost();
+  refreshBalance();
   dlg.hidden = false;
   $('hfGo').focus();
 }
@@ -7398,13 +7479,15 @@ async function confirmGenerate() {
   const dlg = $('hfConfirm'), go = $('hfGo');
   if (go.disabled) return;
   const finalize = dlg.dataset.mode === 'finalize';
+  const model = chosenModel();
   const body = finalize ? { draft_job_id: dlg.dataset.draftId, resolution: $('hfRes').value } : {
+    model,
     prompt: dlg.dataset.prompt || '',
     duration: Number($('hfDur').value),
     aspect_ratio: $('hfRatio').value,
     resolution: $('hfRes').value,
     generate_audio: $('hfAudio').checked,
-    draft: $('hfDraft').checked && !(currentTask() === 'fl' && refs.length === 2),
+    draft: model !== 'magi_2' && $('hfDraft').checked && !(currentTask() === 'fl' && refs.length === 2),
     images: refs.slice(),
     frames: currentTask() === 'fl' && refs.length === 2
   };
