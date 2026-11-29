@@ -1562,6 +1562,34 @@
   #aiChatFinalizeBtn:disabled { opacity: .5; }
   /* 프롬프트 패널의 빈 상태 안내 상자는 쓰지 않는다 */
   #emptyHint, #emptyHint.show { display: none !important; }
+  /* ===== 프롬프트 가림막: 마무리 전 흐리게 + 가운데 마무리 / 뒤에는 복사 아래 ===== */
+  .out-col { position: relative; }
+  .out-gate { display: none; }
+  body[data-mode="chat"] .out-col.gated:not(.revealed) .out-gate {
+    display: flex; position: absolute; left: 0; right: 0; top: 49px; bottom: 0; z-index: 5;
+    align-items: center; justify-content: center; padding: 20px;
+    background: rgba(22, 23, 26, .55); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+  }
+  body[data-mode="chat"] .out-col.gated:not(.revealed) #promptOut { user-select: none; }
+  .og-box { width: min(320px, 100%); display: flex; flex-direction: column; align-items: stretch; gap: 12px; text-align: center; }
+  .og-title { font-size: 14px; font-weight: 800; color: var(--text); }
+  .out-gate .chat-ready { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; margin: 0; background: var(--panel); box-shadow: var(--shadow); }
+  .out-gate .chat-ready[data-state="empty"] .cr-info { display: none; }
+  .out-gate .cr-text { white-space: normal; }
+  .out-gate #aiChatFinalizeBtn { width: 100%; justify-content: center; padding: 13px; font-size: 14.5px; }
+  .og-peek { appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+  .og-peek:hover { color: var(--text); }
+  .copy-bar { display: flex; flex-direction: column; gap: 8px; }
+  .copy-bar .chat-ready { margin: 0; padding: 8px 10px; flex-direction: row; align-items: center; gap: 10px; background: var(--panel2); box-shadow: none; }
+  .copy-bar .chat-ready #aiChatFinalizeBtn { width: auto; flex: 0 0 auto; padding: 8px 12px; font-size: 12.5px; }
+  .copy-bar .chat-ready[data-state="empty"] .cr-info { display: none; }
+  .copy-bar .chat-ready[data-state="empty"] #aiChatFinalizeBtn { width: 100%; justify-content: center; }
+  .copy-bar .cr-text { white-space: normal; font-size: 11.5px; }
+  @media (max-width: 1000px) {
+    body[data-mode="chat"] .out-col.gated:not(.revealed) .out-gate { position: absolute; top: 49px; }
+    body[data-pane] .copy-bar { display: flex; }
+    body[data-pane] .copy-bar #copyBtn { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -1608,14 +1636,6 @@
       <button type="button" role="tab" class="rail-tab" data-view="plan" id="railTabPlan">📋 기획 카드</button>
       <button type="button" role="tab" class="rail-tab" data-view="axes" id="railTabAxes">⚙ 세부 조정 <span class="rail-count" id="railAxisCount"></span></button>
     </div>
-    <!-- 마무리: 왼쪽 열 맨 위(전환 버튼 바로 아래) — 기획 카드·세부 조정 어느 보기에서든 보인다 -->
-      <div class="chat-ready" id="aiChatReady" aria-live="polite">
-              <div class="cr-info">
-                <div class="cr-bar" aria-hidden="true"><i id="aiChatReadyBar"></i></div>
-                <span class="cr-text" id="aiChatReadyText">대화로 기획을 시작하세요</span>
-              </div>
-              <button class="btn primary" id="aiChatFinalizeBtn" type="button" title="장면 문장까지 중국어로 채우고 검증해 프롬프트를 완성합니다">🎬 마무리</button>
-            </div>
     <div class="rail-plan" id="railPlan">
       <div class="rail-plan-empty">💬 자유대화를 시작하면 여기에 기획 카드가 채워집니다.<br>무엇을·누구에게·몇 초로 만들지부터 말해 보세요.</div>
       <div class="ai-plan" id="aiChatPlan" aria-label="기획 카드" hidden></div>
@@ -1938,8 +1958,22 @@
     <div id="promptOut" contenteditable="false"></div>
     <details class="rule-note"><summary>✓ 공식 규칙 적용됨 · 영상미 규칙 적용됨</summary><div class="rn-body">⚠️ 공식 규칙 자동 적용: 파라미터(비율·fps·길이)는 프롬프트에 미포함 · 대사는 대사언어 명시 · 효과음 &lt;&gt; / 음악 () / 대사 {} 기호 · 네거티브 최소화<br>🎬 영상미 연출 규칙: 컷마다 다른 카메라 움직임 1개 · 운경 이름은 공식 용어로</div></details>
     <div class="meta-bar" id="metaBar"></div>
-    <div class="copy-bar">
+    <div class="copy-bar" id="copyBar">
       <button class="btn primary" id="copyBtn">📋 프롬프트 복사</button>
+    </div>
+    <!-- 마무리 전에는 프롬프트를 흐리게 가리고 가운데에 마무리. 마무리하면 걷히고 마무리 상자는 복사 아래로 (시즌2 도우미) -->
+    <div class="out-gate" id="outGate">
+      <div class="og-box">
+        <div class="og-title">기획 카드로 프롬프트를 완성할 차례예요</div>
+        <div class="chat-ready" id="aiChatReady" aria-live="polite">
+              <div class="cr-info">
+                <div class="cr-bar" aria-hidden="true"><i id="aiChatReadyBar"></i></div>
+                <span class="cr-text" id="aiChatReadyText">대화로 기획을 시작하세요</span>
+              </div>
+              <button class="btn primary" id="aiChatFinalizeBtn" type="button" title="장면 문장까지 중국어로 채우고 검증해 프롬프트를 완성합니다">🎬 마무리 — 기획 카드로 프롬프트 완성</button>
+            </div>
+        <button type="button" class="og-peek" id="outGatePeek">그냥 보기</button>
+      </div>
     </div>
 
   </aside>
@@ -5912,6 +5946,7 @@ async function finalizeChatPlan(force) {
     onFinally() { chatThinking = ''; renderChatLog(); }
   });
   if (applied) {
+    window.dispatchEvent(new CustomEvent('seedance:finalized'));
     const output = document.getElementById('promptOut');
     if (output && output.scrollIntoView) output.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
@@ -5989,6 +6024,7 @@ document.getElementById('aiChatResetBtn').addEventListener('click', () => {
   renderChatAttachments();
   renderChatLog();
   setAIStatus('default', '새 대화를 시작합니다. 메이커의 현재 선택은 그대로입니다.');
+  window.dispatchEvent(new CustomEvent('seedance:chat-reset'));
 });
 
 /* 상단 「💬 자유대화로 기획」 버튼 — AI 컴포저의 대화 탭을 열고 그 위치로 이동 */
@@ -6805,6 +6841,30 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
     };
     new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
     place();
+  });
+
+  /* 프롬프트 가림막 — 자유대화에서 마무리 전에는 프롬프트를 흐리게 가리고 가운데에 마무리를 둔다.
+     마무리에 성공하거나 「그냥 보기」를 누르면 걷히고, 마무리 상자는 「프롬프트 복사」 아래로 내려간다. 새 대화면 다시 가린다 */
+  part('프롬프트 가림막', () => {
+    const col = $('outCol'), gate = $('outGate'), ready = $('aiChatReady'), copyBar = $('copyBar'), peek = $('outGatePeek');
+    if (!col || !gate || !ready || !copyBar) return;
+    const slot = ready.parentNode, title = gate.querySelector('.og-title');
+    const btn = $('aiChatFinalizeBtn'), fullLabel = btn ? btn.textContent : '';
+    const open = done => {
+      col.classList.add('revealed');
+      col.classList.toggle('finalized', !!done);
+      copyBar.appendChild(ready);
+      if (btn) btn.textContent = done ? '🎬 다시 마무리' : '🎬 마무리';
+    };
+    const close = () => {
+      col.classList.remove('revealed', 'finalized');
+      if (btn) btn.textContent = fullLabel;
+      if (title) slot.insertBefore(ready, title.nextSibling); else slot.prepend(ready);
+    };
+    window.addEventListener('seedance:finalized', () => open(true));
+    window.addEventListener('seedance:chat-reset', close);
+    if (peek) peek.addEventListener('click', () => open(false));
+    col.classList.add('gated');
   });
 
   /* ④ 좁은 화면 아래 탭바 — 축 설정 / 만들기 / 프롬프트 + 복사. 넓은 화면에서는 CSS가 숨긴다 */
