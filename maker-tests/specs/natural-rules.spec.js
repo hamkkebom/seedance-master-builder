@@ -117,3 +117,35 @@ test('AI 구성 스키마와 검증이 손 칸(hands)을 받는다', async ({ pa
   expect(fields.schemaHasHands).toBe(true);
   expect(fields.microactCapped).toBe(true);
 });
+
+test('말하는 주체를 비워도 여성 주체면 她说, 남성이면 他说로 나간다', async ({ page }) => {
+  await openMaker(page);
+  const result = await page.evaluate(() => {
+    const run = (subject) => {
+      applySelection({ axes: { task: ['t2v'], duration: ['15s'], lang: ['ko'], voice: ['calm'], emotion: ['joy'], camera: ['B'], audio: ['amb'], quality: ['hd'] } });
+      const s = document.getElementById('ci_subject'); s.value = subject; s.dispatchEvent(new Event('input'));
+      const d = document.getElementById('ci_dialog'); d.value = '안녕하세요'; d.dispatchEvent(new Event('input'));
+      renderPrompt();
+      return buildPrompt();
+    };
+    return { female: run('一位韩国女性塔罗大师'), male: run('一位中年男性咨询师'), other: run('一只橘猫和其他小动物') };
+  });
+  expect(result.female).toContain('她说');
+  expect(result.female).not.toContain('他说');
+  expect(result.male).toContain('他说');
+  expect(result.other).not.toContain('她说');
+});
+
+test('사람 사진을 참조로 넣으면 부정 블록에 「现实人脸」이 빠진다', async ({ page }) => {
+  await openMaker(page);
+  const result = await page.evaluate(() => {
+    const run = (refmat) => {
+      applySelection({ axes: Object.assign({ task: ['r2v'], duration: ['15s'], lang: ['ko'], emotion: ['joy'], camera: ['B'], audio: ['amb'], quality: ['hd'] }, refmat ? { refmat } : {}) });
+      renderPrompt();
+      return buildPrompt();
+    };
+    return { photo: run(['imgchar', 'audiovoice']), voiceOnly: run(['audiovoice']) };
+  });
+  expect(result.photo).not.toContain('现实人脸');
+  expect(result.voiceOnly).toContain('现实人脸');
+});

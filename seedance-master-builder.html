@@ -1173,7 +1173,7 @@
           <div class="opt-row"><div class="opt-label">주체 겉모습 (한 번만 정의 — 컷마다 모습이 달라지지 않게)</div>
             <input id="ci_look" type="text" placeholder="예: 黑白相间的燕尾服猫，绿色眼睛，戴一条紫色小领巾" oninput="renderPrompt()">
           </div>
-          <div class="opt-row"><div class="opt-label">말하는 주체 (중국어 명사 — 비우면 他说/她说)</div>
+          <div class="opt-row"><div class="opt-label">말하는 주체 (중국어 명사 — 비우면 주체·외모 글을 보고 他说/她说)</div>
             <input id="ci_speaker" type="text" placeholder="예: 猫 → 猫说：{대사}" oninput="renderPrompt()">
           </div>
         </div>
@@ -3057,7 +3057,13 @@ function buildPrompt() {
   const sp1Chars = spCount > 0 ? sel('sp1_char') : speaker;
   /* 말하는 주체가 적혀 있으면 그 이름으로 부른다 (예: 猫说). 사람이 아닌 주체에 他说를 쓰면 누가 말하는지 모델이 알 수 없다 */
   const speakerNoun = spCount === 0 ? (contentInput.speaker || '').trim() : '';
-  const sayVerb = speakerNoun ? `${speakerNoun}说` : (sp1Chars.some(k => femaleKeys.includes(k)) ? '她说' : '他说');
+  /* 화자 특성을 고르지 않았으면 주체·외모 글에서 성별을 짐작한다 — 여성 주체인데 他说가 나가던 문제(2026-11-29 블랙퀸 검증)
+     한쪽 단서만 있을 때만 바꾸고, 둘 다 있거나 없으면 예전처럼 他说 */
+  const subjectText = [contentInput.subject, contentInput.look].join(' ');
+  const femaleCue = /女|她|姑娘|妈妈|母亲|奶奶|外婆|姐姐|妹妹|여자|여성|소녀|엄마|할머니|언니|누나|아가씨|女士/.test(subjectText);
+  const maleCue = /男|先生|爸爸|父亲|爷爷|哥哥|弟弟|남자|남성|소년|아빠|할아버지|오빠/.test(subjectText);   /* 「他」는 「其他」, 「형」은 「형태」에도 있어 넣지 않음 */
+  const femaleSpeaker = sp1Chars.some(k => femaleKeys.includes(k)) || (!sp1Chars.length && femaleCue && !maleCue);
+  const sayVerb = speakerNoun ? `${speakerNoun}说` : (femaleSpeaker ? '她说' : '他说');
   /* 고정 한국 음성 문형: 언어·억양 + 말투 + (她说/他说 | 画外音旁白) + {}.
      내레이션은 같은 문형에서 화자 동사만 바꿔 화면 속 인물이 입을 열지 않게 한다. */
   const NARRATION_VERB = '画外音旁白（画面内人物不开口）';
@@ -3308,7 +3314,8 @@ output_format=${p_fmt} | watermark=${p_wm} | return_last_frame=${p_ret}
   const keepBlock = '【保持一致】保持人物外貌与服装、道具、场景、光线方向全程稳定，颜色不漂移，人物与道具数量固定。';
   const negParts = [
     textgen === 'none' ? '保持无字幕，避免生成任何文字或字幕。' : '除上述指定的韩文文字外，不生成其他任何文字或字幕。',
-    '不要生成水印，不要生成Logo。无多余人物，无变形的手，无模糊面部。禁止出现现实品牌、现实人脸、现实应用UI。',
+    /* 사람 얼굴 사진을 참조로 넣었으면 「现实人脸 금지」가 그 참조와 부딪히므로 뺀다 (2026-11-29 블랙퀸 검증) */
+    `不要生成水印，不要生成Logo。无多余人物，无变形的手，无模糊面部。禁止出现现实品牌、${refmat.some(k => ['imgchar', 'imgmulti', 'imgview'].includes(k)) ? '' : '现实人脸、'}现实应用UI。`,
     phoneMentioned ? '手机屏幕保持空白（不生成任何文字、图标或UI，后编辑合成）。' : '',
     lang === 'none' ? '' : (usedNarration && !usedSpeech) ? '禁止机器感声音、不自然的口音；旁白期间画面内人物不要张口说话。' : '禁止口型与台词错位、机器感声音、不自然的口音。',
     negAudioLine ? `${negAudioLine}。` : ''
