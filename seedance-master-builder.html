@@ -1590,6 +1590,23 @@
     body[data-pane] .copy-bar { display: flex; }
     body[data-pane] .copy-bar #copyBtn { display: none; }
   }
+  /* ===== 대화 전: 왼쪽 카드 자리도 반투명 뼈대, 오른쪽은 「대화부터 나눠주세요」 ===== */
+  .rail-plan-empty { border: 0; padding: 4px 2px; text-align: left; opacity: .38; filter: blur(1.5px); pointer-events: none; user-select: none; }
+  .sk-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .sk-head b { width: 90px; height: 14px; border-radius: 4px; background: var(--panel3); }
+  .sk-head span { width: 60px; height: 12px; border-radius: 4px; background: rgba(var(--ac-rgb), .5); }
+  .sk-row { display: flex; align-items: center; gap: 10px; margin-bottom: 11px; }
+  .sk-row i { width: 14px; height: 14px; border-radius: 3px; background: var(--panel3); flex: 0 0 auto; }
+  .sk-row b { height: 11px; border-radius: 4px; background: var(--panel3); }
+  .sk-sub { width: 80px; height: 13px; border-radius: 4px; background: var(--panel3); margin: 16px 0 10px; }
+  .sk-cut { height: 38px; border-radius: 7px; background: var(--panel2); margin-bottom: 7px; }
+  .og-t-ready { display: none; }
+  .out-gate:has(#aiChatReady:not([data-state="empty"])) .og-t-empty { display: none; }
+  .out-gate:has(#aiChatReady:not([data-state="empty"])) .og-t-ready { display: inline; }
+  .out-gate #aiChatReady[data-state="empty"] { display: none; }
+  .out-gate .og-t-empty { font-size: 16px; }
+  .out-gate .og-title { align-self: center; padding: 10px 18px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); }
+  .out-gate:has(#aiChatReady:not([data-state="empty"])) .og-title { background: transparent; border: 0; box-shadow: none; padding: 0; }
 </style>
 </head>
 <body>
@@ -1637,7 +1654,12 @@
       <button type="button" role="tab" class="rail-tab" data-view="axes" id="railTabAxes">⚙ 세부 조정 <span class="rail-count" id="railAxisCount"></span></button>
     </div>
     <div class="rail-plan" id="railPlan">
-      <div class="rail-plan-empty">💬 자유대화를 시작하면 여기에 기획 카드가 채워집니다.<br>무엇을·누구에게·몇 초로 만들지부터 말해 보세요.</div>
+      <div class="rail-plan-empty" aria-hidden="true">
+        <div class="sk-head"><b></b><span></span></div>
+        <div class="sk-row"><i></i><b style="width:55%"></b></div><div class="sk-row"><i></i><b style="width:40%"></b></div><div class="sk-row"><i></i><b style="width:70%"></b></div><div class="sk-row"><i></i><b style="width:45%"></b></div><div class="sk-row"><i></i><b style="width:60%"></b></div><div class="sk-row"><i></i><b style="width:35%"></b></div><div class="sk-row"><i></i><b style="width:65%"></b></div><div class="sk-row"><i></i><b style="width:50%"></b></div>
+        <div class="sk-sub"></div>
+        <div class="sk-cut" style="width:92%"></div><div class="sk-cut" style="width:80%"></div><div class="sk-cut" style="width:88%"></div><div class="sk-cut" style="width:74%"></div>
+      </div>
       <div class="ai-plan" id="aiChatPlan" aria-label="기획 카드" hidden></div>
     </div>
     <div class="rail-axes" id="railAxes">
@@ -1964,7 +1986,7 @@
     <!-- 마무리 전에는 프롬프트를 흐리게 가리고 가운데에 마무리. 마무리하면 걷히고 마무리 상자는 복사 아래로 (시즌2 도우미) -->
     <div class="out-gate" id="outGate">
       <div class="og-box">
-        <div class="og-title">기획 카드로 프롬프트를 완성할 차례예요</div>
+        <div class="og-title"><span class="og-t-empty">대화부터 나눠주세요</span><span class="og-t-ready">기획 카드로 프롬프트를 완성할 차례예요</span></div>
         <div class="chat-ready" id="aiChatReady" aria-live="polite">
               <div class="cr-info">
                 <div class="cr-bar" aria-hidden="true"><i id="aiChatReadyBar"></i></div>
