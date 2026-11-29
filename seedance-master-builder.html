@@ -1618,6 +1618,21 @@
   @keyframes micPulse { 50% { box-shadow: 0 0 0 6px rgba(240, 112, 106, .25); } }
   @media (prefers-reduced-motion: reduce) { #aiChatMicBtn.listening { animation: none; } }
   @media (max-width: 1000px) { #aiPanelChat .chat-composer { position: sticky; bottom: 84px; z-index: 5; box-shadow: 0 -10px 24px rgba(0, 0, 0, .45); } #aiPanelChat .ai-chat-input-row { position: static; box-shadow: none; } }
+  /* 왼쪽 맨 위 = 진행도 두 칸 (누르면 그 보기로) */
+  .rail-tab { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; text-align: left; }
+  .rt-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .rt-label { font-size: 12px; }
+  .rt-num { font-size: 15px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+  .rail-tab:not([aria-selected="true"]) .rt-num { color: var(--muted); }
+  .rt-bar { display: block; height: 4px; border-radius: 2px; background: var(--panel3); overflow: hidden; }
+  .rt-bar i { display: block; height: 100%; width: 0; background: var(--warn); transition: width .3s ease; }
+  #railTabAxes .rt-bar i { background: var(--accent); }
+  .slots-col.plan-ready #railTabPlan .rt-bar i { background: var(--accent2); }
+  .rail-count { display: none; }
+  .rail-plan .ai-plan-progress { display: none; }
+  .rt-label b { color: var(--text); font-weight: 800; }
+  #railAxisCore { font-size: 12.5px; }
+  .slots-col.core-ready #railTabAxes .rt-bar i { background: var(--accent2); }
 </style>
 </head>
 <body>
@@ -1661,8 +1676,14 @@
   <aside class="slots-col" id="leftRail">
     <!-- 왼쪽 열: 기획 카드(기본) / 세부 조정(44축). 전환은 시즌2 도우미가 data-view로 한다 — 그 스크립트가 없으면 둘 다 보인다 -->
     <div class="rail-switch" role="tablist" aria-label="왼쪽 열 보기">
-      <button type="button" role="tab" class="rail-tab" data-view="plan" id="railTabPlan">📋 기획 카드</button>
-      <button type="button" role="tab" class="rail-tab" data-view="axes" id="railTabAxes">⚙ 세부 조정 <span class="rail-count" id="railAxisCount"></span></button>
+      <button type="button" role="tab" class="rail-tab" data-view="plan" id="railTabPlan">
+        <span class="rt-top"><span class="rt-label">📋 기획 카드</span><span class="rt-num" id="railPlanCount">0/13</span></span>
+        <span class="rt-bar"><i id="railPlanBar"></i></span>
+      </button>
+      <button type="button" role="tab" class="rail-tab" data-view="axes" id="railTabAxes">
+        <span class="rt-top"><span class="rt-label">⚙ 축 <b id="railAxisCount">0</b>개</span><span class="rt-num" id="railAxisCore" title="꼭 골라야 하는 필수 축 (지금 작업에 해당하는 것만)">필수 0/0</span></span>
+        <span class="rt-bar"><i id="railAxisBar"></i></span>
+      </button>
     </div>
     <div class="rail-plan" id="railPlan">
       <div class="rail-plan-empty" aria-hidden="true">
@@ -6943,12 +6964,36 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
       rail.querySelectorAll('.rail-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === v)));
     };
     rail.querySelector('.rail-switch').addEventListener('click', e => { const t = e.target.closest('.rail-tab'); if (t) setView(t.dataset.view); });
+    /* 진행도: 기획 카드 정해진 수 / 전체, 고른 축 수 / 44 */
+    const planCount = $('railPlanCount'), planBar = $('railPlanBar'), axisBar = $('railAxisBar'), card = $('aiChatPlan');
     const sync = () => {
-      if (!count || typeof AXES === 'undefined') return;
-      const n = AXES.filter(a => state[a.id] && state[a.id].size).length;
-      count.textContent = n ? String(n) : '';
+      if (count && typeof AXES !== 'undefined') {
+        /* 고른 축은 개수만, 진행도는 「필수 축」 기준 — 선택 축까지 다 채울 필요는 없다 */
+        const n = AXES.filter(a => state[a.id] && state[a.id].size).length;
+        count.textContent = String(n);
+        const task = state.task && state.task.size ? [...state.task][0] : '';
+        const core = AXES.filter(a => a.tag === 'core' && !(a.requires && a.requires.length && !a.requires.includes(task)));
+        const coreDone = core.filter(a => state[a.id] && state[a.id].size).length;
+        const coreEl = $('railAxisCore');
+        if (coreEl) coreEl.textContent = `필수 ${coreDone}/${core.length}`;
+        /* 필수 = 프롬프트가 성립하는 최소 축. 마우스를 올리면 아직 안 고른 것을 알려 준다 */
+        const left = core.filter(a => !(state[a.id] && state[a.id].size)).map(a => a.title.split(' — ')[0].replace(/^[^\s]+\s/, ''));
+        const tip = left.length ? `프롬프트 최소 축 ${core.length}개 중 아직: ${left.join(', ')}` : `프롬프트 최소 축 ${core.length}개를 모두 골랐습니다`;
+        if (coreEl) coreEl.title = tip;
+        const tab = $('railTabAxes'); if (tab) tab.title = tip;
+        if (axisBar) axisBar.style.width = `${core.length ? Math.round(coreDone / core.length * 100) : 0}%`;
+        rail.classList.toggle('core-ready', core.length > 0 && coreDone === core.length);
+      }
+      if (planCount && card) {
+        const m = /(\d+)\/(\d+)/.exec((card.querySelector('.ai-plan-progress') || {}).textContent || '');
+        const done = m ? Number(m[1]) : 0, total = m ? Number(m[2]) : 13;
+        planCount.textContent = `${card.hidden ? 0 : done}/${total}`;
+        if (planBar) planBar.style.width = `${card.hidden ? 0 : Math.round(done / total * 100)}%`;
+        rail.classList.toggle('plan-ready', !card.hidden && done === total);
+      }
     };
     if (slots) new MutationObserver(sync).observe(slots, { childList: true });
+    if (card) new MutationObserver(sync).observe(card, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
     sync();
     setView('plan');
   });
