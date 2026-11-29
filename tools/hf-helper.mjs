@@ -24,11 +24,14 @@ import { homedir, tmpdir } from 'node:os';
 import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 3;
+const VERSION = 4;
 const PORT = Number(process.env.SEEDANCE_HF_PORT) || 8766;   // 8765는 CLI 로그인이 쓴다
 const DAILY_LIMIT = Math.max(1, Number(process.env.SEEDANCE_HF_DAILY_LIMIT) || 30);
 const DAILY_SECONDS = Math.max(4, Number(process.env.SEEDANCE_HF_DAILY_SECONDS) || 600);
 const MODEL = 'seedance_2_5';
+// 고를 수 있는 모델: Seedance 2.5(초안·해상도 선택) / MAGI-2(1080p만, 초안 없음, 프롬프트는 그대로·자동 보강 끔)
+const MODELS = ['seedance_2_5', 'magi_2'];
+const pickModel = (v) => (MODELS.includes(String(v)) ? String(v) : MODEL);
 const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
 const RESOLUTIONS = ['480p', '720p', '1080p'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -336,7 +339,7 @@ const server = http.createServer(async (req, res) => {
       const j = parseJson(r.out);
       if (r.code !== 0 || !j) { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
       const rows = Array.isArray(j) ? j : (j.items || j.jobs || []);
-      return send(res, 200, { items: rows.filter((x) => String(x.job_type || '').startsWith('seedance')).map(toItem), usedToday: usedToday(), dailyLimit: DAILY_LIMIT }, cors);
+      return send(res, 200, { items: rows.filter((x) => String(x.job_type || '').startsWith('seedance') || String(x.job_type || '') === 'magi_2').map(toItem), usedToday: usedToday(), dailyLimit: DAILY_LIMIT }, cors);
     }
 
     if (path === '/cost' && req.method === 'GET') {   // 만들기 전에 크레딧 값만 묻는다 (만들지 않음)
@@ -344,14 +347,16 @@ const server = http.createServer(async (req, res) => {
       const duration = Math.round(Number(q.get('duration')));
       const aspect = String(q.get('aspect_ratio') || ''), resolution = String(q.get('resolution') || '');
       if (!(duration >= 4 && duration <= 30) || !RATIOS.includes(aspect) || !RESOLUTIONS.includes(resolution)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors);
+      const model = pickModel(q.get('model'));
+      const magi = model === 'magi_2';
       const extra = [];
-      if (q.get('draft') === 'true') extra.push('--draft=true');
+      if (!magi && q.get('draft') === 'true') extra.push('--draft=true');
       const fromDraft = String(q.get('draft_job_id') || '');
-      if (fromDraft) { if (!UUID.test(fromDraft)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors); extra.push('--draft=false', `--draft_job_id=${fromDraft}`); }
+      if (fromDraft && !magi) { if (!UUID.test(fromDraft)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors); extra.push('--draft=false', `--draft_job_id=${fromDraft}`); }
       const refs = Math.min(MAX_IMAGES, Math.max(0, Math.round(Number(q.get('images')) || 0)));
-      if (refs) { extra.push('--mode=omni_reference'); for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`); }
-      const r = await runCli(['generate', 'cost', MODEL, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
-        `--resolution=${resolution}`, `--generate_audio=${q.get('generate_audio') !== 'false'}`, ...extra], 30000);
+      if (refs) { if (!magi) extra.push('--mode=omni_reference'); for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`); }
+      const r = await runCli(['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
+        `--resolution=${magi ? '1080p' : resolution}`, `--generate_audio=${q.get('generate_audio') !== 'false'}`, ...extra], 30000);
       const j = parseJson(r.out);
       if (r.code !== 0 || !j || typeof j.credits !== 'number') { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
       return send(res, 200, { credits: j.credits }, cors);
@@ -377,12 +382,14 @@ const server = http.createServer(async (req, res) => {
         if (String(draftJob.status) !== 'completed') return send(res, 409, { error: '초안이 다 만들어진 뒤에 확정할 수 있어요.' }, cors);
         b = { ...b, prompt: dp.prompt, duration: dp.duration, aspect_ratio: dp.aspect_ratio, generate_audio: dp.generate_audio !== false && dp.generate_audio !== 'False', images: [] };
       }
+      const model = fromDraft ? MODEL : pickModel(b.model);   // 초안 확정은 Seedance만
+      const magi = model === 'magi_2';
       const prompt = String(b.prompt || '').trim();
       const duration = Math.round(Number(b.duration));
       const aspect = String(b.aspect_ratio || '9:16');
-      const resolution = String(b.resolution || '720p');
+      const resolution = magi ? '1080p' : String(b.resolution || '720p');
       const audio = b.generate_audio !== false;
-      const draft = !fromDraft && b.draft === true;
+      const draft = !magi && !fromDraft && b.draft === true;
       if (!prompt) return send(res, 400, { error: '프롬프트가 비어 있습니다.' }, cors);
       if (prompt.length > 12000) return send(res, 413, { error: '프롬프트가 너무 깁니다.' }, cors);
       if (/^-/.test(prompt)) return send(res, 400, { error: '프롬프트는 -로 시작할 수 없습니다.' }, cors);
@@ -400,11 +407,13 @@ const server = http.createServer(async (req, res) => {
       try {
         // CLI가 접수했는지 모를 때도 한도에는 센다 (크레딧 쪽으로 안전하게). 기록을 못 남기면 만들지 않는다
         if (!countOne(duration)) return send(res, 500, { error: '도우미가 오늘 생성 수를 기록하지 못해 만들지 않았습니다.' }, cors);
-        const args = ['generate', 'create', MODEL, `--prompt=${prompt}`, `--duration=${duration}`,
+        const args = ['generate', 'create', model, `--prompt=${prompt}`, `--duration=${duration}`,
           `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`];
+        if (magi) args.push('--enhance_prompt=false');   // 비교해 보니 메이커 프롬프트 그대로가 가장 좋았다
         if (b.frames === true && saved.paths.length === 2 && !refIds.length) {   // 첫 장면·끝 장면 사진
-          args.push('--mode=omni_reference', `--start-image=${saved.paths[0]}`, `--end-image=${saved.paths[1]}`);
-        } else if (refs.length) { args.push('--mode=omni_reference'); refs.forEach((ref) => args.push(`--image-references=${ref}`)); }
+          if (!magi) args.push('--mode=omni_reference');
+          args.push(`--start-image=${saved.paths[0]}`, `--end-image=${saved.paths[1]}`);
+        } else if (refs.length) { if (!magi) args.push('--mode=omni_reference'); refs.forEach((ref) => args.push(`--image-references=${ref}`)); }
         if (draft) args.push('--draft=true');
         if (fromDraft) args.push('--draft=false', `--draft_job_id=${fromDraft}`);
         const r = await runCli(args, 180000);   // 사진을 올리는 시간까지
@@ -412,7 +421,7 @@ const server = http.createServer(async (req, res) => {
         const first = Array.isArray(j) ? j[0] : (j && (j.jobs ? j.jobs[0] : j));
         const id = (first && (first.id || first.job_id)) || ((r.out.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [])[0]);
         if (r.code !== 0 || !id) { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
-        console.log(`[${new Date().toLocaleTimeString()}] 생성 접수 ${id} (${duration}초 · ${aspect} · ${resolution}${draft ? ' · 초안' : ''}${fromDraft ? ' · 초안 확정' : ''}${refs.length ? ` · 사진 ${refs.length}장` : ''})`);
+        console.log(`[${new Date().toLocaleTimeString()}] 생성 접수 ${id} (${magi ? 'MAGI-2' : 'Seedance 2.5'} · ${duration}초 · ${aspect} · ${resolution}${draft ? ' · 초안' : ''}${fromDraft ? ' · 초안 확정' : ''}${refs.length ? ` · 사진 ${refs.length}장` : ''})`);
         return send(res, 200, { id: String(id), status: (first && first.status) || 'queued' }, cors);
       } finally { creating = false; saved.cleanup(); }
     }
