@@ -1447,6 +1447,30 @@
     #aiPanelChat .ai-chat-log { height: auto; min-height: 260px; max-height: 60vh; }
   }
   .gate-hint { font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+  /* ===== 왼쪽 열: 기획 카드 / 세부 조정 ===== */
+  .rail-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 10px 12px 0; padding: 3px; background: var(--panel2); border: 1px solid var(--border); border-radius: 9px; flex: 0 0 auto; }
+  .rail-tab { appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; padding: 8px 6px; border-radius: 7px; cursor: pointer; }
+  .rail-tab[aria-selected="true"] { background: var(--panel3); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .rail-count { color: var(--accent); font-size: 11px; margin-left: 2px; }
+  .rail-axes { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+  .rail-plan { padding: 12px; overflow-y: auto; min-height: 0; flex: 0 1 auto; }
+  .slots-col[data-view="plan"] .rail-axes { display: none; }
+  .slots-col[data-view="axes"] .rail-plan { display: none; }
+  .slots-col[data-view="plan"] .rail-plan { flex: 1 1 auto; }
+  .rail-plan-empty { display: none; color: var(--muted); font-size: 12.5px; line-height: 1.8; text-align: center; padding: 40px 10px; border: 1px dashed var(--border); border-radius: 10px; }
+  .rail-plan:has(#aiChatPlan[hidden]) .rail-plan-empty { display: block; }
+  .rail-plan .ai-plan { background: transparent; border: 0; padding: 0; font-size: 12.5px; line-height: 1.65; }
+  .rail-plan .ai-plan-head { font-size: 14px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .rail-plan .ai-plan-progress { color: var(--accent); font-size: 12px; }
+  .rail-plan .ai-plan-grid { grid-template-columns: 1fr; gap: 6px; }
+  .rail-plan .ai-plan-item { display: grid; grid-template-columns: 18px 64px 1fr; gap: 6px; align-items: start; }
+  .rail-plan .ai-plan-item .label { color: var(--muted); font-weight: 700; }
+  .rail-plan .ai-plan-item.done span:last-child { color: var(--text); }
+  .rail-plan .ai-plan-cuts { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); gap: 6px; }
+  .rail-plan .ai-plan-cuts > div:not(:first-child) { padding: 7px 9px; background: var(--panel2); border-radius: 7px; }
+  .rail-plan .ai-plan-cuts > div:first-child { font-weight: 800; }
+  .rail-plan .ai-plan-cuts .cut-missing { color: var(--muted); background: transparent !important; border: 1px dashed var(--border); }
+  .rail-plan .ai-plan-axes { margin-top: 10px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -1487,7 +1511,17 @@
 
 <div class="layout">
   <!-- ===================== 왼쪽: 슬롯 선택 패널 ===================== -->
-  <aside class="slots-col">
+  <aside class="slots-col" id="leftRail">
+    <!-- 왼쪽 열: 기획 카드(기본) / 세부 조정(44축). 전환은 시즌2 도우미가 data-view로 한다 — 그 스크립트가 없으면 둘 다 보인다 -->
+    <div class="rail-switch" role="tablist" aria-label="왼쪽 열 보기">
+      <button type="button" role="tab" class="rail-tab" data-view="plan" id="railTabPlan">📋 기획 카드</button>
+      <button type="button" role="tab" class="rail-tab" data-view="axes" id="railTabAxes">⚙ 세부 조정 <span class="rail-count" id="railAxisCount"></span></button>
+    </div>
+    <div class="rail-plan" id="railPlan">
+      <div class="rail-plan-empty">💬 자유대화를 시작하면 여기에 기획 카드가 채워집니다.<br>무엇을·누구에게·몇 초로 만들지부터 말해 보세요.</div>
+      <div class="ai-plan" id="aiChatPlan" aria-label="기획 카드" hidden></div>
+    </div>
+    <div class="rail-axes" id="railAxes">
     <div class="slots-toolbar">
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
@@ -1504,6 +1538,7 @@
       </div>
     </div>
     <div id="slots"></div>
+    </div>
   </aside>
 
   <!-- ===================== 오른쪽: 프롬프트 프리뷰 ===================== -->
@@ -1555,7 +1590,6 @@
           <div class="ai-panel" id="aiPanelChat" data-tab-label="자유대화로 기획하기" hidden>
             <div class="ai-chat-log" id="aiChatLog" role="log" aria-live="polite" aria-label="기획 대화"></div>
             <div class="ai-suggest" id="aiChatSuggest" aria-label="빠른 답"></div>
-            <div class="ai-plan" id="aiChatPlan" aria-label="기획 카드" hidden></div>
             <div class="ai-attach-list" id="aiChatAttachList" aria-label="첨부할 사진"></div>
             <details class="ai-defaults" id="aiDefaults">
               <summary>⭐ 내 기본값 <span id="aiDefaultsBadge"></span></summary>
@@ -1797,7 +1831,7 @@
     <div class="out-warn" id="placeholderWarn"></div>
     <div class="empty-hint" id="emptyHint">
       <span class="eh-icon">✨</span>
-      <div>좌측 패널에서 <b>① 작업 유형</b>부터 선택하세요 — 축을 고르면 프롬프트가 여기에 자동으로 조립됩니다.</div>
+      <div><b>💬 자유대화</b>로 만들고 싶은 영상을 말하면 프롬프트가 여기에 바로 조립됩니다. 직접 고르려면 왼쪽 <b>⚙ 세부 조정</b>에서 축을 고르세요.</div>
     </div>
     <div id="promptOut" contenteditable="false"></div>
     <details class="rule-note"><summary>✓ 공식 규칙 적용됨 · 영상미 규칙 적용됨</summary><div class="rn-body">⚠️ 공식 규칙 자동 적용: 파라미터(비율·fps·길이)는 프롬프트에 미포함 · 대사는 대사언어 명시 · 효과음 &lt;&gt; / 음악 () / 대사 {} 기호 · 네거티브 최소화<br>🎬 영상미 연출 규칙: 컷마다 다른 카메라 움직임 1개 · 운경 이름은 공식 용어로</div></details>
@@ -6519,9 +6553,28 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
     sync();
   });
 
+  /* 왼쪽 열 전환 — 기본은 기획 카드, 「⚙ 세부 조정」에서 44축을 직접 고친다. 고른 축 수를 버튼에 표시 */
+  part('왼쪽 열 전환', () => {
+    const rail = $('leftRail'), slots = $('slots'), count = $('railAxisCount');
+    if (!rail) return;
+    const setView = v => {
+      rail.dataset.view = v;
+      rail.querySelectorAll('.rail-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === v)));
+    };
+    rail.querySelector('.rail-switch').addEventListener('click', e => { const t = e.target.closest('.rail-tab'); if (t) setView(t.dataset.view); });
+    const sync = () => {
+      if (!count || typeof AXES === 'undefined') return;
+      const n = AXES.filter(a => state[a.id] && state[a.id].size).length;
+      count.textContent = n ? String(n) : '';
+    };
+    if (slots) new MutationObserver(sync).observe(slots, { childList: true });
+    sync();
+    setView('plan');
+  });
+
   /* ④ 좁은 화면 아래 탭바 — 축 설정 / 만들기 / 프롬프트 + 복사. 넓은 화면에서는 CSS가 숨긴다 */
   part('아래 탭바', () => {
-    const PANES = [['axes', '축 설정'], ['make', '만들기'], ['out', '프롬프트']];
+    const PANES = [['axes', '기획 카드'], ['make', '대화'], ['out', '프롬프트']];
     const bar = document.createElement('nav');
     bar.className = 'pane-tabs';
     bar.setAttribute('aria-label', '화면 바꾸기');
