@@ -1,0 +1,158 @@
+﻿# 시던스 메이커 - Higgsfield 도우미 설치 (Windows)
+# 보통은 메이커에서 받은 「시던스-도우미-설치.cmd」를 더블클릭하면 이 스크립트가 실행된다.
+# 이 파일은 UTF-8(BOM)으로 저장한다 — Windows PowerShell 5.1이 한글을 바르게 읽도록.
+#
+# 하는 일 (지금 사용자에게만 설치, Node.js 설치 때만 관리자 허용 창이 뜰 수 있음)
+#   1. Node.js        없으면 winget으로 설치
+#   2. Higgsfield CLI 없으면 npm으로 설치
+#   3. 도우미         %LOCALAPPDATA%\SeedanceHelper 에 hf-helper.mjs 받기
+#   4. 로그인         안 돼 있으면 브라우저로 Higgsfield 로그인
+#   5. 팀 계정 고정   처음 로그인한 계정을 고정 계정으로 저장 (hf-helper.config.json)
+#   6. 자동 실행      지금 숨겨서 켜고, 윈도우를 켤 때마다 자동으로 켬 + seedance-helper:// 로 메이커에서 켜기
+#   7. 짝맞춤         짝맞춤 코드를 담아 메이커를 열어 자동으로 연결
+
+$ErrorActionPreference = 'Stop'
+$Base = if ($env:SEEDANCE_BASE) { $env:SEEDANCE_BASE.TrimEnd('/') } else { 'https://hamkkebom.github.io/seedance-master-builder' }
+# 받은 도우미가 우리가 올린 그대로인지 확인하는 지문 (tools/stamp-helper.mjs 가 채운다)
+$HelperSha = '77D5CCB8DC86529EE2375E683780BD8171BB20383FFC8598AC86D4320E7505DF'
+$CliVersion = '1.1.20'   # 확인한 Higgsfield CLI 버전으로 고정
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+$Dir = Join-Path $env:LOCALAPPDATA 'SeedanceHelper'
+$Port = 8766
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+$Host.UI.RawUI.WindowTitle = '시던스 메이커 - Higgsfield 도우미 설치'
+
+function Step($n, $text) { Write-Host ''; Write-Host "  [$n/7] $text" -ForegroundColor Cyan }
+function Ok($text) { Write-Host "        ✔ $text" -ForegroundColor Green }
+function Info($text) { Write-Host "        $text" -ForegroundColor Gray }
+function Fail($text) {
+  Write-Host ''
+  Write-Host "  ✖ $text" -ForegroundColor Yellow
+  Write-Host '    이 창을 캡처해서 담당자에게 보내 주세요.' -ForegroundColor Yellow
+  Write-Host ''
+  Read-Host '  Enter 키를 누르면 창이 닫힙니다'
+  exit 1
+}
+function Refresh-Path {
+  $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+
+Write-Host ''
+Write-Host '  ┌──────────────────────────────────────────────┐' -ForegroundColor White
+Write-Host '  │  시던스 메이커 · Higgsfield 도우미 설치        │' -ForegroundColor White
+Write-Host '  │  몇 분 걸려요. 이 창을 닫지 말고 기다려 주세요. │' -ForegroundColor White
+Write-Host '  └──────────────────────────────────────────────┘' -ForegroundColor White
+
+try {
+  if ($Base -notmatch '^https://|^http://(localhost|127\.0\.0\.1)(:\d+)?$') { Fail '설치 주소가 올바르지 않아요.' }
+  # 1. Node.js
+  Step 1 'Node.js 확인'
+  $node = Get-Command node -ErrorAction SilentlyContinue
+  if (-not $node) {
+    Info 'Node.js를 설치합니다. 「이 앱이 디바이스를 변경하도록 허용하시겠어요?」 창이 뜨면 [예]를 눌러 주세요.'
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Fail 'Node.js를 자동으로 설치할 수 없어요. https://nodejs.org 에서 설치한 뒤 설치 파일을 다시 실행해 주세요.' }
+    winget install --id OpenJS.NodeJS.LTS -e --silent --accept-package-agreements --accept-source-agreements | Out-Host
+    Refresh-Path
+    $node = Get-Command node -ErrorAction SilentlyContinue
+    if (-not $node) { Fail 'Node.js 설치가 끝나지 않았어요. 컴퓨터를 다시 켠 뒤 설치 파일을 다시 실행해 주세요.' }
+  }
+  $nodeExe = $node.Source
+  Ok "Node.js $(& $nodeExe --version)"
+
+  # 2. Higgsfield CLI
+  Step 2 'Higgsfield 프로그램 확인'
+  function Find-Cli {
+    $npmRoot = (& npm root -g 2>$null)
+    if ($npmRoot) { $exe = Join-Path $npmRoot '@higgsfield\cli\vendor\hf.exe'; if (Test-Path $exe) { return $exe } }
+    $exe = Join-Path $env:APPDATA 'npm\node_modules\@higgsfield\cli\vendor\hf.exe'
+    if (Test-Path $exe) { return $exe }
+    return $null
+  }
+  $cli = Find-Cli
+  if (-not $cli) {
+    Info 'Higgsfield 프로그램을 설치합니다...'
+    & npm install -g "@higgsfield/cli@$CliVersion" --no-fund --no-audit 2>&1 | Out-Null
+    Refresh-Path
+    $cli = Find-Cli
+    if (-not $cli) { Fail 'Higgsfield 프로그램 설치에 실패했어요.' }
+  }
+  Ok '준비됨'
+
+  # 3. 도우미
+  Step 3 '도우미 받기'
+  New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+  $helper = Join-Path $Dir 'hf-helper.mjs'
+  Invoke-WebRequest -UseBasicParsing -Uri "$Base/tools/hf-helper.mjs" -OutFile "$helper.new"
+  if ((Get-FileHash "$helper.new" -Algorithm SHA256).Hash -ne $HelperSha) { Remove-Item "$helper.new" -Force; Fail '받은 도우미 파일이 올바르지 않아요 (지문 불일치). 잠시 뒤 다시 실행해 주세요.' }
+  Move-Item -Force "$helper.new" $helper
+  Ok '받음'
+
+  # 4. 로그인
+  Step 4 'Higgsfield 로그인'
+  function Get-Account {
+    $out = & $cli account status --json 2>$null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    try { return ($out | Out-String | ConvertFrom-Json) } catch { return $null }
+  }
+  $acct = Get-Account
+  if (-not $acct -or -not $acct.email) {
+    Info '브라우저에 Higgsfield 로그인 화면이 열려요. 「팀 계정」으로 로그인한 뒤 이 창으로 돌아와 주세요.'
+    & $cli auth login | Out-Host
+    $acct = Get-Account
+    if (-not $acct -or -not $acct.email) { Fail 'Higgsfield 로그인이 끝나지 않았어요. 설치 파일을 다시 실행해 주세요.' }
+  }
+  Ok '로그인됨'
+
+  # 5. 팀 계정 고정 (처음 로그인한 계정 — 바꾸려면 hf-helper.config.json 을 지우고 다시 설치)
+  Step 5 '팀 계정 고정'
+  $config = Join-Path $Dir 'hf-helper.config.json'
+  $cfg = @{}
+  if (Test-Path $config) { try { (Get-Content $config -Raw -Encoding UTF8 | ConvertFrom-Json).psobject.Properties | ForEach-Object { $cfg[$_.Name] = $_.Value } } catch { } }
+  if (-not $cfg.account) { $cfg.account = [string]$acct.email }
+  $cfg.cli = $cli
+  [IO.File]::WriteAllText($config, ($cfg | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+  Ok '저장됨'
+
+  # 6. 숨겨서 켜기 · 윈도우 켤 때 자동 실행 · 메이커의 「도우미 켜기」 연결
+  Step 6 '자동 실행 설정'
+  $vbs = Join-Path $Dir 'start-helper.vbs'
+  $vbsText = "Set sh = CreateObject(""WScript.Shell"")`r`nsh.CurrentDirectory = ""$Dir""`r`nsh.Run """"""$nodeExe"""" """"$helper"""""", 0, False`r`n"
+  [IO.File]::WriteAllText($vbs, $vbsText, [Text.Encoding]::Unicode)
+  $startup = [Environment]::GetFolderPath('Startup')
+  $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $startup 'Seedance Helper.lnk'))
+  $lnk.TargetPath = "$env:WINDIR\System32\wscript.exe"
+  $lnk.Arguments = "`"$vbs`""
+  $lnk.WorkingDirectory = $Dir
+  $lnk.Save()
+  $key = 'HKCU:\Software\Classes\seedance-helper'
+  New-Item -Force -Path "$key\shell\open\command" | Out-Null
+  Set-ItemProperty -Path $key -Name '(default)' -Value 'URL:Seedance Helper'
+  Set-ItemProperty -Path $key -Name 'URL Protocol' -Value ''
+  Set-ItemProperty -Path "$key\shell\open\command" -Name '(default)' -Value "`"$env:WINDIR\System32\wscript.exe`" `"$vbs`""
+  # 새 파일로 다시 켠다
+  $want = "`"$nodeExe`" `"$helper`""
+  Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -and $_.CommandLine.Trim() -eq $want } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Start-Process "$env:WINDIR\System32\wscript.exe" -ArgumentList "`"$vbs`""
+  $up = $false
+  for ($i = 0; $i -lt 20 -and -not $up; $i++) {
+    Start-Sleep -Milliseconds 500
+    try { $h = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/health" -Headers @{ Origin = 'https://hamkkebom.github.io' } -TimeoutSec 2; $up = $h.ok } catch { }
+  }
+  if (-not $up) { Fail "도우미가 켜지지 않았어요 (포트 $Port)." }
+  Ok '윈도우를 켤 때마다 자동으로 켜져요'
+
+  # 7. 짝맞춤 코드를 담아 메이커 열기 (코드는 주소의 # 뒤에만 — 서버로 가지 않음)
+  Step 7 '메이커와 연결'
+  $state = Get-Content (Join-Path $env:USERPROFILE '.seedance-hf-helper.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+  Start-Process "$Base/seedance-master-builder.html#hfpair=$($state.token)"
+  Ok '메이커를 열었어요'
+} catch {
+  Fail "설치 중 오류: $($_.Exception.Message)"
+}
+
+Write-Host ''
+Write-Host '  🎉 설치 끝! 이제 메이커 주소만 열면 바로 영상을 만들 수 있어요.' -ForegroundColor Green
+Write-Host ''
+Start-Sleep -Seconds 4

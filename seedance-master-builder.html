@@ -1648,6 +1648,10 @@
   .hf-dl { display: flex; gap: 6px; flex-wrap: wrap; }
   .hf-dl .btn, .hf-helper > .btn { padding: 5px 10px; font-size: 12px; text-decoration: none; align-self: flex-start; }
   .hf-pair { display: flex; gap: 8px; }
+  .hf-easy { gap: 10px; font-size: 13.5px; }
+  .hf-easy li::marker { font-weight: 800; color: var(--accent); }
+  .hf-big { font-size: 14px !important; padding: 10px 18px !important; }
+  .hf-again { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 10px; }
   .hf-pair input { width: 150px; font-family: var(--font-prompt); letter-spacing: .12em; text-transform: uppercase; background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 10px; }
   .hf-note { font-size: 12.5px; color: var(--muted); padding: 6px 2px; }
   .hf-note:empty { display: none; }
@@ -6844,7 +6848,9 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다
 /* ================================================================
    🎞 생성 결과 — 복사한 프롬프트로 Higgsfield(Seedance 2.5)에서 바로 영상을 만들고 결과를 모아 본다.
-   각자 자기 컴퓨터의 Higgsfield CLI(자기 계정·크레딧)로 만든다: 메이커 → 로컬 도우미(tools/hf-helper.mjs, 127.0.0.1) → CLI.
+   각자 자기 컴퓨터의 Higgsfield CLI(팀 계정)로 만든다: 메이커 → 로컬 도우미(tools/hf-helper.mjs, 127.0.0.1) → CLI.
+   설치는 「설치 파일 받기」(tools/seedance-helper-setup.cmd → install-helper.ps1) 더블클릭 한 번으로 끝나고,
+   도우미는 윈도우를 켤 때 자동으로 숨어서 뜬다. 짝맞춤은 설치가 연 주소(#hfpair=코드)로 저절로 된다.
    Higgsfield 서버는 브라우저에서 바로 부를 수 없어(CORS) 도우미가 대신 CLI를 실행한다. 생성은 매번 확인을 받는다.
    ================================================================ */
 const HELPER = 'http://127.0.0.1:8766';
@@ -6859,7 +6865,31 @@ let loading = false;
 let helper = { found: false, paired: false, cli: false, account: null, checked: false };
 // 파일로 연 메이커(file://)는 다른 내려받은 HTML과 저장소를 같이 써서 짝맞춤 코드가 샐 수 있다 → 웹 주소에서만 쓴다
 const FILE_MODE = location.protocol === 'file:';
-const WEB_URL = 'https://hamkkebom.github.io/seedance-master-builder/';
+const WEB_URL = 'https://hamkkebom.github.io/seedance-master-builder/seedance-master-builder.html';
+// 설치 스크립트가 끝나면 「…html#hfpair=코드」로 이 페이지를 연다 → 코드를 저장하고 주소에서 지운다 (서버로 가지 않는 # 뒤)
+// 다른 사이트가 엉뚱한 코드를 심어 연결을 끊지 못하게, 도우미가 「맞다」고 한 코드만 저장한다
+const pairFromLink = (async () => {
+  const m = /[#&]hfpair=([A-Za-z0-9]{8})(?![A-Za-z0-9])/.exec(location.hash || '');
+  if (!m) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* 그대로 둔다 */ }
+  if (FILE_MODE) return;
+  const code = m[1].toUpperCase();
+  try {
+    const r = await fetch(`${HELPER}/health`, { headers: { 'X-Helper-Token': code } });
+    if ((await r.json()).paired) localStorage.setItem(TOKEN_KEY, code);
+  } catch (e) { /* 도우미가 아직 안 떴으면 예전 코드를 그대로 둔다 */ }
+})();
+// 설치·켜기를 누른 뒤에는 도우미가 뜰 때까지 3초마다 찾아본다 (최대 15분 — Node.js 설치·로그인까지 기다림)
+let waitTimer = null;
+function waitForHelper() {
+  clearInterval(waitTimer);
+  const until = Date.now() + 15 * 60000;
+  waitTimer = setInterval(async () => {
+    if (Date.now() > until) return clearInterval(waitTimer);
+    await probe();
+    if (helper.found) { clearInterval(waitTimer); load(); if (canUse()) showToast('🎞 Higgsfield 도우미와 연결했어요'); }
+  }, 3000);
+}
 
 function token() { if (FILE_MODE) return ''; try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
 function setToken(value) { if (FILE_MODE) return; try { value ? localStorage.setItem(TOKEN_KEY, value) : localStorage.removeItem(TOKEN_KEY); } catch (e) { /* 저장 못 함 */ } }
@@ -6906,28 +6936,30 @@ function renderHelper() {
     return;
   }
   if (!helper.found) {
-    box.appendChild(el('div', 'hf-h-title', '🔌 내 컴퓨터의 Higgsfield 도우미가 꺼져 있어요'));
-    const ol = el('ol', 'hf-steps');
-    [
-      ['Higgsfield CLI 설치 · 로그인 (처음 한 번)', 'npm install -g @higgsfield/cli  →  higgsfield auth login'],
-      ['도우미 내려받기', null],
-      ['도우미 실행 — 창을 켜 둔 채로 메이커를 쓰세요', 'seedance-helper.bat 더블클릭  (또는 node hf-helper.mjs)']
-    ].forEach(([label, code], i) => {
-      const li = el('li', '', label);
-      if (code) li.appendChild(el('code', '', code));
-      if (i === 1) {
-        const links = el('span', 'hf-dl');
-        [['tools/seedance-helper.bat', 'seedance-helper.bat'], ['tools/hf-helper.mjs', 'hf-helper.mjs']].forEach(([href, name]) => {
-          const a = el('a', 'btn ghost', `⬇ ${name}`); a.href = href; a.download = name; links.appendChild(a);
-        });
-        li.appendChild(links);
-        li.appendChild(el('small', '', '두 파일을 같은 폴더에 두세요. Node.js가 필요해요.'));
-      }
-      ol.appendChild(li);
-    });
+    const isWindows = /Win/i.test(navigator.platform || navigator.userAgent || '');
+    box.appendChild(el('div', 'hf-h-title', '🎞 영상을 바로 만들려면 「도우미」를 한 번만 설치해 주세요'));
+    if (!isWindows) {
+      box.appendChild(el('small', '', '지금은 Windows 컴퓨터에서만 설치할 수 있어요.'));
+      return;
+    }
+    const ol = el('ol', 'hf-steps hf-easy');
+    const s1 = el('li');
+    const dl = el('a', 'btn primary hf-big', '⬇ 설치 파일 받기');
+    dl.href = 'tools/seedance-helper-setup.cmd'; dl.download = '시던스-도우미-설치.cmd';
+    dl.addEventListener('click', () => waitForHelper());
+    s1.appendChild(dl);
+    ol.appendChild(s1);
+    ol.appendChild(el('li', '', '받은 「시던스-도우미-설치」 파일을 더블클릭하세요.'));
+    const warn = el('small', '', '파란 「Windows의 PC 보호」 창이 뜨면 「추가 정보」 → 「실행」을 누르세요. 「예/아니요」를 묻는 창이 뜨면 「예」를 누르세요.');
+    ol.lastChild.appendChild(warn);
+    ol.appendChild(el('li', '', '브라우저에 Higgsfield 로그인 화면이 뜨면 팀 계정으로 로그인하세요.'));
+    ol.appendChild(el('li', '', '끝! 이 페이지가 저절로 연결돼요. 다음부터는 아무것도 안 해도 돼요.'));
     box.appendChild(ol);
-    const again = el('button', 'btn ghost', '↻ 다시 찾기'); again.type = 'button';
-    again.addEventListener('click', () => load());
+    const again = el('div', 'hf-again');
+    again.appendChild(el('span', '', '이미 설치했는데 이 화면이 보이나요?'));
+    const start = el('a', 'btn ghost', '▶ 도우미 켜기'); start.href = 'seedance-helper://start';
+    start.addEventListener('click', () => waitForHelper());
+    again.appendChild(start);
     box.appendChild(again);
     return;
   }
@@ -7114,6 +7146,8 @@ $('hfRefresh').addEventListener('click', load);
 window.addEventListener('seedance:login', () => {
   probe().then(h => { if (canUse()) showToast('🎞 내 Higgsfield(CLI)도 연결했어요'); });
 });
+
+if (!FILE_MODE) pairFromLink.then(() => probe());
 
 AITabs.register({
   key: 'results', label: '🎞 생성 결과', panelId: 'aiPanelResults', buttonId: 'aiTabResults', order: 30,

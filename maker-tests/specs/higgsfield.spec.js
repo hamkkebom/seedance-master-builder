@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { openMaker, blockNetwork, passGate, MAKER_FILE } from './helpers.js';
 
 /* Higgsfield 바로 생성: 각자 자기 컴퓨터의 로컬 도우미(127.0.0.1:8766)가 자기 CLI로 만든다.
@@ -10,11 +12,12 @@ const CODE = 'K7M2Q9XA';
 const WEB = 'http://localhost:5500/seedance-master-builder.html';
 
 /* 도우미는 웹 주소로 연 메이커에서만 쓴다 → 같은 HTML을 localhost 주소로 내어 준다 */
-async function openWebMaker(page) {
+async function openWebMaker(page, hash = '', beforeLoad = null) {
   await blockNetwork(page);
+  if (beforeLoad) await beforeLoad();
   const html = readFileSync(MAKER_FILE, 'utf8');
   await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
-  await page.goto(WEB);
+  await page.goto(WEB + hash);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   await passGate(page);
 }
@@ -86,8 +89,9 @@ test('도우미가 꺼져 있으면 설치·실행 안내를 보이고, 복사�
   await openWebMaker(page);
   await fakeHelper(page, { running: false });
   await page.click('#aiTabResults');
-  await expect(page.locator('#hfHelper')).toContainText('도우미가 꺼져 있어요');
-  await expect(page.locator('#hfHelper a[download="seedance-helper.bat"]')).toBeVisible();
+  await expect(page.locator('#hfHelper')).toContainText('한 번만 설치');
+  await expect(page.locator('#hfHelper a[download="시던스-도우미-설치.cmd"]')).toHaveAttribute('href', 'tools/seedance-helper-setup.cmd');
+  await expect(page.locator('#hfHelper a[href="seedance-helper://start"]')).toBeVisible();
   await page.click('#aiTabChat');
   await page.click('#outGatePeek');
   await page.click('#copyBtn');
@@ -129,4 +133,23 @@ test('도우미가 팀 계정으로 고정돼 있는데 다른 계정으로 로�
   await page.click('#copyBtn');
   await page.waitForTimeout(600);
   await expect(page.locator('#hfConfirm')).toBeHidden();
+});
+
+test('설치 스크립트가 연 주소(#hfpair=코드)로 들어오면 코드를 넣지 않아도 연결되고, 주소에서 코드가 지워진다', async ({ page }) => {
+  await openWebMaker(page, `#hfpair=${CODE}`, () => fakeHelper(page));
+  expect(page.url()).not.toContain('hfpair');
+  await page.click('#aiTabResults');
+  await expect(page.locator('#hfHelper')).toContainText('연결됨');
+  await expect(page.locator('#hfPairInput')).toHaveCount(0);
+});
+
+test('도우미 설치 파일의 지문(SHA-256)이 지금 파일과 맞는다 — 고친 뒤 node tools/stamp-helper.mjs 를 잊지 않게', () => {
+  const script = fileURLToPath(new URL('../../tools/stamp-helper.mjs', import.meta.url));
+  expect(() => execFileSync(process.execPath, [script, '--check'], { stdio: 'pipe' })).not.toThrow();
+});
+
+test('주소에 틀린 코드(#hfpair=)를 심어도 저장하지 않는다 (다른 사이트가 연결을 끊지 못하게)', async ({ page }) => {
+  await openWebMaker(page, '#hfpair=WRONG000', () => fakeHelper(page));
+  expect(page.url()).not.toContain('hfpair');
+  expect(await page.evaluate(() => localStorage.getItem('seedanceHfHelperToken'))).toBeNull();
 });

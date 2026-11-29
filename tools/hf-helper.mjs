@@ -80,6 +80,7 @@ function tokenOk(value) {
 /* ---------- CLI 찾기 · 실행 ---------- */
 function findCli() {
   if (process.env.SEEDANCE_HF_CLI && existsSync(process.env.SEEDANCE_HF_CLI)) return process.env.SEEDANCE_HF_CLI;
+  if (CONFIG.cli && isAbsolute(String(CONFIG.cli)) && existsSync(String(CONFIG.cli))) return String(CONFIG.cli);   // 설치 스크립트가 적어 둔 위치
   if (process.platform === 'win32') {
     // npm 설치본은 .cmd 껍데기라 셸 없이 못 부른다 → 안쪽 실행 파일을 바로 쓴다
     const roots = [process.env.APPDATA && join(process.env.APPDATA, 'npm'), process.env.npm_config_prefix].filter(Boolean);

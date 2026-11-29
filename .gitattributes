@@ -1,2 +1,7 @@
 # 프롬프트 스냅샷은 OS와 상관없이 LF로 비교한다 (윈도우 체크아웃에서 CRLF로 바뀌면 테스트가 실패)
 maker-tests/specs/__snapshots__/** text eol=lf
+
+# 도우미 설치 파일은 바이트 그대로 올린다 — 설치 때 SHA-256 지문으로 확인하므로 줄바꿈이 바뀌면 안 된다 (tools/stamp-helper.mjs)
+tools/hf-helper.mjs -text
+tools/install-helper.ps1 -text
+tools/seedance-helper-setup.cmd -text
