@@ -491,7 +491,7 @@
       <a href="#usage">사용 방법</a>
       <a href="#outputs">산출물</a>
       <a href="#axes">축 구조</a>
-      <a href="#presets">프리셋 37종</a>
+      <a href="#presets">프리셋 39종</a>
       <a href="#rules">핵심 규칙</a>
       <a href="#sources">문서 근거</a>
       <a href="#cautions">주의사항</a>
@@ -508,7 +508,7 @@
       <span class="hero-tag">📖 사용 가이드</span>
       <h1>Seedance <span class="grad">2.5</span> Master Prompt Builder</h1>
       <p class="lead">
-        ByteDance Seedance 2.5 공식 문서 기반 <strong>마스터 프롬프트 생성기</strong> — 41개 선택 축을 조합해 공식 규칙을 준수하는 영상 생성 프롬프트를 만드는 단일 HTML 도구.
+        ByteDance Seedance 2.5 공식 문서 기반 <strong>마스터 프롬프트 생성기</strong> — 44개 선택 축을 조합해 공식 규칙을 준수하는 영상 생성 프롬프트를 만드는 단일 HTML 도구.
       </p>
       <div class="callout-grid">
         <div class="callout">
@@ -527,7 +527,7 @@
           🤖 <strong>LLM 연동 규칙서</strong>: <a href="LLM_RULES.md">LLM_RULES.md</a> — LLM에 연결해 프롬프트를 만들 때 주입할 공식 규칙(4기호·번호 지칭·트리거 키워드·파라미터·근거 레벨)
         </div>
         <div class="callout cyan">
-          🗂️ <strong>개발 통합 자산</strong>: <a href="axes.json">axes.json</a>(41축 레지스트리) · <a href="PROMPT_LLM.md">PROMPT_LLM.md</a>(LLM 주입용 시스템 프롬프트) · <code>seedance-llm/</code>(스키마 생성기·서버 검증기)
+          🗂️ <strong>개발 통합 자산</strong>: <a href="axes.json">axes.json</a>(44축 레지스트리) · <a href="PROMPT_LLM.md">PROMPT_LLM.md</a>(LLM 주입용 시스템 프롬프트) · <code>seedance-llm/</code>(스키마 생성기·서버 검증기)
         </div>
         <div class="callout amber">
           🛡️ <strong>파일 무결성·백업</strong>: <a href="FILE_MANIFEST.md">FILE_MANIFEST.md</a> 참조 — 파일 수정 후 <code>powershell -ExecutionPolicy Bypass -File backup.ps1</code> 실행 (최신 백업 <code>_backup_latest/</code>)
@@ -625,7 +625,7 @@
   <!-- ── 축 구조 ───────────────────────────────────────── -->
   <section id="axes">
     <div class="card">
-      <h2 class="section-title"><span class="bar"></span>축 구조 (41축 · 7그룹)</h2>
+      <h2 class="section-title"><span class="bar"></span>축 구조 (44축 · 7그룹)</h2>
       <p class="section-sub">
         축 순서는 공식 문서의 <strong>프롬프트 작성 순서</strong>(②③ 진보 공식: 主体→场景→光影→运镜→风格→画质→约束)를 따릅니다.
       </p>
@@ -692,7 +692,7 @@
   <!-- ── 빌트인 프리셋 ─────────────────────────────────── -->
   <section id="presets">
     <div class="card">
-      <h2 class="section-title"><span class="bar"></span>📁 빌트인 프리셋 37종 (카테고리 3분류)</h2>
+      <h2 class="section-title"><span class="bar"></span>📁 빌트인 프리셋 39종 (카테고리 3분류)</h2>
       <p class="section-sub">
         📁 프리셋 버튼 → 카테고리별로 그룹 표시. 각 프리셋은 <strong>기본(basic, 핵심 축)</strong> 과 <strong>세부(⚡ full, 전체 축)</strong> 2단계 제공.
       </p>
@@ -916,7 +916,7 @@
     <div class="card">
       <h2 class="section-title"><span class="bar"></span>🔌 개발자 통합 가이드 (LLM → 빌더)</h2>
       <p class="section-sub">
-        이 저장소는 단일 HTML 빌더일 뿐 아니라, <strong>LLM이 정해진 41축 틀에서 벗어나지 않고 축·키를 선택</strong>하도록 하는 개발 통합 자산을 포함합니다. "사용자 대화 → 축 선택 → 프롬프트 생성" 파이프라인을 자체 앱에 붙이는 방법입니다.
+        이 저장소는 단일 HTML 빌더일 뿐 아니라, <strong>LLM이 정해진 44축 틀에서 벗어나지 않고 축·키를 선택</strong>하도록 하는 개발 통합 자산을 포함합니다. "사용자 대화 → 축 선택 → 프롬프트 생성" 파이프라인을 자체 앱에 붙이는 방법입니다.
       </p>
 
       <h3 class="sub-head">통합 자산 구성</h3>
@@ -928,7 +928,7 @@
           <tbody>
             <tr>
               <td><code>axes.json</code></td>
-              <td><strong>단일 진실 공급원</strong> — 41축(id·tag·type·requires·dependsOn·옵션 키) + 프리셋 37종. 축·키 변경은 이 파일에서만</td>
+              <td><strong>단일 진실 공급원</strong> — 44축(id·tag·type·requires·dependsOn·옵션 키) + 프리셋 39종. 축·키 변경은 이 파일에서만</td>
             </tr>
             <tr>
               <td><code>PROMPT_LLM.md</code></td>
