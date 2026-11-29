@@ -12,8 +12,10 @@ const CODE = 'K7M2Q9XA';
 const WEB = 'http://localhost:5500/seedance-master-builder.html';
 
 /* 도우미는 웹 주소로 연 메이커에서만 쓴다 → 같은 HTML을 localhost 주소로 내어 준다 */
-async function openWebMaker(page, hash = '', beforeLoad = null) {
+async function openWebMaker(page, hash = '', beforeLoad = null, platform = 'Win32') {
   await blockNetwork(page);
+  // 설치 안내는 Windows에서만 보인다 → CI(리눅스)에서도 Windows PC처럼 보이게
+  await page.addInitScript(p => { Object.defineProperty(Navigator.prototype, 'platform', { get: () => p }); }, platform);
   if (beforeLoad) await beforeLoad();
   const html = readFileSync(MAKER_FILE, 'utf8');
   await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
@@ -152,4 +154,11 @@ test('주소에 틀린 코드(#hfpair=)를 심어도 저장하지 않는다 (다
   await openWebMaker(page, '#hfpair=WRONG000', () => fakeHelper(page));
   expect(page.url()).not.toContain('hfpair');
   expect(await page.evaluate(() => localStorage.getItem('seedanceHfHelperToken'))).toBeNull();
+});
+
+test('Windows가 아닌 컴퓨터에는 설치 버튼 대신 「Windows에서만」 안내를 보인다', async ({ page }) => {
+  await openWebMaker(page, '', () => fakeHelper(page, { running: false }), 'MacIntel');
+  await page.click('#aiTabResults');
+  await expect(page.locator('#hfHelper')).toContainText('Windows 컴퓨터에서만');
+  await expect(page.locator('#hfHelper a[download]')).toHaveCount(0);
 });

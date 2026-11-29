@@ -6974,10 +6974,14 @@ function renderHelper() {
     const input = el('input'); input.id = 'hfPairInput'; input.maxLength = 8; input.placeholder = '예: K7M2Q9XA'; input.autocomplete = 'off'; input.spellcheck = false;
     const btn = el('button', 'btn primary', '연결'); btn.type = 'button'; btn.id = 'hfPairBtn';
     const submit = async () => {
-      setToken(input.value.trim().toUpperCase());
+      // 도우미가 「맞다」고 한 코드만 저장한다 (틀린 코드는 잠깐이라도 남기지 않음)
+      const code = input.value.trim().toUpperCase();
+      let ok = false;
+      try { const r = await fetch(`${HELPER}/health`, { headers: { 'X-Helper-Token': code } }); ok = !!(await r.json()).paired; } catch (e) { ok = false; }
+      if (!ok) { showToast('짝맞춤 코드가 맞지 않아요', true); return; }
+      setToken(code);
       await probe();
-      if (helper.paired) { showToast('🎞 Higgsfield 도우미와 연결했어요'); load(); }
-      else { setToken(''); showToast('짝맞춤 코드가 맞지 않아요', true); }
+      showToast('🎞 Higgsfield 도우미와 연결했어요'); load();
     };
     btn.addEventListener('click', submit);
     input.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
