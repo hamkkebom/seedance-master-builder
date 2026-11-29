@@ -1231,6 +1231,45 @@
   .btn[hidden] { display: none; }
   .axis.collapsed .title-more { display: none; }
   [data-axis="content"] .axis-desc { display: none; }
+  /* ===== AI 카드 구역 나누기: ① 연결(설정 띠) / ② 만들기(주 작업 영역) ===== */
+  .ai-composer .axis-head { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+  .ai-composer .axis-body { padding: 0 0 14px; }
+  .ai-form { gap: 0; }
+  .ai-step-no {
+    display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; flex: 0 0 auto;
+    font-size: 11px; font-weight: 800; background: var(--panel3); color: var(--muted);
+  }
+  .ai-connect {
+    border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
+    background: var(--bg); padding: 0;
+  }
+  .ai-connect > summary { padding: 10px 14px; gap: 9px; }
+  .ai-connect > summary::after { content: '설정 열기 ▾'; font-size: 11px; }
+  .ai-connect[open] > summary::after { content: '접기 ▴'; }
+  .ac-title { font-size: 12.5px; color: var(--muted); }
+  .ai-connect:not(.ok) .ai-step-no { background: rgba(240, 194, 75, .18); color: var(--warn); }
+  .ai-connect.ok .ai-step-no { background: rgba(60, 207, 145, .16); color: var(--accent2); }
+  .ai-connect.ok .ai-step-no::before { content: ''; }
+  .ac-body { padding: 2px 14px 14px; }
+  .ai-connect .ai-field input, .ai-connect .ai-field select { background: var(--panel); }
+  .ai-make { display: flex; flex-direction: column; gap: 12px; padding: 16px 14px 4px; }
+  .ai-step-head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .ai-make .ai-step-no { background: var(--accent); color: var(--on-accent); }
+  .ai-step-title { font-size: 14px; font-weight: 800; }
+  .ai-step-hint { font-size: 11.5px; color: var(--muted); }
+  .ai-make .ai-tabs { align-self: stretch; }
+  .ai-make .ai-tab { flex: 1 1 auto; text-align: center; }
+  .ai-make .ai-field > label { font-size: 12.5px; color: var(--text); }
+  #aiRequest { min-height: 110px; font-size: 13.5px; background: var(--bg); border-color: #3a3d44; }
+  #aiRequest:focus, #aiChatInput:focus, #upFeedback:focus { border-color: var(--accent); }
+  .ai-composer .ai-status { padding: 8px 14px 0; }
+  .ai-make .ai-panel { padding-top: 2px; }
+
+  /* ===== 가운데 카드: 머리줄을 또렷하게, 카드 사이를 넓게 ===== */
+  .preview { gap: 18px; }
+  .params-axis:not(.collapsed) > .axis-head { border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+  .params-axis .axis-body { padding-top: 6px; }
+  .ai-composer .axis-title, .params-axis .axis-title { font-size: 15px; }
 </style>
 </head>
 <body>
@@ -1336,7 +1375,7 @@
       <div class="axis-body">
         <form class="ai-form" id="aiComposerForm" novalidate>
           <details class="ai-connect" id="aiConnect" open>
-            <summary><span class="ac-title">⚙ 연결 설정</span> <span class="ac-state" id="aiConnectState">DeepSeek 키를 넣어 주세요</span></summary>
+            <summary><span class="ai-step-no">1</span><span class="ac-title">연결</span> <span class="ac-state" id="aiConnectState">DeepSeek 키를 넣어 주세요</span></summary>
             <div class="ac-body">
           <div class="ai-config-grid">
             <div class="ai-field">
@@ -1357,6 +1396,8 @@
             </div>
           </details>
           <!-- 탭 버튼은 각 탭 스크립트가 AITabs.register()로 만든다. 패널만 여기에 둔다 (data-tab-label = 탭 이름) -->
+          <div class="ai-make">
+          <div class="ai-step-head"><span class="ai-step-no">2</span><span class="ai-step-title">만들기</span><span class="ai-step-hint">방식을 고르고 원하는 영상을 적어 주세요</span></div>
           <div class="ai-tabs" id="aiTabs" role="tablist" aria-label="AI 구성 방식"></div>
           <div class="ai-panel" id="aiPanelOnce" data-tab-label="한 번에 구성" hidden>
             <div class="ai-field">
@@ -1456,6 +1497,7 @@
               <textarea id="upAnalysis" class="up-analysis" rows="12" spellcheck="false"></textarea>
             </div>
             <div class="up-result" id="upResult" hidden></div>
+          </div>
           </div>
           <div class="ai-status" id="aiStatus" role="status" aria-live="polite" aria-atomic="true" data-state="default">API 키와 요청을 입력하면 현재 수동 설정을 검증된 결과로 <span class="nowrap ai-status-predicate">한 번에 교체합니다.</span></div>
         </form>
