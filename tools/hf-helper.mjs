@@ -1,0 +1,330 @@
+#!/usr/bin/env node
+// 시던스 메이커 ↔ Higgsfield CLI 로컬 도우미
+// 내 컴퓨터에서 내 Higgsfield 계정(CLI 로그인)으로 영상을 만든다. 메이커는 이 도우미에게만 말을 건다.
+//
+//   준비: npm install -g @higgsfield/cli   →   higgsfield auth login
+//   실행: node hf-helper.mjs   (또는 시던스-도우미.bat 더블클릭)
+//
+// 지키는 것
+//   - 127.0.0.1 에서만 연다 (다른 컴퓨터는 접속할 수 없다)
+//   - 메이커 웹 주소(https://hamkkebom.github.io, 로컬 5500·8080 포트)에서 온 요청만 받는다.
+//     파일(file://)로 연 메이커·샌드박스 iframe(Origin: null)은 받지 않는다 — 아무 사이트나 흉내 낼 수 있어서
+//   - 처음 한 번 넣는 「짝맞춤 코드」가 있어야 한다. 10번 틀리면 1분 잠금. 「연결 끊기」를 누르면 코드가 바뀐다
+//   - CLI는 셸 없이 인자 배열로, 값은 --이름=값 한 덩어리로 넘긴다 (프롬프트가 옵션으로 읽히지 않게)
+//   - 하루 상한: 생성 수(기본 30, SEEDANCE_HF_DAILY_LIMIT)와 총 길이(기본 600초, SEEDANCE_HF_DAILY_SECONDS)
+//   - 고정 계정: 같은 폴더의 hf-helper.config.json 에 { "account": "쓸 Higgsfield 계정 이메일" } 을 두면
+//     그 계정으로 로그인한 CLI만 쓴다 (다른 계정이면 목록·생성을 막는다). 이 파일은 저장소에 올리지 않고 팀원에게 따로 준다.
+//     선택: "workspace": "작업공간 이름 또는 id" — 생성 전에 그 작업공간을 자동으로 고른다
+//   - Node 18.20.2 / 20.12.2 이상
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, isAbsolute, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const VERSION = 1;
+const PORT = Number(process.env.SEEDANCE_HF_PORT) || 8766;   // 8765는 CLI 로그인이 쓴다
+const DAILY_LIMIT = Math.max(1, Number(process.env.SEEDANCE_HF_DAILY_LIMIT) || 30);
+const DAILY_SECONDS = Math.max(4, Number(process.env.SEEDANCE_HF_DAILY_SECONDS) || 600);
+const MODEL = 'seedance_2_5';
+const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
+const RESOLUTIONS = ['480p', '720p', '1080p'];
+const ALLOWED_ORIGINS = [
+  /^https:\/\/hamkkebom\.github\.io$/,
+  /^http:\/\/(localhost|127\.0\.0\.1):(5500|8080)$/,
+];
+const STATE_FILE = join(homedir(), '.seedance-hf-helper.json');
+const CONFIG_FILE = join(dirname(fileURLToPath(import.meta.url)), 'hf-helper.config.json');
+const CONFIG = (() => { try { return JSON.parse(readFileSync(CONFIG_FILE, 'utf8')); } catch { return {}; } })();
+const LOCK_ACCOUNT = String(CONFIG.account || process.env.SEEDANCE_HF_ACCOUNT || '').trim().toLowerCase();
+const LOCK_WORKSPACE = String(CONFIG.workspace || process.env.SEEDANCE_HF_WORKSPACE || '').trim();
+// 화면에는 이메일을 가려서 보인다 (ab***@gmail.com)
+const maskEmail = (e) => { const [u, d] = String(e || '').split('@'); return d ? `${u.slice(0, 2)}***@${d}` : ''; };
+
+/* ---------- 짝맞춤 코드 · 하루 생성 수 ---------- */
+function loadState() {
+  try { return JSON.parse(readFileSync(STATE_FILE, 'utf8')); } catch { return {}; }
+}
+function saveState(next) {
+  try { writeFileSync(STATE_FILE, JSON.stringify(next, null, 2), { mode: 0o600 }); return true; } catch (e) { console.error('상태 파일을 저장하지 못했습니다:', e.message); return false; }
+}
+const state = loadState();
+function newCode() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // 32자 → 치우침 없음
+  state.token = [...randomBytes(8)].map((b) => abc[b % abc.length]).join('');
+  return saveState(state);
+}
+if (!/^[A-Z0-9]{8}$/.test(state.token || '')) newCode();
+const today = () => new Date().toLocaleDateString('sv-SE');   // 내 컴퓨터 날짜 기준
+function usedToday() { return state.day === today() ? Number(state.count) || 0 : 0; }
+function secondsToday() { return state.day === today() ? Number(state.secs) || 0 : 0; }
+function countOne(seconds) {
+  if (state.day !== today()) { state.day = today(); state.count = 0; state.secs = 0; }
+  state.count = (Number(state.count) || 0) + 1;
+  state.secs = (Number(state.secs) || 0) + seconds;
+  return saveState(state);
+}
+// 짝맞춤 코드 확인 — 10번 틀리면 1분 동안 아무 코드도 받지 않는다 (맞히기 공격 차단)
+let fails = 0, lockedUntil = 0;
+function tokenOk(value) {
+  if (!value || Date.now() < lockedUntil) return false;
+  const a = Buffer.from(String(value).trim().toUpperCase());
+  const b = Buffer.from(state.token);
+  if (a.length === b.length && timingSafeEqual(a, b)) { fails = 0; return true; }
+  if (++fails >= 10) { fails = 0; lockedUntil = Date.now() + 60_000; console.warn('짝맞춤 코드가 10번 틀려 1분 잠갔습니다.'); }
+  return false;
+}
+
+/* ---------- CLI 찾기 · 실행 ---------- */
+function findCli() {
+  if (process.env.SEEDANCE_HF_CLI && existsSync(process.env.SEEDANCE_HF_CLI)) return process.env.SEEDANCE_HF_CLI;
+  if (CONFIG.cli && isAbsolute(String(CONFIG.cli)) && existsSync(String(CONFIG.cli))) return String(CONFIG.cli);   // 설치 스크립트가 적어 둔 위치
+  if (process.platform === 'win32') {
+    // npm 설치본은 .cmd 껍데기라 셸 없이 못 부른다 → 안쪽 실행 파일을 바로 쓴다
+    const roots = [process.env.APPDATA && join(process.env.APPDATA, 'npm'), process.env.npm_config_prefix].filter(Boolean);
+    for (const root of roots) {
+      const exe = join(root, 'node_modules', '@higgsfield', 'cli', 'vendor', 'hf.exe');
+      if (existsSync(exe)) return exe;
+    }
+    for (const dir of String(process.env.PATH || '').split(';')) {
+      for (const name of ['higgsfield.exe', 'hf.exe']) { const p = join(dir, name); if (dir && isAbsolute(dir) && existsSync(p)) return p; }
+    }
+    return null;
+  }
+  for (const dir of String(process.env.PATH || '').split(':')) {
+    for (const name of ['higgsfield', 'higgs']) { const p = join(dir, name); if (dir && isAbsolute(dir) && existsSync(p)) return p; }
+  }
+  return null;
+}
+const CLI = findCli();
+
+function runCli(args, timeoutMs = 60000) {
+  return new Promise((resolve) => {
+    if (!CLI) return resolve({ code: -1, out: '', err: 'Higgsfield CLI를 찾지 못했습니다.' });
+    const child = spawn(CLI, [...args, '--json', '--no-color'], { shell: false, windowsHide: true });
+    const out = [], err = [];
+    const timer = setTimeout(() => child.kill(), timeoutMs);
+    child.stdout.on('data', (d) => out.push(d));
+    child.stderr.on('data', (d) => err.push(d));
+    child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, out: '', err: e.message }); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code, out: Buffer.concat(out).toString('utf8'), err: Buffer.concat(err).toString('utf8') });
+    });
+  });
+}
+function parseJson(text) { try { return JSON.parse(text); } catch { return null; } }
+function cliError(r) {
+  const text = `${r.err}\n${r.out}`.replace(/\x1b\[[0-9;]*m/g, '');
+  if (/not authenticated|session expired|auth login/i.test(text)) return { status: 401, message: 'Higgsfield 로그인이 필요합니다. 터미널에서 「higgsfield auth login」을 실행하세요.' };
+  if (/insufficient|not enough credits|balance/i.test(text)) return { status: 402, message: 'Higgsfield 크레딧이 부족합니다. 충전한 뒤 다시 눌러 주세요.' };
+  const line = text.split('\n').map((s) => s.trim()).filter(Boolean).pop() || `CLI 종료 코드 ${r.code}`;
+  return { status: 502, message: `Higgsfield CLI 오류: ${line.replace(/[<>]/g, ' ').slice(0, 160)}` };
+}
+let accountCache = { at: 0, value: null };
+async function checkAccount(force = false) {
+  if (!force && accountCache.value && Date.now() - accountCache.at < 60_000) return accountCache.value;
+  const r = await runCli(['account', 'status'], 30000);
+  const j = parseJson(r.out);
+  if (r.code !== 0 || !j) return { error: cliError(r) };
+  const email = String(j.email || '').trim().toLowerCase();
+  const value = {
+    email, plan: j.subscription_plan_type || '', credits: j.credits ?? null,
+    ok: !LOCK_ACCOUNT || email === LOCK_ACCOUNT,
+  };
+  if (value.ok && LOCK_WORKSPACE) value.workspace = await ensureWorkspace();
+  accountCache = { at: Date.now(), value };
+  return value;
+}
+// 고정 작업공간이 있으면 골라 둔다 (팀 크레딧으로 만들게)
+async function ensureWorkspace() {
+  const r = await runCli(['workspace', 'list'], 30000);
+  const list = parseJson(r.out);
+  const rows = Array.isArray(list) ? list : (list && list.items) || [];
+  const want = LOCK_WORKSPACE.toLowerCase();
+  const hit = rows.find((w) => String(w.id).toLowerCase() === want || String(w.name || '').trim().toLowerCase() === want);
+  if (!hit) return { ok: false, message: `고정 작업공간 「${LOCK_WORKSPACE}」을 이 계정에서 찾지 못했습니다.` };
+  if (!hit.is_selected) {
+    const set = await runCli(['workspace', 'set', String(hit.id)], 30000);
+    if (set.code !== 0) return { ok: false, message: '고정 작업공간을 고르지 못했습니다.' };
+  }
+  return { ok: true, name: hit.name || '', credits: hit.credits ?? null };
+}
+// 목록·예상 크레딧·생성 전에 부른다. 문제가 있으면 { status, message }
+async function accountGate() {
+  const a = await checkAccount();
+  if (a.error) return a.error;
+  if (!a.ok) return { status: 403, message: `정해진 Higgsfield 계정(${maskEmail(LOCK_ACCOUNT)})이 아닌 계정으로 로그인돼 있어요. 메이커의 「🔑 다시 로그인」을 눌러 그 계정으로 로그인하세요.` };
+  if (a.workspace && !a.workspace.ok) return { status: 409, message: a.workspace.message };
+  return null;
+}
+const safeUrl = (u) => (/^https:\/\//i.test(String(u || '')) ? String(u) : '');
+function toItem(job) {
+  const p = job.params || {};
+  return {
+    id: String(job.id || ''),
+    created_at: job.created_at || null,
+    status: String(job.status || ''),
+    job_type: String(job.job_type || ''),
+    prompt: String(p.prompt || '').slice(0, 600),
+    params: { duration: p.duration, aspect_ratio: p.aspect_ratio, resolution: p.resolution, generate_audio: p.generate_audio },
+    video_url: safeUrl(job.result_url),
+  };
+}
+
+/* ---------- HTTP ---------- */
+function corsHeaders(req) {
+  const origin = req.headers.origin;
+  if (!origin || !ALLOWED_ORIGINS.some((re) => re.test(origin))) return null;
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'content-type, x-helper-token',
+    'Access-Control-Allow-Private-Network': 'true',   // https 페이지 → 내 컴퓨터 접속 허용 (크롬)
+    'Access-Control-Max-Age': '600',
+    'Vary': 'Origin',
+  };
+}
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.end(JSON.stringify(body));
+}
+function readBody(req, max = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    const parts = []; let size = 0;
+    req.on('data', (d) => { size += d.length; if (size > max) { reject(new Error('too big')); req.destroy(); } else parts.push(d); });
+    req.on('end', () => resolve(Buffer.concat(parts).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+let creating = false;
+let relogging = false;
+const server = http.createServer(async (req, res) => {
+  // 다른 이름으로 우회해 들어오는 것(DNS 리바인딩)을 막는다
+  if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return send(res, 403, { error: '허용되지 않은 주소입니다.' });
+  const cors = corsHeaders(req);
+  if (!cors) return send(res, 403, { error: '메이커에서만 쓸 수 있습니다.' });
+  if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+  const url = new URL(req.url, 'http://127.0.0.1');
+  const path = url.pathname.replace(/\/+$/, '');
+
+  if (path === '/health' && req.method === 'GET') {
+    const given = req.headers['x-helper-token'];
+    return send(res, 200, { ok: true, app: 'seedance-hf-helper', version: VERSION, cli: !!CLI, paired: given ? tokenOk(given) : false }, cors);
+  }
+  if (!tokenOk(req.headers['x-helper-token'])) return send(res, 401, { error: '짝맞춤 코드가 맞지 않습니다. 도우미 창에 보이는 코드를 넣어 주세요.' }, cors);
+  if (path === '/unpair' && req.method === 'POST') {   // 연결 끊기 → 코드를 바꿔 예전 코드를 못 쓰게
+    newCode();
+    console.log(`  연결을 끊었습니다. 새 짝맞춤 코드  ${state.token}`);
+    return send(res, 200, { ok: true }, cors);
+  }
+  if (path === '/relogin' && req.method === 'POST') {
+    if (!CLI) return send(res, 503, { error: 'Higgsfield 프로그램을 찾지 못했습니다.' }, cors);
+    if (relogging) return send(res, 409, { error: '이미 로그인 창을 열었어요. 브라우저를 확인해 주세요.' }, cors);
+    relogging = true;
+    accountCache = { at: 0, value: null };
+    (async () => {
+      try { await runCli(['auth', 'logout'], 20000); await runCli(['auth', 'login'], 5 * 60000); }
+      finally { relogging = false; accountCache = { at: 0, value: null }; }
+    })();
+    return send(res, 202, { ok: true }, cors);
+  }
+  if (!CLI) return send(res, 503, { error: 'Higgsfield CLI를 찾지 못했습니다. 「npm install -g @higgsfield/cli」로 설치하세요.' }, cors);
+
+  try {
+    if (path === '/account' && req.method === 'GET') {
+      const a = await checkAccount(true);
+      if (a.error) return send(res, a.error.status, { error: a.error.message }, cors);
+      const ws = a.workspace && a.workspace.ok ? a.workspace : null;
+      return send(res, 200, {
+        signedIn: true, plan: a.plan, credits: ws && ws.credits != null ? ws.credits : a.credits,
+        account: maskEmail(a.email), locked: !!LOCK_ACCOUNT, lockedAccount: maskEmail(LOCK_ACCOUNT), accountOk: a.ok,
+        workspace: ws ? ws.name : '', workspaceError: a.workspace && !a.workspace.ok ? a.workspace.message : '',
+        usedToday: usedToday(), dailyLimit: DAILY_LIMIT, secondsToday: secondsToday(), dailySeconds: DAILY_SECONDS,
+      }, cors);
+    }
+    if (['/list', '/cost', '/generate'].includes(path)) {
+      const blocked = await accountGate();
+      if (blocked) return send(res, blocked.status, { error: blocked.message }, cors);
+    }
+
+    if (path === '/list' && req.method === 'GET') {
+      const r = await runCli(['generate', 'list', '--video', '--size', '40'], 45000);
+      const j = parseJson(r.out);
+      if (r.code !== 0 || !j) { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
+      const rows = Array.isArray(j) ? j : (j.items || j.jobs || []);
+      return send(res, 200, { items: rows.filter((x) => String(x.job_type || '').startsWith('seedance')).map(toItem), usedToday: usedToday(), dailyLimit: DAILY_LIMIT }, cors);
+    }
+
+    if (path === '/cost' && req.method === 'GET') {   // 만들기 전에 크레딧 값만 묻는다 (만들지 않음)
+      const q = url.searchParams;
+      const duration = Math.round(Number(q.get('duration')));
+      const aspect = String(q.get('aspect_ratio') || ''), resolution = String(q.get('resolution') || '');
+      if (!(duration >= 4 && duration <= 30) || !RATIOS.includes(aspect) || !RESOLUTIONS.includes(resolution)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors);
+      const r = await runCli(['generate', 'cost', MODEL, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
+        `--resolution=${resolution}`, `--generate_audio=${q.get('generate_audio') !== 'false'}`], 30000);
+      const j = parseJson(r.out);
+      if (r.code !== 0 || !j || typeof j.credits !== 'number') { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
+      return send(res, 200, { credits: j.credits }, cors);
+    }
+
+    if (path === '/generate' && req.method === 'POST') {
+      let b;
+      try { b = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: '요청 본문이 JSON이 아니거나 너무 큽니다.' }, cors); }
+      const prompt = String(b.prompt || '').trim();
+      const duration = Math.round(Number(b.duration));
+      const aspect = String(b.aspect_ratio || '9:16');
+      const resolution = String(b.resolution || '720p');
+      const audio = b.generate_audio !== false;
+      if (!prompt) return send(res, 400, { error: '프롬프트가 비어 있습니다.' }, cors);
+      if (prompt.length > 12000) return send(res, 413, { error: '프롬프트가 너무 깁니다.' }, cors);
+      if (/^-/.test(prompt)) return send(res, 400, { error: '프롬프트는 -로 시작할 수 없습니다.' }, cors);
+      if (!(duration >= 4 && duration <= 30)) return send(res, 400, { error: '길이는 4~30초여야 합니다.' }, cors);
+      if (!RATIOS.includes(aspect)) return send(res, 400, { error: '허용되지 않은 화면 비율입니다.' }, cors);
+      if (!RESOLUTIONS.includes(resolution)) return send(res, 400, { error: '허용되지 않은 해상도입니다.' }, cors);
+      if (creating) return send(res, 409, { error: '다른 생성 요청을 접수하는 중입니다. 잠시 뒤 다시 누르세요.' }, cors);
+      if (usedToday() >= DAILY_LIMIT) return send(res, 429, { error: `오늘 생성 한도(${DAILY_LIMIT}개)에 닿았습니다. 도우미의 SEEDANCE_HF_DAILY_LIMIT로 늘릴 수 있습니다.` }, cors);
+      if (secondsToday() + duration > DAILY_SECONDS) return send(res, 429, { error: `오늘 생성 길이 한도(${DAILY_SECONDS}초 · 지금까지 ${secondsToday()}초)를 넘습니다. 도우미의 SEEDANCE_HF_DAILY_SECONDS로 늘릴 수 있습니다.` }, cors);
+      creating = true;
+      try {
+        // CLI가 접수했는지 모를 때도 한도에는 센다 (크레딧 쪽으로 안전하게). 기록을 못 남기면 만들지 않는다
+        if (!countOne(duration)) return send(res, 500, { error: '도우미가 오늘 생성 수를 기록하지 못해 만들지 않았습니다.' }, cors);
+        const r = await runCli(['generate', 'create', MODEL, `--prompt=${prompt}`, `--duration=${duration}`,
+          `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`], 120000);
+        const j = parseJson(r.out);
+        const first = Array.isArray(j) ? j[0] : (j && (j.jobs ? j.jobs[0] : j));
+        const id = (first && (first.id || first.job_id)) || ((r.out.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [])[0]);
+        if (r.code !== 0 || !id) { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
+        console.log(`[${new Date().toLocaleTimeString()}] 생성 접수 ${id} (${duration}초 · ${aspect} · ${resolution})`);
+        return send(res, 200, { id: String(id), status: (first && first.status) || 'queued' }, cors);
+      } finally { creating = false; }
+    }
+    return send(res, 404, { error: '없는 경로입니다.' }, cors);
+  } catch (e) {
+    console.error('[도우미 오류]', e && e.message);
+    return send(res, 500, { error: '도우미에서 오류가 났습니다.' }, cors);
+  }
+});
+
+server.headersTimeout = 10_000;
+server.requestTimeout = 15_000;
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') console.error(`포트 ${PORT}을(를) 이미 쓰고 있습니다. 도우미가 이미 켜져 있는지 확인하세요.`);
+  else console.error(e.message);
+  process.exit(1);
+});
+server.listen(PORT, '127.0.0.1', () => {
+  console.log('');
+  console.log('  시던스 메이커 ↔ Higgsfield 도우미가 켜졌습니다');
+  console.log(`  주소        http://127.0.0.1:${PORT}`);
+  console.log(`  짝맞춤 코드  ${state.token}    ← 메이커 「🎞 생성 결과」 탭에 한 번 넣으세요`);
+  console.log(`  Higgsfield CLI  ${CLI ? '찾음' : '없음 — npm install -g @higgsfield/cli 후 다시 실행'}`);
+  console.log(`  고정 계정    ${LOCK_ACCOUNT ? maskEmail(LOCK_ACCOUNT) : '없음 (아무 계정이나 — hf-helper.config.json 으로 고정)'}${LOCK_WORKSPACE ? ` · 작업공간 ${LOCK_WORKSPACE}` : ''}`);
+  console.log(`  오늘 생성 ${usedToday()} / ${DAILY_LIMIT}개 · ${secondsToday()} / ${DAILY_SECONDS}초`);
+  try { console.log(`  도우미 파일 SHA-256  ${createHash('sha256').update(readFileSync(fileURLToPath(import.meta.url))).digest('hex').slice(0, 16)}…`); } catch { /* 표시 생략 */ }
+  console.log('  이 창을 닫으면 도우미가 꺼집니다.');
+  console.log('');
+});

@@ -6,58 +6,62 @@
 <title>시던스 2.5 프롬프트 메이커 (44축)</title>
 <style>
   :root {
-    /* ===== 기존 변수 유지 (하위 호환 — 인라인 스타일·JS 참조) ===== */
-    --bg: #0b0e1a;
-    --panel: #151a2b;
-    --panel2: #1c2238;
-    --border: #262d47;
-    --text: #e8eaf0;
-    --muted: #8b90a3;
-    --accent: #6c8cff;
-    --accent2: #4ade80;
-    --warn: #fbbf24;
-    --danger: #f87171;
+    /* ===== 시즌2 「편집실」 — 차콜 바탕 + 앰버 한 색 (변수 이름은 하위 호환으로 유지 — 인라인 스타일·JS 참조) ===== */
+    --bg: #0f1012;
+    --bg2: #1d1f23;
+    --panel: #16171a;
+    --panel2: #1d1f23;
+    --panel3: #26282d;
+    --border: #2c2f35;
+    --text: #ecebe8;
+    --muted: #a3a19b;
+    --accent: #f2a93b;
+    --ac-rgb: 242, 169, 59;
+    --on-accent: #1a1408;
+    --accent2: #3ccf91;
+    --warn: #f0c24b;
+    --danger: #f0706a;
 
-    /* ===== 디자인 시스템 확장 ===== */
-    --accent3: #a78bfa;
-    --bg-top: #10132e;
-    --bg-mid: #0b0e1a;
-    --bg-low: #150f2e;
-    --glass: rgba(21, 26, 45, .6);
-    --glass-strong: rgba(28, 34, 58, .82);
-    --glass-light: rgba(140, 160, 220, .07);
-    --border-soft: rgba(148, 168, 224, .14);
-    --grad: linear-gradient(135deg, #6c8cff 0%, #a78bfa 55%, #c084fc 100%);
-    --radius: 14px;
-    --radius-sm: 10px;
-    --radius-xs: 8px;
-    --shadow: 0 14px 36px rgba(0, 0, 0, .42);
-    --shadow-sm: 0 4px 16px rgba(0, 0, 0, .3);
-    --glow: 0 0 26px rgba(108, 140, 255, .3);
-    --glow-soft: 0 0 18px rgba(108, 140, 255, .18);
-    --trans: all .22s cubic-bezier(.4, 0, .2, 1);
-    --header-h: 62px;
-    --summary-h: 50px;
-    --scrollbar: rgba(148, 168, 224, .18);
+    --accent3: #e2b877;
+    --bg-top: #0f1012;
+    --bg-mid: #0f1012;
+    --bg-low: #0f1012;
+    --glass: #16171a;
+    --glass-strong: #1d1f23;
+    --glass-light: rgba(255, 255, 255, .04);
+    --border-soft: #2c2f35;
+    --grad: #f2a93b;
+    --radius: 10px;
+    --radius-sm: 8px;
+    --radius-xs: 7px;
+    --shadow: 0 16px 40px rgba(0, 0, 0, .5);
+    --shadow-sm: none;
+    --glow: none;
+    --glow-soft: none;
+    --trans: border-color .15s ease, background-color .15s ease, color .15s ease, opacity .15s ease;
+    --header-h: 54px;
+    --summary-h: 0px;
+    --scrollbar: rgba(255, 255, 255, .12);
 
-    /* ===== DESIGN.md canonical aliases (new surfaces) ===== */
-    --color-surface: rgba(21, 26, 45, .72);
-    --color-control: rgba(28, 34, 58, .82);
-    --color-border: rgba(143, 155, 196, .18);
-    --color-text: #e8eaf0;
-    --color-muted: #9aa0b4;
-    --color-blue: #6c8cff;
-    --color-violet: #a78bfa;
-    --color-success: #4ade80;
-    --color-warning: #fbbf24;
-    --color-danger: #f87171;
-    --motion-standard: .22s cubic-bezier(.2, .8, .2, 1);
+    --color-surface: #16171a;
+    --color-control: #1d1f23;
+    --color-border: #2c2f35;
+    --color-text: #ecebe8;
+    --color-muted: #a3a19b;
+    --color-blue: #f2a93b;
+    --color-violet: #f2a93b;
+    --color-success: #3ccf91;
+    --color-warning: #f0c24b;
+    --color-danger: #f0706a;
+    --motion-standard: .15s ease;
+    --font-ui: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', sans-serif;
+    --font-prompt: 'Pretendard', 'Microsoft YaHei', 'PingFang SC', 'Malgun Gothic', sans-serif;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
-  ::selection { background: rgba(108, 140, 255, .35); }
-  button:focus-visible, input:focus-visible, .toggle-chip:focus-visible { outline: 2px solid rgba(108,140,255,.6); outline-offset: 2px; }
+  ::selection { background: rgba(var(--ac-rgb), .35); }
+  button:focus-visible, input:focus-visible, .toggle-chip:focus-visible { outline: 2px solid rgba(var(--ac-rgb),.6); outline-offset: 2px; }
 
   body {
     color: var(--text);
@@ -65,8 +69,8 @@
     line-height: 1.5;
     min-height: 100vh;
     background:
-      radial-gradient(1100px 620px at 88% -12%, rgba(167, 139, 250, .17), transparent 62%),
-      radial-gradient(900px 640px at -12% 8%, rgba(108, 140, 255, .15), transparent 58%),
+      radial-gradient(1100px 620px at 88% -12%, rgba(var(--ac-rgb), .17), transparent 62%),
+      radial-gradient(900px 640px at -12% 8%, rgba(var(--ac-rgb), .15), transparent 58%),
       linear-gradient(165deg, var(--bg-top) 0%, var(--bg-mid) 48%, var(--bg-low) 100%);
     background-attachment: fixed;
   }
@@ -102,7 +106,7 @@
     -webkit-background-clip: text; background-clip: text;
     -webkit-text-fill-color: transparent;
   }
-  header h1 .title-emoji { -webkit-text-fill-color: initial; filter: drop-shadow(0 0 8px rgba(167,139,250,.5)); }
+  header h1 .title-emoji { -webkit-text-fill-color: initial; filter: drop-shadow(0 0 8px rgba(var(--ac-rgb),.5)); }
   header .badge {
     font-size: 10.5px; font-weight: 600;
     color: var(--accent2); border: 1px solid rgba(74, 222, 128, .35);
@@ -143,7 +147,7 @@
     white-space: nowrap; max-width: 230px; overflow: hidden;
     transition: var(--trans);
   }
-  .chip:hover { border-color: rgba(108,140,255,.5); box-shadow: var(--glow-soft); }
+  .chip:hover { border-color: rgba(var(--ac-rgb),.5); box-shadow: var(--glow-soft); }
   .chip em { font-style: normal; color: var(--accent); font-weight: 600; }
   .chip .c-txt { overflow: hidden; text-overflow: ellipsis; }
   .chip.warn { border-color: rgba(248, 113, 113, .4); background: rgba(248, 113, 113, .08); color: #fca5a5; }
@@ -188,7 +192,7 @@
     transition: var(--trans);
   }
   #searchInput::placeholder { color: var(--muted); }
-  #searchInput:focus { border-color: rgba(108,140,255,.55); box-shadow: 0 0 0 3px rgba(108,140,255,.12); }
+  #searchInput:focus { border-color: rgba(var(--ac-rgb),.55); box-shadow: 0 0 0 3px rgba(var(--ac-rgb),.12); }
   .toolbar-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .seg { display: inline-flex; background: rgba(10,13,26,.6); border: 1px solid var(--border-soft); border-radius: 999px; padding: 3px; gap: 2px; }
   .seg button {
@@ -198,7 +202,7 @@
     transition: var(--trans);
   }
   .seg button:hover { color: var(--text); }
-  .seg button.on { background: var(--grad); color: #fff; box-shadow: 0 2px 10px rgba(108,140,255,.35); }
+  .seg button.on { background: var(--grad); color: #fff; box-shadow: 0 2px 10px rgba(var(--ac-rgb),.35); }
   .toggle-chip {
     display: inline-flex; align-items: center; gap: 6px;
     font-size: 11px; font-weight: 600; color: var(--muted);
@@ -206,8 +210,8 @@
     padding: 5px 11px; border-radius: 999px; cursor: pointer;
     transition: var(--trans); user-select: none;
   }
-  .toggle-chip:hover { color: var(--text); border-color: rgba(108,140,255,.4); }
-  .toggle-chip.on { color: var(--accent); border-color: rgba(108,140,255,.5); background: rgba(108,140,255,.1); }
+  .toggle-chip:hover { color: var(--text); border-color: rgba(var(--ac-rgb),.4); }
+  .toggle-chip.on { color: var(--accent); border-color: rgba(var(--ac-rgb),.5); background: rgba(var(--ac-rgb),.1); }
   .toggle-chip .tbox {
     width: 14px; height: 14px; border-radius: 4px;
     border: 1.5px solid currentColor; display: grid; place-items: center;
@@ -237,16 +241,16 @@
     box-shadow: var(--shadow-sm);
     transition: var(--trans);
   }
-  .axis:hover { border-color: rgba(108,140,255,.35); box-shadow: var(--glow-soft); }
+  .axis:hover { border-color: rgba(var(--ac-rgb),.35); box-shadow: var(--glow-soft); }
   .axis.axis-warn { border-left: 2.5px solid var(--danger); }
   .axis-head {
     padding: 12px 14px;
     display: flex; justify-content: space-between; align-items: center; gap: 10px;
     cursor: pointer; user-select: none;
-    background: linear-gradient(120deg, rgba(108,140,255,.07), transparent 55%);
+    background: linear-gradient(120deg, rgba(var(--ac-rgb),.07), transparent 55%);
     transition: var(--trans);
   }
-  .axis-head:hover { background: linear-gradient(120deg, rgba(108,140,255,.14), rgba(167,139,250,.05)); }
+  .axis-head:hover { background: linear-gradient(120deg, rgba(var(--ac-rgb),.14), rgba(var(--ac-rgb),.05)); }
   .axis-head-left { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .axis-title {
     font-size: 13px; font-weight: 700; letter-spacing: -.01em;
@@ -256,7 +260,7 @@
     font-size: 9.5px; padding: 2px 8px; border-radius: 999px; font-weight: 700;
     letter-spacing: .02em;
   }
-  .tag.core { background: rgba(108,140,255,.16); color: var(--accent); box-shadow: inset 0 0 0 1px rgba(108,140,255,.3); }
+  .tag.core { background: rgba(var(--ac-rgb),.16); color: var(--accent); box-shadow: inset 0 0 0 1px rgba(var(--ac-rgb),.3); }
   .tag.opt  { background: rgba(251,191,36,.12); color: var(--warn); box-shadow: inset 0 0 0 1px rgba(251,191,36,.28); }
   .tag.r2v  { background: rgba(74,222,128,.12); color: var(--accent2); box-shadow: inset 0 0 0 1px rgba(74,222,128,.28); }
   .tag.lock-tag { background: rgba(248,113,113,.14); color: #f87171; box-shadow: inset 0 0 0 1px rgba(248,113,113,.3); }
@@ -276,9 +280,9 @@
     transition: var(--trans);
   }
   .count-badge.has {
-    color: var(--accent); border-color: rgba(108,140,255,.45);
-    background: rgba(108,140,255,.12);
-    box-shadow: 0 0 10px rgba(108,140,255,.15);
+    color: var(--accent); border-color: rgba(var(--ac-rgb),.45);
+    background: rgba(var(--ac-rgb),.12);
+    box-shadow: 0 0 10px rgba(var(--ac-rgb),.15);
   }
   .count-badge.miss {
     color: #fca5a5; border-color: rgba(248,113,113,.4);
@@ -292,15 +296,15 @@
   .refmat-slots { display: flex; flex-direction: column; gap: 6px; }
   .refmat-slot {
     display: flex; align-items: center; gap: 8px;
-    background: rgba(108,140,255,.08);
-    border: 1px solid rgba(108,140,255,.35);
+    background: rgba(var(--ac-rgb),.08);
+    border: 1px solid rgba(var(--ac-rgb),.35);
     border-radius: 8px; padding: 7px 10px;
     font-size: 12px;
   }
   .rs-num {
     font-weight: 800; color: var(--accent);
-    background: rgba(108,140,255,.15);
-    border: 1px solid rgba(108,140,255,.4);
+    background: rgba(var(--ac-rgb),.15);
+    border: 1px solid rgba(var(--ac-rgb),.4);
     padding: 1px 8px; border-radius: 6px; white-space: nowrap;
   }
   .rs-icon { font-size: 14px; }
@@ -326,8 +330,8 @@
     color: var(--text); border-radius: 999px; padding: 3.5px 10px;
     transition: var(--trans);
   }
-  .rg-chip:hover { border-color: rgba(108,140,255,.5); }
-  .rg-chip.sel { background: rgba(108,140,255,.15); border-color: rgba(108,140,255,.5); color: var(--accent); }
+  .rg-chip:hover { border-color: rgba(var(--ac-rgb),.5); }
+  .rg-chip.sel { background: rgba(var(--ac-rgb),.15); border-color: rgba(var(--ac-rgb),.5); color: var(--accent); }
   .refmat-note {
     font-size: 10.5px; color: #fbbf77;
     background: rgba(251,191,119,.08);
@@ -361,7 +365,7 @@
     border: 1px solid var(--border-soft); border-radius: 6px;
     padding: 5px 8px; font-size: 11.5px; width: 100%;
   }
-  .tl-field input:focus { border-color: rgba(108,140,255,.5); outline: none; }
+  .tl-field input:focus { border-color: rgba(var(--ac-rgb),.5); outline: none; }
   .tl-field select.tl-mode, #ci_dialogmode { margin-top: 4px; font-size: 10.5px; padding: 3px 6px; }
 
   /* ===== 주체 바인딩 매트릭스 ===== */
@@ -379,12 +383,12 @@
     border: 1px solid var(--border-soft); border-radius: 6px;
     padding: 5px 8px; font-size: 11.5px; width: 100%;
   }
-  .sm-field input:focus, .sm-field select:focus { border-color: rgba(108,140,255,.5); outline: none; }
+  .sm-field input:focus, .sm-field select:focus { border-color: rgba(var(--ac-rgb),.5); outline: none; }
 
   /* ===== 인터뷰 (질문 답변 → 프롬프트 구성) ===== */
   .wizard {
-    border: 1px solid rgba(108,140,255,.35);
-    background: rgba(108,140,255,.06);
+    border: 1px solid rgba(var(--ac-rgb),.35);
+    background: rgba(var(--ac-rgb),.06);
     border-radius: 10px; padding: 10px 12px; margin-bottom: 12px;
   }
   .wz-title { font-size: 12px; font-weight: 800; color: var(--accent); margin-bottom: 8px; }
@@ -396,15 +400,15 @@
     border: 1px solid var(--border-soft); border-radius: 6px;
     padding: 5px 8px; font-size: 11.5px; min-width: 0;
   }
-  .wz-step select:focus, .wz-step input:focus { border-color: rgba(108,140,255,.5); outline: none; }
+  .wz-step select:focus, .wz-step input:focus { border-color: rgba(var(--ac-rgb),.5); outline: none; }
   .wizard .btn { margin-top: 8px; width: 100%; }
 
   /* ===== 인라인 위저드 (메인 노출) ===== */
   .wizard-inline {
     margin-bottom: 12px;
-    border-color: rgba(108,140,255,.45);
-    background: linear-gradient(135deg, rgba(108,140,255,.09), rgba(108,140,255,.03));
-    box-shadow: 0 2px 12px rgba(108,140,255,.12);
+    border-color: rgba(var(--ac-rgb),.45);
+    background: linear-gradient(135deg, rgba(var(--ac-rgb),.09), rgba(var(--ac-rgb),.03));
+    box-shadow: 0 2px 12px rgba(var(--ac-rgb),.12);
   }
   .wz-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
   .wz-close {
@@ -415,8 +419,8 @@
   .wz-result {
     margin-top: 8px; font-size: 11.5px; line-height: 1.6;
     color: var(--accent);
-    background: rgba(108,140,255,.08);
-    border: 1px solid rgba(108,140,255,.3);
+    background: rgba(var(--ac-rgb),.08);
+    border: 1px solid rgba(var(--ac-rgb),.3);
     border-radius: 8px; padding: 8px 10px;
   }
 
@@ -443,12 +447,12 @@
     color: var(--text);
     position: relative;
   }
-  .opt:hover { border-color: rgba(108,140,255,.5); transform: translateY(-1px); box-shadow: var(--glow-soft); }
+  .opt:hover { border-color: rgba(var(--ac-rgb),.5); transform: translateY(-1px); box-shadow: var(--glow-soft); }
   .opt.selected {
     border-color: var(--accent);
-    background: linear-gradient(135deg, rgba(108,140,255,.2), rgba(167,139,250,.14));
+    background: linear-gradient(135deg, rgba(var(--ac-rgb),.2), rgba(var(--ac-rgb),.14));
     color: #fff;
-    box-shadow: 0 0 16px rgba(108,140,255,.2), inset 0 0 0 1px rgba(108,140,255,.25);
+    box-shadow: 0 0 16px rgba(var(--ac-rgb),.2), inset 0 0 0 1px rgba(var(--ac-rgb),.25);
     animation: optPop .28s cubic-bezier(.34,1.56,.64,1);
   }
   @keyframes optPop {
@@ -461,7 +465,7 @@
     background: rgba(140,160,220,.1); padding: 1px 5px; border-radius: 4px;
     letter-spacing: .02em;
   }
-  .opt.selected .k { color: var(--accent); background: rgba(108,140,255,.15); }
+  .opt.selected .k { color: var(--accent); background: rgba(var(--ac-rgb),.15); }
   .opt .check {
     width: 14px; height: 14px; border-radius: 50%;
     border: 1.5px solid var(--border-soft);
@@ -471,7 +475,7 @@
   }
   .opt.selected .check {
     background: var(--grad); border-color: transparent; color: #fff;
-    box-shadow: 0 0 8px rgba(108,140,255,.5);
+    box-shadow: 0 0 8px rgba(var(--ac-rgb),.5);
   }
 
   .single .opt { flex: 1 1 auto; }
@@ -482,7 +486,7 @@
     padding: 7px 10px; border-radius: var(--radius-xs);
     outline: none; transition: var(--trans);
   }
-  .opt-row input[type="text"]:focus { border-color: rgba(108,140,255,.55); box-shadow: 0 0 0 3px rgba(108,140,255,.12); }
+  .opt-row input[type="text"]:focus { border-color: rgba(var(--ac-rgb),.55); box-shadow: 0 0 0 3px rgba(var(--ac-rgb),.12); }
   .phw-head { font-size: 11px; font-weight: 700; color: var(--warn); margin-bottom: 5px; }
   .phw-ok { font-size: 11px; font-weight: 700; color: var(--accent2); }
   .phw-list { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -504,12 +508,12 @@
     outline: none;
     transition: var(--trans);
   }
-  select:focus { border-color: rgba(108,140,255,.55); box-shadow: 0 0 0 3px rgba(108,140,255,.12); }
+  select:focus { border-color: rgba(var(--ac-rgb),.55); box-shadow: 0 0 0 3px rgba(var(--ac-rgb),.12); }
   select option { background: #14192e; color: var(--text); }
 
-  .params-axis { border-color: rgba(108,140,255,.35); background: linear-gradient(135deg, rgba(108,140,255,.07), rgba(167,139,250,.04)); }
-  .params-axis .axis-head { background: linear-gradient(120deg, rgba(108,140,255,.13), rgba(167,139,250,.05)); }
-  .params-axis .axis-head:hover { background: linear-gradient(120deg, rgba(108,140,255,.2), rgba(167,139,250,.08)); }
+  .params-axis { border-color: rgba(var(--ac-rgb),.35); background: linear-gradient(135deg, rgba(var(--ac-rgb),.07), rgba(var(--ac-rgb),.04)); }
+  .params-axis .axis-head { background: linear-gradient(120deg, rgba(var(--ac-rgb),.13), rgba(var(--ac-rgb),.05)); }
+  .params-axis .axis-head:hover { background: linear-gradient(120deg, rgba(var(--ac-rgb),.2), rgba(var(--ac-rgb),.08)); }
   .content-input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
   /* ---- 프리뷰 패널 (오른쪽) ---- */
@@ -533,15 +537,15 @@
     transition: var(--trans);
     display: inline-flex; align-items: center; gap: 7px;
   }
-  .btn:hover { border-color: rgba(108,140,255,.5); transform: translateY(-1px); box-shadow: var(--glow-soft); }
+  .btn:hover { border-color: rgba(var(--ac-rgb),.5); transform: translateY(-1px); box-shadow: var(--glow-soft); }
   .btn:active { transform: translateY(0); }
   .btn.primary {
     background: linear-gradient(135deg, #6c8cff, #8b6cff);
-    border-color: rgba(108,140,255,.6);
+    border-color: rgba(var(--ac-rgb),.6);
     color: #fff;
-    box-shadow: 0 6px 20px rgba(108,140,255,.3);
+    box-shadow: 0 6px 20px rgba(var(--ac-rgb),.3);
   }
-  .btn.primary:hover { box-shadow: 0 8px 26px rgba(108,140,255,.45); }
+  .btn.primary:hover { box-shadow: 0 8px 26px rgba(var(--ac-rgb),.45); }
   .btn.ghost { background: rgba(140,160,220,.06); }
   .btn.danger { color: #fca5a5; border-color: rgba(248,113,113,.35); }
   .btn.danger:hover { border-color: var(--danger); box-shadow: 0 0 14px rgba(248,113,113,.25); }
@@ -673,7 +677,7 @@
     font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all;
     border: 1px solid var(--color-border);
   }
-  .ai-msg.user { align-self: flex-end; background: rgba(108,140,255,.16); border-color: rgba(108,140,255,.4); }
+  .ai-msg.user { align-self: flex-end; background: rgba(var(--ac-rgb),.16); border-color: rgba(var(--ac-rgb),.4); }
   .ai-msg.assistant { align-self: flex-start; background: var(--color-surface); }
   .ai-msg.note { align-self: center; max-width: 100%; font-size: 11px; color: var(--color-muted); border-style: dashed; }
   .ai-msg-imgs, .ai-attach-list { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -692,10 +696,10 @@
   .ai-suggest:empty { display: none; }
   .ai-chip {
     appearance: none; cursor: pointer; font: inherit; font-size: 11.5px; font-weight: 600;
-    color: var(--color-text); background: rgba(108,140,255,.12);
-    border: 1px solid rgba(108,140,255,.45); border-radius: 999px; padding: 5px 11px;
+    color: var(--color-text); background: rgba(var(--ac-rgb),.12);
+    border: 1px solid rgba(var(--ac-rgb),.45); border-radius: 999px; padding: 5px 11px;
   }
-  .ai-chip:hover { background: rgba(108,140,255,.24); }
+  .ai-chip:hover { background: rgba(var(--ac-rgb),.24); }
   .ai-chip:disabled { opacity: .5; cursor: not-allowed; }
   .ai-plan {
     background: var(--color-control); border: 1px solid var(--color-border);
@@ -743,20 +747,20 @@
     font-size: 12.5px; line-height: 1.75;
     white-space: pre-wrap; word-break: break-word;
     min-height: 300px; max-height: calc(100vh - 280px); overflow-y: auto;
-    box-shadow: inset 0 0 40px rgba(108,140,255,.04);
+    box-shadow: inset 0 0 40px rgba(var(--ac-rgb),.04);
   }
 
   .empty-hint {
     display: none;
-    border: 1px dashed rgba(108,140,255,.4);
-    background: linear-gradient(135deg, rgba(108,140,255,.08), rgba(167,139,250,.06));
+    border: 1px dashed rgba(var(--ac-rgb),.4);
+    background: linear-gradient(135deg, rgba(var(--ac-rgb),.08), rgba(var(--ac-rgb),.06));
     border-radius: var(--radius);
     padding: 13px 18px;
     font-size: 12.5px; color: var(--text);
     align-items: center; gap: 11px;
   }
   .empty-hint.show { display: flex; }
-  .empty-hint .eh-icon { font-size: 20px; filter: drop-shadow(0 0 10px rgba(108,140,255,.5)); }
+  .empty-hint .eh-icon { font-size: 20px; filter: drop-shadow(0 0 10px rgba(var(--ac-rgb),.5)); }
   .empty-hint b { color: var(--accent); }
 
   .rule-note {
@@ -802,12 +806,12 @@
   .preset-section-title:first-child { border-top: none; padding-top: 0; }
   .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 4px; }
   .preset-chip {
-    border: 1px solid var(--border-soft); background: rgba(108,140,255,.06);
+    border: 1px solid var(--border-soft); background: rgba(var(--ac-rgb),.06);
     color: var(--text); font-size: 11px; font-weight: 600; font-family: inherit;
     padding: 8px 6px; border-radius: var(--radius-xs); cursor: pointer;
     transition: var(--trans); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .preset-chip:hover { border-color: var(--accent); background: rgba(108,140,255,.14); transform: translateY(-1px); }
+  .preset-chip:hover { border-color: var(--accent); background: rgba(var(--ac-rgb),.14); transform: translateY(-1px); }
   .preset-chip.chip-full { border-color: rgba(251,191,36,.35); background: rgba(251,191,36,.07); }
   .preset-chip.chip-full:hover { border-color: var(--warn); background: rgba(251,191,36,.14); }
   .preset-new { display: flex; gap: 7px; }
@@ -819,7 +823,7 @@
     padding: 8px 11px; border-radius: var(--radius-xs);
     outline: none; transition: var(--trans);
   }
-  #presetName:focus { border-color: rgba(108,140,255,.55); box-shadow: 0 0 0 3px rgba(108,140,255,.12); }
+  #presetName:focus { border-color: rgba(var(--ac-rgb),.55); box-shadow: 0 0 0 3px rgba(var(--ac-rgb),.12); }
   .preset-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
   .preset-item {
     display: flex; align-items: center; gap: 8px;
@@ -837,7 +841,7 @@
     color: var(--muted); font-size: 10px; font-weight: 600; font-family: inherit;
     padding: 3px 8px; border-radius: 6px; cursor: pointer; transition: var(--trans);
   }
-  .preset-item .pi-load:hover { color: var(--accent); border-color: rgba(108,140,255,.5); }
+  .preset-item .pi-load:hover { color: var(--accent); border-color: rgba(var(--ac-rgb),.5); }
   .preset-item .pi-del:hover { color: var(--danger); border-color: rgba(248,113,113,.5); }
   .preset-empty { font-size: 11px; color: var(--muted); text-align: center; padding: 8px 0; }
 
@@ -892,48 +896,817 @@
     *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     .btn:hover, .opt:hover, .preset-chip:hover { transform: none; }
   }
+
+  /* =====================================================================
+     시즌2 「편집실」 — 3단(축 레일 · 작업대 · 프롬프트 패널), 차콜 + 앰버 한 색
+     기존 규칙 위에 덮어쓰는 층. 기능·출력과 무관한 화면 규칙만 둔다.
+     ===================================================================== */
+  body { background: var(--bg); font-family: var(--font-ui); font-size: 13px; }
+  body::before { display: none; }
+  ::selection { background: rgba(var(--ac-rgb), .3); }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, .toggle-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ripple { display: none; }
+
+  /* ---- 헤더 ---- */
+  header {
+    min-height: var(--header-h); padding: 8px 16px; gap: 12px;
+    justify-content: flex-start; flex-wrap: nowrap;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  header h1 {
+    font-size: 15px; gap: 9px; flex-wrap: nowrap; white-space: nowrap;
+    background: none; -webkit-text-fill-color: currentColor; color: var(--text);
+  }
+  .logo-mark { width: 24px; height: 24px; border-radius: 6px; background: var(--accent); position: relative; flex: 0 0 auto; }
+  .logo-mark::after { content: ''; position: absolute; left: 9px; top: 6px; border-left: 9px solid var(--on-accent); border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
+  header .badge { color: var(--muted); -webkit-text-fill-color: var(--muted); border-color: var(--border); background: transparent; box-shadow: none; font-weight: 600; }
+  .header-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .header-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .header-actions .btn { padding: 6px 11px; font-size: 12px; text-decoration: none; }
+
+  /* ---- 버튼 ---- */
+  .btn { background: var(--panel2); border-color: var(--border); border-radius: var(--radius-sm); box-shadow: none; }
+  .btn:hover { border-color: #43464e; background: var(--panel3); transform: none; box-shadow: none; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; box-shadow: none; }
+  .btn.primary:hover { background: #f6b955; border-color: #f6b955; box-shadow: none; }
+  .btn.ghost { background: transparent; }
+  .btn.ghost:hover { background: var(--panel2); }
+  .btn:disabled:hover { background: var(--panel2); }
+  .btn.primary:disabled:hover { background: var(--accent); }
+
+  /* ---- 선택 요약 바 ---- */
+  .summary-bar { background: var(--panel); border-bottom: 1px solid var(--border); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .chip { background: var(--panel2); border-color: var(--border); }
+  .chip:hover { box-shadow: none; }
+
+  /* ---- 3단 레이아웃 ---- */
+  .layout { grid-template-columns: 300px minmax(0, 1fr) 430px; }
+  @media (max-width: 1279px) and (min-width: 1001px) { .layout { grid-template-columns: 260px minmax(0, 1fr) 360px; } }
+
+  /* ---- 왼쪽: 축 레일 ---- */
+  .slots-col { background: var(--panel); border-right: 1px solid var(--border); }
+  .slots-toolbar { background: var(--panel); border-bottom: 1px solid var(--border); padding: 12px 12px 10px; gap: 8px; }
+  #searchInput { background: var(--panel2); border-color: var(--border); border-radius: var(--radius-sm); }
+  #searchInput:focus { border-color: var(--accent); box-shadow: none; }
+  .seg { background: var(--panel2); border-color: var(--border); border-radius: var(--radius-sm); }
+  .seg button { border-radius: 6px; }
+  .seg button.on { background: var(--panel3); color: var(--text); box-shadow: none; }
+  .toggle-chip { background: var(--panel2); border-color: var(--border); border-radius: var(--radius-sm); }
+  .toggle-chip.on { color: var(--accent); border-color: rgba(var(--ac-rgb), .6); background: rgba(var(--ac-rgb), .08); }
+  .group-nav { display: flex; flex-wrap: wrap; gap: 4px; }
+  .group-nav:empty { display: none; }
+  .gn-chip {
+    appearance: none; border: 1px solid transparent; background: var(--panel2); color: var(--muted);
+    font: inherit; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; cursor: pointer;
+  }
+  .gn-chip:hover { color: var(--text); border-color: var(--border); }
+  .gn-chip b { color: var(--accent); margin-left: 3px; }
+  #slots { padding: 0 12px 24px; }
+  .group-head {
+    position: sticky; top: 0; z-index: 2; background: var(--panel);
+    color: var(--accent3); font-size: 10.5px; letter-spacing: .06em; padding: 12px 2px 7px; margin: 0;
+  }
+  .group-head:first-child { padding-top: 12px; }
+  .group-head::after { background: var(--border); }
+
+  /* ---- 축 카드 ---- */
+  .axis {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    margin-bottom: 8px; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .axis:hover { border-color: #3a3d44; box-shadow: none; }
+  .axis.axis-warn { border-left: 3px solid var(--accent); }
+  .axis-head { padding: 9px 11px; background: none; gap: 8px; }
+  .axis-head:hover { background: var(--panel2); }
+  .axis-head-left { flex: 1; }
+  .axis-title { font-size: 12.5px; gap: 5px; }
+  .axis-title .tag { font-size: 9.5px; padding: 1px 6px; border-radius: 5px; }
+  .tag.core { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px rgba(var(--ac-rgb), .55); }
+  .tag.opt { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
+  #slots .tag.opt { display: none; }
+  .tag.r2v { background: transparent; box-shadow: inset 0 0 0 1px rgba(60, 207, 145, .45); }
+  .tag.lock-tag { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); font-weight: 600; }
+  .count-badge {
+    margin-left: auto; max-width: 150px; overflow: hidden; text-overflow: ellipsis;
+    background: transparent; border: 0; padding: 0; font-size: 11px; font-weight: 700; color: var(--muted);
+  }
+  .count-badge.has { color: var(--accent); background: transparent; box-shadow: none; }
+  .count-badge.miss { color: var(--danger); background: transparent; }
+  .axis-desc { font-size: 11px; margin-top: 1px; }
+  .axis-arrow { font-size: 10px; }
+  .axis-body { padding: 4px 11px 11px; border-top: 0; }
+  .axis-locked .axis-body { display: none; }
+  .axis-locked .axis-desc { display: none; }
+
+  .options { gap: 5px; }
+  .single .opt { flex: 0 1 auto; }
+  .opt {
+    padding: 5px 10px; border-radius: 7px; font-size: 12px; gap: 5px;
+    background: var(--panel2); border: 1px solid var(--border); color: #d6d4cf;
+  }
+  .opt:hover { border-color: #4a4d55; transform: none; box-shadow: none; }
+  .opt .k { display: none; }
+  .opt .check { display: none; }
+  .opt.selected {
+    background: rgba(var(--ac-rgb), .13); border-color: var(--accent); color: #ffdcaa; font-weight: 700;
+    box-shadow: none; animation: none;
+  }
+  .opt.selected .check { display: grid; width: 13px; height: 13px; background: var(--accent); color: var(--on-accent); border: 0; box-shadow: none; font-size: 9px; }
+  .axis-locked .opt-disabled, .opt.opt-disabled { opacity: .4; }
+
+  .refmat-slot, .rs-num, .rg-chip.sel { background: rgba(var(--ac-rgb), .1); }
+  .rg-chip { background: var(--panel2); }
+  .no-result { background: var(--panel2); border-color: var(--border); }
+
+  /* ---- 가운데: 작업대 ---- */
+  .preview { background: var(--bg); padding: 14px 18px 24px; gap: 12px; }
+  .preview-toolbar { gap: 6px; }
+  .pt-label { font-size: 11px; font-weight: 700; color: var(--muted); margin-right: 2px; }
+  .preview-toolbar .btn { padding: 6px 11px; font-size: 12px; }
+  .wizard, .wizard-inline { background: var(--panel); border: 1px solid var(--border); box-shadow: none; border-radius: var(--radius); padding: 12px 14px; }
+  .wz-title { color: var(--text); }
+  .wz-result { background: rgba(var(--ac-rgb), .07); color: #ffdcaa; }
+
+  .ai-composer { background: var(--panel); border: 1px solid var(--border); box-shadow: none; }
+  .ai-composer .axis-head, .ai-composer .axis-head:hover { background: none; padding: 12px 14px 4px; }
+  .ai-composer .axis-title { font-size: 14px; }
+  .ai-composer .axis-body { padding: 8px 14px 14px; }
+  .ai-title-icon { color: var(--accent); }
+  .ai-tabs {
+    border-bottom: 0; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 9px; padding: 3px; gap: 2px; align-self: flex-start; max-width: 100%;
+  }
+  .ai-tab { border: 0; border-radius: 6px; margin-bottom: 0; padding: 6px 13px; }
+  .ai-tab[aria-selected="true"] { background: var(--panel3); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .ai-field label { font-size: 11px; }
+  .ai-field input, .ai-field textarea, .ai-field select, .ai-chat-input-row textarea, .ai-defaults textarea { background: var(--panel2); border-color: var(--border); }
+  .ai-composer input:focus-visible, .ai-composer textarea:focus-visible, .ai-composer select:focus-visible, .ai-composer button:focus-visible { outline-offset: 2px; }
+  .ai-security-note {
+    background: transparent; border: 0; border-left: 3px solid rgba(240, 194, 75, .6); border-radius: 0;
+    color: var(--muted); padding: 2px 0 2px 10px; font-size: 11px;
+  }
+  .ai-security-note b { color: var(--warn); }
+  .ai-chat-log, .ai-plan, .up-voice, .up-drop { background: var(--panel2); border-color: var(--border); }
+  .ai-msg.user { background: rgba(var(--ac-rgb), .12); border-color: rgba(var(--ac-rgb), .35); }
+  .ai-msg.assistant { background: var(--panel); }
+  .ai-chip { background: var(--panel2); border-color: var(--border); }
+  .ai-chip:hover { background: var(--panel3); border-color: rgba(var(--ac-rgb), .5); }
+  .ai-defaults { background: var(--panel2); border-color: var(--border); }
+  .up-table th { background: var(--panel2); }
+
+  .params-axis { background: var(--panel); border-color: var(--border); }
+  .params-axis .axis-head, .params-axis .axis-head:hover { background: none; padding: 12px 14px; }
+  .params-axis .axis-head:hover { background: var(--panel2); }
+  .params-axis .axis-title { font-size: 14px; }
+  .params-axis .axis-body { padding: 4px 14px 14px; }
+  .opt-row input[type="text"], .opt-row input[type="number"], select, .tl-field input, .sm-field input, .sm-field select, .dur-extra input, .wz-step select, .wz-step input, #presetName {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-xs); color: var(--text);
+  }
+  .opt-row input[type="number"] { width: 100%; padding: 7px 10px; font: inherit; font-size: 12px; }
+  .opt-row input[type="text"]:focus, select:focus, .tl-field input:focus, .sm-field input:focus, .sm-field select:focus, #presetName:focus { border-color: var(--accent); box-shadow: none; }
+  select option { background: var(--panel2); }
+  .opt-label, .tl-label, .sm-label { font-size: 11px; color: var(--muted); }
+
+  /* ---- 컷 타임라인 ---- */
+  .tl-ruler { margin-top: 12px; }
+  .tlr-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .tlr-title { font-size: 13px; font-weight: 800; }
+  .tlr-sub { font-size: 11px; color: var(--muted); }
+  .tlr-all { margin-left: auto; padding: 4px 10px; font-size: 11.5px; }
+  .tlr-cuts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(84px, 1fr); gap: 4px; overflow-x: auto; padding-bottom: 2px; }
+  .tlr-cut {
+    appearance: none; text-align: left; font: inherit; color: var(--text); cursor: pointer;
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px;
+  }
+  .tlr-cut:hover { border-color: #4a4d55; }
+  .tlr-cut b { display: block; font-size: 12px; }
+  .tlr-cut small { display: block; font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tlr-cut[aria-pressed="true"] { border-color: var(--accent); background: rgba(var(--ac-rgb), .08); }
+  .tlr-bar { display: block; height: 3px; border-radius: 2px; background: var(--panel3); margin-top: 6px; overflow: hidden; }
+  .tlr-bar i { display: block; height: 100%; background: var(--accent2); }
+  .tlr-cut.warn small { color: var(--warn); }
+  .has-ruler .tl-head { display: none; }
+  .tl-focus .tl-row:not(.tl-active) { display: none; }
+  .tl-head { color: var(--text); font-size: 12.5px; }
+  .tl-row { background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
+  .tl-focus .tl-row.tl-active { border-color: rgba(var(--ac-rgb), .45); }
+  .tl-sec { font-size: 12.5px; }
+  .tl-time { color: var(--accent); }
+  .tl-fields { gap: 8px 10px; }
+  .tl-field input { padding: 7px 9px; font-size: 12px; }
+  .sm-head { color: var(--text); }
+  .sm-row { background: transparent; border-color: var(--border); }
+  .dur-extra b { color: var(--accent); }
+
+  /* ---- 오른쪽: 프롬프트 패널 ---- */
+  .out-col { display: flex; flex-direction: column; min-width: 0; background: var(--panel); border-left: 1px solid var(--border); }
+  .out-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .out-title { font-size: 14px; font-weight: 800; margin-right: auto; }
+  .out-head .btn { padding: 5px 10px; font-size: 12px; }
+  .out-warn { padding: 9px 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 5px; }
+  .out-warn:empty { display: none; }
+  .phw-head { font-size: 11.5px; margin: 0; }
+  .phw-list { gap: 4px; }
+  .phw-chip { font-size: 11px; background: transparent; border-color: rgba(240, 194, 75, .4); }
+  .empty-hint { margin: 12px 14px 0; background: var(--panel2); border: 1px dashed var(--border); }
+  .empty-hint .eh-icon { filter: none; }
+  #promptOut {
+    flex: 1 1 auto; min-height: 240px; max-height: none;
+    background: transparent; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+    padding: 14px 16px; font-family: var(--font-prompt); font-size: 13px; line-height: 1.85; color: #dedcd6;
+  }
+  #promptOut .pm-sec { color: var(--accent); font-weight: 700; }
+  #promptOut .pm-cut { color: var(--accent); font-weight: 700; }
+  #promptOut .pm-ph { color: var(--warn); background: rgba(240, 194, 75, .14); border-radius: 3px; }
+  .rule-note {
+    margin: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent;
+    color: var(--muted); font-size: 10.5px; line-height: 1.6; padding: 8px 14px;
+  }
+  .meta-bar { padding: 8px 14px; gap: 4px 12px; font-size: 10.5px; border-top: 1px solid var(--border); }
+  .meta-bar .warn-line { display: none; }
+  .copy-bar { padding: 10px 14px 12px; border-top: 1px solid var(--border); }
+  .copy-bar .btn { width: 100%; justify-content: center; padding: 11px 16px; font-size: 13.5px; }
+
+  /* ---- 프리셋 팝오버 · 토스트 ---- */
+  .preset-pop { background: var(--panel); border-color: var(--border); backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
+  .preset-chip { background: var(--panel2); border-color: var(--border); }
+  .preset-chip:hover { transform: none; background: var(--panel3); }
+  .preset-item { background: var(--panel2); }
+  .toast { background: var(--panel3); border-color: rgba(60, 207, 145, .45); box-shadow: var(--shadow); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+  /* ---- 넓은 화면: 세 열이 각자 스크롤 ---- */
+  @media (min-width: 1001px) {
+    .out-col { min-height: 0; overflow: hidden; }
+    #promptOut { min-height: 0; overflow-y: auto; }
+    .header-sub { display: none; }
+  }
+  @media (min-width: 1440px) { .header-sub { display: block; } }
+
+  /* ---- 좁은 화면: 한 열 + 아래 탭바 (탭바 스크립트가 없으면 세 열을 차례로 쌓는다) ---- */
+  .pane-tabs { display: none; }
+  @media (max-width: 1000px) {
+    header { flex-wrap: wrap; padding: 10px 12px; gap: 8px; }
+    header h1 { font-size: 15px; }
+    header .badge, .header-sub { display: none; }
+    .header-actions { width: 100%; margin-left: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+    .header-actions > * { flex: 0 0 auto; }
+    .preset-wrap { position: static; }
+    .preset-pop { position: fixed; top: 96px; left: 12px; right: 12px; width: auto; max-height: calc(100vh - 180px); }
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .slots-col { border-right: 0; }
+    .out-col { border-left: 0; border-top: 1px solid var(--border); }
+    #promptOut { max-height: 70vh; overflow-y: auto; }
+    .group-head { position: static; }
+    body[data-pane] { padding-bottom: 76px; }
+    body[data-pane="axes"] .preview, body[data-pane="axes"] .out-col,
+    body[data-pane="make"] .slots-col, body[data-pane="make"] .out-col,
+    body[data-pane="out"] .slots-col, body[data-pane="out"] .preview { display: none; }
+    body[data-pane="out"] #promptOut { max-height: none; }
+    body[data-pane="out"] .out-col { border-top: 0; min-height: calc(100vh - 170px); }
+    .pane-tabs {
+      display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
+      gap: 4px; align-items: center; padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+      background: var(--panel); border-top: 1px solid var(--border);
+    }
+    .pane-tab {
+      flex: 1; appearance: none; border: 0; background: transparent; color: var(--muted);
+      font: inherit; font-size: 12px; font-weight: 700; padding: 9px 4px; border-radius: 8px; cursor: pointer; position: relative;
+    }
+    .pane-tab[aria-selected="true"] { color: var(--accent); background: var(--panel2); }
+    .pane-tab .pt-badge { display: inline-block; min-width: 16px; margin-left: 3px; padding: 0 4px; border-radius: 99px; background: rgba(240, 194, 75, .2); color: var(--warn); font-size: 10px; }
+    .pane-tabs .btn.primary { flex: 1.3; justify-content: center; padding: 10px 8px; }
+    .toast { bottom: 86px; }
+  }
+  @media (max-width: 640px) {
+    .preview { padding: 12px; }
+    .tl-fields { grid-template-columns: 1fr; }
+    .ai-tabs { align-self: stretch; }
+    .ai-tab { flex: 1 0 auto; padding: 6px 9px; font-size: 11.5px; }
+  }
+  .count-badge:not(.has):not(.miss) { display: none; }
+  .ci-sub { font-size: 12.5px; font-weight: 800; margin: 16px 0 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .tl-ruler { margin-top: 4px; }
+  @media (max-width: 1000px) { body[data-pane] .copy-bar { display: none; } }
+  @media (max-width: 640px) { .ai-tabs { flex-wrap: wrap; } .ai-tab { flex: 1 1 auto; } }
+  .wz-result:empty { display: none; }
+  .summary-bar.show { max-height: 30vh; overflow-y: auto; }
+  .out-col > * { flex-shrink: 0; }
+  .out-col > #promptOut { flex-shrink: 1; }
+  .out-warn { max-height: 28vh; overflow-y: auto; }
+  .pane-tab .pt-badge[hidden] { display: none; }
+  /* 현재 선택: 기본은 닫힘(토글). 열어도 한 줄 띠로만 — 옆으로 밀어서 본다 */
+  .summary-bar.show { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-height: none; min-height: 0; padding: 6px 16px; scrollbar-width: thin; }
+  .summary-bar .chip { flex: 0 0 auto; max-width: 260px; }
+  #summaryToggleBtn[aria-pressed="true"] { color: var(--accent); border-color: rgba(var(--ac-rgb), .6); background: rgba(var(--ac-rgb), .08); }
+  /* ===== 시즌2 정리 — 과한 정보 줄이기 ===== */
+  .axis.collapsed .axis-desc { display: none; }
+  #slots .axis.collapsed .axis-head { padding-top: 8px; padding-bottom: 8px; }
+  .opt-more { display: none; }
+  .ai-composer .axis-desc { display: none; }
+  .ai-composer .axis-head { align-items: center; }
+  .ai-connect { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel2); }
+  .ai-connect > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: 12px; }
+  .ai-connect > summary::-webkit-details-marker { display: none; }
+  .ai-connect > summary::after { content: '▾'; margin-left: auto; color: var(--muted); font-size: 10px; }
+  .ai-connect[open] > summary::after { content: '▴'; }
+  .ac-title { font-weight: 700; }
+  .ac-state { color: var(--warn); font-size: 11.5px; }
+  .ai-connect.ok .ac-state { color: var(--accent2); }
+  .ac-body { padding: 4px 10px 10px; display: flex; flex-direction: column; gap: 10px; }
+  .ai-connect .ai-field input, .ai-connect .ai-field select { background: var(--panel); }
+  .ci-hint { font-weight: 500; font-size: 11px; color: var(--muted); margin-left: 6px; }
+  .ci-more { margin-top: 10px; }
+  .ci-more > summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); padding: 6px 0; }
+  .ci-more > summary:hover { color: var(--text); }
+  .ci-more.has-value > summary span { color: var(--accent); }
+  .ci-more > .content-input-grid { margin-top: 6px; }
+  .rule-note > summary { cursor: pointer; color: var(--accent2); font-weight: 600; list-style: none; }
+  .rule-note > summary::-webkit-details-marker { display: none; }
+  .rule-note > summary::after { content: ' ▾'; color: var(--muted); }
+  .rule-note[open] > summary::after { content: ' ▴'; }
+  .rn-body { margin-top: 4px; }
+  .meta-bar { display: none; }
+  .btn[hidden] { display: none; }
+  .axis.collapsed .title-more { display: none; }
+  [data-axis="content"] .axis-desc { display: none; }
+  /* ===== AI 카드 구역 나누기: ① 연결(설정 띠) / ② 만들기(주 작업 영역) ===== */
+  .ai-composer .axis-head { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+  .ai-composer .axis-body { padding: 0 0 14px; }
+  .ai-form { gap: 0; }
+  .ai-step-no {
+    display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; flex: 0 0 auto;
+    font-size: 11px; font-weight: 800; background: var(--panel3); color: var(--muted);
+  }
+  .ai-connect {
+    border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
+    background: var(--bg); padding: 0;
+  }
+  .ai-connect > summary { padding: 10px 14px; gap: 9px; }
+  .ai-connect > summary::after { content: '설정 열기 ▾'; font-size: 11px; }
+  .ai-connect[open] > summary::after { content: '접기 ▴'; }
+  .ac-title { font-size: 12.5px; color: var(--muted); }
+  .ai-connect:not(.ok) .ai-step-no { background: rgba(240, 194, 75, .18); color: var(--warn); }
+  .ai-connect.ok .ai-step-no { background: rgba(60, 207, 145, .16); color: var(--accent2); }
+  .ai-connect.ok .ai-step-no::before { content: ''; }
+  .ac-body { padding: 2px 14px 14px; }
+  .ai-connect .ai-field input, .ai-connect .ai-field select { background: var(--panel); }
+  .ai-make { display: flex; flex-direction: column; gap: 12px; padding: 16px 14px 4px; }
+  .ai-step-head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .ai-make .ai-step-no { background: var(--accent); color: var(--on-accent); }
+  .ai-step-title { font-size: 14px; font-weight: 800; }
+  .ai-step-hint { font-size: 11.5px; color: var(--muted); }
+  .ai-make .ai-tabs { align-self: stretch; }
+  .ai-make .ai-tab { flex: 1 1 auto; text-align: center; }
+  .ai-make .ai-field > label { font-size: 12.5px; color: var(--text); }
+  #aiRequest { min-height: 110px; font-size: 13.5px; background: var(--bg); border-color: #3a3d44; }
+  #aiRequest:focus, #aiChatInput:focus, #upFeedback:focus { border-color: var(--accent); }
+  .ai-composer .ai-status { padding: 8px 14px 0; }
+  .ai-make .ai-panel { padding-top: 2px; }
+
+  /* ===== 가운데 카드: 머리줄을 또렷하게, 카드 사이를 넓게 ===== */
+  .preview { gap: 18px; }
+  .params-axis:not(.collapsed) > .axis-head { border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+  .params-axis .axis-body { padding-top: 6px; }
+  .ai-composer .axis-title, .params-axis .axis-title { font-size: 15px; }
+  /* ===== 왼쪽 레일 단순화: 그룹 접기 · 잠긴 축 숨김 · 도구 줄 한 줄 ===== */
+  .slots-toolbar { flex-direction: row; align-items: center; gap: 6px; }
+  .slots-toolbar .search-wrap { flex: 1; min-width: 0; }
+  .slots-toolbar .toolbar-row { flex-wrap: nowrap; }
+  .slots-toolbar .seg { display: none; }
+  .slots-toolbar .toggle-chip { white-space: nowrap; padding: 7px 10px; }
+  #slots .axis-locked { display: none; }
+  #slots .grp-closed { display: none; }
+  #slots .group-head {
+    cursor: pointer; user-select: none; font-size: 12px; letter-spacing: .02em; color: var(--text);
+    padding: 11px 6px; margin: 0 -2px; border-bottom: 1px solid var(--border); text-transform: none;
+  }
+  #slots .group-head::after { display: none; }
+  #slots .group-head::before { content: '▸'; color: var(--muted); font-size: 10px; width: 10px; transition: transform .15s ease; }
+  #slots .group-head.open::before { transform: rotate(90deg); }
+  #slots .group-head:hover { background: var(--panel2); }
+  #slots .group-head.open { color: var(--accent3); border-bottom-color: transparent; }
+  .gh-count { margin-left: auto; font-size: 11px; font-weight: 800; color: var(--accent); }
+  .gh-count.miss::after { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); margin-left: 6px; vertical-align: 1px; }
+  #slots .group-head.open + .axis, #slots .group-head.open ~ .axis { }
+  #slots .axis:not(.grp-closed) { margin-top: 0; }
+  #slots .group-head.open { margin-bottom: 6px; }
+  /* ===== 최상단 = 만드는 방식 탭, 그 아래 = 작업 공간 ===== */
+  header { align-items: stretch; padding-top: 0; padding-bottom: 0; gap: 14px; }
+  header h1, .header-actions { align-self: center; }
+  .top-tabs { display: flex; align-items: stretch; align-self: stretch; margin-left: 10px; min-width: 0; }
+  header .ai-tabs {
+    display: flex; align-items: stretch; gap: 0; background: none; border: 0; border-radius: 0; padding: 0;
+    overflow-x: auto; scrollbar-width: none; align-self: stretch; max-width: none;
+  }
+  header .ai-tab {
+    flex: 0 0 auto; border: 0; border-radius: 0; margin: 0; padding: 0 16px; background: none;
+    font-size: 13px; font-weight: 700; color: var(--muted); box-shadow: none; text-align: center;
+  }
+  header .ai-tab:hover { color: var(--text); background: var(--panel2); }
+  header .ai-tab[aria-selected="true"] { color: var(--text); background: none; box-shadow: inset 0 -3px 0 var(--accent); }
+  /* 작업 공간 카드: 머리 없이 바로 연결 띠 + 고른 탭의 내용 */
+  .ai-composer > .axis-head { display: none; }
+  .ai-composer { border-top: 2px solid var(--accent); }
+  .ai-composer .axis-body { padding: 0 0 14px; }
+  .ai-connect { border-radius: 8px 8px 0 0; }
+  .ac-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; background: var(--warn); box-shadow: 0 0 0 3px rgba(240, 194, 75, .18); }
+  .ai-connect.ok .ac-dot { background: var(--accent2); box-shadow: 0 0 0 3px rgba(60, 207, 145, .18); }
+  .ai-make { padding-top: 14px; }
+  @media (max-width: 1000px) {
+    header { padding: 10px 12px 0; align-items: center; }
+    .top-tabs { order: 2; width: 100%; margin: 0 -12px; padding: 0 4px; border-top: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; flex: 0 0 calc(100% + 24px); }
+    header .ai-tab { padding: 12px 12px; font-size: 12.5px; }
+    .header-actions { order: 1; padding-bottom: 2px; }
+  }
+  @media (max-width: 640px) { header .ai-tabs { flex-wrap: nowrap; } header .ai-tab { flex: 0 0 auto; } }
+  .header-actions .btn, .top-tabs .btn { white-space: nowrap; }
+  header h1 { flex: 0 0 auto; }
+  @media (max-width: 1365px) and (min-width: 1001px) {
+    header .badge { display: none; }
+    header .ai-tab { padding: 0 11px; font-size: 12.5px; }
+    .top-tabs { margin-left: 2px; }
+    .header-actions { gap: 4px; }
+    .header-actions .btn { padding: 6px 9px; }
+  }
+  @media (max-width: 1180px) and (min-width: 1001px) {
+    header h1 { font-size: 0; gap: 0; }
+    header h1 .logo-mark { font-size: 13px; }
+  }
+  /* ===== 시작 화면 (키 로그인) ===== */
+  body.gate-open { overflow: hidden; }
+  .gate {
+    position: fixed; inset: 0; z-index: 500; display: grid; place-items: center; padding: 16px;
+    background: rgba(8, 8, 10, .86); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    animation: gateIn .2s ease;
+  }
+  .gate[hidden] { display: none; }
+  .gate.leaving { opacity: 0; transition: opacity .25s ease; }
+  @keyframes gateIn { from { opacity: 0; } to { opacity: 1; } }
+  .gate-card {
+    position: relative; width: min(440px, 100%); max-height: calc(100vh - 32px); overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--border); border-top: 3px solid var(--accent);
+    border-radius: 14px; padding: 26px 24px 20px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .gate-logo { display: flex; justify-content: center; }
+  .gate-logo .logo-mark { width: 40px; height: 40px; border-radius: 10px; }
+  .gate-logo .logo-mark::after { left: 15px; top: 11px; border-left-width: 13px; border-top-width: 9px; border-bottom-width: 9px; }
+  .gate-title { text-align: center; font-size: 18px; font-weight: 800; }
+  .gate-sub { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: -6px; }
+  .gate-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; }
+  .gate-tab { appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; padding: 9px 6px; border-radius: 7px; cursor: pointer; }
+  .gate-tab[aria-selected="true"] { background: var(--panel3); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .gate-tab:disabled { opacity: .4; cursor: not-allowed; }
+  .gate-pane { display: flex; flex-direction: column; gap: 10px; }
+  .gate-pane[hidden] { display: none; }
+  .gate-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; }
+  .gate-field b { color: var(--accent); font-size: 10.5px; margin-left: 4px; }
+  .gate-field em { font-style: normal; font-weight: 500; color: var(--muted); font-size: 11px; margin-left: 4px; }
+  .gate-field input { background: var(--bg); border: 1px solid #3a3d44; color: var(--text); border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 13.5px; font-weight: 500; outline: none; }
+  .gate-field input:focus { border-color: var(--accent); }
+  .gate-check { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--muted); line-height: 1.5; cursor: pointer; }
+  .gate-check input { margin-top: 2px; accent-color: var(--accent); }
+  .gate-check b { color: var(--text); }
+  .gate-save { display: flex; flex-direction: column; gap: 10px; padding: 10px; border: 1px dashed var(--border); border-radius: 8px; }
+  .gate-save[hidden] { display: none; }
+  .gate-empty { font-size: 12.5px; color: var(--muted); line-height: 1.7; text-align: center; padding: 10px 0; }
+  .gate-empty b { color: var(--text); }
+  .gate-link { align-self: flex-end; appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; }
+  .gate-msg { min-height: 18px; font-size: 12px; text-align: center; color: var(--muted); }
+  .gate-msg.err { color: var(--danger); }
+  .gate-msg.ok { color: var(--accent2); }
+  .gate-go { width: 100%; justify-content: center; padding: 12px; font-size: 14px; }
+  .gate-card.busy .gate-go-label::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: gateSpin .7s linear infinite; }
+  @keyframes gateSpin { to { transform: rotate(360deg); } }
+  .gate-note { font-size: 10.5px; color: var(--muted); text-align: center; line-height: 1.6; }
+  .gate-card.shake { animation: gateShake .36s ease; }
+  @keyframes gateShake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+  .gate-done {
+    position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: var(--panel); border-radius: 14px; font-size: 15px; text-align: center; padding: 20px;
+  }
+  .gate-card.done .gate-done { display: flex; animation: gateIn .2s ease; }
+  .gate-check-mark {
+    width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 32px; font-weight: 800;
+    background: var(--accent2); color: #062016; animation: gatePop .45s cubic-bezier(.34, 1.56, .64, 1);
+  }
+  @keyframes gatePop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .gate, .gate-card.shake, .gate-check-mark { animation: none; } }
+
+  /* 연결 띠: 로그인 뒤에는 상태 한 줄 + 키 바꾸기·로그아웃 */
+  .ac-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ac-actions .btn { padding: 6px 11px; font-size: 12px; }
+
+  /* ===== 자유대화 = 채팅 화면 (콘텐츠 입력·파라미터 카드는 숨기고 대화만) ===== */
+  body[data-mode="chat"] .preview > .params-axis { display: none !important; }
+  body[data-mode="chat"] .ai-composer { border-top-color: var(--accent2); }
+  #aiPanelChat { gap: 10px; }
+  #aiPanelChat .ai-chat-log {
+    order: 1; min-height: 320px; height: calc(100vh - 360px); max-height: none;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 16px 14px; gap: 14px;
+  }
+  #aiPanelChat .ai-plan { order: 2; }
+  #aiPanelChat .ai-suggest { order: 3; }
+  #aiPanelChat .ai-attach-list { order: 4; }
+  #aiPanelChat .ai-chat-input-row { order: 5; }
+  #aiPanelChat > .ai-actions { order: 6; }
+  #aiPanelChat .ai-defaults { order: 7; }
+  #aiPanelChat .ai-msg { position: relative; font-size: 13.5px; line-height: 1.7; padding: 10px 14px; border-radius: 14px; max-width: 82%; }
+  #aiPanelChat .ai-msg.assistant { margin-left: 38px; background: var(--panel2); border-color: var(--border); border-top-left-radius: 4px; }
+  #aiPanelChat .ai-msg.assistant::before {
+    content: 'AI'; position: absolute; left: -38px; top: 0; width: 28px; height: 28px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 10.5px; font-weight: 800; background: var(--accent); color: var(--on-accent);
+  }
+  #aiPanelChat .ai-msg.user { background: rgba(var(--ac-rgb), .16); border-color: rgba(var(--ac-rgb), .3); border-top-right-radius: 4px; }
+  #aiPanelChat .ai-chat-empty { margin-left: 38px; font-size: 12px; }
+  #aiPanelChat .ai-chip { border-radius: 99px; background: var(--panel2); border-color: var(--border); padding: 7px 13px; font-size: 12.5px; }
+  #aiPanelChat .ai-chat-input-row {
+    align-items: flex-end; gap: 0; background: var(--bg); border: 1px solid #3a3d44; border-radius: 14px; padding: 6px 6px 6px 4px;
+  }
+  #aiPanelChat .ai-chat-input-row:focus-within { border-color: var(--accent); }
+  #aiPanelChat #aiChatInput { border: 0; background: transparent; min-height: 46px; max-height: 200px; resize: none; font-size: 14px; padding: 9px 10px; }
+  #aiPanelChat #aiChatInput:focus { outline: none; box-shadow: none; }
+  #aiPanelChat #aiChatSendBtn { border-radius: 10px; padding: 10px 16px; flex: 0 0 auto; }
+  #aiPanelChat > .ai-actions { gap: 6px; }
+  #aiPanelChat > .ai-actions .btn { padding: 6px 11px; font-size: 12px; }
+  #aiPanelChat > .ai-actions #aiChatFinalizeBtn { margin-left: auto; padding: 8px 14px; font-size: 13px; }
+  #aiPanelChat .ai-defaults { background: transparent; border-style: dashed; }
+  @media (max-width: 1000px) {
+    #aiPanelChat .ai-chat-log { height: calc(100vh - 430px); min-height: 280px; }
+  }
+  @media (max-width: 640px) {
+    #aiPanelChat .ai-chat-input-row { flex-direction: row; }
+    #aiPanelChat > .ai-actions { flex-direction: row; flex-wrap: wrap; }
+    #aiPanelChat > .ai-actions .btn { width: auto; }
+    #aiPanelChat > .ai-actions #aiChatFinalizeBtn { width: 100%; margin-left: 0; order: -1; }
+    #aiPanelChat .ai-msg { max-width: 88%; }
+  }
+  @media (max-width: 1000px) {
+    #aiPanelChat .ai-chat-input-row { position: sticky; bottom: 84px; z-index: 5; box-shadow: 0 -10px 24px rgba(0, 0, 0, .45); }
+    #aiPanelChat .ai-chat-log { height: auto; min-height: 260px; max-height: 60vh; }
+  }
+  .gate-hint { font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+  /* ===== 왼쪽 열: 기획 카드 / 세부 조정 ===== */
+  .rail-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 10px 12px 0; padding: 3px; background: var(--panel2); border: 1px solid var(--border); border-radius: 9px; flex: 0 0 auto; }
+  .rail-tab { appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; padding: 8px 6px; border-radius: 7px; cursor: pointer; }
+  .rail-tab[aria-selected="true"] { background: var(--panel3); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .rail-count { color: var(--accent); font-size: 11px; margin-left: 2px; }
+  .rail-axes { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+  .rail-plan { padding: 12px; overflow-y: auto; min-height: 0; flex: 0 1 auto; }
+  .slots-col[data-view="plan"] .rail-axes { display: none; }
+  .slots-col[data-view="axes"] .rail-plan { display: none; }
+  .slots-col[data-view="plan"] .rail-plan { flex: 1 1 auto; }
+  .rail-plan-empty { display: none; color: var(--muted); font-size: 12.5px; line-height: 1.8; text-align: center; padding: 40px 10px; border: 1px dashed var(--border); border-radius: 10px; }
+  .rail-plan:has(#aiChatPlan[hidden]) .rail-plan-empty { display: block; }
+  .rail-plan .ai-plan { background: transparent; border: 0; padding: 0; font-size: 12.5px; line-height: 1.65; }
+  .rail-plan .ai-plan-head { font-size: 14px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .rail-plan .ai-plan-progress { color: var(--accent); font-size: 12px; }
+  .rail-plan .ai-plan-grid { grid-template-columns: 1fr; gap: 6px; }
+  .rail-plan .ai-plan-item { display: grid; grid-template-columns: 18px 64px 1fr; gap: 6px; align-items: start; }
+  .rail-plan .ai-plan-item .label { color: var(--muted); font-weight: 700; }
+  .rail-plan .ai-plan-item.done span:last-child { color: var(--text); }
+  .rail-plan .ai-plan-cuts { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); gap: 6px; }
+  .rail-plan .ai-plan-cuts > div:not(:first-child) { padding: 7px 9px; background: var(--panel2); border-radius: 7px; }
+  .rail-plan .ai-plan-cuts > div:first-child { font-weight: 800; }
+  .rail-plan .ai-plan-cuts .cut-missing { color: var(--muted); background: transparent !important; border: 1px dashed var(--border); }
+  .rail-plan .ai-plan-axes { margin-top: 10px; font-size: 12px; }
+  /* ===== 세부 조정 = 설정 모음(AI 연결·내 기본값·44축) ===== */
+  .rail-settings { padding: 10px 12px 0; display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
+  .rail-settings .ai-connect { border: 1px solid var(--border); border-radius: 9px; background: var(--panel2); }
+  .rail-settings .ai-connect > summary { padding: 8px 10px; }
+  .rail-settings .ac-body { padding: 4px 10px 10px; }
+  .rail-settings .ai-config-grid { grid-template-columns: 1fr; }
+  .rail-settings .ai-defaults { margin: 0; border-radius: 9px; }
+  .rail-settings .ai-security-note { font-size: 10.5px; }
+  /* ===== 자유대화일 때 가운데는 화면 높이에 맞춘다 — 대화 기록이 남은 칸을 채우고 입력창은 아래에 고정 ===== */
+  @media (min-width: 1001px) {
+    body[data-mode="chat"] .preview { overflow: hidden; }
+    body[data-mode="chat"] .preview > .ai-composer { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    body[data-mode="chat"] .ai-composer > .axis-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding-bottom: 10px; }
+    body[data-mode="chat"] .ai-composer .ai-form { flex: 1 1 auto; min-height: 0; }
+    body[data-mode="chat"] .ai-composer .ai-make { flex: 1 1 auto; min-height: 0; }
+    body[data-mode="chat"] #aiPanelChat { flex: 1 1 auto; min-height: 0; }
+    body[data-mode="chat"] #aiPanelChat .ai-chat-log { flex: 1 1 auto; height: auto; min-height: 120px; }
+    body[data-mode="chat"] #aiPanelChat > :not(.ai-chat-log) { flex: 0 0 auto; }
+  }
+  .rail-settings .ai-connect > summary { flex-wrap: wrap; row-gap: 2px; }
+  .rail-settings .ai-connect > summary::after { content: '▾'; }
+  .rail-settings .ai-connect[open] > summary::after { content: '▴'; }
+  .rail-settings .ac-state { order: 3; flex-basis: 100%; padding-left: 17px; font-size: 11px; line-height: 1.5; }
+  /* ===== 대화 고도화: 머리줄 · 준비도 · 생각 중 · 반영 요약 · 입력창 ===== */
+  .chat-top { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
+  .chat-title { font-size: 14px; font-weight: 800; }
+  .chat-meta { font-size: 11.5px; color: var(--muted); }
+  .chat-new { margin-left: auto; padding: 5px 10px; font-size: 12px; }
+  #aiPanelChat .chat-top { order: 0; }
+  #aiPanelChat .chat-ready { order: 2; }
+  #aiPanelChat .chat-hint { order: 6; }
+  .chat-ready { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); }
+  .cr-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .cr-bar { height: 4px; border-radius: 2px; background: var(--panel3); overflow: hidden; }
+  .cr-bar i { display: block; height: 100%; width: 0; background: var(--warn); transition: width .3s ease; }
+  .chat-ready[data-state="ready"] .cr-bar i { background: var(--accent2); }
+  .cr-text { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-ready[data-state="ready"] .cr-text { color: var(--accent2); font-weight: 700; }
+  .chat-ready #aiChatFinalizeBtn { flex: 0 0 auto; padding: 8px 16px; }
+  .chat-ready[data-state="empty"] #aiChatFinalizeBtn { background: transparent; color: var(--muted); border-color: var(--border); }
+  .chat-ready[data-state="partial"] #aiChatFinalizeBtn { background: transparent; color: var(--accent); }
+  .ai-msg-applied { align-self: flex-start; margin: -8px 0 0 38px; font-size: 11.5px; color: var(--accent2); }
+  .ai-msg.typing { color: var(--muted); display: flex; align-items: center; gap: 10px; }
+  .ai-msg.typing .dots { display: inline-flex; gap: 4px; }
+  .ai-msg.typing .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .35; animation: chatDot 1.2s ease-in-out infinite; }
+  .ai-msg.typing .dots i:nth-child(2) { animation-delay: .15s; }
+  .ai-msg.typing .dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes chatDot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+  .chat-failed { color: var(--warn) !important; border-color: rgba(240, 194, 75, .45) !important; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ai-chip.action { border-color: rgba(var(--ac-rgb), .55); color: var(--accent); }
+  #aiPanelChat .ai-chat-input-row { align-items: flex-end; gap: 4px; }
+  .chat-icon-btn { appearance: none; border: 0; background: transparent; font-size: 17px; width: 38px; height: 38px; border-radius: 9px; cursor: pointer; flex: 0 0 auto; color: var(--muted); }
+  .chat-icon-btn:hover { background: var(--panel2); }
+  .chat-icon-btn:disabled { opacity: .45; cursor: not-allowed; }
+  #aiPanelChat #aiChatInput { min-height: 38px; height: 38px; overflow-y: auto; }
+  .chat-hint { font-size: 11px; color: var(--muted); text-align: center; margin-top: -4px; }
+  #aiPanelChat.drop { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 12px; }
+  #aiPanelChat.drop .ai-chat-log::after { content: '여기에 놓으면 사진이 첨부됩니다'; display: block; text-align: center; color: var(--accent); font-weight: 700; padding: 20px; }
+  @media (prefers-reduced-motion: reduce) { .ai-msg.typing .dots i { animation: none; opacity: .7; } }
+  @media (max-width: 640px) { .chat-hint { display: none; } .chat-ready { flex-wrap: wrap; } .chat-ready #aiChatFinalizeBtn { width: 100%; justify-content: center; } }
+  /* ===== 대화 정리: 안내 문구 없앰 · 상태는 오류만 · 마무리는 왼쪽 ===== */
+  #aiStatus[data-state="default"], #aiStatus:empty { display: none; }
+  #aiPanelChat #aiStatus { order: 1; padding: 0 2px; margin-top: -4px; }
+  .rail-plan { display: flex; flex-direction: column; }
+  .rail-plan .chat-ready { position: sticky; bottom: 0; margin-top: 12px; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; box-shadow: 0 -8px 18px rgba(0, 0, 0, .35); }
+  .rail-plan .chat-ready #aiChatFinalizeBtn { width: 100%; justify-content: center; padding: 10px; font-size: 13.5px; }
+  .rail-plan .chat-ready[data-state="empty"] { display: none; }
+  .rail-plan .cr-text { white-space: normal; }
+  /* ===== 마무리: 왼쪽 열 맨 아래 고정(늘 보임) · 「채울 곳」 목록 숨김 ===== */
+  .slots-col > .chat-ready { flex: 0 0 auto; margin: 8px 12px 12px; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; position: static; box-shadow: none; }
+  .slots-col > .chat-ready #aiChatFinalizeBtn { width: 100%; justify-content: center; padding: 11px; font-size: 14px; }
+  .slots-col > .chat-ready[data-state="empty"] { display: flex; }
+  .slots-col > .chat-ready[data-state="empty"] .cr-info { display: none; }
+  .slots-col > .chat-ready .cr-text { white-space: normal; }
+  .out-col > .out-warn { display: none; }
+  @media (max-width: 1000px) {
+    .slots-col > .chat-ready { position: sticky; bottom: 84px; z-index: 4; box-shadow: 0 -10px 24px rgba(0, 0, 0, .5); }
+  }
+  /* 마무리 상자: 왼쪽 열 맨 위 */
+  .slots-col > .chat-ready { margin: 10px 12px 0; flex-direction: row; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; position: static; box-shadow: none; }
+  .slots-col > .chat-ready #aiChatFinalizeBtn { width: auto; flex: 0 0 auto; padding: 8px 14px; font-size: 13px; }
+  .slots-col > .chat-ready[data-state="empty"] #aiChatFinalizeBtn { width: 100%; }
+  @media (max-width: 1000px) { .slots-col > .chat-ready { position: static; box-shadow: none; } }
+  /* 마무리 버튼: 어느 상태든 초록으로 눈에 띄게 */
+  #aiChatFinalizeBtn, .chat-ready[data-state] #aiChatFinalizeBtn {
+    background: var(--accent2); border-color: var(--accent2); color: #062016; font-weight: 800;
+  }
+  #aiChatFinalizeBtn:hover:not(:disabled) { background: #52dba2; border-color: #52dba2; }
+  #aiChatFinalizeBtn:disabled { opacity: .5; }
+  /* 프롬프트 패널의 빈 상태 안내 상자는 쓰지 않는다 */
+  #emptyHint, #emptyHint.show { display: none !important; }
+  /* ===== 프롬프트 가림막: 마무리 전 흐리게 + 가운데 마무리 / 뒤에는 복사 아래 ===== */
+  .out-col { position: relative; }
+  .out-gate { display: none; }
+  body[data-mode="chat"] .out-col.gated:not(.revealed) .out-gate {
+    display: flex; position: absolute; left: 0; right: 0; top: 49px; bottom: 0; z-index: 5;
+    align-items: center; justify-content: center; padding: 20px;
+    background: rgba(22, 23, 26, .55); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+  }
+  body[data-mode="chat"] .out-col.gated:not(.revealed) #promptOut { user-select: none; }
+  .og-box { width: min(320px, 100%); display: flex; flex-direction: column; align-items: stretch; gap: 12px; text-align: center; }
+  .og-title { font-size: 14px; font-weight: 800; color: var(--text); }
+  .out-gate .chat-ready { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; margin: 0; background: var(--panel); box-shadow: var(--shadow); }
+  .out-gate .chat-ready[data-state="empty"] .cr-info { display: none; }
+  .out-gate .cr-text { white-space: normal; }
+  .out-gate #aiChatFinalizeBtn { width: 100%; justify-content: center; padding: 13px; font-size: 14.5px; }
+  .og-peek { appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+  .og-peek:hover { color: var(--text); }
+  .copy-bar { display: flex; flex-direction: column; gap: 8px; }
+  .copy-bar .chat-ready { margin: 0; padding: 8px 10px; flex-direction: row; align-items: center; gap: 10px; background: var(--panel2); box-shadow: none; }
+  .copy-bar .chat-ready #aiChatFinalizeBtn { width: auto; flex: 0 0 auto; padding: 8px 12px; font-size: 12.5px; }
+  .copy-bar .chat-ready[data-state="empty"] .cr-info { display: none; }
+  .copy-bar .chat-ready[data-state="empty"] #aiChatFinalizeBtn { width: 100%; justify-content: center; }
+  .copy-bar .cr-text { white-space: normal; font-size: 11.5px; }
+  @media (max-width: 1000px) {
+    body[data-mode="chat"] .out-col.gated:not(.revealed) .out-gate { position: absolute; top: 49px; }
+    body[data-pane] .copy-bar { display: flex; }
+    body[data-pane] .copy-bar #copyBtn { display: none; }
+  }
+  /* ===== 대화 전: 왼쪽 카드 자리도 반투명 뼈대, 오른쪽은 「대화부터 나눠주세요」 ===== */
+  .rail-plan-empty { border: 0; padding: 4px 2px; text-align: left; opacity: .38; filter: blur(1.5px); pointer-events: none; user-select: none; }
+  .sk-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .sk-head b { width: 90px; height: 14px; border-radius: 4px; background: var(--panel3); }
+  .sk-head span { width: 60px; height: 12px; border-radius: 4px; background: rgba(var(--ac-rgb), .5); }
+  .sk-row { display: flex; align-items: center; gap: 10px; margin-bottom: 11px; }
+  .sk-row i { width: 14px; height: 14px; border-radius: 3px; background: var(--panel3); flex: 0 0 auto; }
+  .sk-row b { height: 11px; border-radius: 4px; background: var(--panel3); }
+  .sk-sub { width: 80px; height: 13px; border-radius: 4px; background: var(--panel3); margin: 16px 0 10px; }
+  .sk-cut { height: 38px; border-radius: 7px; background: var(--panel2); margin-bottom: 7px; }
+  .og-t-ready { display: none; }
+  .out-gate:has(#aiChatReady:not([data-state="empty"])) .og-t-empty { display: none; }
+  .out-gate:has(#aiChatReady:not([data-state="empty"])) .og-t-ready { display: inline; }
+  .out-gate #aiChatReady[data-state="empty"] { display: none; }
+  .out-gate .og-t-empty { font-size: 16px; }
+  .out-gate .og-title { align-self: center; padding: 10px 18px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); }
+  .out-gate:has(#aiChatReady:not([data-state="empty"])) .og-title { background: transparent; border: 0; box-shadow: none; padding: 0; }
+  /* ===== 입력창 고도화: 하나의 상자(첨부 미리보기 + 줄) · 음성 · 비었을 때 보내기 흐림 ===== */
+  #aiPanelChat .chat-composer { order: 5; background: var(--bg); border: 1px solid #3a3d44; border-radius: 14px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+  #aiPanelChat .chat-composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--ac-rgb), .12); }
+  #aiPanelChat .chat-composer .ai-chat-input-row { border: 0; background: transparent; padding: 0; box-shadow: none; }
+  #aiPanelChat .chat-composer .ai-attach-list:not(:empty) { padding: 4px 4px 2px; }
+  #aiPanelChat .chat-composer .ai-attach-list:empty { display: none; }
+  #aiChatSendBtn.empty { opacity: .45; }
+  #aiChatMicBtn.listening { color: #fff; background: var(--danger); animation: micPulse 1.2s ease-in-out infinite; }
+  @keyframes micPulse { 50% { box-shadow: 0 0 0 6px rgba(240, 112, 106, .25); } }
+  @media (prefers-reduced-motion: reduce) { #aiChatMicBtn.listening { animation: none; } }
+  @media (max-width: 1000px) { #aiPanelChat .chat-composer { position: sticky; bottom: 84px; z-index: 5; box-shadow: 0 -10px 24px rgba(0, 0, 0, .45); } #aiPanelChat .ai-chat-input-row { position: static; box-shadow: none; } }
+  /* 왼쪽 맨 위 = 진행도 두 칸 (누르면 그 보기로) */
+  .rail-tab { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; text-align: left; }
+  .rt-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .rt-label { font-size: 12px; }
+  .rt-num { font-size: 15px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+  .rail-tab:not([aria-selected="true"]) .rt-num { color: var(--muted); }
+  .rt-bar { display: block; height: 4px; border-radius: 2px; background: var(--panel3); overflow: hidden; }
+  .rt-bar i { display: block; height: 100%; width: 0; background: var(--warn); transition: width .3s ease; }
+  #railTabAxes .rt-bar i { background: var(--accent); }
+  .slots-col.plan-ready #railTabPlan .rt-bar i { background: var(--accent2); }
+  .rail-count { display: none; }
+  .rail-plan .ai-plan-progress { display: none; }
+  .rt-label b { color: var(--text); font-weight: 800; }
+  #railAxisCore { font-size: 12.5px; }
+  .slots-col.core-ready #railTabAxes .rt-bar i { background: var(--accent2); }
+  /* ===== 🎞 생성 결과 (Higgsfield) ===== */
+  .hf-helper { border: 1px solid var(--border); border-radius: 12px; background: var(--panel2); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+  .hf-helper:empty { display: none; }
+  .hf-helper[data-state="on"] { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; border-left: 3px solid var(--accent2); }
+  .hf-helper small { color: var(--muted); font-size: 11.5px; }
+  .hf-helper[data-state="off"], .hf-helper[data-state="pair"], .hf-helper[data-state="nocli"], .hf-helper[data-state="file"] { border-left: 3px solid var(--accent); }
+  .hf-h-title { font-weight: 800; font-size: 13.5px; }
+  .hf-h-line { font-size: 12.5px; }
+  .hf-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+  .hf-steps li { display: flex; flex-direction: column; gap: 4px; }
+  .hf-helper code { font-family: var(--font-prompt); font-size: 11.5px; background: var(--panel3); padding: 4px 8px; border-radius: 6px; word-break: break-all; }
+  .hf-steps small { color: var(--muted); font-size: 11.5px; }
+  .hf-dl { display: flex; gap: 6px; flex-wrap: wrap; }
+  .hf-dl .btn, .hf-helper > .btn { padding: 5px 10px; font-size: 12px; text-decoration: none; align-self: flex-start; }
+  .hf-pair { display: flex; gap: 8px; }
+  .hf-easy { gap: 10px; font-size: 13.5px; }
+  .hf-easy li::marker { font-weight: 800; color: var(--accent); }
+  .hf-big { font-size: 14px !important; padding: 10px 18px !important; }
+  .hf-again { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 10px; }
+  .hf-pair input { width: 150px; font-family: var(--font-prompt); letter-spacing: .12em; text-transform: uppercase; background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 10px; }
+  .hf-note { font-size: 12.5px; color: var(--muted); padding: 6px 2px; }
+  .hf-note:empty { display: none; }
+  .hf-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .hf-card { border: 1px solid var(--border); border-radius: 12px; background: var(--panel2); overflow: hidden; display: flex; flex-direction: column; }
+  .hf-media { background: #000; aspect-ratio: 16 / 9; display: grid; place-items: center; }
+  .hf-media video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .hf-ph { font-size: 30px; opacity: .7; }
+  .hf-card.st-in_progress .hf-ph, .hf-card.st-queued .hf-ph { animation: hfSpin 2.4s linear infinite; }
+  @keyframes hfSpin { to { transform: rotate(360deg); } }
+  .hf-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .hf-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hf-badge { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: var(--panel3); color: var(--muted); }
+  .st-completed .hf-badge { background: rgba(60, 207, 145, .16); color: var(--accent2); }
+  .st-queued .hf-badge, .st-in_progress .hf-badge { background: rgba(var(--ac-rgb), .16); color: var(--accent); }
+  .st-failed .hf-badge, .st-nsfw .hf-badge { background: rgba(240, 112, 106, .16); color: var(--danger); }
+  .hf-meta { font-size: 11.5px; color: var(--muted); }
+  .hf-prompt { font-size: 11.5px; color: var(--muted); line-height: 1.6; max-height: 3.2em; overflow: hidden; font-family: var(--font-prompt); }
+  .hf-err { font-size: 11.5px; color: var(--danger); }
+  .hf-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .hf-actions .btn { padding: 5px 10px; font-size: 12px; text-decoration: none; }
+  .hf-exp { font-size: 11px; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .hf-ph { animation: none !important; } }
+  .hf-confirm { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; padding: 16px; background: rgba(8, 8, 10, .72); }
+  .hf-confirm[hidden] { display: none; }
+  .hf-dialog { width: min(440px, 100%); background: var(--panel); border: 1px solid var(--border); border-top: 3px solid var(--accent2); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); }
+  .hf-dialog h3 { font-size: 17px; }
+  .hf-sub { font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+  .hf-sub b { color: var(--warn); }
+  .hf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hf-grid label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .hf-grid .hf-check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
+  .hf-check input { accent-color: var(--accent2); width: 16px; height: 16px; }
+  .hf-warn { font-size: 12px; color: var(--warn); line-height: 1.6; }
+  .hf-warn:empty { display: none; }
+  .hf-setup { width: min(520px, 100%); }
+  .hf-setup .hf-helper { margin: 0; border: 0; background: transparent; padding: 0; }
+  .hf-cost { font-size: 12.5px; font-weight: 800; color: var(--accent2); }
+  .hf-cost:empty { display: none; }
+  .hf-btns { display: flex; justify-content: flex-end; gap: 8px; }
+  .hf-btns #hfGo { background: var(--accent2); border-color: var(--accent2); color: #062016; font-weight: 800; padding: 10px 18px; }
+  body[data-mode="results"] .preview > .params-axis { display: none !important; }
 </style>
 </head>
 <body>
 
 <header>
-  <h1><span class="title-emoji">🎬</span> 시던스 2.5 프롬프트 메이커 <span class="badge">44축 · 공식 규칙 준수</span></h1>
-  <div class="header-sub">🌐 UI는 한국어 · 프롬프트는 중국어 · 대사만 한국어 — 시던스 2.5 공식 규칙 준수 · <a href="README.html" target="_blank" style="color:var(--accent)">📖 사용 가이드</a></div>
-</header>
-
-<div class="summary-bar" id="summaryBar"></div>
-
-<div class="layout">
-  <!-- ===================== 왼쪽: 슬롯 선택 패널 ===================== -->
-  <aside class="slots-col">
-    <div class="slots-toolbar">
-      <div class="search-wrap">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-        <input id="searchInput" type="text" placeholder="축 검색 — 제목·설명·옵션 키워드 (예: 카메라, 감정, R2V)">
-      </div>
-      <div class="toolbar-row">
-        <div class="seg">
-          <button id="collapseAllBtn" title="모든 축 접기">전체 접기</button>
-          <button id="expandAllBtn" title="모든 축 펼치기">전체 펼치기</button>
-        </div>
-        <div class="toggle-chip" id="coreOnlyToggle" role="button" tabindex="0" title="필수(core) 축만 표시">
-          <span class="tbox"></span> 필수 축만
-        </div>
-      </div>
-    </div>
-    <div id="slots"></div>
-  </aside>
-
-  <!-- ===================== 오른쪽: 프롬프트 프리뷰 ===================== -->
-  <main class="preview">
-    <div class="preview-toolbar">
-      <button class="btn primary" id="wizardOpenBtn">🎤 인터뷰로 시작</button>
-      <button class="btn primary" id="chatOpenBtn" title="DeepSeek와 대화하며 영상을 기획하고 메이커 규칙대로 프롬프트 생성">💬 자유대화로 기획</button>
-      <button class="btn primary" id="copyBtn">📋 프롬프트 복사</button>
-      <button class="btn ghost" id="summaryToggleBtn" title="현재 선택 요약 표시/숨김">👁️ 현재 선택</button>
-      <button class="btn ghost" id="langToggleBtn" title="작성된 프롬프트를 한국어로 번역해서 봅니다. 복사는 항상 중국어 원문으로 됩니다.">🇰🇷 한글로 보기</button>
-      <button class="btn ghost" id="resetBtn">초기화</button>
-      <div class="preset-wrap">
+  <h1><span class="logo-mark" aria-hidden="true"></span>시던스 2.5 프롬프트 메이커 <span class="badge">44축 · 공식 규칙 준수</span></h1>
+  <!-- 최상단 탭: 만드는 방식 (탭 버튼은 각 탭 스크립트가 AITabs.register()로 #aiTabs에 붙인다) -->
+  <nav class="top-tabs" aria-label="만드는 방식">
+    <div class="ai-tabs" id="aiTabs" role="tablist" aria-label="AI 구성 방식"></div>
+  </nav>
+  <div class="header-actions">
+    <button class="btn ghost" id="summaryToggleBtn" title="현재 선택 요약 표시/숨김">👁️ 현재 선택</button>
+    <div class="preset-wrap">
         <button class="btn ghost" id="presetBtn">📁 프리셋</button>
         <div class="preset-pop" id="presetPop">
           <h4>📁 프리셋 불러오기</h4>
@@ -952,50 +1725,45 @@
           <div class="preset-list" id="presetList"></div>
         </div>
       </div>
-    </div>
+    <button class="btn ghost" id="resetBtn">초기화</button>
+    <a class="btn ghost" href="README.html" target="_blank">📖 사용 가이드</a>
+  </div>
+</header>
 
-    <!-- ===== 🎤 인라인 인터뷰 (메인 노출 — 발견성 개선) ===== -->
-    <div class="wizard wizard-inline" id="wizardInline" style="display:none">
-      <div class="wz-head">
-        <span class="wz-title">🎤 인터뷰 — 질문에 답하면 영상 프롬프트를 한 번에 구성</span>
-        <button class="wz-close" onclick="document.getElementById('wizardInline').style.display='none'">✕</button>
-      </div>
-      <div class="wz-steps">
-        <div class="wz-step"><div class="wz-label">1. 어떤 영상?</div><select id="wz_scenario" onchange="wizardApply()">
-          <option value="">— 선택 —</option>
-          <option value="yt_shorts">📱 유튜브 쇼츠 광고 (9:16, 첫 3초 훅+CTA)</option>
-          <option value="live_comm">🛒 라이브 커머스 (쇼호스트+세일즈)</option>
-          <option value="saju">🎎 사주천궁 드라마 (상담 광고, 화자3+감정 아크)</option>
-          <option value="k_drama">🎎 K-드라마 (감정 아크+화자 분리)</option>
-          <option value="saguek">⚔️ 사극 (조선 시대)</option>
-          <option value="mukbang">🍜 먹방 (음식 클로즈업)</option>
-        </select></div>
-        <div class="wz-step"><div class="wz-label">2. 주체·제품</div><input id="wz_subject" type="text" placeholder="예: 광고할 스킨케어 제품" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">3. 사건·동작</div><input id="wz_event" type="text" placeholder="예: 제품을 개봉해 손등에 펌핑해 바른다" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">4. 장면·배경</div><input id="wz_scene" type="text" placeholder="예: 밝은 화장대 조명의 라이브 스튜디오" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">5. 대사</div><input id="wz_dialog" type="text" placeholder="예: 촉촉함이 살아있네요, 지금 바로 느껴보세요" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">6. 끝 상태</div><input id="wz_ending" type="text" placeholder="예: 제품을 들고 카메라를 보며 웃는다" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">7. 전체 톤</div><input id="wz_constraint" type="text" placeholder="예: 밝고 세련된 라이브 분위기" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">8. 훅 (첫 3초)</div><input id="wz_hook" type="text" placeholder="예: 제품이 번쩍이며 화면 중앙에 떨어진다" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">9. CTA</div><input id="wz_cta" type="text" placeholder="예: 지금 구매하러 가기" oninput="wizardApply()"></div>
-        <button class="btn primary" id="wzApplyBtn" onclick="wizardApply(true)">✨ 인터뷰 적용</button>
-      </div>
-      <div class="wz-result" id="wzResult"></div>
-    </div>
+<div class="summary-bar" id="summaryBar"></div>
 
-    <!-- ===== AI 컴포저 (DeepSeek task-first JSON 생성) ===== -->
-    <section class="axis ai-composer" id="aiComposer" aria-labelledby="aiComposerTitle" aria-busy="false">
-      <div class="axis-head">
-        <div class="axis-head-left">
-          <h2 class="axis-title" id="aiComposerTitle">
-            <svg class="ai-title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7L12 3Z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></svg>
-            AI 컴포저 <span class="tag opt">DeepSeek</span>
-          </h2>
-          <div class="axis-desc">한국어 요청을 검증된 44축과 콘텐츠로 구성한 뒤 <span class="nowrap ai-subtitle-modifier ai-generator-name">기존 결정론적 프롬프트 생성기</span>에 적용</div>
-        </div>
+<div class="layout">
+  <!-- ===================== 왼쪽: 슬롯 선택 패널 ===================== -->
+  <aside class="slots-col" id="leftRail">
+    <!-- 왼쪽 열: 기획 카드(기본) / 세부 조정(44축). 전환은 시즌2 도우미가 data-view로 한다 — 그 스크립트가 없으면 둘 다 보인다 -->
+    <div class="rail-switch" role="tablist" aria-label="왼쪽 열 보기">
+      <button type="button" role="tab" class="rail-tab" data-view="plan" id="railTabPlan">
+        <span class="rt-top"><span class="rt-label">📋 기획 카드</span><span class="rt-num" id="railPlanCount">0/13</span></span>
+        <span class="rt-bar"><i id="railPlanBar"></i></span>
+      </button>
+      <button type="button" role="tab" class="rail-tab" data-view="axes" id="railTabAxes">
+        <span class="rt-top"><span class="rt-label">⚙ 축 <b id="railAxisCount">0</b>개</span><span class="rt-num" id="railAxisCore" title="꼭 골라야 하는 필수 축 (지금 작업에 해당하는 것만)">필수 0/0</span></span>
+        <span class="rt-bar"><i id="railAxisBar"></i></span>
+      </button>
+    </div>
+    <div class="rail-plan" id="railPlan">
+      <div class="rail-plan-empty" aria-hidden="true">
+        <div class="sk-head"><b></b><span></span></div>
+        <div class="sk-row"><i></i><b style="width:55%"></b></div><div class="sk-row"><i></i><b style="width:40%"></b></div><div class="sk-row"><i></i><b style="width:70%"></b></div><div class="sk-row"><i></i><b style="width:45%"></b></div><div class="sk-row"><i></i><b style="width:60%"></b></div><div class="sk-row"><i></i><b style="width:35%"></b></div><div class="sk-row"><i></i><b style="width:65%"></b></div><div class="sk-row"><i></i><b style="width:50%"></b></div>
+        <div class="sk-sub"></div>
+        <div class="sk-cut" style="width:92%"></div><div class="sk-cut" style="width:80%"></div><div class="sk-cut" style="width:88%"></div><div class="sk-cut" style="width:74%"></div>
       </div>
-      <div class="axis-body">
-        <form class="ai-form" id="aiComposerForm" novalidate>
+      <div class="ai-plan" id="aiChatPlan" aria-label="기획 카드" hidden></div>
+    </div>
+    <div class="rail-axes" id="railAxes">
+      <div class="rail-settings">
+          <details class="ai-connect" id="aiConnect">
+            <summary><span class="ac-dot" aria-hidden="true"></span><span class="ac-title">AI 연결</span> <span class="ac-state" id="aiConnectState">DeepSeek 키를 넣어 주세요</span></summary>
+            <div class="ac-body">
+              <div class="ac-actions">
+                <button class="btn ghost" id="acChangeBtn" type="button" onclick="window.SeedanceGate && SeedanceGate.open()">🔑 다시 로그인</button>
+                <button class="btn ghost" id="acLogoutBtn" type="button" onclick="window.SeedanceGate && SeedanceGate.logout()">로그아웃</button>
+              </div>
           <div class="ai-config-grid">
             <div class="ai-field">
               <label for="aiApiKey">DeepSeek API 키</label>
@@ -1011,26 +1779,9 @@
               </select>
             </div>
           </div>
-          <!-- 탭 버튼은 각 탭 스크립트가 AITabs.register()로 만든다. 패널만 여기에 둔다 (data-tab-label = 탭 이름) -->
-          <div class="ai-tabs" id="aiTabs" role="tablist" aria-label="AI 구성 방식"></div>
-          <div class="ai-panel" id="aiPanelOnce" data-tab-label="한 번에 구성" hidden>
-            <div class="ai-field">
-              <label for="aiRequest">만들고 싶은 영상</label>
-              <textarea id="aiRequest" name="ai-request" rows="4" aria-describedby="aiStatus" placeholder="예: 비 오는 서울 골목에서 우산을 건네는 두 사람의 20초&nbsp;K‑드라마. 대사는 ‘같이 갈래?’로 해줘."></textarea>
+          <div class="ai-security-note" id="aiSecurityNote"><b>보안·연결 안내:</b> 비밀번호로 로그인하면 키는 중계 서버에만 있고 이 칸에는 12시간짜리 통행증이 들어갑니다. 내 키로 로그인하면 키는 이 탭의 입력 메모리에만 둡니다. <span class="nowrap ai-copy-token">브라우저 개발자 도구나 확장 프로그램</span>에서는 키를 볼 수 있습니다. DeepSeek는 <span class="nowrap ai-copy-token">브라우저 직접 호출과 <code>file://</code> 지원을 공식 보장하지 않습니다.</span> CORS 오류가 나면 문서의 로컬 HTTP 서버를 시도해 보세요. <span class="nowrap ai-copy-token">항상 해결되는 것은 아닙니다.</span> 계속 차단되면 <span class="nowrap ai-copy-token">프록시/백엔드가 필요합니다.</span></div>
             </div>
-            <div class="ai-actions">
-              <button class="btn primary" id="aiGenerateBtn" type="submit">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7L12 3Z"/><path d="M5 16v5h5"/><path d="M5.5 20.5 10 16"/></svg>
-                <span id="aiGenerateLabel">AI로 구성하기</span>
-              </button>
-              <button class="btn ghost" id="aiClearKeyBtn" type="button">키 지우기</button>
-            </div>
-          </div>
-          <div class="ai-panel" id="aiPanelChat" data-tab-label="자유대화로 기획하기" hidden>
-            <div class="ai-chat-log" id="aiChatLog" role="log" aria-live="polite" aria-label="기획 대화"></div>
-            <div class="ai-suggest" id="aiChatSuggest" aria-label="빠른 답"></div>
-            <div class="ai-plan" id="aiChatPlan" aria-label="기획 카드" hidden></div>
-            <div class="ai-attach-list" id="aiChatAttachList" aria-label="첨부할 사진"></div>
+          </details>
             <details class="ai-defaults" id="aiDefaults">
               <summary>⭐ 내 기본값 <span id="aiDefaultsBadge"></span></summary>
               <div class="ai-defaults-body">
@@ -1043,15 +1794,64 @@
                 </div>
               </div>
             </details>
-            <div class="ai-chat-input-row">
-              <textarea id="aiChatInput" rows="2" aria-label="메시지" aria-describedby="aiStatus" placeholder="만들고 싶은 영상을 편하게 말해 보세요. Enter 전송 · Shift+Enter 줄바꿈"></textarea>
-              <button class="btn primary" id="aiChatSendBtn" type="button">보내기</button>
+      </div>
+    <div class="slots-toolbar">
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="searchInput" type="text" placeholder="축 검색 (예: 카메라, 감정)" title="제목·설명·옵션 키워드로 찾기 (예: 카메라, 감정, R2V)">
+      </div>
+      <div class="toolbar-row">
+        <div class="seg">
+          <button id="collapseAllBtn" title="모든 축 접기">전체 접기</button>
+          <button id="expandAllBtn" title="모든 축 펼치기">전체 펼치기</button>
+        </div>
+        <div class="toggle-chip" id="coreOnlyToggle" role="button" tabindex="0" title="필수(core) 축만 표시">
+          <span class="tbox"></span> 필수 축만
+        </div>
+      </div>
+    </div>
+    <div id="slots"></div>
+    </div>
+  </aside>
+
+  <!-- ===================== 오른쪽: 프롬프트 프리뷰 ===================== -->
+  <main class="preview">
+    <!-- 「자유대화로 기획」 바로가기는 AI 탭과 겹쳐 시즌2에서 화면에 내지 않는다 (기존 처리기와 호환용으로 남김) -->
+    <button class="btn ghost" id="chatOpenBtn" hidden title="DeepSeek와 대화하며 영상을 기획하고 메이커 규칙대로 프롬프트 생성">💬 자유대화로 기획</button>
+
+
+    <!-- ===== AI 컴포저 (DeepSeek task-first JSON 생성) ===== -->
+    <section class="axis ai-composer" id="aiComposer" aria-labelledby="aiComposerTitle" aria-busy="false">
+      <div class="axis-head">
+        <div class="axis-head-left">
+          <h2 class="axis-title" id="aiComposerTitle">
+            <svg class="ai-title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7L12 3Z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></svg>
+            AI 컴포저 <span class="tag opt">DeepSeek</span>
+          </h2>
+          <div class="axis-desc">한국어 요청을 검증된 44축과 콘텐츠로 구성한 뒤 <span class="nowrap ai-subtitle-modifier ai-generator-name">기존 결정론적 프롬프트 생성기</span>에 적용</div>
+        </div>
+      </div>
+      <div class="axis-body">
+        <form class="ai-form" id="aiComposerForm" novalidate>
+          <!-- 탭 버튼은 각 탭 스크립트가 AITabs.register()로 만든다. 패널만 여기에 둔다 (data-tab-label = 탭 이름) -->
+          <div class="ai-make">
+          <div class="ai-panel" id="aiPanelChat" data-tab-label="자유대화로 기획하기" hidden>
+            <div class="chat-top">
+              <span class="chat-title">💬 기획 대화</span>
+              <span class="chat-meta" id="aiChatMeta"></span>
+              <button class="btn ghost chat-new" id="aiChatResetBtn" type="button" title="대화와 기획 카드를 비우고 새로 시작 (메이커 선택은 그대로)">＋ 새 대화</button>
             </div>
-            <div class="ai-actions">
+            <div class="ai-chat-log" id="aiChatLog" role="log" aria-live="polite" aria-label="기획 대화"></div>
+            <div class="ai-suggest" id="aiChatSuggest" aria-label="빠른 답"></div>
+            <div class="chat-composer" id="aiChatComposer">
+            <div class="ai-attach-list" id="aiChatAttachList" aria-label="첨부할 사진"></div>
+            <div class="ai-chat-input-row">
               <input id="aiChatFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
-              <button class="btn ghost" id="aiChatAttachBtn" type="button">📎 사진 첨부</button>
-              <button class="btn primary" id="aiChatFinalizeBtn" type="button">🎬 이 기획으로 프롬프트 만들기</button>
-              <button class="btn ghost" id="aiChatResetBtn" type="button">새 대화</button>
+              <button class="chat-icon-btn" id="aiChatAttachBtn" type="button" title="사진 첨부 (붙여넣기·끌어다 놓기도 됨)" aria-label="사진 첨부">📎</button>
+              <button class="chat-icon-btn" id="aiChatMicBtn" type="button" title="말로 입력 (Chrome 음성 인식 · 한국어)" aria-label="음성 입력" aria-pressed="false" hidden>🎤</button>
+              <textarea id="aiChatInput" rows="1" aria-label="메시지" aria-describedby="aiStatus" placeholder="만들고 싶은 영상을 편하게 말해 보세요"></textarea>
+              <button class="btn primary" id="aiChatSendBtn" type="button" aria-label="보내기" title="보내기 (Enter) · 줄바꿈은 Shift+Enter">보내기 ↑</button>
+            </div>
             </div>
           </div>
           <div class="ai-panel up-panel" id="aiPanelUpgrade" data-tab-label="영상 업그레이드 (A→B)" hidden>
@@ -1112,8 +1912,18 @@
             </div>
             <div class="up-result" id="upResult" hidden></div>
           </div>
-          <div class="ai-security-note" id="aiSecurityNote"><b>보안·연결 안내:</b> 키는 이 탭의 입력 메모리에만 둡니다. <span class="nowrap ai-copy-token">브라우저 개발자 도구나 확장 프로그램</span>에서는 키를 볼 수 있습니다. DeepSeek는 <span class="nowrap ai-copy-token">브라우저 직접 호출과 <code>file://</code> 지원을 공식 보장하지 않습니다.</span> CORS 오류가 나면 문서의 로컬 HTTP 서버를 시도해 보세요. <span class="nowrap ai-copy-token">항상 해결되는 것은 아닙니다.</span> 계속 차단되면 <span class="nowrap ai-copy-token">프록시/백엔드가 필요합니다.</span></div>
-          <div class="ai-status" id="aiStatus" role="status" aria-live="polite" aria-atomic="true" data-state="default">API 키와 요청을 입력하면 현재 수동 설정을 검증된 결과로 <span class="nowrap ai-status-predicate">한 번에 교체합니다.</span></div>
+          <div class="ai-panel" id="aiPanelResults" data-tab-label="생성 결과" hidden>
+            <div class="chat-top">
+              <span class="chat-title">🎞 생성 결과</span>
+              <span class="chat-meta" id="hfCount"></span>
+              <button class="btn ghost chat-new" id="hfRefresh" type="button">↻ 새로고침</button>
+            </div>
+            <div class="hf-helper" id="hfHelper"></div>
+            <div class="hf-note" id="hfNote"></div>
+            <div class="hf-list" id="hfList" aria-live="polite"></div>
+          </div>
+          </div>
+          <div class="ai-status" id="aiStatus" role="status" aria-live="polite" aria-atomic="true" data-state="default"></div>
         </form>
       </div>
     </section>
@@ -1128,6 +1938,8 @@
         <div class="axis-arrow">▼</div>
       </div>
       <div class="axis-body">
+        <div id="timelineWrap" style="margin-top:10px"></div>
+        <div class="ci-sub">공통 내용 <span class="ci-hint">비우면 &lt;...&gt; 자리표시자 유지</span></div>
         <div class="content-input-grid">
           <div class="opt-row"><div class="opt-label">주체 (누가)</div>
             <input id="ci_subject" type="text" placeholder="예: 카페 테라스의 여자 친구 둘" oninput="renderPrompt()">
@@ -1150,6 +1962,10 @@
               <option value="kodef">대사 표기: 목소리 정의를 한국어로 — 대사 언어: 한국어 + 서울 억양, 말투: …, 猫说：{대사} (시험용)</option>
             </select>
           </div>
+        </div>
+        <details class="ci-more" id="ciMore">
+          <summary>더 보기 — 끝 상태·톤·CTA·훅·소리·외모 등 <span id="ciMoreCount">10칸</span></summary>
+          <div class="content-input-grid">
           <div class="opt-row"><div class="opt-label">끝 상태 (컷 마무리)</div>
             <input id="ci_ending" type="text" placeholder="예: 두 사람이 마주 보며 웃는다" oninput="renderPrompt()">
           </div>
@@ -1180,24 +1996,29 @@
           <div class="opt-row"><div class="opt-label">말하는 주체 (중국어 명사 — 비우면 주체·외모 글을 보고 他说/她说)</div>
             <input id="ci_speaker" type="text" placeholder="예: 猫 → 猫说：{대사}" oninput="renderPrompt()">
           </div>
-        </div>
-        <div id="timelineWrap" style="margin-top:10px"></div>
+          </div>
+        </details>
         <div id="subjectMatrixWrap" style="margin-top:10px"></div>
-        <div id="placeholderWarn" style="margin-top:10px"></div>
       </div>
     </div>
 
     <!-- ===== Seedance 2.5 전용 생성 파라미터 패널 (프롬프트에 미포함 — API/페이지 설정) ===== -->
-    <div class="axis params-axis" data-axis="params">
+    <div class="axis params-axis collapsed" data-axis="params">
       <div class="axis-head" onclick="toggleAxis('params')">
         <div class="axis-head-left">
           <div class="axis-title">⚙️ 생성 파라미터 (2.5 전용)</div>
-          <div class="axis-desc">프롬프트 미포함 — 비율·길이·해상도만 설정</div>
+          <div class="axis-desc">기본은 프롬프트에 붙이지 않음 — API·페이지에서 따로 설정</div>
         </div>
         <div class="axis-arrow">▼</div>
       </div>
       <div class="axis-body">
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px">
+          <div class="opt-row"><div class="opt-label">프롬프트에 붙이기</div>
+            <select id="p_include" onchange="renderPrompt()" title="생성 파라미터는 프롬프트 밖 설정입니다. 참고용으로 프롬프트 끝에 붙일 때만 고르세요.">
+              <option value="no" selected>안 붙임 (기본)</option>
+              <option value="yes">끝에 참고용으로 붙임</option>
+            </select>
+          </div>
           <div class="opt-row"><div class="opt-label">전달 방식</div>
             <select id="p_mode" onchange="renderPrompt()">
               <option value="body" selected>request body (강검증, 권장)</option>
@@ -1249,16 +2070,58 @@
       </div>
     </div>
 
+  </main>
+
+  <!-- ===================== 오른쪽: 프롬프트 출력 (시즌2 — 늘 보이는 패널) ===================== -->
+  <aside class="out-col" id="outCol" aria-label="프롬프트">
+    <div class="out-head">
+      <h2 class="out-title">프롬프트</h2>
+      <button class="btn ghost" id="langToggleBtn" title="작성된 프롬프트를 한국어로 번역해서 봅니다. 복사는 항상 중국어 원문으로 됩니다.">🇰🇷 한글로 보기</button>
+    </div>
+    <div class="out-warn" id="placeholderWarn"></div>
     <div class="empty-hint" id="emptyHint">
       <span class="eh-icon">✨</span>
-      <div>좌측 패널에서 <b>① 작업 유형</b>부터 선택하세요 — 축을 고르면 프롬프트가 여기에 자동으로 조립됩니다.</div>
+      <div><b>💬 자유대화</b>로 만들고 싶은 영상을 말하면 프롬프트가 여기에 바로 조립됩니다. 직접 고르려면 왼쪽 <b>⚙ 세부 조정</b>에서 축을 고르세요.</div>
     </div>
     <div id="promptOut" contenteditable="false"></div>
-    <div class="rule-note">⚠️ 공식 규칙 자동 적용: 파라미터(비율·fps·길이)는 프롬프트에 미포함 · 대사는 대사언어 명시 · 효과음 &lt;&gt; / 음악 () / 대사 {} 기호 · 네거티브 최소화<br>🎬 영상미 연출 규칙: 컷마다 다른 카메라 움직임 1개 · 운경 이름은 공식 용어로</div>
+    <details class="rule-note"><summary>✓ 공식 규칙 적용됨 · 영상미 규칙 적용됨</summary><div class="rn-body">⚠️ 공식 규칙 자동 적용: 파라미터(비율·fps·길이)는 프롬프트에 미포함 · 대사는 대사언어 명시 · 효과음 &lt;&gt; / 음악 () / 대사 {} 기호 · 네거티브 최소화<br>🎬 영상미 연출 규칙: 컷마다 다른 카메라 움직임 1개 · 운경 이름은 공식 용어로</div></details>
     <div class="meta-bar" id="metaBar"></div>
-  </main>
+    <div class="copy-bar" id="copyBar">
+      <button class="btn primary" id="copyBtn">📋 프롬프트 복사</button>
+    </div>
+    <!-- 마무리 전에는 프롬프트를 흐리게 가리고 가운데에 마무리. 마무리하면 걷히고 마무리 상자는 복사 아래로 (시즌2 도우미) -->
+    <div class="out-gate" id="outGate">
+      <div class="og-box">
+        <div class="og-title"><span class="og-t-empty">대화부터 나눠주세요</span><span class="og-t-ready">기획 카드로 프롬프트를 완성할 차례예요</span></div>
+        <div class="chat-ready" id="aiChatReady" aria-live="polite">
+              <div class="cr-info">
+                <div class="cr-bar" aria-hidden="true"><i id="aiChatReadyBar"></i></div>
+                <span class="cr-text" id="aiChatReadyText">대화로 기획을 시작하세요</span>
+              </div>
+              <button class="btn primary" id="aiChatFinalizeBtn" type="button" title="장면 문장까지 중국어로 채우고 검증해 프롬프트를 완성합니다">🎬 마무리 — 기획 카드로 프롬프트 완성</button>
+            </div>
+        <button type="button" class="og-peek" id="outGatePeek">그냥 보기</button>
+      </div>
+    </div>
+
+  </aside>
 </div>
 
+<div class="hf-confirm" id="hfConfirm" role="dialog" aria-modal="true" aria-labelledby="hfConfirmTitle" hidden>
+  <div class="hf-dialog">
+    <h3 id="hfConfirmTitle">🎞 바로 생성할까요?</h3>
+    <p class="hf-sub">복사한 프롬프트로 <b>내 Higgsfield 계정</b>(내 컴퓨터의 CLI)에서 Seedance 2.5 영상을 만듭니다. <b>내 크레딧이 사용됩니다.</b></p>
+    <div class="hf-grid">
+      <label>길이 <select id="hfDur"><option value="4">4초</option><option value="5">5초</option><option value="6">6초</option><option value="7">7초</option><option value="8">8초</option><option value="9">9초</option><option value="10">10초</option><option value="11">11초</option><option value="12">12초</option><option value="13">13초</option><option value="14">14초</option><option value="15">15초</option><option value="16">16초</option><option value="17">17초</option><option value="18">18초</option><option value="19">19초</option><option value="20">20초</option><option value="21">21초</option><option value="22">22초</option><option value="23">23초</option><option value="24">24초</option><option value="25">25초</option><option value="26">26초</option><option value="27">27초</option><option value="28">28초</option><option value="29">29초</option><option value="30">30초</option></select></label>
+      <label>화면 비율 <select id="hfRatio"><option>9:16</option><option>16:9</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></label>
+      <label>해상도 <select id="hfRes"><option>480p</option><option selected>720p</option><option>1080p</option></select></label>
+      <label class="hf-check"><input type="checkbox" id="hfAudio" checked> 소리 만들기</label>
+    </div>
+    <p class="hf-cost" id="hfCost"></p>
+    <p class="hf-warn" id="hfWarn"></p>
+    <div class="hf-btns"><button type="button" class="btn ghost" id="hfCancel">나중에</button><button type="button" class="btn primary" id="hfGo">🎞 생성하기</button></div>
+  </div>
+</div>
 <div class="toast" id="toast"><span class="t-ico">✅</span><span id="toastMsg">복사됨!</span></div>
 
 <script>
@@ -1870,6 +2733,15 @@ const AXES = [
    ================================================================ */
 const DEEPSEEK_ENDPOINT = 'https://api.deepseek.com/chat/completions';
 const DEEPSEEK_BETA_ENDPOINT = 'https://api.deepseek.com/beta/chat/completions';   // 형식 강제(strict) 도구 호출용
+/* 비밀번호 로그인(중계 서버) — 로그인하면 시작 화면이 proxy를 채운다. 그때는 키 칸에 서버 통행증이 들어가고,
+   DeepSeek·Gemini 호출은 이 서버로 가서 서버가 진짜 키를 붙인다 (키는 브라우저에 오지 않는다) */
+const MAKER_PROXY_URL = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
+window.SeedanceRoute = window.SeedanceRoute || { proxy: '' };
+function deepSeekUrl(beta) {
+  const proxy = window.SeedanceRoute && window.SeedanceRoute.proxy;
+  if (proxy) return `${proxy}/deepseek/${beta ? 'beta/' : ''}chat/completions`;
+  return beta ? DEEPSEEK_BETA_ENDPOINT : DEEPSEEK_ENDPOINT;
+}
 const DEEPSEEK_TIMEOUT_MS = 120000;
 const AI_TASKS = Object.freeze(['t2v', 'r2v', 'edit', 'ext', 'fl']);
 const AI_MODELS = Object.freeze(['deepseek-flash', 'deepseek-v4-pro']);
@@ -2210,7 +3082,7 @@ async function callDeepSeekOnce(apiKey, model, messages, opts) {
   if (opts.maxTokens) body.max_tokens = opts.maxTokens;
   if (opts.tools) { body.tools = opts.tools; body.tool_choice = 'auto'; }
   try {
-    const response = await fetch(opts.tools ? DEEPSEEK_BETA_ENDPOINT : DEEPSEEK_ENDPOINT, {
+    const response = await fetch(deepSeekUrl(!!opts.tools), {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
@@ -2837,13 +3709,15 @@ function renderSlots() {
       ? `<div class="group-head">${a.group}</div>`
       : '';
     lastGroup = a.group;
-    const countBadge = `<span class="count-badge ${nSel ? 'has' : ''} ${miss ? 'miss' : ''}">선택됨: ${nSel}개${miss ? ' · 미선택!' : ''}</span>`;
+    /* 시즌2: 몇 개를 골랐는지 대신 고른 값을 보여 준다 (접어 둬도 무엇을 골랐는지 보이게) */
+    const firstSel = nSel ? String((a.options.find(o => o.k === Array.from(state[a.id])[0]) || {}).label || Array.from(state[a.id])[0]).split(' — ')[0] : '';
+    const countBadge = `<span class="count-badge ${nSel ? 'has' : ''} ${miss ? 'miss' : ''}" title="선택됨: ${nSel}개">${nSel ? escapeHtml(firstSel) + (nSel > 1 ? ` 외 ${nSel - 1}` : '') : (miss ? '미선택' : '—')}</span>`;
     return `${groupHtml}
-    <div class="axis ${lockFinal ? 'axis-locked' : ''} ${miss ? 'axis-warn' : ''}" data-axis="${a.id}">
+    <div class="axis ${lockFinal ? 'axis-locked' : ''} ${miss ? 'axis-warn' : ''} ${openAxes.has(a.id) || q || miss ? '' : 'collapsed'}" data-axis="${a.id}">
       <div class="axis-head" onclick="${lockFinal ? '' : `toggleAxis('${a.id}')`}" ${lockFinal ? 'style="cursor:not-allowed;opacity:.55"' : ''}>
         <div class="axis-head-left">
           <div class="axis-title">
-            ${a.title}
+            ${a.title.includes(' — ') ? `${a.title.slice(0, a.title.indexOf(' — '))}<span class="title-more">${a.title.slice(a.title.indexOf(' — '))}</span>` : a.title}
             <span class="tag ${a.tag}">${a.tag === 'core' ? '필수' : a.tag === 'r2v' ? 'R2V' : '선택'}</span>
             ${locked ? '<span class="tag lock-tag">🔒 현재 작업 해당 없음</span>' : ''}
             ${depLocked ? `<span class="tag lock-tag">🔒 ${depNote}</span>` : ''}
@@ -2862,9 +3736,9 @@ function renderSlots() {
             const lockLabel = optLocked ? (o.requires ? ` (①에서 ${o.requires.join('/')} 선택 시)` : '') : '';
             return `
             <div class="opt ${state[a.id].has(o.k) ? 'selected' : ''} ${optLocked ? 'opt-disabled' : ''}"
-                 onclick="${optLocked ? '' : `toggleOpt('${a.id}','${o.k}')`}" title="${escapeHtml(o.value || '')}">
+                 onclick="${optLocked ? '' : `toggleOpt('${a.id}','${o.k}')`}" title="${escapeHtml([o.label + lockLabel, o.value || ''].filter(Boolean).join(' · '))}">
               <span class="check">✓</span>
-              <span class="k">${o.k}</span> ${o.label}${lockLabel}
+              <span class="k">${o.k}</span> ${o.label.includes(' — ') ? `${o.label.slice(0, o.label.indexOf(' — '))}<span class="opt-more">${o.label.slice(o.label.indexOf(' — '))}${lockLabel}</span>` : `${o.label}<span class="opt-more">${lockLabel}</span>`}
             </div>
           `}).join('')}
         </div>`}
@@ -2904,8 +3778,12 @@ function renderSummary() {
   bar.innerHTML = `<span class="sb-label"><span class="dot"></span> 현재 선택</span>${chips.join('')}${warnChips}${empty}`;
 }
 
+/* 시즌2: 축은 기본으로 접혀 있고, 펼친 축만 기억한다 (다시 그려도 펼친 상태 유지) */
+const openAxes = new Set();
 function toggleAxis(id) {
-  document.querySelector(`[data-axis="${id}"]`).classList.toggle('collapsed');
+  const el = document.querySelector(`[data-axis="${id}"]`);
+  el.classList.toggle('collapsed');
+  if (el.classList.contains('collapsed')) openAxes.delete(id); else openAxes.add(id);
 }
 /* dependsOn 정리: 부모 축의 요구 옵션이 없어지면 자식 축 선택값 자동 해제 (선택 착각 방지) */
 function cleanupDependsOn() {
@@ -3284,6 +4162,9 @@ function buildPrompt() {
   const ratioSuffix = p_ratio === 'adaptive' ? '--rt adaptive' : `--rt ${p_ratio}`;
   const durSuffix = p_dur === '-1' ? '--dur -1' : `--dur ${p_dur}`;
   const fmtNote = (task === 'edit' || task === 'ext') ? '\n(※ 编辑/延长 시 output_format=mov 권장 — H.264+yuv444p+PCM, 声画一致性 2607689)' : '';
+  /* 생성 파라미터는 프롬프트 밖 설정(공식 규칙)이라 기본으로 붙이지 않는다. 구방식(접미사)이거나 「붙임」을 고른 때만 끝에 붙인다 */
+  const pIncludeEl = document.getElementById('p_include');
+  const includeParams = p_mode === 'suffix' || (pIncludeEl && pIncludeEl.value === 'yes');
   const paramBlock = p_mode === 'suffix'
     ? `═══ 生成参数（구방식 — 提示词 끝에 접미사로 추가, 2298881）═══
 프롬프트 끝에 추가: ${suffixMap[p_res]} ${ratioSuffix} ${durSuffix} --wm ${p_wm==='true'?'true':'false'}
@@ -3342,9 +4223,9 @@ ${styleBlock}
 
 ${keepBlock}
 
-${negBlock}
+${negBlock}${includeParams ? `
 
-${paramBlock}
+${paramBlock}` : ''}
 `;
   /* ✍️ 콘텐츠 입력 치환 (비어 있으면 자리표시자 유지) */
   if (contentInput.subject) out = out.split('<主体>').join(contentInput.subject);
@@ -3531,22 +4412,66 @@ function scheduleKoTranslation(cn, delay) {
   clearTimeout(koTranslationTimer);
   const keyInput = document.getElementById('aiApiKey');
   const apiKey = keyInput ? keyInput.value.trim() : '';
-  if (!apiKey) return false;
+  if (!apiKey) {
+    /* 키가 없으면 Chrome 내장 번역기(기기 안에서 번역 — 글이 PC 밖으로 나가지 않음)로 문장 전체를 옮긴다 */
+    if (typeof Translator === 'undefined') return false;
+    koTranslationTimer = setTimeout(() => runKoTranslationLocal(cn), delay);
+    return true;
+  }
   koTranslationTimer = setTimeout(() => runKoTranslation(cn, apiKey), delay);
   return true;
 }
+const HAN_RE = /[㐀-鿿]/;
+const HANGUL_RE = /[가-힣]/;
+let koLocalTranslator = null;
+async function runKoTranslationLocal(cn) {
+  if (promptLang !== 'ko' || lastPromptCn !== cn) return;
+  try {
+    if (!koLocalTranslator) {
+      /* 처음 한 번은 번역 모델을 내려받는다 — 진행률을 알리고, 30초 안에 준비되지 않으면 포기한다 */
+      let timer = null;
+      koLocalTranslator = await Promise.race([
+        Translator.create({
+          sourceLanguage: 'zh', targetLanguage: 'ko',
+          monitor(m) { m.addEventListener('downloadprogress', e => showToast(`🇰🇷 Chrome 번역 모델 내려받는 중 ${Math.round((e.loaded || 0) * 100)}%`)); }
+        }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('번역 모델 준비가 30초 안에 끝나지 않음')), 30000); })
+      ]).finally(() => clearTimeout(timer));
+    }
+    const lines = [];
+    for (const line of cn.split('\n')) {
+      if (!HAN_RE.test(line)) { lines.push(line); continue; }
+      /* {대사}·「글자」·“대사” 안의 한국어는 그대로 두고, 중국어 부분만 옮긴다 */
+      let done = '';
+      for (const part of line.split(/(\{[^}]*\}|「[^」]*」|“[^”]*”)/)) {
+        if (!part) continue;
+        if (!HAN_RE.test(part) || (/^[{「“]/.test(part) && HANGUL_RE.test(part))) done += part;
+        else done += await koLocalTranslator.translate(part);
+      }
+      lines.push(done);
+      if (promptLang !== 'ko' || lastPromptCn !== cn) return;
+    }
+    koTranslationCache.set(cn, lines.join('\n'));
+    if (koTranslationCache.size > 20) koTranslationCache.delete(koTranslationCache.keys().next().value);
+    if (promptLang === 'ko' && lastPromptCn === cn) {
+      document.getElementById('promptOut').textContent = koTranslationCache.get(cn);
+      showToast('🇰🇷 한국어 번역을 표시했습니다 (Chrome 내장 번역 · 복사는 중국어 원문)');
+    }
+  } catch (error) {
+    koLocalTranslator = null;
+    showToast(`Chrome 내장 번역을 쓰지 못했습니다 — 단어 단위 해석을 표시합니다. AI 탭에 DeepSeek 키를 넣으면 문장 전체를 번역합니다 (${String(error && error.message || error).slice(0, 60)})`, true);
+  }
+}
 async function runKoTranslation(cn, apiKey) {
   if (promptLang !== 'ko' || lastPromptCn !== cn) return;
-  const cut = cn.indexOf('═══');
-  const body = cut === -1 ? cn : cn.slice(0, cut);
-  const tail = cut === -1 ? '' : cn.slice(cut);
   try {
+    /* 끝의 생성 파라미터 줄까지 모두 옮긴다 (「한글로 보기」는 중국어를 남기지 않는다) */
     const translated = (await callDeepSeek(apiKey, DEEPSEEK_VISION_MODEL, [
       { role: 'system', content: KO_TRANSLATE_SYSTEM },
-      { role: 'user', content: body }
+      { role: 'user', content: cn }
     ], { json: false, effort: 'none', temperature: 1.3, maxTokens: 8000 })).trim();
     if (!translated) throw new Error('빈 번역이 돌아왔습니다.');
-    koTranslationCache.set(cn, `${translated}\n\n${tail}`);
+    koTranslationCache.set(cn, translated);
     if (koTranslationCache.size > 20) koTranslationCache.delete(koTranslationCache.keys().next().value);
     if (promptLang === 'ko' && lastPromptCn === cn) {
       document.getElementById('promptOut').textContent = koTranslationCache.get(cn);
@@ -3612,11 +4537,11 @@ function renderTimeline() {
         <div class="tl-sec">구간 ${i+1}<span class="tl-time">(${s})</span></div>
         <div class="tl-fields">
           <div class="tl-field"><div class="tl-label">장면·동작</div><input class="tl-scene" type="text" value="${escapeHtml(p.scene||'')}" placeholder="예: 제품 클로즈업, 포장 뜯는 손" oninput="renderPrompt()"></div>
-          <div class="tl-field"><div class="tl-label">대사 (공식 ${'{'}${'}'})</div><input class="tl-dialog" type="text" value="${escapeHtml(p.dialog||'')}" placeholder="예: 이거 진짜 좋아요" oninput="renderPrompt()"><select class="tl-mode" onchange="renderPrompt()" title="인물이 직접 말하는 대사인지, 화면 밖 내레이션인지"><option value="say"${p.mode === 'vo' ? '' : ' selected'}>인물 대사</option><option value="vo"${p.mode === 'vo' ? ' selected' : ''}>내레이션</option></select></div>
-          <div class="tl-field"><div class="tl-label">카메라·운경 (중국어 · 목록에서 골라 이어 쓰기)</div><input class="tl-cam" type="text" list="camTermList" value="${escapeHtml(p.cam||'')}"${p.cam && containsKorean(p.cam) ? ' style="outline:2px solid #d97706" title="카메라 칸 값은 번역 없이 중국어 프롬프트에 들어갑니다. 중국어로 적어 주세요 (대사만 한국어)."' : ''} placeholder="예: 缓慢推近，从她的胸像推到面部近景" oninput="renderPrompt()"></div>
-          <div class="tl-field"><div class="tl-label">그동안 손은 (중국어 · 말하면서 하는 일)</div><input class="tl-hands" type="text" value="${escapeHtml(p.hands||'')}"${p.hands && containsKorean(p.hands) ? ' style="outline:2px solid #d97706" title="이 칸 값은 번역 없이 중국어 프롬프트에 들어갑니다. 중국어로 적어 주세요."' : ''} placeholder="예: 把茶杯轻轻推到桌前" oninput="renderPrompt()"></div>
-          <div class="tl-field"><div class="tl-label">조명·질감 (이 컷에서 보이는 빛)</div><input class="tl-light" type="text" value="${escapeHtml(p.light||'')}" placeholder="예: 暖色台灯从左侧照亮，桌布绒面可见" oninput="renderPrompt()"></div>
-          <div class="tl-field"><div class="tl-label">효과음 큐 (&lt;소리&gt; 형식)</div><input class="tl-sfx" type="text" value="${escapeHtml(p.sfx||'')}" placeholder="예: <纸牌滑动声>" oninput="renderPrompt()"></div>
+          <div class="tl-field"><div class="tl-label">대사</div><input class="tl-dialog" type="text" value="${escapeHtml(p.dialog||'')}" placeholder="예: 이거 진짜 좋아요" oninput="renderPrompt()"><select class="tl-mode" onchange="renderPrompt()" title="인물이 직접 말하는 대사인지, 화면 밖 내레이션인지"><option value="say"${p.mode === 'vo' ? '' : ' selected'}>인물 대사</option><option value="vo"${p.mode === 'vo' ? ' selected' : ''}>내레이션</option></select></div>
+          <div class="tl-field"><div class="tl-label">카메라·운경</div><input class="tl-cam" type="text" list="camTermList" value="${escapeHtml(p.cam||'')}"${p.cam && containsKorean(p.cam) ? ' style="outline:2px solid #d97706" title="카메라 칸 값은 번역 없이 중국어 프롬프트에 들어갑니다. 중국어로 적어 주세요 (대사만 한국어)."' : ''} placeholder="중국어 · 목록에서 고르기 — 예: 缓慢推近" oninput="renderPrompt()"></div>
+          <div class="tl-field"><div class="tl-label">그동안 손은</div><input class="tl-hands" type="text" value="${escapeHtml(p.hands||'')}"${p.hands && containsKorean(p.hands) ? ' style="outline:2px solid #d97706" title="이 칸 값은 번역 없이 중국어 프롬프트에 들어갑니다. 중국어로 적어 주세요."' : ''} placeholder="중국어 — 예: 把茶杯轻轻推到桌前" oninput="renderPrompt()"></div>
+          <div class="tl-field"><div class="tl-label">조명·질감</div><input class="tl-light" type="text" value="${escapeHtml(p.light||'')}" placeholder="예: 暖色台灯从左侧照亮，桌布绒面可见" oninput="renderPrompt()"></div>
+          <div class="tl-field"><div class="tl-label">효과음</div><input class="tl-sfx" type="text" value="${escapeHtml(p.sfx||'')}" placeholder="&lt;소리&gt; 형식 — 예: &lt;纸牌滑动声&gt;" oninput="renderPrompt()"></div>
         </div>
       </div>`;
     }).join('')}`;
@@ -4115,10 +5040,11 @@ document.getElementById('langToggleBtn').addEventListener('click', () => {
 
 /* ---- 전체 접기 / 펼치기 ---- */
 document.getElementById('collapseAllBtn').addEventListener('click', () => {
-  document.querySelectorAll('.axis').forEach(el => el.classList.add('collapsed'));
+  document.querySelectorAll('#slots .axis').forEach(el => el.classList.add('collapsed'));
+  openAxes.clear();
 });
 document.getElementById('expandAllBtn').addEventListener('click', () => {
-  document.querySelectorAll('.axis').forEach(el => el.classList.remove('collapsed'));
+  document.querySelectorAll('#slots .axis').forEach(el => { el.classList.remove('collapsed'); openAxes.add(el.dataset.axis); });
 });
 
 /* ---- 검색 필터 ---- */
@@ -4412,80 +5338,6 @@ const BUILTIN_PRESETS = [
   },
 ];
 /* 기본/세부 렌더링 (카테고리 그룹화) */
-/* ========== 인터뷰 (질문 답변 → 축·콘텐츠 일괄 구성) ========== */
-const WIZARD_SCENARIOS = {
-  yt_shorts: {
-    label: '유튜브 쇼츠 광고',
-    set: { task:['t2v'], genre:['ytshorts'], duration:['15s'], shotseq:['ts'], lang:['ko'], voice:['sales'], emotion:['joy','cheer'], emotionflow:['none'], shotsize:['close2wide'], camera:['B'], angle:['eye'], transition:['hard'], audio:['mus','fx'], musicgenre:['hiphop'], fxpreset:['tech'], quality:['hd','nat','clean'], stylepreset:['docu'], stylelock:['both'], lighting:['studio'], textgen:['cta'], params: { ratio:'9:16', duration:15 } }
-  },
-  saju: {
-    label: '사주천궁 드라마 (상담 광고)',
-    set: { task:['t2v'], genre:['drama'], duration:['30s'], shotseq:['ts'], lang:['ko'], voice:['calm'], speakerflow:['3'], sp1_role:['bf'], sp1_char:['male20','calmV','midP'], sp2_role:['mudang'], sp2_char:['fem40','warmV','slowP'], sp3_role:['gf'], sp3_char:['fem20','brightV','fastP'], emotion:['joy','sad','anx','relief'], emotionflow:['arc'], shotsize:['wide2close'], timeweather:['evening'], camera:['B'], angle:['eye'], optical:['dof','bokeh'], composition:['rule3'], transition:['cross'], audio:['amb','mus'], musicgenre:['acoustic'], quality:['hd','nat','warm'], stylepreset:['docu'], stylelock:['both'], lighting:['golden'], textgen:['none'], cutprinciple:['apply'], params: { ratio:'16:9', duration:30 } }
-  },
-  live_comm: {
-    label: '라이브 커머스',
-    set: { task:['t2v'], genre:['livecomm'], duration:['20s'], shotseq:['ts'], lang:['ko'], voice:['sales'], speakerflow:['2'], sp1_role:['showhost'], sp1_char:['fem20','brightV','fastP'], sp2_role:['seller'], sp2_char:['male20'], emotion:['joy','cheer'], emotionflow:['none'], shotsize:['bust'], camera:['A'], angle:['eye'], transition:['hard'], audio:['mus','fx'], musicgenre:['hiphop'], fxpreset:['tech'], quality:['hd','nat'], stylepreset:['docu'], stylelock:['both'], lighting:['studio'], textgen:['cta'], params: { ratio:'16:9', duration:20 } }
-  },
-  k_drama: {
-    label: 'K-드라마',
-    set: { task:['t2v'], genre:['kdrama'], duration:['30s'], shotseq:['ts'], lang:['ko'], voice:['calm'], speakerflow:['3'], sp1_role:['bf'], sp1_char:['male20','calmV','midP'], sp2_role:['gf'], sp2_char:['fem20','warmV'], sp3_role:['mudang'], sp3_char:['fem40','warmV','slowP'], emotion:['sad','relief','choke'], emotionflow:['arc'], shotsize:['wide2close'], camera:['B'], angle:['low'], optical:['dof','bokeh'], composition:['rule3'], transition:['cross'], audio:['amb','mus'], musicgenre:['orchestra'], fxpreset:['nature'], quality:['hd','nat','warm'], stylepreset:['docu'], stylelock:['both'], lighting:['golden'], textgen:['subtitle'], params: { ratio:'16:9', duration:30 } }
-  },
-  saguek: {
-    label: '사극 (조선 시대)',
-    set: { task:['t2v'], genre:['sageuk'], duration:['30s'], shotseq:['ts'], lang:['ko'], voice:['deep'], speakerflow:['2'], sp1_role:['seonbi'], sp1_char:['male20','calmV'], sp2_role:['jumju'], sp2_char:['fem40','warmV','slowP'], emotion:['anx','relief'], emotionflow:['flow'], shotsize:['wide2wide'], camera:['B'], angle:['eye'], optical:['dof'], composition:['center'], transition:['cross'], audio:['amb','mus'], musicgenre:['gugak'], fxpreset:['nature'], quality:['hd','grain','warm'], stylepreset:['docu'], stylelock:['both'], lighting:['golden'], textgen:['none'], params: { ratio:'16:9', duration:30 } }
-  },
-  mukbang: {
-    label: '먹방',
-    set: { task:['t2v'], genre:['mukbang'], duration:['20s'], shotseq:['ts'], lang:['ko'], voice:['bright'], emotion:['joy','amused'], emotionflow:['none'], shotsize:['bust'], camera:['A'], angle:['eye'], optical:['macro','dof'], composition:['center'], transition:['hard'], audio:['fx','amb'], fxpreset:['daily'], quality:['hd','nat'], stylepreset:['docu'], stylelock:['both'], lighting:['studio'], textgen:['none'], params: { ratio:'16:9', duration:20 } }
-  },
-};
-function wizardApply(applyAll) {
-  const sc = document.getElementById('wz_scenario').value;
-  const subject = document.getElementById('wz_subject').value.trim();
-  const event = document.getElementById('wz_event').value.trim();
-  const scene = document.getElementById('wz_scene').value.trim();
-  const dialog = document.getElementById('wz_dialog').value.trim();
-  const ending = document.getElementById('wz_ending').value.trim();
-  const constraint = document.getElementById('wz_constraint').value.trim();
-  const hook = document.getElementById('wz_hook').value.trim();
-  const cta = document.getElementById('wz_cta').value.trim();
-  const cfg = WIZARD_SCENARIOS[sc];
-  ['speaker', 'look'].forEach(k => { contentInput[k] = ''; const el = document.getElementById('ci_' + k); if (el) el.value = ''; });
-  const resultEl = document.getElementById('wzResult');
-  if (!cfg) {
-    if (resultEl) resultEl.innerHTML = '';
-    return;
-  }
-  if (applyAll) {
-    // 모든 축 세팅 + 콘텐츠 입력 반영
-    const applied = [];
-    Object.entries(cfg.set).forEach(([axisId, keys]) => {
-      if (axisId === 'params') return;
-      state[axisId] = new Set(keys);
-      applied.push(AXES.find(x => x.id === axisId).title.replace(/^[^\s]*\s*/, ''));
-    });
-    if (cfg.set.params) {
-      const pr = cfg.set.params;
-      if (pr.ratio) document.getElementById('p_ratio').value = pr.ratio;
-    }
-    if (subject) document.getElementById('ci_subject').value = subject;
-    if (event) document.getElementById('ci_event').value = event;
-    if (scene) document.getElementById('ci_scene').value = scene;
-    if (dialog) document.getElementById('ci_dialog').value = dialog;
-    if (ending) document.getElementById('ci_ending').value = ending;
-    if (constraint) document.getElementById('ci_constraint').value = constraint;
-    if (hook) document.getElementById('ci_hook').value = hook;
-    if (cta) document.getElementById('ci_cta').value = cta;
-    renderSlots();
-    const filledCount = [subject, event, scene, dialog, ending, constraint, hook, cta].filter(Boolean).length;
-    if (resultEl) {
-      resultEl.innerHTML = `✅ <b>"${cfg.label}"</b> 인터뷰 적용 완료 — 세팅된 축: ${applied.slice(0, 12).join(' · ')}${applied.length > 12 ? ' 외 ' + (applied.length - 12) + '개' : ''}<br>콘텐츠 ${filledCount}/8 항목 입력됨 — 다음 단계: ⏱️ 장면 타임라인에 구간별 장면·대사를 채우세요.`;
-    }
-    showToast(`✨ "${cfg.label}" 인터뷰 적용 완료 — 콘텐츠 ${filledCount}/8 항목 반영`);
-    closePresetPop();
-  }
-}
-
 /* 👁️ 현재 선택 요약 바 — 기본 숨김, 토글로 표시/숨김 */
 document.getElementById('summaryToggleBtn').addEventListener('click', () => {
   const bar = document.getElementById('summaryBar');
@@ -4494,13 +5346,6 @@ document.getElementById('summaryToggleBtn').addEventListener('click', () => {
 });
 
 
-/* 🎤 인터뷰로 시작 — 인라인 인터뷰 열기 */
-document.getElementById('wizardOpenBtn').addEventListener('click', () => {
-  const w = document.getElementById('wizardInline');
-  w.style.display = w.style.display === 'none' ? 'block' : 'none';
-  w.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  document.getElementById('wzResult').innerHTML = '';
-});
 
 function renderBuiltinPresets() {
   const g = document.getElementById('presetGrid');
@@ -4559,45 +5404,6 @@ document.querySelectorAll('.btn').forEach(b => b.addEventListener('click', e => 
 
 renderSlots();
 </script>
-<!-- ===== AI 컴포저 탭: 한 번에 구성 — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
-<script>
-(() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다 (다른 스크립트와 이름이 겹쳐도 안전)
-/* ================================================================
-   AI 컴포저 탭: 한 번에 구성 (요청 한 줄 → 축·콘텐츠 구성)
-   ================================================================ */
-async function onceSubmit() {
-  const requestInput = document.getElementById('aiRequest');
-  const userRequest = requestInput.value.trim();
-  requestInput.removeAttribute('aria-invalid');
-  const credentials = readDeepSeekCredentials();
-  if (!credentials) return;
-  if (!userRequest) {
-    requestInput.setAttribute('aria-invalid', 'true');
-    setAIStatus('error', '만들고 싶은 영상을 한국어로 입력하세요.');
-    requestInput.focus();
-    return;
-  }
-  await runAIJob(() => runAIComposer(credentials.apiKey, credentials.model, userRequest), [credentials.apiKey]);
-  document.getElementById('aiGenerateBtn').focus();
-}
-document.getElementById('aiClearKeyBtn').addEventListener('click', () => {
-  const apiKeyInput = document.getElementById('aiApiKey');
-  apiKeyInput.value = '';
-  apiKeyInput.removeAttribute('aria-invalid');
-  setAIStatus('default', 'API 키를 지웠습니다. 이 탭의 입력 메모리에 키가 남아 있지 않습니다.');
-  apiKeyInput.focus();
-});
-document.getElementById('aiRequest').addEventListener('input', event => event.currentTarget.removeAttribute('aria-invalid'));
-AITabs.register({
-  key: 'once', label: '한 번에 구성', panelId: 'aiPanelOnce', buttonId: 'aiTabOnce', order: 10,
-  onSubmit: onceSubmit,
-  setLocked(busy) {
-    ['aiRequest', 'aiGenerateBtn', 'aiClearKeyBtn'].forEach(id => { document.getElementById(id).disabled = busy; });
-    document.getElementById('aiGenerateLabel').textContent = busy ? 'AI로 구성 중...' : 'AI로 구성하기';
-  }
-});
-})();
-</script>
 <!-- ===== AI 컴포저 탭: 💬 자유대화로 기획하기 — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
 <script>
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다 (다른 스크립트와 이름이 겹쳐도 안전)
@@ -4622,11 +5428,11 @@ const CHAT_SYSTEM_RULES = [
   '[길이와 컷] 길이는 10s·15s·20s·30s·auto 중 하나다. 컷 수는 길이로 고정된다: 10s=3컷, 15s=4컷, 20s=5컷, 30s=6컷, auto=4컷(영상 편집 작업은 항상 4컷). 길이가 정해지면 정확히 그 수만큼 컷을 사용자와 함께 짜서 plan.cuts에 순서대로 넣는다. 첫 컷은 시선을 잡는 훅이다.',
   '[컷 규칙] 한 컷에 카메라 움직임은 하나만. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko + ' '; } catch (e) { return ''; } })() + '컷마다 보이는 동작이 달라야 한다(장소는 같아도 된다). 컷의 scene에는 화면에 실제로 보이는 것만 쓴다: 누가, 어떤 동작을, 어디를 보며, 어떤 소품으로. "분위기가 고조된다" 같은 추상적인 말이나 줄거리 요약은 쓰지 않는다. 주체는 모든 컷에서 같은 말로 부른다. 주체의 겉모습(종류나 나이·성별, 색, 옷·소품, 눈에 띄는 특징)은 초안에서 한 번 정해 plan.subject에 함께 적는다. 컷의 scene에는 카메라 움직임을 쓰지 않고 camera 칸에만 쓴다. 한 컷에는 주된 동작을 하나만 넣는다. 인물이나 동물이 직접 말하는 컷은 말하는 이의 얼굴과 입이 화면에 보이게 짠다. 눈에 맺히는 빛·반사·반짝임은 적지 않는다(눈이 발광하는 영상이 나온다). 빛은 얼굴·털·윤곽에 닿는 것으로 적는다. 컷은 촬영 대본처럼 순서대로 짠다: 컷마다 light에 그 컷의 조명과 질감(빛이 어디서 어떤 색으로 드는지, 앞 컷에서 바뀌면 어떻게 바뀌는지)을, sound에 그 컷에서 실제로 나는 효과음(어떤 동작에서 나는 소리인지)을 적는다. "고급스럽게", "영화처럼", "하이퍼리얼" 같은 추상적인 채움말은 쓰지 않고 보이는 것과 들리는 것으로 풀어 쓴다. 대사는 한국어다. 사용자가 정한 대사는 기본적으로 그대로 둔다. 분량 기준은 컷 길이 1초당 한글 4자 정도다(3초 컷 12자, 4초 컷 16자, 5초 컷 20자). 실제 생성 시험에서 이보다 많으면 말이 급하고 어색해졌다. 30초 영상 전체로는 120자 안팎이 한계다. 사용자가 준 대본이 이 기준을 넘으면 초안을 내기 전에 먼저 알리고, 대사를 고치지 않는 방법부터 제안한다: 영상을 두 편으로 나누기, 길이 늘리기. 넘는 컷이 있으면 먼저 문장을 통째로 옆 컷으로 옮기는 안을 낸다. 그래도 넘치고, 고쳐도 어색해지지 않는 경우에만 다듬는다: 말투·추임새·끝맺음·핵심 단어·반전 문장은 살리고 겹치는 말만 덜어 낸다. 다듬은 문장은 반드시 "원래 → 수정"으로 나란히 보여 주고 사용자가 좋다고 한 뒤에만 plan에 넣는다. 뚝뚝 끊기는 전보체나 뜻이 바뀌는 축약은 하지 않는다. 자연스럽게 다듬을 수 없으면 손대지 말고 영상 길이를 늘리거나 그대로 두자고 한다. 화면 글자·자막은 사용자가 원할 때만 넣는다. 해상도 같은 생성 파라미터와 최종 프롬프트 문장은 다루지 않는다. 최종 프롬프트는 메이커가 규칙대로 만든다.',
   '[화면 비율] 올릴 곳이 정해지면 plan.ratio에 비율을 적는다: 쇼츠·릴스·틱톡 등 세로 영상은 9:16, 유튜브·TV 등 가로 영상은 16:9, 정사각 피드는 1:1. 그 밖에 4:3, 3:4, 21:9도 가능하다. 올릴 곳을 모르면 비워 두고, 목적을 물을 때 함께 확인한다.',
-  '[만든 뒤 수정] 프롬프트를 만든 뒤 사용자가 값을 바꾸자고 하면 plan.axes나 plan.cuts에 반영하고, 다시 "이 기획으로 프롬프트 만들기"를 누르라고 안내한다. plan.axes에 이미 있는 값은 사용자가 바꾸자고 하기 전에는 그대로 둔다.',
+  '[만든 뒤 수정] 프롬프트를 만든 뒤 사용자가 값을 바꾸자고 하면 plan.axes나 plan.cuts에 반영하고, 다시 "마무리"를 누르라고 안내한다. plan.axes에 이미 있는 값은 사용자가 바꾸자고 하기 전에는 그대로 둔다.',
   '[사진] 사용자가 사진을 첨부하면 첨부 순서대로 사진1, 사진2로 부르고, 보이는 내용을 짧게 확인한 뒤 쓰임(인물·제품 참조, 시작 프레임, 끝 프레임, 배경·스타일 참조)을 정해 plan.photos에 넣는다. 실존 인물의 얼굴 사진은 참조로 쓸 수 없다고 안내한다. 사진을 쓰면 작업 유형도 그에 맞게 고른다.',
   '[현재 메이커 설정] 사용자 메시지 앞의 [컨텍스트]에 현재 메이커 설정이 올 수 있다. 사용자가 "지금 설정에서 길이만 바꿔"처럼 기존 설정을 가리킬 때만 그것을 그대로 이어받아 바뀐 부분만 고친다. 새 영상을 기획하면 무시한다.',
   '[내 기본값] [컨텍스트]에 "내 기본값"이 있으면 사용자가 미리 저장해 둔 취향이다. 사용자가 이번 대화에서 다르게 말하지 않는 한 그대로 따른다: axes에 있는 값은 처음부터 plan.axes에 넣고 그 항목은 다시 묻지 않으며, note의 문장은 기획 전체에 반영한다. 첫 초안을 낼 때 "저장해 두신 기본값을 반영했습니다" 한 줄로만 알린다. 기본값의 axes는 네가 판단해서 바꾸지 않는다(주체가 동물이어도, 톤이 달라 보여도 그대로 둔다). 사용자가 이번 대화에서 그 항목을 다르게 하자고 직접 말했을 때만 바꾸고, 그때 그 축 ID를 plan.overrides 배열에 넣는다. 그 밖에는 overrides를 빈 배열로 둔다.',
-  '[기획 카드] plan은 누적이다. [컨텍스트]의 현재 기획 카드를 기준으로 이번에 바뀐 것만 고쳐 매번 전체를 다시 반환한다. 미정 항목은 빈 문자열이나 빈 배열로 둔다. 모든 항목과 컷이 정해지면 짧게 요약하고 "이 기획으로 프롬프트 만들기" 버튼을 누르라고 안내한다.',
+  '[기획 카드] plan은 누적이다. [컨텍스트]의 현재 기획 카드를 기준으로 이번에 바뀐 것만 고쳐 매번 전체를 다시 반환한다. 미정 항목은 빈 문자열이나 빈 배열로 둔다. 모든 항목과 컷이 정해지면 짧게 요약하고 "마무리" 버튼을 누르라고 안내한다.',
   '[출력] 반드시 아래 형태의 JSON 객체 하나만 출력한다. suggestions는 사용자가 눌러서 바로 답할 수 있는 짧은 답 2~4개(각 20자 이내)이고, 필요 없으면 빈 배열이다.',
   '{"reply":"사용자에게 보일 한국어 답","suggestions":["답1","답2"],"plan":{"kind":"영상 유형","goal":"목적·볼 사람·올릴 곳","ratio":"9:16","duration":"15s","subject":"주체","event":"사건·동작","scene":"장면·배경","dialog":"핵심 대사 또는 없음","tone":"전체 톤","hook":"첫 훅","cta":"CTA 또는 없음","ending":"끝 장면","cuts":[{"scene":"컷1 피사체와 구체적 행동","dialog":"컷1 대사·내레이션 문장 또는 빈 문자열","narration":false,"camera":"카메라 움직임 하나","light":"이 컷의 조명·질감","sound":"이 컷에서 나는 효과음"}],"photos":[{"n":1,"use":"제품 참조"}],"open":["전체 분위기","대사 필요 여부"],"overrides":[],"axes":{"task":["t2v"],"duration":["15s"]}}}'
 ].join('\n');
@@ -4692,6 +5498,10 @@ function renderMyDefaults() {
 let chatDefaultOverrides = new Set();
 
 let chatPlan = null;       // 정리된 기획 카드 (없으면 null)
+let chatThinking = '';     // AI가 답을 쓰는 중이면 그 말 (생각 중 말풍선)
+let chatFailedText = null; // 보내지 못한 메시지 (다시 보내기 버튼)
+const CHAT_ACTION_COPY = '📋 프롬프트 복사';
+const CHAT_ACTION_KO = '🇰🇷 한글로 보기';
 const chatMessages = [];   // { role: 'user'|'assistant'|'note', text, images: [dataURL] }
 let chatPendingImages = [];
 
@@ -4726,14 +5536,20 @@ function renderChatSuggestions() {
   const box = document.getElementById('aiChatSuggest');
   box.textContent = '';
   const last = chatMessages.length ? chatMessages[chatMessages.length - 1] : null;
-  const items = !chatMessages.length ? CHAT_STARTERS : (last.role === 'assistant' && last.suggestions ? last.suggestions : []);
+  const items = last && last.role === 'assistant' && last.suggestions ? last.suggestions : [];
   items.forEach(text => {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'ai-chip';
     chip.textContent = text;
     chip.disabled = AITabs.isBusy();
-    chip.addEventListener('click', () => (text === CHAT_FORCE_FINALIZE ? finalizeChatPlan(true) : sendChatMessage(text)));
+    if (text === CHAT_ACTION_COPY || text === CHAT_ACTION_KO) chip.classList.add('action');
+    chip.addEventListener('click', () => {
+      if (text === CHAT_FORCE_FINALIZE) return finalizeChatPlan(true);
+      if (text === CHAT_ACTION_COPY) { const b = document.getElementById('copyBtn'); if (b) b.click(); return; }
+      if (text === CHAT_ACTION_KO) { const b = document.getElementById('langToggleBtn'); if (b) b.click(); return; }
+      sendChatMessage(text);
+    });
     box.appendChild(chip);
   });
 }
@@ -4782,7 +5598,7 @@ function renderChatPlan() {
   const cuts = document.createElement('div');
   cuts.className = 'ai-plan-cuts';
   const cutHead = document.createElement('div');
-  cutHead.textContent = `${cutsDone ? '✅' : '⬜'} 컷 구성 ${filledCuts}/${target || '?'}${target ? '' : ' (길이가 정해지면 컷 수가 정해집니다)'}`;
+  cutHead.textContent = `${cutsDone ? '✅' : '⬜'} 컷 구성 ${filledCuts}/${target || chatPlan.cuts.length}`;
   cuts.appendChild(cutHead);
   const slots = chatPlan.duration && chatPlan.duration !== 'auto' && (chatPlan.axes.task || [])[0] !== 'edit'
     ? timeSlotsForSeconds(durationKeySeconds(chatPlan.duration)) : null;
@@ -4800,16 +5616,11 @@ function renderChatPlan() {
     }
     cuts.appendChild(line);
   }
-  card.appendChild(cuts);
+  if (target || chatPlan.cuts.length) card.appendChild(cuts);
 
   const extras = [];
   const voice = chatPlanVoice(chatPlan);
-  if (voice.noDialogue) extras.push('🎙 목소리: 대사 없음');
-  else if (voice.hasDialogue) extras.push(`${voice.missing.length ? '⬜' : '✅'} 🎙 목소리(전 구간 통일): ${voice.parts.map(part => `${part[0]} ${part[1] || '미정'}`).join(' / ')}`);
-  if (chatPlan.open.length) extras.push(`❓ 남은 질문: ${chatPlan.open.join(' · ')}`);
   if (chatPlan.photos.length) extras.push(`사진: ${chatPlan.photos.map(photo => `사진${photo.n}=${photo.use}`).join(', ')}`);
-  const axisIds = Object.keys(chatPlan.axes).filter(id => id !== 'duration');
-  if (axisIds.length) extras.push(`메이커 선택 ${axisIds.length}개: ${axisIds.map(id => chatPlan.axes[id].map(key => axisLabel(id, key).replace(/\s*[—(→].*$/, '')).join('·')).join(' / ')}`);
   extras.forEach(text => {
     const line = document.createElement('div');
     line.className = 'ai-plan-axes';
@@ -4818,20 +5629,77 @@ function renderChatPlan() {
   });
 }
 
+/* 입력창 안내 문구를 대화 상황에 맞춘다 — AI가 지금 묻는 것 / 다 됐으면 마무리 안내 */
+function updateChatPlaceholder() {
+  const input = document.getElementById('aiChatInput');
+  if (!input) return;
+  let hint = '만들고 싶은 영상을 편하게 말해 보세요';
+  if (chatMessages.length && chatPlan) {
+    const missing = chatPlanUnresolved(chatPlan);
+    if (chatPlan.open.length) hint = `「${chatPlan.open[0]}」에 대해 답해 보세요 · 맡기면 제가 정해요`;
+    else if (missing.length) hint = `남은 것: ${missing.slice(0, 2).join(', ')} — 말해 주거나 「채워서 만들어줘」`;
+    else hint = '바꿀 게 있으면 말해 주세요 · 다 됐으면 🎬 마무리';
+  } else if (chatMessages.length) {
+    hint = '이어서 말해 보세요';
+  }
+  input.placeholder = hint;
+}
+/* 보내기 전 쓰던 글은 이 브라우저에 임시 저장 (새로고침해도 남게) — 보내면 지운다 */
+const CHAT_DRAFT_KEY = 'seedanceChatDraft';
+function saveChatDraft(value) {
+  try { if (value) localStorage.setItem(CHAT_DRAFT_KEY, value.slice(0, 4000)); else localStorage.removeItem(CHAT_DRAFT_KEY); } catch (error) { /* 저장 못 해도 입력은 그대로 */ }
+}
+function syncSendState() {
+  const input = document.getElementById('aiChatInput');
+  const send = document.getElementById('aiChatSendBtn');
+  if (send) send.classList.toggle('empty', !input.value.trim() && !chatPendingImages.length);
+}
+
+/* 마무리 준비도: 기획 카드가 얼마나 찼는지와 남은 것 — 마무리 버튼 바로 옆에서 늘 보이게 */
+function renderChatReady() {
+  const text = document.getElementById('aiChatReadyText');
+  const bar = document.getElementById('aiChatReadyBar');
+  const box = document.getElementById('aiChatReady');
+  const meta = document.getElementById('aiChatMeta');
+  if (meta) {
+    const turns = chatMessages.filter(m => m.role === 'user').length;
+    const photos = chatImageCount();
+    meta.textContent = turns ? `대화 ${turns}번${photos ? ` · 사진 ${photos}장` : ''}` : '';
+  }
+  updateChatPlaceholder();
+  if (!text || !bar || !box) return;
+  if (!chatPlan) {
+    text.textContent = chatMessages.length ? '기획 카드를 만드는 중입니다' : '원하는 영상을 말하면 기획이 시작됩니다';
+    bar.style.width = '0%';
+    box.dataset.state = 'empty';
+    return;
+  }
+  const fields = [chatPlan.duration, chatPlan.ratio].concat(PLAN_TEXT_FIELDS.map(([field]) => chatPlan[field]));
+  const target = chatPlanCutTarget(chatPlan);
+  const cutsDone = target > 0 && chatPlan.cuts.filter(cut => cut.scene).length === target;
+  const total = fields.length + 1;
+  const done = fields.filter(Boolean).length + (cutsDone ? 1 : 0);
+  /* 「목소리」와 「목소리(말투·화자)」처럼 겹치는 항목은 자세한 쪽만 남긴다 */
+  const raw = chatPlanUnresolved(chatPlan);
+  const missing = raw.filter(item => !raw.some(other => other !== item && other.startsWith(item)));
+  bar.style.width = `${Math.round(done / total * 100)}%`;
+  box.dataset.state = missing.length ? 'partial' : 'ready';
+  text.textContent = missing.length
+    ? `기획 ${done}/${total} · 남은 것: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` 외 ${missing.length - 3}` : ''}`
+    : '기획 준비 완료 · 마무리하면 장면까지 채워 완성합니다';
+}
+
 function renderChatLog() {
   const log = document.getElementById('aiChatLog');
   log.textContent = '';
   renderChatSuggestions();
   renderChatPlan();
+  renderChatReady();
   if (!chatMessages.length) {
     const opening = document.createElement('div');
     opening.className = 'ai-msg assistant';
-    opening.textContent = '어떤 영상을 만들고 싶으세요? 무엇을, 누구에게 보여 주려는 영상인지부터 편하게 말씀해 주세요. 제가 빠진 부분을 하나씩 여쭤보면서 같이 완성하겠습니다.';
+    opening.textContent = '어떤 영상을 만들고 싶으세요? 무엇을, 누구에게 보여 주려는 영상인지부터 편하게 말씀해 주세요. 제가 빠진 부분을 하나씩 여쭤보면서 같이 완성하겠습니다. 원하는 걸 한 번에 다 적고 왼쪽의 「🎬 마무리」를 눌러도 됩니다.';
     log.appendChild(opening);
-    const empty = document.createElement('div');
-    empty.className = 'ai-chat-empty';
-    empty.textContent = '정해진 내용은 아래 기획 카드에 쌓이고, "이 기획으로 프롬프트 만들기"를 누르면 메이커 규칙대로 프롬프트가 만들어집니다. 사진도 첨부할 수 있습니다.';
-    log.appendChild(empty);
     return;
   }
   let imageNumber = 0;
@@ -4846,13 +5714,39 @@ function renderChatLog() {
     }
     if (message.text) bubble.appendChild(document.createTextNode(message.text));
     log.appendChild(bubble);
+    if (message.applied) {
+      const applied = document.createElement('div');
+      applied.className = 'ai-msg-applied';
+      applied.textContent = `↳ 프롬프트 반영 · ${message.applied}`;
+      log.appendChild(applied);
+    }
   });
+  if (chatFailedText !== null && !chatThinking) {
+    const failed = document.createElement('div');
+    failed.className = 'ai-msg note chat-failed';
+    failed.appendChild(document.createTextNode('⚠ 보내지 못했습니다. 메시지는 입력칸에 그대로 있어요. '));
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'ai-chip';
+    retry.textContent = '다시 보내기';
+    retry.addEventListener('click', () => sendChatMessage());
+    failed.appendChild(retry);
+    log.appendChild(failed);
+  }
+  if (chatThinking) {
+    const typing = document.createElement('div');
+    typing.className = 'ai-msg assistant typing';
+    typing.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+    typing.appendChild(document.createTextNode(chatThinking));
+    log.appendChild(typing);
+  }
   log.scrollTop = log.scrollHeight;
 }
 
 function renderChatAttachments() {
   const list = document.getElementById('aiChatAttachList');
   list.textContent = '';
+  setTimeout(syncSendState, 0);
   const base = chatImageCount();
   chatPendingImages.forEach((dataUrl, index) => {
     list.appendChild(makeChatThumb(dataUrl, base + index + 1, () => {
@@ -4991,7 +5885,9 @@ async function sendChatMessage(presetText) {
   }
 
   const userMessage = { role: 'user', text, images: chatPendingImages.slice() };
+  chatFailedText = null;
   chatMessages.push(userMessage);
+  saveChatDraft('');
   chatPendingImages = [];
   if (!fromChip) input.value = '';
   renderChatAttachments();
@@ -5014,12 +5910,22 @@ async function sendChatMessage(presetText) {
       overrides.filter(axisId => MY_DEFAULT_AXIS_IDS.includes(axisId)).forEach(axisId => chatDefaultOverrides.add(axisId));
       applyMyDefaultsToPlan(chatPlan, chatDefaultOverrides);
     }
-    chatMessages.push({ role: 'assistant', text: reply, images: [], suggestions });
-    setAIStatus('default', '기획 카드가 채워지면 "이 기획으로 프롬프트 만들기"를 누르세요.');
+    const assistantMessage = { role: 'assistant', text: reply, images: [], suggestions };
+    chatMessages.push(assistantMessage);
+    let previewed = false;
+    const before = makerDigest();
+    try { previewed = payload ? previewPlanOnMaker(chatPlan) : false; }
+    catch (error) { console.warn('[자유대화] 프롬프트 바로 반영 실패:', error && error.name); }
+    if (previewed) assistantMessage.applied = describeMakerChange(before, makerDigest());
+    setAIStatus('default', previewed
+      ? '정해진 내용을 프롬프트에 바로 반영했습니다. 장면 문장까지 채우려면 「🎬 마무리」를 누르세요.'
+      : '기획 카드가 채워지면 「🎬 마무리」를 누르세요.');
   }, [credentials.apiKey], {
-    onStart: renderChatLog,
+    onStart() { chatThinking = '답을 쓰고 있어요'; renderChatLog(); },
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
     onError() {
+      chatFailedText = text;
+      saveChatDraft(text);
       const index = chatMessages.indexOf(userMessage);
       if (index !== -1) chatMessages.splice(index, 1);
       chatPendingImages = userMessage.images;
@@ -5027,12 +5933,76 @@ async function sendChatMessage(presetText) {
       renderChatAttachments();
     },
     onFinally() {
+      chatThinking = '';
       renderChatLog();
+      autoGrowChatInput();
       input.focus();
     }
   });
 }
 
+
+/* 기획 카드를 메이커에 바로 반영 — 대화할 때마다 오른쪽 프롬프트가 자란다.
+   언어와 무관한 것(44축·길이·컷 수·화면 비율)과 한국어가 맞는 컷 대사만 넣는다. 카드의 장면·카메라·조명·효과음은
+   한국어라 중국어 프롬프트에 섞이지 않게 넣지 않고 「채울 곳」으로 두었다가 「마무리」에서 중국어로 채운다.
+   이미 마무리한 컷 문장은 컷 수가 같으면 그대로 둔다 (대사만 바꿔도 장면이 지워지지 않게) */
+function previewPlanOnMaker(plan) {
+  if (!plan || (!Object.keys(plan.axes).length && !plan.duration)) return false;
+  const task = plan.axes.task && AI_TASKS.includes(plan.axes.task[0]) ? plan.axes.task[0] : 't2v';
+  const baseline = pickBaselinePreset(plan, task);
+  const baseAxes = baseline ? baselineAxesOf(baseline) : {};
+  const axes = {};
+  AXES.forEach(axis => {
+    if (!axisAppliesToTask(axis, task)) return;
+    const allowed = new Set(allowedOptionsForTask(axis, task).map(option => option.k));
+    const planned = plan.axes[axis.id] && plan.axes[axis.id].length ? plan.axes[axis.id] : (baseAxes[axis.id] || []);
+    const keys = (axis.id === 'task' ? [task] : planned).filter(key => allowed.has(key));
+    if (keys.length) axes[axis.id] = axis.type === 'single' ? keys.slice(0, 1) : keys;
+  });
+  const durationKey = plan.duration || (axes.duration || [])[0] || '';
+  const previous = contentInput.timeline || [];
+  const count = durationKey ? stageCountFor(durationKey, task) : previous.length;
+  const keepWritten = previous.length === count;
+  const dialogueOff = (axes.lang || []).includes('none');
+  const timeline = Array.from({ length: count }, (_, index) => {
+    const cut = plan.cuts[index] || {};
+    const before = keepWritten ? previous[index] : {};
+    const line = String(cut.dialog || '').replace(/[{}]/g, '').trim();
+    const useLine = line && !dialogueOff && containsKorean(line) && !containsHan(line) && !/^없음\.?$/.test(line);
+    return {
+      scene: before.scene || '', dialog: useLine ? line : (before.dialog || ''), cam: before.cam || '',
+      narration: useLine ? cut.narration === true : before.mode === 'vo',
+      light: before.light || '', sfx: before.sfx || '', hands: before.hands || ''
+    };
+  });
+  const content = {};
+  AI_CONTENT_FIELDS.forEach(field => { content[field] = contentInput[field] || ''; });
+  applyAIComposition({ axes, content, timeline });
+  if (plan.ratio && (task === 't2v' || task === 'r2v')) setMakerRatio(plan.ratio);
+  return true;
+}
+
+/* 프롬프트가 무엇이 바뀌었는지 한 줄로 (대화 답마다 말풍선 아래에 붙인다) */
+function makerDigest() {
+  const timeline = contentInput.timeline || [];
+  return {
+    axes: AXES.filter(axis => state[axis.id].size).length,
+    duration: state.duration && state.duration.size ? axisLabel('duration', Array.from(state.duration)[0]).split(' — ')[0] : '',
+    cuts: timeline.length,
+    lines: timeline.filter(entry => entry.dialog).length,
+    ratio: (document.getElementById('p_ratio') || {}).value || ''
+  };
+}
+function describeMakerChange(before, after) {
+  const parts = [];
+  if (after.duration && after.duration !== before.duration) parts.push(after.duration);
+  if (after.cuts !== before.cuts) parts.push(`${after.cuts}컷`);
+  if (after.lines !== before.lines) parts.push(`대사 ${after.lines}줄`);
+  if (after.ratio && after.ratio !== before.ratio && after.ratio !== 'adaptive') parts.push(`비율 ${after.ratio}`);
+  const diff = after.axes - before.axes;
+  parts.push(diff ? `축 ${after.axes}개 (${diff > 0 ? '+' : ''}${diff})` : `축 ${after.axes}개`);
+  return parts.join(' · ');
+}
 
 /* 아직 안 정해진 것 목록 (버튼을 눌렀을 때 먼저 확인) */
 function chatPlanUnresolved(plan) {
@@ -5134,13 +6104,17 @@ async function finalizeChatPlan(force) {
       }
       /* 적용된 축을 카드에 고정해 다음에 다시 만들어도 흔들리지 않게 한다 */
       Object.entries(result.value.axes).forEach(([axisId, keys]) => { chatPlan.axes[axisId] = keys.slice(); });
-      chatMessages.push({ role: 'assistant', images: [], text: chatAppliedSummary(result), suggestions: ['이대로 좋아', '바꾸고 싶은 게 있어'] });
+      chatMessages.push({ role: 'assistant', images: [], text: chatAppliedSummary(result), suggestions: [CHAT_ACTION_COPY, CHAT_ACTION_KO, '바꾸고 싶은 게 있어'] });
     } else {
       chatMessages.push({ role: 'note', text: '이 기획을 메이커에 적용했습니다. 아래 축 선택과 프롬프트를 확인한 뒤 복사하세요.', images: [] });
     }
     showToast('🎬 기획을 메이커에 적용했습니다');
-  }, [credentials.apiKey], { onStart: renderChatLog, onFinally: renderChatLog });
+  }, [credentials.apiKey], {
+    onStart() { chatThinking = '마무리하는 중 — 장면을 중국어로 쓰고 규칙을 검증하고 있어요'; renderChatLog(); },
+    onFinally() { chatThinking = ''; renderChatLog(); }
+  });
   if (applied) {
+    window.dispatchEvent(new CustomEvent('seedance:finalized'));
     const output = document.getElementById('promptOut');
     if (output && output.scrollIntoView) output.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
@@ -5181,6 +6155,88 @@ document.getElementById('aiChatFile').addEventListener('change', async event => 
   await addChatImages(picker.files);
   picker.value = '';
 });
+/* 입력창은 내용만큼 늘어난다 (최대 8줄쯤) */
+function autoGrowChatInput() {
+  const input = document.getElementById('aiChatInput');
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
+}
+document.getElementById('aiChatInput').addEventListener('input', event => {
+  autoGrowChatInput();
+  saveChatDraft(event.currentTarget.value);
+  syncSendState();
+});
+/* 입력칸이 비었을 때 ↑ — 마지막으로 보낸 말을 다시 불러와 고쳐 보낸다 */
+document.getElementById('aiChatInput').addEventListener('keydown', event => {
+  if (event.key !== 'ArrowUp' || event.isComposing || event.currentTarget.value) return;
+  const last = chatMessages.slice().reverse().find(message => message.role === 'user' && message.text);
+  if (!last) return;
+  event.preventDefault();
+  event.currentTarget.value = last.text;
+  autoGrowChatInput();
+  syncSendState();
+});
+/* 처음 열 때 임시 저장한 글 되살리기 */
+(() => {
+  try {
+    const draft = localStorage.getItem(CHAT_DRAFT_KEY);
+    const input = document.getElementById('aiChatInput');
+    if (draft && !input.value) { input.value = draft; setTimeout(autoGrowChatInput, 0); }
+  } catch (error) { /* 저장소를 못 쓰면 그냥 빈 칸 */ }
+  syncSendState();
+})();
+/* 🎤 말로 입력 — Chrome 음성 인식(한국어). 지원하지 않는 브라우저에서는 버튼을 숨긴다.
+   말소리는 브라우저의 음성 인식 서비스로 보내져 글자로 바뀐다 (버튼을 누를 때만) */
+(() => {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const mic = document.getElementById('aiChatMicBtn');
+  if (!Recognition || !mic) return;
+  mic.hidden = false;
+  let rec = null;
+  let base = '';
+  const stop = () => { if (rec) { try { rec.stop(); } catch (error) { /* 이미 멈춤 */ } } };
+  mic.addEventListener('click', () => {
+    if (rec) return stop();
+    const input = document.getElementById('aiChatInput');
+    rec = new Recognition();
+    rec.lang = 'ko-KR';
+    rec.interimResults = true;
+    rec.continuous = true;
+    base = input.value ? input.value.replace(/\s*$/, ' ') : '';
+    rec.onresult = event => {
+      let heard = '';
+      for (let i = 0; i < event.results.length; i++) heard += event.results[i][0].transcript;
+      input.value = base + heard;
+      autoGrowChatInput();
+      syncSendState();
+      saveChatDraft(input.value);
+    };
+    rec.onerror = event => {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') setAIStatus('error', '마이크를 쓸 수 없습니다. 브라우저 주소창의 마이크 권한을 허용해 주세요.');
+      else if (event.error !== 'no-speech' && event.error !== 'aborted') setAIStatus('error', `음성 인식이 멈췄습니다 (${event.error}).`);
+    };
+    rec.onend = () => { rec = null; mic.classList.remove('listening'); mic.setAttribute('aria-pressed', 'false'); input.focus(); };
+    try {
+      rec.start();
+      mic.classList.add('listening');
+      mic.setAttribute('aria-pressed', 'true');
+    } catch (error) { rec = null; setAIStatus('error', '음성 인식을 시작하지 못했습니다.'); }
+  });
+  document.getElementById('aiChatSendBtn').addEventListener('click', stop, true);
+})();
+/* 사진을 대화창에 끌어다 놓으면 첨부 */
+(() => {
+  const panel = document.getElementById('aiPanelChat');
+  const hasFiles = event => event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files');
+  panel.addEventListener('dragover', event => { if (!hasFiles(event)) return; event.preventDefault(); panel.classList.add('drop'); });
+  panel.addEventListener('dragleave', event => { if (event.target === panel || !panel.contains(event.relatedTarget)) panel.classList.remove('drop'); });
+  panel.addEventListener('drop', event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    panel.classList.remove('drop');
+    if (!AITabs.isBusy()) addChatImages(event.dataTransfer.files);
+  });
+})();
 document.getElementById('aiChatInput').addEventListener('paste', event => {
   const files = Array.from((event.clipboardData && event.clipboardData.files) || []).filter(file => file.type.startsWith('image/'));
   if (!files.length) return;
@@ -5192,10 +6248,13 @@ document.getElementById('aiChatResetBtn').addEventListener('click', () => {
   chatMessages.length = 0;
   chatPendingImages = [];
   chatPlan = null;
+  chatFailedText = null;
   document.getElementById('aiChatInput').value = '';
+  autoGrowChatInput();
   renderChatAttachments();
   renderChatLog();
   setAIStatus('default', '새 대화를 시작합니다. 메이커의 현재 선택은 그대로입니다.');
+  window.dispatchEvent(new CustomEvent('seedance:chat-reset'));
 });
 
 /* 상단 「💬 자유대화로 기획」 버튼 — AI 컴포저의 대화 탭을 열고 그 위치로 이동 */
@@ -5212,7 +6271,8 @@ AITabs.register({
   key: 'chat', label: '💬 자유대화로 기획하기', panelId: 'aiPanelChat', buttonId: 'aiTabChat', order: 20,
   onShow: renderChatLog,
   setLocked(busy) {
-    ['aiChatInput', 'aiChatSendBtn', 'aiChatAttachBtn', 'aiChatFinalizeBtn', 'aiChatResetBtn'].forEach(id => { document.getElementById(id).disabled = busy; });
+    ['aiChatInput', 'aiChatSendBtn', 'aiChatAttachBtn', 'aiChatMicBtn', 'aiChatFinalizeBtn', 'aiChatResetBtn'].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = busy; });
+    document.querySelectorAll('#aiChatSuggest .ai-chip, #aiChatLog .chat-failed .ai-chip').forEach(chip => { chip.disabled = busy; });
   }
 });
 })();
@@ -5228,6 +6288,8 @@ AITabs.register({
    ================================================================ */
 const GEMINI_MODEL = 'gemini-3.5-flash';
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com';
+/* 비밀번호 로그인이면 Gemini도 중계 서버를 거친다 (키 칸에는 서버 통행증) */
+function upGeminiBase() { return window.SeedanceRoute && window.SeedanceRoute.proxy ? `${window.SeedanceRoute.proxy}/gemini` : GEMINI_BASE; }
 const GEMINI_INLINE_MAX_BYTES = 14 * 1024 * 1024;   // 이보다 크면 파일 업로드 방식 (요청 한도 20MB, base64로 약 1.33배)
 const GEMINI_FILE_MAX_BYTES = 500 * 1024 * 1024;
 const GEMINI_TIMEOUT_MS = 240000;
@@ -5279,12 +6341,14 @@ function upSleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 async function upGeminiFetch(url, init, label) {
   for (let attempt = 1; ; attempt++) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+    /* 중계 서버를 거칠 때는 서버 한도(150초)보다 먼저 끊어 「응답 시간 초과」를 분명히 알린다 */
+    const limitMs = window.SeedanceRoute && window.SeedanceRoute.proxy ? 140000 : GEMINI_TIMEOUT_MS;
+    const timer = setTimeout(() => controller.abort(), limitMs);
     let response;
     try {
       response = await fetch(url, Object.assign({}, init, { signal: controller.signal }));
     } catch (error) {
-      if (error && error.name === 'AbortError') throw new Error(`Gemini ${label} 응답 시간이 ${GEMINI_TIMEOUT_MS / 1000}초를 넘어 중단했습니다.`);
+      if (error && error.name === 'AbortError') throw new Error(`Gemini ${label} 응답 시간이 ${limitMs / 1000}초를 넘어 중단했습니다.`);
       throw new Error(`네트워크 오류로 Gemini에 연결하지 못했습니다 (${label}). 인터넷 연결을 확인하세요.`);
     } finally {
       clearTimeout(timer);
@@ -5310,7 +6374,7 @@ async function upGeminiFetch(url, init, label) {
 }
 async function callGemini(apiKey, parts, opts) {
   const options = opts || {};
-  const response = await upGeminiFetch(`${GEMINI_BASE}/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+  const response = await upGeminiFetch(`${upGeminiBase()}/v1beta/models/${GEMINI_MODEL}:generateContent`, {
     method: 'POST',
     headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -5348,7 +6412,7 @@ async function upUploadToGemini(apiKey, file) {
     `\r\n--${boundary}--\r\n`
   ]);
   upStatus('loading', `영상 A(${(file.size / 1048576).toFixed(1)}MB)를 Gemini에 올리고 있습니다...`);
-  const response = await upGeminiFetch(`${GEMINI_BASE}/upload/v1beta/files?uploadType=multipart`, {
+  const response = await upGeminiFetch(`${upGeminiBase()}/upload/v1beta/files?uploadType=multipart`, {
     method: 'POST',
     headers: { 'x-goog-api-key': apiKey, 'Content-Type': `multipart/related; boundary=${boundary}` },
     body
@@ -5358,7 +6422,7 @@ async function upUploadToGemini(apiKey, file) {
   for (let i = 0; i < 60 && info.state === 'PROCESSING'; i++) {
     upStatus('loading', `Gemini가 영상을 처리하고 있습니다... (${(i + 1) * 3}초)`);
     await upSleep(3000);
-    info = await (await upGeminiFetch(`${GEMINI_BASE}/v1beta/${info.name}`, { headers: { 'x-goog-api-key': apiKey } }, '처리 확인')).json();
+    info = await (await upGeminiFetch(`${upGeminiBase()}/v1beta/${info.name}`, { headers: { 'x-goog-api-key': apiKey } }, '처리 확인')).json();
   }
   if (info.state !== 'ACTIVE') throw new Error(`Gemini가 영상을 처리하지 못했습니다 (상태: ${info.state || '알 수 없음'}).`);
   return { fileUri: info.uri, mimeType: info.mimeType || mime };
@@ -5779,6 +6843,833 @@ upEl('upResetBtn').addEventListener('click', () => {
 });
 /* onSubmit이 없으므로 이 탭에서 Enter를 눌러도 아무 일도 일어나지 않는다 */
 AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', panelId: 'aiPanelUpgrade', buttonId: 'aiTabUpgrade', order: 30, setLocked: upSetLocked });
+})();
+</script>
+<!-- ===== AI 컴포저 탭: 🎞 생성 결과 (Higgsfield) — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
+<script>
+(() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다
+/* ================================================================
+   🎞 생성 결과 — 복사한 프롬프트로 Higgsfield(Seedance 2.5)에서 바로 영상을 만들고 결과를 모아 본다.
+   각자 자기 컴퓨터의 Higgsfield CLI(정해진 계정 하나)로 만든다: 메이커 → 로컬 도우미(tools/hf-helper.mjs, 127.0.0.1) → CLI.
+   설치는 「설치 파일 받기」(tools/seedance-helper-setup.cmd → install-helper.ps1) 더블클릭 한 번으로 끝나고,
+   도우미는 윈도우를 켤 때 자동으로 숨어서 뜬다. 짝맞춤은 설치가 연 주소(#hfpair=코드)로 저절로 된다.
+   Higgsfield 서버는 브라우저에서 바로 부를 수 없어(CORS) 도우미가 대신 CLI를 실행한다. 생성은 매번 확인을 받는다.
+   ================================================================ */
+const HELPER = 'http://127.0.0.1:8766';
+const TOKEN_KEY = 'seedanceHfHelperToken';
+const HF_RATIOS = ['9:16', '16:9', '1:1', '4:3', '3:4', '21:9'];
+const STATUS_KO = { queued: '대기 중', in_progress: '만드는 중', processing: '만드는 중', completed: '완료', failed: '실패', nsfw: '차단됨', canceled: '취소됨', cancelled: '취소됨' };
+const ACTIVE = ['queued', 'in_progress', 'processing', 'pending'];
+const $ = id => document.getElementById(id);
+let items = [];
+let pollTimer = null;
+let loading = false;
+let helper = { found: false, paired: false, cli: false, account: null, checked: false };
+// 파일로 연 메이커(file://)는 다른 내려받은 HTML과 저장소를 같이 써서 짝맞춤 코드가 샐 수 있다 → 웹 주소에서만 쓴다
+const FILE_MODE = location.protocol === 'file:';
+const WEB_URL = 'https://hamkkebom.github.io/seedance-master-builder/seedance-master-builder.html';
+// 설치 스크립트가 끝나면 「…html#hfpair=코드」로 이 페이지를 연다 → 코드를 저장하고 주소에서 지운다 (서버로 가지 않는 # 뒤)
+// 다른 사이트가 엉뚱한 코드를 심어 연결을 끊지 못하게, 도우미가 「맞다」고 한 코드만 저장한다
+const pairFromLink = (async () => {
+  const m = /[#&]hfpair=([A-Za-z0-9]{8})(?![A-Za-z0-9])/.exec(location.hash || '');
+  if (!m) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* 그대로 둔다 */ }
+  if (FILE_MODE) return;
+  const code = m[1].toUpperCase();
+  try {
+    const r = await fetch(`${HELPER}/health`, { headers: { 'X-Helper-Token': code } });
+    if ((await r.json()).paired) localStorage.setItem(TOKEN_KEY, code);
+  } catch (e) { /* 도우미가 아직 안 떴으면 예전 코드를 그대로 둔다 */ }
+})();
+// 설치·켜기를 누른 뒤에는 도우미가 뜰 때까지 3초마다 찾아본다 (최대 15분 — Node.js 설치·로그인까지 기다림)
+let waitTimer = null;
+function waitForHelper(untilReady = false) {
+  clearInterval(waitTimer);
+  const until = Date.now() + 15 * 60000;
+  waitTimer = setInterval(async () => {
+    if (Date.now() > until) return clearInterval(waitTimer);
+    await probe();
+    if (untilReady ? canUse() : helper.found) {
+      clearInterval(waitTimer); load(); closeSetup();
+      if (canUse()) showToast('🎞 Higgsfield 도우미와 연결했어요');
+    }
+  }, 3000);
+}
+
+function token() { if (FILE_MODE) return ''; try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+function setToken(value) { if (FILE_MODE) return; try { value ? localStorage.setItem(TOKEN_KEY, value) : localStorage.removeItem(TOKEN_KEY); } catch (e) { /* 저장 못 함 */ } }
+function canUse() { return helper.found && helper.paired && helper.cli && !(helper.account && helper.account.locked && helper.account.accountOk === false); }
+async function call(path, init) {
+  const res = await fetch(`${HELPER}${path}`, Object.assign({}, init, {
+    headers: Object.assign({ 'X-Helper-Token': token() }, init && init.body ? { 'Content-Type': 'application/json' } : {})
+  }));
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || `HTTP ${res.status}`); e.status = res.status; throw e; }
+  return data;
+}
+async function probe() {
+  if (FILE_MODE) { helper = { found: false, paired: false, cli: false, account: null, checked: true }; window.SeedanceHF = { connected: false }; renderHelper(); return helper; }
+  try {
+    const h = await call('/health');
+    helper = Object.assign(helper, { found: h.app === 'seedance-hf-helper', paired: !!h.paired, cli: !!h.cli, checked: true });
+    if (helper.paired && helper.cli) {
+      try { helper.account = await call('/account'); } catch (e) { helper.account = { error: String(e.message || e) }; }
+    }
+  } catch (e) {
+    helper = { found: false, paired: false, cli: false, account: null, checked: true };
+  }
+  window.SeedanceHF = { connected: canUse() };
+  renderHelper();
+  return helper;
+}
+function fmtTime(value) {
+  try { return new Date(value).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+}
+function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+
+/* ---------- 도우미 연결 상태 ---------- */
+function renderHelper() {
+  const box = $('hfHelper');
+  if (!box) return;
+  box.textContent = '';
+  box.dataset.state = FILE_MODE ? 'file' : !helper.found ? 'off' : !helper.cli ? 'nocli' : !helper.paired ? 'pair' : 'on';
+  if (FILE_MODE) {
+    box.appendChild(el('div', 'hf-h-title', '🌐 Higgsfield 바로 생성은 웹 주소로 연 메이커에서만 쓸 수 있어요'));
+    box.appendChild(el('small', '', '파일로 연 메이커는 다른 내려받은 파일과 저장 공간을 같이 써서, 내 크레딧을 지키려고 막아 두었어요.'));
+    const a = el('a', 'btn ghost', '웹 메이커 열기 ↗'); a.href = WEB_URL; a.target = '_blank'; a.rel = 'noopener';
+    box.appendChild(a);
+    return;
+  }
+  if (!helper.found) { renderInstall(box); return; }
+  renderConnected(box);
+}
+function renderInstall(box) {
+  {
+    const isWindows = /Win/i.test(navigator.platform || navigator.userAgent || '');
+    box.appendChild(el('div', 'hf-h-title', '🎞 영상을 바로 만들려면 「도우미」를 한 번만 설치해 주세요'));
+    if (!isWindows) {
+      box.appendChild(el('small', '', '지금은 Windows 컴퓨터에서만 설치할 수 있어요.'));
+      return;
+    }
+    const ol = el('ol', 'hf-steps hf-easy');
+    const s1 = el('li');
+    const dl = el('a', 'btn primary hf-big', '⬇ 설치 파일 받기');
+    dl.href = 'tools/seedance-helper-setup.cmd'; dl.download = '시던스-도우미-설치.cmd';
+    dl.addEventListener('click', () => waitForHelper());
+    s1.appendChild(dl);
+    ol.appendChild(s1);
+    ol.appendChild(el('li', '', '받은 「시던스-도우미-설치」 파일을 더블클릭하세요.'));
+    const warn = el('small', '', '파란 「Windows의 PC 보호」 창이 뜨면 「추가 정보」 → 「실행」을 누르세요. 「예/아니요」를 묻는 창이 뜨면 「예」를 누르세요.');
+    ol.lastChild.appendChild(warn);
+    ol.appendChild(el('li', '', '브라우저에 Higgsfield 로그인 화면이 뜨면 안내받은 Higgsfield 계정으로 로그인하세요.'));
+    ol.appendChild(el('li', '', '끝! 이 페이지가 저절로 연결돼요. 다음부터는 아무것도 안 해도 돼요.'));
+    box.appendChild(ol);
+    const again = el('div', 'hf-again');
+    again.appendChild(el('span', '', '이미 설치했는데 이 화면이 보이나요?'));
+    const start = el('a', 'btn ghost', '▶ 도우미 켜기'); start.href = 'seedance-helper://start';
+    start.addEventListener('click', () => waitForHelper());
+    again.appendChild(start);
+    box.appendChild(again);
+  }
+}
+function renderConnected(box) {
+  if (!helper.cli) {
+    box.appendChild(el('div', 'hf-h-title', '⚠ 도우미는 켜졌지만 Higgsfield CLI를 찾지 못했어요'));
+    box.appendChild(el('code', '', 'npm install -g @higgsfield/cli  →  higgsfield auth login  → 도우미 다시 실행'));
+    return;
+  }
+  if (!helper.paired) {
+    box.appendChild(el('div', 'hf-h-title', '🔑 도우미 창에 보이는 「짝맞춤 코드」 8자리를 넣어 주세요 (처음 한 번)'));
+    const row = el('div', 'hf-pair');
+    const input = el('input'); input.id = 'hfPairInput'; input.maxLength = 8; input.placeholder = '예: K7M2Q9XA'; input.autocomplete = 'off'; input.spellcheck = false;
+    const btn = el('button', 'btn primary', '연결'); btn.type = 'button'; btn.id = 'hfPairBtn';
+    const submit = async () => {
+      // 도우미가 「맞다」고 한 코드만 저장한다 (틀린 코드는 잠깐이라도 남기지 않음)
+      const code = input.value.trim().toUpperCase();
+      let ok = false;
+      try { const r = await fetch(`${HELPER}/health`, { headers: { 'X-Helper-Token': code } }); ok = !!(await r.json()).paired; } catch (e) { ok = false; }
+      if (!ok) { showToast('짝맞춤 코드가 맞지 않아요', true); return; }
+      setToken(code);
+      await probe();
+      showToast('🎞 Higgsfield 도우미와 연결했어요'); load();
+    };
+    btn.addEventListener('click', submit);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+    row.appendChild(input); row.appendChild(btn);
+    box.appendChild(row);
+    return;
+  }
+  const a = helper.account || {};
+  if (!a.error && a.locked && a.accountOk === false) {
+    box.dataset.state = 'pair';
+    box.appendChild(el('div', 'hf-h-title', `🔒 정해진 Higgsfield 계정(${a.lockedAccount})으로 로그인해 주세요`));
+    box.appendChild(el('small', '', `지금은 다른 계정(${a.account || '알 수 없음'})으로 로그인돼 있어요. 아래 버튼을 누르면 브라우저에 로그인 화면이 열려요.`));
+    const re = el('button', 'btn primary', '🔑 다시 로그인'); re.type = 'button';
+    re.addEventListener('click', async () => {
+      re.disabled = true;
+      try { await call('/relogin', { method: 'POST' }); showToast('브라우저에서 Higgsfield에 로그인해 주세요'); waitForHelper(true); }
+      catch (e) { showToast(String(e.message || e), true); re.disabled = false; }
+    });
+    box.appendChild(re);
+    return;
+  }
+  const line = a.error ? `⚠ ${a.error}`
+    : `🟢 Higgsfield ${a.account || ''} 연결됨${a.workspace ? ` · ${a.workspace}` : ''}${a.workspaceError ? ` · ⚠ ${a.workspaceError}` : ''}${a.credits != null ? ` · 크레딧 ${a.credits}` : ''} · 오늘 ${a.usedToday || 0}/${a.dailyLimit || 30}개${a.dailySeconds ? ` · ${a.secondsToday || 0}/${a.dailySeconds}초` : ''}`;
+  box.appendChild(el('div', 'hf-h-line', line));
+  const off = el('button', 'btn ghost', '연결 끊기'); off.type = 'button';
+  off.addEventListener('click', async () => {
+    try { await call('/unpair', { method: 'POST' }); } catch (e) { /* 도우미가 꺼져 있어도 내 쪽은 끊는다 */ }
+    setToken(''); items = []; await probe(); render();
+  });
+  box.appendChild(off);
+}
+
+/* ---------- 결과 목록 ---------- */
+function render() {
+  const list = $('hfList'), note = $('hfNote');
+  if (!list) return;
+  list.textContent = '';
+  const count = $('hfCount');
+  if (!canUse()) { note.textContent = ''; if (count) count.textContent = ''; return; }
+  note.textContent = items.length ? '' : '아직 만든 Seedance 영상이 없어요. 프롬프트를 복사하면 「바로 생성할까요?」를 물어봅니다.';
+  items.forEach(item => {
+    const card = el('div', `hf-card st-${String(item.status).replace(/[^\w-]/g, '')}`);
+    const media = el('div', 'hf-media');
+    const safeUrl = /^https:\/\//i.test(item.video_url || '') ? item.video_url : '';
+    if (item.status === 'completed' && safeUrl) {
+      const video = document.createElement('video');
+      video.src = safeUrl; video.controls = true; video.preload = 'metadata'; video.playsInline = true;
+      media.appendChild(video);
+    } else {
+      media.appendChild(el('div', 'hf-ph', ACTIVE.includes(item.status) ? '⏳' : item.status === 'completed' ? '🎬' : '⚠'));
+    }
+    card.appendChild(media);
+    const body = el('div', 'hf-body');
+    const top = el('div', 'hf-top');
+    const p = item.params || {};
+    top.appendChild(el('span', 'hf-badge', STATUS_KO[item.status] || item.status));
+    top.appendChild(el('span', 'hf-meta', `${fmtTime(item.created_at)} · ${p.duration || '?'}초 · ${p.aspect_ratio || ''} · ${p.resolution || ''}${p.generate_audio === false ? ' · 무음' : ''}`));
+    body.appendChild(top);
+    body.appendChild(el('div', 'hf-prompt', item.prompt || ''));
+    const actions = el('div', 'hf-actions');
+    if (item.status === 'completed' && safeUrl) {
+      const a = el('a', 'btn ghost', '⬇ 내려받기');
+      a.href = safeUrl; a.target = '_blank'; a.rel = 'noopener'; a.download = `seedance-${item.id}.mp4`;
+      actions.appendChild(a);
+    }
+    const reuse = el('button', 'btn ghost', '📋 이 프롬프트 복사'); reuse.type = 'button';
+    reuse.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(item.prompt || ''); showToast('📋 프롬프트를 복사했습니다'); } catch (e) { showToast('복사하지 못했습니다', true); }
+    });
+    actions.appendChild(reuse);
+    body.appendChild(actions);
+    card.appendChild(body);
+    list.appendChild(card);
+  });
+  if (count) count.textContent = items.length ? `${items.length}개 · 만드는 중 ${items.filter(i => ACTIVE.includes(i.status)).length}개` : '';
+}
+async function load() {
+  if (loading) return;
+  loading = true;
+  try {
+    await probe();
+    if (canUse()) {
+      try { const r = await call('/list'); items = r.items || []; }
+      catch (error) { const note = $('hfNote'); if (note) note.textContent = `목록을 불러오지 못했습니다: ${error.message || error}`; }
+    } else items = [];
+  } finally { loading = false; }
+  render();
+  schedulePoll();
+}
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  const panel = $('aiPanelResults');
+  if (!items.some(i => ACTIVE.includes(i.status)) || !panel || panel.hidden) return;
+  pollTimer = setTimeout(load, 10000);
+}
+
+/* ---------- 복사하면 「바로 생성할까요?」 ---------- */
+function currentTask() { try { return state.task && state.task.size ? [...state.task][0] : 't2v'; } catch (e) { return 't2v'; } }
+function defaultDuration() {
+  try { const v = Number(currentDurationPlan().param); if (v >= 4 && v <= 30) return v; } catch (e) { /* 아래 기본값 */ }
+  return 15;
+}
+function defaultRatio() {
+  const r = ($('p_ratio') || {}).value || '';
+  return HF_RATIOS.includes(r) ? r : '9:16';
+}
+function openConfirm() {
+  const dlg = $('hfConfirm');
+  if (!dlg || !canUse()) return;
+  const text = (typeof lastPromptCn === 'string' && lastPromptCn) ? lastPromptCn : (($('promptOut') || {}).textContent || '');
+  const placeholders = (text.match(/<[^<>\n]{1,24}>/g) || []).filter(t => /[一-鿿]/.test(t) && /画面|主体|事件|描述|文案|台词/.test(t)).length;
+  $('hfDur').value = String(defaultDuration());
+  $('hfRatio').value = defaultRatio();
+  $('hfRes').value = ['480p', '720p', '1080p'].includes(($('p_res') || {}).value) ? $('p_res').value : '720p';
+  $('hfAudio').checked = (($('p_audio') || {}).value || 'true') !== 'false';
+  const warn = $('hfWarn');
+  const t2v = currentTask() === 't2v';
+  warn.textContent = !t2v ? '지금은 「텍스트만」 작업만 바로 생성할 수 있어요 (참조·편집은 사진·영상 업로드가 필요).'
+    : placeholders ? `⚠ 아직 채우지 않은 자리(${placeholders}곳)가 프롬프트에 남아 있어요. 「🎬 마무리」 뒤에 생성하는 걸 권해요.` : '';
+  $('hfGo').disabled = !t2v;
+  dlg.dataset.prompt = text;
+  updateCost();
+  dlg.hidden = false;
+  $('hfGo').focus();
+}
+// 길이·비율·해상도·소리를 바꿀 때마다 예상 크레딧을 도우미(CLI generate cost)에 묻는다
+let costSeq = 0;
+async function updateCost() {
+  const out = $('hfCost');
+  if (!out) return;
+  const seq = ++costSeq;
+  out.textContent = '예상 크레딧 계산 중…';
+  const q = new URLSearchParams({ duration: $('hfDur').value, aspect_ratio: $('hfRatio').value, resolution: $('hfRes').value, generate_audio: String($('hfAudio').checked) });
+  try {
+    const r = await call(`/cost?${q}`);
+    if (seq === costSeq) out.textContent = `예상 ${r.credits} 크레딧${helper.account && helper.account.credits != null ? ` · 내 잔액 ${helper.account.credits}` : ''}`;
+  } catch (e) { if (seq === costSeq) out.textContent = ''; }
+}
+['hfDur', 'hfRatio', 'hfRes', 'hfAudio'].forEach(id => { const n = $(id); if (n) n.addEventListener('change', updateCost); });
+
+async function confirmGenerate() {
+  const dlg = $('hfConfirm'), go = $('hfGo');
+  if (go.disabled) return;
+  const body = {
+    prompt: dlg.dataset.prompt || '',
+    duration: Number($('hfDur').value),
+    aspect_ratio: $('hfRatio').value,
+    resolution: $('hfRes').value,
+    generate_audio: $('hfAudio').checked
+  };
+  go.disabled = true; go.textContent = '접수하는 중…';
+  try {
+    await call('/generate', { method: 'POST', body: JSON.stringify(body) });
+    dlg.hidden = true;
+    showToast('🎞 생성을 접수했어요 — 「생성 결과」 탭에서 확인하세요');
+    try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ }
+    load();
+  } catch (error) {
+    $('hfWarn').textContent = String(error.message || error);
+  } finally {
+    go.disabled = false; go.textContent = '🎞 생성하기';
+  }
+}
+
+const copy = $('copyBtn');
+if (copy) copy.addEventListener('click', () => { if (canUse()) setTimeout(openConfirm, 350); });
+$('hfGo').addEventListener('click', confirmGenerate);
+$('hfCancel').addEventListener('click', () => { $('hfConfirm').hidden = true; });
+$('hfConfirm').addEventListener('keydown', event => { if (event.key === 'Escape') $('hfConfirm').hidden = true; });
+$('hfRefresh').addEventListener('click', load);
+/* ---------- 로그인 직후: 도우미가 없으면 바로 설치 안내 창 ---------- */
+function closeSetup() { const d = $('hfSetup'); if (d) d.remove(); }
+function openSetup() {
+  if ($('hfSetup')) return;
+  const overlay = el('div', 'hf-confirm'); overlay.id = 'hfSetup';
+  overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true');
+  const dlg = el('div', 'hf-dialog hf-setup');
+  const body = el('div', 'hf-helper'); body.dataset.state = 'off';
+  renderInstall(body);
+  dlg.appendChild(body);
+  const later = el('button', 'btn ghost', '나중에 할게요'); later.type = 'button';
+  later.addEventListener('click', () => { try { sessionStorage.setItem('seedanceHfSetupLater', '1'); } catch (e) { /* 무시 */ } closeSetup(); });
+  const row = el('div', 'hf-btns'); row.appendChild(later);
+  dlg.appendChild(row);
+  overlay.appendChild(dlg);
+  overlay.addEventListener('keydown', e => { if (e.key === 'Escape') later.click(); });
+  document.body.appendChild(overlay);
+  later.focus();
+}
+// 로그인하면 이 컴퓨터의 도우미를 찾는다 → 없으면 설치 안내 창, 있으면 연결
+window.addEventListener('seedance:login', () => {
+  if (FILE_MODE) return;
+  probe().then(() => {
+    if (canUse()) { showToast('🎞 Higgsfield도 연결했어요'); return; }
+    let later = false;
+    try { later = sessionStorage.getItem('seedanceHfSetupLater') === '1'; } catch (e) { /* 무시 */ }
+    if (!helper.found && !later) openSetup();
+  });
+});
+
+if (!FILE_MODE) pairFromLink.then(() => probe());
+
+AITabs.register({
+  key: 'results', label: '🎞 생성 결과', panelId: 'aiPanelResults', buttonId: 'aiTabResults', order: 30,
+  onShow: load
+});
+})();
+</script>
+<script>
+/* ================================================================
+   시즌2 화면 도우미 — 보기만 돕는 독립 스크립트 (프롬프트 내용은 건드리지 않음)
+   네 부분이 각자 try 안에서 돈다. 하나가 망가져도 그 부분만 빠지고 메이커는 그대로 동작한다.
+   ① 축 그룹 바로가기  ② 컷 타임라인 눈금  ③ 프롬프트 강조 표시  ④ 좁은 화면 아래 탭바
+   ================================================================ */
+(function season2Ui() {
+  const $ = id => document.getElementById(id);
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function part(name, fn) {
+    try { fn(); } catch (err) { console.warn(`[시즌2 화면] ${name} 꺼짐:`, err); }
+  }
+
+  /* ① 축 그룹 접기 — 처음엔 A 그룹만 열고, 나머지는 「이름 · 고른 수」 한 줄로 접어 둔다. 검색 중엔 모두 연다 */
+  part('그룹 접기', () => {
+    const slots = $('slots'), search = $('searchInput');
+    if (!slots || typeof AXES === 'undefined') return;
+    const firstGroup = (AXES.find(a => a.group) || {}).group;
+    const open = new Set(firstGroup ? [firstGroup] : []);
+    const curTask = () => (typeof state !== 'undefined' && state.task && state.task.size) ? [...state.task][0] : '';
+    function apply() {
+      const searching = !!(search && search.value.trim());
+      let g = '';
+      [...slots.children].forEach(el => {
+        if (el.classList.contains('group-head')) {
+          if (!el.dataset.g) el.dataset.g = el.textContent.trim();
+          g = el.dataset.g;
+          const isOpen = searching || open.has(g);
+          el.classList.toggle('open', isOpen);
+          el.setAttribute('role', 'button');
+          el.setAttribute('tabindex', '0');
+          el.setAttribute('aria-expanded', String(isOpen));
+          const axes = AXES.filter(a => a.group === g);
+          const n = axes.filter(a => state[a.id] && state[a.id].size).length;
+          const miss = axes.some(a => a.tag === 'core' && !(a.requires && a.requires.length && !a.requires.includes(curTask())) && !(state[a.id] && state[a.id].size));
+          let badge = el.querySelector('.gh-count');
+          if (!badge) { badge = document.createElement('span'); badge.className = 'gh-count'; el.appendChild(badge); }
+          badge.textContent = n ? String(n) : '';
+          badge.classList.toggle('miss', miss);
+          badge.title = miss ? '필수인데 아직 안 고른 축이 있습니다' : (n ? `고른 축 ${n}개` : '');
+          return;
+        }
+        if (g) el.classList.toggle('grp-closed', !(searching || open.has(g)));
+      });
+    }
+    function toggle(head) {
+      const g = head.dataset.g;
+      if (open.has(g)) open.delete(g); else open.add(g);
+      apply();
+    }
+    slots.addEventListener('click', e => { const h = e.target.closest('.group-head'); if (h) toggle(h); });
+    slots.addEventListener('keydown', e => {
+      const h = e.target.closest('.group-head');
+      if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(h); }
+    });
+    new MutationObserver(apply).observe(slots, { childList: true });
+    apply();
+  });
+
+  /* ② 컷 타임라인 눈금 — 컷을 가로로 늘어놓고, 고른 컷의 칸만 펼쳐 보여 준다 (「전체 보기」로 모두 펼침) */
+  part('컷 눈금', () => {
+    const wrap = $('timelineWrap');
+    if (!wrap) return;
+    const ruler = document.createElement('div');
+    ruler.className = 'tl-ruler';
+    ruler.id = 'tlRuler';
+    wrap.parentNode.insertBefore(ruler, wrap);
+    wrap.classList.add('has-ruler');
+    let active = 0, showAll = false;
+    const FIELDS = ['scene', 'dialog', 'cam', 'hands', 'light', 'sfx'];
+    function apply() {
+      const rows = [...wrap.querySelectorAll('.tl-row')];
+      if (active >= rows.length) active = Math.max(0, rows.length - 1);
+      wrap.classList.toggle('tl-focus', !showAll && rows.length > 1);
+      rows.forEach((r, i) => r.classList.toggle('tl-active', i === active));
+      ruler.innerHTML = `
+        <div class="tlr-head">
+          <span class="tlr-title">⏱️ 컷 타임라인</span>
+          ${rows.length > 1 ? `<button type="button" class="btn ghost tlr-all" aria-pressed="${showAll}">${showAll ? '한 컷씩 보기' : '전체 보기'}</button>` : ''}
+        </div>
+        <div class="tlr-cuts" role="group" aria-label="컷 고르기">${rows.map((r, i) => {
+          const filled = FIELDS.filter(f => { const el = r.querySelector('.tl-' + f); return el && el.value.trim(); }).length;
+          const time = (r.querySelector('.tl-time') || {}).textContent || '';
+          const warn = [r.querySelector('.tl-cam'), r.querySelector('.tl-hands')].some(el => el && el.style.outline);
+          const scene = (r.querySelector('.tl-scene') || {}).value || '';
+          return `<button type="button" class="tlr-cut${warn ? ' warn' : ''}" data-i="${i}" aria-pressed="${i === active && !showAll}" title="${esc(scene || '비어 있음')}">
+            <b>컷 ${i + 1}</b><small>${esc(time.replace(/[()]/g, ''))}${warn ? ' · 중국어로' : ''}</small>
+            <span class="tlr-bar"><i style="width:${Math.round(filled / FIELDS.length * 100)}%"></i></span></button>`;
+        }).join('')}</div>`;
+    }
+    ruler.addEventListener('click', e => {
+      const cut = e.target.closest('.tlr-cut');
+      if (cut) { active = Number(cut.dataset.i); showAll = false; apply(); return; }
+      if (e.target.closest('.tlr-all')) { showAll = !showAll; apply(); }
+    });
+    /* 메이커가 타임라인을 다시 그리면(축·길이 변경) 눈금도 다시 맞춘다. 입력 중에는 채움 막대만 갱신 */
+    new MutationObserver(apply).observe(wrap, { childList: true });
+    let raf = 0;
+    wrap.addEventListener('input', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(apply); });
+    apply();
+  });
+
+  /* ③ 프롬프트 강조 — 【섹션】·镜头 N(…)·채울 자리표시자에 색만 입힌다. 글자는 그대로라 복사·textContent는 바뀌지 않는다 */
+  part('프롬프트 강조', () => {
+    const out = $('promptOut');
+    if (!out) return;
+    const placeholders = typeof PLACEHOLDER_MAP !== 'undefined' ? Object.keys(PLACEHOLDER_MAP).filter(Boolean).map(esc) : [];
+    const phRe = placeholders.length ? new RegExp(placeholders.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null;
+    let busy = false;
+    function paint() {
+      if (busy) return;
+      if (out.childNodes.length !== 1 || out.firstChild.nodeType !== Node.TEXT_NODE) return;
+      const text = out.textContent;
+      let html = esc(text)
+        .replace(/【[^】\n]{1,24}】/g, m => `<span class="pm-sec">${m}</span>`)
+        .replace(/(^|\n)(镜头\s*\d+\s*[(（][^)）\n]{1,20}[)）])/g, (m, a, b) => `${a}<span class="pm-cut">${b}</span>`);
+      if (phRe) html = html.replace(phRe, m => `<span class="pm-ph">${m}</span>`);
+      if (!html.includes('<span')) return;   // 칠할 곳이 없으면 그대로 둔다 (다시 쓰면 관찰자가 끝없이 돈다)
+      busy = true;
+      out.innerHTML = html;
+      busy = false;
+      if (out.textContent !== text) { busy = true; out.textContent = text; busy = false; }
+    }
+    new MutationObserver(paint).observe(out, { childList: true, characterData: true, subtree: true });
+    paint();
+  });
+
+  /* 「현재 선택」 버튼에 켜짐/꺼짐 표시 */
+  part('현재 선택 표시', () => {
+    const bar = $('summaryBar'), btn = $('summaryToggleBtn');
+    if (!bar || !btn) return;
+    const sync = () => btn.setAttribute('aria-pressed', String(bar.classList.contains('show')));
+    new MutationObserver(sync).observe(bar, { attributes: true, attributeFilter: ['class'] });
+    sync();
+  });
+
+  /* 연결 띠 — 키 상태를 한 줄로 보여 주고, 시작 화면에서 로그인하면 접는다 */
+  part('연결 설정', () => {
+    const box = $('aiConnect'), key = $('aiApiKey'), model = $('aiModel'), state = $('aiConnectState'), gm = $('upGeminiKey');
+    if (!box || !key || !state) return;
+    const sync = () => {
+      const has = !!key.value.trim();
+      const g = gm && gm.value.trim() ? ' · Gemini ✓' : ' · Gemini 없음';
+      const viaServer = window.SeedanceRoute && window.SeedanceRoute.proxy;
+      const hfOn = window.SeedanceHF && window.SeedanceHF.connected ? ' · Higgsfield ✓' : '';
+      state.textContent = !has ? '로그인해 주세요' : viaServer ? `비밀번호 로그인 · 서버 경유 · DeepSeek ✓${g}${hfOn}` : `내 키 · DeepSeek ✓ ${model ? model.value : ''}${g}`;
+      box.classList.toggle('ok', has);
+    };
+    key.addEventListener('input', sync);
+    if (gm) gm.addEventListener('input', sync);
+    window.addEventListener('seedance:login', () => { box.open = false; sync(); });
+    if (model) model.addEventListener('change', sync);
+    sync();
+  });
+
+  /* 콘텐츠 「더 보기」 — 접힌 칸 중 채워진 칸 수를 제목에 보여 준다 (AI가 채운 값도 놓치지 않게) */
+  part('더 보기 칸 수', () => {
+    const more = $('ciMore'), label = $('ciMoreCount'), out = $('promptOut');
+    if (!more || !label) return;
+    const fields = [...more.querySelectorAll('input, select')].filter(el => el.tagName === 'INPUT');
+    const count = () => {
+      const n = fields.filter(el => el.value.trim()).length;
+      label.textContent = n ? `${fields.length}칸 · ${n}칸 채워짐` : `${fields.length}칸`;
+      more.classList.toggle('has-value', n > 0);
+    };
+    if (out) new MutationObserver(count).observe(out, { childList: true });
+    more.addEventListener('input', count);
+    count();
+  });
+
+  /* 최상단 탭을 누르면 그 아래 작업 공간을 보여 준다 */
+  part('최상단 탭', () => {
+    const bar = $('aiTabs'), main = document.querySelector('.preview');
+    if (!bar || !main) return;
+    bar.addEventListener('click', e => {
+      if (!e.target.closest('.ai-tab')) return;
+      if (document.body.dataset.pane && document.body.dataset.pane !== 'make') {
+        const t = document.querySelector('.pane-tab[data-pane="make"]');
+        if (t) t.click();
+      }
+      main.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  /* 지금 고른 만드는 방식을 body[data-mode]로 알린다 — 자유대화일 때 채팅 화면으로 바꾸는 데 쓴다 */
+  part('만드는 방식 표시', () => {
+    const bar = $('aiTabs');
+    if (!bar) return;
+    const sync = () => {
+      const on = bar.querySelector('.ai-tab[aria-selected="true"]');
+      const key = on ? (on.getAttribute('aria-controls') || '') : '';
+      document.body.dataset.mode = key === 'aiPanelChat' ? 'chat' : key === 'aiPanelUpgrade' ? 'upgrade' : key === 'aiPanelResults' ? 'results' : 'once';
+    };
+    new MutationObserver(sync).observe(bar, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
+    sync();
+  });
+
+  /* 왼쪽 열 전환 — 기본은 기획 카드, 「⚙ 세부 조정」에서 44축을 직접 고친다. 고른 축 수를 버튼에 표시 */
+  part('왼쪽 열 전환', () => {
+    const rail = $('leftRail'), slots = $('slots'), count = $('railAxisCount');
+    if (!rail) return;
+    const setView = v => {
+      rail.dataset.view = v;
+      rail.querySelectorAll('.rail-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === v)));
+    };
+    rail.querySelector('.rail-switch').addEventListener('click', e => { const t = e.target.closest('.rail-tab'); if (t) setView(t.dataset.view); });
+    /* 진행도: 기획 카드 정해진 수 / 전체, 고른 축 수 / 44 */
+    const planCount = $('railPlanCount'), planBar = $('railPlanBar'), axisBar = $('railAxisBar'), card = $('aiChatPlan');
+    const sync = () => {
+      if (count && typeof AXES !== 'undefined') {
+        /* 고른 축은 개수만, 진행도는 「필수 축」 기준 — 선택 축까지 다 채울 필요는 없다 */
+        const n = AXES.filter(a => state[a.id] && state[a.id].size).length;
+        count.textContent = String(n);
+        const task = state.task && state.task.size ? [...state.task][0] : '';
+        const core = AXES.filter(a => a.tag === 'core' && !(a.requires && a.requires.length && !a.requires.includes(task)));
+        const coreDone = core.filter(a => state[a.id] && state[a.id].size).length;
+        const coreEl = $('railAxisCore');
+        if (coreEl) coreEl.textContent = `필수 ${coreDone}/${core.length}`;
+        /* 필수 = 프롬프트가 성립하는 최소 축. 마우스를 올리면 아직 안 고른 것을 알려 준다 */
+        const left = core.filter(a => !(state[a.id] && state[a.id].size)).map(a => a.title.split(' — ')[0].replace(/^[^\s]+\s/, ''));
+        const tip = left.length ? `프롬프트 최소 축 ${core.length}개 중 아직: ${left.join(', ')}` : `프롬프트 최소 축 ${core.length}개를 모두 골랐습니다`;
+        if (coreEl) coreEl.title = tip;
+        const tab = $('railTabAxes'); if (tab) tab.title = tip;
+        if (axisBar) axisBar.style.width = `${core.length ? Math.round(coreDone / core.length * 100) : 0}%`;
+        rail.classList.toggle('core-ready', core.length > 0 && coreDone === core.length);
+      }
+      if (planCount && card) {
+        const m = /(\d+)\/(\d+)/.exec((card.querySelector('.ai-plan-progress') || {}).textContent || '');
+        const done = m ? Number(m[1]) : 0, total = m ? Number(m[2]) : 13;
+        planCount.textContent = `${card.hidden ? 0 : done}/${total}`;
+        if (planBar) planBar.style.width = `${card.hidden ? 0 : Math.round(done / total * 100)}%`;
+        rail.classList.toggle('plan-ready', !card.hidden && done === total);
+      }
+    };
+    if (slots) new MutationObserver(sync).observe(slots, { childList: true });
+    if (card) new MutationObserver(sync).observe(card, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    sync();
+    setView('plan');
+  });
+
+  /* 상태 줄 자리 — 자유대화에서는 대화 기록 바로 아래, 다른 탭에서는 원래 자리(폼 끝) */
+  part('상태 줄 자리', () => {
+    const status = $('aiStatus'), log = $('aiChatLog'), form = $('aiComposerForm');
+    if (!status || !log || !form) return;
+    const home = status.parentNode, next = status.nextSibling;
+    const place = () => {
+      if (document.body.dataset.mode === 'chat') { if (status.previousElementSibling !== log) log.after(status); }
+      else if (status.parentNode !== home) home.insertBefore(status, next && next.parentNode === home ? next : null);
+    };
+    new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
+    place();
+  });
+
+  /* 프롬프트 가림막 — 자유대화에서 마무리 전에는 프롬프트를 흐리게 가리고 가운데에 마무리를 둔다.
+     마무리에 성공하거나 「그냥 보기」를 누르면 걷히고, 마무리 상자는 「프롬프트 복사」 아래로 내려간다. 새 대화면 다시 가린다 */
+  part('프롬프트 가림막', () => {
+    const col = $('outCol'), gate = $('outGate'), ready = $('aiChatReady'), copyBar = $('copyBar'), peek = $('outGatePeek');
+    if (!col || !gate || !ready || !copyBar) return;
+    const slot = ready.parentNode, title = gate.querySelector('.og-title');
+    const btn = $('aiChatFinalizeBtn'), fullLabel = btn ? btn.textContent : '';
+    const open = done => {
+      col.classList.add('revealed');
+      col.classList.toggle('finalized', !!done);
+      copyBar.appendChild(ready);
+      if (btn) btn.textContent = done ? '🎬 다시 마무리' : '🎬 마무리';
+    };
+    const close = () => {
+      col.classList.remove('revealed', 'finalized');
+      if (btn) btn.textContent = fullLabel;
+      if (title) slot.insertBefore(ready, title.nextSibling); else slot.prepend(ready);
+    };
+    window.addEventListener('seedance:finalized', () => open(true));
+    window.addEventListener('seedance:chat-reset', close);
+    if (peek) peek.addEventListener('click', () => open(false));
+    col.classList.add('gated');
+  });
+
+  /* ④ 좁은 화면 아래 탭바 — 축 설정 / 만들기 / 프롬프트 + 복사. 넓은 화면에서는 CSS가 숨긴다 */
+  part('아래 탭바', () => {
+    const PANES = [['axes', '기획 카드'], ['make', '대화'], ['out', '프롬프트']];
+    const bar = document.createElement('nav');
+    bar.className = 'pane-tabs';
+    bar.setAttribute('aria-label', '화면 바꾸기');
+    bar.innerHTML = PANES.map(([k, label]) => `<button type="button" class="pane-tab" data-pane="${k}">${label}${k === 'out' ? '<span class="pt-badge" hidden></span>' : ''}</button>`).join('')
+      + '<button type="button" class="btn primary" data-copy>📋 복사</button>';
+    document.body.appendChild(bar);
+    function setPane(k) {
+      document.body.dataset.pane = k;
+      bar.querySelectorAll('.pane-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.pane === k)));
+    }
+    bar.addEventListener('click', e => {
+      const tab = e.target.closest('.pane-tab');
+      if (tab) { setPane(tab.dataset.pane); window.scrollTo({ top: 0 }); return; }
+      if (e.target.closest('[data-copy]')) { const c = $('copyBtn'); if (c) c.click(); }
+    });
+    /* 「프롬프트」 탭에 채울 곳 수를 붙인다 */
+    const warn = $('placeholderWarn');
+    const badge = bar.querySelector('.pt-badge');
+    if (warn && badge) {
+      const count = () => {
+        const m = /채울 곳 (\d+)/.exec(warn.textContent);
+        badge.hidden = !m;
+        badge.textContent = m ? m[1] : '';
+      };
+      new MutationObserver(count).observe(warn, { childList: true, subtree: true });
+      count();
+    }
+    setPane('make');
+  });
+})();
+</script>
+<script>
+/* ================================================================
+   시작 화면 (로그인) — 독립 스크립트
+   처음 열면 화면을 덮고, 둘 중 하나로 들어와야 메이커를 쓸 수 있다.
+   · 비밀번호: 중계 서버(Supabase)에 비밀번호를 보내 12시간 통행증을 받는다. 키는 서버에만 있고
+     브라우저에 오지 않는다. 어느 컴퓨터에서든 같은 비밀번호로 들어온다. 틀리면 서버가 잠시 잠근다.
+   · 내 키로 로그인: DeepSeek(필수)·Gemini(선택) 키를 넣고 예전처럼 직접 부른다 (키는 이 탭에서만).
+   로그인하면 기존 입력칸(#aiApiKey·#upGeminiKey)에 키(또는 통행증)를 넣는다 — AI 탭들은 그 칸을 읽는다.
+   이 스크립트가 고장 나면 시작 화면이 뜨지 않을 뿐 메이커는 그대로 동작한다.
+   ================================================================ */
+(function loginGate() {
+  try {
+    const $ = id => document.getElementById(id);
+    const PROXY = typeof MAKER_PROXY_URL === 'string' ? MAKER_PROXY_URL : '';
+    async function check(url, headers) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      try {
+        const res = await fetch(url, { headers, signal: ctrl.signal });
+        if (res.ok) return 'ok';
+        if (res.status === 401 || res.status === 403) return 'bad';
+        if (res.status === 400) {
+          const body = await res.text().catch(() => '');
+          return /API_KEY_INVALID|API key not valid|invalid api key/i.test(body) ? 'bad' : 'unknown';
+        }
+        return 'unknown';
+      } catch { return 'unknown'; } finally { clearTimeout(timer); }
+    }
+    const checkDeepSeek = k => check('https://api.deepseek.com/models', { Authorization: `Bearer ${k}` });
+    const checkGemini = k => check('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { 'x-goog-api-key': k });
+    async function serverLogin(password) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        const res = await fetch(`${PROXY}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }), signal: ctrl.signal });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.token) return { ok: true, data };
+        return { ok: false, message: typeof data.error === 'string' ? data.error : `서버가 로그인을 받지 않았습니다 (HTTP ${res.status}).` };
+      } catch {
+        return { ok: false, message: '중계 서버에 연결하지 못했습니다. 인터넷 연결을 확인하거나 「내 키로 로그인」을 쓰세요.' };
+      } finally { clearTimeout(timer); }
+    }
+
+    const gate = document.createElement('div');
+    gate.className = 'gate';
+    gate.id = 'keyGate';
+    gate.setAttribute('role', 'dialog');
+    gate.setAttribute('aria-modal', 'true');
+    gate.setAttribute('aria-labelledby', 'gateTitle');
+    gate.innerHTML = `
+      <form class="gate-card" id="gateForm" novalidate autocomplete="off">
+        <div class="gate-logo"><span class="logo-mark" aria-hidden="true"></span></div>
+        <h2 class="gate-title" id="gateTitle">시던스 2.5 프롬프트 메이커</h2>
+        <p class="gate-sub">로그인하면 AI 기능을 쓸 수 있어요</p>
+        <div class="gate-tabs" role="tablist">
+          <button type="button" role="tab" class="gate-tab" data-mode="pw" id="gateTabPw">🔒 비밀번호</button>
+          <button type="button" role="tab" class="gate-tab" data-mode="key" id="gateTabKey">🔑 내 키로 로그인</button>
+        </div>
+        <div class="gate-pane" data-pane="pw">
+          <label class="gate-field"><span>비밀번호</span><input id="gatePw" type="password" inputmode="numeric" autocomplete="current-password"></label>
+          <p class="gate-hint">어느 컴퓨터에서든 같은 비밀번호로 들어옵니다. 키는 서버에만 있어요.</p>
+        </div>
+        <div class="gate-pane" data-pane="key">
+          <label class="gate-field"><span>DeepSeek API 키 <b>필수</b></span>
+            <input id="gateDsKey" type="password" autocomplete="one-time-code" spellcheck="false" placeholder="sk-..."></label>
+          <label class="gate-field"><span>Gemini API 키 <em>선택 · 영상 업그레이드에 필요</em></span>
+            <input id="gateGmKey" type="password" autocomplete="one-time-code" spellcheck="false" placeholder="AIza..."></label>
+          <p class="gate-hint">내 키는 이 탭에서만 쓰고 어디에도 저장하지 않습니다.</p>
+        </div>
+        <p class="gate-msg" id="gateMsg" role="status" aria-live="polite"></p>
+        <button type="submit" class="btn primary gate-go" id="gateGo"><span class="gate-go-label">로그인</span></button>
+        <div class="gate-done" aria-hidden="true"><span class="gate-check-mark">✓</span><b id="gateDoneText">연결됐어요</b></div>
+      </form>`;
+    document.body.appendChild(gate);
+    const setInert = on => document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs, .toast').forEach(el => { el.inert = on; });
+    document.body.classList.add('gate-open');
+    setInert(true);
+
+    const form = $('gateForm'), msg = $('gateMsg'), go = $('gateGo'), goLabel = go.querySelector('.gate-go-label');
+    let mode = 'pw';
+    let pending = false;   // 확인 중이거나 닫히는 중 — 탭을 바꿔도 풀리지 않는다
+    function setMode(m) {
+      if (pending) return;
+      mode = m;
+      gate.querySelectorAll('.gate-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.mode === m)));
+      gate.querySelectorAll('.gate-pane').forEach(p => { p.hidden = p.dataset.pane !== m; });
+      msg.textContent = ''; msg.className = 'gate-msg';
+      setTimeout(() => { const f = m === 'pw' ? $('gatePw') : $('gateDsKey'); if (f) f.focus(); }, 0);
+    }
+    function say(text, kind) { msg.textContent = text; msg.className = `gate-msg ${kind || ''}`; if (kind === 'err') { form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake'); } }
+    function busy(on, label) { pending = on; go.disabled = on; form.classList.toggle('busy', on); goLabel.textContent = on ? (label || '확인 중…') : '로그인'; }
+    function setField(id, value) { const el = $(id); if (!el) return; el.value = value || ''; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+    function enter(route, ds, gm, note) {
+      window.SeedanceRoute = { proxy: route === 'server' ? PROXY : '', via: route };
+      setField('aiApiKey', ds);
+      setField('upGeminiKey', gm);
+      $('gateDoneText').textContent = note;
+      pending = true; go.disabled = true;
+      form.classList.add('done');
+      setTimeout(() => {
+        gate.classList.add('leaving');
+        setTimeout(() => { gate.hidden = true; gate.classList.remove('leaving'); form.classList.remove('done'); document.body.classList.remove('gate-open'); setInert(false); pending = false; go.disabled = false; }, 260);
+      }, 900);
+      window.dispatchEvent(new CustomEvent('seedance:login', { detail: { via: route, gemini: !!gm } }));
+    }
+    async function submit() {
+      if (mode === 'pw') {
+        const pw = $('gatePw').value;
+        if (!pw) return say('비밀번호를 넣어 주세요.', 'err');
+        if (!PROXY) return say('중계 서버 주소가 없습니다. 「내 키로 로그인」을 쓰세요.', 'err');
+        busy(true, '로그인 중…');
+        const r = await serverLogin(pw);
+        busy(false);
+        if (!r.ok) return say(r.message, 'err');
+        $('gatePw').value = '';
+        /* 통행증을 키 칸에 넣는다 — 서버가 Gemini 키를 갖고 있을 때만 Gemini 칸에도 */
+        return enter('server', r.data.token, r.data.gemini ? r.data.token : '', `로그인했어요 · DeepSeek${r.data.gemini ? '·Gemini' : ''} 연결`);
+      }
+      const ds = $('gateDsKey').value.trim(), gm = $('gateGmKey').value.trim();
+      if (!ds) return say('DeepSeek API 키를 넣어 주세요.', 'err');
+      const printable = /^[\x21-\x7E]+$/;
+      if (!printable.test(ds) || (gm && !printable.test(gm))) return say('키에 한글이나 빈칸이 섞였습니다. 한/영 전환을 확인하고 다시 넣어 주세요.', 'err');
+      busy(true, '키 확인 중…');
+      const [dsState, gmState] = await Promise.all([checkDeepSeek(ds), gm ? checkGemini(gm) : Promise.resolve('none')]);
+      busy(false);
+      if (dsState === 'bad') return say('DeepSeek 키가 맞지 않습니다. 다시 확인해 주세요.', 'err');
+      if (gmState === 'bad') return say('Gemini 키가 맞지 않습니다. 비워 두거나 다시 확인해 주세요.', 'err');
+      $('gateDsKey').value = ''; $('gateGmKey').value = '';
+      enter('key', ds, gm, dsState === 'unknown' || gmState === 'unknown' ? '키를 넣었어요 (연결 확인은 못 했어요)' : '연결됐어요');
+    }
+    gate.querySelectorAll('.gate-tab').forEach(t => t.addEventListener('click', () => setMode(t.dataset.mode)));
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (pending || go.disabled) return;
+      try { await submit(); }
+      catch (error) {
+        console.warn('[시작 화면] 로그인 처리 오류:', error && error.name);
+        busy(false);
+        say('로그인을 마치지 못했습니다. 다시 시도해 주세요.', 'err');
+      }
+    });
+    const api = {
+      open(m) { gate.hidden = false; document.body.classList.add('gate-open'); setInert(true); setMode(m || 'pw'); },
+      logout() {
+        window.SeedanceRoute = { proxy: '', via: '' };
+        setField('aiApiKey', ''); setField('upGeminiKey', '');
+        this.open();
+      }
+    };
+    setMode('pw');
+    window.SeedanceGate = api;
+  } catch (error) {
+    console.warn('[시작 화면] 꺼짐:', error);
+    delete window.SeedanceGate;
+    /* 시작 화면이 고장 나면 덮개를 걷어 메이커를 그대로 쓰게 한다 */
+    document.body.classList.remove('gate-open');
+    const left = document.getElementById('keyGate'); if (left) left.remove();
+    document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs, .toast').forEach(el => { el.inert = false; });
+  }
 })();
 </script>
 </body>

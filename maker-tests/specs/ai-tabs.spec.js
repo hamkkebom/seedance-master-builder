@@ -14,19 +14,19 @@ function geminiReply(object) {
 }
 
 async function expectUnlocked(page) {
-  for (const id of ['#aiApiKey', '#aiGenerateBtn', '#aiChatSendBtn', '#upAnalyzeBtn']) await expect(page.locator(id)).toBeEnabled();
+  for (const id of ['#aiApiKey', '#aiChatFinalizeBtn', '#aiChatSendBtn', '#upAnalyzeBtn']) await expect(page.locator(id)).toBeEnabled();
 }
 
-test('한 번에 구성: 실패해도 잠금이 풀리고 오류 메시지에서 키가 가려진다', async ({ page }) => {
+test('자유대화: 실패해도 잠금이 풀리고 오류 메시지에서 키가 가려진다', async ({ page }) => {
   await openMaker(page);
   let locked = null;
   await page.route('https://api.deepseek.com/**', async route => {
-    locked = await page.evaluate(() => ({ busy: AITabs.isBusy(), chat: document.getElementById('aiChatSendBtn').disabled, up: document.getElementById('upAnalyzeBtn').disabled }));
+    locked = await page.evaluate(() => ({ busy: AITabs.isBusy(), chat: document.getElementById('aiChatFinalizeBtn').disabled, up: document.getElementById('upAnalyzeBtn').disabled }));
     await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { message: `bad key ${FAKE_DS_KEY}` } }) });
   });
   await page.fill('#aiApiKey', FAKE_DS_KEY);
-  await page.fill('#aiRequest', '비 오는 골목 15초 영상');
-  await page.click('#aiGenerateBtn');
+  await page.fill('#aiChatInput', '비 오는 골목 15초 영상');
+  await page.click('#aiChatSendBtn');
   await expect(page.locator('#aiStatus')).toHaveAttribute('data-state', 'error');
   expect(locked).toEqual({ busy: true, chat: true, up: true });   // 호출 중에는 모든 탭이 잠긴다
   await expect(page.locator('#aiStatus')).not.toContainText(FAKE_DS_KEY);

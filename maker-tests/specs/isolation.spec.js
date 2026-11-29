@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { blockNetwork, writeVariant } from './helpers.js';
+import { blockNetwork, passGate, writeVariant } from './helpers.js';
 
 /* 탭 스크립트 하나를 일부러 고장 내도 메이커 본체와 다른 탭은 그대로 동작해야 한다 */
 async function expectMakerAlive(page) {
@@ -14,9 +14,10 @@ test('업그레이드 탭이 불러오는 중 오류를 내면 그 탭만 빠진
   await blockNetwork(page);
   await page.goto(url);
   await expectMakerAlive(page);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['once', 'chat']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'results']);
   await expect(page.locator('#aiPanelUpgrade')).toBeHidden();
   await expect(page.locator('#aiStatus')).toContainText('「영상 업그레이드 (A→B)」 탭을 불러오지 못했습니다');
+  await passGate(page);
   await page.click('#aiTabChat');
   await expect(page.locator('#aiPanelChat')).toBeVisible();
 });
@@ -27,9 +28,11 @@ test('자유대화 탭에 문법 오류가 있어도 나머지는 동작한다',
   await blockNetwork(page);
   await page.goto(url);
   await expectMakerAlive(page);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['once', 'upgrade']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['upgrade', 'results']);
   await expect(page.locator('#aiStatus')).toContainText('「자유대화로 기획하기」 탭을 불러오지 못했습니다');
-  await page.click('#chatOpenBtn');   // 대화 탭이 없어도 상단 버튼이 오류를 내지 않는다
+  await passGate(page);
+  /* 시즌2에서 「자유대화로 기획」 바로가기는 화면에 내지 않지만(AI 탭과 중복) 처리기는 남아 있다 — 대화 탭이 없어도 오류를 내지 않는지 그대로 본다 */
+  await page.locator('#chatOpenBtn').dispatchEvent('click');
   await page.click('#aiTabUpgrade');
   await expect(page.locator('#aiPanelUpgrade')).toBeVisible();
 });

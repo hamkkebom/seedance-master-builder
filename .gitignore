@@ -23,3 +23,6 @@ playwright-report/
 .env
 .env.*
 !.env.example
+
+# Higgsfield 도우미 고정 계정 설정 (팀원에게만 따로 준다)
+tools/hf-helper.config.json
