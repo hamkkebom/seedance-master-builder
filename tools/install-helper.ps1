@@ -7,14 +7,14 @@
 #   2. Higgsfield CLI 없으면 npm으로 설치
 #   3. 도우미         %LOCALAPPDATA%\SeedanceHelper 에 hf-helper.mjs 받기
 #   4. 로그인         안 돼 있으면 브라우저로 Higgsfield 로그인
-#   5. 팀 계정 고정   처음 로그인한 계정을 고정 계정으로 저장 (hf-helper.config.json)
+#   5. 계정 고정      처음 로그인한 계정을 고정 계정으로 저장 (hf-helper.config.json)
 #   6. 자동 실행      지금 숨겨서 켜고, 윈도우를 켤 때마다 자동으로 켬 + seedance-helper:// 로 메이커에서 켜기
 #   7. 짝맞춤         짝맞춤 코드를 담아 메이커를 열어 자동으로 연결
 
 $ErrorActionPreference = 'Stop'
 $Base = if ($env:SEEDANCE_BASE) { $env:SEEDANCE_BASE.TrimEnd('/') } else { 'https://hamkkebom.github.io/seedance-master-builder' }
 # 받은 도우미가 우리가 올린 그대로인지 확인하는 지문 (tools/stamp-helper.mjs 가 채운다)
-$HelperSha = '77D5CCB8DC86529EE2375E683780BD8171BB20383FFC8598AC86D4320E7505DF'
+$HelperSha = '716B4C5C05C465BD726FB3CDFE452008DC36E47A497E3518278A217BC68D5B67'
 $CliVersion = '1.1.20'   # 확인한 Higgsfield CLI 버전으로 고정
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 $Dir = Join-Path $env:LOCALAPPDATA 'SeedanceHelper'
@@ -96,15 +96,15 @@ try {
   }
   $acct = Get-Account
   if (-not $acct -or -not $acct.email) {
-    Info '브라우저에 Higgsfield 로그인 화면이 열려요. 「팀 계정」으로 로그인한 뒤 이 창으로 돌아와 주세요.'
+    Info '브라우저에 Higgsfield 로그인 화면이 열려요. 안내받은 Higgsfield 계정으로 로그인한 뒤 이 창으로 돌아와 주세요.'
     & $cli auth login | Out-Host
     $acct = Get-Account
     if (-not $acct -or -not $acct.email) { Fail 'Higgsfield 로그인이 끝나지 않았어요. 설치 파일을 다시 실행해 주세요.' }
   }
   Ok '로그인됨'
 
-  # 5. 팀 계정 고정 (처음 로그인한 계정 — 바꾸려면 hf-helper.config.json 을 지우고 다시 설치)
-  Step 5 '팀 계정 고정'
+  # 5. 계정 고정 (처음 로그인한 계정 — 바꾸려면 hf-helper.config.json 을 지우고 다시 설치)
+  Step 5 '계정 고정'
   $config = Join-Path $Dir 'hf-helper.config.json'
   $cfg = @{}
   if (Test-Path $config) { try { (Get-Content $config -Raw -Encoding UTF8 | ConvertFrom-Json).psobject.Properties | ForEach-Object { $cfg[$_.Name] = $_.Value } } catch { } }

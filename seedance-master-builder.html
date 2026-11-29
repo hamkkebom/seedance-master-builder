@@ -1687,6 +1687,8 @@
   .hf-check input { accent-color: var(--accent2); width: 16px; height: 16px; }
   .hf-warn { font-size: 12px; color: var(--warn); line-height: 1.6; }
   .hf-warn:empty { display: none; }
+  .hf-setup { width: min(520px, 100%); }
+  .hf-setup .hf-helper { margin: 0; border: 0; background: transparent; padding: 0; }
   .hf-cost { font-size: 12.5px; font-weight: 800; color: var(--accent2); }
   .hf-cost:empty { display: none; }
   .hf-btns { display: flex; justify-content: flex-end; gap: 8px; }
@@ -6848,7 +6850,7 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다
 /* ================================================================
    🎞 생성 결과 — 복사한 프롬프트로 Higgsfield(Seedance 2.5)에서 바로 영상을 만들고 결과를 모아 본다.
-   각자 자기 컴퓨터의 Higgsfield CLI(팀 계정)로 만든다: 메이커 → 로컬 도우미(tools/hf-helper.mjs, 127.0.0.1) → CLI.
+   각자 자기 컴퓨터의 Higgsfield CLI(정해진 계정 하나)로 만든다: 메이커 → 로컬 도우미(tools/hf-helper.mjs, 127.0.0.1) → CLI.
    설치는 「설치 파일 받기」(tools/seedance-helper-setup.cmd → install-helper.ps1) 더블클릭 한 번으로 끝나고,
    도우미는 윈도우를 켤 때 자동으로 숨어서 뜬다. 짝맞춤은 설치가 연 주소(#hfpair=코드)로 저절로 된다.
    Higgsfield 서버는 브라우저에서 바로 부를 수 없어(CORS) 도우미가 대신 CLI를 실행한다. 생성은 매번 확인을 받는다.
@@ -6881,13 +6883,16 @@ const pairFromLink = (async () => {
 })();
 // 설치·켜기를 누른 뒤에는 도우미가 뜰 때까지 3초마다 찾아본다 (최대 15분 — Node.js 설치·로그인까지 기다림)
 let waitTimer = null;
-function waitForHelper() {
+function waitForHelper(untilReady = false) {
   clearInterval(waitTimer);
   const until = Date.now() + 15 * 60000;
   waitTimer = setInterval(async () => {
     if (Date.now() > until) return clearInterval(waitTimer);
     await probe();
-    if (helper.found) { clearInterval(waitTimer); load(); if (canUse()) showToast('🎞 Higgsfield 도우미와 연결했어요'); }
+    if (untilReady ? canUse() : helper.found) {
+      clearInterval(waitTimer); load(); closeSetup();
+      if (canUse()) showToast('🎞 Higgsfield 도우미와 연결했어요');
+    }
   }, 3000);
 }
 
@@ -6935,7 +6940,11 @@ function renderHelper() {
     box.appendChild(a);
     return;
   }
-  if (!helper.found) {
+  if (!helper.found) { renderInstall(box); return; }
+  renderConnected(box);
+}
+function renderInstall(box) {
+  {
     const isWindows = /Win/i.test(navigator.platform || navigator.userAgent || '');
     box.appendChild(el('div', 'hf-h-title', '🎞 영상을 바로 만들려면 「도우미」를 한 번만 설치해 주세요'));
     if (!isWindows) {
@@ -6952,7 +6961,7 @@ function renderHelper() {
     ol.appendChild(el('li', '', '받은 「시던스-도우미-설치」 파일을 더블클릭하세요.'));
     const warn = el('small', '', '파란 「Windows의 PC 보호」 창이 뜨면 「추가 정보」 → 「실행」을 누르세요. 「예/아니요」를 묻는 창이 뜨면 「예」를 누르세요.');
     ol.lastChild.appendChild(warn);
-    ol.appendChild(el('li', '', '브라우저에 Higgsfield 로그인 화면이 뜨면 팀 계정으로 로그인하세요.'));
+    ol.appendChild(el('li', '', '브라우저에 Higgsfield 로그인 화면이 뜨면 안내받은 Higgsfield 계정으로 로그인하세요.'));
     ol.appendChild(el('li', '', '끝! 이 페이지가 저절로 연결돼요. 다음부터는 아무것도 안 해도 돼요.'));
     box.appendChild(ol);
     const again = el('div', 'hf-again');
@@ -6961,8 +6970,9 @@ function renderHelper() {
     start.addEventListener('click', () => waitForHelper());
     again.appendChild(start);
     box.appendChild(again);
-    return;
   }
+}
+function renderConnected(box) {
   if (!helper.cli) {
     box.appendChild(el('div', 'hf-h-title', '⚠ 도우미는 켜졌지만 Higgsfield CLI를 찾지 못했어요'));
     box.appendChild(el('code', '', 'npm install -g @higgsfield/cli  →  higgsfield auth login  → 도우미 다시 실행'));
@@ -6992,13 +7002,19 @@ function renderHelper() {
   const a = helper.account || {};
   if (!a.error && a.locked && a.accountOk === false) {
     box.dataset.state = 'pair';
-    box.appendChild(el('div', 'hf-h-title', `🔒 팀 계정(${a.lockedAccount})으로 로그인해 주세요`));
-    box.appendChild(el('small', '', `지금 이 컴퓨터의 Higgsfield CLI는 ${a.account || '다른 계정'}으로 로그인돼 있어요. 아래 명령으로 바꾼 뒤 ↻ 새로고침을 누르세요.`));
-    box.appendChild(el('code', '', 'higgsfield auth logout  →  higgsfield auth login'));
+    box.appendChild(el('div', 'hf-h-title', `🔒 정해진 Higgsfield 계정(${a.lockedAccount})으로 로그인해 주세요`));
+    box.appendChild(el('small', '', `지금은 다른 계정(${a.account || '알 수 없음'})으로 로그인돼 있어요. 아래 버튼을 누르면 브라우저에 로그인 화면이 열려요.`));
+    const re = el('button', 'btn primary', '🔑 다시 로그인'); re.type = 'button';
+    re.addEventListener('click', async () => {
+      re.disabled = true;
+      try { await call('/relogin', { method: 'POST' }); showToast('브라우저에서 Higgsfield에 로그인해 주세요'); waitForHelper(true); }
+      catch (e) { showToast(String(e.message || e), true); re.disabled = false; }
+    });
+    box.appendChild(re);
     return;
   }
   const line = a.error ? `⚠ ${a.error}`
-    : `🟢 ${a.locked ? `팀 계정 ${a.account}` : `내 Higgsfield ${a.account || ''}`} 연결됨${a.workspace ? ` · ${a.workspace}` : ''}${a.workspaceError ? ` · ⚠ ${a.workspaceError}` : ''}${a.plan ? ` · ${a.plan} 플랜` : ''}${a.credits != null ? ` · 크레딧 ${a.credits}` : ''} · 오늘 ${a.usedToday || 0}/${a.dailyLimit || 30}개${a.dailySeconds ? ` · ${a.secondsToday || 0}/${a.dailySeconds}초` : ''}`;
+    : `🟢 Higgsfield ${a.account || ''} 연결됨${a.workspace ? ` · ${a.workspace}` : ''}${a.workspaceError ? ` · ⚠ ${a.workspaceError}` : ''}${a.credits != null ? ` · 크레딧 ${a.credits}` : ''} · 오늘 ${a.usedToday || 0}/${a.dailyLimit || 30}개${a.dailySeconds ? ` · ${a.secondsToday || 0}/${a.dailySeconds}초` : ''}`;
   box.appendChild(el('div', 'hf-h-line', line));
   const off = el('button', 'btn ghost', '연결 끊기'); off.type = 'button';
   off.addEventListener('click', async () => {
@@ -7146,9 +7162,34 @@ $('hfGo').addEventListener('click', confirmGenerate);
 $('hfCancel').addEventListener('click', () => { $('hfConfirm').hidden = true; });
 $('hfConfirm').addEventListener('keydown', event => { if (event.key === 'Escape') $('hfConfirm').hidden = true; });
 $('hfRefresh').addEventListener('click', load);
-// 로그인할 때 내 컴퓨터의 도우미도 찾아 연결한다 (로그인 방식과 무관 — 각자 자기 Higgsfield 계정)
+/* ---------- 로그인 직후: 도우미가 없으면 바로 설치 안내 창 ---------- */
+function closeSetup() { const d = $('hfSetup'); if (d) d.remove(); }
+function openSetup() {
+  if ($('hfSetup')) return;
+  const overlay = el('div', 'hf-confirm'); overlay.id = 'hfSetup';
+  overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true');
+  const dlg = el('div', 'hf-dialog hf-setup');
+  const body = el('div', 'hf-helper'); body.dataset.state = 'off';
+  renderInstall(body);
+  dlg.appendChild(body);
+  const later = el('button', 'btn ghost', '나중에 할게요'); later.type = 'button';
+  later.addEventListener('click', () => { try { sessionStorage.setItem('seedanceHfSetupLater', '1'); } catch (e) { /* 무시 */ } closeSetup(); });
+  const row = el('div', 'hf-btns'); row.appendChild(later);
+  dlg.appendChild(row);
+  overlay.appendChild(dlg);
+  overlay.addEventListener('keydown', e => { if (e.key === 'Escape') later.click(); });
+  document.body.appendChild(overlay);
+  later.focus();
+}
+// 로그인하면 이 컴퓨터의 도우미를 찾는다 → 없으면 설치 안내 창, 있으면 연결
 window.addEventListener('seedance:login', () => {
-  probe().then(h => { if (canUse()) showToast('🎞 내 Higgsfield(CLI)도 연결했어요'); });
+  if (FILE_MODE) return;
+  probe().then(() => {
+    if (canUse()) { showToast('🎞 Higgsfield도 연결했어요'); return; }
+    let later = false;
+    try { later = sessionStorage.getItem('seedanceHfSetupLater') === '1'; } catch (e) { /* 무시 */ }
+    if (!helper.found && !later) openSetup();
+  });
 });
 
 if (!FILE_MODE) pairFromLink.then(() => probe());

@@ -12,7 +12,7 @@
 //   - 처음 한 번 넣는 「짝맞춤 코드」가 있어야 한다. 10번 틀리면 1분 잠금. 「연결 끊기」를 누르면 코드가 바뀐다
 //   - CLI는 셸 없이 인자 배열로, 값은 --이름=값 한 덩어리로 넘긴다 (프롬프트가 옵션으로 읽히지 않게)
 //   - 하루 상한: 생성 수(기본 30, SEEDANCE_HF_DAILY_LIMIT)와 총 길이(기본 600초, SEEDANCE_HF_DAILY_SECONDS)
-//   - 고정 계정: 같은 폴더의 hf-helper.config.json 에 { "account": "팀 계정 이메일" } 을 두면
+//   - 고정 계정: 같은 폴더의 hf-helper.config.json 에 { "account": "쓸 Higgsfield 계정 이메일" } 을 두면
 //     그 계정으로 로그인한 CLI만 쓴다 (다른 계정이면 목록·생성을 막는다). 이 파일은 저장소에 올리지 않고 팀원에게 따로 준다.
 //     선택: "workspace": "작업공간 이름 또는 id" — 생성 전에 그 작업공간을 자동으로 고른다
 //   - Node 18.20.2 / 20.12.2 이상
@@ -119,7 +119,7 @@ function parseJson(text) { try { return JSON.parse(text); } catch { return null;
 function cliError(r) {
   const text = `${r.err}\n${r.out}`.replace(/\x1b\[[0-9;]*m/g, '');
   if (/not authenticated|session expired|auth login/i.test(text)) return { status: 401, message: 'Higgsfield 로그인이 필요합니다. 터미널에서 「higgsfield auth login」을 실행하세요.' };
-  if (/insufficient|not enough credits|balance/i.test(text)) return { status: 402, message: 'Higgsfield 크레딧이 부족합니다 (팀 플랜이면 「higgsfield workspace」로 작업공간을 고르세요).' };
+  if (/insufficient|not enough credits|balance/i.test(text)) return { status: 402, message: 'Higgsfield 크레딧이 부족합니다. 충전한 뒤 다시 눌러 주세요.' };
   const line = text.split('\n').map((s) => s.trim()).filter(Boolean).pop() || `CLI 종료 코드 ${r.code}`;
   return { status: 502, message: `Higgsfield CLI 오류: ${line.replace(/[<>]/g, ' ').slice(0, 160)}` };
 }
@@ -156,7 +156,7 @@ async function ensureWorkspace() {
 async function accountGate() {
   const a = await checkAccount();
   if (a.error) return a.error;
-  if (!a.ok) return { status: 403, message: `이 도우미는 정해진 팀 계정(${maskEmail(LOCK_ACCOUNT)})으로만 씁니다. 터미널에서 「higgsfield auth logout」 뒤 「higgsfield auth login」으로 그 계정에 로그인하세요.` };
+  if (!a.ok) return { status: 403, message: `정해진 Higgsfield 계정(${maskEmail(LOCK_ACCOUNT)})이 아닌 계정으로 로그인돼 있어요. 메이커의 「🔑 다시 로그인」을 눌러 그 계정으로 로그인하세요.` };
   if (a.workspace && !a.workspace.ok) return { status: 409, message: a.workspace.message };
   return null;
 }
@@ -201,6 +201,7 @@ function readBody(req, max = 64 * 1024) {
 }
 
 let creating = false;
+let relogging = false;
 const server = http.createServer(async (req, res) => {
   // 다른 이름으로 우회해 들어오는 것(DNS 리바인딩)을 막는다
   if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return send(res, 403, { error: '허용되지 않은 주소입니다.' });
@@ -219,6 +220,17 @@ const server = http.createServer(async (req, res) => {
     newCode();
     console.log(`  연결을 끊었습니다. 새 짝맞춤 코드  ${state.token}`);
     return send(res, 200, { ok: true }, cors);
+  }
+  if (path === '/relogin' && req.method === 'POST') {
+    if (!CLI) return send(res, 503, { error: 'Higgsfield 프로그램을 찾지 못했습니다.' }, cors);
+    if (relogging) return send(res, 409, { error: '이미 로그인 창을 열었어요. 브라우저를 확인해 주세요.' }, cors);
+    relogging = true;
+    accountCache = { at: 0, value: null };
+    (async () => {
+      try { await runCli(['auth', 'logout'], 20000); await runCli(['auth', 'login'], 5 * 60000); }
+      finally { relogging = false; accountCache = { at: 0, value: null }; }
+    })();
+    return send(res, 202, { ok: true }, cors);
   }
   if (!CLI) return send(res, 503, { error: 'Higgsfield CLI를 찾지 못했습니다. 「npm install -g @higgsfield/cli」로 설치하세요.' }, cors);
 

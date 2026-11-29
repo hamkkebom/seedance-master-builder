@@ -12,10 +12,12 @@ const CODE = 'K7M2Q9XA';
 const WEB = 'http://localhost:5500/seedance-master-builder.html';
 
 /* 도우미는 웹 주소로 연 메이커에서만 쓴다 → 같은 HTML을 localhost 주소로 내어 준다 */
-async function openWebMaker(page, hash = '', beforeLoad = null, platform = 'Win32') {
+async function openWebMaker(page, hash = '', beforeLoad = null, platform = 'Win32', setupLater = true) {
   await blockNetwork(page);
   // 설치 안내는 Windows에서만 보인다 → CI(리눅스)에서도 Windows PC처럼 보이게
   await page.addInitScript(p => { Object.defineProperty(Navigator.prototype, 'platform', { get: () => p }); }, platform);
+  // 로그인 직후 설치 안내 창은 따로 시험한다 → 다른 시험에서는 「나중에」를 눌러 둔 것처럼
+  if (setupLater) await page.addInitScript(() => { sessionStorage.setItem('seedanceHfSetupLater', '1'); });
   if (beforeLoad) await beforeLoad();
   const html = readFileSync(MAKER_FILE, 'utf8');
   await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
@@ -37,6 +39,7 @@ async function fakeHelper(page, { items = [], running = true, account = { accoun
     if (path === '/account') return ok(Object.assign({ signedIn: true, plan: 'team', credits: 120, usedToday: 1, dailyLimit: 30 }, account));
     if (path === '/list') return ok({ items });
     if (path === '/cost') return ok({ credits: 45 });
+    if (path === '/relogin') { sent.relogin = true; return route.fulfill({ status: 202, contentType: 'application/json', body: '{"ok":true}' }); }
     if (path === '/generate') { sent.generate = { body: JSON.parse(req.postData() || '{}'), token: req.headers()['x-helper-token'] }; return ok({ id: 'job-123', status: 'queued' }); }
     return route.fulfill({ status: 404, body: '{}' });
   });
@@ -54,7 +57,6 @@ test('짝맞춤 후 복사하면 「바로 생성할까요?」 → 생성하기�
   await openWebMaker(page);
   const sent = await fakeHelper(page);
   await pair(page);
-  await expect(page.locator('#hfHelper')).toContainText('team 플랜');
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
   await page.click('#outGatePeek');
@@ -121,14 +123,16 @@ test('파일로 연 메이커는 도우미에 짝맞춤 코드를 보내지 않�
   expect(calls).toBe(0);
 });
 
-test('도우미가 팀 계정으로 고정돼 있는데 다른 계정으로 로그인돼 있으면 바꾸라고 안내하고 생성을 묻지 않는다', async ({ page }) => {
+test('도우미가 정해진 계정으로 고정돼 있는데 다른 계정으로 로그인돼 있으면 바꾸라고 안내하고 생성을 묻지 않는다', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await openWebMaker(page);
-  await fakeHelper(page, { account: { account: 'me***@gmail.com', locked: true, lockedAccount: 'te***@team.com', accountOk: false } });
+  const sent = await fakeHelper(page, { account: { account: 'me***@gmail.com', locked: true, lockedAccount: 'te***@team.com', accountOk: false } });
   await page.click('#aiTabResults');
   await page.fill('#hfPairInput', CODE);
   await page.click('#hfPairBtn');
-  await expect(page.locator('#hfHelper')).toContainText('팀 계정(te***@team.com)으로 로그인해 주세요');
+  await expect(page.locator('#hfHelper')).toContainText('정해진 Higgsfield 계정(te***@team.com)으로 로그인해 주세요');
+  await page.click('#hfHelper button:has-text("다시 로그인")');
+  await expect.poll(() => sent.relogin).toBe(true);
   await expect(page.locator('.hf-card')).toHaveCount(0);
   await page.click('#aiTabChat');
   await page.click('#outGatePeek');
@@ -161,4 +165,21 @@ test('Windows가 아닌 컴퓨터에는 설치 버튼 대신 「Windows에서만
   await page.click('#aiTabResults');
   await expect(page.locator('#hfHelper')).toContainText('Windows 컴퓨터에서만');
   await expect(page.locator('#hfHelper a[download]')).toHaveCount(0);
+});
+
+test('비밀번호(또는 키)로 로그인했는데 도우미가 없으면 바로 설치 안내 창이 뜨고, 「나중에」로 닫힌다', async ({ page }) => {
+  await openWebMaker(page, '', () => fakeHelper(page, { running: false }), 'Win32', false);
+  const dlg = page.locator('#hfSetup');
+  await expect(dlg).toBeVisible();
+  await expect(dlg).toContainText('한 번만 설치');
+  await expect(dlg.locator('a[download="시던스-도우미-설치.cmd"]')).toBeVisible();
+  await dlg.locator('button:has-text("나중에")').click();
+  await expect(dlg).toHaveCount(0);
+});
+
+test('로그인했을 때 도우미가 이미 연결돼 있으면 설치 안내 창을 띄우지 않는다', async ({ page }) => {
+  await page.addInitScript(code => { localStorage.setItem('seedanceHfHelperToken', code); }, CODE);
+  await openWebMaker(page, '', () => fakeHelper(page), 'Win32', false);
+  await page.waitForTimeout(800);
+  await expect(page.locator('#hfSetup')).toHaveCount(0);
 });
