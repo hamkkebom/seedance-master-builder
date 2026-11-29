@@ -5491,7 +5491,7 @@ function renderChatPlan() {
   const cuts = document.createElement('div');
   cuts.className = 'ai-plan-cuts';
   const cutHead = document.createElement('div');
-  cutHead.textContent = `${cutsDone ? '✅' : '⬜'} 컷 구성 ${filledCuts}/${target || '?'}${target ? '' : ' (길이가 정해지면 컷 수가 정해집니다)'}`;
+  cutHead.textContent = `${cutsDone ? '✅' : '⬜'} 컷 구성 ${filledCuts}/${target || chatPlan.cuts.length}`;
   cuts.appendChild(cutHead);
   const slots = chatPlan.duration && chatPlan.duration !== 'auto' && (chatPlan.axes.task || [])[0] !== 'edit'
     ? timeSlotsForSeconds(durationKeySeconds(chatPlan.duration)) : null;
@@ -5509,16 +5509,11 @@ function renderChatPlan() {
     }
     cuts.appendChild(line);
   }
-  card.appendChild(cuts);
+  if (target || chatPlan.cuts.length) card.appendChild(cuts);
 
   const extras = [];
   const voice = chatPlanVoice(chatPlan);
-  if (voice.noDialogue) extras.push('🎙 목소리: 대사 없음');
-  else if (voice.hasDialogue) extras.push(`${voice.missing.length ? '⬜' : '✅'} 🎙 목소리(전 구간 통일): ${voice.parts.map(part => `${part[0]} ${part[1] || '미정'}`).join(' / ')}`);
-  if (chatPlan.open.length) extras.push(`❓ 남은 질문: ${chatPlan.open.join(' · ')}`);
   if (chatPlan.photos.length) extras.push(`사진: ${chatPlan.photos.map(photo => `사진${photo.n}=${photo.use}`).join(', ')}`);
-  const axisIds = Object.keys(chatPlan.axes).filter(id => id !== 'duration');
-  if (axisIds.length) extras.push(`메이커 선택 ${axisIds.length}개: ${axisIds.map(id => chatPlan.axes[id].map(key => axisLabel(id, key).replace(/\s*[—(→].*$/, '')).join('·')).join(' / ')}`);
   extras.forEach(text => {
     const line = document.createElement('div');
     line.className = 'ai-plan-axes';
