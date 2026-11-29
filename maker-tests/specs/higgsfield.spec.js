@@ -38,8 +38,8 @@ async function fakeHelper(page, { items = [], running = true, account = { accoun
     if (path === '/pair-confirm') { sent.confirmed = (sent.confirmed || 0) + 1; return ok({ code: CODE }); }
     if (!paired) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: '짝맞춤 코드가 맞지 않습니다.' }) });
     if (path === '/account') return ok(Object.assign({ signedIn: true, plan: 'team', credits: 120, usedToday: 1, dailyLimit: 30 }, account));
-    if (path === '/list') return ok({ items });
-    if (path === '/cost') return ok({ credits: 45 });
+    if (path === '/list') return ok({ items: typeof items === 'function' ? items() : items });
+    if (path === '/cost') { sent.cost = Object.fromEntries(new URL(req.url()).searchParams); return ok({ credits: 45 }); }
     if (path === '/relogin') { sent.relogin = true; return route.fulfill({ status: 202, contentType: 'application/json', body: '{"ok":true}' }); }
     if (path === '/generate') { sent.generate = { body: JSON.parse(req.postData() || '{}'), token: req.headers()['x-helper-token'] }; return ok({ id: 'job-123', status: 'queued' }); }
     return route.fulfill({ status: 404, body: '{}' });
@@ -212,4 +212,85 @@ test('로그인했는데 도우미는 있고 연결이 안 돼 있으면, 로그
   await dlg.locator('#hfConnectBtn').click();
   await expect(dlg).toHaveCount(0);
   await expect(page.locator('#hfMakeBtn')).toBeVisible();
+});
+
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test('사진 참조: 대화에 넣은 사진이 참조 사진으로 들어가고, 초안(기본)과 함께 도우미로 보낸다', async ({ page }) => {
+  let sent;
+  await openWebMaker(page, '', async () => { sent = await fakeHelper(page); });
+  await pair(page);
+  await page.evaluate(src => { window.SeedanceChatPhotos = () => [src, src]; }, PNG);
+  await page.click('#aiTabChat');
+  await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
+  await page.click('#outGatePeek');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+  await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(2);
+  await expect(page.locator('#hfDraft')).toBeChecked();
+  await expect.poll(() => sent.cost && sent.cost.images).toBe('2');
+  expect(sent.cost.draft).toBe('true');
+  await page.locator('#hfRefsList .hf-ref-x').first().click();
+  await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(1);
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  expect(sent.generate.body.images).toHaveLength(1);
+  expect(sent.generate.body.images[0]).toBe(PNG);
+  expect(sent.generate.body.draft).toBe(true);
+});
+
+test('사진이 필요한 작업(참조)인데 사진이 없으면 만들지 못하게 막고, 사진을 넣으면 풀린다', async ({ page }) => {
+  await openWebMaker(page, '', () => fakeHelper(page));
+  await pair(page);
+  await page.click('#aiTabChat');
+  await page.evaluate(() => { state.task = new Set(['r2v']); renderSlots(); renderPrompt(); });
+  await page.click('#outGatePeek');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfWarn')).toContainText('참조 사진이 필요');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  const png = Buffer.from(PNG.split(',')[1], 'base64');
+  await page.setInputFiles('#hfRefsFile', { name: 'face.png', mimeType: 'image/png', buffer: png });
+  await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(1);
+  await expect(page.locator('#hfGo')).toBeEnabled();
+});
+
+test('초안이 완성되면 「✅ 이걸로 확정」 → 해상도만 골라 초안 번호로 확정을 보낸다', async ({ page }) => {
+  let sent;
+  const draft = { id: 'aaaaaaaa-0000-4000-8000-000000000001', created_at: '2026-11-29T05:00:00Z', status: 'completed', prompt: '【任务类型】文生视频', params: { duration: 10, aspect_ratio: '9:16', resolution: '480p', generate_audio: true }, draft: true, refs: 1, video_url: 'https://example.com/d.mp4' };
+  await openWebMaker(page, '', async () => { sent = await fakeHelper(page, { items: [draft] }); });
+  await pair(page);
+  const card = page.locator('.hf-card').first();
+  await expect(card).toContainText('✏️ 초안');
+  await card.locator('button:has-text("이걸로 확정")').click();
+  await expect(page.locator('#hfConfirmTitle')).toContainText('확정');
+  await expect(page.locator('#hfRefsBox')).toBeHidden();
+  await expect(page.locator('#hfDraftRow')).toBeHidden();
+  await expect.poll(() => sent.cost && sent.cost.draft_job_id).toBe(draft.id);
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  expect(sent.generate.body).toEqual({ draft_job_id: draft.id, resolution: '1080p' });
+});
+
+test('만드는 중이던 영상이 완성되면 결과 탭을 안 열고 있어도 알려 주고, 탭에 표시한다', async ({ page }) => {
+  let done = false;
+  const job = () => ({ id: 'bbbbbbbb-0000-4000-8000-000000000002', created_at: '2026-11-29T05:00:00Z', status: done ? 'completed' : 'in_progress', prompt: 'x', params: { duration: 5 }, draft: false, video_url: done ? 'https://example.com/b.mp4' : '' });
+  await openWebMaker(page, '', () => fakeHelper(page, { items: () => [job()] }));
+  await pair(page);
+  await page.clock.install();   // 20초마다 다시 확인하는 타이머를 빨리 돌리려고 (연결한 뒤에 설치)
+  await expect(page.locator('#aiTabResults')).toContainText('⏳1');
+  await page.click('#aiTabChat');
+  done = true;
+  await page.clock.runFor(21000);
+  await expect(page.locator('#toast')).toContainText('영상이 완성됐어요');
+  await expect(page.locator('#aiTabResults')).toContainText('✅1');
+  await page.click('#aiTabResults');
+  await expect(page.locator('#aiTabResults')).not.toContainText('✅');
+});
+
+test('대화의 「🎞 바로 영상 만들기」(seedance:make-video)는 연결돼 있으면 확인 창을 연다', async ({ page }) => {
+  await openWebMaker(page, '', () => fakeHelper(page));
+  await pair(page);
+  await page.click('#aiTabChat');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:make-video')));
+  await expect(page.locator('#hfConfirm')).toBeVisible();
 });

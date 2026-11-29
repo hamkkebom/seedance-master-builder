@@ -19,18 +19,31 @@
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 2;
+const VERSION = 3;
 const PORT = Number(process.env.SEEDANCE_HF_PORT) || 8766;   // 8765는 CLI 로그인이 쓴다
 const DAILY_LIMIT = Math.max(1, Number(process.env.SEEDANCE_HF_DAILY_LIMIT) || 30);
 const DAILY_SECONDS = Math.max(4, Number(process.env.SEEDANCE_HF_DAILY_SECONDS) || 600);
 const MODEL = 'seedance_2_5';
 const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
 const RESOLUTIONS = ['480p', '720p', '1080p'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_IMAGES = 9;                      // 참조 사진 (Seedance는 30장까지 받지만 메이커 프롬프트는 图1~图9)
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;  // 한 장 10MB
+const MAX_GEN_BODY = Math.ceil((MAX_IMAGES * MAX_IMAGE_BYTES * 4) / 3) + 256 * 1024;
+const TMP_PREFIX = 'seedance-helper-';
+// 도우미가 갑자기 꺼져 남은 참조 사진(얼굴 사진일 수 있음)을 켤 때 지운다 (1시간 지난 것)
+try {
+  for (const name of readdirSync(tmpdir())) {
+    if (!name.startsWith(TMP_PREFIX)) continue;
+    const p = join(tmpdir(), name);
+    if (Date.now() - statSync(p).mtimeMs > 3_600_000) rmSync(p, { recursive: true, force: true });
+  }
+} catch { /* 다음에 */ }
 const ALLOWED_ORIGINS = [
   /^https:\/\/hamkkebom\.github\.io$/,
   /^http:\/\/(localhost|127\.0\.0\.1):(5500|8080)$/,
@@ -170,8 +183,43 @@ function toItem(job) {
     job_type: String(job.job_type || ''),
     prompt: String(p.prompt || '').slice(0, 600),
     params: { duration: p.duration, aspect_ratio: p.aspect_ratio, resolution: p.resolution, generate_audio: p.generate_audio },
+    draft: p.draft === true || p.draft === 'true',
+    from_draft: UUID.test(String(p.draft_job_id || '')),
+    refs: mediaIds(p).length,
     video_url: safeUrl(job.result_url),
   };
+}
+// 작업에 붙은 참조 사진의 Higgsfield 미디어 id (초안을 확정할 때 그대로 다시 넘긴다)
+function mediaIds(p) {
+  const list = Array.isArray(p.medias) ? p.medias : Array.isArray(p.image_references) ? p.image_references : [];
+  return list.map((m) => String((m && ((m.data && m.data.id) || m.id)) || m || '')).filter((id) => UUID.test(id));
+}
+// 메이커가 보낸 사진(data URL)을 임시 폴더에 파일로 둔다 → CLI가 올린다 → 끝나면 지운다
+function saveImages(images) {
+  if (!Array.isArray(images) || !images.length) return { paths: [], cleanup() {} };
+  if (images.length > MAX_IMAGES) throw Object.assign(new Error(`참조 사진은 ${MAX_IMAGES}장까지예요.`), { status: 400 });
+  const dir = mkdtempSync(join(tmpdir(), TMP_PREFIX));   // 이 사용자만 쓰는 새 폴더 (한 번에 만들어짐)
+  const cleanup = () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* 다음에 지워짐 */ } };
+  try {
+    const paths = images.map((src, index) => {
+      const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(src || ''));
+      if (!m) throw Object.assign(new Error('사진은 PNG·JPG·WEBP만 쓸 수 있어요.'), { status: 400 });
+      const buf = Buffer.from(m[2], 'base64');
+      if (!buf.length || buf.length > MAX_IMAGE_BYTES) throw Object.assign(new Error('사진 한 장은 10MB까지예요.'), { status: 413 });
+      const sig = buf.subarray(0, 12).toString('hex');
+      const ok = m[1] === 'png' ? sig.startsWith('89504e47') : m[1] === 'jpeg' ? sig.startsWith('ffd8ff') : (sig.startsWith('52494646') && buf.subarray(8, 12).toString() === 'WEBP');
+      if (!ok) throw Object.assign(new Error('사진 파일이 올바르지 않아요.'), { status: 400 });
+      const file = join(dir, `ref${index + 1}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`);
+      writeFileSync(file, buf, { flag: 'wx' });   // 이미 있는 파일·연결은 따라가지 않는다
+      return file;
+    });
+    return { paths, cleanup };
+  } catch (e) { cleanup(); throw e; }
+}
+async function getJob(id) {
+  const r = await runCli(['generate', 'get', id], 30000);
+  const j = parseJson(r.out);
+  return r.code === 0 && j ? (Array.isArray(j) ? j[0] : j) : null;
 }
 
 /* ---------- HTTP ---------- */
@@ -201,6 +249,7 @@ function readBody(req, max = 64 * 1024) {
 }
 
 let creating = false;
+let receiving = false;   // 큰 사진 요청은 한 번에 하나만 받는다 (메모리 보호)
 let confirming = false;
 let denyUntil = 0, asks = [];   // 확인 창을 계속 띄워 지치게 하지 못하게: [아니요] 뒤 2분 쉬고, 한 시간에 5번까지
 // 사람이 이 컴퓨터 앞에서 [예]를 눌러야만 짝맞춤 코드를 준다 (웹페이지 혼자서는 코드를 못 받는다)
@@ -295,21 +344,45 @@ const server = http.createServer(async (req, res) => {
       const duration = Math.round(Number(q.get('duration')));
       const aspect = String(q.get('aspect_ratio') || ''), resolution = String(q.get('resolution') || '');
       if (!(duration >= 4 && duration <= 30) || !RATIOS.includes(aspect) || !RESOLUTIONS.includes(resolution)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors);
+      const extra = [];
+      if (q.get('draft') === 'true') extra.push('--draft=true');
+      const fromDraft = String(q.get('draft_job_id') || '');
+      if (fromDraft) { if (!UUID.test(fromDraft)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors); extra.push('--draft=false', `--draft_job_id=${fromDraft}`); }
+      const refs = Math.min(MAX_IMAGES, Math.max(0, Math.round(Number(q.get('images')) || 0)));
+      if (refs) { extra.push('--mode=omni_reference'); for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`); }
       const r = await runCli(['generate', 'cost', MODEL, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
-        `--resolution=${resolution}`, `--generate_audio=${q.get('generate_audio') !== 'false'}`], 30000);
+        `--resolution=${resolution}`, `--generate_audio=${q.get('generate_audio') !== 'false'}`, ...extra], 30000);
       const j = parseJson(r.out);
       if (r.code !== 0 || !j || typeof j.credits !== 'number') { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
       return send(res, 200, { credits: j.credits }, cors);
     }
 
     if (path === '/generate' && req.method === 'POST') {
+      if (creating || receiving) return send(res, 409, { error: '다른 생성 요청을 접수하는 중입니다. 잠시 뒤 다시 누르세요.' }, cors);
+      if (usedToday() >= DAILY_LIMIT) return send(res, 429, { error: `오늘 생성 한도(${DAILY_LIMIT}개)에 닿았습니다. 도우미의 SEEDANCE_HF_DAILY_LIMIT로 늘릴 수 있습니다.` }, cors);
+      const length = Number(req.headers['content-length']);
+      if (!(length > 0 && length <= MAX_GEN_BODY)) return send(res, 413, { error: '요청이 너무 큽니다 (사진은 9장, 한 장 10MB까지).' }, cors);
       let b;
-      try { b = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: '요청 본문이 JSON이 아니거나 너무 큽니다.' }, cors); }
+      receiving = true;
+      try { b = JSON.parse(await readBody(req, MAX_GEN_BODY)); } catch { return send(res, 400, { error: '요청 본문이 JSON이 아니거나 너무 큽니다.' }, cors); }
+      finally { receiving = false; }
+      // 초안 확정: 초안 작업의 프롬프트·길이·비율·참조 사진을 그대로 가져와 고화질로 다시 만든다
+      const fromDraft = String(b.draft_job_id || '');
+      let draftJob = null;
+      if (fromDraft) {
+        if (!UUID.test(fromDraft)) return send(res, 400, { error: '초안 번호가 올바르지 않습니다.' }, cors);
+        draftJob = await getJob(fromDraft);
+        const dp = (draftJob && draftJob.params) || {};
+        if (!draftJob || !String(draftJob.job_type || '').startsWith('seedance') || !(dp.draft === true || dp.draft === 'true')) return send(res, 400, { error: '확정할 초안을 찾지 못했어요.' }, cors);
+        if (String(draftJob.status) !== 'completed') return send(res, 409, { error: '초안이 다 만들어진 뒤에 확정할 수 있어요.' }, cors);
+        b = { ...b, prompt: dp.prompt, duration: dp.duration, aspect_ratio: dp.aspect_ratio, generate_audio: dp.generate_audio !== false && dp.generate_audio !== 'False', images: [] };
+      }
       const prompt = String(b.prompt || '').trim();
       const duration = Math.round(Number(b.duration));
       const aspect = String(b.aspect_ratio || '9:16');
       const resolution = String(b.resolution || '720p');
       const audio = b.generate_audio !== false;
+      const draft = !fromDraft && b.draft === true;
       if (!prompt) return send(res, 400, { error: '프롬프트가 비어 있습니다.' }, cors);
       if (prompt.length > 12000) return send(res, 413, { error: '프롬프트가 너무 깁니다.' }, cors);
       if (/^-/.test(prompt)) return send(res, 400, { error: '프롬프트는 -로 시작할 수 없습니다.' }, cors);
@@ -319,19 +392,29 @@ const server = http.createServer(async (req, res) => {
       if (creating) return send(res, 409, { error: '다른 생성 요청을 접수하는 중입니다. 잠시 뒤 다시 누르세요.' }, cors);
       if (usedToday() >= DAILY_LIMIT) return send(res, 429, { error: `오늘 생성 한도(${DAILY_LIMIT}개)에 닿았습니다. 도우미의 SEEDANCE_HF_DAILY_LIMIT로 늘릴 수 있습니다.` }, cors);
       if (secondsToday() + duration > DAILY_SECONDS) return send(res, 429, { error: `오늘 생성 길이 한도(${DAILY_SECONDS}초 · 지금까지 ${secondsToday()}초)를 넘습니다. 도우미의 SEEDANCE_HF_DAILY_SECONDS로 늘릴 수 있습니다.` }, cors);
+      let saved;
+      try { saved = saveImages(b.images); } catch (e) { return send(res, e.status || 400, { error: e.message }, cors); }
+      const refIds = draftJob ? mediaIds(draftJob.params || {}) : [];
+      const refs = [...saved.paths, ...refIds];
       creating = true;
       try {
         // CLI가 접수했는지 모를 때도 한도에는 센다 (크레딧 쪽으로 안전하게). 기록을 못 남기면 만들지 않는다
         if (!countOne(duration)) return send(res, 500, { error: '도우미가 오늘 생성 수를 기록하지 못해 만들지 않았습니다.' }, cors);
-        const r = await runCli(['generate', 'create', MODEL, `--prompt=${prompt}`, `--duration=${duration}`,
-          `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`], 120000);
+        const args = ['generate', 'create', MODEL, `--prompt=${prompt}`, `--duration=${duration}`,
+          `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`];
+        if (b.frames === true && saved.paths.length === 2 && !refIds.length) {   // 첫 장면·끝 장면 사진
+          args.push('--mode=omni_reference', `--start-image=${saved.paths[0]}`, `--end-image=${saved.paths[1]}`);
+        } else if (refs.length) { args.push('--mode=omni_reference'); refs.forEach((ref) => args.push(`--image-references=${ref}`)); }
+        if (draft) args.push('--draft=true');
+        if (fromDraft) args.push('--draft=false', `--draft_job_id=${fromDraft}`);
+        const r = await runCli(args, 180000);   // 사진을 올리는 시간까지
         const j = parseJson(r.out);
         const first = Array.isArray(j) ? j[0] : (j && (j.jobs ? j.jobs[0] : j));
         const id = (first && (first.id || first.job_id)) || ((r.out.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [])[0]);
         if (r.code !== 0 || !id) { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
-        console.log(`[${new Date().toLocaleTimeString()}] 생성 접수 ${id} (${duration}초 · ${aspect} · ${resolution})`);
+        console.log(`[${new Date().toLocaleTimeString()}] 생성 접수 ${id} (${duration}초 · ${aspect} · ${resolution}${draft ? ' · 초안' : ''}${fromDraft ? ' · 초안 확정' : ''}${refs.length ? ` · 사진 ${refs.length}장` : ''})`);
         return send(res, 200, { id: String(id), status: (first && first.status) || 'queued' }, cors);
-      } finally { creating = false; }
+      } finally { creating = false; saved.cleanup(); }
     }
     return send(res, 404, { error: '없는 경로입니다.' }, cors);
   } catch (e) {
