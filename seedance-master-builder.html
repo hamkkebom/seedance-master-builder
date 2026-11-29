@@ -2168,11 +2168,11 @@
         <label class="btn ghost hf-refs-add">＋ 사진 추가<input type="file" id="hfRefsFile" accept="image/png,image/jpeg,image/webp" multiple hidden></label></div>
       <div class="hf-refs-list" id="hfRefsList"></div>
     </div>
-    <label class="hf-draft" id="hfDraftRow"><input type="checkbox" id="hfDraft" checked> <span><b>✏️ 초안 먼저 (싸게)</b> 마음에 들면 결과에서 「✅ 이걸로 확정」을 눌러 고화질로 만들어요</span></label>
+    <label class="hf-draft" id="hfDraftRow"><input type="checkbox" id="hfDraft"> <span><b>✏️ 초안 먼저 (싸게)</b> 마음에 들면 결과에서 「✅ 이걸로 확정」을 눌러 고화질로 만들어요</span></label>
     <div class="hf-grid">
       <label>길이 <select id="hfDur"><option value="4">4초</option><option value="5">5초</option><option value="6">6초</option><option value="7">7초</option><option value="8">8초</option><option value="9">9초</option><option value="10">10초</option><option value="11">11초</option><option value="12">12초</option><option value="13">13초</option><option value="14">14초</option><option value="15">15초</option><option value="16">16초</option><option value="17">17초</option><option value="18">18초</option><option value="19">19초</option><option value="20">20초</option><option value="21">21초</option><option value="22">22초</option><option value="23">23초</option><option value="24">24초</option><option value="25">25초</option><option value="26">26초</option><option value="27">27초</option><option value="28">28초</option><option value="29">29초</option><option value="30">30초</option></select></label>
       <label>화면 비율 <select id="hfRatio"><option>9:16</option><option>16:9</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></label>
-      <label>해상도 <select id="hfRes"><option>480p</option><option selected>720p</option><option>1080p</option></select></label>
+      <label>해상도 <select id="hfRes"><option>480p</option><option>720p</option><option selected>1080p</option></select></label>
       <label class="hf-check"><input type="checkbox" id="hfAudio" checked> 소리 만들기</label>
     </div>
     <p class="hf-cost" id="hfCost"></p>
@@ -7352,7 +7352,6 @@ function checkReady() {
   warn.textContent = block || (placeholders ? `⚠ 아직 채우지 않은 자리(${placeholders}곳)가 남아 있어요. 「🎬 마무리」 뒤에 만드는 걸 권해요.` : '');
   go.disabled = !!block;
 }
-const MODEL_KEY = 'seedanceHfModel';
 function chosenModel() {
   const dlg = $('hfConfirm');
   if (dlg && dlg.dataset.mode === 'finalize') return 'seedance_2_5';   // 초안 확정은 Seedance만
@@ -7369,10 +7368,7 @@ function applyModelUI() {
   if (draftRow) draftRow.hidden = magi || frames;
   document.querySelectorAll('.hf-model').forEach(label => label.classList.toggle('on', label.querySelector('input').checked));
 }
-document.querySelectorAll('input[name="hfModel"]').forEach(input => input.addEventListener('change', () => {
-  try { localStorage.setItem(MODEL_KEY, chosenModel()); } catch (e) { /* 기억 못 해도 됨 */ }
-  applyModelUI(); updateCost();
-}));
+document.querySelectorAll('input[name="hfModel"]').forEach(input => input.addEventListener('change', () => { applyModelUI(); updateCost(); }));
 // 현재 크레딧은 창을 열 때마다 새로 읽는다 (도우미가 CLI로 확인)
 async function refreshBalance() {
   const out = $('hfBalance');
@@ -7398,13 +7394,12 @@ function openConfirm() {
   const placeholders = (text.match(/<[^<>\n]{1,24}>/g) || []).filter(t => /[一-鿿]/.test(t) && /画面|主体|事件|描述|文案|台词/.test(t)).length;
   $('hfDur').value = String(defaultDuration());
   $('hfRatio').value = defaultRatio();
-  $('hfRes').value = ['480p', '720p', '1080p'].includes(($('p_res') || {}).value) ? $('p_res').value : '720p';
+  // 기본 설정: Seedance 2.5 · 1080p · 초안 끔 (창을 열 때마다 이 값으로 시작)
+  const res = $('hfRes'); res.disabled = false; delete res.dataset.before; res.value = '1080p';
+  $('hfDraft').checked = false;
   $('hfAudio').checked = (($('p_audio') || {}).value || 'true') !== 'false';
   dlg.dataset.prompt = text;
-  let saved = 'seedance_2_5';
-  try { saved = localStorage.getItem(MODEL_KEY) || saved; } catch (e) { /* 기본값 */ }
-  document.querySelectorAll('input[name="hfModel"]').forEach(input => { input.checked = input.value === saved; });
-  if (!document.querySelector('input[name="hfModel"]:checked')) document.querySelector('input[name="hfModel"]').checked = true;
+  document.querySelectorAll('input[name="hfModel"]').forEach(input => { input.checked = input.value === 'seedance_2_5'; });
   applyModelUI();
   checkReady();
   updateCost();
