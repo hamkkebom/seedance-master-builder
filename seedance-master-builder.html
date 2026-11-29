@@ -6863,7 +6863,7 @@ const WEB_URL = 'https://hamkkebom.github.io/seedance-master-builder/';
 
 function token() { if (FILE_MODE) return ''; try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
 function setToken(value) { if (FILE_MODE) return; try { value ? localStorage.setItem(TOKEN_KEY, value) : localStorage.removeItem(TOKEN_KEY); } catch (e) { /* 저장 못 함 */ } }
-function canUse() { return helper.found && helper.paired && helper.cli; }
+function canUse() { return helper.found && helper.paired && helper.cli && !(helper.account && helper.account.locked && helper.account.accountOk === false); }
 async function call(path, init) {
   const res = await fetch(`${HELPER}${path}`, Object.assign({}, init, {
     headers: Object.assign({ 'X-Helper-Token': token() }, init && init.body ? { 'Content-Type': 'application/json' } : {})
@@ -6954,8 +6954,15 @@ function renderHelper() {
     return;
   }
   const a = helper.account || {};
+  if (!a.error && a.locked && a.accountOk === false) {
+    box.dataset.state = 'pair';
+    box.appendChild(el('div', 'hf-h-title', `🔒 팀 계정(${a.lockedAccount})으로 로그인해 주세요`));
+    box.appendChild(el('small', '', `지금 이 컴퓨터의 Higgsfield CLI는 ${a.account || '다른 계정'}으로 로그인돼 있어요. 아래 명령으로 바꾼 뒤 ↻ 새로고침을 누르세요.`));
+    box.appendChild(el('code', '', 'higgsfield auth logout  →  higgsfield auth login'));
+    return;
+  }
   const line = a.error ? `⚠ ${a.error}`
-    : `🟢 내 Higgsfield 연결됨${a.plan ? ` · ${a.plan} 플랜` : ''}${a.credits != null ? ` · 크레딧 ${a.credits}` : ''} · 오늘 ${a.usedToday || 0}/${a.dailyLimit || 30}개${a.dailySeconds ? ` · ${a.secondsToday || 0}/${a.dailySeconds}초` : ''}`;
+    : `🟢 ${a.locked ? `팀 계정 ${a.account}` : `내 Higgsfield ${a.account || ''}`} 연결됨${a.workspace ? ` · ${a.workspace}` : ''}${a.workspaceError ? ` · ⚠ ${a.workspaceError}` : ''}${a.plan ? ` · ${a.plan} 플랜` : ''}${a.credits != null ? ` · 크레딧 ${a.credits}` : ''} · 오늘 ${a.usedToday || 0}/${a.dailyLimit || 30}개${a.dailySeconds ? ` · ${a.secondsToday || 0}/${a.dailySeconds}초` : ''}`;
   box.appendChild(el('div', 'hf-h-line', line));
   const off = el('button', 'btn ghost', '연결 끊기'); off.type = 'button';
   off.addEventListener('click', async () => {

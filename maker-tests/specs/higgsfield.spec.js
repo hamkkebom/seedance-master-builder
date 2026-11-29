@@ -19,7 +19,7 @@ async function openWebMaker(page) {
   await passGate(page);
 }
 
-async function fakeHelper(page, { items = [], running = true } = {}) {
+async function fakeHelper(page, { items = [], running = true, account = { account: 'te***@team.com', locked: true, lockedAccount: 'te***@team.com', accountOk: true } } = {}) {
   const sent = { generate: null };
   await page.route(`${HELPER}/**`, async route => {
     const req = route.request();
@@ -29,7 +29,7 @@ async function fakeHelper(page, { items = [], running = true } = {}) {
     const ok = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
     if (path === '/health') return ok({ ok: true, app: 'seedance-hf-helper', version: 1, cli: true, paired });
     if (!paired) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: '짝맞춤 코드가 맞지 않습니다.' }) });
-    if (path === '/account') return ok({ signedIn: true, plan: 'team', credits: 120, usedToday: 1, dailyLimit: 30 });
+    if (path === '/account') return ok(Object.assign({ signedIn: true, plan: 'team', credits: 120, usedToday: 1, dailyLimit: 30 }, account));
     if (path === '/list') return ok({ items });
     if (path === '/cost') return ok({ credits: 45 });
     if (path === '/generate') { sent.generate = { body: JSON.parse(req.postData() || '{}'), token: req.headers()['x-helper-token'] }; return ok({ id: 'job-123', status: 'queued' }); }
@@ -41,7 +41,7 @@ async function pair(page) {
   await page.click('#aiTabResults');
   await page.fill('#hfPairInput', CODE.toLowerCase());
   await page.click('#hfPairBtn');
-  await expect(page.locator('#hfHelper')).toContainText('내 Higgsfield 연결됨');
+  await expect(page.locator('#hfHelper')).toContainText('연결됨');
 }
 
 test('짝맞춤 후 복사하면 「바로 생성할까요?」 → 생성하기로 도우미에 프롬프트·길이·비율을 보내고 결과 탭으로 간다', async ({ page }) => {
@@ -113,4 +113,20 @@ test('파일로 연 메이커는 도우미에 짝맞춤 코드를 보내지 않�
   await expect(page.locator('#hfHelper')).toContainText('웹 주소로 연 메이커에서만');
   await expect(page.locator('#hfPairInput')).toHaveCount(0);
   expect(calls).toBe(0);
+});
+
+test('도우미가 팀 계정으로 고정돼 있는데 다른 계정으로 로그인돼 있으면 바꾸라고 안내하고 생성을 묻지 않는다', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openWebMaker(page);
+  await fakeHelper(page, { account: { account: 'me***@gmail.com', locked: true, lockedAccount: 'te***@team.com', accountOk: false } });
+  await page.click('#aiTabResults');
+  await page.fill('#hfPairInput', CODE);
+  await page.click('#hfPairBtn');
+  await expect(page.locator('#hfHelper')).toContainText('팀 계정(te***@team.com)으로 로그인해 주세요');
+  await expect(page.locator('.hf-card')).toHaveCount(0);
+  await page.click('#aiTabChat');
+  await page.click('#outGatePeek');
+  await page.click('#copyBtn');
+  await page.waitForTimeout(600);
+  await expect(page.locator('#hfConfirm')).toBeHidden();
 });

@@ -12,13 +12,16 @@
 //   - 처음 한 번 넣는 「짝맞춤 코드」가 있어야 한다. 10번 틀리면 1분 잠금. 「연결 끊기」를 누르면 코드가 바뀐다
 //   - CLI는 셸 없이 인자 배열로, 값은 --이름=값 한 덩어리로 넘긴다 (프롬프트가 옵션으로 읽히지 않게)
 //   - 하루 상한: 생성 수(기본 30, SEEDANCE_HF_DAILY_LIMIT)와 총 길이(기본 600초, SEEDANCE_HF_DAILY_SECONDS)
+//   - 고정 계정: 같은 폴더의 hf-helper.config.json 에 { "account": "팀 계정 이메일" } 을 두면
+//     그 계정으로 로그인한 CLI만 쓴다 (다른 계정이면 목록·생성을 막는다). 이 파일은 저장소에 올리지 않고 팀원에게 따로 준다.
+//     선택: "workspace": "작업공간 이름 또는 id" — 생성 전에 그 작업공간을 자동으로 고른다
 //   - Node 18.20.2 / 20.12.2 이상
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, isAbsolute } from 'node:path';
+import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const VERSION = 1;
@@ -33,6 +36,12 @@ const ALLOWED_ORIGINS = [
   /^http:\/\/(localhost|127\.0\.0\.1):(5500|8080)$/,
 ];
 const STATE_FILE = join(homedir(), '.seedance-hf-helper.json');
+const CONFIG_FILE = join(dirname(fileURLToPath(import.meta.url)), 'hf-helper.config.json');
+const CONFIG = (() => { try { return JSON.parse(readFileSync(CONFIG_FILE, 'utf8')); } catch { return {}; } })();
+const LOCK_ACCOUNT = String(CONFIG.account || process.env.SEEDANCE_HF_ACCOUNT || '').trim().toLowerCase();
+const LOCK_WORKSPACE = String(CONFIG.workspace || process.env.SEEDANCE_HF_WORKSPACE || '').trim();
+// 화면에는 이메일을 가려서 보인다 (ab***@gmail.com)
+const maskEmail = (e) => { const [u, d] = String(e || '').split('@'); return d ? `${u.slice(0, 2)}***@${d}` : ''; };
 
 /* ---------- 짝맞춤 코드 · 하루 생성 수 ---------- */
 function loadState() {
@@ -113,6 +122,43 @@ function cliError(r) {
   const line = text.split('\n').map((s) => s.trim()).filter(Boolean).pop() || `CLI 종료 코드 ${r.code}`;
   return { status: 502, message: `Higgsfield CLI 오류: ${line.replace(/[<>]/g, ' ').slice(0, 160)}` };
 }
+let accountCache = { at: 0, value: null };
+async function checkAccount(force = false) {
+  if (!force && accountCache.value && Date.now() - accountCache.at < 60_000) return accountCache.value;
+  const r = await runCli(['account', 'status'], 30000);
+  const j = parseJson(r.out);
+  if (r.code !== 0 || !j) return { error: cliError(r) };
+  const email = String(j.email || '').trim().toLowerCase();
+  const value = {
+    email, plan: j.subscription_plan_type || '', credits: j.credits ?? null,
+    ok: !LOCK_ACCOUNT || email === LOCK_ACCOUNT,
+  };
+  if (value.ok && LOCK_WORKSPACE) value.workspace = await ensureWorkspace();
+  accountCache = { at: Date.now(), value };
+  return value;
+}
+// 고정 작업공간이 있으면 골라 둔다 (팀 크레딧으로 만들게)
+async function ensureWorkspace() {
+  const r = await runCli(['workspace', 'list'], 30000);
+  const list = parseJson(r.out);
+  const rows = Array.isArray(list) ? list : (list && list.items) || [];
+  const want = LOCK_WORKSPACE.toLowerCase();
+  const hit = rows.find((w) => String(w.id).toLowerCase() === want || String(w.name || '').trim().toLowerCase() === want);
+  if (!hit) return { ok: false, message: `고정 작업공간 「${LOCK_WORKSPACE}」을 이 계정에서 찾지 못했습니다.` };
+  if (!hit.is_selected) {
+    const set = await runCli(['workspace', 'set', String(hit.id)], 30000);
+    if (set.code !== 0) return { ok: false, message: '고정 작업공간을 고르지 못했습니다.' };
+  }
+  return { ok: true, name: hit.name || '', credits: hit.credits ?? null };
+}
+// 목록·예상 크레딧·생성 전에 부른다. 문제가 있으면 { status, message }
+async function accountGate() {
+  const a = await checkAccount();
+  if (a.error) return a.error;
+  if (!a.ok) return { status: 403, message: `이 도우미는 정해진 팀 계정(${maskEmail(LOCK_ACCOUNT)})으로만 씁니다. 터미널에서 「higgsfield auth logout」 뒤 「higgsfield auth login」으로 그 계정에 로그인하세요.` };
+  if (a.workspace && !a.workspace.ok) return { status: 409, message: a.workspace.message };
+  return null;
+}
 const safeUrl = (u) => (/^https:\/\//i.test(String(u || '')) ? String(u) : '');
 function toItem(job) {
   const p = job.params || {};
@@ -177,10 +223,19 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (path === '/account' && req.method === 'GET') {
-      const r = await runCli(['account', 'status'], 30000);
-      const j = parseJson(r.out);
-      if (r.code !== 0 || !j) { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
-      return send(res, 200, { signedIn: true, plan: j.subscription_plan_type || '', credits: j.credits ?? null, usedToday: usedToday(), dailyLimit: DAILY_LIMIT, secondsToday: secondsToday(), dailySeconds: DAILY_SECONDS }, cors);
+      const a = await checkAccount(true);
+      if (a.error) return send(res, a.error.status, { error: a.error.message }, cors);
+      const ws = a.workspace && a.workspace.ok ? a.workspace : null;
+      return send(res, 200, {
+        signedIn: true, plan: a.plan, credits: ws && ws.credits != null ? ws.credits : a.credits,
+        account: maskEmail(a.email), locked: !!LOCK_ACCOUNT, lockedAccount: maskEmail(LOCK_ACCOUNT), accountOk: a.ok,
+        workspace: ws ? ws.name : '', workspaceError: a.workspace && !a.workspace.ok ? a.workspace.message : '',
+        usedToday: usedToday(), dailyLimit: DAILY_LIMIT, secondsToday: secondsToday(), dailySeconds: DAILY_SECONDS,
+      }, cors);
+    }
+    if (['/list', '/cost', '/generate'].includes(path)) {
+      const blocked = await accountGate();
+      if (blocked) return send(res, blocked.status, { error: blocked.message }, cors);
     }
 
     if (path === '/list' && req.method === 'GET') {
@@ -254,6 +309,7 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`  주소        http://127.0.0.1:${PORT}`);
   console.log(`  짝맞춤 코드  ${state.token}    ← 메이커 「🎞 생성 결과」 탭에 한 번 넣으세요`);
   console.log(`  Higgsfield CLI  ${CLI ? '찾음' : '없음 — npm install -g @higgsfield/cli 후 다시 실행'}`);
+  console.log(`  고정 계정    ${LOCK_ACCOUNT ? maskEmail(LOCK_ACCOUNT) : '없음 (아무 계정이나 — hf-helper.config.json 으로 고정)'}${LOCK_WORKSPACE ? ` · 작업공간 ${LOCK_WORKSPACE}` : ''}`);
   console.log(`  오늘 생성 ${usedToday()} / ${DAILY_LIMIT}개 · ${secondsToday()} / ${DAILY_SECONDS}초`);
   try { console.log(`  도우미 파일 SHA-256  ${createHash('sha256').update(readFileSync(fileURLToPath(import.meta.url))).digest('hex').slice(0, 16)}…`); } catch { /* 표시 생략 */ }
   console.log('  이 창을 닫으면 도우미가 꺼집니다.');
