@@ -1471,6 +1471,29 @@
   .rail-plan .ai-plan-cuts > div:first-child { font-weight: 800; }
   .rail-plan .ai-plan-cuts .cut-missing { color: var(--muted); background: transparent !important; border: 1px dashed var(--border); }
   .rail-plan .ai-plan-axes { margin-top: 10px; font-size: 12px; }
+  /* ===== 세부 조정 = 설정 모음(AI 연결·내 기본값·44축) ===== */
+  .rail-settings { padding: 10px 12px 0; display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
+  .rail-settings .ai-connect { border: 1px solid var(--border); border-radius: 9px; background: var(--panel2); }
+  .rail-settings .ai-connect > summary { padding: 8px 10px; }
+  .rail-settings .ac-body { padding: 4px 10px 10px; }
+  .rail-settings .ai-config-grid { grid-template-columns: 1fr; }
+  .rail-settings .ai-defaults { margin: 0; border-radius: 9px; }
+  .rail-settings .ai-security-note { font-size: 10.5px; }
+  /* ===== 자유대화일 때 가운데는 화면 높이에 맞춘다 — 대화 기록이 남은 칸을 채우고 입력창은 아래에 고정 ===== */
+  @media (min-width: 1001px) {
+    body[data-mode="chat"] .preview { overflow: hidden; }
+    body[data-mode="chat"] .preview > .ai-composer { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    body[data-mode="chat"] .ai-composer > .axis-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding-bottom: 10px; }
+    body[data-mode="chat"] .ai-composer .ai-form { flex: 1 1 auto; min-height: 0; }
+    body[data-mode="chat"] .ai-composer .ai-make { flex: 1 1 auto; min-height: 0; }
+    body[data-mode="chat"] #aiPanelChat { flex: 1 1 auto; min-height: 0; }
+    body[data-mode="chat"] #aiPanelChat .ai-chat-log { flex: 1 1 auto; height: auto; min-height: 120px; }
+    body[data-mode="chat"] #aiPanelChat > :not(.ai-chat-log) { flex: 0 0 auto; }
+  }
+  .rail-settings .ai-connect > summary { flex-wrap: wrap; row-gap: 2px; }
+  .rail-settings .ai-connect > summary::after { content: '▾'; }
+  .rail-settings .ai-connect[open] > summary::after { content: '▴'; }
+  .rail-settings .ac-state { order: 3; flex-basis: 100%; padding-left: 17px; font-size: 11px; line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -1522,6 +1545,45 @@
       <div class="ai-plan" id="aiChatPlan" aria-label="기획 카드" hidden></div>
     </div>
     <div class="rail-axes" id="railAxes">
+      <div class="rail-settings">
+          <details class="ai-connect" id="aiConnect">
+            <summary><span class="ac-dot" aria-hidden="true"></span><span class="ac-title">AI 연결</span> <span class="ac-state" id="aiConnectState">DeepSeek 키를 넣어 주세요</span></summary>
+            <div class="ac-body">
+              <div class="ac-actions">
+                <button class="btn ghost" id="acChangeBtn" type="button" onclick="window.SeedanceGate && SeedanceGate.open()">🔑 다시 로그인</button>
+                <button class="btn ghost" id="acLogoutBtn" type="button" onclick="window.SeedanceGate && SeedanceGate.logout()">로그아웃</button>
+              </div>
+          <div class="ai-config-grid">
+            <div class="ai-field">
+              <label for="aiApiKey">DeepSeek API 키</label>
+              <div class="ai-key-row">
+                <input id="aiApiKey" name="deepseek-api-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="aiSecurityNote aiStatus" placeholder="sk-...">
+              </div>
+            </div>
+            <div class="ai-field">
+              <label for="aiModel">모델</label>
+              <select id="aiModel" name="deepseek-model" aria-describedby="aiStatus">
+                <option value="deepseek-flash" selected>deepseek-flash</option>
+                <option value="deepseek-v4-pro">deepseek-v4-pro</option>
+              </select>
+            </div>
+          </div>
+          <div class="ai-security-note" id="aiSecurityNote"><b>보안·연결 안내:</b> 비밀번호로 로그인하면 키는 중계 서버에만 있고 이 칸에는 12시간짜리 통행증이 들어갑니다. 내 키로 로그인하면 키는 이 탭의 입력 메모리에만 둡니다. <span class="nowrap ai-copy-token">브라우저 개발자 도구나 확장 프로그램</span>에서는 키를 볼 수 있습니다. DeepSeek는 <span class="nowrap ai-copy-token">브라우저 직접 호출과 <code>file://</code> 지원을 공식 보장하지 않습니다.</span> CORS 오류가 나면 문서의 로컬 HTTP 서버를 시도해 보세요. <span class="nowrap ai-copy-token">항상 해결되는 것은 아닙니다.</span> 계속 차단되면 <span class="nowrap ai-copy-token">프록시/백엔드가 필요합니다.</span></div>
+            </div>
+          </details>
+            <details class="ai-defaults" id="aiDefaults">
+              <summary>⭐ 내 기본값 <span id="aiDefaultsBadge"></span></summary>
+              <div class="ai-defaults-body">
+                <div class="ai-defaults-help">여기 적어 둔 취향은 이 브라우저에 저장되어, 새 대화를 열 때마다 자동으로 반영됩니다. 대화에서 다르게 말하면 그 말이 우선입니다.</div>
+                <textarea id="aiDefaultsNote" rows="3" aria-label="내 기본값 메모" placeholder="예: 목소리는 차분한 20대 여성. 대사는 내가 준 문장 그대로. 실내 장면은 창밖 야경 없이. 자막은 넣지 않는다."></textarea>
+                <div class="ai-defaults-axes" id="aiDefaultsAxes"></div>
+                <div class="ai-actions">
+                  <button class="btn ghost" id="aiDefaultsSaveAxesBtn" type="button">지금 메이커의 목소리·스타일 설정을 기본값으로</button>
+                  <button class="btn ghost" id="aiDefaultsClearBtn" type="button">기본값 지우기</button>
+                </div>
+              </div>
+            </details>
+      </div>
     <div class="slots-toolbar">
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
@@ -1560,49 +1622,12 @@
       </div>
       <div class="axis-body">
         <form class="ai-form" id="aiComposerForm" novalidate>
-          <details class="ai-connect" id="aiConnect" open>
-            <summary><span class="ac-dot" aria-hidden="true"></span><span class="ac-title">AI 연결</span> <span class="ac-state" id="aiConnectState">DeepSeek 키를 넣어 주세요</span></summary>
-            <div class="ac-body">
-              <div class="ac-actions">
-                <button class="btn ghost" id="acChangeBtn" type="button" onclick="window.SeedanceGate && SeedanceGate.open()">🔑 다시 로그인</button>
-                <button class="btn ghost" id="acLogoutBtn" type="button" onclick="window.SeedanceGate && SeedanceGate.logout()">로그아웃</button>
-              </div>
-          <div class="ai-config-grid">
-            <div class="ai-field">
-              <label for="aiApiKey">DeepSeek API 키</label>
-              <div class="ai-key-row">
-                <input id="aiApiKey" name="deepseek-api-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="aiSecurityNote aiStatus" placeholder="sk-...">
-              </div>
-            </div>
-            <div class="ai-field">
-              <label for="aiModel">모델</label>
-              <select id="aiModel" name="deepseek-model" aria-describedby="aiStatus">
-                <option value="deepseek-flash" selected>deepseek-flash</option>
-                <option value="deepseek-v4-pro">deepseek-v4-pro</option>
-              </select>
-            </div>
-          </div>
-          <div class="ai-security-note" id="aiSecurityNote"><b>보안·연결 안내:</b> 비밀번호로 로그인하면 키는 중계 서버에만 있고 이 칸에는 12시간짜리 통행증이 들어갑니다. 내 키로 로그인하면 키는 이 탭의 입력 메모리에만 둡니다. <span class="nowrap ai-copy-token">브라우저 개발자 도구나 확장 프로그램</span>에서는 키를 볼 수 있습니다. DeepSeek는 <span class="nowrap ai-copy-token">브라우저 직접 호출과 <code>file://</code> 지원을 공식 보장하지 않습니다.</span> CORS 오류가 나면 문서의 로컬 HTTP 서버를 시도해 보세요. <span class="nowrap ai-copy-token">항상 해결되는 것은 아닙니다.</span> 계속 차단되면 <span class="nowrap ai-copy-token">프록시/백엔드가 필요합니다.</span></div>
-            </div>
-          </details>
           <!-- 탭 버튼은 각 탭 스크립트가 AITabs.register()로 만든다. 패널만 여기에 둔다 (data-tab-label = 탭 이름) -->
           <div class="ai-make">
           <div class="ai-panel" id="aiPanelChat" data-tab-label="자유대화로 기획하기" hidden>
             <div class="ai-chat-log" id="aiChatLog" role="log" aria-live="polite" aria-label="기획 대화"></div>
             <div class="ai-suggest" id="aiChatSuggest" aria-label="빠른 답"></div>
             <div class="ai-attach-list" id="aiChatAttachList" aria-label="첨부할 사진"></div>
-            <details class="ai-defaults" id="aiDefaults">
-              <summary>⭐ 내 기본값 <span id="aiDefaultsBadge"></span></summary>
-              <div class="ai-defaults-body">
-                <div class="ai-defaults-help">여기 적어 둔 취향은 이 브라우저에 저장되어, 새 대화를 열 때마다 자동으로 반영됩니다. 대화에서 다르게 말하면 그 말이 우선입니다.</div>
-                <textarea id="aiDefaultsNote" rows="3" aria-label="내 기본값 메모" placeholder="예: 목소리는 차분한 20대 여성. 대사는 내가 준 문장 그대로. 실내 장면은 창밖 야경 없이. 자막은 넣지 않는다."></textarea>
-                <div class="ai-defaults-axes" id="aiDefaultsAxes"></div>
-                <div class="ai-actions">
-                  <button class="btn ghost" id="aiDefaultsSaveAxesBtn" type="button">지금 메이커의 목소리·스타일 설정을 기본값으로</button>
-                  <button class="btn ghost" id="aiDefaultsClearBtn" type="button">기본값 지우기</button>
-                </div>
-              </div>
-            </details>
             <div class="ai-chat-input-row">
               <textarea id="aiChatInput" rows="2" aria-label="메시지" aria-describedby="aiStatus" placeholder="만들고 싶은 영상을 편하게 말해 보세요. Enter 전송 · Shift+Enter 줄바꿈"></textarea>
               <button class="btn primary" id="aiChatSendBtn" type="button">보내기</button>

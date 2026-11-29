@@ -33,7 +33,7 @@ export async function openMaker(page) {
 }
 
 /* 시작 화면(키 로그인)을 가짜 키로 통과한다. 키 확인 요청은 네트워크 차단으로 실패 → 「확인은 못 했지만 넣음」으로 들어간다.
-   키 칸을 직접 고치는 시험을 위해 연결 띠(키 칸)를 펼쳐 둔다 — 화면의 「키 바꾸기」를 여는 것과 같다 */
+   키 칸을 직접 고치는 시험을 위해 세부 조정의 「AI 연결」(키 칸)을 펼쳐 둔다 */
 export async function passGate(page, key = 'sk-test-gate-0000') {
   const gate = page.locator('#keyGate');
   if (!(await gate.count()) || !(await gate.isVisible())) return;
@@ -41,7 +41,14 @@ export async function passGate(page, key = 'sk-test-gate-0000') {
   await page.fill('#gateDsKey', key);
   await page.click('#gateGo');
   await expect(gate).toBeHidden();
-  await page.evaluate(() => { const band = document.getElementById('aiConnect'); if (band) band.open = true; });
+  /* 키 칸은 왼쪽 「⚙ 세부 조정」 안의 「AI 연결」에 있다 — 그 보기를 열고 펼쳐 둔다 */
+  await page.evaluate(() => {
+    const rail = document.getElementById('leftRail');
+    const tab = document.getElementById('railTabAxes');
+    if (rail && tab) tab.click();
+    const band = document.getElementById('aiConnect');
+    if (band) band.open = true;
+  });
 }
 
 /* 메이커 HTML을 바꾼 사본을 만들어 그 주소를 돌려준다 (고장 시험용) */
