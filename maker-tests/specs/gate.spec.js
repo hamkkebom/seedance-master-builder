@@ -55,8 +55,8 @@ test('비밀번호로 로그인하면 통행증만 받고, DeepSeek 호출은 �
   expect(await page.evaluate(() => [document.getElementById('aiApiKey').value, document.getElementById('upGeminiKey').value, SeedanceRoute.proxy]))
     .toEqual([TOKEN, TOKEN, PROXY]);
   await expect(page.locator('#aiConnectState')).toContainText('서버 경유');
-  await page.fill('#aiRequest', '비 오는 골목 15초 영상');
-  await page.click('#aiGenerateBtn');
+  await page.fill('#aiChatInput', '비 오는 골목 15초 영상');
+  await page.click('#aiChatSendBtn');
   await expect(page.locator('#aiStatus')).toHaveAttribute('data-state', 'error');
   expect(relayed).toEqual({ url: `${PROXY}/deepseek/chat/completions`, auth: `Bearer ${TOKEN}` });
 });

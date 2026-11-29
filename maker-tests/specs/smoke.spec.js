@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { collectErrors, openMaker } from './helpers.js';
 
-test('메이커가 오류 없이 열리고 탭 3개가 순서대로 등록된다', async ({ page }) => {
+test('메이커가 오류 없이 열리고 탭 2개(자유대화·업그레이드)가 순서대로 등록된다', async ({ page }) => {
   const errors = collectErrors(page);
   await openMaker(page);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['once', 'chat', 'upgrade']);
-  await expect(page.locator('#aiTabs .ai-tab')).toHaveText(['한 번에 구성', '💬 자유대화로 기획하기', '🔁 영상 업그레이드 (A→B)']);
-  await expect(page.locator('#aiPanelOnce')).toBeVisible();
-  await expect(page.locator('#aiPanelChat')).toBeHidden();
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'upgrade']);
+  await expect(page.locator('#aiTabs .ai-tab')).toHaveText(['💬 자유대화로 기획하기', '🔁 영상 업그레이드 (A→B)']);
+  await expect(page.locator('#aiPanelChat')).toBeVisible();   // 자유대화가 기본
+  await expect(page.locator('#aiPanelUpgrade')).toBeHidden();
   expect(await page.evaluate(() => AXES.length)).toBe(44);
   await expect(page.locator('#promptOut')).toContainText('【任务类型】');
   expect(errors).toEqual([]);
@@ -17,7 +17,7 @@ test('탭 전환·방향키가 동작하고 자유대화 탭을 열면 대화창
   await openMaker(page);
   await page.click('#aiTabChat');
   await expect(page.locator('#aiPanelChat')).toBeVisible();
-  await expect(page.locator('#aiPanelOnce')).toBeHidden();
+  await expect(page.locator('#aiPanelUpgrade')).toBeHidden();
   await expect(page.locator('#aiChatLog > *').first()).toBeVisible();
   await page.locator('#aiTabChat').press('ArrowRight');
   await expect(page.locator('#aiTabUpgrade')).toBeFocused();

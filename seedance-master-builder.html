@@ -1205,7 +1205,6 @@
   .opt-more { display: none; }
   .ai-composer .axis-desc { display: none; }
   .ai-composer .axis-head { align-items: center; }
-  .ai-composer #wizardOpenBtn { padding: 5px 10px; font-size: 12px; flex: 0 0 auto; }
   .ai-connect { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel2); }
   .ai-connect > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: 12px; }
   .ai-connect > summary::-webkit-details-marker { display: none; }
@@ -1306,11 +1305,6 @@
   }
   header .ai-tab:hover { color: var(--text); background: var(--panel2); }
   header .ai-tab[aria-selected="true"] { color: var(--text); background: none; box-shadow: inset 0 -3px 0 var(--accent); }
-  .top-tabs #wizardOpenBtn {
-    border: 0; border-left: 1px solid var(--border); border-radius: 0; background: none;
-    padding: 0 16px; margin: 12px 0 12px 6px; font-size: 12.5px; color: var(--muted);
-  }
-  .top-tabs #wizardOpenBtn:hover { color: var(--text); }
   /* 작업 공간 카드: 머리 없이 바로 연결 띠 + 고른 탭의 내용 */
   .ai-composer > .axis-head { display: none; }
   .ai-composer { border-top: 2px solid var(--accent); }
@@ -1323,7 +1317,6 @@
     header { padding: 10px 12px 0; align-items: center; }
     .top-tabs { order: 2; width: 100%; margin: 0 -12px; padding: 0 4px; border-top: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; flex: 0 0 calc(100% + 24px); }
     header .ai-tab { padding: 12px 12px; font-size: 12.5px; }
-    .top-tabs #wizardOpenBtn { margin: 8px 0 8px 4px; padding: 0 12px; flex: 0 0 auto; }
     .header-actions { order: 1; padding-bottom: 2px; }
   }
   @media (max-width: 640px) { header .ai-tabs { flex-wrap: nowrap; } header .ai-tab { flex: 0 0 auto; } }
@@ -1333,7 +1326,6 @@
     header .badge { display: none; }
     header .ai-tab { padding: 0 11px; font-size: 12.5px; }
     .top-tabs { margin-left: 2px; }
-    .top-tabs #wizardOpenBtn { padding: 0 10px; }
     .header-actions { gap: 4px; }
     .header-actions .btn { padding: 6px 9px; }
   }
@@ -1407,8 +1399,7 @@
   .ac-actions .btn { padding: 6px 11px; font-size: 12px; }
 
   /* ===== 자유대화 = 채팅 화면 (콘텐츠 입력·파라미터 카드는 숨기고 대화만) ===== */
-  body[data-mode="chat"] .preview > .params-axis,
-  body[data-mode="chat"] #wizardInline { display: none !important; }
+  body[data-mode="chat"] .preview > .params-axis { display: none !important; }
   body[data-mode="chat"] .ai-composer { border-top-color: var(--accent2); }
   #aiPanelChat { gap: 10px; }
   #aiPanelChat .ai-chat-log {
@@ -1465,7 +1456,6 @@
   <!-- 최상단 탭: 만드는 방식 (탭 버튼은 각 탭 스크립트가 AITabs.register()로 #aiTabs에 붙인다) -->
   <nav class="top-tabs" aria-label="만드는 방식">
     <div class="ai-tabs" id="aiTabs" role="tablist" aria-label="AI 구성 방식"></div>
-    <button class="btn ghost" id="wizardOpenBtn" type="button" title="질문에 답하면 영상 프롬프트를 한 번에 구성">🎤 인터뷰</button>
   </nav>
   <div class="header-actions">
     <button class="btn ghost" id="summaryToggleBtn" title="현재 선택 요약 표시/숨김">👁️ 현재 선택</button>
@@ -1521,34 +1511,6 @@
     <!-- 「자유대화로 기획」 바로가기는 AI 탭과 겹쳐 시즌2에서 화면에 내지 않는다 (기존 처리기와 호환용으로 남김) -->
     <button class="btn ghost" id="chatOpenBtn" hidden title="DeepSeek와 대화하며 영상을 기획하고 메이커 규칙대로 프롬프트 생성">💬 자유대화로 기획</button>
 
-    <!-- ===== 🎤 인라인 인터뷰 (메인 노출 — 발견성 개선) ===== -->
-    <div class="wizard wizard-inline" id="wizardInline" style="display:none">
-      <div class="wz-head">
-        <span class="wz-title">🎤 인터뷰 — 질문에 답하면 영상 프롬프트를 한 번에 구성</span>
-        <button class="wz-close" onclick="document.getElementById('wizardInline').style.display='none'">✕</button>
-      </div>
-      <div class="wz-steps">
-        <div class="wz-step"><div class="wz-label">1. 어떤 영상?</div><select id="wz_scenario" onchange="wizardApply()">
-          <option value="">— 선택 —</option>
-          <option value="yt_shorts">📱 유튜브 쇼츠 광고 (9:16, 첫 3초 훅+CTA)</option>
-          <option value="live_comm">🛒 라이브 커머스 (쇼호스트+세일즈)</option>
-          <option value="saju">🎎 사주천궁 드라마 (상담 광고, 화자3+감정 아크)</option>
-          <option value="k_drama">🎎 K-드라마 (감정 아크+화자 분리)</option>
-          <option value="saguek">⚔️ 사극 (조선 시대)</option>
-          <option value="mukbang">🍜 먹방 (음식 클로즈업)</option>
-        </select></div>
-        <div class="wz-step"><div class="wz-label">2. 주체·제품</div><input id="wz_subject" type="text" placeholder="예: 광고할 스킨케어 제품" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">3. 사건·동작</div><input id="wz_event" type="text" placeholder="예: 제품을 개봉해 손등에 펌핑해 바른다" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">4. 장면·배경</div><input id="wz_scene" type="text" placeholder="예: 밝은 화장대 조명의 라이브 스튜디오" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">5. 대사</div><input id="wz_dialog" type="text" placeholder="예: 촉촉함이 살아있네요, 지금 바로 느껴보세요" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">6. 끝 상태</div><input id="wz_ending" type="text" placeholder="예: 제품을 들고 카메라를 보며 웃는다" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">7. 전체 톤</div><input id="wz_constraint" type="text" placeholder="예: 밝고 세련된 라이브 분위기" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">8. 훅 (첫 3초)</div><input id="wz_hook" type="text" placeholder="예: 제품이 번쩍이며 화면 중앙에 떨어진다" oninput="wizardApply()"></div>
-        <div class="wz-step"><div class="wz-label">9. CTA</div><input id="wz_cta" type="text" placeholder="예: 지금 구매하러 가기" oninput="wizardApply()"></div>
-        <button class="btn primary" id="wzApplyBtn" onclick="wizardApply(true)">✨ 인터뷰 적용</button>
-      </div>
-      <div class="wz-result" id="wzResult"></div>
-    </div>
 
     <!-- ===== AI 컴포저 (DeepSeek task-first JSON 생성) ===== -->
     <section class="axis ai-composer" id="aiComposer" aria-labelledby="aiComposerTitle" aria-busy="false">
@@ -1590,19 +1552,6 @@
           </details>
           <!-- 탭 버튼은 각 탭 스크립트가 AITabs.register()로 만든다. 패널만 여기에 둔다 (data-tab-label = 탭 이름) -->
           <div class="ai-make">
-          <div class="ai-panel" id="aiPanelOnce" data-tab-label="한 번에 구성" hidden>
-            <div class="ai-field">
-              <label for="aiRequest">만들고 싶은 영상</label>
-              <textarea id="aiRequest" name="ai-request" rows="4" aria-describedby="aiStatus" placeholder="예: 비 오는 서울 골목에서 우산을 건네는 두 사람의 20초&nbsp;K‑드라마. 대사는 ‘같이 갈래?’로 해줘."></textarea>
-            </div>
-            <div class="ai-actions">
-              <button class="btn primary" id="aiGenerateBtn" type="submit">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7L12 3Z"/><path d="M5 16v5h5"/><path d="M5.5 20.5 10 16"/></svg>
-                <span id="aiGenerateLabel">AI로 구성하기</span>
-              </button>
-              <button class="btn ghost" id="aiClearKeyBtn" type="button">키 지우기</button>
-            </div>
-          </div>
           <div class="ai-panel" id="aiPanelChat" data-tab-label="자유대화로 기획하기" hidden>
             <div class="ai-chat-log" id="aiChatLog" role="log" aria-live="polite" aria-label="기획 대화"></div>
             <div class="ai-suggest" id="aiChatSuggest" aria-label="빠른 답"></div>
@@ -1627,7 +1576,7 @@
             <div class="ai-actions">
               <input id="aiChatFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
               <button class="btn ghost" id="aiChatAttachBtn" type="button">📎 사진 첨부</button>
-              <button class="btn primary" id="aiChatFinalizeBtn" type="button">🎬 이 기획으로 프롬프트 만들기</button>
+              <button class="btn primary" id="aiChatFinalizeBtn" type="button">🎬 마무리 — 장면까지 채워 완성</button>
               <button class="btn ghost" id="aiChatResetBtn" type="button">새 대화</button>
             </div>
           </div>
@@ -5076,80 +5025,6 @@ const BUILTIN_PRESETS = [
   },
 ];
 /* 기본/세부 렌더링 (카테고리 그룹화) */
-/* ========== 인터뷰 (질문 답변 → 축·콘텐츠 일괄 구성) ========== */
-const WIZARD_SCENARIOS = {
-  yt_shorts: {
-    label: '유튜브 쇼츠 광고',
-    set: { task:['t2v'], genre:['ytshorts'], duration:['15s'], shotseq:['ts'], lang:['ko'], voice:['sales'], emotion:['joy','cheer'], emotionflow:['none'], shotsize:['close2wide'], camera:['B'], angle:['eye'], transition:['hard'], audio:['mus','fx'], musicgenre:['hiphop'], fxpreset:['tech'], quality:['hd','nat','clean'], stylepreset:['docu'], stylelock:['both'], lighting:['studio'], textgen:['cta'], params: { ratio:'9:16', duration:15 } }
-  },
-  saju: {
-    label: '사주천궁 드라마 (상담 광고)',
-    set: { task:['t2v'], genre:['drama'], duration:['30s'], shotseq:['ts'], lang:['ko'], voice:['calm'], speakerflow:['3'], sp1_role:['bf'], sp1_char:['male20','calmV','midP'], sp2_role:['mudang'], sp2_char:['fem40','warmV','slowP'], sp3_role:['gf'], sp3_char:['fem20','brightV','fastP'], emotion:['joy','sad','anx','relief'], emotionflow:['arc'], shotsize:['wide2close'], timeweather:['evening'], camera:['B'], angle:['eye'], optical:['dof','bokeh'], composition:['rule3'], transition:['cross'], audio:['amb','mus'], musicgenre:['acoustic'], quality:['hd','nat','warm'], stylepreset:['docu'], stylelock:['both'], lighting:['golden'], textgen:['none'], cutprinciple:['apply'], params: { ratio:'16:9', duration:30 } }
-  },
-  live_comm: {
-    label: '라이브 커머스',
-    set: { task:['t2v'], genre:['livecomm'], duration:['20s'], shotseq:['ts'], lang:['ko'], voice:['sales'], speakerflow:['2'], sp1_role:['showhost'], sp1_char:['fem20','brightV','fastP'], sp2_role:['seller'], sp2_char:['male20'], emotion:['joy','cheer'], emotionflow:['none'], shotsize:['bust'], camera:['A'], angle:['eye'], transition:['hard'], audio:['mus','fx'], musicgenre:['hiphop'], fxpreset:['tech'], quality:['hd','nat'], stylepreset:['docu'], stylelock:['both'], lighting:['studio'], textgen:['cta'], params: { ratio:'16:9', duration:20 } }
-  },
-  k_drama: {
-    label: 'K-드라마',
-    set: { task:['t2v'], genre:['kdrama'], duration:['30s'], shotseq:['ts'], lang:['ko'], voice:['calm'], speakerflow:['3'], sp1_role:['bf'], sp1_char:['male20','calmV','midP'], sp2_role:['gf'], sp2_char:['fem20','warmV'], sp3_role:['mudang'], sp3_char:['fem40','warmV','slowP'], emotion:['sad','relief','choke'], emotionflow:['arc'], shotsize:['wide2close'], camera:['B'], angle:['low'], optical:['dof','bokeh'], composition:['rule3'], transition:['cross'], audio:['amb','mus'], musicgenre:['orchestra'], fxpreset:['nature'], quality:['hd','nat','warm'], stylepreset:['docu'], stylelock:['both'], lighting:['golden'], textgen:['subtitle'], params: { ratio:'16:9', duration:30 } }
-  },
-  saguek: {
-    label: '사극 (조선 시대)',
-    set: { task:['t2v'], genre:['sageuk'], duration:['30s'], shotseq:['ts'], lang:['ko'], voice:['deep'], speakerflow:['2'], sp1_role:['seonbi'], sp1_char:['male20','calmV'], sp2_role:['jumju'], sp2_char:['fem40','warmV','slowP'], emotion:['anx','relief'], emotionflow:['flow'], shotsize:['wide2wide'], camera:['B'], angle:['eye'], optical:['dof'], composition:['center'], transition:['cross'], audio:['amb','mus'], musicgenre:['gugak'], fxpreset:['nature'], quality:['hd','grain','warm'], stylepreset:['docu'], stylelock:['both'], lighting:['golden'], textgen:['none'], params: { ratio:'16:9', duration:30 } }
-  },
-  mukbang: {
-    label: '먹방',
-    set: { task:['t2v'], genre:['mukbang'], duration:['20s'], shotseq:['ts'], lang:['ko'], voice:['bright'], emotion:['joy','amused'], emotionflow:['none'], shotsize:['bust'], camera:['A'], angle:['eye'], optical:['macro','dof'], composition:['center'], transition:['hard'], audio:['fx','amb'], fxpreset:['daily'], quality:['hd','nat'], stylepreset:['docu'], stylelock:['both'], lighting:['studio'], textgen:['none'], params: { ratio:'16:9', duration:20 } }
-  },
-};
-function wizardApply(applyAll) {
-  const sc = document.getElementById('wz_scenario').value;
-  const subject = document.getElementById('wz_subject').value.trim();
-  const event = document.getElementById('wz_event').value.trim();
-  const scene = document.getElementById('wz_scene').value.trim();
-  const dialog = document.getElementById('wz_dialog').value.trim();
-  const ending = document.getElementById('wz_ending').value.trim();
-  const constraint = document.getElementById('wz_constraint').value.trim();
-  const hook = document.getElementById('wz_hook').value.trim();
-  const cta = document.getElementById('wz_cta').value.trim();
-  const cfg = WIZARD_SCENARIOS[sc];
-  ['speaker', 'look'].forEach(k => { contentInput[k] = ''; const el = document.getElementById('ci_' + k); if (el) el.value = ''; });
-  const resultEl = document.getElementById('wzResult');
-  if (!cfg) {
-    if (resultEl) resultEl.innerHTML = '';
-    return;
-  }
-  if (applyAll) {
-    // 모든 축 세팅 + 콘텐츠 입력 반영
-    const applied = [];
-    Object.entries(cfg.set).forEach(([axisId, keys]) => {
-      if (axisId === 'params') return;
-      state[axisId] = new Set(keys);
-      applied.push(AXES.find(x => x.id === axisId).title.replace(/^[^\s]*\s*/, ''));
-    });
-    if (cfg.set.params) {
-      const pr = cfg.set.params;
-      if (pr.ratio) document.getElementById('p_ratio').value = pr.ratio;
-    }
-    if (subject) document.getElementById('ci_subject').value = subject;
-    if (event) document.getElementById('ci_event').value = event;
-    if (scene) document.getElementById('ci_scene').value = scene;
-    if (dialog) document.getElementById('ci_dialog').value = dialog;
-    if (ending) document.getElementById('ci_ending').value = ending;
-    if (constraint) document.getElementById('ci_constraint').value = constraint;
-    if (hook) document.getElementById('ci_hook').value = hook;
-    if (cta) document.getElementById('ci_cta').value = cta;
-    renderSlots();
-    const filledCount = [subject, event, scene, dialog, ending, constraint, hook, cta].filter(Boolean).length;
-    if (resultEl) {
-      resultEl.innerHTML = `✅ <b>"${cfg.label}"</b> 인터뷰 적용 완료 — 세팅된 축: ${applied.slice(0, 12).join(' · ')}${applied.length > 12 ? ' 외 ' + (applied.length - 12) + '개' : ''}<br>콘텐츠 ${filledCount}/8 항목 입력됨 — 다음 단계: ⏱️ 장면 타임라인에 구간별 장면·대사를 채우세요.`;
-    }
-    showToast(`✨ "${cfg.label}" 인터뷰 적용 완료 — 콘텐츠 ${filledCount}/8 항목 반영`);
-    closePresetPop();
-  }
-}
-
 /* 👁️ 현재 선택 요약 바 — 기본 숨김, 토글로 표시/숨김 */
 document.getElementById('summaryToggleBtn').addEventListener('click', () => {
   const bar = document.getElementById('summaryBar');
@@ -5158,13 +5033,6 @@ document.getElementById('summaryToggleBtn').addEventListener('click', () => {
 });
 
 
-/* 🎤 인터뷰로 시작 — 인라인 인터뷰 열기 */
-document.getElementById('wizardOpenBtn').addEventListener('click', () => {
-  const w = document.getElementById('wizardInline');
-  w.style.display = w.style.display === 'none' ? 'block' : 'none';
-  w.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  document.getElementById('wzResult').innerHTML = '';
-});
 
 function renderBuiltinPresets() {
   const g = document.getElementById('presetGrid');
@@ -5223,45 +5091,6 @@ document.querySelectorAll('.btn').forEach(b => b.addEventListener('click', e => 
 
 renderSlots();
 </script>
-<!-- ===== AI 컴포저 탭: 한 번에 구성 — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
-<script>
-(() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다 (다른 스크립트와 이름이 겹쳐도 안전)
-/* ================================================================
-   AI 컴포저 탭: 한 번에 구성 (요청 한 줄 → 축·콘텐츠 구성)
-   ================================================================ */
-async function onceSubmit() {
-  const requestInput = document.getElementById('aiRequest');
-  const userRequest = requestInput.value.trim();
-  requestInput.removeAttribute('aria-invalid');
-  const credentials = readDeepSeekCredentials();
-  if (!credentials) return;
-  if (!userRequest) {
-    requestInput.setAttribute('aria-invalid', 'true');
-    setAIStatus('error', '만들고 싶은 영상을 한국어로 입력하세요.');
-    requestInput.focus();
-    return;
-  }
-  await runAIJob(() => runAIComposer(credentials.apiKey, credentials.model, userRequest), [credentials.apiKey]);
-  document.getElementById('aiGenerateBtn').focus();
-}
-document.getElementById('aiClearKeyBtn').addEventListener('click', () => {
-  const apiKeyInput = document.getElementById('aiApiKey');
-  apiKeyInput.value = '';
-  apiKeyInput.removeAttribute('aria-invalid');
-  setAIStatus('default', 'API 키를 지웠습니다. 이 탭의 입력 메모리에 키가 남아 있지 않습니다.');
-  apiKeyInput.focus();
-});
-document.getElementById('aiRequest').addEventListener('input', event => event.currentTarget.removeAttribute('aria-invalid'));
-AITabs.register({
-  key: 'once', label: '한 번에 구성', panelId: 'aiPanelOnce', buttonId: 'aiTabOnce', order: 10,
-  onSubmit: onceSubmit,
-  setLocked(busy) {
-    ['aiRequest', 'aiGenerateBtn', 'aiClearKeyBtn'].forEach(id => { document.getElementById(id).disabled = busy; });
-    document.getElementById('aiGenerateLabel').textContent = busy ? 'AI로 구성 중...' : 'AI로 구성하기';
-  }
-});
-})();
-</script>
 <!-- ===== AI 컴포저 탭: 💬 자유대화로 기획하기 — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
 <script>
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다 (다른 스크립트와 이름이 겹쳐도 안전)
@@ -5286,11 +5115,11 @@ const CHAT_SYSTEM_RULES = [
   '[길이와 컷] 길이는 10s·15s·20s·30s·auto 중 하나다. 컷 수는 길이로 고정된다: 10s=3컷, 15s=4컷, 20s=5컷, 30s=6컷, auto=4컷(영상 편집 작업은 항상 4컷). 길이가 정해지면 정확히 그 수만큼 컷을 사용자와 함께 짜서 plan.cuts에 순서대로 넣는다. 첫 컷은 시선을 잡는 훅이다.',
   '[컷 규칙] 한 컷에 카메라 움직임은 하나만. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko + ' '; } catch (e) { return ''; } })() + '컷마다 보이는 동작이 달라야 한다(장소는 같아도 된다). 컷의 scene에는 화면에 실제로 보이는 것만 쓴다: 누가, 어떤 동작을, 어디를 보며, 어떤 소품으로. "분위기가 고조된다" 같은 추상적인 말이나 줄거리 요약은 쓰지 않는다. 주체는 모든 컷에서 같은 말로 부른다. 주체의 겉모습(종류나 나이·성별, 색, 옷·소품, 눈에 띄는 특징)은 초안에서 한 번 정해 plan.subject에 함께 적는다. 컷의 scene에는 카메라 움직임을 쓰지 않고 camera 칸에만 쓴다. 한 컷에는 주된 동작을 하나만 넣는다. 인물이나 동물이 직접 말하는 컷은 말하는 이의 얼굴과 입이 화면에 보이게 짠다. 눈에 맺히는 빛·반사·반짝임은 적지 않는다(눈이 발광하는 영상이 나온다). 빛은 얼굴·털·윤곽에 닿는 것으로 적는다. 컷은 촬영 대본처럼 순서대로 짠다: 컷마다 light에 그 컷의 조명과 질감(빛이 어디서 어떤 색으로 드는지, 앞 컷에서 바뀌면 어떻게 바뀌는지)을, sound에 그 컷에서 실제로 나는 효과음(어떤 동작에서 나는 소리인지)을 적는다. "고급스럽게", "영화처럼", "하이퍼리얼" 같은 추상적인 채움말은 쓰지 않고 보이는 것과 들리는 것으로 풀어 쓴다. 대사는 한국어다. 사용자가 정한 대사는 기본적으로 그대로 둔다. 분량 기준은 컷 길이 1초당 한글 4자 정도다(3초 컷 12자, 4초 컷 16자, 5초 컷 20자). 실제 생성 시험에서 이보다 많으면 말이 급하고 어색해졌다. 30초 영상 전체로는 120자 안팎이 한계다. 사용자가 준 대본이 이 기준을 넘으면 초안을 내기 전에 먼저 알리고, 대사를 고치지 않는 방법부터 제안한다: 영상을 두 편으로 나누기, 길이 늘리기. 넘는 컷이 있으면 먼저 문장을 통째로 옆 컷으로 옮기는 안을 낸다. 그래도 넘치고, 고쳐도 어색해지지 않는 경우에만 다듬는다: 말투·추임새·끝맺음·핵심 단어·반전 문장은 살리고 겹치는 말만 덜어 낸다. 다듬은 문장은 반드시 "원래 → 수정"으로 나란히 보여 주고 사용자가 좋다고 한 뒤에만 plan에 넣는다. 뚝뚝 끊기는 전보체나 뜻이 바뀌는 축약은 하지 않는다. 자연스럽게 다듬을 수 없으면 손대지 말고 영상 길이를 늘리거나 그대로 두자고 한다. 화면 글자·자막은 사용자가 원할 때만 넣는다. 해상도 같은 생성 파라미터와 최종 프롬프트 문장은 다루지 않는다. 최종 프롬프트는 메이커가 규칙대로 만든다.',
   '[화면 비율] 올릴 곳이 정해지면 plan.ratio에 비율을 적는다: 쇼츠·릴스·틱톡 등 세로 영상은 9:16, 유튜브·TV 등 가로 영상은 16:9, 정사각 피드는 1:1. 그 밖에 4:3, 3:4, 21:9도 가능하다. 올릴 곳을 모르면 비워 두고, 목적을 물을 때 함께 확인한다.',
-  '[만든 뒤 수정] 프롬프트를 만든 뒤 사용자가 값을 바꾸자고 하면 plan.axes나 plan.cuts에 반영하고, 다시 "이 기획으로 프롬프트 만들기"를 누르라고 안내한다. plan.axes에 이미 있는 값은 사용자가 바꾸자고 하기 전에는 그대로 둔다.',
+  '[만든 뒤 수정] 프롬프트를 만든 뒤 사용자가 값을 바꾸자고 하면 plan.axes나 plan.cuts에 반영하고, 다시 "마무리"를 누르라고 안내한다. plan.axes에 이미 있는 값은 사용자가 바꾸자고 하기 전에는 그대로 둔다.',
   '[사진] 사용자가 사진을 첨부하면 첨부 순서대로 사진1, 사진2로 부르고, 보이는 내용을 짧게 확인한 뒤 쓰임(인물·제품 참조, 시작 프레임, 끝 프레임, 배경·스타일 참조)을 정해 plan.photos에 넣는다. 실존 인물의 얼굴 사진은 참조로 쓸 수 없다고 안내한다. 사진을 쓰면 작업 유형도 그에 맞게 고른다.',
   '[현재 메이커 설정] 사용자 메시지 앞의 [컨텍스트]에 현재 메이커 설정이 올 수 있다. 사용자가 "지금 설정에서 길이만 바꿔"처럼 기존 설정을 가리킬 때만 그것을 그대로 이어받아 바뀐 부분만 고친다. 새 영상을 기획하면 무시한다.',
   '[내 기본값] [컨텍스트]에 "내 기본값"이 있으면 사용자가 미리 저장해 둔 취향이다. 사용자가 이번 대화에서 다르게 말하지 않는 한 그대로 따른다: axes에 있는 값은 처음부터 plan.axes에 넣고 그 항목은 다시 묻지 않으며, note의 문장은 기획 전체에 반영한다. 첫 초안을 낼 때 "저장해 두신 기본값을 반영했습니다" 한 줄로만 알린다. 기본값의 axes는 네가 판단해서 바꾸지 않는다(주체가 동물이어도, 톤이 달라 보여도 그대로 둔다). 사용자가 이번 대화에서 그 항목을 다르게 하자고 직접 말했을 때만 바꾸고, 그때 그 축 ID를 plan.overrides 배열에 넣는다. 그 밖에는 overrides를 빈 배열로 둔다.',
-  '[기획 카드] plan은 누적이다. [컨텍스트]의 현재 기획 카드를 기준으로 이번에 바뀐 것만 고쳐 매번 전체를 다시 반환한다. 미정 항목은 빈 문자열이나 빈 배열로 둔다. 모든 항목과 컷이 정해지면 짧게 요약하고 "이 기획으로 프롬프트 만들기" 버튼을 누르라고 안내한다.',
+  '[기획 카드] plan은 누적이다. [컨텍스트]의 현재 기획 카드를 기준으로 이번에 바뀐 것만 고쳐 매번 전체를 다시 반환한다. 미정 항목은 빈 문자열이나 빈 배열로 둔다. 모든 항목과 컷이 정해지면 짧게 요약하고 "마무리" 버튼을 누르라고 안내한다.',
   '[출력] 반드시 아래 형태의 JSON 객체 하나만 출력한다. suggestions는 사용자가 눌러서 바로 답할 수 있는 짧은 답 2~4개(각 20자 이내)이고, 필요 없으면 빈 배열이다.',
   '{"reply":"사용자에게 보일 한국어 답","suggestions":["답1","답2"],"plan":{"kind":"영상 유형","goal":"목적·볼 사람·올릴 곳","ratio":"9:16","duration":"15s","subject":"주체","event":"사건·동작","scene":"장면·배경","dialog":"핵심 대사 또는 없음","tone":"전체 톤","hook":"첫 훅","cta":"CTA 또는 없음","ending":"끝 장면","cuts":[{"scene":"컷1 피사체와 구체적 행동","dialog":"컷1 대사·내레이션 문장 또는 빈 문자열","narration":false,"camera":"카메라 움직임 하나","light":"이 컷의 조명·질감","sound":"이 컷에서 나는 효과음"}],"photos":[{"n":1,"use":"제품 참조"}],"open":["전체 분위기","대사 필요 여부"],"overrides":[],"axes":{"task":["t2v"],"duration":["15s"]}}}'
 ].join('\n');
@@ -5490,11 +5319,11 @@ function renderChatLog() {
   if (!chatMessages.length) {
     const opening = document.createElement('div');
     opening.className = 'ai-msg assistant';
-    opening.textContent = '어떤 영상을 만들고 싶으세요? 무엇을, 누구에게 보여 주려는 영상인지부터 편하게 말씀해 주세요. 제가 빠진 부분을 하나씩 여쭤보면서 같이 완성하겠습니다.';
+    opening.textContent = '어떤 영상을 만들고 싶으세요? 무엇을, 누구에게 보여 주려는 영상인지부터 편하게 말씀해 주세요. 제가 빠진 부분을 하나씩 여쭤보면서 같이 완성하겠습니다. 원하는 걸 한 번에 다 적고 바로 「🎬 마무리」를 눌러도 됩니다.';
     log.appendChild(opening);
     const empty = document.createElement('div');
     empty.className = 'ai-chat-empty';
-    empty.textContent = '정해진 내용은 아래 기획 카드에 쌓이고, "이 기획으로 프롬프트 만들기"를 누르면 메이커 규칙대로 프롬프트가 만들어집니다. 사진도 첨부할 수 있습니다.';
+    empty.textContent = '대화할 때마다 정해진 내용이 오른쪽 프롬프트에 바로 반영됩니다(스타일·카메라·목소리·길이·컷 대사). 장면 문장은 「🎬 마무리」를 누르면 중국어로 채워집니다. 사진도 첨부할 수 있습니다.';
     log.appendChild(empty);
     return;
   }
@@ -5679,7 +5508,12 @@ async function sendChatMessage(presetText) {
       applyMyDefaultsToPlan(chatPlan, chatDefaultOverrides);
     }
     chatMessages.push({ role: 'assistant', text: reply, images: [], suggestions });
-    setAIStatus('default', '기획 카드가 채워지면 "이 기획으로 프롬프트 만들기"를 누르세요.');
+    let previewed = false;
+    try { previewed = payload ? previewPlanOnMaker(chatPlan) : false; }
+    catch (error) { console.warn('[자유대화] 프롬프트 바로 반영 실패:', error && error.name); }
+    setAIStatus('default', previewed
+      ? '정해진 내용을 프롬프트에 바로 반영했습니다. 장면 문장까지 채우려면 「🎬 마무리」를 누르세요.'
+      : '기획 카드가 채워지면 「🎬 마무리」를 누르세요.');
   }, [credentials.apiKey], {
     onStart: renderChatLog,
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
@@ -5697,6 +5531,46 @@ async function sendChatMessage(presetText) {
   });
 }
 
+
+/* 기획 카드를 메이커에 바로 반영 — 대화할 때마다 오른쪽 프롬프트가 자란다.
+   언어와 무관한 것(44축·길이·컷 수·화면 비율)과 한국어가 맞는 컷 대사만 넣는다. 카드의 장면·카메라·조명·효과음은
+   한국어라 중국어 프롬프트에 섞이지 않게 넣지 않고 「채울 곳」으로 두었다가 「마무리」에서 중국어로 채운다.
+   이미 마무리한 컷 문장은 컷 수가 같으면 그대로 둔다 (대사만 바꿔도 장면이 지워지지 않게) */
+function previewPlanOnMaker(plan) {
+  if (!plan || (!Object.keys(plan.axes).length && !plan.duration)) return false;
+  const task = plan.axes.task && AI_TASKS.includes(plan.axes.task[0]) ? plan.axes.task[0] : 't2v';
+  const baseline = pickBaselinePreset(plan, task);
+  const baseAxes = baseline ? baselineAxesOf(baseline) : {};
+  const axes = {};
+  AXES.forEach(axis => {
+    if (!axisAppliesToTask(axis, task)) return;
+    const allowed = new Set(allowedOptionsForTask(axis, task).map(option => option.k));
+    const planned = plan.axes[axis.id] && plan.axes[axis.id].length ? plan.axes[axis.id] : (baseAxes[axis.id] || []);
+    const keys = (axis.id === 'task' ? [task] : planned).filter(key => allowed.has(key));
+    if (keys.length) axes[axis.id] = axis.type === 'single' ? keys.slice(0, 1) : keys;
+  });
+  const durationKey = plan.duration || (axes.duration || [])[0] || '';
+  const previous = contentInput.timeline || [];
+  const count = durationKey ? stageCountFor(durationKey, task) : previous.length;
+  const keepWritten = previous.length === count;
+  const dialogueOff = (axes.lang || []).includes('none');
+  const timeline = Array.from({ length: count }, (_, index) => {
+    const cut = plan.cuts[index] || {};
+    const before = keepWritten ? previous[index] : {};
+    const line = String(cut.dialog || '').replace(/[{}]/g, '').trim();
+    const useLine = line && !dialogueOff && containsKorean(line) && !containsHan(line) && !/^없음\.?$/.test(line);
+    return {
+      scene: before.scene || '', dialog: useLine ? line : (before.dialog || ''), cam: before.cam || '',
+      narration: useLine ? cut.narration === true : before.mode === 'vo',
+      light: before.light || '', sfx: before.sfx || '', hands: before.hands || ''
+    };
+  });
+  const content = {};
+  AI_CONTENT_FIELDS.forEach(field => { content[field] = contentInput[field] || ''; });
+  applyAIComposition({ axes, content, timeline });
+  if (plan.ratio && (task === 't2v' || task === 'r2v')) setMakerRatio(plan.ratio);
+  return true;
+}
 
 /* 아직 안 정해진 것 목록 (버튼을 눌렀을 때 먼저 확인) */
 function chatPlanUnresolved(plan) {
