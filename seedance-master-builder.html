@@ -1494,6 +1494,43 @@
   .rail-settings .ai-connect > summary::after { content: '▾'; }
   .rail-settings .ai-connect[open] > summary::after { content: '▴'; }
   .rail-settings .ac-state { order: 3; flex-basis: 100%; padding-left: 17px; font-size: 11px; line-height: 1.5; }
+  /* ===== 대화 고도화: 머리줄 · 준비도 · 생각 중 · 반영 요약 · 입력창 ===== */
+  .chat-top { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
+  .chat-title { font-size: 14px; font-weight: 800; }
+  .chat-meta { font-size: 11.5px; color: var(--muted); }
+  .chat-new { margin-left: auto; padding: 5px 10px; font-size: 12px; }
+  #aiPanelChat .chat-top { order: 0; }
+  #aiPanelChat .chat-ready { order: 2; }
+  #aiPanelChat .chat-hint { order: 6; }
+  .chat-ready { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); }
+  .cr-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .cr-bar { height: 4px; border-radius: 2px; background: var(--panel3); overflow: hidden; }
+  .cr-bar i { display: block; height: 100%; width: 0; background: var(--warn); transition: width .3s ease; }
+  .chat-ready[data-state="ready"] .cr-bar i { background: var(--accent2); }
+  .cr-text { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-ready[data-state="ready"] .cr-text { color: var(--accent2); font-weight: 700; }
+  .chat-ready #aiChatFinalizeBtn { flex: 0 0 auto; padding: 8px 16px; }
+  .chat-ready[data-state="empty"] #aiChatFinalizeBtn { background: transparent; color: var(--muted); border-color: var(--border); }
+  .chat-ready[data-state="partial"] #aiChatFinalizeBtn { background: transparent; color: var(--accent); }
+  .ai-msg-applied { align-self: flex-start; margin: -8px 0 0 38px; font-size: 11.5px; color: var(--accent2); }
+  .ai-msg.typing { color: var(--muted); display: flex; align-items: center; gap: 10px; }
+  .ai-msg.typing .dots { display: inline-flex; gap: 4px; }
+  .ai-msg.typing .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .35; animation: chatDot 1.2s ease-in-out infinite; }
+  .ai-msg.typing .dots i:nth-child(2) { animation-delay: .15s; }
+  .ai-msg.typing .dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes chatDot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+  .chat-failed { color: var(--warn) !important; border-color: rgba(240, 194, 75, .45) !important; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ai-chip.action { border-color: rgba(var(--ac-rgb), .55); color: var(--accent); }
+  #aiPanelChat .ai-chat-input-row { align-items: flex-end; gap: 4px; }
+  .chat-icon-btn { appearance: none; border: 0; background: transparent; font-size: 17px; width: 38px; height: 38px; border-radius: 9px; cursor: pointer; flex: 0 0 auto; color: var(--muted); }
+  .chat-icon-btn:hover { background: var(--panel2); }
+  .chat-icon-btn:disabled { opacity: .45; cursor: not-allowed; }
+  #aiPanelChat #aiChatInput { min-height: 38px; height: 38px; overflow-y: auto; }
+  .chat-hint { font-size: 11px; color: var(--muted); text-align: center; margin-top: -4px; }
+  #aiPanelChat.drop { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 12px; }
+  #aiPanelChat.drop .ai-chat-log::after { content: '여기에 놓으면 사진이 첨부됩니다'; display: block; text-align: center; color: var(--accent); font-weight: 700; padding: 20px; }
+  @media (prefers-reduced-motion: reduce) { .ai-msg.typing .dots i { animation: none; opacity: .7; } }
+  @media (max-width: 640px) { .chat-hint { display: none; } .chat-ready { flex-wrap: wrap; } .chat-ready #aiChatFinalizeBtn { width: 100%; justify-content: center; } }
 </style>
 </head>
 <body>
@@ -1625,19 +1662,28 @@
           <!-- 탭 버튼은 각 탭 스크립트가 AITabs.register()로 만든다. 패널만 여기에 둔다 (data-tab-label = 탭 이름) -->
           <div class="ai-make">
           <div class="ai-panel" id="aiPanelChat" data-tab-label="자유대화로 기획하기" hidden>
+            <div class="chat-top">
+              <span class="chat-title">💬 기획 대화</span>
+              <span class="chat-meta" id="aiChatMeta"></span>
+              <button class="btn ghost chat-new" id="aiChatResetBtn" type="button" title="대화와 기획 카드를 비우고 새로 시작 (메이커 선택은 그대로)">＋ 새 대화</button>
+            </div>
             <div class="ai-chat-log" id="aiChatLog" role="log" aria-live="polite" aria-label="기획 대화"></div>
+            <div class="chat-ready" id="aiChatReady" aria-live="polite">
+              <div class="cr-info">
+                <div class="cr-bar" aria-hidden="true"><i id="aiChatReadyBar"></i></div>
+                <span class="cr-text" id="aiChatReadyText">대화로 기획을 시작하세요</span>
+              </div>
+              <button class="btn primary" id="aiChatFinalizeBtn" type="button" title="장면 문장까지 중국어로 채우고 검증해 프롬프트를 완성합니다">🎬 마무리</button>
+            </div>
             <div class="ai-suggest" id="aiChatSuggest" aria-label="빠른 답"></div>
             <div class="ai-attach-list" id="aiChatAttachList" aria-label="첨부할 사진"></div>
             <div class="ai-chat-input-row">
-              <textarea id="aiChatInput" rows="2" aria-label="메시지" aria-describedby="aiStatus" placeholder="만들고 싶은 영상을 편하게 말해 보세요. Enter 전송 · Shift+Enter 줄바꿈"></textarea>
-              <button class="btn primary" id="aiChatSendBtn" type="button">보내기</button>
-            </div>
-            <div class="ai-actions">
               <input id="aiChatFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
-              <button class="btn ghost" id="aiChatAttachBtn" type="button">📎 사진 첨부</button>
-              <button class="btn primary" id="aiChatFinalizeBtn" type="button">🎬 마무리 — 장면까지 채워 완성</button>
-              <button class="btn ghost" id="aiChatResetBtn" type="button">새 대화</button>
+              <button class="chat-icon-btn" id="aiChatAttachBtn" type="button" title="사진 첨부 (붙여넣기·끌어다 놓기도 됨)" aria-label="사진 첨부">📎</button>
+              <textarea id="aiChatInput" rows="1" aria-label="메시지" aria-describedby="aiStatus" placeholder="만들고 싶은 영상을 편하게 말해 보세요"></textarea>
+              <button class="btn primary" id="aiChatSendBtn" type="button" aria-label="보내기">보내기 ↑</button>
             </div>
+            <div class="chat-hint">Enter 보내기 · Shift+Enter 줄바꿈 · 사진은 붙여넣기나 끌어다 놓기로도 첨부</div>
           </div>
           <div class="ai-panel up-panel" id="aiPanelUpgrade" data-tab-label="영상 업그레이드 (A→B)" hidden>
             <div class="up-help">이미 만든 광고 <b>영상 A</b>와 받은 피드백을 넣으면, A를 분석해 피드백을 반영한 <b>영상 B</b> 프롬프트를 메이커에 적용합니다. 영상 분석은 Gemini, 메이커 구성은 위의 DeepSeek 키를 씁니다. Gemini 키는 이 탭의 입력 메모리에만 두며, 14MB가 넘는 영상은 Gemini 파일 저장소에 올려 분석합니다(Google이 48시간 뒤 자동 삭제).</div>
@@ -5244,6 +5290,10 @@ function renderMyDefaults() {
 let chatDefaultOverrides = new Set();
 
 let chatPlan = null;       // 정리된 기획 카드 (없으면 null)
+let chatThinking = '';     // AI가 답을 쓰는 중이면 그 말 (생각 중 말풍선)
+let chatFailedText = null; // 보내지 못한 메시지 (다시 보내기 버튼)
+const CHAT_ACTION_COPY = '📋 프롬프트 복사';
+const CHAT_ACTION_KO = '🇰🇷 한글로 보기';
 const chatMessages = [];   // { role: 'user'|'assistant'|'note', text, images: [dataURL] }
 let chatPendingImages = [];
 
@@ -5285,7 +5335,13 @@ function renderChatSuggestions() {
     chip.className = 'ai-chip';
     chip.textContent = text;
     chip.disabled = AITabs.isBusy();
-    chip.addEventListener('click', () => (text === CHAT_FORCE_FINALIZE ? finalizeChatPlan(true) : sendChatMessage(text)));
+    if (text === CHAT_ACTION_COPY || text === CHAT_ACTION_KO) chip.classList.add('action');
+    chip.addEventListener('click', () => {
+      if (text === CHAT_FORCE_FINALIZE) return finalizeChatPlan(true);
+      if (text === CHAT_ACTION_COPY) { const b = document.getElementById('copyBtn'); if (b) b.click(); return; }
+      if (text === CHAT_ACTION_KO) { const b = document.getElementById('langToggleBtn'); if (b) b.click(); return; }
+      sendChatMessage(text);
+    });
     box.appendChild(chip);
   });
 }
@@ -5370,11 +5426,45 @@ function renderChatPlan() {
   });
 }
 
+/* 마무리 준비도: 기획 카드가 얼마나 찼는지와 남은 것 — 마무리 버튼 바로 옆에서 늘 보이게 */
+function renderChatReady() {
+  const text = document.getElementById('aiChatReadyText');
+  const bar = document.getElementById('aiChatReadyBar');
+  const box = document.getElementById('aiChatReady');
+  const meta = document.getElementById('aiChatMeta');
+  if (meta) {
+    const turns = chatMessages.filter(m => m.role === 'user').length;
+    const photos = chatImageCount();
+    meta.textContent = turns ? `대화 ${turns}번${photos ? ` · 사진 ${photos}장` : ''}` : '';
+  }
+  if (!text || !bar || !box) return;
+  if (!chatPlan) {
+    text.textContent = chatMessages.length ? '기획 카드를 만드는 중입니다' : '원하는 영상을 말하면 기획이 시작됩니다';
+    bar.style.width = '0%';
+    box.dataset.state = 'empty';
+    return;
+  }
+  const fields = [chatPlan.duration, chatPlan.ratio].concat(PLAN_TEXT_FIELDS.map(([field]) => chatPlan[field]));
+  const target = chatPlanCutTarget(chatPlan);
+  const cutsDone = target > 0 && chatPlan.cuts.filter(cut => cut.scene).length === target;
+  const total = fields.length + 1;
+  const done = fields.filter(Boolean).length + (cutsDone ? 1 : 0);
+  /* 「목소리」와 「목소리(말투·화자)」처럼 겹치는 항목은 자세한 쪽만 남긴다 */
+  const raw = chatPlanUnresolved(chatPlan);
+  const missing = raw.filter(item => !raw.some(other => other !== item && other.startsWith(item)));
+  bar.style.width = `${Math.round(done / total * 100)}%`;
+  box.dataset.state = missing.length ? 'partial' : 'ready';
+  text.textContent = missing.length
+    ? `기획 ${done}/${total} · 남은 것: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` 외 ${missing.length - 3}` : ''}`
+    : '기획 준비 완료 · 마무리하면 장면까지 채워 완성합니다';
+}
+
 function renderChatLog() {
   const log = document.getElementById('aiChatLog');
   log.textContent = '';
   renderChatSuggestions();
   renderChatPlan();
+  renderChatReady();
   if (!chatMessages.length) {
     const opening = document.createElement('div');
     opening.className = 'ai-msg assistant';
@@ -5398,7 +5488,32 @@ function renderChatLog() {
     }
     if (message.text) bubble.appendChild(document.createTextNode(message.text));
     log.appendChild(bubble);
+    if (message.applied) {
+      const applied = document.createElement('div');
+      applied.className = 'ai-msg-applied';
+      applied.textContent = `↳ 프롬프트 반영 · ${message.applied}`;
+      log.appendChild(applied);
+    }
   });
+  if (chatFailedText !== null && !chatThinking) {
+    const failed = document.createElement('div');
+    failed.className = 'ai-msg note chat-failed';
+    failed.appendChild(document.createTextNode('⚠ 보내지 못했습니다. 메시지는 입력칸에 그대로 있어요. '));
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'ai-chip';
+    retry.textContent = '다시 보내기';
+    retry.addEventListener('click', () => sendChatMessage());
+    failed.appendChild(retry);
+    log.appendChild(failed);
+  }
+  if (chatThinking) {
+    const typing = document.createElement('div');
+    typing.className = 'ai-msg assistant typing';
+    typing.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+    typing.appendChild(document.createTextNode(chatThinking));
+    log.appendChild(typing);
+  }
   log.scrollTop = log.scrollHeight;
 }
 
@@ -5543,6 +5658,7 @@ async function sendChatMessage(presetText) {
   }
 
   const userMessage = { role: 'user', text, images: chatPendingImages.slice() };
+  chatFailedText = null;
   chatMessages.push(userMessage);
   chatPendingImages = [];
   if (!fromChip) input.value = '';
@@ -5566,17 +5682,21 @@ async function sendChatMessage(presetText) {
       overrides.filter(axisId => MY_DEFAULT_AXIS_IDS.includes(axisId)).forEach(axisId => chatDefaultOverrides.add(axisId));
       applyMyDefaultsToPlan(chatPlan, chatDefaultOverrides);
     }
-    chatMessages.push({ role: 'assistant', text: reply, images: [], suggestions });
+    const assistantMessage = { role: 'assistant', text: reply, images: [], suggestions };
+    chatMessages.push(assistantMessage);
     let previewed = false;
+    const before = makerDigest();
     try { previewed = payload ? previewPlanOnMaker(chatPlan) : false; }
     catch (error) { console.warn('[자유대화] 프롬프트 바로 반영 실패:', error && error.name); }
+    if (previewed) assistantMessage.applied = describeMakerChange(before, makerDigest());
     setAIStatus('default', previewed
       ? '정해진 내용을 프롬프트에 바로 반영했습니다. 장면 문장까지 채우려면 「🎬 마무리」를 누르세요.'
       : '기획 카드가 채워지면 「🎬 마무리」를 누르세요.');
   }, [credentials.apiKey], {
-    onStart: renderChatLog,
+    onStart() { chatThinking = '답을 쓰고 있어요'; renderChatLog(); },
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
     onError() {
+      chatFailedText = text;
       const index = chatMessages.indexOf(userMessage);
       if (index !== -1) chatMessages.splice(index, 1);
       chatPendingImages = userMessage.images;
@@ -5584,7 +5704,9 @@ async function sendChatMessage(presetText) {
       renderChatAttachments();
     },
     onFinally() {
+      chatThinking = '';
       renderChatLog();
+      autoGrowChatInput();
       input.focus();
     }
   });
@@ -5629,6 +5751,28 @@ function previewPlanOnMaker(plan) {
   applyAIComposition({ axes, content, timeline });
   if (plan.ratio && (task === 't2v' || task === 'r2v')) setMakerRatio(plan.ratio);
   return true;
+}
+
+/* 프롬프트가 무엇이 바뀌었는지 한 줄로 (대화 답마다 말풍선 아래에 붙인다) */
+function makerDigest() {
+  const timeline = contentInput.timeline || [];
+  return {
+    axes: AXES.filter(axis => state[axis.id].size).length,
+    duration: state.duration && state.duration.size ? axisLabel('duration', Array.from(state.duration)[0]).split(' — ')[0] : '',
+    cuts: timeline.length,
+    lines: timeline.filter(entry => entry.dialog).length,
+    ratio: (document.getElementById('p_ratio') || {}).value || ''
+  };
+}
+function describeMakerChange(before, after) {
+  const parts = [];
+  if (after.duration && after.duration !== before.duration) parts.push(after.duration);
+  if (after.cuts !== before.cuts) parts.push(`${after.cuts}컷`);
+  if (after.lines !== before.lines) parts.push(`대사 ${after.lines}줄`);
+  if (after.ratio && after.ratio !== before.ratio && after.ratio !== 'adaptive') parts.push(`비율 ${after.ratio}`);
+  const diff = after.axes - before.axes;
+  parts.push(diff ? `축 ${after.axes}개 (${diff > 0 ? '+' : ''}${diff})` : `축 ${after.axes}개`);
+  return parts.join(' · ');
 }
 
 /* 아직 안 정해진 것 목록 (버튼을 눌렀을 때 먼저 확인) */
@@ -5731,12 +5875,15 @@ async function finalizeChatPlan(force) {
       }
       /* 적용된 축을 카드에 고정해 다음에 다시 만들어도 흔들리지 않게 한다 */
       Object.entries(result.value.axes).forEach(([axisId, keys]) => { chatPlan.axes[axisId] = keys.slice(); });
-      chatMessages.push({ role: 'assistant', images: [], text: chatAppliedSummary(result), suggestions: ['이대로 좋아', '바꾸고 싶은 게 있어'] });
+      chatMessages.push({ role: 'assistant', images: [], text: chatAppliedSummary(result), suggestions: [CHAT_ACTION_COPY, CHAT_ACTION_KO, '바꾸고 싶은 게 있어'] });
     } else {
       chatMessages.push({ role: 'note', text: '이 기획을 메이커에 적용했습니다. 아래 축 선택과 프롬프트를 확인한 뒤 복사하세요.', images: [] });
     }
     showToast('🎬 기획을 메이커에 적용했습니다');
-  }, [credentials.apiKey], { onStart: renderChatLog, onFinally: renderChatLog });
+  }, [credentials.apiKey], {
+    onStart() { chatThinking = '마무리하는 중 — 장면을 중국어로 쓰고 규칙을 검증하고 있어요'; renderChatLog(); },
+    onFinally() { chatThinking = ''; renderChatLog(); }
+  });
   if (applied) {
     const output = document.getElementById('promptOut');
     if (output && output.scrollIntoView) output.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -5778,6 +5925,26 @@ document.getElementById('aiChatFile').addEventListener('change', async event => 
   await addChatImages(picker.files);
   picker.value = '';
 });
+/* 입력창은 내용만큼 늘어난다 (최대 8줄쯤) */
+function autoGrowChatInput() {
+  const input = document.getElementById('aiChatInput');
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
+}
+document.getElementById('aiChatInput').addEventListener('input', autoGrowChatInput);
+/* 사진을 대화창에 끌어다 놓으면 첨부 */
+(() => {
+  const panel = document.getElementById('aiPanelChat');
+  const hasFiles = event => event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files');
+  panel.addEventListener('dragover', event => { if (!hasFiles(event)) return; event.preventDefault(); panel.classList.add('drop'); });
+  panel.addEventListener('dragleave', event => { if (event.target === panel || !panel.contains(event.relatedTarget)) panel.classList.remove('drop'); });
+  panel.addEventListener('drop', event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    panel.classList.remove('drop');
+    if (!AITabs.isBusy()) addChatImages(event.dataTransfer.files);
+  });
+})();
 document.getElementById('aiChatInput').addEventListener('paste', event => {
   const files = Array.from((event.clipboardData && event.clipboardData.files) || []).filter(file => file.type.startsWith('image/'));
   if (!files.length) return;
@@ -5789,7 +5956,9 @@ document.getElementById('aiChatResetBtn').addEventListener('click', () => {
   chatMessages.length = 0;
   chatPendingImages = [];
   chatPlan = null;
+  chatFailedText = null;
   document.getElementById('aiChatInput').value = '';
+  autoGrowChatInput();
   renderChatAttachments();
   renderChatLog();
   setAIStatus('default', '새 대화를 시작합니다. 메이커의 현재 선택은 그대로입니다.');
@@ -5810,6 +5979,7 @@ AITabs.register({
   onShow: renderChatLog,
   setLocked(busy) {
     ['aiChatInput', 'aiChatSendBtn', 'aiChatAttachBtn', 'aiChatFinalizeBtn', 'aiChatResetBtn'].forEach(id => { document.getElementById(id).disabled = busy; });
+    document.querySelectorAll('#aiChatSuggest .ai-chip, #aiChatLog .chat-failed .ai-chip').forEach(chip => { chip.disabled = busy; });
   }
 });
 })();
