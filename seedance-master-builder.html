@@ -1549,6 +1549,19 @@
   @media (max-width: 1000px) {
     .slots-col > .chat-ready { position: sticky; bottom: 84px; z-index: 4; box-shadow: 0 -10px 24px rgba(0, 0, 0, .5); }
   }
+  /* 마무리 상자: 왼쪽 열 맨 위 */
+  .slots-col > .chat-ready { margin: 10px 12px 0; flex-direction: row; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; position: static; box-shadow: none; }
+  .slots-col > .chat-ready #aiChatFinalizeBtn { width: auto; flex: 0 0 auto; padding: 8px 14px; font-size: 13px; }
+  .slots-col > .chat-ready[data-state="empty"] #aiChatFinalizeBtn { width: 100%; }
+  @media (max-width: 1000px) { .slots-col > .chat-ready { position: static; box-shadow: none; } }
+  /* 마무리 버튼: 어느 상태든 초록으로 눈에 띄게 */
+  #aiChatFinalizeBtn, .chat-ready[data-state] #aiChatFinalizeBtn {
+    background: var(--accent2); border-color: var(--accent2); color: #062016; font-weight: 800;
+  }
+  #aiChatFinalizeBtn:hover:not(:disabled) { background: #52dba2; border-color: #52dba2; }
+  #aiChatFinalizeBtn:disabled { opacity: .5; }
+  /* 프롬프트 패널의 빈 상태 안내 상자는 쓰지 않는다 */
+  #emptyHint, #emptyHint.show { display: none !important; }
 </style>
 </head>
 <body>
@@ -1595,6 +1608,14 @@
       <button type="button" role="tab" class="rail-tab" data-view="plan" id="railTabPlan">📋 기획 카드</button>
       <button type="button" role="tab" class="rail-tab" data-view="axes" id="railTabAxes">⚙ 세부 조정 <span class="rail-count" id="railAxisCount"></span></button>
     </div>
+    <!-- 마무리: 왼쪽 열 맨 위(전환 버튼 바로 아래) — 기획 카드·세부 조정 어느 보기에서든 보인다 -->
+      <div class="chat-ready" id="aiChatReady" aria-live="polite">
+              <div class="cr-info">
+                <div class="cr-bar" aria-hidden="true"><i id="aiChatReadyBar"></i></div>
+                <span class="cr-text" id="aiChatReadyText">대화로 기획을 시작하세요</span>
+              </div>
+              <button class="btn primary" id="aiChatFinalizeBtn" type="button" title="장면 문장까지 중국어로 채우고 검증해 프롬프트를 완성합니다">🎬 마무리</button>
+            </div>
     <div class="rail-plan" id="railPlan">
       <div class="rail-plan-empty">💬 자유대화를 시작하면 여기에 기획 카드가 채워집니다.<br>무엇을·누구에게·몇 초로 만들지부터 말해 보세요.</div>
       <div class="ai-plan" id="aiChatPlan" aria-label="기획 카드" hidden></div>
@@ -1656,14 +1677,6 @@
     </div>
     <div id="slots"></div>
     </div>
-    <!-- 마무리는 왼쪽 열 맨 아래에 고정 — 기획 카드·세부 조정 어느 보기에서든 보인다 -->
-      <div class="chat-ready" id="aiChatReady" aria-live="polite">
-              <div class="cr-info">
-                <div class="cr-bar" aria-hidden="true"><i id="aiChatReadyBar"></i></div>
-                <span class="cr-text" id="aiChatReadyText">대화로 기획을 시작하세요</span>
-              </div>
-              <button class="btn primary" id="aiChatFinalizeBtn" type="button" title="장면 문장까지 중국어로 채우고 검증해 프롬프트를 완성합니다">🎬 마무리</button>
-            </div>
   </aside>
 
   <!-- ===================== 오른쪽: 프롬프트 프리뷰 ===================== -->
