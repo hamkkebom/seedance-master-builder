@@ -7293,7 +7293,8 @@ function schedulePoll() {
   clearTimeout(pollTimer);
   if (!items.some(i => ACTIVE.includes(i.status))) return;
   const panel = $('aiPanelResults');
-  pollTimer = setTimeout(load, panel && !panel.hidden ? 10000 : 20000);   // 다른 탭에 있어도 완성되면 알려 준다
+  const testMs = Number(window.SeedanceTestPollMs) || 0;   // 시험에서만 짧게 (평소엔 없음)
+  pollTimer = setTimeout(load, testMs || (panel && !panel.hidden ? 10000 : 20000));   // 다른 탭에 있어도 완성되면 알려 준다
 }
 
 /* ---------- 복사하면 「바로 생성할까요?」 ---------- */

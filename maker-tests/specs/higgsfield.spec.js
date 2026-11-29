@@ -281,13 +281,12 @@ test('초안이 완성되면 「✅ 이걸로 확정」 → 해상도만 골라 
 test('만드는 중이던 영상이 완성되면 결과 탭을 안 열고 있어도 알려 주고, 탭에 표시한다', async ({ page }) => {
   let done = false;
   const job = () => ({ id: 'bbbbbbbb-0000-4000-8000-000000000002', created_at: '2026-11-29T05:00:00Z', status: done ? 'completed' : 'in_progress', prompt: 'x', params: { duration: 5 }, draft: false, video_url: done ? 'https://example.com/b.mp4' : '' });
+  await page.addInitScript(() => { window.SeedanceTestPollMs = 400; });   // 20초 대신 짧게 다시 확인 (가짜 시계 없이)
   await openWebMaker(page, '', () => fakeHelper(page, { items: () => [job()] }));
   await pair(page);
-  await page.clock.install();   // 20초마다 다시 확인하는 타이머를 빨리 돌리려고 (연결한 뒤에 설치)
   await expect(page.locator('#aiTabResults')).toContainText('⏳1');
   await page.click('#aiTabChat');
   done = true;
-  await page.clock.runFor(21000);
   await expect(page.locator('#toast')).toContainText('영상이 완성됐어요');
   await expect(page.locator('#aiTabResults')).toContainText('✅1');
   await page.click('#aiTabResults');
