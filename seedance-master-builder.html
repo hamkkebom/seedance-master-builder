@@ -1341,6 +1341,120 @@
     header h1 { font-size: 0; gap: 0; }
     header h1 .logo-mark { font-size: 13px; }
   }
+  /* ===== 시작 화면 (키 로그인) ===== */
+  body.gate-open { overflow: hidden; }
+  .gate {
+    position: fixed; inset: 0; z-index: 500; display: grid; place-items: center; padding: 16px;
+    background: rgba(8, 8, 10, .86); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    animation: gateIn .2s ease;
+  }
+  .gate[hidden] { display: none; }
+  .gate.leaving { opacity: 0; transition: opacity .25s ease; }
+  @keyframes gateIn { from { opacity: 0; } to { opacity: 1; } }
+  .gate-card {
+    position: relative; width: min(440px, 100%); max-height: calc(100vh - 32px); overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--border); border-top: 3px solid var(--accent);
+    border-radius: 14px; padding: 26px 24px 20px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .gate-logo { display: flex; justify-content: center; }
+  .gate-logo .logo-mark { width: 40px; height: 40px; border-radius: 10px; }
+  .gate-logo .logo-mark::after { left: 15px; top: 11px; border-left-width: 13px; border-top-width: 9px; border-bottom-width: 9px; }
+  .gate-title { text-align: center; font-size: 18px; font-weight: 800; }
+  .gate-sub { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: -6px; }
+  .gate-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; }
+  .gate-tab { appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; padding: 9px 6px; border-radius: 7px; cursor: pointer; }
+  .gate-tab[aria-selected="true"] { background: var(--panel3); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .gate-tab:disabled { opacity: .4; cursor: not-allowed; }
+  .gate-pane { display: flex; flex-direction: column; gap: 10px; }
+  .gate-pane[hidden] { display: none; }
+  .gate-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; }
+  .gate-field b { color: var(--accent); font-size: 10.5px; margin-left: 4px; }
+  .gate-field em { font-style: normal; font-weight: 500; color: var(--muted); font-size: 11px; margin-left: 4px; }
+  .gate-field input { background: var(--bg); border: 1px solid #3a3d44; color: var(--text); border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 13.5px; font-weight: 500; outline: none; }
+  .gate-field input:focus { border-color: var(--accent); }
+  .gate-check { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--muted); line-height: 1.5; cursor: pointer; }
+  .gate-check input { margin-top: 2px; accent-color: var(--accent); }
+  .gate-check b { color: var(--text); }
+  .gate-save { display: flex; flex-direction: column; gap: 10px; padding: 10px; border: 1px dashed var(--border); border-radius: 8px; }
+  .gate-save[hidden] { display: none; }
+  .gate-empty { font-size: 12.5px; color: var(--muted); line-height: 1.7; text-align: center; padding: 10px 0; }
+  .gate-empty b { color: var(--text); }
+  .gate-link { align-self: flex-end; appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; }
+  .gate-msg { min-height: 18px; font-size: 12px; text-align: center; color: var(--muted); }
+  .gate-msg.err { color: var(--danger); }
+  .gate-msg.ok { color: var(--accent2); }
+  .gate-go { width: 100%; justify-content: center; padding: 12px; font-size: 14px; }
+  .gate-card.busy .gate-go-label::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: gateSpin .7s linear infinite; }
+  @keyframes gateSpin { to { transform: rotate(360deg); } }
+  .gate-note { font-size: 10.5px; color: var(--muted); text-align: center; line-height: 1.6; }
+  .gate-card.shake { animation: gateShake .36s ease; }
+  @keyframes gateShake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+  .gate-done {
+    position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: var(--panel); border-radius: 14px; font-size: 15px; text-align: center; padding: 20px;
+  }
+  .gate-card.done .gate-done { display: flex; animation: gateIn .2s ease; }
+  .gate-check-mark {
+    width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 32px; font-weight: 800;
+    background: var(--accent2); color: #062016; animation: gatePop .45s cubic-bezier(.34, 1.56, .64, 1);
+  }
+  @keyframes gatePop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .gate, .gate-card.shake, .gate-check-mark { animation: none; } }
+
+  /* 연결 띠: 로그인 뒤에는 상태 한 줄 + 키 바꾸기·로그아웃 */
+  .ac-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ac-actions .btn { padding: 6px 11px; font-size: 12px; }
+
+  /* ===== 자유대화 = 채팅 화면 (콘텐츠 입력·파라미터 카드는 숨기고 대화만) ===== */
+  body[data-mode="chat"] .preview > .params-axis,
+  body[data-mode="chat"] #wizardInline { display: none !important; }
+  body[data-mode="chat"] .ai-composer { border-top-color: var(--accent2); }
+  #aiPanelChat { gap: 10px; }
+  #aiPanelChat .ai-chat-log {
+    order: 1; min-height: 320px; height: calc(100vh - 360px); max-height: none;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 16px 14px; gap: 14px;
+  }
+  #aiPanelChat .ai-plan { order: 2; }
+  #aiPanelChat .ai-suggest { order: 3; }
+  #aiPanelChat .ai-attach-list { order: 4; }
+  #aiPanelChat .ai-chat-input-row { order: 5; }
+  #aiPanelChat > .ai-actions { order: 6; }
+  #aiPanelChat .ai-defaults { order: 7; }
+  #aiPanelChat .ai-msg { position: relative; font-size: 13.5px; line-height: 1.7; padding: 10px 14px; border-radius: 14px; max-width: 82%; }
+  #aiPanelChat .ai-msg.assistant { margin-left: 38px; background: var(--panel2); border-color: var(--border); border-top-left-radius: 4px; }
+  #aiPanelChat .ai-msg.assistant::before {
+    content: 'AI'; position: absolute; left: -38px; top: 0; width: 28px; height: 28px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 10.5px; font-weight: 800; background: var(--accent); color: var(--on-accent);
+  }
+  #aiPanelChat .ai-msg.user { background: rgba(var(--ac-rgb), .16); border-color: rgba(var(--ac-rgb), .3); border-top-right-radius: 4px; }
+  #aiPanelChat .ai-chat-empty { margin-left: 38px; font-size: 12px; }
+  #aiPanelChat .ai-chip { border-radius: 99px; background: var(--panel2); border-color: var(--border); padding: 7px 13px; font-size: 12.5px; }
+  #aiPanelChat .ai-chat-input-row {
+    align-items: flex-end; gap: 0; background: var(--bg); border: 1px solid #3a3d44; border-radius: 14px; padding: 6px 6px 6px 4px;
+  }
+  #aiPanelChat .ai-chat-input-row:focus-within { border-color: var(--accent); }
+  #aiPanelChat #aiChatInput { border: 0; background: transparent; min-height: 46px; max-height: 200px; resize: none; font-size: 14px; padding: 9px 10px; }
+  #aiPanelChat #aiChatInput:focus { outline: none; box-shadow: none; }
+  #aiPanelChat #aiChatSendBtn { border-radius: 10px; padding: 10px 16px; flex: 0 0 auto; }
+  #aiPanelChat > .ai-actions { gap: 6px; }
+  #aiPanelChat > .ai-actions .btn { padding: 6px 11px; font-size: 12px; }
+  #aiPanelChat > .ai-actions #aiChatFinalizeBtn { margin-left: auto; padding: 8px 14px; font-size: 13px; }
+  #aiPanelChat .ai-defaults { background: transparent; border-style: dashed; }
+  @media (max-width: 1000px) {
+    #aiPanelChat .ai-chat-log { height: calc(100vh - 430px); min-height: 280px; }
+  }
+  @media (max-width: 640px) {
+    #aiPanelChat .ai-chat-input-row { flex-direction: row; }
+    #aiPanelChat > .ai-actions { flex-direction: row; flex-wrap: wrap; }
+    #aiPanelChat > .ai-actions .btn { width: auto; }
+    #aiPanelChat > .ai-actions #aiChatFinalizeBtn { width: 100%; margin-left: 0; order: -1; }
+    #aiPanelChat .ai-msg { max-width: 88%; }
+  }
+  @media (max-width: 1000px) {
+    #aiPanelChat .ai-chat-input-row { position: sticky; bottom: 84px; z-index: 5; box-shadow: 0 -10px 24px rgba(0, 0, 0, .45); }
+    #aiPanelChat .ai-chat-log { height: auto; min-height: 260px; max-height: 60vh; }
+  }
 </style>
 </head>
 <body>
@@ -1449,8 +1563,12 @@
       <div class="axis-body">
         <form class="ai-form" id="aiComposerForm" novalidate>
           <details class="ai-connect" id="aiConnect" open>
-            <summary><span class="ac-dot" aria-hidden="true"></span><span class="ac-title">DeepSeek 연결</span> <span class="ac-state" id="aiConnectState">DeepSeek 키를 넣어 주세요</span></summary>
+            <summary><span class="ac-dot" aria-hidden="true"></span><span class="ac-title">AI 연결</span> <span class="ac-state" id="aiConnectState">DeepSeek 키를 넣어 주세요</span></summary>
             <div class="ac-body">
+              <div class="ac-actions">
+                <button class="btn ghost" id="acChangeBtn" type="button" onclick="window.SeedanceGate && SeedanceGate.open('key')">🔑 키 바꾸기</button>
+                <button class="btn ghost" id="acLogoutBtn" type="button" onclick="window.SeedanceGate && SeedanceGate.logout()">로그아웃</button>
+              </div>
           <div class="ai-config-grid">
             <div class="ai-field">
               <label for="aiApiKey">DeepSeek API 키</label>
@@ -1466,7 +1584,7 @@
               </select>
             </div>
           </div>
-          <div class="ai-security-note" id="aiSecurityNote"><b>보안·연결 안내:</b> 키는 이 탭의 입력 메모리에만 둡니다. <span class="nowrap ai-copy-token">브라우저 개발자 도구나 확장 프로그램</span>에서는 키를 볼 수 있습니다. DeepSeek는 <span class="nowrap ai-copy-token">브라우저 직접 호출과 <code>file://</code> 지원을 공식 보장하지 않습니다.</span> CORS 오류가 나면 문서의 로컬 HTTP 서버를 시도해 보세요. <span class="nowrap ai-copy-token">항상 해결되는 것은 아닙니다.</span> 계속 차단되면 <span class="nowrap ai-copy-token">프록시/백엔드가 필요합니다.</span></div>
+          <div class="ai-security-note" id="aiSecurityNote"><b>보안·연결 안내:</b> 키는 이 탭의 입력 메모리에만 둡니다 (시작 화면에서 「비밀번호로 잠가 저장」을 켜면 암호화해 이 브라우저에만 저장). <span class="nowrap ai-copy-token">브라우저 개발자 도구나 확장 프로그램</span>에서는 키를 볼 수 있습니다. DeepSeek는 <span class="nowrap ai-copy-token">브라우저 직접 호출과 <code>file://</code> 지원을 공식 보장하지 않습니다.</span> CORS 오류가 나면 문서의 로컬 HTTP 서버를 시도해 보세요. <span class="nowrap ai-copy-token">항상 해결되는 것은 아닙니다.</span> 계속 차단되면 <span class="nowrap ai-copy-token">프록시/백엔드가 필요합니다.</span></div>
             </div>
           </details>
           <!-- 탭 버튼은 각 탭 스크립트가 AITabs.register()로 만든다. 패널만 여기에 둔다 (data-tab-label = 탭 이름) -->
@@ -6453,20 +6571,20 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
     sync();
   });
 
-  /* 연결 설정 — 키 상태를 제목에 보여 주고, AI 구성이 한 번 성공하면 접는다 (입력 도중에 접으면 화면이 밀려 다음 클릭이 빗나간다) */
+  /* 연결 띠 — 키 상태를 한 줄로 보여 주고, 시작 화면에서 로그인하면 접는다 */
   part('연결 설정', () => {
-    const box = $('aiConnect'), key = $('aiApiKey'), model = $('aiModel'), state = $('aiConnectState');
+    const box = $('aiConnect'), key = $('aiApiKey'), model = $('aiModel'), state = $('aiConnectState'), gm = $('upGeminiKey');
     if (!box || !key || !state) return;
     const sync = () => {
       const has = !!key.value.trim();
-      state.textContent = has ? `DeepSeek 키 입력됨 · ${model ? model.value : ''}` : 'DeepSeek 키를 넣어 주세요';
+      const g = gm && gm.value.trim() ? ' · Gemini ✓' : ' · Gemini 없음';
+      state.textContent = has ? `DeepSeek ✓ ${model ? model.value : ''}${g}` : 'DeepSeek 키를 넣어 주세요';
       box.classList.toggle('ok', has);
     };
     key.addEventListener('input', sync);
+    if (gm) gm.addEventListener('input', sync);
+    window.addEventListener('seedance:login', () => { box.open = false; sync(); });
     if (model) model.addEventListener('change', sync);
-    const status = $('aiStatus');
-    if (status) new MutationObserver(() => { if (status.dataset.state === 'success' && key.value.trim()) box.open = false; })
-      .observe(status, { attributes: true, attributeFilter: ['data-state'] });
     sync();
   });
 
@@ -6497,6 +6615,19 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
       }
       main.scrollTo({ top: 0, behavior: 'smooth' });
     });
+  });
+
+  /* 지금 고른 만드는 방식을 body[data-mode]로 알린다 — 자유대화일 때 채팅 화면으로 바꾸는 데 쓴다 */
+  part('만드는 방식 표시', () => {
+    const bar = $('aiTabs');
+    if (!bar) return;
+    const sync = () => {
+      const on = bar.querySelector('.ai-tab[aria-selected="true"]');
+      const key = on ? (on.getAttribute('aria-controls') || '') : '';
+      document.body.dataset.mode = key === 'aiPanelChat' ? 'chat' : key === 'aiPanelUpgrade' ? 'upgrade' : 'once';
+    };
+    new MutationObserver(sync).observe(bar, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
+    sync();
   });
 
   /* ④ 좁은 화면 아래 탭바 — 축 설정 / 만들기 / 프롬프트 + 복사. 넓은 화면에서는 CSS가 숨긴다 */
@@ -6531,6 +6662,200 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
     }
     setPane('make');
   });
+})();
+</script>
+<script>
+/* ================================================================
+   시작 화면 (키 로그인) — 독립 스크립트
+   처음 열면 화면을 덮고, 「키 입력 후 로그인」 또는 「비밀번호」로 들어와야 메이커를 쓸 수 있다.
+   · 키 입력: DeepSeek(필수)·Gemini(선택) 키를 넣고 로그인. 「비밀번호로 잠가 저장」을 켜면
+     키를 비밀번호로 암호화(PBKDF2-SHA256 → AES-GCM)해 이 브라우저(localStorage)에만 저장한다.
+   · 비밀번호: 이 브라우저에 잠가 둔 키를 비밀번호로 풀어 쓴다. 키는 파일·GitHub에 들어가지 않는다.
+   로그인하면 키를 기존 입력칸(#aiApiKey·#upGeminiKey)에 넣는다 — AI 탭들은 예전처럼 그 칸을 읽는다.
+   이 스크립트가 고장 나면 시작 화면이 뜨지 않을 뿐 메이커는 그대로 동작한다.
+   ================================================================ */
+(function keyGate() {
+  try {
+    const VAULT_KEY = 'seedance_keyvault_v1';
+    const $ = id => document.getElementById(id);
+    const canCrypto = !!(window.crypto && crypto.subtle && window.isSecureContext !== false);
+    const readVault = () => { try { const v = JSON.parse(localStorage.getItem(VAULT_KEY) || 'null'); return v && v.ct ? v : null; } catch { return null; } };
+    const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+    const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    const ITERATIONS = 600000;   // OWASP 2023 권장 (PBKDF2-HMAC-SHA256)
+    async function deriveKey(password, salt, iterations) {
+      const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(password).normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    }
+    async function lockKeys(password, data) {
+      const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveKey(password, salt, ITERATIONS), new TextEncoder().encode(JSON.stringify(data)));
+      localStorage.setItem(VAULT_KEY, JSON.stringify({ v: 1, iter: ITERATIONS, salt: b64(salt), iv: b64(iv), ct: b64(ct) }));
+    }
+    async function unlockKeys(password, vault) {
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(vault.iv) }, await deriveKey(password, unb64(vault.salt), vault.iter || 250000), unb64(vault.ct));
+      return JSON.parse(new TextDecoder().decode(plain));
+    }
+    /* 키 확인: 실제 서비스에 가볍게 물어본다. 키가 틀리면 'bad', 네트워크가 막히면 'unknown' (그래도 들어가게 둔다) */
+    async function check(url, headers) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      try {
+        const res = await fetch(url, { headers, signal: ctrl.signal });
+        if (res.ok) return 'ok';
+        if (res.status === 401 || res.status === 403) return 'bad';
+        if (res.status === 400) {
+          /* Gemini는 지역 제한에도 400을 준다 — 키가 틀렸다고 밝힌 때만 거절한다 */
+          const body = await res.text().catch(() => '');
+          return /API_KEY_INVALID|API key not valid|invalid api key/i.test(body) ? 'bad' : 'unknown';
+        }
+        return 'unknown';
+      } catch { return 'unknown'; } finally { clearTimeout(timer); }
+    }
+    const checkDeepSeek = k => check('https://api.deepseek.com/models', { Authorization: `Bearer ${k}` });
+    const checkGemini = k => check('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { 'x-goog-api-key': k });
+
+    const gate = document.createElement('div');
+    gate.className = 'gate';
+    gate.id = 'keyGate';
+    gate.setAttribute('role', 'dialog');
+    gate.setAttribute('aria-modal', 'true');
+    gate.setAttribute('aria-labelledby', 'gateTitle');
+    gate.innerHTML = `
+      <form class="gate-card" id="gateForm" novalidate autocomplete="off">
+        <div class="gate-logo"><span class="logo-mark" aria-hidden="true"></span></div>
+        <h2 class="gate-title" id="gateTitle">시던스 2.5 프롬프트 메이커</h2>
+        <p class="gate-sub">AI 기능을 쓰려면 먼저 연결해 주세요</p>
+        <div class="gate-tabs" role="tablist">
+          <button type="button" role="tab" class="gate-tab" data-mode="key" id="gateTabKey">🔑 키 입력 후 로그인</button>
+          <button type="button" role="tab" class="gate-tab" data-mode="pw" id="gateTabPw">🔒 비밀번호</button>
+        </div>
+        <div class="gate-pane" data-pane="key">
+          <label class="gate-field"><span>DeepSeek API 키 <b>필수</b></span>
+            <input id="gateDsKey" type="password" autocomplete="one-time-code" spellcheck="false" placeholder="sk-..."></label>
+          <label class="gate-field"><span>Gemini API 키 <em>선택 · 영상 업그레이드에 필요</em></span>
+            <input id="gateGmKey" type="password" autocomplete="one-time-code" spellcheck="false" placeholder="AIza..."></label>
+          <label class="gate-check"><input id="gateSave" type="checkbox"> <span>이 브라우저에 <b>비밀번호로 잠가 저장</b> — 다음부터 비밀번호만 넣으면 됩니다</span></label>
+          <div class="gate-save" id="gateSaveBox" hidden>
+            <label class="gate-field"><span>비밀번호 정하기 (4자 이상 · 숫자도 됨)</span><input id="gateNewPw" type="password" autocomplete="new-password"></label>
+            <label class="gate-field"><span>비밀번호 한 번 더</span><input id="gateNewPw2" type="password" autocomplete="new-password"></label>
+          </div>
+        </div>
+        <div class="gate-pane" data-pane="pw">
+          <div id="gatePwHas">
+            <label class="gate-field"><span>비밀번호</span><input id="gatePw" type="password" autocomplete="current-password"></label>
+            <button type="button" class="gate-link" id="gateForget">저장한 키 지우기</button>
+          </div>
+          <p class="gate-empty" id="gatePwNone" hidden>이 브라우저에 잠가 둔 키가 없습니다.<br>「키 입력 후 로그인」에서 <b>비밀번호로 잠가 저장</b>을 켜고 한 번 로그인하세요.</p>
+        </div>
+        <p class="gate-msg" id="gateMsg" role="status" aria-live="polite"></p>
+        <button type="submit" class="btn primary gate-go" id="gateGo"><span class="gate-go-label">로그인</span></button>
+        <p class="gate-note">키는 확인을 위해 DeepSeek·Google에만 보내고 이 탭에서 씁니다. 잠가 저장하면 암호화된 채로 이 브라우저에만 남고 파일·GitHub에는 들어가지 않습니다. 짧은 비밀번호는 이 PC를 쓰는 사람이 풀 수 있으니 공용 PC에서는 저장하지 마세요.</p>
+        <div class="gate-done" aria-hidden="true"><span class="gate-check-mark">✓</span><b id="gateDoneText">연결됐어요</b></div>
+      </form>`;
+    document.body.appendChild(gate);
+    /* 시작 화면이 떠 있는 동안 뒤 화면은 누르거나 Tab으로 들어갈 수 없게 한다 */
+    const setInert = on => document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs, .toast').forEach(el => { el.inert = on; });
+    document.body.classList.add('gate-open');
+    setInert(true);
+
+    const form = $('gateForm'), msg = $('gateMsg'), go = $('gateGo'), goLabel = go.querySelector('.gate-go-label');
+    let mode = 'key';
+    let pending = false;   // 확인·여는 중이거나 닫히는 중 — setMode가 풀지 못한다
+    function setMode(m) {
+      if (pending) return;
+      mode = m;
+      gate.querySelectorAll('.gate-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.mode === m)));
+      gate.querySelectorAll('.gate-pane').forEach(p => { p.hidden = p.dataset.pane !== m; });
+      const has = !!readVault();
+      $('gatePwHas').hidden = !has; $('gatePwNone').hidden = has;
+      go.disabled = pending || (m === 'pw' && !has);
+      msg.textContent = ''; msg.className = 'gate-msg';
+      setTimeout(() => { const f = m === 'key' ? $('gateDsKey') : $('gatePw'); if (f && !f.closest('[hidden]')) f.focus(); }, 0);
+    }
+    function say(text, kind) { msg.textContent = text; msg.className = `gate-msg ${kind || ''}`; if (kind === 'err') { form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake'); } }
+    function busy(on, label) { pending = on; go.disabled = on; form.classList.toggle('busy', on); goLabel.textContent = on ? (label || '확인 중…') : '로그인'; }
+    function enter(keys, note) {
+      const ds = $('aiApiKey'), gm = $('upGeminiKey'), model = $('aiModel');
+      if (ds) { ds.value = keys.ds || ''; ds.dispatchEvent(new Event('input', { bubbles: true })); ds.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (gm && keys.gm) { gm.value = keys.gm; gm.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (model && keys.model && [...model.options].some(o => o.value === keys.model)) model.value = keys.model;
+      $('gateDoneText').textContent = note || '연결됐어요';
+      pending = true; go.disabled = true;   // 닫힐 때까지 다시 제출되지 않게
+      form.classList.add('done');
+      setTimeout(() => {
+        gate.classList.add('leaving');
+        setTimeout(() => { gate.hidden = true; gate.classList.remove('leaving'); form.classList.remove('done'); document.body.classList.remove('gate-open'); setInert(false); pending = false; go.disabled = false; }, 260);
+      }, 900);
+      window.dispatchEvent(new CustomEvent('seedance:login', { detail: { gemini: !!keys.gm } }));
+    }
+    gate.querySelectorAll('.gate-tab').forEach(t => t.addEventListener('click', () => setMode(t.dataset.mode)));
+    $('gateSave').addEventListener('change', e => { $('gateSaveBox').hidden = !e.target.checked; });
+    if (!canCrypto) { $('gateSave').disabled = true; $('gateTabPw').disabled = true; }
+    $('gateForget').addEventListener('click', () => {
+      if (!confirm('이 브라우저에 잠가 둔 키를 지울까요? 다음에는 키를 다시 넣어야 합니다.')) return;
+      localStorage.removeItem(VAULT_KEY); setMode('key'); say('저장한 키를 지웠습니다.', 'ok');
+    });
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (pending || go.disabled) return;
+      try { await submit(); }
+      catch (error) {
+        console.warn('[시작 화면] 로그인 처리 오류:', error && error.name);
+        busy(false);
+        say('로그인을 마치지 못했습니다. 다시 시도해 주세요.', 'err');
+      }
+    });
+    async function submit() {
+      if (mode === 'pw') {
+        const vault = readVault(), pw = $('gatePw').value;
+        if (!pw) return say('비밀번호를 넣어 주세요.', 'err');
+        busy(true, '여는 중…');
+        let keys;
+        try { keys = await unlockKeys(pw, vault); }
+        catch { busy(false); say('비밀번호가 맞지 않습니다.', 'err'); return; }
+        busy(false); $('gatePw').value = ''; enter(keys, '키를 열었어요');
+        return;
+      }
+      const ds = $('gateDsKey').value.trim(), gm = $('gateGmKey').value.trim();
+      if (!ds) return say('DeepSeek API 키를 넣어 주세요.', 'err');
+      const printable = /^[!-~]+$/;
+      if (!printable.test(ds) || (gm && !printable.test(gm))) return say('키에 한글이나 빈칸이 섞였습니다. 한/영 전환을 확인하고 다시 넣어 주세요.', 'err');
+      const save = $('gateSave').checked;
+      const pw = $('gateNewPw').value, pw2 = $('gateNewPw2').value;
+      if (save && pw.length < 4) return say('비밀번호는 4자 이상으로 정해 주세요.', 'err');
+      if (save && pw !== pw2) return say('두 비밀번호가 다릅니다.', 'err');
+      busy(true, '키 확인 중…');
+      const [dsState, gmState] = await Promise.all([checkDeepSeek(ds), gm ? checkGemini(gm) : Promise.resolve('none')]);
+      if (dsState === 'bad') { busy(false); return say('DeepSeek 키가 맞지 않습니다. 다시 확인해 주세요.', 'err'); }
+      if (gmState === 'bad') { busy(false); return say('Gemini 키가 맞지 않습니다. 비워 두거나 다시 확인해 주세요.', 'err'); }
+      const model = $('aiModel') ? $('aiModel').value : '';
+      if (save) {
+        try { await lockKeys(pw, { ds, gm, model }); } catch { busy(false); return say('이 브라우저에 저장하지 못했습니다. 저장을 끄고 다시 로그인해 주세요.', 'err'); }
+      }
+      busy(false);
+      ['gateDsKey', 'gateGmKey', 'gateNewPw', 'gateNewPw2'].forEach(id => { $(id).value = ''; });
+      const unsure = dsState === 'unknown' || gmState === 'unknown';
+      enter({ ds, gm, model }, unsure ? '키를 넣었어요 (연결 확인은 못 했어요)' : (save ? '연결됐어요 · 비밀번호로 잠가 뒀어요' : '연결됐어요'));
+    }
+    /* 연결 띠의 「키 바꾸기」·「로그아웃」에서 다시 연다 */
+    const api = {
+      open(m) { gate.hidden = false; document.body.classList.add('gate-open'); setInert(true); setMode(m || (readVault() && canCrypto ? 'pw' : 'key')); },
+      logout() {
+        ['aiApiKey', 'upGeminiKey'].forEach(id => { const el = $(id); if (el) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); } });
+        this.open();
+      }
+    };
+    setMode(readVault() && canCrypto ? 'pw' : 'key');
+    window.SeedanceGate = api;
+  } catch (error) {
+    delete window.SeedanceGate;
+    console.warn('[시작 화면] 꺼짐:', error);
+    /* 시작 화면이 고장 나면 덮개를 걷어 메이커를 그대로 쓰게 한다 */
+    document.body.classList.remove('gate-open');
+    const left = document.getElementById('keyGate'); if (left) left.remove();
+    document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs, .toast').forEach(el => { el.inert = false; });
+  }
 })();
 </script>
 </body>

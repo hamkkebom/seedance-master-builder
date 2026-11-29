@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { expect } from '@playwright/test';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -28,6 +29,19 @@ export async function openMaker(page) {
   await blockNetwork(page);
   await page.goto(MAKER_URL);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await passGate(page);
+}
+
+/* 시작 화면(키 로그인)을 가짜 키로 통과한다. 키 확인 요청은 네트워크 차단으로 실패 → 「확인은 못 했지만 넣음」으로 들어간다.
+   키 칸을 직접 고치는 시험을 위해 연결 띠(키 칸)를 펼쳐 둔다 — 화면의 「키 바꾸기」를 여는 것과 같다 */
+export async function passGate(page, key = 'sk-test-gate-0000') {
+  const gate = page.locator('#keyGate');
+  if (!(await gate.count()) || !(await gate.isVisible())) return;
+  await page.click('#gateTabKey');
+  await page.fill('#gateDsKey', key);
+  await page.click('#gateGo');
+  await expect(gate).toBeHidden();
+  await page.evaluate(() => { const band = document.getElementById('aiConnect'); if (band) band.open = true; });
 }
 
 /* 메이커 HTML을 바꾼 사본을 만들어 그 주소를 돌려준다 (고장 시험용) */
