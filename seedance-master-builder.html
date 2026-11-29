@@ -1270,6 +1270,28 @@
   .params-axis:not(.collapsed) > .axis-head { border-bottom: 1px solid var(--border); margin-bottom: 10px; }
   .params-axis .axis-body { padding-top: 6px; }
   .ai-composer .axis-title, .params-axis .axis-title { font-size: 15px; }
+  /* ===== 왼쪽 레일 단순화: 그룹 접기 · 잠긴 축 숨김 · 도구 줄 한 줄 ===== */
+  .slots-toolbar { flex-direction: row; align-items: center; gap: 6px; }
+  .slots-toolbar .search-wrap { flex: 1; min-width: 0; }
+  .slots-toolbar .toolbar-row { flex-wrap: nowrap; }
+  .slots-toolbar .seg { display: none; }
+  .slots-toolbar .toggle-chip { white-space: nowrap; padding: 7px 10px; }
+  #slots .axis-locked { display: none; }
+  #slots .grp-closed { display: none; }
+  #slots .group-head {
+    cursor: pointer; user-select: none; font-size: 12px; letter-spacing: .02em; color: var(--text);
+    padding: 11px 6px; margin: 0 -2px; border-bottom: 1px solid var(--border); text-transform: none;
+  }
+  #slots .group-head::after { display: none; }
+  #slots .group-head::before { content: '▸'; color: var(--muted); font-size: 10px; width: 10px; transition: transform .15s ease; }
+  #slots .group-head.open::before { transform: rotate(90deg); }
+  #slots .group-head:hover { background: var(--panel2); }
+  #slots .group-head.open { color: var(--accent3); border-bottom-color: transparent; }
+  .gh-count { margin-left: auto; font-size: 11px; font-weight: 800; color: var(--accent); }
+  .gh-count.miss::after { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); margin-left: 6px; vertical-align: 1px; }
+  #slots .group-head.open + .axis, #slots .group-head.open ~ .axis { }
+  #slots .axis:not(.grp-closed) { margin-top: 0; }
+  #slots .group-head.open { margin-bottom: 6px; }
 </style>
 </head>
 <body>
@@ -1310,7 +1332,7 @@
     <div class="slots-toolbar">
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-        <input id="searchInput" type="text" placeholder="축 검색 — 제목·설명·옵션 키워드 (예: 카메라, 감정, R2V)">
+        <input id="searchInput" type="text" placeholder="축 검색 (예: 카메라, 감정)" title="제목·설명·옵션 키워드로 찾기 (예: 카메라, 감정, R2V)">
       </div>
       <div class="toolbar-row">
         <div class="seg">
@@ -1321,7 +1343,6 @@
           <span class="tbox"></span> 필수 축만
         </div>
       </div>
-      <nav class="group-nav" id="groupNav" aria-label="축 그룹 바로가기"></nav>
     </div>
     <div id="slots"></div>
   </aside>
@@ -1579,16 +1600,22 @@
     </div>
 
     <!-- ===== Seedance 2.5 전용 생성 파라미터 패널 (프롬프트에 미포함 — API/페이지 설정) ===== -->
-    <div class="axis params-axis" data-axis="params">
+    <div class="axis params-axis collapsed" data-axis="params">
       <div class="axis-head" onclick="toggleAxis('params')">
         <div class="axis-head-left">
           <div class="axis-title">⚙️ 생성 파라미터 (2.5 전용)</div>
-          <div class="axis-desc">프롬프트 미포함 — 비율·길이·해상도만 설정</div>
+          <div class="axis-desc">기본은 프롬프트에 붙이지 않음 — API·페이지에서 따로 설정</div>
         </div>
         <div class="axis-arrow">▼</div>
       </div>
       <div class="axis-body">
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px">
+          <div class="opt-row"><div class="opt-label">프롬프트에 붙이기</div>
+            <select id="p_include" onchange="renderPrompt()" title="생성 파라미터는 프롬프트 밖 설정입니다. 참고용으로 프롬프트 끝에 붙일 때만 고르세요.">
+              <option value="no" selected>안 붙임 (기본)</option>
+              <option value="yes">끝에 참고용으로 붙임</option>
+            </select>
+          </div>
           <div class="opt-row"><div class="opt-label">전달 방식</div>
             <select id="p_mode" onchange="renderPrompt()">
               <option value="body" selected>request body (강검증, 권장)</option>
@@ -3694,6 +3721,9 @@ function buildPrompt() {
   const ratioSuffix = p_ratio === 'adaptive' ? '--rt adaptive' : `--rt ${p_ratio}`;
   const durSuffix = p_dur === '-1' ? '--dur -1' : `--dur ${p_dur}`;
   const fmtNote = (task === 'edit' || task === 'ext') ? '\n(※ 编辑/延长 시 output_format=mov 권장 — H.264+yuv444p+PCM, 声画一致性 2607689)' : '';
+  /* 생성 파라미터는 프롬프트 밖 설정(공식 규칙)이라 기본으로 붙이지 않는다. 구방식(접미사)이거나 「붙임」을 고른 때만 끝에 붙인다 */
+  const pIncludeEl = document.getElementById('p_include');
+  const includeParams = p_mode === 'suffix' || (pIncludeEl && pIncludeEl.value === 'yes');
   const paramBlock = p_mode === 'suffix'
     ? `═══ 生成参数（구방식 — 提示词 끝에 접미사로 추가, 2298881）═══
 프롬프트 끝에 추가: ${suffixMap[p_res]} ${ratioSuffix} ${durSuffix} --wm ${p_wm==='true'?'true':'false'}
@@ -3752,9 +3782,9 @@ ${styleBlock}
 
 ${keepBlock}
 
-${negBlock}
+${negBlock}${includeParams ? `
 
-${paramBlock}
+${paramBlock}` : ''}
 `;
   /* ✍️ 콘텐츠 입력 치환 (비어 있으면 자리표시자 유지) */
   if (contentInput.subject) out = out.split('<主体>').join(contentInput.subject);
@@ -3941,22 +3971,66 @@ function scheduleKoTranslation(cn, delay) {
   clearTimeout(koTranslationTimer);
   const keyInput = document.getElementById('aiApiKey');
   const apiKey = keyInput ? keyInput.value.trim() : '';
-  if (!apiKey) return false;
+  if (!apiKey) {
+    /* 키가 없으면 Chrome 내장 번역기(기기 안에서 번역 — 글이 PC 밖으로 나가지 않음)로 문장 전체를 옮긴다 */
+    if (typeof Translator === 'undefined') return false;
+    koTranslationTimer = setTimeout(() => runKoTranslationLocal(cn), delay);
+    return true;
+  }
   koTranslationTimer = setTimeout(() => runKoTranslation(cn, apiKey), delay);
   return true;
 }
+const HAN_RE = /[㐀-鿿]/;
+const HANGUL_RE = /[가-힣]/;
+let koLocalTranslator = null;
+async function runKoTranslationLocal(cn) {
+  if (promptLang !== 'ko' || lastPromptCn !== cn) return;
+  try {
+    if (!koLocalTranslator) {
+      /* 처음 한 번은 번역 모델을 내려받는다 — 진행률을 알리고, 30초 안에 준비되지 않으면 포기한다 */
+      let timer = null;
+      koLocalTranslator = await Promise.race([
+        Translator.create({
+          sourceLanguage: 'zh', targetLanguage: 'ko',
+          monitor(m) { m.addEventListener('downloadprogress', e => showToast(`🇰🇷 Chrome 번역 모델 내려받는 중 ${Math.round((e.loaded || 0) * 100)}%`)); }
+        }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('번역 모델 준비가 30초 안에 끝나지 않음')), 30000); })
+      ]).finally(() => clearTimeout(timer));
+    }
+    const lines = [];
+    for (const line of cn.split('\n')) {
+      if (!HAN_RE.test(line)) { lines.push(line); continue; }
+      /* {대사}·「글자」·“대사” 안의 한국어는 그대로 두고, 중국어 부분만 옮긴다 */
+      let done = '';
+      for (const part of line.split(/(\{[^}]*\}|「[^」]*」|“[^”]*”)/)) {
+        if (!part) continue;
+        if (!HAN_RE.test(part) || (/^[{「“]/.test(part) && HANGUL_RE.test(part))) done += part;
+        else done += await koLocalTranslator.translate(part);
+      }
+      lines.push(done);
+      if (promptLang !== 'ko' || lastPromptCn !== cn) return;
+    }
+    koTranslationCache.set(cn, lines.join('\n'));
+    if (koTranslationCache.size > 20) koTranslationCache.delete(koTranslationCache.keys().next().value);
+    if (promptLang === 'ko' && lastPromptCn === cn) {
+      document.getElementById('promptOut').textContent = koTranslationCache.get(cn);
+      showToast('🇰🇷 한국어 번역을 표시했습니다 (Chrome 내장 번역 · 복사는 중국어 원문)');
+    }
+  } catch (error) {
+    koLocalTranslator = null;
+    showToast(`Chrome 내장 번역을 쓰지 못했습니다 — 단어 단위 해석을 표시합니다. AI 탭에 DeepSeek 키를 넣으면 문장 전체를 번역합니다 (${String(error && error.message || error).slice(0, 60)})`, true);
+  }
+}
 async function runKoTranslation(cn, apiKey) {
   if (promptLang !== 'ko' || lastPromptCn !== cn) return;
-  const cut = cn.indexOf('═══');
-  const body = cut === -1 ? cn : cn.slice(0, cut);
-  const tail = cut === -1 ? '' : cn.slice(cut);
   try {
+    /* 끝의 생성 파라미터 줄까지 모두 옮긴다 (「한글로 보기」는 중국어를 남기지 않는다) */
     const translated = (await callDeepSeek(apiKey, DEEPSEEK_VISION_MODEL, [
       { role: 'system', content: KO_TRANSLATE_SYSTEM },
-      { role: 'user', content: body }
+      { role: 'user', content: cn }
     ], { json: false, effort: 'none', temperature: 1.3, maxTokens: 8000 })).trim();
     if (!translated) throw new Error('빈 번역이 돌아왔습니다.');
-    koTranslationCache.set(cn, `${translated}\n\n${tail}`);
+    koTranslationCache.set(cn, translated);
     if (koTranslationCache.size > 20) koTranslationCache.delete(koTranslationCache.keys().next().value);
     if (promptLang === 'ko' && lastPromptCn === cn) {
       document.getElementById('promptOut').textContent = koTranslationCache.get(cn);
@@ -6205,30 +6279,50 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
     try { fn(); } catch (err) { console.warn(`[시즌2 화면] ${name} 꺼짐:`, err); }
   }
 
-  /* ① 축 그룹 바로가기 — 그룹마다 고른 축 수를 보여 주고, 누르면 그 그룹으로 이동 */
-  part('그룹 바로가기', () => {
-    const nav = $('groupNav'), slots = $('slots');
-    if (!nav || !slots || typeof AXES === 'undefined') return;
-    let groups = [];
-    const shortName = g => g.split(' — ')[0].replace(/^([A-Z])\.\s*/, '$1 ').replace(/\s*\(.*\)$/, '');
-    function draw() {
-      /* 지금 화면에 그려진 그룹만 (R2V 전용 그룹처럼 숨은 그룹은 빼고) */
-      groups = [...slots.querySelectorAll('.group-head')].map(h => h.textContent.trim());
-      nav.innerHTML = groups.map((g, i) => {
-        const n = AXES.filter(a => a.group === g && typeof state !== 'undefined' && state[a.id] && state[a.id].size).length;
-        return `<button type="button" class="gn-chip" data-g="${i}" title="${esc(g)}">${esc(shortName(g))}${n ? `<b>${n}</b>` : ''}</button>`;
-      }).join('');
+  /* ① 축 그룹 접기 — 처음엔 A 그룹만 열고, 나머지는 「이름 · 고른 수」 한 줄로 접어 둔다. 검색 중엔 모두 연다 */
+  part('그룹 접기', () => {
+    const slots = $('slots'), search = $('searchInput');
+    if (!slots || typeof AXES === 'undefined') return;
+    const firstGroup = (AXES.find(a => a.group) || {}).group;
+    const open = new Set(firstGroup ? [firstGroup] : []);
+    const curTask = () => (typeof state !== 'undefined' && state.task && state.task.size) ? [...state.task][0] : '';
+    function apply() {
+      const searching = !!(search && search.value.trim());
+      let g = '';
+      [...slots.children].forEach(el => {
+        if (el.classList.contains('group-head')) {
+          if (!el.dataset.g) el.dataset.g = el.textContent.trim();
+          g = el.dataset.g;
+          const isOpen = searching || open.has(g);
+          el.classList.toggle('open', isOpen);
+          el.setAttribute('role', 'button');
+          el.setAttribute('tabindex', '0');
+          el.setAttribute('aria-expanded', String(isOpen));
+          const axes = AXES.filter(a => a.group === g);
+          const n = axes.filter(a => state[a.id] && state[a.id].size).length;
+          const miss = axes.some(a => a.tag === 'core' && !(a.requires && a.requires.length && !a.requires.includes(curTask())) && !(state[a.id] && state[a.id].size));
+          let badge = el.querySelector('.gh-count');
+          if (!badge) { badge = document.createElement('span'); badge.className = 'gh-count'; el.appendChild(badge); }
+          badge.textContent = n ? String(n) : '';
+          badge.classList.toggle('miss', miss);
+          badge.title = miss ? '필수인데 아직 안 고른 축이 있습니다' : (n ? `고른 축 ${n}개` : '');
+          return;
+        }
+        if (g) el.classList.toggle('grp-closed', !(searching || open.has(g)));
+      });
     }
-    nav.addEventListener('click', e => {
-      const btn = e.target.closest('.gn-chip');
-      if (!btn) return;
-      const g = groups[Number(btn.dataset.g)];
-      const head = [...slots.querySelectorAll('.group-head')].find(h => h.textContent.trim() === g);
-      if (head) slots.scrollTo({ top: head.offsetTop - slots.offsetTop, behavior: 'smooth' });
-      if (head && window.matchMedia('(max-width: 1000px)').matches) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    function toggle(head) {
+      const g = head.dataset.g;
+      if (open.has(g)) open.delete(g); else open.add(g);
+      apply();
+    }
+    slots.addEventListener('click', e => { const h = e.target.closest('.group-head'); if (h) toggle(h); });
+    slots.addEventListener('keydown', e => {
+      const h = e.target.closest('.group-head');
+      if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(h); }
     });
-    new MutationObserver(draw).observe(slots, { childList: true });
-    draw();
+    new MutationObserver(apply).observe(slots, { childList: true });
+    apply();
   });
 
   /* ② 컷 타임라인 눈금 — 컷을 가로로 늘어놓고, 고른 컷의 칸만 펼쳐 보여 준다 (「전체 보기」로 모두 펼침) */

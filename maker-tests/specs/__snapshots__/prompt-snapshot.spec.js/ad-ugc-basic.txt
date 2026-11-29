@@ -14,9 +14,3 @@
 【保持一致】保持人物外貌与服装、道具、场景、光线方向全程稳定，颜色不漂移，人物与道具数量固定。
 
 【负向控制】保持无字幕，避免生成任何文字或字幕。不要生成水印，不要生成Logo。无多余人物，无变形的手，无模糊面部。禁止出现现实品牌、现实人脸、现实应用UI。禁止口型与台词错位、机器感声音、不自然的口音。
-
-═══ 生成参数（写在提示词之外 — API/页面设置）═══
-model=doubao-seedance-2-5-260628
-resolution=720p | ratio=adaptive | duration=15 | generate_audio=true
-output_format=mp4 | watermark=false | return_last_frame=false
-(※ Seedance 2.5 不支持 seed/camera_fixed — 仅 1.5 pro 及以下)
