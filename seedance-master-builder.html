@@ -1539,6 +1539,16 @@
   .rail-plan .chat-ready #aiChatFinalizeBtn { width: 100%; justify-content: center; padding: 10px; font-size: 13.5px; }
   .rail-plan .chat-ready[data-state="empty"] { display: none; }
   .rail-plan .cr-text { white-space: normal; }
+  /* ===== 마무리: 왼쪽 열 맨 아래 고정(늘 보임) · 「채울 곳」 목록 숨김 ===== */
+  .slots-col > .chat-ready { flex: 0 0 auto; margin: 8px 12px 12px; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; position: static; box-shadow: none; }
+  .slots-col > .chat-ready #aiChatFinalizeBtn { width: 100%; justify-content: center; padding: 11px; font-size: 14px; }
+  .slots-col > .chat-ready[data-state="empty"] { display: flex; }
+  .slots-col > .chat-ready[data-state="empty"] .cr-info { display: none; }
+  .slots-col > .chat-ready .cr-text { white-space: normal; }
+  .out-col > .out-warn { display: none; }
+  @media (max-width: 1000px) {
+    .slots-col > .chat-ready { position: sticky; bottom: 84px; z-index: 4; box-shadow: 0 -10px 24px rgba(0, 0, 0, .5); }
+  }
 </style>
 </head>
 <body>
@@ -1588,13 +1598,6 @@
     <div class="rail-plan" id="railPlan">
       <div class="rail-plan-empty">💬 자유대화를 시작하면 여기에 기획 카드가 채워집니다.<br>무엇을·누구에게·몇 초로 만들지부터 말해 보세요.</div>
       <div class="ai-plan" id="aiChatPlan" aria-label="기획 카드" hidden></div>
-      <div class="chat-ready" id="aiChatReady" aria-live="polite">
-              <div class="cr-info">
-                <div class="cr-bar" aria-hidden="true"><i id="aiChatReadyBar"></i></div>
-                <span class="cr-text" id="aiChatReadyText">대화로 기획을 시작하세요</span>
-              </div>
-              <button class="btn primary" id="aiChatFinalizeBtn" type="button" title="장면 문장까지 중국어로 채우고 검증해 프롬프트를 완성합니다">🎬 마무리</button>
-            </div>
     </div>
     <div class="rail-axes" id="railAxes">
       <div class="rail-settings">
@@ -1653,6 +1656,14 @@
     </div>
     <div id="slots"></div>
     </div>
+    <!-- 마무리는 왼쪽 열 맨 아래에 고정 — 기획 카드·세부 조정 어느 보기에서든 보인다 -->
+      <div class="chat-ready" id="aiChatReady" aria-live="polite">
+              <div class="cr-info">
+                <div class="cr-bar" aria-hidden="true"><i id="aiChatReadyBar"></i></div>
+                <span class="cr-text" id="aiChatReadyText">대화로 기획을 시작하세요</span>
+              </div>
+              <button class="btn primary" id="aiChatFinalizeBtn" type="button" title="장면 문장까지 중국어로 채우고 검증해 프롬프트를 완성합니다">🎬 마무리</button>
+            </div>
   </aside>
 
   <!-- ===================== 오른쪽: 프롬프트 프리뷰 ===================== -->
