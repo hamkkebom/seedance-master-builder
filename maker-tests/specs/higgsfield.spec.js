@@ -369,7 +369,8 @@ test('연결한 적이 있으면 도우미가 꺼져 있어도 「영상 만들�
   // 누르면 도우미 켜기(seedance-helper://)를 부른다 → 조금 뒤 도우미가 뜬다
   await page.evaluate(() => { window.__started = 0; document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href^="seedance-helper://"]'); if (a) { e.preventDefault(); window.__started++; } }, true); });
   await page.click('#hfMakeBtn');
-  expect(await page.evaluate(() => window.__started)).toBe(1);
+  // 버튼은 먼저 도우미를 한 번 더 찾아본 뒤에 켠다 → 느린 컴퓨터(CI)에서는 조금 뒤에 불린다
+  await expect.poll(() => page.evaluate(() => window.__started)).toBe(1);
   await expect(page.locator('#hfConfirm')).toBeHidden();
   up = true;
   await expect(page.locator('#hfConfirm')).toBeVisible();          // 켜지면 바로 만들기 창
