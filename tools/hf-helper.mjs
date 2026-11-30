@@ -24,7 +24,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 4;
+const VERSION = 5;
 const PORT = Number(process.env.SEEDANCE_HF_PORT) || 8766;   // 8765는 CLI 로그인이 쓴다
 const DAILY_LIMIT = Math.max(1, Number(process.env.SEEDANCE_HF_DAILY_LIMIT) || 30);
 const DAILY_SECONDS = Math.max(4, Number(process.env.SEEDANCE_HF_DAILY_SECONDS) || 600);
@@ -33,6 +33,11 @@ const MODEL = 'seedance_2_5';
 const MODELS = ['seedance_2_5', 'magi_2'];
 const pickModel = (v) => (MODELS.includes(String(v)) ? String(v) : MODEL);
 const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
+// 콘티(스토리보드) 한 장 — 이미지 모델 하나로 고정. 영상보다 훨씬 싸서(약 2크레딧) 영상 만들기 전에 미리 본다
+const BOARD_MODEL = 'gpt_image_2_6';
+const BOARD_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4'];
+const BOARD_DAILY = Math.max(1, Number(process.env.SEEDANCE_HF_DAILY_BOARDS) || 40);
+const BOARD_REFS = 4;                      // 콘티에 넣는 인물 참조 사진
 const RESOLUTIONS = ['480p', '720p', '1080p'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_IMAGES = 9;                      // 참조 사진 (Seedance는 30장까지 받지만 메이커 프롬프트는 图1~图9)
@@ -76,6 +81,17 @@ if (!/^[A-Z0-9]{8}$/.test(state.token || '')) newCode();
 const today = () => new Date().toLocaleDateString('sv-SE');   // 내 컴퓨터 날짜 기준
 function usedToday() { return state.day === today() ? Number(state.count) || 0 : 0; }
 function secondsToday() { return state.day === today() ? Number(state.secs) || 0 : 0; }
+// 콘티: 하루 장수와, 이 도우미로 만든 콘티의 작업 번호(계정의 다른 그림과 섞이지 않게)
+function boardsToday() { return state.boardDay === today() ? Number(state.boardCount) || 0 : 0; }
+function countBoard() {
+  if (state.boardDay !== today()) { state.boardDay = today(); state.boardCount = 0; }
+  state.boardCount = (Number(state.boardCount) || 0) + 1;
+  return saveState(state);
+}
+function rememberBoard(id) {
+  state.boards = [String(id), ...(Array.isArray(state.boards) ? state.boards : []).filter((x) => x !== String(id))].slice(0, 40);
+  saveState(state);
+}
 function countOne(seconds) {
   if (state.day !== today()) { state.day = today(); state.count = 0; state.secs = 0; }
   state.count = (Number(state.count) || 0) + 1;
@@ -190,6 +206,14 @@ function toItem(job) {
     from_draft: UUID.test(String(p.draft_job_id || '')),
     refs: mediaIds(p).length,
     video_url: safeUrl(job.result_url),
+  };
+}
+function toBoard(job) {
+  const p = job.params || {};
+  return {
+    id: String(job.id || ''), created_at: job.created_at || null, status: String(job.status || ''),
+    aspect_ratio: String(p.aspect_ratio || ''), prompt: String(p.prompt || '').slice(0, 300),
+    image_url: safeUrl(job.result_url), thumb_url: safeUrl(job.min_result_url),
   };
 }
 // 작업에 붙은 참조 사진의 Higgsfield 미디어 id (초안을 확정할 때 그대로 다시 넘긴다)
@@ -329,7 +353,7 @@ const server = http.createServer(async (req, res) => {
         usedToday: usedToday(), dailyLimit: DAILY_LIMIT, secondsToday: secondsToday(), dailySeconds: DAILY_SECONDS,
       }, cors);
     }
-    if (['/list', '/cost', '/generate'].includes(path)) {
+    if (['/list', '/cost', '/generate', '/storyboard', '/storyboard/cost', '/storyboard/list'].includes(path)) {
       const blocked = await accountGate();
       if (blocked) return send(res, blocked.status, { error: blocked.message }, cors);
     }
@@ -425,6 +449,61 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { id: String(id), status: (first && first.status) || 'queued' }, cors);
       } finally { creating = false; saved.cleanup(); }
     }
+    /* ---------- 콘티(스토리보드) ---------- */
+    if (path === '/storyboard/list' && req.method === 'GET') {
+      const mine = new Set(Array.isArray(state.boards) ? state.boards : []);
+      if (!mine.size) return send(res, 200, { items: [], usedToday: boardsToday(), dailyLimit: BOARD_DAILY }, cors);
+      const r = await runCli(['generate', 'list', '--image', '--size', '60'], 45000);
+      const j = parseJson(r.out);
+      if (r.code !== 0 || !j) { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
+      const rows = Array.isArray(j) ? j : (j.items || j.jobs || []);
+      return send(res, 200, { items: rows.filter((x) => mine.has(String(x.id)) && String(x.job_type || '') === BOARD_MODEL).map(toBoard), usedToday: boardsToday(), dailyLimit: BOARD_DAILY }, cors);
+    }
+    if (path === '/storyboard/cost' && req.method === 'GET') {
+      const aspect = String(url.searchParams.get('aspect_ratio') || '');
+      if (!BOARD_RATIOS.includes(aspect)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors);
+      const refs = Math.min(BOARD_REFS, Math.max(0, Math.round(Number(url.searchParams.get('images')) || 0)));
+      const extra = [];
+      for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+      const r = await runCli(['generate', 'cost', BOARD_MODEL, '--prompt=cost', `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k', ...extra], 30000);
+      const j = parseJson(r.out);
+      if (r.code !== 0 || !j || typeof j.credits !== 'number') { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
+      return send(res, 200, { credits: j.credits }, cors);
+    }
+    if (path === '/storyboard' && req.method === 'POST') {
+      if (creating || receiving) return send(res, 409, { error: '다른 생성 요청을 접수하는 중입니다. 잠시 뒤 다시 누르세요.' }, cors);
+      if (boardsToday() >= BOARD_DAILY) return send(res, 429, { error: `오늘 콘티 한도(${BOARD_DAILY}장)에 닿았습니다. 도우미의 SEEDANCE_HF_DAILY_BOARDS로 늘릴 수 있습니다.` }, cors);
+      const max = Math.ceil((BOARD_REFS * MAX_IMAGE_BYTES * 4) / 3) + 256 * 1024;
+      const length = Number(req.headers['content-length']);
+      if (!(length > 0 && length <= max)) return send(res, 413, { error: `요청이 너무 큽니다 (참조 사진은 ${BOARD_REFS}장, 한 장 10MB까지).` }, cors);
+      let b;
+      receiving = true;
+      try { b = JSON.parse(await readBody(req, max)); } catch { return send(res, 400, { error: '요청 본문이 JSON이 아니거나 너무 큽니다.' }, cors); }
+      finally { receiving = false; }
+      const prompt = String(b.prompt || '').trim();
+      const aspect = String(b.aspect_ratio || '16:9');
+      if (!prompt) return send(res, 400, { error: '콘티 프롬프트가 비어 있습니다.' }, cors);
+      if (prompt.length > 12000) return send(res, 413, { error: '콘티 프롬프트가 너무 깁니다.' }, cors);
+      if (/^-/.test(prompt)) return send(res, 400, { error: '프롬프트는 -로 시작할 수 없습니다.' }, cors);
+      if (!BOARD_RATIOS.includes(aspect)) return send(res, 400, { error: '허용되지 않은 화면 비율입니다.' }, cors);
+      if (Array.isArray(b.images) && b.images.length > BOARD_REFS) return send(res, 400, { error: `참조 사진은 ${BOARD_REFS}장까지예요.` }, cors);
+      let saved;
+      try { saved = saveImages(b.images); } catch (e) { return send(res, e.status || 400, { error: e.message }, cors); }
+      creating = true;
+      try {
+        if (!countBoard()) return send(res, 500, { error: '도우미가 오늘 콘티 수를 기록하지 못해 만들지 않았습니다.' }, cors);
+        const args = ['generate', 'create', BOARD_MODEL, `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k'];
+        saved.paths.forEach((file) => args.push(`--image-references=${file}`));
+        const r = await runCli(args, 180000);
+        const j = parseJson(r.out);
+        const first = Array.isArray(j) ? j[0] : (j && (j.jobs ? j.jobs[0] : j));
+        const id = (first && (first.id || first.job_id)) || ((r.out.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [])[0]);
+        if (r.code !== 0 || !id) { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
+        rememberBoard(id);
+        console.log(`[${new Date().toLocaleTimeString()}] 콘티 접수 ${id} (${aspect}${saved.paths.length ? ` · 사진 ${saved.paths.length}장` : ''})`);
+        return send(res, 200, { id: String(id), status: (first && first.status) || 'queued' }, cors);
+      } finally { creating = false; saved.cleanup(); }
+    }
     return send(res, 404, { error: '없는 경로입니다.' }, cors);
   } catch (e) {
     console.error('[도우미 오류]', e && e.message);
@@ -446,7 +525,7 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`  짝맞춤 코드  ${state.token}    ← 메이커 「🎞 생성 결과」 탭에 한 번 넣으세요`);
   console.log(`  Higgsfield CLI  ${CLI ? '찾음' : '없음 — npm install -g @higgsfield/cli 후 다시 실행'}`);
   console.log(`  고정 계정    ${LOCK_ACCOUNT ? maskEmail(LOCK_ACCOUNT) : '없음 (아무 계정이나 — hf-helper.config.json 으로 고정)'}${LOCK_WORKSPACE ? ` · 작업공간 ${LOCK_WORKSPACE}` : ''}`);
-  console.log(`  오늘 생성 ${usedToday()} / ${DAILY_LIMIT}개 · ${secondsToday()} / ${DAILY_SECONDS}초`);
+  console.log(`  오늘 생성 ${usedToday()} / ${DAILY_LIMIT}개 · ${secondsToday()} / ${DAILY_SECONDS}초 · 콘티 ${boardsToday()} / ${BOARD_DAILY}장`);
   try { console.log(`  도우미 파일 SHA-256  ${createHash('sha256').update(readFileSync(fileURLToPath(import.meta.url))).digest('hex').slice(0, 16)}…`); } catch { /* 표시 생략 */ }
   console.log('  이 창을 닫으면 도우미가 꺼집니다.');
   console.log('');

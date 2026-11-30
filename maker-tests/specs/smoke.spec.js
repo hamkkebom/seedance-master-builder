@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { collectErrors, openMaker } from './helpers.js';
 
-test('메이커가 오류 없이 열리고 탭 3개(자유대화·업그레이드·생성 결과)가 순서대로 등록된다', async ({ page }) => {
+test('메이커가 오류 없이 열리고 탭 4개(자유대화·업그레이드·콘티·생성 결과)가 순서대로 등록된다', async ({ page }) => {
   const errors = collectErrors(page);
   await openMaker(page);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'upgrade', 'results']);
-  await expect(page.locator('#aiTabs .ai-tab')).toHaveText(['💬 자유대화로 기획하기', '🔁 영상 업그레이드 (A→B)', '🎞 생성 결과']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'upgrade', 'board', 'results']);
+  await expect(page.locator('#aiTabs .ai-tab')).toHaveText(['💬 자유대화로 기획하기', '🔁 영상 업그레이드 (A→B)', '🎨 콘티', '🎞 생성 결과']);
   await expect(page.locator('#aiPanelChat')).toBeVisible();   // 자유대화가 기본
   await expect(page.locator('#aiPanelUpgrade')).toBeHidden();
   expect(await page.evaluate(() => AXES.length)).toBe(44);

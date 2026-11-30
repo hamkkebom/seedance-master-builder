@@ -343,3 +343,44 @@ test('결과 카드에 어느 모델로 만들었는지 표시한다', async ({ 
   await expect(page.locator('.hf-card').nth(0)).toContainText('MAGI-2');
   await expect(page.locator('.hf-card').nth(1)).toContainText('Seedance 2.5');
 });
+
+test('연결한 적이 있으면 도우미가 꺼져 있어도 「영상 만들기」가 보이고, 누르면 도우미를 켠 뒤 만들기 창이 열린다', async ({ page }) => {
+  // 예전에 연결해 둔 컴퓨터(코드가 저장돼 있음)에서, 재부팅 뒤 도우미가 아직 안 뜬 상태
+  let up = false;
+  await openWebMaker(page, '', async () => {
+    await page.addInitScript(code => { localStorage.setItem('seedanceHfHelperToken', code); window.SeedanceTestPollMs = 150; }, CODE);
+  });
+  await page.route(`${HELPER}/**`, async route => {
+    if (!up) return route.abort();
+    const path = new URL(route.request().url()).pathname;
+    const ok = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    if (path === '/health') return ok({ ok: true, app: 'seedance-hf-helper', version: 4, cli: true, paired: true });
+    if (path === '/account') return ok({ signedIn: true, credits: 120, accountOk: true, locked: false });
+    if (path === '/cost') return ok({ credits: 45 });
+    if (path === '/list') return ok({ items: [] });
+    return route.fulfill({ status: 404, body: '{}' });
+  });
+  await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
+  await page.click('#aiTabResults');   // 도우미를 찾아본다 → 꺼져 있음
+  await page.click('#aiTabChat');
+  await page.click('#outGatePeek');
+  await expect(page.locator('#hfMakeBtn')).toBeVisible();          // 꺼져 있어도 버튼은 보인다
+  await expect(page.locator('#hfMakeBtn')).toHaveAttribute('data-helper', 'off');
+  // 누르면 도우미 켜기(seedance-helper://)를 부른다 → 조금 뒤 도우미가 뜬다
+  await page.evaluate(() => { window.__started = 0; document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href^="seedance-helper://"]'); if (a) { e.preventDefault(); window.__started++; } }, true); });
+  await page.click('#hfMakeBtn');
+  expect(await page.evaluate(() => window.__started)).toBe(1);
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  up = true;
+  await expect(page.locator('#hfConfirm')).toBeVisible();          // 켜지면 바로 만들기 창
+});
+
+test('연결한 적이 없는 컴퓨터에서는 도우미가 꺼져 있으면 「영상 만들기」를 보이지 않는다', async ({ page }) => {
+  await openWebMaker(page);
+  await page.route(`${HELPER}/**`, route => route.abort());
+  await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
+  await page.click('#aiTabResults');
+  await page.click('#aiTabChat');
+  await page.click('#outGatePeek');
+  await expect(page.locator('#hfMakeBtn')).toBeHidden();
+});

@@ -14,7 +14,7 @@
 $ErrorActionPreference = 'Stop'
 $Base = if ($env:SEEDANCE_BASE) { $env:SEEDANCE_BASE.TrimEnd('/') } else { 'https://hamkkebom.github.io/seedance-master-builder' }
 # 받은 도우미가 우리가 올린 그대로인지 확인하는 지문 (tools/stamp-helper.mjs 가 채운다)
-$HelperSha = '7BDED8AE65EB419D527F0BFD70D795015CCF7A56CFD502AB3764FF86FF2DAD06'
+$HelperSha = '744527EB1FA51675D8805B9543919A801767CC0BFC3AB3342F9636EF0DB6BF58'
 $CliVersion = '1.1.20'   # 확인한 Higgsfield CLI 버전으로 고정
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 $Dir = Join-Path $env:LOCALAPPDATA 'SeedanceHelper'
@@ -124,6 +124,11 @@ try {
   $lnk.Arguments = "`"$vbs`""
   $lnk.WorkingDirectory = $Dir
   $lnk.Save()
+  # 시작 폴더만으로는 컴퓨터를 다시 켠 뒤 안 뜬 적이 있어 두 겹을 더 둔다 (이미 켜져 있으면 새로 뜬 쪽이 바로 꺼진다)
+  #  · 로그인할 때 실행(Run 키)  · 10분마다 살아 있는지 확인해 꺼져 있으면 다시 켜는 예약 작업
+  $runCmd = "`"$env:WINDIR\System32\wscript.exe`" `"$vbs`""
+  try { Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'SeedanceHelper' -Value $runCmd } catch { }
+  try { & "$env:WINDIR\System32\schtasks.exe" /Create /F /SC MINUTE /MO 10 /TN 'Seedance Helper' /TR $runCmd 2>$null | Out-Null } catch { }
   $key = 'HKCU:\Software\Classes\seedance-helper'
   New-Item -Force -Path "$key\shell\open\command" | Out-Null
   Set-ItemProperty -Path $key -Name '(default)' -Value 'URL:Seedance Helper'
