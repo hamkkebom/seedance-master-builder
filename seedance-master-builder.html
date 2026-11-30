@@ -3164,7 +3164,9 @@ async function callDeepSeekOnce(apiKey, model, messages, opts) {
     const message = Array.isArray(envelope.choices) && envelope.choices[0] ? envelope.choices[0].message : null;
     const toolCall = message && Array.isArray(message.tool_calls) && message.tool_calls[0] && message.tool_calls[0].function;
     if (envelope.choices && envelope.choices[0] && envelope.choices[0].finish_reason === 'length') {
-      throw new Error('DeepSeek 응답이 길이 제한으로 잘렸습니다. 요청을 짧게 정리해 다시 시도하세요.');
+      const cut = new Error('DeepSeek 응답이 길이 제한으로 잘렸습니다. 요청을 짧게 정리해 다시 시도하세요.');
+      cut.code = 'length';
+      throw cut;
     }
     if (toolCall && typeof toolCall.arguments === 'string') return toolCall.arguments;
     if (!message || typeof message.content !== 'string') {
@@ -6027,13 +6029,29 @@ async function sendChatMessage(presetText) {
 
   await runAIJob(async () => {
     setAIStatus('loading', '기획 도우미가 답하고 있습니다...');
-    const content = (await callDeepSeek(credentials.apiKey, credentials.model, chatApiMessages(), { effort: 'none', temperature: 0.6, maxTokens: 8000 })).trim();
-    if (!content) throw new Error('DeepSeek가 빈 답을 돌려줬습니다. 다시 보내 보세요.');
-    const parsed = parseAIJson(content);
-    const payload = isPlainObject(parsed.value) ? parsed.value : null;
-    /* JSON이 아니면 받은 글을 그대로 답으로 보여 주고 기획 카드는 유지한다 */
-    const reply = payload ? planText(payload.reply, 4000) : content;
-    if (!reply) throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
+    /* 가끔 AI 답 형식이 어긋난다(빈 답 · 말풍선 글 reply 빠짐 · 길이 제한으로 잘림). 서버에는 정상 응답으로 남고
+       브라우저에서만 실패로 보였다. 이런 경우 사용자에게 실패를 보이기 전에 한 번 자동으로 다시 묻는다(잘렸으면 더 길게) */
+    let content = '', payload = null, reply = '';
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const last = attempt === 2;
+      try {
+        content = (await callDeepSeek(credentials.apiKey, credentials.model, chatApiMessages(), { effort: 'none', temperature: 0.6, maxTokens: attempt === 1 ? 8000 : 16000 })).trim();
+      } catch (error) {
+        if (!last && error && error.code === 'length') { setAIStatus('loading', '답이 길어 끝까지 다시 받고 있습니다...'); continue; }
+        throw error;
+      }
+      if (!content) {
+        if (!last) { setAIStatus('loading', '빈 답이 와서 한 번 더 묻고 있습니다...'); continue; }
+        throw new Error('DeepSeek가 빈 답을 돌려줬습니다. 다시 보내 보세요.');
+      }
+      const parsed = parseAIJson(content);
+      payload = isPlainObject(parsed.value) ? parsed.value : null;
+      /* JSON이 아니면 받은 글을 그대로 답으로 보여 주고 기획 카드는 유지한다 */
+      reply = payload ? planText(payload.reply, 4000) : content;
+      if (reply) break;
+      if (!last) { setAIStatus('loading', '답 형식이 어긋나 한 번 더 묻고 있습니다...'); continue; }
+      throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
+    }
     const suggestions = payload && Array.isArray(payload.suggestions)
       ? payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 4)
       : [];

@@ -51,3 +51,41 @@ test('마무리한 뒤 대화로 고치면 자동으로 다시 마무리하고, 
   await send('고마워', '답 3');
   expect(finals.length).toBe(afterEdit);   // 카드가 그대로면 다시 하지 않음
 });
+
+/* 버그: 가끔 AI 답 형식이 어긋나면(빈 답 · reply 없음 · 길이 제한) 서버는 정상인데 화면엔 「대화 실패」가 떴다.
+   고친 뒤: 사용자에게 보이기 전에 한 번 자동으로 다시 묻는다(잘렸으면 더 길게). 두 번째도 어긋나면 그때 알린다 */
+const ok = text => ({ finish_reason: 'stop', message: { content: JSON.stringify({ reply: text, suggestions: [], plan: PLAN }) } });
+for (const [name, first] of [
+  ['reply 칸이 빠진 답', { finish_reason: 'stop', message: { content: JSON.stringify({ suggestions: [], plan: PLAN }) } }],
+  ['길이 제한으로 잘린 답', { finish_reason: 'length', message: { content: '{"reply":"잘' } }],
+  ['빈 답(두 번 연속)', { finish_reason: 'stop', message: { content: '' } }],
+]) {
+  test(`대화: ${name}이 오면 자동으로 한 번 더 물어 정상 답을 보여 준다`, async ({ page }) => {
+    await openMaker(page);
+    const bodies = [];
+    await page.route('https://api.deepseek.com/**', route => {
+      bodies.push(JSON.parse(route.request().postData() || '{}'));
+      // 빈 답은 callDeepSeek 안에서 이미 한 번 다시 물으므로 두 번 비게 한 뒤 정상 답
+      const bad = name.startsWith('빈 답') ? bodies.length <= 2 : bodies.length === 1;
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [bad ? first : ok('다시 받은 답')] }) });
+    });
+    await page.fill('#aiApiKey', 'sk-test-live-0000');
+    await page.fill('#aiChatInput', '15초 사주 광고');
+    await page.click('#aiChatSendBtn');
+    await expect(page.locator('#aiChatLog')).toContainText('다시 받은 답');
+    await expect(page.locator('#aiChatLog')).toContainText('15초 사주 광고');   // 보낸 메시지가 되돌려지지 않음
+    if (name.startsWith('길이')) expect(bodies[1].max_tokens).toBe(16000);   // 잘렸으면 더 길게 다시 받음
+  });
+}
+
+test('대화: 두 번 다 형식이 어긋나면 그때 실패를 알리고 보낸 글을 입력창에 되돌린다', async ({ page }) => {
+  await openMaker(page);
+  let n = 0;
+  await page.route('https://api.deepseek.com/**', route => { n++;
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ plan: PLAN }) } }] }) }); });
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.fill('#aiChatInput', '15초 사주 광고');
+  await page.click('#aiChatSendBtn');
+  await expect.poll(() => page.inputValue('#aiChatInput')).toBe('15초 사주 광고');
+  expect(n).toBe(2);   // 자동으로 한 번만 더 묻고 멈춤
+});
