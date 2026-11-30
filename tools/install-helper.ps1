@@ -38,10 +38,8 @@ function Refresh-Path {
 }
 
 Write-Host ''
-Write-Host '  ┌──────────────────────────────────────────────┐' -ForegroundColor White
-Write-Host '  │  시던스 메이커 · Higgsfield 도우미 설치        │' -ForegroundColor White
-Write-Host '  │  몇 분 걸려요. 이 창을 닫지 말고 기다려 주세요. │' -ForegroundColor White
-Write-Host '  └──────────────────────────────────────────────┘' -ForegroundColor White
+Write-Host '  시던스 메이커 - Higgsfield 도우미 설치' -ForegroundColor White
+Write-Host '  몇 분 걸려요. 이 창을 닫지 말고 기다려 주세요.' -ForegroundColor White
 
 try {
   if ($Base -notmatch '^https://|^http://(localhost|127\.0\.0\.1)(:\d+)?$') { Fail '설치 주소가 올바르지 않아요.' }
@@ -89,18 +87,54 @@ try {
 
   # 4. 로그인
   Step 4 'Higgsfield 로그인'
+  # CLI가 오류 글(stderr)을 내면 이 스크립트가 그 자리에서 멈추던 문제(「No workspace selected」) → 멈추지 않고 결과만 받는다
+  function Invoke-Cli([string[]]$CliArgs) {
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+      $text = (& $cli @CliArgs 2>&1 | ForEach-Object { "$_" }) -join "`n"
+      return @{ code = $LASTEXITCODE; out = $text }
+    } catch { return @{ code = 1; out = "$_" } }
+    finally { $ErrorActionPreference = $old }
+  }
   function Get-Account {
-    $out = & $cli account status --json 2>$null
-    if ($LASTEXITCODE -ne 0) { return $null }
-    try { return ($out | Out-String | ConvertFrom-Json) } catch { return $null }
+    $r = Invoke-Cli @('account', 'status', '--json')
+    $script:lastCliError = $r.out
+    if ($r.code -ne 0) { return $null }
+    try { return ($r.out | ConvertFrom-Json) } catch { return $null }
+  }
+  # 로그인은 됐는데 작업공간을 고르지 않은 계정은 아무것도 못 한다 → 골라 준다 (하나면 그것, 여럿이면 크레딧이 가장 많은 것)
+  $script:workspaceId = ''
+  function Select-Workspace {
+    $r = Invoke-Cli @('workspace', 'list', '--json')
+    if ($r.code -ne 0) { return $false }
+    try { $j = $r.out | ConvertFrom-Json } catch { return $false }
+    $rows = @(if ($j -is [array]) { $j } elseif ($j.items) { $j.items } else { $j })
+    $rows = @($rows | Where-Object { $_ -and $_.id })
+    if (-not $rows.Count) { return $false }
+    $picked = @($rows | Where-Object { $_.is_selected })[0]
+    if (-not $picked) {
+      $picked = @($rows | Sort-Object { [double]$_.credits } -Descending)[0]
+      $set = Invoke-Cli @('workspace', 'set', [string]$picked.id)
+      if ($set.code -ne 0) { return $false }
+      Info '작업공간을 골랐어요.'
+    }
+    $script:workspaceId = [string]$picked.id
+    return $true
   }
   $acct = Get-Account
+  if (-not $acct -or -not $acct.email) { if (Select-Workspace) { $acct = Get-Account } }
   if (-not $acct -or -not $acct.email) {
     Info '브라우저에 Higgsfield 로그인 화면이 열려요. 안내받은 Higgsfield 계정으로 로그인한 뒤 이 창으로 돌아와 주세요.'
-    & $cli auth login | Out-Host
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { & $cli auth login 2>&1 | ForEach-Object { "$_" } | Out-Host } catch { } finally { $ErrorActionPreference = $old }
     $acct = Get-Account
-    if (-not $acct -or -not $acct.email) { Fail 'Higgsfield 로그인이 끝나지 않았어요. 설치 파일을 다시 실행해 주세요.' }
+    if (-not $acct -or -not $acct.email) { if (Select-Workspace) { $acct = Get-Account } }
+    if (-not $acct -or -not $acct.email) {
+      $why = ("$script:lastCliError" -split "`n" | Where-Object { $_.Trim() } | Select-Object -Last 1)
+      Fail "Higgsfield 로그인이 끝나지 않았어요. 설치 파일을 다시 실행해 주세요.$(if ($why) { " ($why)" })"
+    }
   }
+  if (-not $script:workspaceId) { [void](Select-Workspace) }
   Ok '로그인됨'
 
   # 5. 계정 고정 (처음 로그인한 계정 — 바꾸려면 hf-helper.config.json 을 지우고 다시 설치)
@@ -110,6 +144,7 @@ try {
   if (Test-Path $config) { try { (Get-Content $config -Raw -Encoding UTF8 | ConvertFrom-Json).psobject.Properties | ForEach-Object { $cfg[$_.Name] = $_.Value } } catch { } }
   if (-not $cfg.account) { $cfg.account = [string]$acct.email }
   $cfg.cli = $cli
+  if (-not $cfg.workspace -and $script:workspaceId) { $cfg.workspace = $script:workspaceId }
   [IO.File]::WriteAllText($config, ($cfg | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
   Ok '저장됨'
 
