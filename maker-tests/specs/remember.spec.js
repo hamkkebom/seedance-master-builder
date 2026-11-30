@@ -30,6 +30,7 @@ test('비밀번호로 로그인하면 새로고침해도 다시 묻지 않고, �
   await blockNetwork(page);
   await serveWeb(page);
   await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: TOKEN, expiresAt: Date.now() + 3600000, gemini: true }) }));
+  await page.addInitScript(() => { window.SeedanceHelperGateOff = true; });   // 이 시험들은 설치 안내 화면을 따로 보지 않는다 (helper-gate.spec.js)
   await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined');
   await page.fill('#gatePw', '0000');
@@ -53,6 +54,7 @@ test('기한이 지난 로그인 기억은 쓰지 않고, 내 키 로그인은 �
   }, TOKEN);
   await blockNetwork(page);
   await serveWeb(page);
+  await page.addInitScript(() => { window.SeedanceHelperGateOff = true; });   // 이 시험들은 설치 안내 화면을 따로 보지 않는다 (helper-gate.spec.js)
   await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   await expect(page.locator('#keyGate')).toBeVisible();   // 기한 지난 기억은 쓰지 않음
