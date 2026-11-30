@@ -1,0 +1,77 @@
+import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { blockNetwork, passGate, MAKER_FILE } from './helpers.js';
+
+/* 콘티 → 영상 참조: 콘티 탭에서 만든 실사 콘티를 영상 만들기의 참조 사진(图N)으로 넣는다.
+   그림은 도우미(v6)의 /storyboard/image가 대신 받아 data URL로 준다. 실제 도우미·Higgsfield는 부르지 않는다 */
+const HELPER = 'http://127.0.0.1:8766';
+const CODE = 'K7M2Q9XA';
+const WEB = 'http://localhost:5500/seedance-master-builder.html';
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+
+async function openWebMaker(page, { version = 6 } = {}) {
+  await blockNetwork(page);
+  const sent = { generate: null, image: [] };
+  await page.route(`${HELPER}/**`, async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const ok = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    const paired = req.headers()['x-helper-token'] === CODE;
+    if (url.pathname === '/health') return ok({ ok: true, app: 'seedance-hf-helper', version, cli: true, paired });
+    if (!paired) return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"no"}' });
+    if (url.pathname === '/account') return ok({ signedIn: true, credits: 500, accountOk: true });
+    if (url.pathname === '/list') return ok({ items: [] });
+    if (url.pathname === '/cost' || url.pathname === '/storyboard/cost') return ok({ credits: 10 });
+    if (url.pathname === '/storyboard/list') return ok({ items: [
+      { id: 'b-done', status: 'completed', created_at: new Date().toISOString(), aspect_ratio: '9:16', image_url: 'https://cdn.example/b.png', thumb_url: 'https://cdn.example/b-s.png' },
+      { id: 'b-wait', status: 'queued', created_at: new Date().toISOString(), aspect_ratio: '9:16', image_url: '' },
+    ], usedToday: 2, dailyLimit: 40 });
+    if (url.pathname === '/storyboard/image') { sent.image.push(url.searchParams.get('id')); return ok({ data: PNG }); }
+    if (url.pathname === '/generate') { sent.generate = JSON.parse(req.postData() || '{}'); return ok({ id: '00000000-0000-4000-8000-000000000001', status: 'queued' }); }
+    return route.fulfill({ status: 404, body: '{}' });
+  });
+  await page.addInitScript(code => { sessionStorage.setItem('seedanceHfSetupLater', '1'); localStorage.setItem('seedanceHfHelperToken', code); window.SeedanceTestPollMs = 150; window.SeedanceHelperGateOff = true; }, CODE);
+  const html = readFileSync(MAKER_FILE, 'utf8');
+  await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
+  await page.goto(WEB);
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await passGate(page);
+  await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
+  return sent;
+}
+
+test('만들기 창의 「콘티 가져오기」로 다 그린 콘티를 골라 참조 사진으로 넣고, 그대로 생성 요청에 실린다', async ({ page }) => {
+  const sent = await openWebMaker(page);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:make-video')));
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+  await page.click('#hfRefsBoard');
+  const thumbs = page.locator('#hfBoardPick .hf-board-row button');
+  await expect(thumbs).toHaveCount(1);                       // 아직 그리는 중인 콘티는 고를 수 없다
+  await thumbs.first().click();
+  await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(1);
+  await expect(page.locator('#hfBoardPick')).toBeHidden();
+  expect(sent.image).toEqual(['b-done']);
+  await page.click('#hfGo');
+  await expect.poll(() => sent.generate && sent.generate.images.length).toBe(1);
+  expect(sent.generate.images[0]).toBe(PNG);
+});
+
+test('콘티 탭의 「이 콘티로 영상 만들기」를 누르면 만들기 창이 열리고 그 콘티가 참조로 들어가 있다', async ({ page }) => {
+  const sent = await openWebMaker(page);
+  await page.evaluate(() => AITabs.select('board'));
+  const make = page.locator('.sb-card .sb-make');
+  await expect(make).toHaveCount(1);                         // 다 그린 콘티에만
+  page.once('dialog', d => d.accept());                      // 표 정보가 없는 콘티 → 연필일 수 있다는 확인
+  await make.click();
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+  await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(1);
+  expect(sent.image).toEqual(['b-done']);
+});
+
+test('예전 판 도우미(v5)면 콘티를 가져오지 않고 새 판 설치를 안내한다', async ({ page }) => {
+  const sent = await openWebMaker(page, { version: 5 });
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:make-video', { detail: { boardId: 'b-done' } })));
+  await expect(page.locator('#hfWarn')).toContainText('새 판 도우미');
+  await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(0);
+  expect(sent.image).toEqual([]);
+});

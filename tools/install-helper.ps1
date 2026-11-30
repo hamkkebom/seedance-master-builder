@@ -14,7 +14,7 @@
 $ErrorActionPreference = 'Stop'
 $Base = if ($env:SEEDANCE_BASE) { $env:SEEDANCE_BASE.TrimEnd('/') } else { 'https://hamkkebom.github.io/seedance-master-builder' }
 # 받은 도우미가 우리가 올린 그대로인지 확인하는 지문 (tools/stamp-helper.mjs 가 채운다)
-$HelperSha = '744527EB1FA51675D8805B9543919A801767CC0BFC3AB3342F9636EF0DB6BF58'
+$HelperSha = '86DADBA5346DE244795883F80253E4B3D401F6A00E2E94E9BF5D025C33BFAD3F'
 $CliVersion = '1.1.20'   # 확인한 Higgsfield CLI 버전으로 고정
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 $Dir = Join-Path $env:LOCALAPPDATA 'SeedanceHelper'
