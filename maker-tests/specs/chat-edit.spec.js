@@ -89,3 +89,55 @@ test('대화: 두 번 다 형식이 어긋나면 그때 실패를 알리고 보�
   await expect.poll(() => page.inputValue('#aiChatInput')).toBe('15초 사주 광고');
   expect(n).toBe(2);   // 자동으로 한 번만 더 묻고 멈춤
 });
+
+/* 버그(실제 사용자 대화): 「아직 N가지가 정해지지 않았습니다」가 10번 넘게 되풀이되며 마무리가 막혔다.
+   · 기획 도우미가 답 받은 항목을 미정 목록에서 지우지 않았고
+   · "어울리게 채워서 만들어줘"를 글로 치면 강제 마무리가 아니라 대화로 갔다 */
+const OPEN_PLAN = { ...PLAN, open: ['30초로 줄일지', '로고 자리'] };
+async function openChatWithPlan(page, plan) {
+  await openMaker(page);
+  const seen = { chat: 0, finals: 0 };
+  await page.route('https://api.deepseek.com/**', route => {
+    const body = route.request().postData() || '';
+    if (!body.includes('[만든 뒤 수정]')) { seen.finals++; return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{}' } }] }) }); }
+    seen.chat++;
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: `답 ${seen.chat}`, suggestions: [], plan }) } }] }) });
+  });
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.fill('#aiChatInput', '15초 사주 광고');
+  await page.click('#aiChatSendBtn');
+  await expect(page.locator('#aiChatLog')).toContainText('답 1');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  return seen;
+}
+
+test('마무리: 미정 안내를 한 번 본 뒤 다시 누르면 같은 안내를 되풀이하지 않고 진행한다', async ({ page }) => {
+  const seen = await openChatWithPlan(page, OPEN_PLAN);
+  await page.click('#aiChatFinalizeBtn');
+  await expect(page.locator('#aiChatLog')).toContainText(/아직 \d+가지가 정해지지 않았습니다/);
+  expect(seen.finals).toBe(0);                       // 처음엔 묻기만 한다
+  await page.click('#aiChatFinalizeBtn');            // 같은 안내를 보고 다시 누름 → 진행
+  await expect.poll(() => seen.finals).toBeGreaterThan(0);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  expect(await page.locator('#aiChatLog').evaluate(el => el.textContent.split('정해지지 않았습니다').length - 1)).toBe(1);
+});
+
+for (const typed of ['어울리게', '어울리게 채워서 만들어줘', '네 마무리', '다 했는데']) {
+  test(`마무리: 「${typed}」를 글로 쳐도 대화로 보내지 않고 바로 마무리한다`, async ({ page }) => {
+    const seen = await openChatWithPlan(page, OPEN_PLAN);
+    await page.fill('#aiChatInput', typed);
+    await page.click('#aiChatSendBtn');
+    await expect.poll(() => seen.finals).toBeGreaterThan(0);
+    expect(seen.chat).toBe(1);                       // 대화 요청은 늘지 않음
+    await expect(page.locator('#aiChatLog')).not.toContainText('정해지지 않았습니다');
+  });
+}
+
+test('마무리: 다른 요청이 섞인 긴 글은 예전처럼 대화로 보낸다', async ({ page }) => {
+  const seen = await openChatWithPlan(page, OPEN_PLAN);
+  await page.fill('#aiChatInput', '어울리게 채워서 만들어줘 중간 중간 효과음들도 자연스럽게 채워줘');
+  await page.click('#aiChatSendBtn');
+  await expect(page.locator('#aiChatLog')).toContainText('답 2');
+  expect(seen.chat).toBe(2);
+  expect(seen.finals).toBe(0);
+});
