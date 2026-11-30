@@ -134,3 +134,30 @@ test('컷에 말하는 사람을 안 적었으면 목소리 설정은 예전 그
   const out = await build(page, { speakerflow: ['2'], sp1_role: ['bf'], sp1_char: ['male20'], sp2_role: ['gf'], sp2_char: ['fem20'] }, [{ scene: '他笑', dialog: '안녕' }]);
   expect(voiceBlock(out)).toMatch(/角色 1：男朋友/);
 });
+
+/* 이름만으로 남녀를 모르면(民俊·瑞妍) 나온 순서대로 짝지어, 여자가 먼저 말하면 남자 목소리에 붙었다.
+   말하는 사람 칸의 （女）/（男） 표시, 또는 주체 글의 설명으로 성별을 알아낸다. 표시는 프롬프트에 나가지 않는다 */
+const ROLES = { speakerflow: ['2'], sp1_role: ['bf'], sp1_char: ['male20', 'calmV'], sp2_role: ['gf'], sp2_char: ['fem20', 'warmV'] };
+test('말하는 사람 칸의 （女）·（男） 표시로 성별이 맞는 목소리에 짝짓고, 프롬프트에는 이름만 나간다', async ({ page }) => {
+  await openMaker(page);
+  const out = await build(page, ROLES, [
+    { scene: '她看着窗外', dialog: '오늘 만날 수 있을까', speaker: '瑞妍（女）' },
+    { scene: '他走进来', dialog: '늦어서 미안해', speaker: '民俊（男）' },
+  ]);
+  const block = voiceBlock(out);
+  expect(block).toMatch(/瑞妍（二十多岁女性/);
+  expect(block).toMatch(/民俊（二十多岁男性/);
+  expect(cutLines(out)[0]).toContain('瑞妍说');
+  expect(out).not.toMatch(/瑞妍（女）|民俊（男）/);
+});
+
+test('표시가 없어도 주체 글에 적힌 설명으로 성별을 알아낸다', async ({ page }) => {
+  await openMaker(page);
+  const out = await build(page, ROLES, [
+    { scene: '她看着窗外', dialog: '오늘 만날 수 있을까', speaker: '瑞妍' },
+    { scene: '他走进来', dialog: '늦어서 미안해', speaker: '民俊' },
+  ], { ci_subject: '瑞妍（二十多岁的韩国女人）和民俊（三十岁的韩国男人）' });
+  const block = voiceBlock(out);
+  expect(block).toMatch(/瑞妍（二十多岁女性/);
+  expect(block).toMatch(/民俊（二十多岁男性/);
+});
