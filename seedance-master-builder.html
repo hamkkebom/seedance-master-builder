@@ -1633,6 +1633,30 @@
   .rt-label b { color: var(--text); font-weight: 800; }
   #railAxisCore { font-size: 12.5px; }
   .slots-col.core-ready #railTabAxes .rt-bar i { background: var(--accent2); }
+  /* ===== 🎨 콘티 (스토리보드 한 장) ===== */
+  .sb-note { font-size: 12.5px; color: var(--muted); padding: 2px 2px 8px; line-height: 1.5; }
+  .sb-note[data-state="warn"] { color: var(--text); border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); padding: 10px 12px; margin-bottom: 10px; }
+  .sb-note a { color: var(--accent); }
+  .sb-make { border: 1px solid var(--border); border-radius: 12px; background: var(--panel2); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+  .sb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .sb-label { font-size: 12.5px; color: var(--muted); min-width: 44px; }
+  .sb-opt { font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .sb-plan { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .sb-plan b { color: var(--text); font-weight: 600; }
+  .sb-cost { font-size: 12.5px; color: var(--muted); }
+  .sb-list { display: flex; flex-direction: column; gap: 14px; }
+  .sb-card { border: 1px solid var(--border); border-radius: 12px; background: var(--panel2); overflow: hidden; }
+  .sb-card-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 9px 12px; font-size: 12.5px; color: var(--muted); }
+  .sb-card-top b { color: var(--text); }
+  .sb-card-top a { margin-left: auto; color: var(--accent); text-decoration: none; }
+  .sb-img { display: block; width: 100%; height: auto; background: #111; }
+  .sb-wait { padding: 34px 12px; text-align: center; color: var(--muted); font-size: 13px; }
+  .sb-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .sb-table th, .sb-table td { border-top: 1px solid var(--border); padding: 7px 9px; text-align: left; vertical-align: top; line-height: 1.45; }
+  .sb-table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+  .sb-table td:first-child, .sb-table td:nth-child(2) { white-space: nowrap; }
+  .sb-table-wrap { overflow-x: auto; }
+
   /* ===== 🎞 생성 결과 (Higgsfield) ===== */
   .hf-helper { border: 1px solid var(--border); border-radius: 12px; background: var(--panel2); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
   .hf-helper:empty { display: none; }
@@ -1951,6 +1975,28 @@
               <textarea id="upAnalysis" class="up-analysis" rows="12" spellcheck="false"></textarea>
             </div>
             <div class="up-result" id="upResult" hidden></div>
+          </div>
+          <div class="ai-panel" id="aiPanelBoard" data-tab-label="콘티" hidden>
+            <div class="chat-top">
+              <span class="chat-title">🎨 콘티</span>
+              <span class="chat-meta" id="sbCount"></span>
+              <button class="btn ghost chat-new" id="sbRefresh" type="button">↻ 새로고침</button>
+            </div>
+            <div class="sb-note" id="sbState"></div>
+            <div class="sb-make" id="sbMake">
+              <div class="sb-row" role="radiogroup" aria-label="그림체">
+                <span class="sb-label">그림체</span>
+                <label class="sb-opt"><input type="radio" name="sbStyle" value="pencil" checked> ✏️ 연필 콘티</label>
+                <label class="sb-opt"><input type="radio" name="sbStyle" value="photo"> 📷 실사 스틸</label>
+              </div>
+              <label class="sb-opt" id="sbRefRow" hidden><input type="checkbox" id="sbUseRefs" checked> <span id="sbRefText"></span></label>
+              <div class="sb-plan" id="sbPlan"></div>
+              <div class="sb-row">
+                <button class="btn primary" id="sbGo" type="button" disabled>🎨 콘티 만들기</button>
+                <span class="sb-cost" id="sbCost"></span>
+              </div>
+            </div>
+            <div class="sb-list" id="sbList" aria-live="polite"></div>
           </div>
           <div class="ai-panel" id="aiPanelResults" data-tab-label="생성 결과" hidden>
             <div class="chat-top">
@@ -7015,6 +7061,229 @@ upEl('upResetBtn').addEventListener('click', () => {
 AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', panelId: 'aiPanelUpgrade', buttonId: 'aiTabUpgrade', order: 30, setLocked: upSetLocked });
 })();
 </script>
+<!-- ===== AI 컴포저 탭: 🎨 콘티 — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
+<script>
+(() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다
+/* ================================================================
+   🎨 콘티 — 지금 메이커에 있는 프롬프트(컷 구성)로 「콘티 한 장」을 그린다. 영상(수십~수백 크레딧)을 만들기 전에
+   약 2크레딧으로 컷 구성·구도·카메라를 미리 본다. 그림은 로컬 도우미(v5 이상)가 Higgsfield 이미지 모델로 만든다.
+   한 장에 모든 컷을 그리므로 인물·장소가 컷마다 같게 나온다. 그림 아래에는 만들 때의 컷 표(시간·카메라·장면·대사)를 붙인다.
+   ================================================================ */
+const HELPER = 'http://127.0.0.1:8766';
+const TOKEN_KEY = 'seedanceHfHelperToken';   // 「🎞 생성 결과」 탭에서 맺은 연결을 같이 쓴다
+const NEED_VERSION = 5;
+const TABLE_KEY = 'seedanceBoards';          // 콘티를 만들 때의 컷 표 (작업 번호별, 이 브라우저에만)
+const SHEET_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4'];
+const MAX_REFS = 4;
+const ACTIVE = ['queued', 'in_progress', 'processing', 'pending'];
+const STATUS_KO = { queued: '대기 중', in_progress: '그리는 중', processing: '그리는 중', pending: '대기 중', completed: '완료', failed: '실패', nsfw: '차단됨', canceled: '취소됨', cancelled: '취소됨' };
+const FILE_MODE = location.protocol === 'file:';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+let ready = false, boards = [], pollTimer = null, busy = false, costSeq = 0;
+
+function token() { if (FILE_MODE) return ''; try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+async function call(path, init) {
+  const res = await fetch(`${HELPER}${path}`, Object.assign({}, init, {
+    headers: Object.assign({ 'X-Helper-Token': token() }, init && init.body ? { 'Content-Type': 'application/json' } : {})
+  }));
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || `HTTP ${res.status}`); e.status = res.status; throw e; }
+  return data;
+}
+function tables() { try { return JSON.parse(localStorage.getItem(TABLE_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function saveTable(id, value) {
+  try {
+    const all = tables(); all[id] = value;
+    const keep = Object.entries(all).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 40);
+    localStorage.setItem(TABLE_KEY, JSON.stringify(Object.fromEntries(keep)));
+  } catch (e) { /* 표 없이 그림만 보인다 */ }
+}
+
+/* ---------- 지금 메이커의 컷 읽기 ---------- */
+function readCuts() {
+  const timeline = (typeof contentInput !== 'undefined' && contentInput.timeline) || [];
+  let slots = [];
+  try {
+    const key = state.duration && state.duration.size ? Array.from(state.duration)[0] : '';
+    const seconds = key ? durationKeySeconds(key) : 0;
+    if (seconds > 0) slots = timeSlotsForSeconds(seconds);
+  } catch (e) { slots = []; }
+  return timeline.map((entry, index) => ({
+    time: slots.length === timeline.length ? `${slots[index]}초` : '',
+    scene: String(entry.scene || '').trim(), cam: String(entry.cam || '').trim(), dialog: String(entry.dialog || '').trim(),
+    light: String(entry.light || '').trim(), sfx: String(entry.sfx || '').trim()
+  }));
+}
+function videoRatio() { const v = ($('p_ratio') || {}).value || ''; return /^\d+:\d+$/.test(v) ? v : '16:9'; }
+function photoRefs() {
+  try { return (window.SeedanceChatPhotos ? window.SeedanceChatPhotos() : []).filter(src => /^data:image\/(png|jpeg|webp);base64,/.test(src)).slice(0, MAX_REFS); } catch (e) { return []; }
+}
+/* 칸 배치: 칸은 영상과 같은 비율. 한 장이 너무 길쭉하지 않게 열 수를 고르고, 그 모양과 가장 가까운 종이 비율을 쓴다 */
+function sheetLayout(count, ratio) {
+  const [pw, ph] = ratio.split(':').map(Number);
+  let best = null;
+  for (let cols = 1; cols <= count; cols++) {
+    const rows = Math.ceil(count / cols);
+    const aspect = (cols * pw) / (rows * ph);
+    const score = Math.abs(Math.log(aspect / 1.5)) + 0.25 * (cols * rows - count);   // 빈칸이 적은 배치를 우선
+    if (!best || score < best.score) best = { cols, rows, aspect, score };
+  }
+  const sheet = SHEET_RATIOS.map(r => { const [w, h] = r.split(':').map(Number); return { r, d: Math.abs(Math.log(best.aspect / (w / h))) }; }).sort((a, b) => a.d - b.d)[0].r;
+  return { cols: best.cols, rows: best.rows, sheet };
+}
+function boardPrompt(style, cuts, layout, ratio, refCount) {
+  const [pw, ph] = ratio.split(':').map(Number);
+  const shape = pw === ph ? 'square' : pw > ph ? 'horizontal, wider than tall' : 'vertical, taller than wide';
+  const look = style === 'photo'
+    ? 'A single film storyboard contact sheet made of photorealistic cinematic film stills: natural skin texture, soft film grain, one consistent colour grade across all panels.'
+    : 'A single hand-drawn film storyboard sheet by a professional storyboard artist, as used on a real film set. Graphite pencil and grey marker on off-white paper, loose confident sketch lines, light marker shading. NOT a photo, NOT a digital painting, NOT a 3D render.';
+  const lines = [
+    look,
+    `Layout: exactly ${cuts.length} panels in a grid of ${layout.cols} columns and ${layout.rows} rows, read left to right, top to bottom. Every panel has the same ${ratio} aspect ratio (${shape}), a thin black border and a small panel number (1 to ${cuts.length}) in a circle at its top-left corner.`,
+    style === 'photo' ? '' : 'Simple red pencil arrows inside a panel show the camera movement of that shot.',
+    'No other text anywhere: no captions, no dialogue, no subtitles, no titles, no watermark.',
+    'The same characters, the same clothes, the same location and the same props in every panel. Each panel shows a clearly different shot size or angle as described.',
+    refCount ? `The main character's face and hair follow reference image 1 exactly; clothes, setting and poses follow the script.` : '',
+    '',
+    ...cuts.map((cut, index) => `Panel ${index + 1}${cut.time ? ` (${cut.time.replace('초', 's')})` : ''}: ${cut.scene || (cut.dialog ? `the character says: "${cut.dialog}"` : 'continue the action')}${cut.cam ? ` Camera: ${cut.cam}.` : ''}${cut.light ? ` Light: ${cut.light}.` : ''}`),
+    '',
+    'Full shooting script below, for character, wardrobe and setting details only. Do not render any of its text:',
+  ].join('\n');
+  let script = '';
+  try { script = String(buildPrompt() || ''); } catch (e) { script = ''; }
+  return (lines + '\n' + script).slice(0, 11500);
+}
+
+/* ---------- 화면 ---------- */
+function setState(text, warn, link) {
+  const box = $('sbState');
+  box.textContent = text || '';
+  box.dataset.state = warn ? 'warn' : '';
+  if (link) { box.appendChild(document.createTextNode(' ')); const a = el('a', '', link.text); a.href = link.href; if (link.download) a.download = link.download; box.appendChild(a); }
+}
+function renderPlan() {
+  const cuts = readCuts();
+  const refs = photoRefs();
+  $('sbRefRow').hidden = !refs.length;
+  if (refs.length) $('sbRefText').textContent = `대화에 넣은 사진 ${refs.length}장을 인물 참조로 쓰기 (얼굴·머리)`;
+  const plan = $('sbPlan');
+  plan.textContent = '';
+  const filled = cuts.filter(cut => cut.scene).length;
+  let ok = false;
+  if (!cuts.length) plan.textContent = '아직 컷이 없어요. 대화로 기획한 뒤 「🎬 마무리」로 프롬프트를 만들면 그 컷대로 콘티를 그려요.';
+  else if (!filled) plan.textContent = `컷 ${cuts.length}개의 장면이 아직 비어 있어요. 「🎬 마무리」를 누르면 장면이 채워져요.`;
+  else {
+    const layout = sheetLayout(cuts.length, videoRatio());
+    plan.appendChild(el('b', '', `${cuts.length}컷`));
+    plan.appendChild(document.createTextNode(` · 영상 ${videoRatio()} → 한 장에 ${layout.cols}×${layout.rows}칸 (종이 ${layout.sheet})${filled < cuts.length ? ` · 장면이 빈 컷 ${cuts.length - filled}개는 대사로 그려요` : ''}`));
+    ok = true;
+  }
+  $('sbGo').disabled = !(ok && ready) || busy;
+  return ok;
+}
+async function updateCost() {
+  const out = $('sbCost');
+  out.textContent = '';
+  if (!ready || !renderPlan()) return;
+  const seq = ++costSeq;
+  const cuts = readCuts();
+  const q = new URLSearchParams({ aspect_ratio: sheetLayout(cuts.length, videoRatio()).sheet });
+  const refs = $('sbUseRefs').checked ? photoRefs().length : 0;
+  if (refs) q.set('images', String(refs));
+  try { const r = await call(`/storyboard/cost?${q}`); if (seq === costSeq) out.textContent = `약 ${Number(r.credits).toLocaleString('ko-KR')} 크레딧`; }
+  catch (e) { if (seq === costSeq) out.textContent = ''; }
+}
+function renderList() {
+  const list = $('sbList');
+  list.textContent = '';
+  const saved = tables();
+  boards.forEach(item => {
+    const card = el('div', 'sb-card');
+    card.dataset.id = item.id;
+    const top = el('div', 'sb-card-top');
+    const table = saved[item.id];
+    top.appendChild(el('b', '', STATUS_KO[item.status] || item.status));
+    let when = '';
+    try { when = new Date(item.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { when = ''; }
+    top.appendChild(el('span', '', `${when}${table ? ` · ${table.style === 'photo' ? '실사 스틸' : '연필 콘티'} · ${table.rows.length}컷` : ''}`));
+    if (item.image_url) { const a = el('a', '', '🔍 크게 보기 · 저장'); a.href = item.image_url; a.target = '_blank'; a.rel = 'noopener'; top.appendChild(a); }
+    card.appendChild(top);
+    if (item.image_url) {
+      const img = el('img', 'sb-img'); img.src = item.image_url; img.alt = '콘티'; img.loading = 'lazy'; card.appendChild(img);
+    } else {
+      card.appendChild(el('div', 'sb-wait', ACTIVE.includes(item.status) ? '콘티를 그리고 있어요… (보통 1~2분)' : '그림을 만들지 못했어요. 다시 만들어 보세요.'));
+    }
+    if (table && table.rows.length) {
+      const wrap = el('div', 'sb-table-wrap'), t = el('table', 'sb-table'), head = el('tr');
+      ['컷', '시간', '카메라', '화면과 동작', '대사'].forEach(name => head.appendChild(el('th', '', name)));
+      t.appendChild(head);
+      table.rows.forEach((row, index) => {
+        const tr = el('tr');
+        [String(index + 1), row.time, row.cam, row.scene, row.dialog].forEach(value => tr.appendChild(el('td', '', value || '')));
+        t.appendChild(tr);
+      });
+      wrap.appendChild(t); card.appendChild(wrap);
+    }
+    list.appendChild(card);
+  });
+  $('sbCount').textContent = boards.length ? `${boards.length}장` : '';
+}
+async function load() {
+  clearTimeout(pollTimer);
+  if (!ready) return;
+  try { const r = await call('/storyboard/list'); boards = Array.isArray(r.items) ? r.items : []; renderList(); }
+  catch (e) { setState(String(e.message || e), true); return; }
+  if (boards.some(item => ACTIVE.includes(item.status))) pollTimer = setTimeout(load, window.SeedanceTestPollMs || 6000);
+}
+async function refresh() {
+  ready = false;
+  if (FILE_MODE) { setState('🌐 콘티는 웹 주소로 연 메이커에서만 만들 수 있어요.', true); renderPlan(); return; }
+  try {
+    const h = await call('/health');
+    if (h.app !== 'seedance-hf-helper' || !h.cli) setState('Higgsfield 도우미가 준비되지 않았어요. 「🎞 생성 결과」 탭에서 먼저 연결해 주세요.', true);
+    else if (!h.paired) setState('이 컴퓨터의 도우미와 아직 연결되지 않았어요. 「🎞 생성 결과」 탭에서 「연결하기」를 눌러 주세요.', true);
+    else if (!(Number(h.version) >= NEED_VERSION)) setState('콘티는 새 판 도우미가 필요해요. 설치 파일을 다시 받아 한 번 실행하면 바뀝니다.', true, { text: '설치 파일 받기', href: 'tools/seedance-helper-setup.cmd', download: '시던스-도우미-설치.cmd' });
+    else { ready = true; setState('영상을 만들기 전에 컷 구성·구도·카메라를 한 장으로 미리 봐요. 영상보다 훨씬 싸요.'); }
+  } catch (e) {
+    setState('Higgsfield 도우미가 꺼져 있거나 설치되지 않았어요. 「🎞 생성 결과」 탭에서 설치·연결해 주세요.', true);
+  }
+  renderPlan();
+  if (ready) { updateCost(); load(); }
+}
+async function make() {
+  if (busy || !ready || !renderPlan()) return;
+  const cuts = readCuts();
+  const ratio = videoRatio();
+  const layout = sheetLayout(cuts.length, ratio);
+  const style = (document.querySelector('input[name="sbStyle"]:checked') || {}).value === 'photo' ? 'photo' : 'pencil';
+  const images = $('sbUseRefs').checked ? photoRefs() : [];
+  const cost = $('sbCost').textContent;
+  if (!window.confirm(`콘티 한 장을 만들까요?\n${cuts.length}컷 · ${style === 'photo' ? '실사 스틸' : '연필 콘티'}${images.length ? ` · 참조 사진 ${images.length}장` : ''}${cost ? `\n${cost}` : ''}`)) return;
+  busy = true; $('sbGo').disabled = true;
+  try {
+    const r = await call('/storyboard', { method: 'POST', body: JSON.stringify({ prompt: boardPrompt(style, cuts, layout, ratio, images.length), aspect_ratio: layout.sheet, images }) });
+    saveTable(r.id, { at: Date.now(), style, ratio, rows: cuts.map(cut => ({ time: cut.time, cam: cut.cam, scene: cut.scene, dialog: cut.dialog })) });
+    if (typeof showToast === 'function') showToast('🎨 콘티를 그리기 시작했어요 (1~2분)');
+    await load();
+  } catch (e) {
+    setState(`콘티를 만들지 못했어요: ${String(e.message || e)}`, true);
+  } finally { busy = false; renderPlan(); }
+}
+
+$('sbGo').addEventListener('click', make);
+$('sbRefresh').addEventListener('click', refresh);
+$('sbUseRefs').addEventListener('change', updateCost);
+// 시험·다른 스크립트에서 콘티 프롬프트를 볼 수 있게 (만들지는 않음)
+window.SeedanceBoard = { prompt: (style) => { const cuts = readCuts(); const ratio = videoRatio(); return boardPrompt(style === 'photo' ? 'photo' : 'pencil', cuts, sheetLayout(Math.max(1, cuts.length), ratio), ratio, 0); }, layout: sheetLayout };
+
+AITabs.register({
+  key: 'board', label: '🎨 콘티', panelId: 'aiPanelBoard', buttonId: 'aiTabBoard', order: 30,
+  onShow() { refresh(); }
+});
+})();
+</script>
+
 <!-- ===== AI 컴포저 탭: 🎞 생성 결과 (Higgsfield) — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
 <script>
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다
@@ -7053,17 +7322,27 @@ const pairFromLink = (async () => {
 })();
 // 설치·켜기를 누른 뒤에는 도우미가 뜰 때까지 3초마다 찾아본다 (최대 15분 — Node.js 설치·로그인까지 기다림)
 let waitTimer = null;
+let makeWhenReady = false;   // 「영상 만들기」를 눌렀는데 도우미가 꺼져 있었다 → 켜지면 바로 만들기 창을 연다
 function waitForHelper(untilReady = false) {
   clearInterval(waitTimer);
   const until = Date.now() + 15 * 60000;
   waitTimer = setInterval(async () => {
-    if (Date.now() > until) return clearInterval(waitTimer);
+    if (Date.now() > until) { makeWhenReady = false; return clearInterval(waitTimer); }
     await probe();
     if (untilReady ? canUse() : helper.found) {
       clearInterval(waitTimer); load(); closeSetup();
       if (canUse()) showToast('🎞 Higgsfield 도우미와 연결했어요');
+      if (canUse() && makeWhenReady) { makeWhenReady = false; openConfirm(); }
     }
-  }, 3000);
+  }, window.SeedanceTestPollMs || 3000);
+}
+// 이 컴퓨터에서 연결한 적이 있으면(코드가 저장돼 있으면) 도우미가 꺼져 있어도 「영상 만들기」를 보인다 — 누르면 도우미를 켠다
+function pairedBefore() { return !FILE_MODE && !FRAMED && !!token(); }
+function startHelperApp() {
+  const a = document.createElement('a');
+  a.href = 'seedance-helper://start';
+  a.style.display = 'none';
+  document.body.appendChild(a); a.click(); a.remove();
 }
 
 function token() { if (FILE_MODE) return ''; try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
@@ -7091,7 +7370,7 @@ async function probe() {
   }
   window.SeedanceHF = { connected: canUse() };
   const make = $('hfMakeBtn');
-  if (make) make.hidden = !canUse();
+  if (make) { make.hidden = !(canUse() || (pairedBefore() && !helper.found)); make.dataset.helper = canUse() ? 'on' : 'off'; }
   renderHelper();
   return helper;
 }
@@ -7537,7 +7816,16 @@ $('hfGo').addEventListener('click', confirmGenerate);
 $('hfCancel').addEventListener('click', () => { $('hfConfirm').hidden = true; });
 $('hfConfirm').addEventListener('keydown', event => { if (event.key === 'Escape') $('hfConfirm').hidden = true; });
 $('hfRefresh').addEventListener('click', load);
-$('hfMakeBtn').addEventListener('click', () => { if (canUse()) openConfirm(); });
+$('hfMakeBtn').addEventListener('click', async () => {
+  if (canUse()) return openConfirm();
+  await probe();   // 그 사이 켜졌을 수 있다
+  if (canUse()) return openConfirm();
+  if (helper.found) { AITabs.select('results'); return; }   // 켜져 있는데 연결·로그인 문제 → 결과 탭의 안내를 보인다
+  makeWhenReady = true;
+  showToast('도우미가 꺼져 있어 다시 켜고 있어요… 「열기」를 묻는 창이 뜨면 허용해 주세요');
+  startHelperApp();
+  waitForHelper(true);
+});
 /* ---------- 로그인 직후: 도우미가 없으면 바로 설치 안내 창 ---------- */
 function closeSetup() { const d = $('hfSetup'); if (d) d.remove(); }
 function openSetup() {

@@ -2,7 +2,7 @@
 rem Seedance maker - Higgsfield helper setup. Double-click to install.
 set NoDefaultCurrentDirectoryInExePath=1
 title Seedance helper setup
-set "SETUP_SHA=FC4B6FAF113EAE2D34BEC6A6935087C860EAC87B8B0C687EE5994A3189617483"
+set "SETUP_SHA=F75D86FB0851CB2767AD0C01F84A73747D112E299357231CA9988575F1673CD2"
 set "PS1=%TEMP%\seedance-install-%RANDOM%%RANDOM%.ps1"
 if "%SEEDANCE_BASE%"=="" set "SEEDANCE_BASE=https://hamkkebom.github.io/seedance-master-builder"
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest -UseBasicParsing -Uri ($env:SEEDANCE_BASE + '/tools/install-helper.ps1') -OutFile $env:PS1; if ((Get-FileHash $env:PS1 -Algorithm SHA256).Hash -ne $env:SETUP_SHA) { Remove-Item $env:PS1 -Force; exit 3 }"
