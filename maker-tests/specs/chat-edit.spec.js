@@ -1,0 +1,53 @@
+import { test, expect } from '@playwright/test';
+import { openMaker } from './helpers.js';
+
+/* 버그: 한 번 마무리한 뒤 대화로 고치면 기획 카드만 바뀌고 프롬프트(장면·카메라·조명 등)는 그대로였다.
+   고친 뒤: 마무리한 뒤 대화로 기획 카드가 바뀌면 자동으로 다시 마무리한다. 카드가 그대로면 다시 하지 않는다. */
+const cut = (scene, dialog = '') => ({ scene, dialog, narration: false, camera: '', light: '', sound: '' });
+const PLAN = {
+  kind: '단편 드라마', goal: '유튜브 쇼츠', ratio: '9:16', duration: '15s',
+  subject: '30대 여성', event: '연애운을 보고 안심한다', scene: '저녁 카페', dialog: '역시 사주천궁이네', tone: '따뜻함',
+  hook: '', cta: '', ending: '웃는 얼굴',
+  cuts: [cut('카페'), cut('결과'), cut('안도'), cut('웃음', '역시 사주천궁이네')],
+  photos: [], open: [], overrides: [],
+  axes: { task: ['t2v'], duration: ['15s'], genre: ['drama'], lang: ['ko'] }
+};
+const EDITED = { ...PLAN, scene: '바닷가', cuts: [cut('바닷가 산책'), cut('결과'), cut('안도'), cut('웃음', '역시 사주천궁이네')] };
+
+test('마무리한 뒤 대화로 고치면 자동으로 다시 마무리하고, 바뀐 게 없으면 다시 하지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const plans = [PLAN, EDITED, EDITED];
+  let chat = 0;
+  const finals = [];   // 「마무리」(장면을 중국어로 쓰는 메이커 AI) 요청 — 대화 요청과 달리 기획 도우미 규칙이 없다
+  await page.route('https://api.deepseek.com/**', route => {
+    const body = route.request().postData() || '';
+    if (!body.includes('[만든 뒤 수정]')) {
+      finals.push(body);   // 여기서는 불렸는지만 본다 — 빈 답을 돌려줘 마무리는 실패로 끝남
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{}' } }] }) });
+    }
+    const plan = plans[Math.min(chat++, plans.length - 1)];
+    route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: `답 ${chat}`, suggestions: [], plan }) } }] }) });
+  });
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+
+  const send = async (text, reply) => {
+    await page.fill('#aiChatInput', text);
+    await page.click('#aiChatSendBtn');
+    await expect(page.locator('#aiChatLog')).toContainText(reply);
+    await page.waitForFunction(() => !AITabs.isBusy());
+  };
+  await send('15초 사주 광고', '답 1');
+  expect(finals.length).toBe(0);   // 아직 마무리 전이면 자동으로 하지 않음
+
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:finalized')));   // 마무리했다고 표시
+  await send('장소를 바닷가로 바꿔 줘', '답 2');
+  await expect.poll(() => finals.length).toBeGreaterThan(0);   // 카드가 바뀌어 다시 마무리
+  expect(finals[0]).toContain('바닷가');   // 바뀐 카드로 마무리
+  await page.waitForFunction(() => !AITabs.isBusy());
+  const afterEdit = finals.length;
+  await expect(page.locator('#aiChatPlan')).toContainText('바닷가');
+
+  await send('고마워', '답 3');
+  expect(finals.length).toBe(afterEdit);   // 카드가 그대로면 다시 하지 않음
+});
