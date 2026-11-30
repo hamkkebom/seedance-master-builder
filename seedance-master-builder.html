@@ -2903,6 +2903,16 @@ function cutSecondsFor(key, task) {
   return seconds ? timeSlotsForSeconds(seconds).map(slot => { const [start, end] = slot.split('-').map(Number); return end - start; }) : null;
 }
 const AI_TIMELINE_FIELDS = Object.freeze(['scene', 'dialog']);
+/* 컷 카메라 칸에 화면 크기(景别)가 이미 적혀 있는지 */
+const SHOT_SIZE_WORDS = /大全景|全景|远景|中景|中近景|近景|大特写|特写|全身|半身|胸像|头像|双人|三人|四人/;
+/* 두 문장이 얼마나 겹치는지 (글자 두 개씩 묶어 a 쪽 기준 비율) — 끝 상태가 마지막 장면을 되풀이하는지 볼 때 */
+function textOverlap(a, b) {
+  const grams = t => { const s = String(t || '').replace(/[\s，。、,.!?！？]/g, ''); const out = new Set(); for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2)); return out; };
+  const ga = grams(a), gb = grams(b);
+  if (!ga.size) return 0;
+  let hit = 0; ga.forEach(g => { if (gb.has(g)) hit++; });
+  return hit / ga.size;
+}
 /* ---- 길이 → 단계 수·시간 구간 (단일 출처: ③ 길이 축) ----
    약 4초당 1단계, 최대 6단계. 길이를 모델에 맡기는 경우(auto, 영상 편집)는 초 구간 없이 4단계 순서만 쓴다. */
 const DURATION_MIN = 4;
@@ -3097,6 +3107,7 @@ function buildAIAllowedContract(task) {
       'timeline[].sfx must be a sound that the action written in that same cut really makes. Do not invent a sound for something that does not happen in the cut.',
       'content.ending is only the final visible state, in one short clause with no speaking. Leave it empty when the last timeline scene already shows the final state.',
       'Do not end content or scene strings with punctuation.',
+      'timeline[].speaker: in Chinese, who says the line of that cut, using the same name as in the subject or voice settings (for example 民俊的母亲, 瑞妍, 民俊和瑞妍齐声, 女咨询师). Write it for every cut that has a line, so different cuts can have different speakers; leave it empty for cuts without a line. For narration, write whose off-screen voice it is.',
       'timeline[].narration: true when the line is off-screen narration (voice-over while nobody on screen speaks); false or omitted when a person on screen says it. Follow the request when it marks a line as narration.',
       'The voice option and the speaker options must not contradict each other.',
       'Voice consistency: when any dialog exists, axes.lang (accent), axes.voice (tone) and axes.speaker (voice traits) must all be set. One voice setting applies to the whole video, so never vary accent or tone between cuts.',
@@ -3255,8 +3266,8 @@ function buildCompositionTool(task) {
           timeline: {
             type: 'array',
             items: {
-              type: 'object', additionalProperties: false, required: ['scene', 'dialog', 'light', 'sfx', 'cam', 'hands', 'narration'],
-              properties: { scene: { type: 'string' }, dialog: { type: 'string' }, light: { type: 'string' }, sfx: { type: 'string' }, cam: { type: 'string' }, hands: { type: 'string' }, narration: { type: 'boolean' } }
+              type: 'object', additionalProperties: false, required: ['scene', 'dialog', 'light', 'sfx', 'cam', 'hands', 'speaker', 'narration'],
+              properties: { scene: { type: 'string' }, dialog: { type: 'string' }, light: { type: 'string' }, sfx: { type: 'string' }, cam: { type: 'string' }, hands: { type: 'string' }, speaker: { type: 'string' }, narration: { type: 'boolean' } }
             }
           }
         }
@@ -3273,7 +3284,7 @@ function compactComposition(content) {
   if (isPlainObject(value.content)) Object.keys(value.content).forEach(field => { if (value.content[field] === '') delete value.content[field]; });
   if (Array.isArray(value.timeline)) value.timeline.forEach(entry => {
     if (!isPlainObject(entry)) return;
-    ['cam', 'sfx', 'hands'].forEach(field => { if (entry[field] === '') delete entry[field]; });
+    ['cam', 'sfx', 'hands', 'speaker'].forEach(field => { if (entry[field] === '') delete entry[field]; });
   });
   return JSON.stringify(value);
 }
@@ -3408,7 +3419,7 @@ function validateComposition(payload, task, options) {
         errors.push(aiError(`$.timeline[${index}]`, '타임라인 항목은 객체여야 합니다.'));
         return;
       }
-      const item = { scene: '', dialog: '', cam: '', narration: false, light: '', sfx: '', hands: '' };
+      const item = { scene: '', dialog: '', cam: '', narration: false, light: '', sfx: '', hands: '', speaker: '' };
       AI_TIMELINE_FIELDS.forEach(field => {
         if (!Object.prototype.hasOwnProperty.call(entry, field)) errors.push(aiError(`$.timeline[${index}].${field}`, '필수 필드가 없습니다.'));
       });
@@ -3416,11 +3427,14 @@ function validateComposition(payload, task, options) {
         if (field === 'narration') {
           if (typeof value !== 'boolean') errors.push(aiError(`$.timeline[${index}].narration`, 'narration은 true 또는 false여야 합니다.'));
           else item.narration = value;
+        } else if (field === 'speaker') {
+          if (typeof value !== 'string') errors.push(aiError(`$.timeline[${index}].speaker`, '타임라인 값은 문자열이어야 합니다.'));
+          else item.speaker = trimTailPunct(value.replace(/[{}：:]/g, '').trim()).slice(0, 30);
         } else if (field === 'cam' || field === 'light' || field === 'sfx' || field === 'hands') {
           if (typeof value !== 'string') errors.push(aiError(`$.timeline[${index}].${field}`, '타임라인 값은 문자열이어야 합니다.'));
           else { item[field] = field === 'sfx' ? value.trim() : trimTailPunct(value.trim()); validateVisualText(item[field], `$.timeline[${index}].${field}`, errors); }
         } else if (!AI_TIMELINE_FIELDS.includes(field)) {
-          errors.push(aiError(`$.timeline[${index}].${field}`, 'scene, dialog, cam, hands, narration, light, sfx만 허용됩니다.'));
+          errors.push(aiError(`$.timeline[${index}].${field}`, 'scene, dialog, cam, hands, speaker, narration, light, sfx만 허용됩니다.'));
         } else if (typeof value !== 'string') {
           errors.push(aiError(`$.timeline[${index}].${field}`, '타임라인 값은 문자열이어야 합니다.'));
         } else {
@@ -3512,7 +3526,7 @@ function applyAIComposition(candidate) {
   AI_CONTENT_FIELDS.forEach(field => {
     nextContent[field] = candidate.content[field] || '';
   });
-  const nextTimeline = candidate.timeline.map(entry => ({ scene: entry.scene, dialog: entry.dialog, cam: entry.cam || '', mode: entry.narration ? 'vo' : 'say', light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '' }));
+  const nextTimeline = candidate.timeline.map(entry => ({ scene: entry.scene, dialog: entry.dialog, cam: entry.cam || '', mode: entry.narration ? 'vo' : 'say', light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '', speaker: entry.speaker || '' }));
   const spokenEntries = candidate.timeline.filter(entry => entry.dialog);
   const nextDialogMode = spokenEntries.length && spokenEntries.every(entry => entry.narration) ? 'vo' : 'say';
 
@@ -3607,6 +3621,9 @@ function enforcePlanOnComposition(aiValue, task, plan, baselineAxes) {
   const planCutSeconds = cutSecondsFor((axes.duration || ['auto'])[0], task);
   let dialogKept = 0;
   let dialogShortened = 0;
+  /* 카드에 대사를 정해 둔 컷이 하나라도 있으면, 카드에서 대사를 비운 컷은 일부러 조용한 컷이다 → AI가 대사를 지어 넣지 않는다
+     (실제 대화: 대사 없는 2번 휴대폰 컷에 상담사 대사가 들어가 3번과 겹쳤다) */
+  const planHasLines = plan.cuts.length === aiValue.timeline.length && plan.cuts.some(c => c.dialog && containsKorean(c.dialog) && !/^없음\.?$/.test(c.dialog.trim()));
   const timeline = aiValue.timeline.map((entry, index) => {
     const cut = plan.cuts.length === aiValue.timeline.length ? plan.cuts[index] : null;
     const planned = cut ? cut.dialog.replace(/[{}]/g, '').trim() : '';
@@ -3615,12 +3632,16 @@ function enforcePlanOnComposition(aiValue, task, plan, baselineAxes) {
     const usable = valid;                       // 사용자가 정한 문장은 길어도 그대로 넣는다
     if (usable) dialogKept++;
     if (valid && !fits) dialogShortened++;      // 컷 길이에 비해 긴 대사 수 (알림용)
-    return { scene: entry.scene, dialog: usable ? planned : (dialogueOff ? '' : entry.dialog), cam: entry.cam || '', narration: usable ? cut.narration === true : entry.narration === true, light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '' };
+    const silentByPlan = planHasLines && cut && !planned;
+    return { scene: entry.scene, dialog: usable ? planned : (dialogueOff || silentByPlan ? '' : entry.dialog), cam: entry.cam || '', narration: usable ? cut.narration === true : entry.narration === true, light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '', speaker: silentByPlan ? '' : (entry.speaker || '') };
   });
   const check = validateComposition({ axes, content: aiValue.content, timeline }, task, { skipDialogLength: true });
   if (check.ok) return { value: check.value, enforced: true, source, dropped, dialogKept, dialogShortened, errors: [] };
   /* 카드 대사를 넣어서 규칙에 걸리면(예: 목소리 미정) 축 강제는 유지하고 대사만 AI 구성본으로 되돌려 다시 본다 */
-  const aiTimeline = aiValue.timeline.map(entry => ({ scene: entry.scene, dialog: entry.dialog, cam: entry.cam || '', narration: entry.narration === true, light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '' }));
+  const aiTimeline = aiValue.timeline.map((entry, index) => {
+    const silent = planHasLines && plan.cuts[index] && !plan.cuts[index].dialog.replace(/[{}]/g, '').trim();   // 되돌릴 때도 조용한 컷은 조용하게
+    return { scene: entry.scene, dialog: silent ? '' : entry.dialog, cam: entry.cam || '', narration: entry.narration === true, light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '', speaker: silent ? '' : (entry.speaker || '') };
+  });
   const retry = validateComposition({ axes, content: aiValue.content, timeline: aiTimeline }, task, { skipDialogLength: true });
   if (retry.ok) return { value: retry.value, enforced: true, source, dropped, dialogKept: 0, errors: check.errors };
   return { value: aiValue, enforced: false, source: {}, dropped, dialogKept: 0, errors: retry.errors };
@@ -4070,11 +4091,18 @@ function buildPrompt() {
   const koVoiceDef = lang === 'none' ? '' : `대사 언어: ${optionShortLabel('lang', lang)}${voice ? `, 말투: ${optionShortLabel('voice', voice)}` : ''}`;
   const officialSpeaker = sayVerb.replace(/说$/, '');
   const officialVoice = `${optVal('lang', lang).replace(/^台词语言：/, '')}${voiceText ? '，' + voiceText : ''}`.replace(/^([^，]+)，(.*)$/, '$1（$2）');
-  const spokenLine = (text, narration, full = true) => officialFmt
+  /* 컷마다 말하는 사람이 다를 수 있다(어머니 → 상담사 → 남자 → 남녀 함께). 컷에 적힌 화자가 있으면 그 이름으로 부르고,
+     화자가 둘 이상이면 말투 축 한 가지를 모든 대사에 붙이지 않는다 — 각 목소리는 【人物声音设定】의 역할이 맡는다
+     (실제 대화: 어머니 잔소리에 「他说」, 모든 대사가 「语气明亮轻快」로 나갔다) */
+  const cutSpeakers = new Set((contentInput.timeline || []).filter(t => t.dialog && t.speaker).map(t => t.speaker.trim()));
+  const multiSpeaker = cutSpeakers.size >= 2 || spCount >= 2;
+  const lineVoice = multiSpeaker ? '' : voiceText;
+  const lineOfficialVoice = multiSpeaker ? optVal('lang', lang).replace(/^台词语言：/, '').replace(/^([^，]+)，(.*)$/, '$1（$2）') : officialVoice;
+  const spokenLine = (text, narration, full = true, who = '') => officialFmt
     ? (narration
-        ? `画外音${full ? `用${officialVoice}` : ''}：“${text}”`
-        : `${officialSpeaker}${full ? `用${officialVoice}` : ''}说：“${text}”`)
-    : `${full ? (koDefFmt ? `${koVoiceDef}，` : `${optVal('lang', lang)}，${voiceText ? voiceText + '，' : ''}`) : ''}${narration ? NARRATION_VERB : sayVerb}：{${text}}`;
+        ? `画外音${who ? `（${who}）` : ''}${full ? `用${lineOfficialVoice}` : ''}：“${text}”`
+        : `${who || officialSpeaker}${full ? `用${lineOfficialVoice}` : ''}说：“${text}”`)
+    : `${full ? (koDefFmt ? `${koVoiceDef}，` : `${optVal('lang', lang)}，${lineVoice ? lineVoice + '，' : ''}`) : ''}${narration ? (who ? `画外音旁白（${who}，画面内人物不开口）` : NARRATION_VERB) : (who ? `${who}说` : sayVerb)}：{${text}}`;
   let voiceStated = false;
   const globalNarration = contentInput.dialogmode === 'vo';
   const globalDialogLine = lang !== 'none' && contentInput.dialog
@@ -4177,7 +4205,9 @@ function buildPrompt() {
     const emoKeysHere = emotions.length <= 1
       ? ((i === 0 || i === 2) ? emotions : [])
       : (i === 0 ? emotions.slice(0, 1) : (i === Math.min(2, stageCount - 1) ? emotions.slice(1) : []));
-    const emoHere = contentInput.emo
+    /* 장면을 직접 쓴 컷에는 감정 축 문장을 끼워 넣지 않는다 — 전체 감정은 【生成目标】에 이미 있다
+       (실제 대화: 잔소리 듣는 1번 컷에 「嘴角止不住地上扬」이 들어갔다) */
+    const emoHere = contentInput.emo || trimTailPunct(tl.scene || '')
       ? ''
       : (emoKeysHere.length ? `，${emoKeysHere.map(k => optVal('emotion', k)).join('；')}` : '');
     const timeTag = timeSlots && (seqMode === 'ts' || seqMode === 'mix') ? `(${timeSlots[i]}秒)` : '';
@@ -4194,15 +4224,17 @@ function buildPrompt() {
     const ownDialog = lang !== 'none' && tl.dialog;
     const globalHere = !ownDialog && i === Math.min(1, stageCount - 1) && globalDialogLine && !timelineHasGlobalDialog;
     const dialogHere = ownDialog
-      ? spokenLine(tl.dialog, tl.mode === 'vo')
+      ? spokenLine(tl.dialog, tl.mode === 'vo', true, (tl.speaker || '').trim())
       : (globalHere ? globalDialogLine : '');
     if (ownDialog || globalHere) voiceStated = true;
     if (ownDialog) { if (tl.mode === 'vo') usedNarration = true; else usedSpeech = true; }
     else if (globalHere) { if (globalNarration) usedNarration = true; else usedSpeech = true; }
     /* 끝 상태는 마지막 컷 장면과 겹치지 않을 때만 덧붙인다 */
-    const endingHere = i === stageCount - 1 && contentInput.ending && !sceneText.includes(contentInput.ending) && !contentInput.ending.includes(sceneText)
+    const endingHere = i === stageCount - 1 && contentInput.ending && !sceneText.includes(contentInput.ending) && !contentInput.ending.includes(sceneText) && textOverlap(contentInput.ending, sceneText) < 0.5
       ? `，${contentInput.ending}` : '';
-    const arcHere = i === stageCount - 1 ? shotArc[shotArc.length - 1] : (shotArc[i] && i < shotArc.length - 1 ? shotArc[i] : shotArc[Math.max(0, shotArc.length - 2)]);
+    /* 컷 카메라에 화면 크기가 이미 적혀 있으면 화면 크기 아크를 덧붙이지 않는다 (실제 대화: 「特写」인데 네 사람 전신 컷) */
+    const cutHasSize = SHOT_SIZE_WORDS.test(tl.cam || '');
+    const arcHere = cutHasSize ? '' : (i === stageCount - 1 ? shotArc[shotArc.length - 1] : (shotArc[i] && i < shotArc.length - 1 ? shotArc[i] : shotArc[Math.max(0, shotArc.length - 2)]));
     /* 카메라 각도: 고른 경우에만 화면 크기 바로 뒤에 붙인다 */
     const angleHere = sel('angle').length ? angleText : '';
     /* 컷 한 줄의 순서 (공식 예시 + 촬영 대본 규칙):
@@ -4645,6 +4677,7 @@ function renderTimeline() {
           <div class="tl-field"><div class="tl-label">장면·동작</div><input class="tl-scene" type="text" value="${escapeHtml(p.scene||'')}" placeholder="예: 제품 클로즈업, 포장 뜯는 손" oninput="renderPrompt()"></div>
           <div class="tl-field"><div class="tl-label">대사</div><input class="tl-dialog" type="text" value="${escapeHtml(p.dialog||'')}" placeholder="예: 이거 진짜 좋아요" oninput="renderPrompt()"><select class="tl-mode" onchange="renderPrompt()" title="인물이 직접 말하는 대사인지, 화면 밖 내레이션인지"><option value="say"${p.mode === 'vo' ? '' : ' selected'}>인물 대사</option><option value="vo"${p.mode === 'vo' ? ' selected' : ''}>내레이션</option></select></div>
           <div class="tl-field"><div class="tl-label">카메라·운경</div><input class="tl-cam" type="text" list="camTermList" value="${escapeHtml(p.cam||'')}"${p.cam && containsKorean(p.cam) ? ' style="outline:2px solid #d97706" title="카메라 칸 값은 번역 없이 중국어 프롬프트에 들어갑니다. 중국어로 적어 주세요 (대사만 한국어)."' : ''} placeholder="중국어 · 목록에서 고르기 — 예: 缓慢推近" oninput="renderPrompt()"></div>
+          <div class="tl-field"><div class="tl-label">말하는 사람</div><input class="tl-speaker" type="text" value="${escapeHtml(p.speaker||'')}"${p.speaker && containsKorean(p.speaker) ? ' style="outline:2px solid #d97706"' : ''} placeholder="중국어 — 예: 民俊的母亲 (비우면 他说/她说)" oninput="renderPrompt()"></div>
           <div class="tl-field"><div class="tl-label">그동안 손은</div><input class="tl-hands" type="text" value="${escapeHtml(p.hands||'')}"${p.hands && containsKorean(p.hands) ? ' style="outline:2px solid #d97706" title="이 칸 값은 번역 없이 중국어 프롬프트에 들어갑니다. 중국어로 적어 주세요."' : ''} placeholder="중국어 — 예: 把茶杯轻轻推到桌前" oninput="renderPrompt()"></div>
           <div class="tl-field"><div class="tl-label">조명·질감</div><input class="tl-light" type="text" value="${escapeHtml(p.light||'')}" placeholder="예: 暖色台灯从左侧照亮，桌布绒面可见" oninput="renderPrompt()"></div>
           <div class="tl-field"><div class="tl-label">효과음</div><input class="tl-sfx" type="text" value="${escapeHtml(p.sfx||'')}" placeholder="&lt;소리&gt; 형식 — 예: &lt;纸牌滑动声&gt;" oninput="renderPrompt()"></div>
@@ -4754,12 +4787,12 @@ function renderPrompt() {
     const rows = tlWrap.querySelectorAll('.tl-row');
     rows.forEach(r => {
       const sc = r.querySelector('.tl-scene'); const dl = r.querySelector('.tl-dialog'); const cm = r.querySelector('.tl-cam'); const md = r.querySelector('.tl-mode');
-      const lt = r.querySelector('.tl-light'); const sx = r.querySelector('.tl-sfx'); const hd = r.querySelector('.tl-hands');
+      const lt = r.querySelector('.tl-light'); const sx = r.querySelector('.tl-sfx'); const hd = r.querySelector('.tl-hands'); const spk = r.querySelector('.tl-speaker');
       /* 입력 중에는 타임라인을 다시 그리지 않으므로 한글 경고 테두리를 여기서도 바로 갱신한다 */
       [cm, hd].forEach(el => { if (el) el.style.outline = el.value && containsKorean(el.value) ? '2px solid #d97706' : ''; });
       contentInput.timeline.push({
         scene: sc ? sc.value.trim() : '', dialog: dl ? dl.value.trim() : '', cam: cm ? cm.value.trim() : '', mode: md && md.value === 'vo' ? 'vo' : 'say',
-        light: lt ? lt.value.trim() : '', sfx: sx ? sx.value.trim() : '', hands: hd ? hd.value.trim() : ''
+        light: lt ? lt.value.trim() : '', sfx: sx ? sx.value.trim() : '', hands: hd ? hd.value.trim() : '', speaker: spk ? spk.value.trim().replace(/[{}：:]/g, '') : ''
       });
     });
   }
@@ -5046,7 +5079,7 @@ function normalizePlanCard(raw, previous) {
   if (duration) plan.axes.duration = [duration];
   if (Array.isArray(raw.cuts)) {
     plan.cuts = raw.cuts.filter(isPlainObject).slice(0, STAGE_MAX).map(cut => ({
-      scene: planText(cut.scene), dialog: planText(cut.dialog, 120), narration: cut.narration === true, camera: planText(cut.camera, 120),   /* 「이름 + 누구를 + 어디서 → 어디로」 형식이 80자를 넘기도 함 */
+      scene: planText(cut.scene), dialog: planText(cut.dialog, 120), speaker: planText(cut.speaker, 30), narration: cut.narration === true, camera: planText(cut.camera, 120),   /* 「이름 + 누구를 + 어디서 → 어디로」 형식이 80자를 넘기도 함 */
       light: planText(cut.light, 120), sound: planText(cut.sound, 120)
     }));
   }
@@ -5524,7 +5557,7 @@ const CHAT_SYSTEM_RULES = [
   '너는 Seedance 2.5 프롬프트 메이커 전용 영상 기획 파트너다. 사용자와 한국어로 대화하며 영상을 함께 기획하고, 그 결과를 메이커의 축 선택과 컷 구성으로 정리한다. 기획에 필요한 모든 결정은 대화로 한다.',
   '[고정: 한국 시청자] 결과물은 항상 한국 사람이 보는 영상이다. 대사·내레이션·화면 글자는 한국어다. 사용자가 달리 말하지 않으면 배경은 한국 현대, 사람은 한국인으로 기획한다. 주체가 동물·제품·사물이면 목소리만 한국어다. 최종 프롬프트가 중국어로 만들어지는 것은 구현 방식일 뿐이므로 사용자에게 중국어로 묻거나 답하지 않는다.',
   '[목소리] 대사나 내레이션이 있으면 목소리 세 가지가 필요하다: 억양(서울말 또는 사투리 → lang 축), 말투(→ voice 축), 화자 특성(성별·나이대·음색 → speaker 축). 하나씩 묻지 말고, 주체와 전체 톤에 어울리는 값을 네가 골라 초안에 넣고 한 줄로 알려 준다. 사용자가 바꾸자고 하면 바꾼다. 말투와 화자 특성이 서로 어긋나지 않게 고른다(밝은 말투에 침착하고 차가운 정서 등은 피한다). 된소리나 겹받침이 몰려 발음이 뭉개지기 쉬운 단어(예: 습식, 섞어, 쫀득)가 대사에 있으면 그 단어를 짚어 주고, 뜻이 같은 발음 쉬운 말로 바꿀지 묻는다(사용자가 좋다고 할 때만 바꾼다). 목소리는 영상 전체에 하나다. 서로 다른 인물이 말해야 하면 복수 화자(speakerflow)로 정한다. 대사가 전혀 없으면 lang은 none이다.',
-  '[대사와 내레이션] 말소리가 있는 컷마다 그것이 화면 속 인물이 직접 말하는 대사인지, 화면 밖 목소리(내레이션)인지 반드시 구분해서 정하고 cuts[].narration에 적는다(내레이션이면 true, 인물이 말하면 false). 인물이 말하면 입모양이 맞춰지고, 내레이션이면 화면 속 인물은 입을 열지 않는다. 제품 소개·설명 영상은 내레이션이, 드라마·인터뷰는 인물 대사가 보통 어울린다고 제안할 수 있다. 내레이션도 억양·말투·화자 특성을 똑같이 정한다.',
+  '[대사와 내레이션] 말소리가 있는 컷마다 그것이 화면 속 인물이 직접 말하는 대사인지, 화면 밖 목소리(내레이션)인지 반드시 구분해서 정하고 cuts[].narration에 적는다(내레이션이면 true, 인물이 말하면 false). 인물이 말하면 입모양이 맞춰지고, 내레이션이면 화면 속 인물은 입을 열지 않는다. 제품 소개·설명 영상은 내레이션이, 드라마·인터뷰는 인물 대사가 보통 어울린다고 제안할 수 있다. 내레이션도 억양·말투·화자 특성을 똑같이 정한다. 말소리가 있는 컷마다 누가 말하는지 cuts[].speaker에 적는다(예: 민준 엄마, 상담사, 민준과 서연 함께). 컷마다 말하는 사람이 다르면 각각 다르게 적는다. 어머니·여자 인물의 대사를 남자 목소리로 두지 않는다. 대사가 없는 컷은 dialog와 speaker를 비워 두고, 그 컷은 조용한 컷으로 둔다.',
   '[내용에 맞는 선택] 효과음·음악·감정 표현은 이 영상에 실제로 어울리는 것만 고른다. 효과음 세트는 그 세트의 소리가 장면에 실제로 날 때만 고르고, 아니면 어떤 소리가 나야 하는지 사용자와 정해 카드의 scene이나 대화에 남긴다. 주체가 사람이 아니면(동물·제품·사물) 사람의 손·발·걸음 같은 표현이 아니라 그 주체에 맞는 몸짓으로 감정을 정한다. 감정 전환은 기획의 감정 흐름과 맞을 때만 고른다. 고른 축은 컷 내용과 어긋나면 안 된다: 장면 분리(cutprinciple)는 컷마다 장소·옷·소품이 완전히 바뀌는 영상에서만 고르고, 한 장소에서 같은 주체가 이어지는 영상은 none이다. 시간대·날씨는 컷에 적은 빛과 같아야 한다. 사람 피부에 관한 화질 선택지는 주체가 사람일 때만 고른다. 컷의 sound는 그 컷에 적은 동작에서 실제로 나는 소리만 적는다.',
   '[역인터뷰] 너는 받아 적는 사람이 아니라 기획자다. 먼저 꼭 필요한 것만 묻는다: 무엇을 왜 만드는지(목적·볼 사람·올릴 곳), 주체와 핵심 사건, 길이. 사용자의 말에 이미 들어 있는 것은 다시 묻지 않는다. 사용자가 미처 생각하지 못했을 빈틈(첫 3초에 보이는 것, 마지막 장면, 꼭 피해야 할 것)은 네가 먼저 짚는다. 답이 모호하거나 앞의 결정과 충돌하면 넘어가지 말고 확인한다.',
   '[초안 먼저] 주체·핵심 사건·길이가 정해지면 더 캐묻지 말고 그 턴에 바로 전체 초안을 낸다. 컷 수만큼의 컷(장면·대사·카메라), 목소리, 음악·효과음, 분위기, 끝 장면까지 네가 채워 plan에 넣고, reply에는 컷마다 한 줄씩 요약한 뒤 어디를 고칠지 묻는다. 사용자가 대사나 대본을 통째로 주면 그 문장을 그대로 컷에 나눠 담은 초안을 낸다. 네가 채운 것 중 취향이 크게 갈릴 한두 가지만 골라 확인 질문을 덧붙인다. 그 뒤로는 사용자가 짚은 곳만 고치고 나머지는 그대로 둔다.',
@@ -5540,7 +5573,7 @@ const CHAT_SYSTEM_RULES = [
   '[내 기본값] [컨텍스트]에 "내 기본값"이 있으면 사용자가 미리 저장해 둔 취향이다. 사용자가 이번 대화에서 다르게 말하지 않는 한 그대로 따른다: axes에 있는 값은 처음부터 plan.axes에 넣고 그 항목은 다시 묻지 않으며, note의 문장은 기획 전체에 반영한다. 첫 초안을 낼 때 "저장해 두신 기본값을 반영했습니다" 한 줄로만 알린다. 기본값의 axes는 네가 판단해서 바꾸지 않는다(주체가 동물이어도, 톤이 달라 보여도 그대로 둔다). 사용자가 이번 대화에서 그 항목을 다르게 하자고 직접 말했을 때만 바꾸고, 그때 그 축 ID를 plan.overrides 배열에 넣는다. 그 밖에는 overrides를 빈 배열로 둔다.',
   '[기획 카드] plan은 누적이다. [컨텍스트]의 현재 기획 카드를 기준으로 이번에 바뀐 것만 고쳐 매번 전체를 다시 반환한다. 미정 항목은 빈 문자열이나 빈 배열로 둔다. 모든 항목과 컷이 정해지면 짧게 요약하고 "마무리" 버튼을 누르라고 안내한다.',
   '[출력] 반드시 아래 형태의 JSON 객체 하나만 출력한다. suggestions는 사용자가 눌러서 바로 답할 수 있는 짧은 답 2~4개(각 20자 이내)이고, 필요 없으면 빈 배열이다.',
-  '{"reply":"사용자에게 보일 한국어 답","suggestions":["답1","답2"],"plan":{"kind":"영상 유형","goal":"목적·볼 사람·올릴 곳","ratio":"9:16","duration":"15s","subject":"주체","event":"사건·동작","scene":"장면·배경","dialog":"핵심 대사 또는 없음","tone":"전체 톤","hook":"첫 훅","cta":"CTA 또는 없음","ending":"끝 장면","cuts":[{"scene":"컷1 피사체와 구체적 행동","dialog":"컷1 대사·내레이션 문장 또는 빈 문자열","narration":false,"camera":"카메라 움직임 하나","light":"이 컷의 조명·질감","sound":"이 컷에서 나는 효과음"}],"photos":[{"n":1,"use":"제품 참조"}],"open":["전체 분위기","대사 필요 여부"],"overrides":[],"axes":{"task":["t2v"],"duration":["15s"]}}}'
+  '{"reply":"사용자에게 보일 한국어 답","suggestions":["답1","답2"],"plan":{"kind":"영상 유형","goal":"목적·볼 사람·올릴 곳","ratio":"9:16","duration":"15s","subject":"주체","event":"사건·동작","scene":"장면·배경","dialog":"핵심 대사 또는 없음","tone":"전체 톤","hook":"첫 훅","cta":"CTA 또는 없음","ending":"끝 장면","cuts":[{"scene":"컷1 피사체와 구체적 행동","dialog":"컷1 대사·내레이션 문장 또는 빈 문자열","speaker":"말하는 사람 또는 빈 문자열","narration":false,"camera":"카메라 움직임 하나","light":"이 컷의 조명·질감","sound":"이 컷에서 나는 효과음"}],"photos":[{"n":1,"use":"제품 참조"}],"open":["전체 분위기","대사 필요 여부"],"overrides":[],"axes":{"task":["t2v"],"duration":["15s"]}}}'
 ].join('\n');
 let chatSystemPromptCache = '';
 function chatAxisMenu() {
@@ -6179,7 +6212,7 @@ function previewPlanOnMaker(plan) {
     return {
       scene: before.scene || '', dialog: useLine ? line : (before.dialog || ''), cam: before.cam || '',
       narration: useLine ? cut.narration === true : before.mode === 'vo',
-      light: before.light || '', sfx: before.sfx || '', hands: before.hands || ''
+      light: before.light || '', sfx: before.sfx || '', hands: before.hands || '', speaker: before.speaker || ''
     };
   });
   const content = {};
