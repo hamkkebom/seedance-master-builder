@@ -24,7 +24,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 5;
+const VERSION = 6;   // 6: 콘티 그림을 영상 참조 사진으로 가져오기(/storyboard/image)
 const PORT = Number(process.env.SEEDANCE_HF_PORT) || 8766;   // 8765는 CLI 로그인이 쓴다
 const DAILY_LIMIT = Math.max(1, Number(process.env.SEEDANCE_HF_DAILY_LIMIT) || 30);
 const DAILY_SECONDS = Math.max(4, Number(process.env.SEEDANCE_HF_DAILY_SECONDS) || 600);
@@ -450,6 +450,26 @@ const server = http.createServer(async (req, res) => {
       } finally { creating = false; saved.cleanup(); }
     }
     /* ---------- 콘티(스토리보드) ---------- */
+    // 내가 만든 콘티 그림을 받아 data URL로 돌려준다 → 메이커가 영상의 참조 사진(图N)으로 넣는다.
+    // Higgsfield 그림 주소는 브라우저가 직접 읽을 수 없어(CORS) 도우미가 대신 받는다. 이 도우미로 만든 콘티만.
+    if (path === '/storyboard/image' && req.method === 'GET') {
+      const id = String(url.searchParams.get('id') || '');
+      if (!UUID.test(id)) return send(res, 400, { error: '콘티 번호가 올바르지 않습니다.' }, cors);
+      if (!(Array.isArray(state.boards) && state.boards.includes(id))) return send(res, 404, { error: '이 컴퓨터에서 만든 콘티가 아니에요.' }, cors);
+      const job = await getJob(id);
+      const src = job && String(job.status) === 'completed' ? safeUrl(job.result_url) : '';
+      if (!src) return send(res, 409, { error: '콘티가 다 그려진 뒤에 쓸 수 있어요.' }, cors);
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 60000);
+        const r = await fetch(src, { signal: ctrl.signal }).finally(() => clearTimeout(timer));
+        const type = String(r.headers.get('content-type') || '').split(';')[0].trim();
+        if (!r.ok || !/^image\/(png|jpeg|webp)$/.test(type)) return send(res, 502, { error: '콘티 그림을 받지 못했어요.' }, cors);
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (buf.length > MAX_IMAGE_BYTES) return send(res, 413, { error: '콘티 그림이 10MB를 넘어 참조로 쓸 수 없어요.' }, cors);
+        return send(res, 200, { data: `data:${type};base64,${buf.toString('base64')}` }, cors);
+      } catch { return send(res, 502, { error: '콘티 그림을 받지 못했어요. 인터넷 연결을 확인해 주세요.' }, cors); }
+    }
     if (path === '/storyboard/list' && req.method === 'GET') {
       const mine = new Set(Array.isArray(state.boards) ? state.boards : []);
       if (!mine.size) return send(res, 200, { items: [], usedToday: boardsToday(), dailyLimit: BOARD_DAILY }, cors);

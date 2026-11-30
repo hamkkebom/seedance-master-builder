@@ -17,7 +17,7 @@ async function open(page, { health, token } = {}) {
   await page.goto(MAKER_URL);
   return state;
 }
-const OK = { ok: true, app: 'seedance-hf-helper', version: 5, cli: true, paired: false };
+const OK = { ok: true, app: 'seedance-hf-helper', version: 6, cli: true, paired: false };
 
 test('도우미가 없으면 설치 안내가 화면을 덮어 대화를 못 하고, 도우미가 뜨면 저절로 걷힌다', async ({ page }) => {
   const state = await open(page);
@@ -40,7 +40,7 @@ test('도우미가 이미 켜져 있으면 안내가 뜨지 않는다', async ({
 });
 
 test('예전 판 도우미면 새 판 설치를 안내한다', async ({ page }) => {
-  const state = await open(page, { health: { ...OK, version: 4 } });
+  const state = await open(page, { health: { ...OK, version: 5 } });
   await expect(page.locator('#helperGate')).toContainText('새 판으로 바꿔 주세요');
   state.health = OK;
   await expect(page.locator('#helperGate')).toHaveCount(0);

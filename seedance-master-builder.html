@@ -1346,6 +1346,16 @@
   .hgate .hg-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.55; }
   .hgate .hg-steps small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
   .hgate a.btn { text-decoration: none; }
+  /* 만들기 창의 콘티 고르기 */
+  .hf-board-pick { margin-top: 8px; padding: 8px; border: 1px dashed var(--border); border-radius: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .hf-board-pick[hidden] { display: none; }
+  .hf-board-pick small { color: var(--muted); font-size: 11.5px; }
+  .hf-board-row { display: flex; gap: 6px; overflow-x: auto; }
+  .hf-board-row button { flex: 0 0 auto; padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; cursor: pointer; }
+  .hf-board-row button:hover, .hf-board-row button:focus-visible { border-color: var(--accent); }
+  .hf-board-row button:disabled { opacity: .5; cursor: wait; }
+  .hf-board-row img { display: block; height: 72px; border-radius: 6px; }
+  .sb-card-top .sb-make { margin-left: auto; }
   .hgate .hg-big { display: block; text-align: center; font-size: 15px; padding: 12px; }
   .hgate .hg-wait { display: flex; align-items: center; gap: 8px; justify-content: center; color: var(--muted); font-size: 12px; }
   .hgate .hg-wait::before { content: ''; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: gateSpin .8s linear infinite; }
@@ -2220,7 +2230,9 @@
     <p class="hf-balance" id="hfBalance"></p>
     <div class="hf-refs" id="hfRefsBox">
       <div class="hf-refs-head"><b>📷 참조 사진</b> <span id="hfRefsNote">없으면 글로만 만들어요</span>
-        <label class="btn ghost hf-refs-add">＋ 사진 추가<input type="file" id="hfRefsFile" accept="image/png,image/jpeg,image/webp" multiple hidden></label></div>
+        <label class="btn ghost hf-refs-add">＋ 사진 추가<input type="file" id="hfRefsFile" accept="image/png,image/jpeg,image/webp" multiple hidden></label>
+        <button type="button" class="btn ghost hf-refs-add" id="hfRefsBoard">🎨 콘티 가져오기</button></div>
+      <div class="hf-board-pick" id="hfBoardPick" hidden></div>
       <div class="hf-refs-list" id="hfRefsList"></div>
     </div>
     <label class="hf-draft" id="hfDraftRow"><input type="checkbox" id="hfDraft"> <span><b>✏️ 초안 먼저 (싸게)</b> 마음에 들면 결과에서 「✅ 이걸로 확정」을 눌러 고화질로 만들어요</span></label>
@@ -7294,6 +7306,14 @@ function renderList() {
     try { when = new Date(item.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { when = ''; }
     top.appendChild(el('span', '', `${when}${table ? ` · ${table.style === 'photo' ? '실사 스틸' : '연필 콘티'} · ${table.rows.length}컷` : ''}`));
     if (item.image_url) { const a = el('a', '', '🔍 크게 보기 · 저장'); a.href = item.image_url; a.target = '_blank'; a.rel = 'noopener'; top.appendChild(a); }
+    if (item.status === 'completed' && item.image_url) {
+      const mk = el('button', 'btn primary sb-make', '🎞 이 콘티로 영상 만들기'); mk.type = 'button';
+      mk.addEventListener('click', () => {
+        if (table && table.style !== 'photo' && !confirm('연필 콘티는 그림체까지 영상에 옮겨져요. 실사 스틸 콘티를 권해요. 그래도 이 콘티로 만들까요?')) return;
+        window.dispatchEvent(new CustomEvent('seedance:make-video', { detail: { boardId: item.id } }));
+      });
+      top.appendChild(mk);
+    }
     card.appendChild(top);
     if (item.image_url) {
       const img = el('img', 'sb-img'); img.src = item.image_url; img.alt = '콘티'; img.loading = 'lazy'; card.appendChild(img);
@@ -7447,7 +7467,7 @@ async function probe() {
   if (FILE_MODE) { helper = { found: false, paired: false, cli: false, account: null, checked: true }; window.SeedanceHF = { connected: false }; renderHelper(); return helper; }
   try {
     const h = await call('/health');
-    helper = Object.assign(helper, { found: h.app === 'seedance-hf-helper', paired: !!h.paired, cli: !!h.cli, checked: true });
+    helper = Object.assign(helper, { found: h.app === 'seedance-hf-helper', paired: !!h.paired, cli: !!h.cli, version: Number(h.version) || 0, checked: true });
     if (helper.paired && helper.cli) {
       try { helper.account = await call('/account'); } catch (e) { helper.account = { error: String(e.message || e) }; }
     }
@@ -7781,6 +7801,7 @@ function openConfirm() {
   // 대화에 넣은 사진을 참조 사진으로 그대로 (메이커 프롬프트의 图1·图2… 순서)
   try { refs = (window.SeedanceChatPhotos ? window.SeedanceChatPhotos() : []).filter(src => /^data:image\/(png|jpeg|webp);base64,/.test(src)).slice(0, MAX_REFS); } catch (e) { refs = []; }
   renderRefs();
+  $('hfBoardPick').hidden = true;
   const text = (typeof lastPromptCn === 'string' && lastPromptCn) ? lastPromptCn : (($('promptOut') || {}).textContent || '');
   const placeholders = (text.match(/<[^<>\n]{1,24}>/g) || []).filter(t => /[一-鿿]/.test(t) && /画面|主体|事件|描述|文案|台词/.test(t)).length;
   $('hfDur').value = String(defaultDuration());
@@ -7839,6 +7860,43 @@ $('hfRefsFile').addEventListener('change', async event => {
   }
   renderRefs(); checkReady(); updateCost();
 });
+/* 콘티 탭에서 만든 콘티 그림을 참조 사진(图N)으로 넣는다 — 실사 스틸 콘티를 참조로 넣으면 구도·인물·옷·색이 따라온다
+   (2026-11-30 효심말벗 시험). 연필 콘티는 그림체까지 영상에 옮겨져 실패했다. 그림은 도우미가 대신 받아 준다(v6) */
+const BOARD_REF_VERSION = 6;
+async function addBoardRef(id) {
+  if (refs.length >= MAX_REFS) { showToast(`참조 사진은 ${MAX_REFS}장까지예요`, true); return false; }
+  if (!(helper.version >= BOARD_REF_VERSION)) { $('hfWarn').textContent = '콘티를 참조로 쓰려면 새 판 도우미가 필요해요. 설치 파일을 다시 받아 한 번 실행해 주세요.'; return false; }
+  try {
+    const r = await call(`/storyboard/image?id=${encodeURIComponent(id)}`);
+    if (!/^data:image\/(png|jpeg|webp);base64,/.test(String(r.data || ''))) throw new Error('콘티 그림을 받지 못했어요.');
+    refs.push(r.data);
+    renderRefs(); checkReady(); updateCost();
+    return true;
+  } catch (e) { $('hfWarn').textContent = String(e.message || e); return false; }
+}
+async function openBoardPick() {
+  const box = $('hfBoardPick');
+  if (!box.hidden) { box.hidden = true; return; }
+  box.hidden = false;
+  box.textContent = '';
+  box.appendChild(el('small', '', '콘티를 불러오는 중…'));
+  let items = [];
+  try { items = ((await call('/storyboard/list')).items || []).filter(b => b.status === 'completed' && (b.thumb_url || b.image_url)); }
+  catch (e) { box.textContent = ''; box.appendChild(el('small', '', String(e.message || e))); return; }
+  box.textContent = '';
+  if (!items.length) { box.appendChild(el('small', '', '아직 만든 콘티가 없어요. 「🎨 콘티」 탭에서 먼저 만들어 주세요.')); return; }
+  box.appendChild(el('small', '', '눌러서 참조 사진으로 넣어요. 실사 스틸 콘티가 잘 따라가요 — 연필 콘티는 그림체까지 영상에 옮겨져요.'));
+  const row = el('div', 'hf-board-row');
+  items.slice(0, 12).forEach(item => {
+    const b = el('button'); b.type = 'button'; b.title = '이 콘티를 참조로 넣기';
+    const img = document.createElement('img'); img.src = item.thumb_url || item.image_url; img.alt = '콘티'; img.loading = 'lazy';
+    b.appendChild(img);
+    b.addEventListener('click', async () => { b.disabled = true; if (await addBoardRef(item.id)) box.hidden = true; b.disabled = false; });
+    row.appendChild(b);
+  });
+  box.appendChild(row);
+}
+$('hfRefsBoard').addEventListener('click', openBoardPick);
 // 초안 확정: 초안의 프롬프트·길이·비율·사진은 도우미가 초안에서 그대로 가져온다 → 여기서는 해상도만
 function openFinalize(item) {
   const dlg = $('hfConfirm');
@@ -7894,7 +7952,12 @@ async function confirmGenerate() {
   }
 }
 // 대화의 「🎞 바로 영상 만들기」 칩 (자유대화 탭이 보낸다 — 탭끼리는 이벤트로만 이야기)
-window.addEventListener('seedance:make-video', () => { if (canUse()) openConfirm(); else { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } } });
+window.addEventListener('seedance:make-video', event => {
+  const boardId = event && event.detail && event.detail.boardId;
+  if (!canUse()) { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } return; }
+  openConfirm();
+  if (boardId) addBoardRef(boardId);
+});
 
 const copy = $('copyBtn');
 if (copy) copy.addEventListener('click', () => { if (canUse()) setTimeout(openConfirm, 350); });
@@ -8466,7 +8529,7 @@ AITabs.register({
 (function helperGate() {
   try {
     const HELPER = 'http://127.0.0.1:8766';
-    const NEED = 5;                       // 콘티 탭까지 쓰는 도우미 판
+    const NEED = 6;                       // 6: 콘티를 영상 참조로 가져오기까지
     const TOKEN_KEY = 'seedanceHfHelperToken';
     const FILE_MODE = location.protocol === 'file:' && !window.SeedanceHelperGateTest;
     const FRAMED = (() => { try { return window.top !== window.self; } catch (e) { return true; } })();
