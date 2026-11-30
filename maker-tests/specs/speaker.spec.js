@@ -98,3 +98,39 @@ test('기획 카드에 대사가 있으면, 카드에서 대사를 비운 컷에
   expect(r.rows[1].speaker).toBe('');
   expect(r.rows[0].speaker).toBe('民俊的母亲');
 });
+
+/* 목소리 설정(【人物声音设定】)이 컷의 말하는 사람과 같은 이름을 쓴다 — 대사는 「民俊的母亲说」인데
+   목소리는 「角色 1：男朋友」면 모델이 어느 목소리가 누구인지 알 수 없다 */
+const voiceBlock = out => (out.split('【人物声音设定】')[1] || '').split('\n\n')[0];
+
+test('화자 여럿(역할 축)일 때 목소리 설정이 컷의 말하는 사람 이름을 쓰고, 성별이 맞는 역할에 짝짓는다', async ({ page }) => {
+  await openMaker(page);
+  const out = await build(page, { speakerflow: ['2'], sp1_role: ['bf'], sp1_char: ['male20', 'calmV'], sp2_role: ['gf'], sp2_char: ['fem40', 'warmV'] }, [
+    { scene: '母亲站在厨房门口', dialog: '언제 결혼할 거니', speaker: '民俊的母亲' },
+    { scene: '民俊叹气', dialog: '알았어요', speaker: '民俊' },
+    { scene: '两人对视', dialog: '같이 가자', speaker: '民俊和母亲齐声', mode: 'vo' },
+  ]);
+  const block = voiceBlock(out);
+  expect(block).toMatch(/角色 \d：民俊（二十多岁男性/);
+  expect(block).toMatch(/角色 \d：民俊的母亲（四十多岁女性/);
+  expect(block).not.toContain('齐声');                       // 함께 말하기는 목소리 하나가 아니다
+  expect(block).toContain('2 种声音');
+});
+
+test('화자 칸이 하나인데 컷에 말하는 사람이 여럿이면 「한 목소리로 끝까지」라고 하지 않고 사람마다 나눈다', async ({ page }) => {
+  await openMaker(page);
+  const out = await build(page, { speakerflow: ['none'], speaker: ['fem40', 'warmV'] }, [
+    { scene: '母亲唠叨', dialog: '언제 결혼할 거니', speaker: '民俊的母亲' },
+    { scene: '咨询师微笑', dialog: '좋은 인연이 와요', speaker: '男咨询师' },
+  ]);
+  const block = voiceBlock(out);
+  expect(block).not.toContain('全程保持该声线');
+  expect(block).toMatch(/民俊的母亲（四十多岁女性/);
+  expect(block).toContain('男咨询师');
+});
+
+test('컷에 말하는 사람을 안 적었으면 목소리 설정은 예전 그대로다', async ({ page }) => {
+  await openMaker(page);
+  const out = await build(page, { speakerflow: ['2'], sp1_role: ['bf'], sp1_char: ['male20'], sp2_role: ['gf'], sp2_char: ['fem20'] }, [{ scene: '他笑', dialog: '안녕' }]);
+  expect(voiceBlock(out)).toMatch(/角色 1：男朋友/);
+});
