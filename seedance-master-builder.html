@@ -3128,7 +3128,7 @@ function buildAIAllowedContract(task) {
       'timeline[].sfx must be a sound that the action written in that same cut really makes. Do not invent a sound for something that does not happen in the cut.',
       'content.ending is only the final visible state, in one short clause with no speaking. Leave it empty when the last timeline scene already shows the final state.',
       'Do not end content or scene strings with punctuation.',
-      'timeline[].speaker: in Chinese, who says the line of that cut, using the same name as in the subject or voice settings (for example 民俊的母亲, 瑞妍, 民俊和瑞妍齐声, 女咨询师). Write it for every cut that has a line, so different cuts can have different speakers; leave it empty for cuts without a line. For narration, write whose off-screen voice it is.',
+      'timeline[].speaker: in Chinese, who says the line of that cut, using the same name as in the subject or voice settings (for example 民俊的母亲, 瑞妍（女）, 民俊（男）, 民俊和瑞妍齐声, 女咨询师). When the name alone does not show whether the speaker is a man or a woman, add （女） or （男） after the name, and use the same name and mark in every cut. Write it for every cut that has a line, so different cuts can have different speakers; leave it empty for cuts without a line. For narration, write whose off-screen voice it is.',
       'timeline[].narration: true when the line is off-screen narration (voice-over while nobody on screen speaks); false or omitted when a person on screen says it. Follow the request when it marks a line as narration.',
       'The voice option and the speaker options must not contradict each other.',
       'Voice consistency: when any dialog exists, axes.lang (accent), axes.voice (tone) and axes.speaker (voice traits) must all be set. One voice setting applies to the whole video, so never vary accent or tone between cuts.',
@@ -4069,13 +4069,32 @@ function buildPrompt() {
   const spCount = speakerflow === '2' ? 2 : speakerflow === '3' ? 3 : speakerflow === '4' ? 4 : 0;
   /* 컷에 적힌 말하는 사람(나온 순서대로). 「A和B齐声」처럼 여럿이 함께 말하는 것은 목소리 하나로 세지 않는다 */
   const GROUP_SPEAKER = /和|与|跟|齐声|一起|同时|大家|众人|全体/;
+  /* 말하는 사람 칸은 「瑞妍（女）」처럼 성별을 붙일 수 있다 — 이름만으로 남녀를 알 수 없을 때 목소리를 맞게 짝짓기 위해.
+     성별 표시는 짝짓기에만 쓰고 프롬프트에는 이름만 나간다 */
+  const GENDER_MARK = /\s*[（(]\s*(女|男|여|남|여자|남자|여성|남성)\s*[)）]\s*$/;
+  const speakerName = raw => String(raw || '').trim().replace(GENDER_MARK, '').trim();
+  const markedGender = {};
   const cutSpeakerNames = [];
   (contentInput.timeline || []).forEach(t => {
-    const who = (t.dialog && t.speaker || '').trim();
+    const raw = (t.dialog && t.speaker || '').trim();
+    const who = speakerName(raw);
+    const m = GENDER_MARK.exec(raw);
+    if (who && m) markedGender[who] = /女|여/.test(m[1]) ? 'f' : 'm';
     if (who && !GROUP_SPEAKER.test(who) && !cutSpeakerNames.includes(who)) cutSpeakerNames.push(who);
   });
-  const nameGender = name => /母亲|妈|女|姐|妹|奶奶|外婆|婆|阿姨|妻|她|姑娘|小姐|夫人|女士|闺女|女儿/.test(name) ? 'f'
-    : /父亲|爸|男|哥|弟|爷|叔|伯|夫|他|先生|儿子|小伙/.test(name) ? 'm' : '';
+  /* 성별: ① 칸에 붙인 표시 ② 이름 자체(母亲·哥哥…) ③ 주체·외모 글에서 그 이름 바로 뒤의 설명(「瑞妍（二十多岁女人）」) */
+  const FEMALE_WORD = /母亲|妈|女|姐|妹|奶奶|外婆|婆|阿姨|妻|她|姑娘|小姐|夫人|女士|闺女|女儿/;
+  const MALE_WORD = /父亲|爸|男|哥|弟|爷|叔|伯|夫|他|先生|儿子|小伙/;
+  const describedText = [contentInput.subject, contentInput.look].join(' ');
+  const nameGender = name => {
+    if (markedGender[name]) return markedGender[name];
+    if (FEMALE_WORD.test(name)) return 'f';
+    if (MALE_WORD.test(name)) return 'm';
+    const at = name ? describedText.indexOf(name) : -1;
+    if (at < 0) return '';
+    const near = describedText.slice(at + name.length, at + name.length + 14).split(/[，,。；;、]|和|与/)[0];
+    return FEMALE_WORD.test(near) ? 'f' : MALE_WORD.test(near) ? 'm' : '';
+  };
   const charGender = keys => keys.some(k => /^fem/.test(k)) ? 'f' : keys.some(k => /^male/.test(k)) ? 'm' : '';
   /* 목소리 설정의 역할을 컷의 말하는 사람 이름과 맞춘다 — 대사는 「民俊的母亲说」인데 목소리는 「角色 1：男朋友」로
      부르면 모델이 어느 목소리가 누구인지 알 수 없다. 성별이 맞는 역할에 나온 순서대로 짝짓고, 짝이 없으면 역할 이름 그대로 */
@@ -4268,7 +4287,7 @@ function buildPrompt() {
     const ownDialog = lang !== 'none' && tl.dialog;
     const globalHere = !ownDialog && i === Math.min(1, stageCount - 1) && globalDialogLine && !timelineHasGlobalDialog;
     const dialogHere = ownDialog
-      ? spokenLine(tl.dialog, tl.mode === 'vo', true, (tl.speaker || '').trim())
+      ? spokenLine(tl.dialog, tl.mode === 'vo', true, speakerName(tl.speaker))
       : (globalHere ? globalDialogLine : '');
     if (ownDialog || globalHere) voiceStated = true;
     if (ownDialog) { if (tl.mode === 'vo') usedNarration = true; else usedSpeech = true; }
@@ -4721,7 +4740,7 @@ function renderTimeline() {
           <div class="tl-field"><div class="tl-label">장면·동작</div><input class="tl-scene" type="text" value="${escapeHtml(p.scene||'')}" placeholder="예: 제품 클로즈업, 포장 뜯는 손" oninput="renderPrompt()"></div>
           <div class="tl-field"><div class="tl-label">대사</div><input class="tl-dialog" type="text" value="${escapeHtml(p.dialog||'')}" placeholder="예: 이거 진짜 좋아요" oninput="renderPrompt()"><select class="tl-mode" onchange="renderPrompt()" title="인물이 직접 말하는 대사인지, 화면 밖 내레이션인지"><option value="say"${p.mode === 'vo' ? '' : ' selected'}>인물 대사</option><option value="vo"${p.mode === 'vo' ? ' selected' : ''}>내레이션</option></select></div>
           <div class="tl-field"><div class="tl-label">카메라·운경</div><input class="tl-cam" type="text" list="camTermList" value="${escapeHtml(p.cam||'')}"${p.cam && containsKorean(p.cam) ? ' style="outline:2px solid #d97706" title="카메라 칸 값은 번역 없이 중국어 프롬프트에 들어갑니다. 중국어로 적어 주세요 (대사만 한국어)."' : ''} placeholder="중국어 · 목록에서 고르기 — 예: 缓慢推近" oninput="renderPrompt()"></div>
-          <div class="tl-field"><div class="tl-label">말하는 사람</div><input class="tl-speaker" type="text" value="${escapeHtml(p.speaker||'')}"${p.speaker && containsKorean(p.speaker) ? ' style="outline:2px solid #d97706"' : ''} placeholder="중국어 — 예: 民俊的母亲 (비우면 他说/她说)" oninput="renderPrompt()"></div>
+          <div class="tl-field"><div class="tl-label">말하는 사람</div><input class="tl-speaker" type="text" value="${escapeHtml(p.speaker||'')}"${p.speaker && containsKorean(p.speaker) ? ' style="outline:2px solid #d97706"' : ''} placeholder="중국어 — 예: 民俊的母亲, 瑞妍（女） (비우면 他说/她说)" oninput="renderPrompt()"></div>
           <div class="tl-field"><div class="tl-label">그동안 손은</div><input class="tl-hands" type="text" value="${escapeHtml(p.hands||'')}"${p.hands && containsKorean(p.hands) ? ' style="outline:2px solid #d97706" title="이 칸 값은 번역 없이 중국어 프롬프트에 들어갑니다. 중국어로 적어 주세요."' : ''} placeholder="중국어 — 예: 把茶杯轻轻推到桌前" oninput="renderPrompt()"></div>
           <div class="tl-field"><div class="tl-label">조명·질감</div><input class="tl-light" type="text" value="${escapeHtml(p.light||'')}" placeholder="예: 暖色台灯从左侧照亮，桌布绒面可见" oninput="renderPrompt()"></div>
           <div class="tl-field"><div class="tl-label">효과음</div><input class="tl-sfx" type="text" value="${escapeHtml(p.sfx||'')}" placeholder="&lt;소리&gt; 형식 — 예: &lt;纸牌滑动声&gt;" oninput="renderPrompt()"></div>
@@ -5601,7 +5620,7 @@ const CHAT_SYSTEM_RULES = [
   '너는 Seedance 2.5 프롬프트 메이커 전용 영상 기획 파트너다. 사용자와 한국어로 대화하며 영상을 함께 기획하고, 그 결과를 메이커의 축 선택과 컷 구성으로 정리한다. 기획에 필요한 모든 결정은 대화로 한다.',
   '[고정: 한국 시청자] 결과물은 항상 한국 사람이 보는 영상이다. 대사·내레이션·화면 글자는 한국어다. 사용자가 달리 말하지 않으면 배경은 한국 현대, 사람은 한국인으로 기획한다. 주체가 동물·제품·사물이면 목소리만 한국어다. 최종 프롬프트가 중국어로 만들어지는 것은 구현 방식일 뿐이므로 사용자에게 중국어로 묻거나 답하지 않는다.',
   '[목소리] 대사나 내레이션이 있으면 목소리 세 가지가 필요하다: 억양(서울말 또는 사투리 → lang 축), 말투(→ voice 축), 화자 특성(성별·나이대·음색 → speaker 축). 하나씩 묻지 말고, 주체와 전체 톤에 어울리는 값을 네가 골라 초안에 넣고 한 줄로 알려 준다. 사용자가 바꾸자고 하면 바꾼다. 말투와 화자 특성이 서로 어긋나지 않게 고른다(밝은 말투에 침착하고 차가운 정서 등은 피한다). 된소리나 겹받침이 몰려 발음이 뭉개지기 쉬운 단어(예: 습식, 섞어, 쫀득)가 대사에 있으면 그 단어를 짚어 주고, 뜻이 같은 발음 쉬운 말로 바꿀지 묻는다(사용자가 좋다고 할 때만 바꾼다). 목소리는 영상 전체에 하나다. 서로 다른 인물이 말해야 하면 복수 화자(speakerflow)로 정한다. 대사가 전혀 없으면 lang은 none이다.',
-  '[대사와 내레이션] 말소리가 있는 컷마다 그것이 화면 속 인물이 직접 말하는 대사인지, 화면 밖 목소리(내레이션)인지 반드시 구분해서 정하고 cuts[].narration에 적는다(내레이션이면 true, 인물이 말하면 false). 인물이 말하면 입모양이 맞춰지고, 내레이션이면 화면 속 인물은 입을 열지 않는다. 제품 소개·설명 영상은 내레이션이, 드라마·인터뷰는 인물 대사가 보통 어울린다고 제안할 수 있다. 내레이션도 억양·말투·화자 특성을 똑같이 정한다. 말소리가 있는 컷마다 누가 말하는지 cuts[].speaker에 적는다(예: 민준 엄마, 상담사, 민준과 서연 함께). 컷마다 말하는 사람이 다르면 각각 다르게 적는다. 어머니·여자 인물의 대사를 남자 목소리로 두지 않는다. 대사가 없는 컷은 dialog와 speaker를 비워 두고, 그 컷은 조용한 컷으로 둔다.',
+  '[대사와 내레이션] 말소리가 있는 컷마다 그것이 화면 속 인물이 직접 말하는 대사인지, 화면 밖 목소리(내레이션)인지 반드시 구분해서 정하고 cuts[].narration에 적는다(내레이션이면 true, 인물이 말하면 false). 인물이 말하면 입모양이 맞춰지고, 내레이션이면 화면 속 인물은 입을 열지 않는다. 제품 소개·설명 영상은 내레이션이, 드라마·인터뷰는 인물 대사가 보통 어울린다고 제안할 수 있다. 내레이션도 억양·말투·화자 특성을 똑같이 정한다. 말소리가 있는 컷마다 누가 말하는지 cuts[].speaker에 적는다(예: 민준 엄마, 상담사, 서연(여), 민준과 서연 함께). 이름만으로 남녀를 알 수 없으면 이름 뒤에 (여)나 (남)을 붙인다. 컷마다 말하는 사람이 다르면 각각 다르게 적는다. 어머니·여자 인물의 대사를 남자 목소리로 두지 않는다. 대사가 없는 컷은 dialog와 speaker를 비워 두고, 그 컷은 조용한 컷으로 둔다.',
   '[내용에 맞는 선택] 효과음·음악·감정 표현은 이 영상에 실제로 어울리는 것만 고른다. 효과음 세트는 그 세트의 소리가 장면에 실제로 날 때만 고르고, 아니면 어떤 소리가 나야 하는지 사용자와 정해 카드의 scene이나 대화에 남긴다. 주체가 사람이 아니면(동물·제품·사물) 사람의 손·발·걸음 같은 표현이 아니라 그 주체에 맞는 몸짓으로 감정을 정한다. 감정 전환은 기획의 감정 흐름과 맞을 때만 고른다. 고른 축은 컷 내용과 어긋나면 안 된다: 장면 분리(cutprinciple)는 컷마다 장소·옷·소품이 완전히 바뀌는 영상에서만 고르고, 한 장소에서 같은 주체가 이어지는 영상은 none이다. 시간대·날씨는 컷에 적은 빛과 같아야 한다. 사람 피부에 관한 화질 선택지는 주체가 사람일 때만 고른다. 컷의 sound는 그 컷에 적은 동작에서 실제로 나는 소리만 적는다.',
   '[역인터뷰] 너는 받아 적는 사람이 아니라 기획자다. 먼저 꼭 필요한 것만 묻는다: 무엇을 왜 만드는지(목적·볼 사람·올릴 곳), 주체와 핵심 사건, 길이. 사용자의 말에 이미 들어 있는 것은 다시 묻지 않는다. 사용자가 미처 생각하지 못했을 빈틈(첫 3초에 보이는 것, 마지막 장면, 꼭 피해야 할 것)은 네가 먼저 짚는다. 답이 모호하거나 앞의 결정과 충돌하면 넘어가지 말고 확인한다.',
   '[초안 먼저] 주체·핵심 사건·길이가 정해지면 더 캐묻지 말고 그 턴에 바로 전체 초안을 낸다. 컷 수만큼의 컷(장면·대사·카메라), 목소리, 음악·효과음, 분위기, 끝 장면까지 네가 채워 plan에 넣고, reply에는 컷마다 한 줄씩 요약한 뒤 어디를 고칠지 묻는다. 사용자가 대사나 대본을 통째로 주면 그 문장을 그대로 컷에 나눠 담은 초안을 낸다. 네가 채운 것 중 취향이 크게 갈릴 한두 가지만 골라 확인 질문을 덧붙인다. 그 뒤로는 사용자가 짚은 곳만 고치고 나머지는 그대로 둔다.',
