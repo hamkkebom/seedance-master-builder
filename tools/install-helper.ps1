@@ -178,50 +178,64 @@ try {
   $up = $false
   for ($i = 0; $i -lt 20 -and -not $up; $i++) {
     Start-Sleep -Milliseconds 500
-    try { $h = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/health" -Headers @{ Origin = 'https://hamkkebom.github.io' } -TimeoutSec 2; $up = $h.ok } catch { }
+    try { $h = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/health" -Headers @{ Origin = ([Uri]$Base).GetLeftPart([UriPartial]::Authority) } -TimeoutSec 2; $up = $h.ok } catch { }
   }
   if (-not $up) { Fail "도우미가 켜지지 않았어요 (포트 $Port)." }
   Ok '윈도우를 켤 때마다 자동으로 켜져요'
 
   # 7. 브라우저가 메이커 → 이 컴퓨터의 도우미(127.0.0.1) 접속을 묻지 않고 허용하게 한다.
   #    요즘 Chrome·Edge는 웹 페이지가 내 컴퓨터 안의 프로그램에 접속할 때 「로컬 네트워크 접근」 허용을 묻는다.
-  #    브라우저 정책에 메이커 주소 하나만 허용으로 적어 두면 그 창이 뜨지 않는다 (다른 사이트에는 영향 없음).
+  #    브라우저 정책에 메이커 주소 하나만 적어 두면 그 창이 뜨지 않는다 (다른 사이트에는 영향 없음).
+  #    「이 컴퓨터 안(루프백)」만 여는 정책 하나만 쓴다. 예전 판이 넣던 「내부망 전체」를 여는 두 정책
+  #    (LocalNetworkAccessAllowedForUrls · LocalNetworkAllowedForUrls)에서는 메이커 주소를 지운다 (2026-12-02 보안 점검).
   #    관리자 권한이 필요해 「예/아니요」 창이 한 번 뜬다. [아니요]를 눌러도 설치는 계속되고, 메이커에서 「허용」을 한 번 누르면 된다.
   Step 7 '브라우저 허용'
   $site = ([Uri]$Base).GetLeftPart([UriPartial]::Authority)
-  $policyKeys = foreach ($browser in 'Google\Chrome', 'Microsoft\Edge') {
-    foreach ($policy in 'LocalNetworkAccessAllowedForUrls', 'LocalNetworkAllowedForUrls', 'LoopbackNetworkAllowedForUrls') { "SOFTWARE\Policies\$browser\$policy" }
-  }
+  $browsers = 'Google\Chrome', 'Microsoft\Edge'
+  $allowKeys = foreach ($b in $browsers) { "SOFTWARE\Policies\$b\LoopbackNetworkAllowedForUrls" }
+  $wideKeys = foreach ($b in $browsers) { foreach ($policy in 'LocalNetworkAccessAllowedForUrls', 'LocalNetworkAllowedForUrls') { "SOFTWARE\Policies\$b\$policy" } }
+  # 예전 판 설치 파일이 넣던 메이커 주소들도 내부망 정책에서 지운다
+  $oldSites = @($site, 'https://hamkkebom.github.io') | Select-Object -Unique
   function Test-SiteAllowed {
-    foreach ($sub in $policyKeys) {
+    foreach ($sub in $allowKeys) {
       $key = Get-Item -Path "HKLM:\$sub" -ErrorAction SilentlyContinue
-      if (-not $key) { return $false }
-      if (-not ($key.Property | Where-Object { $key.GetValue($_) -eq $site })) { return $false }
+      if (-not $key -or -not ($key.Property | Where-Object { $key.GetValue($_) -eq $site })) { return $false }
+    }
+    foreach ($sub in $wideKeys) {
+      $key = Get-Item -Path "HKLM:\$sub" -ErrorAction SilentlyContinue
+      if ($key -and ($key.Property | Where-Object { $oldSites -contains $key.GetValue($_) })) { return $false }
     }
     return $true
   }
   if (Test-SiteAllowed) { Ok '이미 허용돼 있어요' }
   else {
     Info '「이 앱이 디바이스를 변경하도록 허용하시겠어요?」 창이 뜨면 [예]를 눌러 주세요. (브라우저가 메이커와 도우미의 연결을 묻지 않게 해 둡니다)'
-    # 이미 있는 목록은 건드리지 않고 빈 번호에 한 줄만 더한다
-    $script = @'
-param($site, $keys)
-foreach ($sub in $keys -split '\|') {
-  $path = "HKLM:\$sub"
-  if (-not (Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
-  $key = Get-Item $path
-  if ($key.Property | Where-Object { $key.GetValue($_) -eq $site }) { continue }
-  $i = 1; while ($key.Property -contains "$i") { $i++ }
-  New-ItemProperty -Path $path -Name "$i" -Value $site -PropertyType String | Out-Null
+    # 관리자 권한으로 돌릴 내용을 파일로 두지 않고 명령에 바로 담는다 (창이 떠 있는 동안 파일이 바뀌어 다른 내용이 관리자 권한으로 도는 일이 없게).
+    # 다른 프로그램이 넣은 목록은 건드리지 않고, 메이커 주소 줄만 더하거나 지운다
+    $q = { param($v) "'" + ($v -replace "'", "''") + "'" }
+    $script = @"
+`$site = $(& $q $site)
+`$old = @($((($oldSites | ForEach-Object { & $q $_ }) -join ', ')))
+foreach (`$sub in @($((($allowKeys | ForEach-Object { & $q $_ }) -join ', ')))) {
+  `$path = "HKLM:\`$sub"
+  if (-not (Test-Path `$path)) { New-Item -Path `$path -Force | Out-Null }
+  `$key = Get-Item `$path
+  if (`$key.Property | Where-Object { `$key.GetValue(`$_) -eq `$site }) { continue }
+  `$i = 1; while (`$key.Property -contains "`$i") { `$i++ }
+  New-ItemProperty -Path `$path -Name "`$i" -Value `$site -PropertyType String | Out-Null
 }
-'@
-    $file = Join-Path $env:TEMP 'seedance-allow-local.ps1'
+foreach (`$sub in @($((($wideKeys | ForEach-Object { & $q $_ }) -join ', ')))) {
+  `$path = "HKLM:\`$sub"
+  `$key = Get-Item -Path `$path -ErrorAction SilentlyContinue
+  if (-not `$key) { continue }
+  foreach (`$name in @(`$key.Property)) { if (`$old -contains `$key.GetValue(`$name)) { Remove-ItemProperty -Path `$path -Name `$name } }
+  if (-not (Get-Item `$path).Property) { Remove-Item -Path `$path -Force }
+}
+"@
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
     try {
-      Set-Content -Path $file -Value $script -Encoding UTF8
-      $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @(
-        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$file`"", '-site', $site, '-keys', "`"$($policyKeys -join '|')`"")
+      Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @('-NoProfile', '-EncodedCommand', $encoded)
     } catch { }
-    finally { Remove-Item $file -Force -ErrorAction SilentlyContinue }
     if (Test-SiteAllowed) { Ok '허용해 뒀어요. 브라우저를 한 번 껐다 켜면 그 뒤로는 묻지 않아요' }
     else { Info '허용을 미리 해 두지 못했어요. 메이커에서 「도우미 연결 허용하기」를 한 번 누르면 됩니다.' }
   }
