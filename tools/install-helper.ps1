@@ -22,7 +22,7 @@ $Port = 8766
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $Host.UI.RawUI.WindowTitle = '시던스 메이커 - Higgsfield 도우미 설치'
 
-function Step($n, $text) { Write-Host ''; Write-Host "  [$n/7] $text" -ForegroundColor Cyan }
+function Step($n, $text) { Write-Host ''; Write-Host "  [$n/8] $text" -ForegroundColor Cyan }
 function Ok($text) { Write-Host "        ✔ $text" -ForegroundColor Green }
 function Info($text) { Write-Host "        $text" -ForegroundColor Gray }
 function Fail($text) {
@@ -183,8 +183,51 @@ try {
   if (-not $up) { Fail "도우미가 켜지지 않았어요 (포트 $Port)." }
   Ok '윈도우를 켤 때마다 자동으로 켜져요'
 
-  # 7. 짝맞춤 코드를 담아 메이커 열기 (코드는 주소의 # 뒤에만 — 서버로 가지 않음)
-  Step 7 '메이커와 연결'
+  # 7. 브라우저가 메이커 → 이 컴퓨터의 도우미(127.0.0.1) 접속을 묻지 않고 허용하게 한다.
+  #    요즘 Chrome·Edge는 웹 페이지가 내 컴퓨터 안의 프로그램에 접속할 때 「로컬 네트워크 접근」 허용을 묻는다.
+  #    브라우저 정책에 메이커 주소 하나만 허용으로 적어 두면 그 창이 뜨지 않는다 (다른 사이트에는 영향 없음).
+  #    관리자 권한이 필요해 「예/아니요」 창이 한 번 뜬다. [아니요]를 눌러도 설치는 계속되고, 메이커에서 「허용」을 한 번 누르면 된다.
+  Step 7 '브라우저 허용'
+  $site = ([Uri]$Base).GetLeftPart([UriPartial]::Authority)
+  $policyKeys = foreach ($browser in 'Google\Chrome', 'Microsoft\Edge') {
+    foreach ($policy in 'LocalNetworkAccessAllowedForUrls', 'LocalNetworkAllowedForUrls', 'LoopbackNetworkAllowedForUrls') { "SOFTWARE\Policies\$browser\$policy" }
+  }
+  function Test-SiteAllowed {
+    foreach ($sub in $policyKeys) {
+      $key = Get-Item -Path "HKLM:\$sub" -ErrorAction SilentlyContinue
+      if (-not $key) { return $false }
+      if (-not ($key.Property | Where-Object { $key.GetValue($_) -eq $site })) { return $false }
+    }
+    return $true
+  }
+  if (Test-SiteAllowed) { Ok '이미 허용돼 있어요' }
+  else {
+    Info '「이 앱이 디바이스를 변경하도록 허용하시겠어요?」 창이 뜨면 [예]를 눌러 주세요. (브라우저가 메이커와 도우미의 연결을 묻지 않게 해 둡니다)'
+    # 이미 있는 목록은 건드리지 않고 빈 번호에 한 줄만 더한다
+    $script = @'
+param($site, $keys)
+foreach ($sub in $keys -split '\|') {
+  $path = "HKLM:\$sub"
+  if (-not (Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
+  $key = Get-Item $path
+  if ($key.Property | Where-Object { $key.GetValue($_) -eq $site }) { continue }
+  $i = 1; while ($key.Property -contains "$i") { $i++ }
+  New-ItemProperty -Path $path -Name "$i" -Value $site -PropertyType String | Out-Null
+}
+'@
+    $file = Join-Path $env:TEMP 'seedance-allow-local.ps1'
+    try {
+      Set-Content -Path $file -Value $script -Encoding UTF8
+      $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$file`"", '-site', $site, '-keys', "`"$($policyKeys -join '|')`"")
+    } catch { }
+    finally { Remove-Item $file -Force -ErrorAction SilentlyContinue }
+    if (Test-SiteAllowed) { Ok '허용해 뒀어요. 브라우저를 한 번 껐다 켜면 그 뒤로는 묻지 않아요' }
+    else { Info '허용을 미리 해 두지 못했어요. 메이커에서 「도우미 연결 허용하기」를 한 번 누르면 됩니다.' }
+  }
+
+  # 8. 짝맞춤 코드를 담아 메이커 열기 (코드는 주소의 # 뒤에만 — 서버로 가지 않음)
+  Step 8 '메이커와 연결'
   $state = Get-Content (Join-Path $env:USERPROFILE '.seedance-hf-helper.json') -Raw -Encoding UTF8 | ConvertFrom-Json
   Start-Process "$Base/seedance-master-builder.html#hfpair=$($state.token)"
   Ok '메이커를 열었어요'
