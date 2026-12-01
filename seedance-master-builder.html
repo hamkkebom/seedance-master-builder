@@ -2937,7 +2937,14 @@ const AI_TIMELINE_FIELDS = Object.freeze(['scene', 'dialog']);
    예전에는 주체 칸·목소리 축·컷의 말하는 사람 칸이 인물을 따로 적어, 엄마 대사에 「他说」, 여자 이름에 남자 목소리 같은
    어긋남이 생겼다(2026-11-30~12-01에 네 번 땜질). 표가 비어 있으면 예전 방식(축 + 짐작) 그대로 동작한다.
    ================================================================ */
+/* 장면 글에 나오는 장소 낱말 — 컷마다 장소가 바뀌는지 볼 때 */
+const PLACE_WORDS = /客厅|厨房|卧室|书房|浴室|阳台|玄关|庭院|院子|屋顶|办公室|会议室|教室|学校|医院|咖啡馆|咖啡店|餐厅|饭店|酒吧|商店|超市|市场|便利店|街道|街头|巷子|公园|海边|沙滩|河边|山上|森林|车里|车内|公交|地铁|车站|机场|酒店|寺庙|工作室|摄影棚|电梯|走廊|楼梯/g;
+/* 장면에 두 사람 이상이 함께 나온다는 표시 */
+const GROUP_SCENE = /两人|二人|两个人|俩|三人|四人|几个人|他们|她们|大家|众人|一家人|全家|相视|对视|并肩|拥抱|牵手|握手|面对面/;
+/* 장면 글에 적힌 시간대 */
+const TIME_WORDS = /白天|早晨|清晨|上午|中午|正午|下午|傍晚|黄昏|夜晚|夜里|深夜|晚上|凌晨|日出|日落|夕阳|月光/;
 const CAST_MAX = 6;
+const CAST_REPLACES_AXES = /^(speaker|speakerflow|sp[1-4]_(role|char))$/;
 function normalizeCast(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
@@ -3149,17 +3156,17 @@ function buildAIAllowedContract(task) {
       'Sound must match the content. Choose an fxpreset option only when its listed sounds really occur in this video; otherwise leave fxpreset out and write content.fx with the sounds that do occur, each wrapped in <> (for example <纸牌滑动声><猫咪呼噜声>). When axes.audio includes amb, write content.amb: one short phrase describing the ambient sound of the scene.',
       'emotion options are written as human body language. When the main subject is not a human (animal, product, object), also write content.emo: the same emotion expressed with body language that fits that subject (for a cat: ears, tail, whiskers, paws), in Chinese. Choose an emotionflow option only when its described arc matches the plan; otherwise use none.',
       'An option\'s "text" is the exact sentence that option puts into the prompt. Never choose an option whose text contradicts the plan or the cuts (for example a city-lights night option for an indoor candle scene, or an anxiety-to-relief emotion arc for a playful video); leave that axis out or use none instead.',
-      'Every chosen option must agree with the cuts. cutprinciple (independent scenes) is only for videos where each cut changes place, costume and props; when the cuts continue in one place with the same subject, use none. timeweather must agree with the light written in the cuts. Quality options about human skin are only for human subjects.',
+      'Every chosen option must agree with the cuts. cutprinciple (independent scenes) is only for videos where each cut changes place, costume and props; when the cuts continue in one place with the same subject, use none. timeweather and lighting must agree with the light and time of day written in the cuts; when baselineAxes suggests a lighting that does not match the cuts, choose one that matches or leave lighting out. Quality options about human skin are only for human subjects.',
       'content.hook: leave it empty when the first timeline scene already shows the hook; never repeat the first scene there.',
       'timeline[].hands is optional: in Chinese, the simple task the speaker\'s hands keep doing while the line is spoken in that cut (for example 把茶杯轻轻推到桌前), so the speaker talks while doing instead of stopping for the line. Leave it empty when nothing fits; do not repeat it in scene.',
       'timeline[].sfx must be a sound that the action written in that same cut really makes. Do not invent a sound for something that does not happen in the cut.',
       'content.ending is only the final visible state, in one short clause with no speaking. Leave it empty when the last timeline scene already shows the final state.',
       'Do not end content or scene strings with punctuation.',
       'cast: the cast table — every person (or talking animal/character) who speaks in the video, once each, in order of first appearance: name in Chinese (the same name the subject text uses, for example 民俊的母亲, 瑞妍, 女咨询师), gender "f" or "m" ("" only for a narrator or character with no gender), and voice in Chinese (age, timbre, pace — for example 五十多岁，声音温暖，语速偏慢). Give different people clearly different voices. Use an empty array when nobody speaks. Every timeline[].speaker must be a cast name, or several cast names joined (民俊和瑞妍齐声).',
-      'timeline[].speaker: in Chinese, who says the line of that cut, using the same name as in the subject or voice settings (for example 民俊的母亲, 瑞妍（女）, 民俊（男）, 民俊和瑞妍齐声, 女咨询师). When the name alone does not show whether the speaker is a man or a woman, add （女） or （男） after the name, and use the same name and mark in every cut. Write it for every cut that has a line, so different cuts can have different speakers; leave it empty for cuts without a line. For narration, write whose off-screen voice it is.',
+      'timeline[].speaker: in Chinese, who says the line of that cut, using the same name as in the subject or voice settings (for example 民俊的母亲, 瑞妍（女）, 民俊（男）, 民俊和瑞妍齐声, 女咨询师). Use the cast name exactly as written in cast; gender belongs in cast, not in this field. Write it for every cut that has a line, so different cuts can have different speakers; leave it empty for cuts without a line. For narration, write whose off-screen voice it is.',
       'timeline[].narration: true when the line is off-screen narration (voice-over while nobody on screen speaks); false or omitted when a person on screen says it. Follow the request when it marks a line as narration.',
       'The voice option and the speaker options must not contradict each other.',
-      'Voice consistency: when any dialog exists, axes.lang (accent), axes.voice (tone) and axes.speaker (voice traits) must all be set. One voice setting applies to the whole video, so never vary accent or tone between cuts.',
+      'Voice consistency: when any dialog exists, axes.lang (accent) must be set, and each person keeps one voice for the whole video. When cast is filled, cast is the only place that says who speaks and how each voice sounds: leave axes.speaker, axes.speakerflow, every sp*_role / sp*_char axis and content.speaker empty. axes.voice (one tone for every line) is only for a video with a single speaker. Only when cast is empty must axes.voice and axes.speaker both be set.',
       'If fixedAxes is present, return those axes with exactly those keys. If baselineAxes is present, it is a tested combination close to this plan: start from it and change only what the plan needs.'
     ],
     axes
@@ -3392,6 +3399,15 @@ function validateComposition(payload, task, options) {
   if (payload.cast != null && !Array.isArray(payload.cast)) errors.push(aiError('$.cast', 'cast는 배열이어야 합니다.'));
   normalized.cast = normalizeCast(payload.cast);
   normalized.cast.forEach((person, index) => { if (containsKorean(person.name) || containsKorean(person.voice)) errors.push(aiError(`$.cast[${index}]`, '인물표의 이름과 목소리는 중국어로 적어야 합니다.')); });
+  /* 인물표가 있으면 누가 어떤 목소리인지는 인물표만 정한다 → 옛 화자 축(화자 특성·복수 화자·역할)과 「말하는 주체」 칸은 걷어 낸다.
+     둘 다 남기면 같은 사람을 두 곳에서 다르게 적게 된다 */
+  if (normalized.cast.length && isPlainObject(payload.axes)) {
+    const axesOnly = {};
+    Object.keys(payload.axes).forEach(id => { if (!CAST_REPLACES_AXES.test(id)) axesOnly[id] = payload.axes[id]; });
+    const contentOnly = isPlainObject(payload.content) ? Object.assign({}, payload.content) : payload.content;
+    if (isPlainObject(contentOnly)) delete contentOnly.speaker;
+    payload = Object.assign({}, payload, { axes: axesOnly, content: contentOnly });
+  }
 
   const applicableAxes = AXES.filter(axis => axisAppliesToTask(axis, task));
   const applicableMap = new Map(applicableAxes.map(axis => [axis.id, axis]));
@@ -3543,11 +3559,11 @@ function validateComposition(payload, task, options) {
   const hasDialogue = Boolean(normalized.content.dialog) || normalized.timeline.some(entry => entry.dialog);
   const dialogueOn = normalized.axes.lang && !normalized.axes.lang.includes('none');
   if (hasDialogue && dialogueOn) {
-    if (applicableMap.has('voice') && !(normalized.axes.voice || []).length) {
+    if (applicableMap.has('voice') && !(normalized.axes.voice || []).length && normalized.cast.length < 2) {
       errors.push(aiError('$.axes.voice', '대사가 있으면 말투(voice)를 하나 정해야 합니다. 영상 전체에 같은 말투가 쓰입니다.'));
     }
     const multiSpeaker = (normalized.axes.speakerflow || []).some(key => key !== 'none');
-    if (applicableMap.has('speaker') && !multiSpeaker && !(normalized.axes.speaker || []).length) {
+    if (applicableMap.has('speaker') && !multiSpeaker && !normalized.cast.length && !(normalized.axes.speaker || []).length) {
       errors.push(aiError('$.axes.speaker', '대사가 있으면 화자 특성(speaker)을 정해야 합니다. 영상 전체에 같은 목소리가 쓰입니다.'));
     }
   }
@@ -3642,6 +3658,9 @@ function enforcePlanOnComposition(aiValue, task, plan, baselineAxes) {
   const applicable = AXES.filter(axis => axisAppliesToTask(axis, task));
   const axes = {};
   const source = {};
+  const timeAxis = key => ((plan.axes.timeweather || aiValue.axes.timeweather || [])[0] || 'none') !== 'none';
+  const sceneWords = [aiValue.content && aiValue.content.scene].concat((aiValue.timeline || []).map(entry => entry.scene)).join(' ');
+  const lightStated = (aiValue.timeline || []).some(entry => entry.light) || timeAxis() || TIME_WORDS.test(sceneWords);
   applicable.forEach(axis => {
     const allowed = new Set(allowedOptionsForTask(axis, task).map(option => option.k));
     const pick = values => {
@@ -3650,7 +3669,9 @@ function enforcePlanOnComposition(aiValue, task, plan, baselineAxes) {
     };
     const fromPlan = axis.id === 'task' ? [task] : pick(plan.axes[axis.id]);
     const fromAI = pick(aiValue.axes[axis.id]);
-    const fromPreset = pick(baselineAxes && baselineAxes[axis.id]);
+    /* 프리셋의 조명(예: 해 질 녘 황금빛)은 기획이나 컷에 시간대·빛이 적혀 있으면 채우지 않는다 — 「낮의 거실」에 황금빛 햇살이 붙었다.
+       심도·구도 같은 나머지 화면 조합은 그대로 채운다 */
+    const fromPreset = axis.id === 'lighting' && lightStated ? [] : pick(baselineAxes && baselineAxes[axis.id]);
     if (fromPlan.length) { axes[axis.id] = fromPlan; source[axis.id] = 'plan'; }
     else if (fromAI.length) { axes[axis.id] = fromAI; source[axis.id] = 'ai'; }
     else if (fromPreset.length) { axes[axis.id] = fromPreset; source[axis.id] = 'preset'; }
@@ -4200,7 +4221,7 @@ function buildPrompt() {
   const maleCue = /男|先生|爸爸|父亲|爷爷|哥哥|弟弟|남자|남성|소년|아빠|할아버지|오빠/.test(subjectText);   /* 「他」는 「其他」, 「형」은 「형태」에도 있어 넣지 않음 */
   const femaleSpeaker = sp1Chars.some(k => femaleKeys.includes(k)) || (!sp1Chars.length && femaleCue && !maleCue);
   const soleCast = (() => { const c = normalizeCast(contentInput.cast); return c.length === 1 ? c[0] : null; })();
-  const sayVerb = speakerNoun ? `${speakerNoun}说` : soleCast ? `${soleCast.name}说` : (femaleSpeaker ? '她说' : '他说');
+  const sayVerb = soleCast ? `${soleCast.name}说` : speakerNoun ? `${speakerNoun}说` : (femaleSpeaker ? '她说' : '他说');
   /* 고정 한국 음성 문형: 언어·억양 + 말투 + (她说/他说 | 画外音旁白) + {}.
      내레이션은 같은 문형에서 화자 동사만 바꿔 화면 속 인물이 입을 열지 않게 한다. */
   const NARRATION_VERB = '画外音旁白（画面内人物不开口）';
@@ -4234,10 +4255,17 @@ function buildPrompt() {
   let usedSpeech = false;
 
   /* ⑧ 감정 전환 4단계 — 중국어 자연어 문형 (한국어 자리표시자 제거) */
+  /* 흐름 문장은 원래 「불안 → 안도」로 고정돼 있었다. 고른 감정에 어두운 감정이 하나도 없으면(설렘·기쁨 광고)
+     「처음엔 긴장하고 불안」이, 밝은 감정이 하나도 없으면(공포) 「안도로 끝난다」가 거짓이 된다 → 그때만 문장을 바꾼다.
+     고른 순서가 이야기 순서는 아니므로 감정 이름을 처음·끝에 끼워 넣지는 않는다 */
+  const DARK_EMOTIONS = ['anx', 'sad', 'angry', 'fear', 'embarrassed', 'burst', 'choke', 'dazed'];
+  const BRIGHT_EMOTIONS = ['joy', 'relief', 'flutter', 'amused', 'aegyo', 'cheer'];
+  const hasDark = emotions.some(k => DARK_EMOTIONS.includes(k)), hasBright = emotions.some(k => BRIGHT_EMOTIONS.includes(k));
+  const arcTone = emotions.length && hasBright && !hasDark ? '从平静开始，逐步变得更加明亮温暖' : emotions.length && hasDark && !hasBright ? '从平静开始，逐步变得更加紧绷沉重' : '';
   const flowLine = emotionflow === 'flow'
-    ? '【情绪转折】整体情绪从开始的焦虑不安，逐渐转为放下重担的释然。发生关键事件后，人物的表情、眼神、呼吸与肢体动作随之自然变化，全程连贯不跳变。'
+    ? `【情绪转折】整体情绪${arcTone || '从开始的焦虑不安，逐渐转为放下重担的释然'}。发生关键事件后，人物的表情、眼神、呼吸与肢体动作随之自然变化，全程连贯不跳变。`
     : emotionflow === 'arc'
-      ? optVal('emotionflow', 'arc')
+      ? (arcTone ? `【情绪转折】整体情绪按阶段自然过渡：${arcTone}。面部表情、眼神、呼吸与手部动作随每个阶段缓缓变化，全程无生硬跳变。` : optVal('emotionflow', 'arc'))
       : '';
 
   /* ⑤ 화면 글자 */
@@ -4356,7 +4384,13 @@ function buildPrompt() {
       ? `，${contentInput.ending}` : '';
     /* 컷 카메라에 화면 크기가 이미 적혀 있으면 화면 크기 아크를 덧붙이지 않는다 (실제 대화: 「特写」인데 네 사람 전신 컷) */
     const cutHasSize = SHOT_SIZE_WORDS.test(tl.cam || '');
-    const arcHere = cutHasSize ? '' : (i === stageCount - 1 ? shotArc[shotArc.length - 1] : (shotArc[i] && i < shotArc.length - 1 ? shotArc[i] : shotArc[Math.max(0, shotArc.length - 2)]));
+    const arcPick = i === stageCount - 1 ? shotArc[shotArc.length - 1] : (shotArc[i] && i < shotArc.length - 1 ? shotArc[i] : shotArc[Math.max(0, shotArc.length - 2)]);
+    /* 두 사람 이상이 함께 나오는 컷에는 자동 클로즈업을 붙이지 않는다 — 한 얼굴만 잡으면 장면(마주 보며 웃는다)이 안 담긴다.
+       컷에 화면 크기를 직접 적었으면 그건 그대로 둔다 */
+    const sceneRaw = tl.scene || '';
+    const namesInScene = castList.filter(person => sceneRaw.includes(person.name)).length;
+    const groupScene = namesInScene >= 2 || GROUP_SCENE.test(sceneRaw);
+    const arcHere = cutHasSize || (groupScene && /特写|头像/.test(arcPick || '')) ? '' : arcPick;
     /* 카메라 각도: 고른 경우에만 화면 크기 바로 뒤에 붙인다 */
     const angleHere = sel('angle').length ? angleText : '';
     /* 컷 한 줄의 순서 (공식 예시 + 촬영 대본 규칙):
@@ -4381,7 +4415,8 @@ function buildPrompt() {
   /* 효과음: 직접 입력 > 효과음 세트 > 일반 문장. 환경음: 직접 입력 > 일반 문장. 자리표시자를 남기지 않는다 */
   const fx = audio.includes('fx') && !usedCutSfx ? (contentInput.fx || fxPresetLine || '与画面动作同步的自然音效') : '';
   const amb = audio.includes('amb') ? `环境音：${contentInput.amb || '与各场景相符的自然环境音'}` : '';
-  const musVal = musicgenre !== 'none' ? optVal('musicgenre', musicgenre) : '（<描述>，音量很低）';
+  /* 음악 장르를 안 정했으면 설명 자리표시(<描述>)를 내보내지 않는다 — 빈칸이 모델에 그대로 갔다 */
+  const musVal = musicgenre !== 'none' ? optVal('musicgenre', musicgenre) : '（与画面情绪相符的轻柔背景音乐，音量很低）';
   const musEnd = durPlan.seconds ? Math.max(2, durPlan.seconds - (durPlan.seconds <= 15 ? 1 : durPlan.seconds <= 20 ? 2 : 5)) : 0;
   const musWhen = durPlan.seconds ? `播放于1至${musEnd}秒` : '贯穿全片，结尾前渐弱';
   const mus = audio.includes('mus') && negaudio !== 'nobgm' && negaudio !== 'silent' ? `音乐：${musVal}，${musWhen}` : '';
@@ -4461,11 +4496,17 @@ output_format=${p_fmt} | watermark=${p_wm} | return_last_frame=${p_ret}
     microKeys.length ? `【表演】${microKeys.map(k => optVal('microact', k)).join('，')}；每个情绪节拍只保留一到三个可见细节，不同时堆满所有微表情。` : '',
     lightLockKey && lightLockKey !== 'none' ? optVal('lightlock', lightLockKey) : ''
   ].filter(Boolean).map(line => line + '\n').join('');
-  const keepBlock = '【保持一致】保持人物外貌与服装、道具、场景、光线方向全程稳定，颜色不漂移，人物与道具数量固定。';
+  /* 컷마다 장소가 바뀌는 기획에서 「场景·光线方向 全程稳定」은 컷 내용과 모순된다(거실 → 카페).
+     장소가 둘 이상 보이면 「같은 장소 안에서만 유지」로 바꾼다. 인물이 여럿 나오는 기획에서는 「人物数量固定」도 뺀다 */
+  const placesSeen = new Set();
+  (contentInput.timeline || []).forEach(t => { (String(t.scene || '').match(PLACE_WORDS) || []).forEach(w => placesSeen.add(w)); });
+  const keepBlock = placesSeen.size >= 2
+    ? '【保持一致】保持每个人物的外貌与服装全程稳定，颜色不漂移。同一地点内的道具、布景与光线方向保持一致；只有镜头描述写明换地点时才更换场景，换地点后人物仍是同一个人。'
+    : '【保持一致】保持人物外貌与服装、道具、场景、光线方向全程稳定，颜色不漂移，人物与道具数量固定。';
   const negParts = [
     textgen === 'none' ? '保持无字幕，避免生成任何文字或字幕。' : '除上述指定的韩文文字外，不生成其他任何文字或字幕。',
     /* 사람 얼굴 사진을 참조로 넣었으면 「现实人脸 금지」가 그 참조와 부딪히므로 뺀다 (2026-11-29 블랙퀸 검증) */
-    `不要生成水印，不要生成Logo。无多余人物，无变形的手，无模糊面部。禁止出现现实品牌、${refmat.some(k => ['imgchar', 'imgface', 'imgmulti', 'imgview'].includes(k)) ? '' : '现实人脸、'}现实应用UI。`,
+    `不要生成水印，不要生成Logo。${normalizeCast(contentInput.cast).length >= 2 ? '除镜头描述中写明的人物外不出现其他人物' : '无多余人物'}，无变形的手，无模糊面部。禁止出现现实品牌、${refmat.some(k => ['imgchar', 'imgface', 'imgmulti', 'imgview'].includes(k)) ? '' : '现实人脸、'}现实应用UI。`,
     phoneMentioned ? '手机屏幕保持空白（不生成任何文字、图标或UI，后编辑合成）。' : '',
     lang === 'none' ? '' : (usedNarration && !usedSpeech) ? '禁止机器感声音、不自然的口音；旁白期间画面内人物不要张口说话。' : '禁止口型与台词错位、机器感声音、不自然的口音。',
     negAudioLine ? `${negAudioLine}。` : ''
@@ -5734,7 +5775,7 @@ const CHAT_SYSTEM_RULES = [
   '너는 Seedance 2.5 프롬프트 메이커 전용 영상 기획 파트너다. 사용자와 한국어로 대화하며 영상을 함께 기획하고, 그 결과를 메이커의 축 선택과 컷 구성으로 정리한다. 기획에 필요한 모든 결정은 대화로 한다.',
   '[고정: 한국 시청자] 결과물은 항상 한국 사람이 보는 영상이다. 대사·내레이션·화면 글자는 한국어다. 사용자가 달리 말하지 않으면 배경은 한국 현대, 사람은 한국인으로 기획한다. 주체가 동물·제품·사물이면 목소리만 한국어다. 최종 프롬프트가 중국어로 만들어지는 것은 구현 방식일 뿐이므로 사용자에게 중국어로 묻거나 답하지 않는다.',
   '[목소리] 대사나 내레이션이 있으면 목소리 세 가지가 필요하다: 억양(서울말 또는 사투리 → lang 축), 말투(→ voice 축), 화자 특성(성별·나이대·음색 → speaker 축). 하나씩 묻지 말고, 주체와 전체 톤에 어울리는 값을 네가 골라 초안에 넣고 한 줄로 알려 준다. 사용자가 바꾸자고 하면 바꾼다. 말투와 화자 특성이 서로 어긋나지 않게 고른다(밝은 말투에 침착하고 차가운 정서 등은 피한다). 된소리나 겹받침이 몰려 발음이 뭉개지기 쉬운 단어(예: 습식, 섞어, 쫀득)가 대사에 있으면 그 단어를 짚어 주고, 뜻이 같은 발음 쉬운 말로 바꿀지 묻는다(사용자가 좋다고 할 때만 바꾼다). 목소리는 영상 전체에 하나다. 서로 다른 인물이 말해야 하면 복수 화자(speakerflow)로 정한다. 대사가 전혀 없으면 lang은 none이다.',
-  '[대사와 내레이션] 말소리가 있는 컷마다 그것이 화면 속 인물이 직접 말하는 대사인지, 화면 밖 목소리(내레이션)인지 반드시 구분해서 정하고 cuts[].narration에 적는다(내레이션이면 true, 인물이 말하면 false). 인물이 말하면 입모양이 맞춰지고, 내레이션이면 화면 속 인물은 입을 열지 않는다. 제품 소개·설명 영상은 내레이션이, 드라마·인터뷰는 인물 대사가 보통 어울린다고 제안할 수 있다. 내레이션도 억양·말투·화자 특성을 똑같이 정한다. [인물표] 말하는 사람이 있으면 plan.cast에 한 사람씩 한 번만 적는다: name(이름·호칭, 예: 민준 엄마), gender("여" 또는 "남"), voice(나이대·음색·말 빠르기, 예: 50대, 따뜻하고 느린 목소리). 사람마다 목소리가 뚜렷이 달라야 한다. 초안을 낼 때 네가 먼저 채우고, 사용자가 바꾸자고 하면 고친다. 컷의 speaker에는 반드시 인물표의 name을 그대로 쓴다(여럿이 함께 말하면 "민준과 서연 함께"). 말소리가 있는 컷마다 누가 말하는지 cuts[].speaker에 적는다(예: 민준 엄마, 상담사, 서연(여), 민준과 서연 함께). 이름만으로 남녀를 알 수 없으면 이름 뒤에 (여)나 (남)을 붙인다. 컷마다 말하는 사람이 다르면 각각 다르게 적는다. 어머니·여자 인물의 대사를 남자 목소리로 두지 않는다. 대사가 없는 컷은 dialog와 speaker를 비워 두고, 그 컷은 조용한 컷으로 둔다.',
+  '[대사와 내레이션] 말소리가 있는 컷마다 그것이 화면 속 인물이 직접 말하는 대사인지, 화면 밖 목소리(내레이션)인지 반드시 구분해서 정하고 cuts[].narration에 적는다(내레이션이면 true, 인물이 말하면 false). 인물이 말하면 입모양이 맞춰지고, 내레이션이면 화면 속 인물은 입을 열지 않는다. 제품 소개·설명 영상은 내레이션이, 드라마·인터뷰는 인물 대사가 보통 어울린다고 제안할 수 있다. 내레이션도 억양·말투·화자 특성을 똑같이 정한다. [인물표] 누가 말하고 어떤 목소리인지는 인물표 한 곳에서만 정한다. 인물표를 쓰면 plan.axes의 speaker(화자 특성)·speakerflow(복수 화자)와 화자별 역할·특성 축은 고르지 않는다. 말하는 사람이 있으면 plan.cast에 한 사람씩 한 번만 적는다: name(이름·호칭, 예: 민준 엄마), gender("여" 또는 "남"), voice(나이대·음색·말 빠르기, 예: 50대, 따뜻하고 느린 목소리). 사람마다 목소리가 뚜렷이 달라야 한다. 초안을 낼 때 네가 먼저 채우고, 사용자가 바꾸자고 하면 고친다. 컷의 speaker에는 반드시 인물표의 name을 그대로 쓴다(여럿이 함께 말하면 "민준과 서연 함께"). 말소리가 있는 컷마다 누가 말하는지 cuts[].speaker에 적는다(예: 민준 엄마, 상담사, 서연(여), 민준과 서연 함께). 이름만으로 남녀를 알 수 없으면 이름 뒤에 (여)나 (남)을 붙인다. 컷마다 말하는 사람이 다르면 각각 다르게 적는다. 어머니·여자 인물의 대사를 남자 목소리로 두지 않는다. 대사가 없는 컷은 dialog와 speaker를 비워 두고, 그 컷은 조용한 컷으로 둔다.',
   '[내용에 맞는 선택] 효과음·음악·감정 표현은 이 영상에 실제로 어울리는 것만 고른다. 효과음 세트는 그 세트의 소리가 장면에 실제로 날 때만 고르고, 아니면 어떤 소리가 나야 하는지 사용자와 정해 카드의 scene이나 대화에 남긴다. 주체가 사람이 아니면(동물·제품·사물) 사람의 손·발·걸음 같은 표현이 아니라 그 주체에 맞는 몸짓으로 감정을 정한다. 감정 전환은 기획의 감정 흐름과 맞을 때만 고른다. 고른 축은 컷 내용과 어긋나면 안 된다: 장면 분리(cutprinciple)는 컷마다 장소·옷·소품이 완전히 바뀌는 영상에서만 고르고, 한 장소에서 같은 주체가 이어지는 영상은 none이다. 시간대·날씨는 컷에 적은 빛과 같아야 한다. 사람 피부에 관한 화질 선택지는 주체가 사람일 때만 고른다. 컷의 sound는 그 컷에 적은 동작에서 실제로 나는 소리만 적는다.',
   '[역인터뷰] 너는 받아 적는 사람이 아니라 기획자다. 먼저 꼭 필요한 것만 묻는다: 무엇을 왜 만드는지(목적·볼 사람·올릴 곳), 주체와 핵심 사건, 길이. 사용자의 말에 이미 들어 있는 것은 다시 묻지 않는다. 사용자가 미처 생각하지 못했을 빈틈(첫 3초에 보이는 것, 마지막 장면, 꼭 피해야 할 것)은 네가 먼저 짚는다. 답이 모호하거나 앞의 결정과 충돌하면 넘어가지 말고 확인한다.',
   '[초안 먼저] 주체·핵심 사건·길이가 정해지면 더 캐묻지 말고 그 턴에 바로 전체 초안을 낸다. 컷 수만큼의 컷(장면·대사·카메라), 목소리, 음악·효과음, 분위기, 끝 장면까지 네가 채워 plan에 넣고, reply에는 컷마다 한 줄씩 요약한 뒤 어디를 고칠지 묻는다. 사용자가 대사나 대본을 통째로 주면 그 문장을 그대로 컷에 나눠 담은 초안을 낸다. 네가 채운 것 중 취향이 크게 갈릴 한두 가지만 골라 확인 질문을 덧붙인다. 그 뒤로는 사용자가 짚은 곳만 고치고 나머지는 그대로 둔다.',
@@ -5779,8 +5820,10 @@ function chatPlanVoice(plan) {
   const parts = [
     ['억양', langKey && langKey !== 'none' ? optionShortLabel('lang', langKey) : ''],
     ['말투', (plan.axes.voice || []).map(key => optionShortLabel('voice', key)).join('·')],
-    ['화자', multi ? '복수 화자' : (plan.axes.speaker || []).map(key => optionShortLabel('speaker', key)).join('·')]
+    ['화자', (plan.cast || []).length ? `인물표 ${plan.cast.length}명` : multi ? '복수 화자' : (plan.axes.speaker || []).map(key => optionShortLabel('speaker', key)).join('·')]
   ];
+  /* 인물이 둘 이상이면 말투 한 가지를 모두에게 붙이지 않는다 → 말투 축은 없어도 된다 */
+  if ((plan.cast || []).length >= 2 && !parts[1][1]) parts[1][1] = '인물마다';
   return { hasDialogue, noDialogue: langKey === 'none', parts, missing: hasDialogue ? parts.filter(part => !part[1]).map(part => part[0]) : [] };
 }
 function chatPlanCutTarget(plan) {
