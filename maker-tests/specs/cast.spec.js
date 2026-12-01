@@ -105,3 +105,103 @@ test('기획 카드: 대화에서 받은 인물표(한국어)를 정리해 카�
   const cast = await page.evaluate(() => normalizePlanCard({ cast: [{ name: '민준 엄마', gender: '여자', voice: '50대, 따뜻하고 느린 목소리' }, { name: '', gender: '남' }, { name: '민준', gender: 'm', voice: '' }] }, null).cast);
   expect(cast).toEqual([{ name: '민준 엄마', gender: '여', voice: '50대, 따뜻하고 느린 목소리' }, { name: '민준', gender: '남', voice: '' }]);
 });
+
+/* ===== 2026-12-02 기획·프롬프트 점검에서 나온 문제 ===== */
+const PEOPLE = [{ name: '民俊', gender: 'm', voice: '三十岁，声音低沉' }, { name: '瑞妍', gender: 'f', voice: '二十多岁，声音明亮' }];
+
+test('검증: 인물표가 있으면 옛 화자 축·말하는 주체 칸을 걷어 내고, 화자 특성 축이 없어도 통과한다', async ({ page }) => {
+  await openMaker(page);
+  const r = await page.evaluate(([light, people]) => {
+    const p = BUILTIN_PRESETS.find(item => item.id === 'kdrama');
+    const axes = Object.assign({}, p.full, { duration: ['10s'], fxpreset: [] });
+    const make = (cast, drop) => {
+      const a = Object.assign({}, axes); (drop || []).forEach(id => delete a[id]);
+      return validateComposition({ axes: a, cast, content: { subject: '民俊和瑞妍', event: '他们见面', scene: '咖啡馆', amb: '咖啡馆里的轻声交谈', speaker: '民俊' },
+        timeline: [['안녕', '民俊'], ['반가워', '瑞妍'], ['', '']].map(([dialog, speaker]) => ({ scene: '两人坐着', dialog, speaker, cam: '', narration: false, light, sfx: '', hands: '' })) }, 't2v');
+    };
+    const withCast = make(people);
+    const bare = make(people, ['speaker', 'speakerflow', 'sp1_role', 'sp1_char', 'sp2_role', 'sp2_char', 'voice']);
+    const noCast = make([], ['speaker', 'speakerflow', 'sp1_role', 'sp1_char', 'sp2_role', 'sp2_char']);
+    return {
+      ok: withCast.ok, errs: JSON.stringify(withCast.errors).slice(0, 300),
+      left: Object.keys(withCast.value.axes).filter(id => /^(speaker|speakerflow|sp\d_)/.test(id)), noun: withCast.value.content.speaker || '',
+      bare: bare.ok, bareErrs: JSON.stringify(bare.errors).slice(0, 300), noCast: noCast.ok
+    };
+  }, [LIGHT, PEOPLE]);
+  expect(r.ok, r.errs).toBe(true);
+  expect(r.left).toEqual([]);
+  expect(r.noun).toBe('');
+  expect(r.bare, r.bareErrs).toBe(true);      // 인물이 둘이면 말투 축도 필수가 아니다
+  expect(r.noCast).toBe(false);               // 인물표가 없으면 예전 규칙 그대로 (화자 특성 필수)
+});
+
+test('장소가 바뀌는 기획에서는 「장면을 끝까지 유지」라고 하지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const moved = await compose(page, { cast: PEOPLE, timeline: [row('民俊坐在客厅的沙发上', '', ''), row('民俊走进咖啡馆', '', ''), row('瑞妍抬头微笑', '', '')] });
+  expect(moved).toContain('只有镜头描述写明换地点时才更换场景');
+  expect(moved).not.toContain('场景、光线方向全程稳定');
+  const stay = await compose(page, { cast: PEOPLE, timeline: [row('民俊坐在客厅的沙发上', '', ''), row('民俊拿起手机', '', ''), row('民俊微笑', '', '')] });
+  expect(stay).toContain('场景、光线方向全程稳定');
+});
+
+test('감정 흐름 문장: 밝은 감정만 골랐으면 「불안에서 시작」이라고 하지 않고, 어두운 감정만 골랐으면 「안도로 끝」이라고 하지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const tl = [row('民俊看着窗外', '', ''), row('民俊微笑', '', ''), row('民俊点头', '', '')];
+  const flowOf = out => (out.split('【情绪转折】')[1] || '').split('\n')[0];
+  const bright = flowOf(await compose(page, { cast: [], timeline: tl, axes: { emotion: ['flutter', 'joy'], emotionflow: ['arc'] } }));
+  expect(bright).toContain('逐步变得更加明亮温暖');
+  expect(bright).not.toMatch(/紧张不安|焦虑不安/);
+  const dark = flowOf(await compose(page, { cast: [], timeline: tl, axes: { emotion: ['anx', 'fear'], emotionflow: ['arc'] } }));
+  expect(dark).toContain('逐步变得更加紧绷沉重');
+  expect(dark).not.toContain('释然');
+  const mixed = flowOf(await compose(page, { cast: [], timeline: tl, axes: { emotion: ['anx', 'relief'], emotionflow: ['arc'] } }));
+  expect(mixed).toContain('从开始的紧张不安，逐步转为放下重担的释然');   // 어둡고 밝은 감정이 함께면 예전 문장 그대로
+});
+
+test('두 사람이 함께 나오는 마지막 컷에는 자동 클로즈업을 붙이지 않는다 (직접 적은 화면 크기는 그대로)', async ({ page }) => {
+  await openMaker(page);
+  const auto = await compose(page, { cast: PEOPLE, timeline: [row('民俊走进来', '', ''), row('瑞妍抬头', '', ''), row('民俊和瑞妍相视而笑', '', '')] });
+  expect(cutLines(auto)[2]).not.toMatch(/特写/);
+  const solo = await compose(page, { cast: PEOPLE, timeline: [row('民俊走进来', '', ''), row('瑞妍抬头', '', ''), row('瑞妍微笑', '', '')] });
+  expect(cutLines(solo)[2]).toMatch(/特写/);                 // 한 사람 컷은 예전처럼 가깝게
+  const manual = await compose(page, { cast: PEOPLE, timeline: [row('民俊走进来', '', ''), row('瑞妍抬头', '', ''), Object.assign(row('民俊和瑞妍相视而笑', '', ''), { cam: '双人特写' })] });
+  expect(cutLines(manual)[2]).toContain('双人特写');
+});
+
+/* ===== 고정값 점검(2026-12-02): 퀄리티용은 그대로, 기획 내용과 부딪히는 것만 ===== */
+test('음악 장르를 안 정해도 빈 자리표시(<描述>)가 프롬프트에 나가지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const out = await compose(page, { cast: [], timeline: [row('民俊看着窗外', '', ''), row('民俊微笑', '', ''), row('民俊点头', '', '')], axes: { audio: ['amb', 'mus'], musicgenre: [], fxpreset: [] } });
+  expect(out).toContain('音乐：（与画面情绪相符的轻柔背景音乐，音量很低）');
+  expect(out).not.toContain('<描述>');
+});
+
+test('프리셋의 조명은 코드가 채워 넣지 않는다 — 컷마다 빛을 적으므로 그 빛을 따른다 (심도·구도 같은 나머지 화면 조합은 그대로 채움)', async ({ page }) => {
+  await openMaker(page);
+  const r = await page.evaluate(light => {
+    const p = BUILTIN_PRESETS.find(item => item.id === 'kdrama');
+    const base = baselineAxesOf(p);
+    const plan = normalizePlanCard({ duration: '10s', axes: { task: ['t2v'], duration: ['10s'], lang: ['none'] } }, null);
+    const ai = {
+      axes: { task: ['t2v'], duration: ['10s'], lang: ['none'], emotion: ['joy'] }, cast: [],
+      content: { subject: '民俊', event: '他看手机', scene: '客厅', amb: '房间里安静的环境声' },
+      timeline: [0, 1, 2].map(() => ({ scene: '民俊坐着', dialog: '', cam: '', narration: false, light, sfx: '', hands: '' }))
+    };
+    const res = enforcePlanOnComposition(ai, 't2v', plan, base);
+    return { base: base.lighting, enforced: res.enforced, lighting: res.value.axes.lighting || [], optical: res.value.axes.optical || [], errs: JSON.stringify(res.errors).slice(0, 400) };
+  }, LIGHT);
+  expect(r.base).toEqual(['golden']);          // 프리셋에는 「황금빛」이 있지만
+  expect(r.enforced, r.errs).toBe(true);
+  expect(r.lighting).toEqual([]);              // 컷에 빛이 적혀 있으므로 채우지 않는다
+  expect(r.optical).toEqual(['dof', 'bokeh']); // 나머지 화면 조합은 그대로
+});
+
+test('인물표에 둘 이상이면 「여분의 인물 없음」 대신 「컷에 적힌 인물만」이라고 한다', async ({ page }) => {
+  await openMaker(page);
+  const tl = [row('民俊走进来', '', ''), row('瑞妍抬头', '', ''), row('瑞妍微笑', '', '')];
+  const many = await compose(page, { cast: PEOPLE, timeline: tl });
+  expect(many).toContain('除镜头描述中写明的人物外不出现其他人物');
+  expect(many).not.toContain('无多余人物');
+  const none = await compose(page, { cast: [], timeline: tl });
+  expect(none).toContain('无多余人物');
+});
