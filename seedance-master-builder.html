@@ -6438,7 +6438,8 @@ function previewPlanOnMaker(plan) {
   });
   const content = {};
   AI_CONTENT_FIELDS.forEach(field => { content[field] = contentInput[field] || ''; });
-  applyAIComposition({ axes, content, timeline });
+  /* 인물표는 「마무리」에서만 중국어로 만든다 — 바로 반영에서는 이미 있는 인물표를 그대로 둔다 (비우면 목소리·성별 줄이 빠진다) */
+  applyAIComposition({ axes, content, timeline, cast: contentInput.cast });
   if (plan.ratio && (task === 't2v' || task === 'r2v')) setMakerRatio(plan.ratio);
   return true;
 }
@@ -6537,7 +6538,8 @@ function chatFinalizeIntent(text) {
   const t = String(text || '').replace(/[\s.!~,·]+/g, '');
   if (!t || t.length > 16) return '';
   if (/^(네|넵|응|어|ㅇㅇ|그래|좋아)?(이제|그냥|바로)?(마무리|마무리해|마무리해줘|마무리할게|다했는데|다했어)$/.test(t)) return 'force';
-  if (/(채워서|어울리게|알아서|그냥|바로)(잘)?(채워서)?(만들어|해|마무리)(줘|주세요|요)?$/.test(t) || /^(어울리게|알아서|채워서)$/.test(t)) return 'force';
+  /* 앞에 무엇을 맡기는지(「음악은 알아서 해줘」)가 붙으면 부분 위임이라 대화로 보낸다 — 문장 전체가 맡김일 때만 마무리 */
+  if (/^(네|넵|응|어|ㅇㅇ|그래|좋아)?(이제|그냥|바로)?(채워서|어울리게|알아서|그냥|바로)(잘)?(채워서)?(만들어|해|마무리)(줘|주세요|요)?$/.test(t) || /^(어울리게|알아서|채워서)$/.test(t)) return 'force';
   return '';
 }
 async function finalizeChatPlan(force) {
@@ -6719,7 +6721,7 @@ document.getElementById('aiChatInput').addEventListener('paste', event => {
   event.preventDefault();
   addChatImages(files);
 });
-document.getElementById('aiChatResetBtn').addEventListener('click', () => {
+function resetChat(statusText) {
   chatDefaultOverrides = new Set();
   chatMessages.length = 0;
   chatPendingImages = [];
@@ -6731,8 +6733,14 @@ document.getElementById('aiChatResetBtn').addEventListener('click', () => {
   autoGrowChatInput();
   renderChatAttachments();
   renderChatLog();
-  setAIStatus('default', '새 대화를 시작합니다. 메이커의 현재 선택은 그대로입니다.');
+  setAIStatus('default', statusText);
   window.dispatchEvent(new CustomEvent('seedance:chat-reset'));
+}
+document.getElementById('aiChatResetBtn').addEventListener('click', () => resetChat('새 대화를 시작합니다. 메이커의 현재 선택은 그대로입니다.'));
+/* 로그아웃하면 대화·사진·기획·쓰던 글을 메모리에서도 비운다 — 저장소만 지우면 다음 화면 그리기에서 다시 저장돼 다음 사람에게 보인다 */
+window.addEventListener('seedance:logout', () => {
+  resetChat('로그아웃했습니다. 대화를 비웠습니다.');
+  try { localStorage.removeItem(CHAT_DRAFT_KEY); } catch (error) { /* 무시 */ }
 });
 
 /* 상단 「💬 자유대화로 기획」 버튼 — AI 컴포저의 대화 탭을 열고 그 위치로 이동 */
@@ -8665,7 +8673,9 @@ AITabs.register({
       open(m) { forgetLogin(); gate.hidden = false; document.body.classList.add('gate-open'); setInert(true); setMode(m || 'pw'); },
       logout() {
         forgetLogin();
-        try { localStorage.removeItem('seedanceChatSession'); } catch (e) { /* 무시 */ }
+        try { localStorage.removeItem('seedanceChatSession'); localStorage.removeItem('seedanceChatDraft'); } catch (e) { /* 무시 */ }
+        /* 대화 탭이 메모리의 대화도 비우게 알린다 (대화 탭이 고장 나 있어도 로그아웃은 끝난다) */
+        try { window.dispatchEvent(new CustomEvent('seedance:logout')); } catch (e) { console.warn('[시작 화면] 로그아웃 알림 오류:', e && e.name); }
         window.SeedanceRoute = { proxy: '', via: '' };
         setField('aiApiKey', ''); setField('upGeminiKey', '');
         this.open();
@@ -8782,7 +8792,9 @@ AITabs.register({
             <li>허용하면 이 화면이 저절로 넘어가요.</li>
           </ol>`}
           <div class="hg-wait" id="hgWait">${blocked ? '허용으로 바뀌기를 기다리고 있어요…' : '허용을 기다리고 있어요…'}</div>
+          ${SKIP_HTML}
         </div>`;
+        bindSkip();
         const allow = gate.querySelector('#hgAllow');
         if (allow) allow.addEventListener('click', () => { check(); });   // 누른 순간의 접속 시도가 브라우저의 허용 창을 띄운다
         document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs, #keyGate').forEach(el => { el.inert = true; });
@@ -8806,16 +8818,36 @@ AITabs.register({
           </ol>
           <div class="hg-again"><span>이미 설치했나요?</span><a class="btn ghost" id="hgStart" href="seedance-helper://start">▶ 도우미 켜기</a></div>`}
           <div class="hg-wait" id="hgWait">도우미를 찾고 있어요…</div>
+          ${SKIP_HTML}
         </div>`;
+      bindSkip();
       document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs, #keyGate').forEach(el => { el.inert = true; });
     }
-    function hide() {
-      clearInterval(timer);
+    /* 「나중에」: 도우미는 영상 만들기에만 필요하다 — 프롬프트 작성은 도우미 없이도 되므로 언제든 덮개를 걷고 쓸 수 있게 한다.
+       걷은 뒤에도 뒤에서 계속 찾아, 도우미가 켜지면 「영상 만들기」가 저절로 살아난다. 이 탭을 닫기 전까지는 다시 덮지 않는다 */
+    const SKIP_KEY = 'seedanceHelperGateSkipped';
+    const SKIP_HTML = '<div class="hg-again"><button type="button" class="btn ghost" id="hgSkip">나중에 — 프롬프트만 쓸게요</button></div>';
+    let skipped = (() => { try { return sessionStorage.getItem(SKIP_KEY) === '1'; } catch (e) { return false; } })();
+    function release() {
       if (!gate) return;
       gate.remove(); gate = null;
       document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs, #keyGate').forEach(el => { el.inert = false; });
       const key = document.getElementById('keyGate');
       if (!key || key.hidden) document.body.classList.remove('gate-open');
+    }
+    function bindSkip() {
+      const skip = gate && gate.querySelector('#hgSkip');
+      if (skip) skip.addEventListener('click', () => {
+        skipped = true;
+        try { sessionStorage.setItem(SKIP_KEY, '1'); } catch (e) { /* 무시 */ }
+        release();
+      });
+    }
+    function hide() {
+      clearTimeout(timer);
+      const wasOpen = !!gate;
+      release();
+      if (!wasOpen && !skipped) return;
       window.dispatchEvent(new CustomEvent('seedance:helper-ready'));
       if (typeof showToast === 'function') showToast('🎞 도우미를 찾았어요');
     }
@@ -8828,14 +8860,22 @@ AITabs.register({
         : access === 'prompt' ? 'ask'
         : (pairedBefore() && !launched ? 'off' : (gate && gate.dataset.state === 'off' ? 'off' : 'install'));
       if (state === 'off' && !launched) launch();
+      if (skipped) return false;   // 「나중에」를 눌렀으면 덮지 않고 뒤에서만 찾는다
       if (!gate || gate.dataset.state !== state) show(state);
       return false;
     }
     window.SeedanceHelperGate = { check, isOpen: () => !!gate };
     check().then(ready => {
       if (ready) return;
-      const until = Date.now() + 30 * 60000;   // 설치(Node.js·로그인 포함)까지 넉넉히 기다린다
-      timer = setInterval(() => { if (Date.now() > until) return clearInterval(timer); check(); }, window.SeedanceTestPollMs || 3000);
+      /* 설치(Node.js·로그인 포함)하는 30분 동안은 자주, 그 뒤로도 멈추지 않고 드물게 찾는다 — 멈추면 덮개가 걷히지 않은 채 남는다 */
+      const fastUntil = Date.now() + 30 * 60000;
+      const poll = () => {
+        timer = setTimeout(async () => {
+          if (await check().catch(() => false)) return;
+          poll();
+        }, Date.now() < fastUntil ? (window.SeedanceTestPollMs || 3000) : (window.SeedanceTestSlowPollMs || 30000));
+      };
+      poll();
       /* 켜기가 오래 안 되면(설치가 지워졌거나 막힘) 10초 뒤 설치 안내로 바꾼다 */
       setTimeout(() => { if (gate && gate.dataset.state === 'off') show('install'); }, window.SeedanceTestLaunchMs || 10000);
     });
