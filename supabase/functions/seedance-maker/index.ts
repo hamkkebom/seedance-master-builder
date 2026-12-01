@@ -19,6 +19,9 @@ const SESSION_HOURS = 12;
 const LOCK_WINDOW_MIN = 15;
 const MAX_FAIL_PER_CLIENT = 5;
 const MAX_FAIL_GLOBAL = 30;
+// 전체 실패가 많을 때(여러 곳에서 나눠 맞혀 보기)는 잠그지 않고 응답만 늦춘다.
+// 전체를 잠그면 누구든 틀린 비밀번호 30번으로 팀 전체 로그인을 막을 수 있었다 (2026-12-02 보안 점검)
+const GLOBAL_SLOWDOWN_MS = 3000;
 
 const ALLOWED_ORIGINS = [
   /^https:\/\/hamkkebom\.github\.io$/,
@@ -101,7 +104,9 @@ async function tokenValid(token: string | null) {
 
 // 로그인 시도는 IP를 그대로 남기지 않고 해시로만 남긴다
 async function clientId(req: Request) {
-  const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+  // cf-connecting-ip는 앞단(Cloudflare)이 덮어써서 브라우저가 꾸밀 수 없다. 없을 때만 x-forwarded-for 첫 값을 쓴다
+  const ip = (req.headers.get('cf-connecting-ip') || '').trim()
+    || (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
   return hex(await sha256(`maker-ip|${ip}`)).slice(0, 32);
 }
 
@@ -116,18 +121,20 @@ async function login(req: Request) {
   const who = await clientId(req);
   const expected = await sha256(env('MAKER_PASSWORD'));
   // 확인과 기록을 한 트랜잭션에서 하나씩 — 동시에 여러 번 보내 잠금을 건너뛰지 못하게
-  const { locked, ok, mine } = await db().begin(async (t) => {
+  const { locked, ok, mine, crowded } = await db().begin(async (t) => {
     await t`select pg_advisory_xact_lock(727274)`;
     const [{ mine, all }] = await t`
       select count(*) filter (where client = ${who})::int as mine, count(*)::int as all
       from maker.login_attempts
       where ok = false and at > now() - make_interval(mins => ${LOCK_WINDOW_MIN})`;
-    if (mine >= MAX_FAIL_PER_CLIENT || all >= MAX_FAIL_GLOBAL) return { locked: true, ok: false, mine };
+    if (mine >= MAX_FAIL_PER_CLIENT) return { locked: true, ok: false, mine, crowded: false };
     const ok = sameBytes(await sha256(password), expected);
     await t`insert into maker.login_attempts (client, ok) values (${who}, ${ok})`;
     await t`delete from maker.login_attempts where at < now() - interval '1 day'`;
-    return { locked: false, ok, mine };
+    return { locked: false, ok, mine, crowded: all >= MAX_FAIL_GLOBAL };
   });
+  // 전체 실패가 많으면 맞든 틀리든 같은 만큼 늦춘다 (맞힌 사람은 들어가고, 나눠 맞혀 보기는 느려진다)
+  if (crowded) await new Promise((resolve) => setTimeout(resolve, GLOBAL_SLOWDOWN_MS));
   if (locked) {
     return json(req, 429, { error: `비밀번호를 여러 번 틀려 ${LOCK_WINDOW_MIN}분 동안 잠겼습니다. 잠시 뒤 다시 시도하세요.` }, { 'Retry-After': String(LOCK_WINDOW_MIN * 60) });
   }
