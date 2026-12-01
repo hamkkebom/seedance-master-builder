@@ -8722,6 +8722,24 @@ AITabs.register({
         return h && h.app === 'seedance-hf-helper' ? h : null;
       } catch (e) { return null; } finally { clearTimeout(timer); }
     }
+    /* 요즘 Chrome은 웹 페이지가 내 컴퓨터 안의 프로그램(127.0.0.1)에 접속하려면 「로컬 네트워크 접근」 허용을 받아야 한다.
+       허용 전에는 도우미가 켜져 있어도 접속이 바로 막혀, 「설치해 주세요」로 잘못 안내했다(2026-12-02 실제 Chrome 158에서 확인).
+       → 허용 상태를 먼저 본다: 'prompt'(아직 안 물음) · 'denied'(차단) · 'granted' · ''(이 브라우저는 그런 허용이 없음) */
+    let permWatched = false;
+    async function localAccess() {
+      if (window.SeedanceTestLocalAccess) return window.SeedanceTestLocalAccess();
+      if (!navigator.permissions || !navigator.permissions.query) return '';
+      const states = [];
+      for (const name of ['loopback-network', 'local-network-access', 'local-network']) {
+        try {
+          const status = await navigator.permissions.query({ name });
+          states.push(status.state);
+          if (!permWatched) status.onchange = () => { check(); };
+        } catch (e) { /* 이 이름을 모르는 브라우저 */ }
+      }
+      permWatched = true;
+      return states.includes('denied') ? 'denied' : states.includes('prompt') ? 'prompt' : states.includes('granted') ? 'granted' : '';
+    }
     let gate = null, timer = null, launched = false;
     function launch() {
       const a = document.createElement('a');
@@ -8743,6 +8761,33 @@ AITabs.register({
       const old = state === 'old';
       const off = state === 'off';
       gate.dataset.state = state;
+      if (state === 'ask' || state === 'blocked') {
+        const blocked = state === 'blocked';
+        gate.innerHTML = `
+        <div class="gate-card">
+          <div class="gate-logo"><span class="logo-mark" aria-hidden="true"></span></div>
+          <div class="gate-title" id="hgTitle">${blocked ? '브라우저가 도우미 연결을 막고 있어요' : '브라우저에서 「허용」을 눌러 주세요'}</div>
+          <div class="gate-sub">${blocked ? '이 사이트의 「로컬 네트워크 접근」이 차단돼 있어서, 도우미를 설치해도 찾을 수 없어요.' : '메이커는 이 컴퓨터의 도우미와 연결해서 영상을 만들어요. 브라우저가 한 번 허락을 물어봐요.'}</div>
+          ${blocked ? `
+          <ol class="hg-steps">
+            <li>주소창 왼쪽의 <b>자물쇠(또는 조절 아이콘)</b>를 누르세요.</li>
+            <li><b>「사이트 설정」</b>을 누르세요.</li>
+            <li><b>「로컬 네트워크 액세스」</b>(또는 「로컬 네트워크의 기기」)를 <b>「허용」</b>으로 바꾸세요.</li>
+            <li>이 페이지로 돌아오면 저절로 넘어가요. 안 넘어가면 새로고침(F5)해 주세요.</li>
+          </ol>` : `
+          <ol class="hg-steps">
+            <li><button type="button" class="btn primary hg-big" id="hgAllow">🔗 도우미 연결 허용하기</button></li>
+            <li>브라우저 위쪽에 <b>「로컬 네트워크의 기기에 연결하려고 합니다」</b> 창이 뜨면 <b>「허용」</b>을 누르세요.
+              <small>이 컴퓨터 안의 도우미와만 연결해요. 한 번만 하면 돼요.</small></li>
+            <li>허용하면 이 화면이 저절로 넘어가요.</li>
+          </ol>`}
+          <div class="hg-wait" id="hgWait">${blocked ? '허용으로 바뀌기를 기다리고 있어요…' : '허용을 기다리고 있어요…'}</div>
+        </div>`;
+        const allow = gate.querySelector('#hgAllow');
+        if (allow) allow.addEventListener('click', () => { check(); });   // 누른 순간의 접속 시도가 브라우저의 허용 창을 띄운다
+        document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs, #keyGate').forEach(el => { el.inert = true; });
+        return;
+      }
       gate.innerHTML = `
         <div class="gate-card">
           <div class="gate-logo"><span class="logo-mark" aria-hidden="true"></span></div>
@@ -8777,7 +8822,11 @@ AITabs.register({
     async function check() {
       const h = await health();
       if (h && Number(h.version) >= NEED) { hide(); return true; }
-      const state = h ? 'old' : (pairedBefore() && !launched ? 'off' : (gate && gate.dataset.state === 'off' ? 'off' : 'install'));
+      const access = h ? 'granted' : await localAccess();
+      const state = h ? 'old'
+        : access === 'denied' ? 'blocked'
+        : access === 'prompt' ? 'ask'
+        : (pairedBefore() && !launched ? 'off' : (gate && gate.dataset.state === 'off' ? 'off' : 'install'));
       if (state === 'off' && !launched) launch();
       if (!gate || gate.dataset.state !== state) show(state);
       return false;
