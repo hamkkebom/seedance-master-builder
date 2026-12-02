@@ -141,3 +141,48 @@ test('마무리: 다른 요청이 섞인 긴 글은 예전처럼 대화로 보�
   expect(seen.chat).toBe(2);
   expect(seen.finals).toBe(0);
 });
+
+/* 버그(사용자 제보 2026-12-03): 「＋ 새 대화」를 눌러도 AI가 지난 영상을 이어서 말했다.
+   대화·기획 카드만 비우고 메이커의 지난 내용(주체·컷·대사·인물표)은 남겨, 그것이 「현재 메이커 설정」으로 AI에 계속 갔다 */
+test('새 대화: 지난 대화·기획 카드와 함께 메이커의 지난 영상 내용도 비우고, 다음 메시지에 지난 내용이 실려 가지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const bodies = [];
+  await page.route('https://api.deepseek.com/**', route => {
+    bodies.push(route.request().postData() || '');
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: `답 ${bodies.length}`, suggestions: [], plan: PLAN }) } }] }) });
+  });
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  // 지난 영상이 메이커에 들어가 있는 상태 (마무리까지 한 뒤)
+  await page.evaluate(() => {
+    const p = BUILTIN_PRESETS.find(item => item.id === 'kdrama');
+    const content = {}; AI_CONTENT_FIELDS.forEach(f => { content[f] = ''; });
+    content.subject = '民俊的母亲和民俊';
+    applyAIComposition({ axes: Object.assign({}, p.full), content, cast: [{ name: '民俊的母亲', gender: 'f', voice: '五十多岁' }],
+      timeline: [{ scene: '母亲站在厨房门口', dialog: '언제 결혼할 거니', speaker: '民俊的母亲', cam: '', narration: false, light: '', sfx: '', hands: '' }] });
+  });
+  await page.fill('#aiChatInput', '지난 영상 이야기');
+  await page.click('#aiChatSendBtn');
+  await expect(page.locator('#aiChatLog')).toContainText('답 1');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  expect(bodies[0]).toContain('民俊的母亲');                        // 새 대화 전에는 메이커 내용이 컨텍스트로 간다
+
+  await page.click('#aiChatResetBtn');
+  const after = await page.evaluate(() => ({
+    snapshot: getMakerSnapshot(), cast: (contentInput.cast || []).length, log: document.getElementById('aiChatLog').textContent,
+    planHidden: document.getElementById('aiChatPlan').hidden
+  }));
+  expect(after.snapshot).toBeNull();                               // 메이커에 지난 내용이 남지 않는다
+  expect(after.cast).toBe(0);
+  expect(after.planHidden).toBe(true);
+  expect(after.log).not.toContain('지난 영상 이야기');
+
+  await page.fill('#aiChatInput', '고양이 타로 15초');
+  await page.click('#aiChatSendBtn');
+  await expect(page.locator('#aiChatLog')).toContainText('답 2');
+  const second = bodies[1];
+  expect(second).toContain('고양이 타로 15초');
+  expect(second).not.toContain('民俊');                            // 지난 영상의 내용이 실려 가지 않는다
+  expect(second).not.toContain('지난 영상 이야기');
+  expect(second).not.toContain('현재 메이커 설정: {');           // 컨텍스트에 메이커 설정 줄이 없다 (규칙 설명의 낱말은 그대로 있음)
+  expect(second).not.toContain('언제 결혼할 거니');
+});
