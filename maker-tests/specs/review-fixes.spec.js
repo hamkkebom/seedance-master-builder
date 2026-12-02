@@ -88,17 +88,17 @@ test('로그아웃하면 대화·쓰던 글이 화면과 저장소에서 모두 
 });
 
 /* 버그: 도우미 설치 안내가 메이커 전체를 덮어 프롬프트도 못 썼고, 30분 뒤에는 찾기를 멈춘 채 덮개가 남았다 */
-async function openGate(page) {
+async function openGate(page, { pollMs = 150 } = {}) {
   await blockNetwork(page);
   const state = { health: null };
   await page.route('http://127.0.0.1:8766/**', route => state.health
     ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(state.health) })
     : route.abort());
-  await page.addInitScript(() => {
-    window.SeedanceHelperGateTest = true; window.SeedanceTestPollMs = 150; window.SeedanceTestLaunchMs = 800;
+  await page.addInitScript(ms => {
+    window.SeedanceHelperGateTest = true; window.SeedanceTestPollMs = ms; window.SeedanceTestLaunchMs = 800;
     window.SeedanceTestLocalAccess = () => '';
     window.__helperReady = 0; window.addEventListener('seedance:helper-ready', () => { window.__helperReady++; });
-  });
+  }, pollMs);
   await page.goto(MAKER_URL);
   return state;
 }
@@ -123,8 +123,12 @@ test('도우미 안내는 30분이 지나도 찾기를 멈추지 않아, 그 뒤
   await page.clock.install();
   const state = await openGate(page);
   await expect(page.locator('#helperGate')).toBeVisible();
-  await page.clock.runFor(31 * 60000);                                  // 빠른 찾기 시간이 지남
+  /* 31분을 0.15초 간격으로 한 번씩 돌리면 찾기가 1만 번을 넘어 느린 CI에서 30초 제한에 걸렸다(2026-12-03).
+     시계만 31분 뒤로 넘기고, 그 뒤 느린 찾기(30초)가 도는지 본다 */
+  await page.clock.fastForward(31 * 60000);                             // 빠른 찾기 시간이 지남
   state.health = { ok: true, app: 'seedance-hf-helper', version: 6, cli: true, paired: false };
-  await page.clock.runFor(35000);                                       // 느린 찾기(30초) 한 번
-  await expect(page.locator('#helperGate')).toHaveCount(0);
+  await expect(async () => {
+    await page.clock.runFor(31000);                                     // 느린 찾기(30초) 한 번
+    await expect(page.locator('#helperGate')).toHaveCount(0, { timeout: 700 });
+  }).toPass({ timeout: 20000 });
 });
