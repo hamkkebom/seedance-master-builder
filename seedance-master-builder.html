@@ -1349,6 +1349,13 @@
   /* 만들기 창의 콘티 고르기 */
   .hf-board-pick { margin-top: 8px; padding: 8px; border: 1px dashed var(--border); border-radius: 10px; display: flex; flex-direction: column; gap: 6px; }
   .hf-board-pick[hidden] { display: none; }
+  /* Higgsfield 계정 고르기 */
+  .hf-accts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+  .hf-accts-label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; white-space: nowrap; min-width: 0; flex: 1 1 260px; }
+  .hf-accts-label select { flex: 1 1 auto; min-width: 0; }
+  .hf-accts select { padding: 6px 8px; font: inherit; font-size: 12.5px; max-width: 100%; }
+  .hf-accts small { flex-basis: 100%; color: var(--muted); font-size: 11.5px; }
+  .hf-accts small.hf-accts-err { color: #d97706; }
   /* 인물표 */
   .cast-row { display: grid; grid-template-columns: minmax(0, 1.1fr) 92px minmax(0, 2fr) 34px; gap: 6px; margin-top: 6px; }
   .cast-row input, .cast-row select { min-width: 0; padding: 7px 9px; font-size: 12px; }
@@ -7782,12 +7789,90 @@ function renderConnected(box) {
   const line = a.error ? `⚠ ${a.error}`
     : `🟢 Higgsfield ${a.account || ''} 연결됨${a.workspace ? ` · ${a.workspace}` : ''}${a.workspaceError ? ` · ⚠ ${a.workspaceError}` : ''}${a.credits != null ? ` · 크레딧 ${a.credits}` : ''} · 오늘 ${a.usedToday || 0}/${a.dailyLimit || 30}개${a.dailySeconds ? ` · ${a.secondsToday || 0}/${a.dailySeconds}초` : ''}`;
   box.appendChild(el('div', 'hf-h-line', line));
+  if (helper.version >= ACCOUNTS_VERSION) renderAccounts(box);
   const off = el('button', 'btn ghost', '연결 끊기'); off.type = 'button';
   off.addEventListener('click', async () => {
     try { await call('/unpair', { method: 'POST' }); } catch (e) { /* 도우미가 꺼져 있어도 내 쪽은 끊는다 */ }
     setToken(''); items = []; await probe(); render();
   });
   box.appendChild(off);
+}
+
+/* ---------- Higgsfield 계정 여러 개 (도우미 v7) ----------
+   이 컴퓨터에 계정을 더해 두고(브라우저에서 직접 로그인) 골라서 쓴다. 고른 계정의 크레딧으로 만들고, 그 계정의 결과가 보인다.
+   이메일은 가려서 보인다. 로그인 정보는 이 컴퓨터의 도우미에만 있고 메이커(브라우저)로 오지 않는다 */
+const ACCOUNTS_VERSION = 7;
+let accountPoll = null;
+async function renderAccounts(box) {
+  const wrap = el('div', 'hf-accts'); wrap.id = 'hfAccounts';
+  wrap.appendChild(el('small', '', '계정을 불러오는 중…'));
+  box.appendChild(wrap);
+  let data;
+  try { data = await call('/accounts'); } catch (e) { wrap.textContent = ''; wrap.appendChild(el('small', '', String(e.message || e))); return; }
+  if (!wrap.isConnected) return;
+  drawAccounts(wrap, data);
+  if (data.adding) watchAdding();
+}
+function drawAccounts(wrap, data) {
+  wrap.textContent = '';
+  const accts = Array.isArray(data.items) ? data.items : [];
+  const label = el('label', 'hf-accts-label', '👤 쓸 계정 ');
+  const sel = document.createElement('select'); sel.id = 'hfAccountSel';
+  accts.forEach(item => {
+    const o = document.createElement('option'); o.value = item.id;
+    const credits = item.credits != null ? ` · 크레딧 ${Number(item.credits).toLocaleString('ko-KR')}` : '';
+    o.textContent = `${item.account || '로그인 안 됨'}${credits}${item.ok ? '' : ' · ⚠ 다시 로그인 필요'}${item.main ? ' (설치한 계정)' : ''}`;
+    o.selected = item.id === data.active;
+    sel.appendChild(o);
+  });
+  sel.disabled = !!data.adding;
+  sel.addEventListener('change', async () => {
+    sel.disabled = true;
+    try { await call('/accounts/select', { method: 'POST', body: JSON.stringify({ id: sel.value }) }); showToast('👤 계정을 바꿨어요'); }
+    catch (e) { showToast(String(e.message || e), true); }
+    items = []; await probe(); load();
+  });
+  label.appendChild(sel);
+  wrap.appendChild(label);
+  const add = el('button', 'btn ghost', data.adding ? '브라우저에서 로그인해 주세요…' : '＋ 계정 추가'); add.type = 'button'; add.id = 'hfAccountAdd';
+  add.disabled = !!data.adding || accts.length >= (data.max || 8);
+  add.addEventListener('click', async () => {
+    add.disabled = true;
+    try {
+      await call('/accounts/add', { method: 'POST' });
+      showToast('브라우저에 로그인 화면이 열려요 — 더할 계정으로 로그인해 주세요');
+      add.textContent = '브라우저에서 로그인해 주세요…';
+      watchAdding();
+    } catch (e) { showToast(String(e.message || e), true); add.disabled = false; }
+  });
+  wrap.appendChild(add);
+  const current = accts.find(item => item.id === data.active);
+  if (current && !current.main) {
+    const rm = el('button', 'btn ghost', '이 계정 빼기'); rm.type = 'button'; rm.id = 'hfAccountRemove';
+    rm.addEventListener('click', async () => {
+      if (!confirm(`${current.account} 계정을 이 컴퓨터에서 뺄까요?\n(Higgsfield 계정 자체는 그대로예요. 이 컴퓨터의 로그인만 지워요)`)) return;
+      rm.disabled = true;
+      try { await call('/accounts/remove', { method: 'POST', body: JSON.stringify({ id: current.id }) }); showToast('계정을 뺐어요'); }
+      catch (e) { showToast(String(e.message || e), true); }
+      items = []; await probe(); load();
+    });
+    wrap.appendChild(rm);
+  }
+  if (data.addError) wrap.appendChild(el('small', 'hf-accts-err', `⚠ ${data.addError}`));
+  wrap.appendChild(el('small', '', '고른 계정의 크레딧으로 만들어요. 로그인은 이 컴퓨터의 브라우저에서 직접 해요.'));
+}
+// 「＋ 계정 추가」 뒤: 로그인이 끝날 때까지 3초마다 확인한다 (도우미의 로그인 창은 5분까지 기다린다)
+function watchAdding() {
+  clearInterval(accountPoll);
+  const until = Date.now() + 6 * 60000;
+  accountPoll = setInterval(async () => {
+    let data;
+    try { data = await call('/accounts?fresh=1'); } catch (e) { return; }
+    if (data.adding && Date.now() < until) return;
+    clearInterval(accountPoll);
+    if (data.addError) showToast(data.addError, true); else showToast('👤 계정을 더했어요');
+    items = []; await probe(); load();
+  }, window.SeedanceTestPollMs || 3000);
 }
 
 /* ---------- 결과 목록 ---------- */
@@ -7973,7 +8058,8 @@ async function refreshBalance() {
   if (!out) return;
   try { helper.account = await call('/account'); } catch (e) { /* 이전 값 */ }
   const c = helper.account && helper.account.credits;
-  out.textContent = c != null ? `💰 현재 크레딧 ${Number(c).toLocaleString('ko-KR')}` : '';
+  const who = helper.account && helper.account.account ? `${helper.account.account} · ` : '';
+  out.textContent = c != null ? `💰 ${who}현재 크레딧 ${Number(c).toLocaleString('ko-KR')}` : '';
   out.dataset.credits = c != null ? String(c) : '';
   updateCost();
 }
