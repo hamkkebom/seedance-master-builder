@@ -66,7 +66,9 @@ try {
   # 2. Higgsfield CLI
   Step 2 'Higgsfield 프로그램 확인'
   function Find-Cli {
-    $npmRoot = (& npm root -g 2>$null)
+    $npmRoot = $null
+    $oldEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $npmRoot = (& npm root -g 2>$null) } catch { } finally { $ErrorActionPreference = $oldEap }
     if ($npmRoot) { $exe = Join-Path $npmRoot '@higgsfield\cli\vendor\hf.exe'; if (Test-Path $exe) { return $exe } }
     $exe = Join-Path $env:APPDATA 'npm\node_modules\@higgsfield\cli\vendor\hf.exe'
     if (Test-Path $exe) { return $exe }
@@ -75,10 +77,35 @@ try {
   $cli = Find-Cli
   if (-not $cli) {
     Info 'Higgsfield 프로그램을 설치합니다...'
-    & npm install -g "@higgsfield/cli@$CliVersion" --no-fund --no-audit 2>&1 | Out-Null
+    # npm이 경고 글(stderr)을 내면 이 스크립트가 그 자리에서 멈췄다 — 새 npm의
+    # 「install scripts not yet covered by allowScripts」 경고에서 설치가 끊김 (2026-12-03 사용자 제보).
+    # 경고는 흘려보내고 결과(프로그램이 생겼는지)로만 판단한다.
+    # 새 npm은 패키지의 설치 스크립트를 기본으로 막으므로 이 패키지 하나만 허용한다 (그 스크립트가 hf.exe를 받는다).
+    function Invoke-Npm([string[]]$NpmArgs) {
+      $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+      try { return ((& npm @NpmArgs 2>&1 | ForEach-Object { "$_" }) -join "`n") } catch { return "$_" }
+      finally { $ErrorActionPreference = $old }
+    }
+    $npmOut = Invoke-Npm @('install', '-g', "@higgsfield/cli@$CliVersion", '--no-fund', '--no-audit', '--allow-scripts=@higgsfield/cli')
     Refresh-Path
     $cli = Find-Cli
-    if (-not $cli) { Fail 'Higgsfield 프로그램 설치에 실패했어요.' }
+    if (-not $cli) {
+      # 설치 스크립트가 막혀 프로그램 본체(hf.exe)를 못 받았으면 그 스크립트를 직접 돌린다
+      $pkg = $null
+      $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+      try { $root = (& npm root -g 2>$null); if ($root) { $pkg = Join-Path $root '@higgsfield\cli' } } catch { } finally { $ErrorActionPreference = $old }
+      if (-not $pkg -or -not (Test-Path $pkg)) { $pkg = Join-Path $env:APPDATA 'npm\node_modules\@higgsfield\cli' }
+      if (Test-Path (Join-Path $pkg 'install.js')) {
+        $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        try { Push-Location $pkg; $npmOut += "`n" + ((& node install.js 2>&1 | ForEach-Object { "$_" }) -join "`n") } catch { $npmOut += "`n$_" }
+        finally { Pop-Location; $ErrorActionPreference = $old }
+        $cli = Find-Cli
+      }
+    }
+    if (-not $cli) {
+      $why = ("$npmOut" -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^npm warn' } | Select-Object -Last 1)
+      Fail "Higgsfield 프로그램 설치에 실패했어요.$(if ($why) { " ($why)" })"
+    }
   }
   Ok '준비됨'
 
