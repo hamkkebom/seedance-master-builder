@@ -1363,6 +1363,8 @@
   .hf-board-row img { display: block; height: 72px; border-radius: 6px; }
   .sb-card-top .sb-make { margin-left: auto; }
   .hgate .hg-big { display: block; text-align: center; font-size: 15px; padding: 12px; }
+  .hgate li > .hg-big { margin-top: 6px; width: 100%; box-sizing: border-box; }
+  .hgate ol.hg-steps > li:first-child > .hg-big:only-child { margin-top: 0; }
   .hgate .hg-wait { display: flex; align-items: center; gap: 8px; justify-content: center; color: var(--muted); font-size: 12px; }
   .hgate .hg-wait::before { content: ''; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: gateSpin .8s linear infinite; }
   .hgate .hg-again { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
@@ -8723,9 +8725,11 @@ AITabs.register({
     const isWindows = !!window.SeedanceHelperGateTest || /Win/i.test(navigator.platform || navigator.userAgent || '');
     if (FILE_MODE || FRAMED || !isWindows || window.SeedanceHelperGateOff) return;   // 마지막 것은 다른 시험용
     const pairedBefore = () => { try { return !!localStorage.getItem(TOKEN_KEY); } catch (e) { return false; } };
-    async function health() {
+    /* waitMs: 기다리는 시간. 사용자가 「허용하기」를 눌러 브라우저의 허용 창이 떠 있는 동안에는 접속을 끊지 않고 답을 기다린다
+       (끊으면 허용 창이 사라졌다가 다음 시도에 또 떠서, 창이 끝없이 깜빡였다 — 2026-12-03 사용자 제보) */
+    async function health(waitMs = 2500) {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 2500);
+      const timer = setTimeout(() => ctrl.abort(), waitMs);
       try {
         const r = await fetch(`${HELPER}/health`, { signal: ctrl.signal });
         const h = await r.json();
@@ -8776,8 +8780,8 @@ AITabs.register({
         gate.innerHTML = `
         <div class="gate-card">
           <div class="gate-logo"><span class="logo-mark" aria-hidden="true"></span></div>
-          <div class="gate-title" id="hgTitle">${blocked ? '브라우저가 도우미 연결을 막고 있어요' : '브라우저에서 「허용」을 눌러 주세요'}</div>
-          <div class="gate-sub">${blocked ? '이 사이트의 「로컬 네트워크 접근」이 차단돼 있어서, 도우미를 설치해도 찾을 수 없어요.' : '메이커는 이 컴퓨터의 도우미와 연결해서 영상을 만들어요. 브라우저가 한 번 허락을 물어봐요.'}</div>
+          <div class="gate-title" id="hgTitle">${blocked ? '브라우저가 도우미 연결을 막고 있어요' : '도우미와 아직 연결되지 않았어요'}</div>
+          <div class="gate-sub">${blocked ? '이 사이트의 「로컬 네트워크 접근」이 차단돼 있어서, 도우미를 설치해도 찾을 수 없어요.' : '메이커는 이 컴퓨터의 도우미로 영상을 만들어요. 설치했는지에 따라 아래 둘 중 하나만 하면 돼요.'}</div>
           ${blocked ? `
           <ol class="hg-steps">
             <li>주소창 왼쪽의 <b>자물쇠(또는 조절 아이콘)</b>를 누르세요.</li>
@@ -8786,17 +8790,24 @@ AITabs.register({
             <li>이 페이지로 돌아오면 저절로 넘어가요. 안 넘어가면 새로고침(F5)해 주세요.</li>
           </ol>` : `
           <ol class="hg-steps">
-            <li><button type="button" class="btn primary hg-big" id="hgAllow">🔗 도우미 연결 허용하기</button></li>
-            <li>브라우저 위쪽에 <b>「로컬 네트워크의 기기에 연결하려고 합니다」</b> 창이 뜨면 <b>「허용」</b>을 누르세요.
-              <small>이 컴퓨터 안의 도우미와만 연결해요. 한 번만 하면 돼요.</small></li>
-            <li>허용하면 이 화면이 저절로 넘어가요.</li>
+            <li><b>도우미를 아직 설치하지 않았다면</b> 설치부터 하세요. 설치하면 브라우저 허용까지 알아서 해 둬요.
+              <a class="btn primary hg-big" id="hgDownload" href="tools/seedance-helper-setup.cmd" download="시던스-도우미-설치.cmd">⬇ 설치 파일 받기</a>
+              <small>받은 「시던스-도우미-설치」 파일을 더블클릭 → 「예」를 누르세요. 끝나면 메이커가 새 창으로 열려요.</small></li>
+            <li><b>이미 설치했다면</b> 아래 버튼을 누르고, 브라우저 위쪽에 창이 뜨면 <b>「허용」</b>을 누르세요.
+              <button type="button" class="btn ghost hg-big" id="hgAllow">🔗 도우미 연결 허용하기</button></li>
+            <li>설치했는데도 이 화면이면 <b>브라우저 창을 모두 닫았다가 다시 열어</b> 주세요.</li>
           </ol>`}
-          <div class="hg-wait" id="hgWait">${blocked ? '허용으로 바뀌기를 기다리고 있어요…' : '허용을 기다리고 있어요…'}</div>
+          <div class="hg-wait" id="hgWait">${blocked ? '허용으로 바뀌기를 기다리고 있어요…' : WAIT_ASK}</div>
           ${SKIP_HTML}
         </div>`;
         bindSkip();
         const allow = gate.querySelector('#hgAllow');
-        if (allow) allow.addEventListener('click', () => { check(); });   // 누른 순간의 접속 시도가 브라우저의 허용 창을 띄운다
+        if (allow) allow.addEventListener('click', async () => {   // 누른 순간의 접속 시도 한 번이 브라우저의 허용 창을 띄운다
+          allow.disabled = true;
+          try { await check(true, window.SeedanceTestAskMs || 120000); } finally { if (allow.isConnected) allow.disabled = false; }
+        });
+        const dl = gate.querySelector('#hgDownload');
+        if (dl) dl.addEventListener('click', () => { setWait('설치가 끝나면 메이커가 새 창으로 열려요. 이 창은 닫아도 돼요.'); });
         document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs, #keyGate').forEach(el => { el.inert = true; });
         return;
       }
@@ -8851,10 +8862,34 @@ AITabs.register({
       window.dispatchEvent(new CustomEvent('seedance:helper-ready'));
       if (typeof showToast === 'function') showToast('🎞 도우미를 찾았어요');
     }
-    async function check() {
-      const h = await health();
+    /* 브라우저가 아직 허용을 묻지 않았거나(prompt) 막아 둔(denied) 동안에는 「3초마다 찾기」에서 접속을 시도하지 않는다.
+       접속을 시도할 때마다 브라우저가 허용 창을 띄우므로, 3초마다 찾고 2.5초에 끊으면 「허용하시겠어요?」가 끝없이 떴다 사라진다
+       (2026-12-03 사용자 제보: 무한 확인 · 「허용을 기다리고 있어요」에서 안 넘어감).
+       그동안 접속은 정해진 때에만 한 번씩 한다(tryNow): 페이지를 열었을 때, 이 탭으로 돌아왔을 때, 「허용하기」를 눌렀을 때.
+       설치 파일이 브라우저 정책으로 허용해 두면 허용 상태가 prompt로 보여도 접속이 그냥 되므로, 이 한 번이 그것을 잡아낸다 */
+    const WAIT_ASK = '도우미를 찾고 있어요…';
+    function setWait(text) { const wait = gate && gate.querySelector('#hgWait'); if (wait) wait.textContent = text; }
+    let asking = 0;
+    async function check(tryNow, waitMs) {
+      if (asking && tryNow !== true) return false;          // 허용 창에 답하는 중 — 건드리지 않는다
+      const before = await localAccess();
+      const waitingForUser = before === 'prompt' || before === 'denied';
+      let h = null;
+      if (!waitingForUser) h = await health();
+      else {
+        const screen = before === 'denied' ? 'blocked' : 'ask';
+        const showScreen = () => { if (!skipped && (!gate || gate.dataset.state !== screen)) show(screen); };
+        if (tryNow === true) {
+          asking++;
+          /* 정책으로 이미 허용된 컴퓨터는 접속이 바로 된다 → 안내는 잠깐 기다렸다가, 그때까지 안 되면 보인다 (열 때마다 깜빡이지 않게) */
+          const later = setTimeout(() => { showScreen(); if (before === 'prompt' && waitMs) setWait('브라우저 위쪽에 창이 뜨면 「허용」을 눌러 주세요…'); }, gate ? 0 : 700);
+          try { h = await health(waitMs || window.SeedanceTestTryMs || 20000); } finally { asking--; clearTimeout(later); }
+          if (!h) showScreen();
+          if (!h && gate && gate.dataset.state === 'ask') setWait(WAIT_ASK);
+        } else showScreen();
+      }
       if (h && Number(h.version) >= NEED) { hide(); return true; }
-      const access = h ? 'granted' : await localAccess();
+      const access = h ? 'granted' : (waitingForUser ? await localAccess() : before);
       const state = h ? 'old'
         : access === 'denied' ? 'blocked'
         : access === 'prompt' ? 'ask'
@@ -8865,7 +8900,9 @@ AITabs.register({
       return false;
     }
     window.SeedanceHelperGate = { check, isOpen: () => !!gate };
-    check().then(ready => {
+    /* 설치를 마치고 이 탭으로 돌아오면 한 번 다시 시도한다 */
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && (gate || skipped)) check(true).catch(() => {}); });
+    check(true).then(ready => {
       if (ready) return;
       /* 설치(Node.js·로그인 포함)하는 30분 동안은 자주, 그 뒤로도 멈추지 않고 드물게 찾는다 — 멈추면 덮개가 걷히지 않은 채 남는다 */
       const fastUntil = Date.now() + 30 * 60000;
