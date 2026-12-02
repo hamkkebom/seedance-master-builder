@@ -33,6 +33,12 @@ function Fail($text) {
   Read-Host '  Enter 키를 누르면 창이 닫힙니다'
   exit 1
 }
+# 이 폴더의 도우미로 켜진 node만 끈다 (다른 node 프로그램은 건드리지 않는다)
+function Stop-Helper {
+  Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -and $_.CommandLine.Contains($Dir) -and $_.CommandLine -match 'hf-helper[^\/]*\.mjs' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
 function Refresh-Path {
   $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 }
@@ -82,7 +88,26 @@ try {
   $helper = Join-Path $Dir 'hf-helper.mjs'
   Invoke-WebRequest -UseBasicParsing -Uri "$Base/tools/hf-helper.mjs" -OutFile "$helper.new"
   if ((Get-FileHash "$helper.new" -Algorithm SHA256).Hash -ne $HelperSha) { Remove-Item "$helper.new" -Force; Fail '받은 도우미 파일이 올바르지 않아요 (지문 불일치). 잠시 뒤 다시 실행해 주세요.' }
-  Move-Item -Force "$helper.new" $helper
+  # 예전 도우미가 켜져 있으면 먼저 끈다 (새 파일로 바꾸는 동안 붙잡고 있지 않게)
+  Stop-Helper
+  # 다른 프로그램(백신 검사·켜져 있던 도우미 등)이 예전 파일을 붙잡고 있으면 바꾸기가
+  # 「Cannot create a file when that file already exists」로 실패했다 (2026-12-03 사용자 제보).
+  # 잠깐씩 다시 해 보고, 그래도 안 되면 새 이름으로 두고 그 파일로 켠다.
+  $new = "$helper.new"
+  $replaced = $false
+  for ($i = 0; $i -lt 8 -and -not $replaced; $i++) {
+    try { Move-Item -Force $new $helper -ErrorAction Stop; $replaced = $true }
+    catch { Start-Sleep -Milliseconds 700 }
+  }
+  if (-not $replaced) {
+    $helper = Join-Path $Dir ("hf-helper-" + $HelperSha.Substring(0, 8).ToLower() + ".mjs")
+    try { Move-Item -Force $new $helper -ErrorAction Stop }
+    catch { Fail "도우미 파일을 저장하지 못했어요. 컴퓨터를 다시 켠 뒤 설치 파일을 한 번 더 실행해 주세요. ($($_.Exception.Message))" }
+    Info '예전 도우미 파일을 다른 프로그램이 쓰고 있어, 새 파일을 따로 두었어요.'
+  }
+  # 예전에 따로 두었던 파일은 치운다 (지금 쓰는 것만 남김, 못 지우면 그냥 둔다)
+  Get-ChildItem -Path $Dir -Filter 'hf-helper*.mjs*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -ne $helper } | ForEach-Object { try { Remove-Item $_.FullName -Force -ErrorAction Stop } catch { } }
   Ok '받음'
 
   # 4. 로그인
@@ -170,10 +195,7 @@ try {
   Set-ItemProperty -Path $key -Name 'URL Protocol' -Value ''
   Set-ItemProperty -Path "$key\shell\open\command" -Name '(default)' -Value "`"$env:WINDIR\System32\wscript.exe`" `"$vbs`""
   # 새 파일로 다시 켠다
-  $want = "`"$nodeExe`" `"$helper`""
-  Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -and $_.CommandLine.Trim() -eq $want } |
-    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Stop-Helper
   Start-Process "$env:WINDIR\System32\wscript.exe" -ArgumentList "`"$vbs`""
   $up = $false
   for ($i = 0; $i -lt 20 -and -not $up; $i++) {
