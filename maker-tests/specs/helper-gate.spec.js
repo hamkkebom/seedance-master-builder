@@ -60,16 +60,49 @@ async function openWithAccess(page, access) {
   await page.addInitScript(a => { window.__access = a; window.SeedanceTestLocalAccess = () => window.__access; }, access);
   return open(page);
 }
-test('브라우저 허용 전이면 「설치」가 아니라 「허용을 눌러 주세요」를 보여 주고, 허용 뒤 도우미가 보이면 걷힌다', async ({ page }) => {
+test('브라우저 허용 전이면 설치와 허용 두 길을 함께 보여 주고, 허용 뒤 도우미가 보이면 걷힌다', async ({ page }) => {
   const state = await openWithAccess(page, 'prompt');
   const gate = page.locator('#helperGate');
-  await expect(gate).toContainText('브라우저에서 「허용」을 눌러 주세요');
-  await expect(gate).not.toContainText('설치 파일 받기');
-  await expect(page.locator('#hgAllow')).toBeVisible();
-  await page.click('#hgAllow');                             // 누르면 접속을 시도한다 (실제로는 이때 브라우저가 허용 창을 띄움)
-  await expect(gate).toContainText('허용을 기다리고 있어요');
-  state.health = OK;                                        // 허용해서 접속이 되기 시작함
+  await expect(gate).toContainText('도우미와 아직 연결되지 않았어요');
+  await expect(page.locator('#hgDownload')).toHaveAttribute('href', 'tools/seedance-helper-setup.cmd');   // 아직 설치 안 한 사람은 설치부터
+  await expect(page.locator('#hgAllow')).toBeVisible();                                                   // 설치한 사람은 허용
+  await expect(page.locator('#hgSkip')).toBeVisible();
+  state.health = OK;                                        // 사용자가 허용함 → 접속이 되기 시작하고
+  await page.evaluate(() => { window.__access = 'granted'; });   // 브라우저의 허용 상태도 바뀐다
   await expect(gate).toHaveCount(0);
+});
+
+/* 사용자 제보(2026-12-03): 설치하는 동안 브라우저의 「허용하시겠어요?」 창이 끝없이 떴고, 「허용을 기다리고 있어요」에서 안 넘어갔다.
+   허용 전에는 접속을 시도할 때마다 브라우저가 창을 띄우는데, 3초마다 찾고 2.5초에 끊어서 창이 계속 다시 떴다.
+   → 허용 전에는 「3초마다 찾기」에서 접속하지 않는다. 페이지를 열 때 한 번, 「허용하기」를 누를 때 한 번만 하고 답을 기다린다 */
+test('브라우저 허용 전에는 3초마다 접속하지 않는다 — 열 때 한 번, 버튼을 누를 때 한 번만 하고 답할 때까지 끊지 않는다', async ({ page }) => {
+  let tries = 0, release = null;
+  await page.addInitScript(() => { window.__access = 'prompt'; window.SeedanceTestLocalAccess = () => window.__access; window.SeedanceTestTryMs = 300; });
+  await blockNetwork(page);
+  await page.route('http://127.0.0.1:8766/**', route => { tries++; release = () => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(OK) }); });
+  await page.addInitScript(() => { window.SeedanceHelperGateTest = true; window.SeedanceTestPollMs = 150; });
+  await page.goto(MAKER_URL);
+  const gate = page.locator('#helperGate');
+  await expect(gate).toContainText('도우미와 아직 연결되지 않았어요');
+  await page.waitForTimeout(2000);                          // 찾기 간격(150ms)이 열 번 넘게 지나도
+  expect(tries).toBe(1);                                    // 페이지를 열 때의 한 번뿐이다
+  await page.evaluate(() => document.getElementById('hgAllow').click());
+  await expect(gate).toContainText('브라우저 위쪽에 창이 뜨면 「허용」을 눌러 주세요');
+  await page.waitForTimeout(3200);                          // 예전에는 2.5초에 끊고 다시 시도했다
+  expect(tries).toBe(2);                                    // 답을 기다리는 동안 다시 시도하지 않는다
+  await expect(gate).toHaveCount(1);
+  release();                                                // 사용자가 허용 → 그 접속이 그대로 이어진다
+  await expect(gate).toHaveCount(0);
+});
+
+test('설치 파일이 브라우저 정책으로 허용해 뒀으면, 허용 상태가 「아직 안 물음」으로 보여도 안내 없이 바로 연결된다', async ({ page }) => {
+  await page.addInitScript(() => { window.__access = 'prompt'; window.SeedanceTestLocalAccess = () => window.__access; });
+  await page.addInitScript(() => { window.__gateSeen = false; new MutationObserver(() => { if (document.getElementById('helperGate')) window.__gateSeen = true; }).observe(document, { childList: true, subtree: true }); });
+  await open(page, { health: OK });
+  await page.waitForFunction(() => !!window.SeedanceHelperGate);
+  await page.waitForTimeout(1200);
+  await expect(page.locator('#helperGate')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__gateSeen)).toBe(false);   // 잠깐 깜빡이지도 않는다
 });
 
 test('브라우저가 차단한 상태면 푸는 방법을 안내하고, 허용으로 바뀌면 설치 안내로 넘어간다', async ({ page }) => {
