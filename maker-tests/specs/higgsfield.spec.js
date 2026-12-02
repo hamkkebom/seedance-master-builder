@@ -386,3 +386,28 @@ test('연결한 적이 없는 컴퓨터에서는 도우미가 꺼져 있으면 �
   await page.click('#outGatePeek');
   await expect(page.locator('#hfMakeBtn')).toBeHidden();
 });
+
+/* 버그(사용자 제보 2026-12-03): 생성 결과에서 영상을 재생하다가 멈췄다.
+   만드는 중인 영상이 있으면 목록을 10초마다 새로 받는데, 그때마다 카드를 모두 지우고 다시 그려 보고 있던 영상까지 새로 만들었다 */
+test('결과 목록을 새로 받아도 그대로인 카드는 다시 그리지 않아, 보고 있던 영상이 그대로 남는다', async ({ page }) => {
+  let n = 0, finish = false;
+  const base = { created_at: '2026-12-03T01:00:00Z', job_type: 'seedance_2_5', prompt: '镜头', params: { duration: 10, aspect_ratio: '9:16', resolution: '1080p' } };
+  await openWebMaker(page, '', async () => { await page.addInitScript(code => { localStorage.setItem('seedanceHfHelperToken', code); window.SeedanceTestPollMs = 150; }, CODE); });
+  // 가짜 도우미는 메이커를 연 뒤에 붙인다 (먼저 붙이면 네트워크 차단이 덮는다)
+  await fakeHelper(page, { items: () => { n++; return [
+    Object.assign({}, base, { id: 'job-wait', status: finish ? 'completed' : 'in_progress', video_url: finish ? 'https://example.com/new.mp4?sig=1' : '' }),
+    Object.assign({}, base, { id: 'job-done', status: 'completed', video_url: `https://example.com/a.mp4?sig=${n}` }),   // 받을 때마다 주소의 서명이 바뀐다
+  ]; } });
+  await page.click('#aiTabResults');
+  const done = page.locator('.hf-card[data-id="job-done"] video');
+  await expect(done).toHaveCount(1);
+  await page.evaluate(() => { document.querySelector('.hf-card[data-id="job-done"] video').__watching = true; });   // 지금 보고 있는 영상에 표시
+  const before = n;
+  await expect.poll(() => n).toBeGreaterThan(before + 3);                 // 목록을 여러 번 새로 받은 뒤에도
+  expect(await page.evaluate(() => document.querySelector('.hf-card[data-id="job-done"] video').__watching)).toBe(true);   // 같은 영상 그대로다
+  await expect(page.locator('.hf-card')).toHaveCount(2);
+  finish = true;                                                           // 만들던 영상이 완성되면
+  await expect(page.locator('.hf-card[data-id="job-wait"] video')).toHaveCount(1);   // 그 카드만 바뀌고
+  expect(await page.evaluate(() => document.querySelector('.hf-card[data-id="job-done"] video').__watching)).toBe(true);   // 보고 있던 영상은 그대로다
+  expect(await page.evaluate(() => Array.from(document.querySelectorAll('.hf-card')).map(c => c.dataset.id))).toEqual(['job-wait', 'job-done']);
+});
