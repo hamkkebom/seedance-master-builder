@@ -19,12 +19,13 @@
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdtempSync, mkdirSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 6;   // 6: 콘티 그림을 영상 참조 사진으로 가져오기(/storyboard/image)
+const VERSION = 7;   // 7: Higgsfield 계정 여러 개 (추가·고르기)
+// 6: 콘티 그림을 영상 참조 사진으로 가져오기(/storyboard/image)
 const PORT = Number(process.env.SEEDANCE_HF_PORT) || 8766;   // 8765는 CLI 로그인이 쓴다
 const DAILY_LIMIT = Math.max(1, Number(process.env.SEEDANCE_HF_DAILY_LIMIT) || 30);
 const DAILY_SECONDS = Math.max(4, Number(process.env.SEEDANCE_HF_DAILY_SECONDS) || 600);
@@ -132,10 +133,25 @@ function findCli() {
 }
 const CLI = findCli();
 
-function runCli(args, timeoutMs = 60000) {
+/* ---------- Higgsfield 계정 여러 개 ----------
+   계정마다 로그인 파일을 따로 둔다 (CLI의 HIGGSFIELD_CREDENTIALS_PATH · HIGGSFIELD_CONFIG_PATH).
+   · 'main'  = CLI의 기본 자리(~/.config/higgsfield). 설치할 때 로그인한 계정 — 예전 판과 그대로 호환.
+   · 그 밖   = ~/.seedance-hf-accounts/<id>/ — 메이커의 「＋ 계정 추가」로 이 컴퓨터에서 직접 로그인해 더한 계정.
+   더한 계정은 더할 때의 이메일로 기억하고, 그 자리의 로그인이 다른 계정으로 바뀌면 쓰지 않는다 (크레딧이 엉뚱한 계정에서 나가지 않게). */
+const ACCOUNTS_DIR = join(homedir(), '.seedance-hf-accounts');
+const ACCOUNT_ID = /^[a-z0-9]{6,16}$/;
+const MAX_ACCOUNTS = 8;
+function extraAccounts() { return (Array.isArray(state.accounts) ? state.accounts : []).filter((a) => a && ACCOUNT_ID.test(String(a.id)) && a.email); }
+function activeId() { const id = String(state.active || 'main'); return id !== 'main' && extraAccounts().some((a) => a.id === id) ? id : 'main'; }
+function accountEnv(id) {
+  if (!id || id === 'main' || !ACCOUNT_ID.test(id)) return process.env;
+  const dir = join(ACCOUNTS_DIR, id);
+  return { ...process.env, HIGGSFIELD_CREDENTIALS_PATH: join(dir, 'credentials.json'), HIGGSFIELD_CONFIG_PATH: join(dir, 'config.json') };
+}
+function runCli(args, timeoutMs = 60000, accountId = activeId()) {
   return new Promise((resolve) => {
     if (!CLI) return resolve({ code: -1, out: '', err: 'Higgsfield CLI를 찾지 못했습니다.' });
-    const child = spawn(CLI, [...args, '--json', '--no-color'], { shell: false, windowsHide: true });
+    const child = spawn(CLI, [...args, '--json', '--no-color'], { shell: false, windowsHide: true, env: accountEnv(accountId) });
     const out = [], err = [];
     const timer = setTimeout(() => child.kill(), timeoutMs);
     child.stdout.on('data', (d) => out.push(d));
@@ -155,20 +171,86 @@ function cliError(r) {
   const line = text.split('\n').map((s) => s.trim()).filter(Boolean).pop() || `CLI 종료 코드 ${r.code}`;
   return { status: 502, message: `Higgsfield CLI 오류: ${line.replace(/[<>]/g, ' ').slice(0, 160)}` };
 }
-let accountCache = { at: 0, value: null };
+let accountCache = { at: 0, value: null, id: '' };
+// 이 계정 자리에 있어야 할 이메일 ('' = 아무 계정이나)
+function expectedEmail(id) {
+  if (id === 'main') return LOCK_ACCOUNT;
+  const hit = extraAccounts().find((a) => a.id === id);
+  return hit ? String(hit.email).toLowerCase() : '';
+}
 async function checkAccount(force = false) {
-  if (!force && accountCache.value && Date.now() - accountCache.at < 60_000) return accountCache.value;
-  const r = await runCli(['account', 'status'], 30000);
+  const id = activeId();
+  if (!force && accountCache.value && accountCache.id === id && Date.now() - accountCache.at < 60_000) return accountCache.value;
+  const r = await runCli(['account', 'status'], 30000, id);
   const j = parseJson(r.out);
   if (r.code !== 0 || !j) return { error: cliError(r) };
   const email = String(j.email || '').trim().toLowerCase();
+  const want = expectedEmail(id);
   const value = {
     email, plan: j.subscription_plan_type || '', credits: j.credits ?? null,
-    ok: !LOCK_ACCOUNT || email === LOCK_ACCOUNT,
+    ok: !want || email === want, want,
   };
-  if (value.ok && LOCK_WORKSPACE) value.workspace = await ensureWorkspace();
-  accountCache = { at: Date.now(), value };
+  if (value.ok && id === 'main' && LOCK_WORKSPACE) value.workspace = await ensureWorkspace();   // 고정 작업공간은 설치한 계정의 것
+  accountCache = { at: Date.now(), value, id };
   return value;
+}
+// 작업공간을 고르지 않은 계정은 아무것도 못 한다 → 골라 둔 것이 없으면 크레딧이 가장 많은 것으로
+async function pickWorkspace(id) {
+  const r = await runCli(['workspace', 'list'], 30000, id);
+  const list = parseJson(r.out);
+  const rows = (Array.isArray(list) ? list : (list && list.items) || []).filter((w) => w && w.id);
+  if (!rows.length) return false;
+  if (rows.some((w) => w.is_selected)) return true;
+  const best = rows.slice().sort((a, b) => Number(b.credits || 0) - Number(a.credits || 0))[0];
+  return (await runCli(['workspace', 'set', String(best.id)], 30000, id)).code === 0;
+}
+// 계정 목록 (크레딧은 계정마다 CLI에 물어야 해서 잠깐 기억해 둔다)
+let listCache = { at: 0, items: null };
+async function listAccounts(force = false) {
+  if (!force && listCache.items && Date.now() - listCache.at < 30_000) return listCache.items;
+  const ids = ['main', ...extraAccounts().map((a) => a.id)];
+  const items = await Promise.all(ids.map(async (id) => {
+    const r = await runCli(['account', 'status'], 30000, id);
+    const j = parseJson(r.out);
+    const email = r.code === 0 && j ? String(j.email || '').trim().toLowerCase() : '';
+    const want = expectedEmail(id);
+    return {
+      id, account: maskEmail(email || want), credits: email && j.credits != null ? j.credits : null,
+      signedIn: !!email, ok: !!email && (!want || email === want), main: id === 'main',
+    };
+  }));
+  listCache = { at: Date.now(), items };
+  return items;
+}
+let adding = null;   // { id, startedAt, error } — 「＋ 계정 추가」로 로그인 창을 열어 둔 동안
+function forgetAccountFiles(id) { if (ACCOUNT_ID.test(id)) { try { rmSync(join(ACCOUNTS_DIR, id), { recursive: true, force: true }); } catch { /* 다음에 */ } } }
+async function addAccount() {
+  const id = [...randomBytes(8)].map((b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+  adding = { id, startedAt: Date.now(), error: '' };
+  try {
+    mkdirSync(join(ACCOUNTS_DIR, id), { recursive: true, mode: 0o700 });
+    const login = await runCli(['auth', 'login'], 5 * 60000, id);   // 브라우저에 로그인 창이 열린다 — 이 컴퓨터의 사람이 직접 로그인
+    let st = await runCli(['account', 'status'], 30000, id);
+    let j = parseJson(st.out);
+    if ((st.code !== 0 || !j || !j.email) && await pickWorkspace(id)) { st = await runCli(['account', 'status'], 30000, id); j = parseJson(st.out); }
+    const email = st.code === 0 && j ? String(j.email || '').trim().toLowerCase() : '';
+    if (!email) { forgetAccountFiles(id); adding.error = login.code === 0 ? '로그인은 됐지만 계정 정보를 읽지 못했어요. 다시 해 보세요.' : '로그인이 끝나지 않았어요. 다시 눌러 주세요.'; return; }
+    await pickWorkspace(id);
+    // 이미 있는 계정이면 새로 더하지 않고 그 계정을 고른다
+    const main = await runCli(['account', 'status'], 30000, 'main');
+    const mainEmail = String((parseJson(main.out) || {}).email || '').trim().toLowerCase();
+    const same = email === mainEmail ? 'main' : (extraAccounts().find((a) => String(a.email).toLowerCase() === email) || {}).id;
+    if (same) { forgetAccountFiles(id); state.active = same; }
+    else { state.accounts = [...extraAccounts(), { id, email }]; state.active = id; }
+    saveState(state);
+    console.log(`[${new Date().toLocaleTimeString()}] Higgsfield 계정 ${same ? '선택' : '추가'}: ${maskEmail(email)}`);
+  } catch (e) {
+    forgetAccountFiles(id); adding.error = '계정을 더하지 못했어요.';
+    console.error('[계정 추가 오류]', e && e.message);
+  } finally {
+    adding = adding && adding.error ? { ...adding, done: true } : null;
+    accountCache = { at: 0, value: null, id: '' }; listCache = { at: 0, items: null };
+  }
 }
 // 고정 작업공간이 있으면 골라 둔다 (팀 크레딧으로 만들게)
 async function ensureWorkspace() {
@@ -188,7 +270,7 @@ async function ensureWorkspace() {
 async function accountGate() {
   const a = await checkAccount();
   if (a.error) return a.error;
-  if (!a.ok) return { status: 403, message: `정해진 Higgsfield 계정(${maskEmail(LOCK_ACCOUNT)})이 아닌 계정으로 로그인돼 있어요. 메이커의 「🔑 다시 로그인」을 눌러 그 계정으로 로그인하세요.` };
+  if (!a.ok) return { status: 403, message: `정해진 Higgsfield 계정(${maskEmail(a.want)})이 아닌 계정으로 로그인돼 있어요. 메이커의 「🔑 다시 로그인」을 눌러 그 계정으로 로그인하세요.` };
   if (a.workspace && !a.workspace.ok) return { status: 409, message: a.workspace.message };
   return null;
 }
@@ -328,14 +410,52 @@ const server = http.createServer(async (req, res) => {
     console.log(`  연결을 끊었습니다. 새 짝맞춤 코드  ${state.token}`);
     return send(res, 200, { ok: true }, cors);
   }
+  /* ---------- 계정 여러 개: 목록 · 추가 · 고르기 · 빼기 ---------- */
+  if (path === '/accounts' && req.method === 'GET') {
+    if (!CLI) return send(res, 503, { error: 'Higgsfield 프로그램을 찾지 못했습니다.' }, cors);
+    const items = await listAccounts(url.searchParams.get('fresh') === '1');
+    const active = activeId();
+    return send(res, 200, {
+      items: items.map((item) => ({ ...item, active: item.id === active })), active, max: MAX_ACCOUNTS,
+      adding: !!(adding && !adding.done), addError: adding && adding.done ? adding.error : '',
+    }, cors);
+  }
+  if (path === '/accounts/add' && req.method === 'POST') {
+    if (!CLI) return send(res, 503, { error: 'Higgsfield 프로그램을 찾지 못했습니다.' }, cors);
+    if (adding && !adding.done) return send(res, 409, { error: '이미 로그인 창을 열었어요. 브라우저를 확인해 주세요.' }, cors);
+    if (relogging || creating || receiving) return send(res, 409, { error: '다른 작업을 하는 중이에요. 잠시 뒤 다시 눌러 주세요.' }, cors);
+    if (extraAccounts().length + 1 >= MAX_ACCOUNTS) return send(res, 400, { error: `계정은 ${MAX_ACCOUNTS}개까지 둘 수 있어요.` }, cors);
+    adding = null;
+    addAccount();
+    return send(res, 202, { ok: true }, cors);
+  }
+  if ((path === '/accounts/select' || path === '/accounts/remove') && req.method === 'POST') {
+    let b;
+    try { b = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: '요청 본문이 JSON이 아닙니다.' }, cors); }
+    const id = String((b && b.id) || '');
+    const known = id === 'main' || extraAccounts().some((a) => a.id === id);
+    if (!known) return send(res, 404, { error: '없는 계정이에요.' }, cors);
+    if (creating || receiving) return send(res, 409, { error: '생성 요청을 접수하는 중이에요. 잠시 뒤 다시 눌러 주세요.' }, cors);
+    if (path === '/accounts/remove') {
+      if (id === 'main') return send(res, 400, { error: '설치할 때 로그인한 계정은 뺄 수 없어요.' }, cors);
+      await runCli(['auth', 'logout'], 20000, id);
+      forgetAccountFiles(id);
+      state.accounts = extraAccounts().filter((a) => a.id !== id);
+      if (state.active === id) state.active = 'main';
+    } else state.active = id;
+    if (!saveState(state)) return send(res, 500, { error: '도우미가 고른 계정을 저장하지 못했어요.' }, cors);
+    accountCache = { at: 0, value: null, id: '' }; listCache = { at: 0, items: null };
+    return send(res, 200, { ok: true, active: activeId() }, cors);
+  }
   if (path === '/relogin' && req.method === 'POST') {
     if (!CLI) return send(res, 503, { error: 'Higgsfield 프로그램을 찾지 못했습니다.' }, cors);
     if (relogging) return send(res, 409, { error: '이미 로그인 창을 열었어요. 브라우저를 확인해 주세요.' }, cors);
     relogging = true;
-    accountCache = { at: 0, value: null };
+    accountCache = { at: 0, value: null, id: '' };
+    const reId = activeId();   // 지금 고른 계정 자리에서 다시 로그인
     (async () => {
-      try { await runCli(['auth', 'logout'], 20000); await runCli(['auth', 'login'], 5 * 60000); }
-      finally { relogging = false; accountCache = { at: 0, value: null }; }
+      try { await runCli(['auth', 'logout'], 20000, reId); await runCli(['auth', 'login'], 5 * 60000, reId); }
+      finally { relogging = false; accountCache = { at: 0, value: null, id: '' }; listCache = { at: 0, items: null }; }
     })();
     return send(res, 202, { ok: true }, cors);
   }
@@ -348,7 +468,8 @@ const server = http.createServer(async (req, res) => {
       const ws = a.workspace && a.workspace.ok ? a.workspace : null;
       return send(res, 200, {
         signedIn: true, plan: a.plan, credits: ws && ws.credits != null ? ws.credits : a.credits,
-        account: maskEmail(a.email), locked: !!LOCK_ACCOUNT, lockedAccount: maskEmail(LOCK_ACCOUNT), accountOk: a.ok,
+        account: maskEmail(a.email), locked: !!a.want, lockedAccount: maskEmail(a.want), accountOk: a.ok,
+        activeAccount: activeId(), accountCount: 1 + extraAccounts().length,
         workspace: ws ? ws.name : '', workspaceError: a.workspace && !a.workspace.ok ? a.workspace.message : '',
         usedToday: usedToday(), dailyLimit: DAILY_LIMIT, secondsToday: secondsToday(), dailySeconds: DAILY_SECONDS,
       }, cors);
