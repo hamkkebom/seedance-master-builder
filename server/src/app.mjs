@@ -1,0 +1,415 @@
+// 요청 하나가 지나는 길 (순서는 바꾸지 않는다):
+//   경로 → 출처(Origin) → 경로표(PC 전용 경로는 501) → /health → 통행증 → 준비 상태 → 처리
+// 지키는 것
+//   · 통행증을 확인하기 전에는 본문을 한 바이트도 읽지 않는다
+//   · 401 은 통행증 문제에만 쓴다. /health 는 언제나 200 이다
+//   · 본문을 읽지 않고 거절할 때는 답을 먼저 보내고, 들어오는 본문은 저장하지 않고 버린 뒤 연결을 닫는다
+//   · 모듈 바깥에 상태를 두지 않는다 — createApp() 을 두 번 불러도 서로 영향이 없다
+import { createHash } from 'node:crypto';
+import { createAuth } from './auth.mjs';
+import { createCli, createReader } from './cli.mjs';
+import { createImageFetcher } from './fetch-image.mjs';
+import { createLogger, describeError, guardLog } from './log.mjs';
+import { createLogin } from './login.mjs';
+import { AppError, badInput, fail, FIXES, INPUT, textOf } from './messages.mjs';
+import { createReplay } from './replay.mjs';
+import { boardRoutes } from './routes-board.mjs';
+import { videoRoutes } from './routes-video.mjs';
+import { createState } from './state.mjs';
+
+// PC 도우미에만 뜻이 있는 경로(짝맞춤 · 계정 바꾸기 · 다시 로그인) — 통행증을 보기 전에 501 로 답하고 아무것도 띄우지 않는다
+const LOCAL_ONLY = Object.freeze({
+  'POST /pair-confirm': 'local_only_pair',
+  'POST /unpair': 'local_only_pair',
+  'POST /accounts/add': 'local_only_account',
+  'POST /accounts/select': 'local_only_account',
+  'POST /accounts/remove': 'local_only_account',
+  'POST /relogin': 'local_only_account',
+});
+const PASS_PROBLEM = Object.freeze({ missing: 'pass_missing', expired: 'pass_expired', invalid: 'pass_invalid', unsafe: 'auth_unsafe' });
+const HEALTH_AUTH = Object.freeze({ ok: 'ok', expired: 'expired', invalid: 'invalid', missing: 'none' });
+const LARGE_BODY = 1024 * 1024;   // 이보다 큰 본문은 「큰 본문 자리」가 있어야 받는다
+const LARGE_SLOTS = 2;
+const ID_HEADER = /^[A-Za-z0-9_-]{8,64}$/;
+
+// 요청한 쪽이 연결을 끊었다 — 답을 보낼 곳이 없다
+class ClientGone extends Error {
+  constructor() { super('client gone'); this.name = 'ClientGone'; }
+}
+
+const headerText = (req, name) => (typeof req.headers[name] === 'string' ? req.headers[name] : '');
+
+const corsHeaders = (origin) => ({
+  'Access-Control-Allow-Origin': origin,
+  Vary: 'Origin',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'content-type, x-helper-token, x-request-id, x-maker-client',
+  'Access-Control-Expose-Headers': 'retry-after',
+  'Access-Control-Max-Age': '600',
+});
+
+// 요청 줄의 주소를 직접 가른다 (new URL 에 맡기면 '//relogin' 의 relogin 이 호스트 이름이 된다)
+// → { path, query } | null(받지 않는 경로)
+function parseTarget(rawUrl) {
+  const raw = String(rawUrl || '');
+  const cut = raw.indexOf('?');
+  const rawPath = cut === -1 ? raw : raw.slice(0, cut);
+  if (rawPath.includes('//') || !/^\/[a-z/-]*$/.test(rawPath)) return null;
+  return { path: rawPath.replace(/\/+$/, '') || '/', query: new URLSearchParams(cut === -1 ? '' : raw.slice(cut + 1)) };
+}
+
+// 아직 다 들어오지 않은 본문이 있는가
+function hasUnreadBody(req) {
+  if (req.complete) return false;
+  return Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'] !== undefined;
+}
+
+// spawnImpl: 시험에서만 넘긴다 (「프로그램을 못 띄웠다」를 흉내 내려고). 운영(main.mjs)은 넘기지 않는다 → 진짜 spawn
+export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.fetch, httpsGet, extraCliEnv = {}, spawnImpl }) {
+  const logger = guardLog(log || createLogger());
+  const t = config.timing;
+  const bornAt = performance.now();
+  const auth = createAuth({ authUrl: config.authUrl, fetchImpl, now, log: logger, timing: t });
+  const state = createState({ dataDir: config.dataDir, now, log: logger, limits: config.limits });
+  const cli = createCli({
+    command: config.cli.command, prefixArgs: config.cli.prefixArgs, dataDir: config.dataDir, now, log: logger,
+    concurrency: { create: config.createConcurrency, read: config.readConcurrency }, extraEnv: extraCliEnv, timing: t,
+    ...(spawnImpl ? { spawnImpl } : {}),
+  });
+  let login = null;
+  const reader = createReader({
+    cli, now, timing: t, log: logger,
+    onFailure: (kind) => login.noteFailure(kind),
+    gate: () => login.gate('read'),   // 줄에서 기다리던 읽기도 띄우기 직전에 다시 확인한다
+  });
+  login = createLogin({ config, cli, state, auth, reader, now, log: logger });
+  const replay = createReplay({ now, ttlMs: t.replayTtlMs, unknownBlockMs: t.unknownBlockMs });
+  const fetcher = createImageFetcher({ ...(httpsGet ? { httpsGet } : {}), timeoutMs: t.imageFetchMs });
+
+  const stoppers = new Set();   // 끌 때 「지금 끝내라」고 알릴 것들 (읽는 중인 본문 · 응답 기한 · 자리 대기 · 닫기 대기)
+  let stopped = false;
+  let stopping = null;
+  function onStop(fn) {
+    if (stopped) { queueMicrotask(fn); return () => {}; }
+    stoppers.add(fn);
+    return () => stoppers.delete(fn);
+  }
+
+  const ctx = { config, now, log: logger, state, cli, reader, login, replay, fetcher, onStop, downloads: { active: 0 } };
+
+  /* ---------- 답 보내기 ---------- */
+  // 본문을 읽지 않고 거절: 답은 지금 다 보내고, 연결은 본문이 다 들어오거나 15초가 지난 뒤에 닫는다
+  // (바로 닫으면 올리던 쪽은 답을 받기 전에 연결이 끊긴 것으로 본다)
+  function sendAndClose(req, res, status, headers, text) {
+    res.writeHead(status, { ...headers, Connection: 'close' });
+    res.write(text);
+    req.resume();   // 저장하지 않고 흘려보낸다
+    let closed = false;
+    let unregister = () => {};
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      unregister();
+      res.end();
+      if (!req.complete && req.socket && !req.socket.destroyed) req.socket.destroy();   // 15초가 지나도 올리는 중
+    };
+    const timer = setTimeout(close, t.rejectLingerMs);
+    timer.unref();
+    unregister = onStop(close);
+    req.once('end', close);
+    req.once('close', close);
+    req.once('error', close);
+  }
+
+  function send(req, res, cors, status, body, { retryAfter = 0, onFinish } = {}) {
+    if (res.headersSent || res.destroyed) return;   // 받는 쪽이 이미 끊었다 (onFinish 는 부르지 않는다 = 전해지지 않음)
+    const text = JSON.stringify(body);
+    const headers = {
+      'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors,
+      ...(retryAfter ? { 'Retry-After': String(retryAfter) } : {}),
+      'Content-Length': Buffer.byteLength(text),
+    };
+    if (hasUnreadBody(req)) { sendAndClose(req, res, status, headers, text); return; }
+    if (onFinish) res.once('finish', onFinish);
+    res.writeHead(status, headers);
+    res.end(text);
+  }
+
+  /* ---------- 본문 읽기 ---------- */
+  const slots = { free: LARGE_SLOTS, waiters: [] };
+
+  function acquireSlot() {
+    return new Promise((resolve, reject) => {
+      if (slots.free > 0) { slots.free -= 1; resolve(); return; }
+      const waiter = { resolve, reject, timer: null, unregister: () => {} };
+      const leave = (error) => {
+        const at = slots.waiters.indexOf(waiter);
+        if (at === -1) return;
+        slots.waiters.splice(at, 1);
+        clearTimeout(waiter.timer);
+        waiter.unregister();
+        reject(error);
+      };
+      waiter.timer = setTimeout(() => leave(fail('busy')), t.largeBodyWaitMs);
+      waiter.timer.unref();
+      waiter.unregister = onStop(() => leave(fail('draining')));
+      slots.waiters.push(waiter);
+    });
+  }
+
+  function releaseSlot() {
+    const next = slots.waiters.shift();
+    if (!next) { slots.free += 1; return; }
+    clearTimeout(next.timer);
+    next.unregister();
+    next.resolve();
+  }
+
+  // 본문 전체를 Buffer 로. 길이를 알면 그 크기 하나만 잡는다. 큰 본문은 자리를 얻은 뒤에야 받는다
+  function readBody(req, call, max, tooBigText) {
+    const header = req.headers['content-length'];
+    const declared = header === undefined ? null : Number(header);
+    if (declared !== null && declared > max) return Promise.reject(badInput(413, tooBigText));   // 읽지 않고 거절
+    // 통행증 확인을 기다리는 사이에 이미 떠난 손님: 'close' 는 벌써 지나가 다시 오지 않는다 → 큰 본문 자리를 잡으면
+    // 본문이 멈춘 기한까지 자리를 붙든다. 아무것도 잡지 않고 바로 끝낸다
+    if (req.destroyed) return Promise.reject(new ClientGone());
+    const known = declared !== null && Number.isInteger(declared) && declared >= 0;
+    return new Promise((resolve, reject) => {
+      let buffer = null;
+      const parts = [];
+      let size = 0, done = false, waitingSlot = false;
+      let idleTimer = null;
+      let unregister = () => {};
+
+      const finish = (error, value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(idleTimer);
+        clearTimeout(totalTimer);
+        unregister();
+        req.off('data', onData);
+        req.off('end', onEnd);
+        req.off('close', onGone);
+        req.off('error', onGone);
+        if (error) { buffer = null; parts.length = 0; reject(error); } else resolve(value);
+      };
+      const armIdle = () => {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => finish(fail('slow_upload')), t.bodyIdleMs);
+        idleTimer.unref();
+      };
+      const takeSlot = (then) => {
+        waitingSlot = true;
+        clearTimeout(idleTimer);   // 자리를 기다리는 동안은 우리가 읽지 않는 것이다
+        acquireSlot().then(() => {
+          waitingSlot = false;
+          if (done) { releaseSlot(); return; }   // 기다리는 사이 끝났다 (끊김 · 기한)
+          call.slot = true;
+          then();
+        }, (e) => finish(e));
+      };
+      function onData(chunk) {
+        if (size + chunk.length > max) { finish(badInput(413, tooBigText)); return; }
+        if (buffer) {
+          if (size + chunk.length > buffer.length) { finish(badInput(413, tooBigText)); return; }
+          chunk.copy(buffer, size);
+        } else parts.push(chunk);
+        size += chunk.length;
+        armIdle();
+        if (!known && !call.slot && !waitingSlot && size > LARGE_BODY) {   // 길이를 몰랐는데 커졌다 → 자리를 얻을 때까지 멈춘다
+          req.pause();
+          takeSlot(() => { armIdle(); req.resume(); });
+        }
+      }
+      function onEnd() {
+        if (!size) { finish(badInput(400, INPUT.bad_json)); return; }   // 빈 본문
+        finish(null, buffer ? buffer.subarray(0, size) : Buffer.concat(parts, size));
+      }
+      function onGone() { finish(new ClientGone()); }
+      const begin = () => {
+        if (known) buffer = Buffer.allocUnsafe(declared);
+        armIdle();
+        req.on('data', onData);
+        req.on('end', onEnd);
+      };
+
+      // 본문 전체는 요청이 시작된 때부터 285초 안에 (프록시가 5분에 끊기 전에 우리가 먼저 답한다)
+      const left = Math.max(0, t.bodyDeadlineMs - (performance.now() - call.startedAt));
+      const totalTimer = setTimeout(() => finish(fail('slow_upload')), left);
+      totalTimer.unref();
+      unregister = onStop(() => finish(fail('draining')));
+      req.on('close', onGone);
+      req.on('error', onGone);
+      if (known && declared > LARGE_BODY) takeSlot(begin); else begin();
+    });
+  }
+
+  /* ---------- /health · /diag ---------- */
+  const HEALTH_BASE = Object.freeze({ ok: true, app: 'seedance-hf-helper', server: true, version: 6 });
+  const FEATURES = Object.freeze(['video', 'board', 'board-ref']);
+
+  // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다
+  async function health(token, ip) {
+    let seen = 'none', exp = 0;
+    if (token) {
+      const pass = await auth.check(token, ip);
+      seen = HEALTH_AUTH[pass.state] || 'unavailable';
+      exp = pass.exp || 0;
+    }
+    const problems = login.problems('create');
+    return {
+      ...HEALTH_BASE, features: [...FEATURES],
+      cli: login.cliFound(), ready: problems.length === 0, notice: problems.length ? textOf(problems[0]) : '', problems,
+      paired: seen === 'ok', auth: seen, ...(seen === 'ok' ? { expiresAt: exp } : {}), serverTime: now(),
+    };
+  }
+  const brokenHealth = () => ({
+    ...HEALTH_BASE, features: [...FEATURES], cli: false, ready: false, notice: textOf('internal'), problems: ['internal'],
+    paired: false, auth: 'unavailable', serverTime: now(),
+  });
+
+  // 관리자용 진단 — 비밀 값 · 이메일 전체 · 프롬프트 · 환경 변수 값은 넣지 않는다
+  function diag() {
+    const info = login.diag();
+    const issuer = auth.status();
+    return {
+      phase: login.phase(),
+      problems: login.problems('create').map((code) => ({ code, message: textOf(code), fix: FIXES[code] || '' })),
+      cli: info.cli, volume: info.volume, login: info.login,
+      ...(info.workspaces ? { workspaces: info.workspaces } : {}),
+      auth: { selfTest: issuer.selfTest, lastIssuerOkAt: issuer.lastIssuerOkAt },
+      limits: { ...config.limits }, usage: state.usage(), queue: cli.stats(), paused: config.paused,
+      uptimeSec: Math.round((performance.now() - bornAt) / 1000), node: process.version,
+      seed: info.seed, configIssues: [...(config.configIssues || [])],   // 변수 「이름」만
+    };
+  }
+
+  const routes = { ...videoRoutes, ...boardRoutes, 'GET /diag': { gate: null, run: async () => ({ body: diag() }) } };
+
+  /* ---------- 요청 하나 ---------- */
+  function makeCall(req, target, pass, startedAt) {
+    const client = headerText(req, 'x-maker-client');
+    const requestId = headerText(req, 'x-request-id');
+    const rid = headerText(req, 'x-railway-request-id');
+    const call = {
+      query: target.query,
+      who: pass.who,
+      clientTag: ID_HEADER.test(client) ? createHash('sha256').update(client).digest('hex').slice(0, 8) : '',   // 값 그대로는 두지 않는다
+      requestId: ID_HEADER.test(requestId) ? requestId : '',
+      rid: /^[A-Za-z0-9_-]{1,80}$/.test(rid) ? rid : '',
+      startedAt,
+      slot: false,
+      readBody: (max, tooBigText) => readBody(req, call, max, tooBigText),
+      releaseBody() { if (call.slot) { call.slot = false; releaseSlot(); } },
+    };
+    return call;
+  }
+
+  async function handle(req, res) {
+    const startedAt = performance.now();
+    const origin = headerText(req, 'origin');
+    const allowed = origin !== '' && config.allowedOrigins.includes(origin);   // 글자 그대로 같을 때만
+    const cors = allowed ? corsHeaders(origin) : {};
+    const refuse = (error) => send(req, res, cors, error.status, { error: error.message, code: error.code }, { retryAfter: error.retryAfter });
+
+    // 1. 경로
+    const target = parseTarget(req.url);
+    if (!target) { refuse(fail('not_found')); return; }
+    const name = `${req.method} ${target.path}`;
+    const isHealth = name === 'GET /health';
+    // 2. 출처 — 플랫폼의 상태 확인(Origin 없는 GET /health)만 예외
+    if (!allowed && !(isHealth && origin === '')) { refuse(fail('origin')); return; }
+    if (req.method === 'OPTIONS') { res.writeHead(204, { ...cors, 'Cache-Control': 'no-store' }); res.end(); return; }
+    // 3. 경로표
+    if (LOCAL_ONLY[name]) { refuse(fail(LOCAL_ONLY[name])); return; }
+    const route = routes[name];
+    if (!isHealth && !route) { refuse(fail('not_found')); return; }
+
+    const token = headerText(req, 'x-helper-token');
+    const ip = headerText(req, 'x-real-ip') || (req.socket && req.socket.remoteAddress) || '';
+    // 4. /health — 무슨 일이 있어도 200
+    if (isHealth) {
+      let body;
+      try { body = await health(token, ip); } catch (e) {
+        logger.error('health failed', describeError(e));
+        body = brokenHealth();
+      }
+      send(req, res, cors, 200, body);
+      return;
+    }
+
+    let call = null;
+    try {
+      // 5. 통행증 (머리말만 본다)
+      const pass = await auth.check(token, ip);
+      if (pass.state !== 'ok') {
+        const code = PASS_PROBLEM[pass.state] || (config.authUrl ? 'auth_unavailable' : 'config');   // 확인할 주소가 없으면 설정 문제다
+        refuse(fail(code));
+        return;
+      }
+      // 6. 준비 상태
+      const blocked = route.gate ? login.gate(route.gate) : null;
+      if (blocked) { refuse(fail(blocked)); return; }
+      // 7. 처리
+      call = makeCall(req, target, pass, startedAt);
+      const out = await route.run(ctx, call);
+      send(req, res, cors, out.status || 200, out.body, { onFinish: out.onFinish });
+    } catch (e) {
+      if (e instanceof ClientGone) return;
+      if (e instanceof AppError) { refuse(e); return; }
+      logger.error('request failed', { route: name, ...describeError(e) });
+      refuse(fail('internal'));
+    } finally {
+      if (call) call.releaseBody();
+    }
+  }
+
+  function handler(req, res) {
+    handle(req, res).catch((e) => {
+      logger.error('response failed', describeError(e));
+      if (!res.destroyed) res.destroy();
+    });
+  }
+
+  /* ---------- 끄기 ---------- */
+  async function shutdown(drainMs) {
+    login.drain();   // 이제부터 만들기는 받지 않는다
+    let timer = null;
+    let timedOut = false;
+    const timeUp = new Promise((resolve) => {
+      timer = setTimeout(() => { timedOut = true; resolve(); }, Math.max(0, drainMs));
+      timer.unref();
+    });
+    for (;;) {
+      await Promise.race([cli.idle(), timeUp]);   // 돌고 있는 프로그램이 끝나기를 기다린다
+      // 한 박자 쉰다: 방금 끝난 프로그램의 답이 먼저 나가게 (바로 끊으면 다 만들어진 영상에 「확인 못 함(504)」으로 답하게 된다),
+      // 그리고 그 답을 받은 쪽이 이어서 띄우는 프로그램(켜기 · 로그인 확인의 다음 단계)이 있는지 보게
+      await new Promise((resolve) => { setImmediate(resolve); });
+      if (timedOut || cli.quiet()) break;   // 이어서 뜬 것이 있으면 그것도 기다린다 — 토큰을 받아 저장하는 중일 수 있다
+    }
+    clearTimeout(timer);
+    stopped = true;
+    for (const fn of [...stoppers]) {
+      try { fn(); } catch (e) { logger.error('stop hook failed', describeError(e)); }
+    }
+    stoppers.clear();
+    reader.stop();
+    fetcher.stop();
+    login.stop();
+    cli.stop();
+  }
+
+  function stop({ drainMs } = {}) {
+    if (!stopping) stopping = shutdown(drainMs === undefined ? config.drainSeconds * 1000 : drainMs);
+    return stopping;
+  }
+
+  return {
+    handler,
+    start: () => login.start(),
+    stop,
+    phase: () => login.phase(),
+    internals: { auth, state, cli, login, replay, reader },
+  };
+}

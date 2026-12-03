@@ -5,3 +5,9 @@ maker-tests/specs/__snapshots__/** text eol=lf
 tools/hf-helper.mjs -text
 tools/install-helper.ps1 -text
 tools/seedance-helper-setup.cmd -text
+
+# 팀 서버(server/)의 로그인 도구는 바이트 그대로 둔다 — .ps1 은 BOM + CRLF, .cmd 는 CRLF 로 Windows 에서 돈다 (server-check 가 확인한다)
+# Dockerfile 은 Linux 에서 빌드되므로 어느 PC 에서 꺼내도 LF 다
+server/scripts/make-server-login.ps1 -text
+server/scripts/make-server-login.cmd -text
+server/Dockerfile text eol=lf
