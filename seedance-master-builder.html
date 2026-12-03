@@ -7623,12 +7623,18 @@ const WEB_URL = 'https://hamkkebom.github.io/seedance-master-builder/seedance-ma
 const pairFromLink = (async () => {
   const m = /[#&]hfpair=([A-Za-z0-9]{8})(?![A-Za-z0-9])/.exec(location.hash || '');
   if (!m) return;
+  window.SeedanceOpenedByInstall = true;   // 이 창이 설치가 연 새 창이다 (아래 알림을 스스로 받지 않게)
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* 그대로 둔다 */ }
   if (FILE_MODE) return;
   const code = m[1].toUpperCase();
   try {
     const r = await fetch(`${HELPER}/health`, { headers: { 'X-Helper-Token': code } });
-    if ((await r.json()).paired) localStorage.setItem(TOKEN_KEY, code);
+    if ((await r.json()).paired) {
+      localStorage.setItem(TOKEN_KEY, code);
+      /* 설치를 시작한 원래 메이커 창이 그대로 남아 메이커가 두 개가 됐다 (2026-12-03 사용자 제보).
+         → 원래 창에 「새 창에서 열렸어요, 이 창은 닫아도 돼요」를 띄우게 알린다. 코드는 보내지 않는다 */
+      try { const bc = new BroadcastChannel('seedance-maker'); bc.postMessage({ type: 'installed' }); bc.close(); } catch (e) { /* 알림 없이도 동작한다 */ }
+    }
   } catch (e) { /* 도우미가 아직 안 떴으면 예전 코드를 그대로 둔다 */ }
 })();
 // 설치·켜기를 누른 뒤에는 도우미가 뜰 때까지 3초마다 찾아본다 (최대 15분 — Node.js 설치·로그인까지 기다림)
@@ -8334,7 +8340,7 @@ window.addEventListener('seedance:login', event => {
   });
 });
 // 설치 안내가 도우미를 찾았다 → 이 탭도 다시 본다
-window.addEventListener('seedance:helper-ready', () => { if (!helper.found) load(); });
+window.addEventListener('seedance:helper-ready', () => { if (!canUse()) load(); });
 
 if (!FILE_MODE) pairFromLink.then(() => probe());
 
@@ -8924,6 +8930,29 @@ AITabs.register({
       const old = state === 'old';
       const off = state === 'off';
       gate.dataset.state = state;
+      if (state === 'moved') {
+        gate.innerHTML = `
+        <div class="gate-card">
+          <div class="gate-logo"><span class="logo-mark" aria-hidden="true"></span></div>
+          <div class="gate-title" id="hgTitle">설치가 끝났어요 — 메이커가 새 창에서 열렸어요</div>
+          <div class="gate-sub">방금 열린 새 메이커 창을 쓰세요. 이 창은 닫아도 돼요.</div>
+          <div class="hg-again"><button type="button" class="btn primary" id="hgClose">이 창 닫기</button>
+            <button type="button" class="btn ghost" id="hgStay">이 창에서 계속 쓰기</button></div>
+          <div class="hg-wait" id="hgWait"></div>
+        </div>`;
+        gate.querySelector('#hgClose').addEventListener('click', () => {
+          try { window.close(); } catch (e) { /* 아래 안내 */ }
+          setTimeout(() => setWait('브라우저가 이 창을 대신 닫지 못하게 해요. 탭의 ✕를 눌러 닫아 주세요.'), 300);
+        });
+        gate.querySelector('#hgStay').addEventListener('click', () => {
+          moved = false;
+          release();
+          window.dispatchEvent(new CustomEvent('seedance:helper-ready'));   // 이 창도 새 연결로 다시 본다
+          check(true).catch(() => {});
+        });
+        document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs, #keyGate').forEach(el => { el.inert = true; });
+        return;
+      }
       if (state === 'ask' || state === 'blocked') {
         const blocked = state === 'blocked';
         gate.innerHTML = `
@@ -9019,7 +9048,19 @@ AITabs.register({
     const WAIT_ASK = '도우미를 찾고 있어요…';
     function setWait(text) { const wait = gate && gate.querySelector('#hgWait'); if (wait) wait.textContent = text; }
     let asking = 0;
+    /* 설치가 끝나면 설치 파일이 메이커를 새 창으로 연다(연결 코드를 주소에 담아). 그러면 설치를 시작한 이 창까지 메이커가 둘이 된다.
+       새 창이 「연결됐다」고 알리면 이 창은 「새 창에서 열렸어요」로 물러난다. 「이 창에서 계속 쓰기」를 누르면 그대로 쓴다 */
+    let moved = false;
+    try {
+      const bc = new BroadcastChannel('seedance-maker');
+      bc.addEventListener('message', event => {
+        if (!event.data || event.data.type !== 'installed' || window.SeedanceOpenedByInstall) return;
+        moved = true;
+        show('moved');
+      });
+    } catch (e) { /* 이 브라우저에 없으면 예전처럼 두 창이 남는다 */ }
     async function check(tryNow, waitMs) {
+      if (moved) return false;                              // 새 창으로 넘어갔다 — 이 창은 가만히 둔다
       if (asking && tryNow !== true) return false;          // 허용 창에 답하는 중 — 건드리지 않는다
       const before = await localAccess();
       const waitingForUser = before === 'prompt' || before === 'denied';

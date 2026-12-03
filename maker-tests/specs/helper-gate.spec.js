@@ -141,6 +141,33 @@ test('허용 전에는 「생성 결과」 탭이 따로 접속하지 않고, �
   await expect(page.locator('#hfSetup')).toHaveCount(0);    // 설치 안내를 한 번 더 띄우지 않는다
 });
 
+/* 설치가 끝나면 설치 파일이 메이커를 새 창으로 연다(#hfpair=코드). 설치를 시작한 원래 창이 그대로 남아 메이커가 둘이 됐다 */
+test('설치가 새 창을 열면, 원래 창은 「새 창에서 열렸어요」로 물러나고 「이 창에서 계속 쓰기」로 그대로 쓸 수도 있다', async ({ context }) => {
+  const WEB = 'http://localhost:5500/seedance-master-builder.html';
+  const CODE = 'K7M2Q9XA';
+  const html = readFileSync(MAKER_FILE, 'utf8');
+  let running = false;
+  await context.route(/^https?:\/\//, route => route.abort());
+  await context.route('http://127.0.0.1:8766/**', route => running
+    ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...OK, version: 7, paired: route.request().headers()['x-helper-token'] === CODE }) })
+    : route.abort());
+  await context.route(url => url.href.startsWith(WEB), route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
+  await context.addInitScript(() => { window.SeedanceHelperGateTest = true; window.SeedanceTestPollMs = 150; window.SeedanceTestLocalAccess = () => ''; });
+  const first = await context.newPage();
+  await first.goto(WEB);
+  await expect(first.locator('#helperGate')).toContainText('먼저 「도우미」를 설치해 주세요');
+  running = true;                                            // 설치가 끝나 도우미가 떴고
+  const second = await context.newPage();                    // 설치 파일이 새 창을 연다
+  await second.goto(`${WEB}#hfpair=${CODE}`);
+  await expect(first.locator('#helperGate')).toContainText('메이커가 새 창에서 열렸어요');
+  expect(await first.evaluate(() => document.querySelector('.layout').inert)).toBe(true);
+  await second.waitForTimeout(500);
+  await expect(second.locator('#helperGate')).toHaveCount(0); // 새 창은 그대로 쓴다
+  await first.click('#hgStay');
+  await expect(first.locator('#helperGate')).toHaveCount(0);
+  expect(await first.evaluate(() => document.querySelector('.layout').inert)).toBe(false);
+});
+
 test('도우미를 저절로 켜는 것은 1분에 한 번뿐 — 새로고침해도 「열까요?」 창을 또 띄우지 않고, 직접 누르면 켠다', async ({ page }) => {
   await page.addInitScript(() => {
     const click = HTMLAnchorElement.prototype.click;
