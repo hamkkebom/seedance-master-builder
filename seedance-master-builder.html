@@ -7649,7 +7649,29 @@ function waitForHelper(untilReady = false) {
 }
 // 이 컴퓨터에서 연결한 적이 있으면(코드가 저장돼 있으면) 도우미가 꺼져 있어도 「영상 만들기」를 보인다 — 누르면 도우미를 켠다
 function pairedBefore() { return !FILE_MODE && !FRAMED && !!token(); }
+/* 도우미 「접속 · 켜기 · 설치 안내」는 맨 아래의 「도우미 설치 안내」(helperGate) 한 곳이 맡는다 (2026-12-03 사용자 제보: 막 두 번 뜬다).
+   예전에는 이 탭도 따로 접속하고 · 따로 켜고 · 따로 설치 안내 창을 띄워서, 브라우저의 허용 창·「열까요?」 창·설치 안내가 두 번씩 떴다.
+   설치 안내가 도는 환경(웹 주소 · Windows · 다른 페이지 안이 아님)에서는 이 탭이 먼저 나서지 않는다 */
+function gateOwns() {
+  const win = !!window.SeedanceHelperGateTest || /Win/i.test(navigator.platform || navigator.userAgent || '');
+  return !FILE_MODE && !FRAMED && win && !window.SeedanceHelperGateOff;
+}
+// 브라우저가 「이 컴퓨터 안 프로그램 접속」을 아직 허용하지 않았으면(물어봐야 함·차단) 접속할 때마다 허용 창이 뜬다 → 그동안은 접속하지 않는다.
+// 설치 안내가 한 번이라도 도우미에 닿았으면(SeedanceHelperReached) 허용된 것이므로 그 뒤로는 그냥 접속한다
+async function accessWaiting() {
+  if (!gateOwns() || window.SeedanceHelperReached) return false;
+  try {
+    if (window.SeedanceTestLocalAccess) { const t = await window.SeedanceTestLocalAccess(); return t === 'prompt' || t === 'denied'; }
+    if (!navigator.permissions || !navigator.permissions.query) return false;
+    for (const name of ['loopback-network', 'local-network-access', 'local-network']) {
+      try { const status = await navigator.permissions.query({ name }); if (status.state === 'prompt' || status.state === 'denied') return true; }
+      catch (e) { /* 이 이름을 모르는 브라우저 */ }
+    }
+  } catch (e) { /* 모르면 예전처럼 접속한다 */ }
+  return false;
+}
 function startHelperApp() {
+  try { if (window.SeedanceHelperGate && window.SeedanceHelperGate.launch) return window.SeedanceHelperGate.launch(true); } catch (e) { /* 아래로 */ }
   const a = document.createElement('a');
   a.href = 'seedance-helper://start';
   a.style.display = 'none';
@@ -7668,9 +7690,10 @@ async function call(path, init) {
   if (!res.ok) { const e = new Error(data.error || `HTTP ${res.status}`); e.status = res.status; throw e; }
   return data;
 }
-async function probe() {
+async function probe(force) {
   if (FILE_MODE) { helper = { found: false, paired: false, cli: false, account: null, checked: true }; window.SeedanceHF = { connected: false }; renderHelper(); return helper; }
   try {
+    if (force !== true && await accessWaiting()) throw new Error('브라우저 허용을 기다리는 중');
     const h = await call('/health');
     helper = Object.assign(helper, { found: h.app === 'seedance-hf-helper', paired: !!h.paired, cli: !!h.cli, version: Number(h.version) || 0, checked: true });
     if (helper.paired && helper.cli) {
@@ -7986,11 +8009,11 @@ function noticeFinished(next) {
   lastStatus = new Map(next.map(item => [item.id, item.status]));
 }
 let loadAgain = false;   // 불러오는 중에 또 부르면 끝난 뒤 한 번 더 (연결 직후 목록이 빠지지 않게)
-async function load() {
+async function load(force) {
   if (loading) { loadAgain = true; return; }
   loading = true;
   try {
-    await probe();
+    await probe(force === true);
     if (canUse()) {
       try { const r = await call('/list'); items = r.items || []; noticeFinished(items); }
       catch (error) { const note = $('hfNote'); if (note) note.textContent = `목록을 불러오지 못했습니다: ${error.message || error}`; }
@@ -8267,10 +8290,10 @@ if (copy) copy.addEventListener('click', () => { if (canUse()) setTimeout(openCo
 $('hfGo').addEventListener('click', confirmGenerate);
 $('hfCancel').addEventListener('click', () => { $('hfConfirm').hidden = true; });
 $('hfConfirm').addEventListener('keydown', event => { if (event.key === 'Escape') $('hfConfirm').hidden = true; });
-$('hfRefresh').addEventListener('click', load);
+$('hfRefresh').addEventListener('click', () => load(true));   // 직접 누른 때는 허용 전이어도 한 번 접속해 본다
 $('hfMakeBtn').addEventListener('click', async () => {
   if (canUse()) return openConfirm();
-  await probe();   // 그 사이 켜졌을 수 있다
+  await probe(true);   // 그 사이 켜졌을 수 있다 (직접 누른 때라 허용 전이어도 접속해 본다)
   if (canUse()) return openConfirm();
   if (helper.found) { AITabs.select('results'); return; }   // 켜져 있는데 연결·로그인 문제 → 결과 탭의 안내를 보인다
   makeWhenReady = true;
@@ -8306,9 +8329,12 @@ window.addEventListener('seedance:login', event => {
     let later = false;
     try { later = sessionStorage.getItem('seedanceHfSetupLater') === '1'; } catch (e) { /* 무시 */ }
     if (later || restored) return;
+    if (!helper.found && gateOwns()) return;   // 설치는 「도우미 설치 안내」가 맡는다 — 두 번 안내하지 않는다
     if (!helper.found || (helper.cli && !helper.paired)) openSetup();
   });
 });
+// 설치 안내가 도우미를 찾았다 → 이 탭도 다시 본다
+window.addEventListener('seedance:helper-ready', () => { if (!helper.found) load(); });
 
 if (!FILE_MODE) pairFromLink.then(() => probe());
 
@@ -8871,11 +8897,18 @@ AITabs.register({
       return states.includes('denied') ? 'denied' : states.includes('prompt') ? 'prompt' : states.includes('granted') ? 'granted' : '';
     }
     let gate = null, timer = null, launched = false;
-    function launch() {
+    /* 저절로 켜기는 1분에 한 번만 — 탭을 여럿 열거나 새로고침할 때마다 「시던스 도우미를 열까요?」가 또 뜨지 않게.
+       사용자가 직접 누른 때(byUser)는 늘 켠다. 「영상 만들기」의 켜기도 이 함수를 쓴다 */
+    const LAUNCH_KEY = 'seedanceHelperLaunchedAt';
+    function launch(byUser) {
+      launched = true;
+      try {
+        if (byUser !== true && Date.now() - Number(localStorage.getItem(LAUNCH_KEY) || 0) < 60000) return;
+        localStorage.setItem(LAUNCH_KEY, String(Date.now()));
+      } catch (e) { /* 저장 못 하면 그냥 켠다 */ }
       const a = document.createElement('a');
       a.href = 'seedance-helper://start'; a.style.display = 'none';
       document.body.appendChild(a); a.click(); a.remove();
-      launched = true;
     }
     function show(state) {
       if (!gate) {
@@ -8974,8 +9007,8 @@ AITabs.register({
       clearTimeout(timer);
       const wasOpen = !!gate;
       release();
+      window.dispatchEvent(new CustomEvent('seedance:helper-ready'));   // 「생성 결과」 탭이 이 신호로 다시 본다
       if (!wasOpen && !skipped) return;
-      window.dispatchEvent(new CustomEvent('seedance:helper-ready'));
       if (typeof showToast === 'function') showToast('🎞 도우미를 찾았어요');
     }
     /* 브라우저가 아직 허용을 묻지 않았거나(prompt) 막아 둔(denied) 동안에는 「3초마다 찾기」에서 접속을 시도하지 않는다.
@@ -9004,6 +9037,7 @@ AITabs.register({
           if (!h && gate && gate.dataset.state === 'ask') setWait(WAIT_ASK);
         } else showScreen();
       }
+      if (h) window.SeedanceHelperReached = true;   // 접속이 됐다 = 브라우저가 막지 않는다 → 다른 스크립트도 접속해도 된다
       if (h && Number(h.version) >= NEED) { hide(); return true; }
       const access = h ? 'granted' : (waitingForUser ? await localAccess() : before);
       const state = h ? 'old'
@@ -9015,7 +9049,7 @@ AITabs.register({
       if (!gate || gate.dataset.state !== state) show(state);
       return false;
     }
-    window.SeedanceHelperGate = { check, isOpen: () => !!gate };
+    window.SeedanceHelperGate = { check, launch, isOpen: () => !!gate };
     /* 설치를 마치고 이 탭으로 돌아오면 한 번 다시 시도한다 */
     document.addEventListener('visibilitychange', () => { if (!document.hidden && (gate || skipped)) check(true).catch(() => {}); });
     check(true).then(ready => {
