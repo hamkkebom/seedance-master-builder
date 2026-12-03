@@ -1,6 +1,8 @@
 // 영상 경로 — /account /accounts /list /cost /generate, 그리고 「만들기」의 공통 흐름(runCreate, 콘티도 같이 쓴다).
 // 입력 검사 순서 · 문장 · 프로그램 인자는 PC 도우미(tools/hf-helper.mjs)와 글자 하나 다르지 않게 옮겼다 (parity 시험이 견준다).
 // 도우미와 다른 것은 돈을 지키는 쪽뿐이다: 한도는 팀 전체로 세고, 프로그램을 띄우는 바로 그 순간에 올린다.
+// ctx 는 이 요청이 쓰는 계정의 것이다 (ctx.slot · ctx.cli · ctx.reader · ctx.login) — 한도 · 같은 요청 표는 모든 계정이 함께 쓴다.
+import { creditsOf } from './accounts.mjs';
 import { BusyError, errorLine, parseJson, reasonLine } from './cli.mjs';
 import { MAX_IMAGE_BYTES, saveImages } from './images.mjs';
 import { describeError } from './log.mjs';
@@ -100,32 +102,25 @@ function counters(ctx) {
   };
 }
 
-// 작업공간을 정해 둔 서버는 그 작업공간의 크레딧을 보여 준다 (도우미와 같다)
-const creditsOf = (ctx, a) => (ctx.config.workspace && a.workspace.credits != null ? a.workspace.credits : a.credits);
-
+// 지금 고른 계정 (계정이 하나뿐이면 언제나 main)
 async function account(ctx) {
+  const slot = ctx.slot;
   const a = await ctx.login.account();
   return {
     body: {
-      signedIn: true, plan: a.plan, credits: creditsOf(ctx, a),
-      account: maskEmail(a.email), locked: true, lockedAccount: maskEmail(ctx.config.account), accountOk: true,
-      activeAccount: 'main', accountCount: 1,
-      // 작업공간 이름은 정해 둔 서버만 보여 준다 (도우미와 같다 — 그때만 위의 크레딧이 그 작업공간의 것이다)
-      workspace: ctx.config.workspace ? a.workspace.name : '', workspaceError: '',
+      signedIn: true, plan: a.plan, credits: creditsOf(slot, a),
+      account: maskEmail(a.email), locked: true, lockedAccount: maskEmail(slot.account), accountOk: true,
+      activeAccount: slot.id, accountCount: ctx.accounts.count(),
+      // 작업공간 이름은 정해 둔 계정만 보여 준다 (도우미와 같다 — 그때만 위의 크레딧이 그 작업공간의 것이다)
+      workspace: slot.workspace ? a.workspace.name : '', workspaceError: '',
       ...counters(ctx),
     },
   };
 }
 
-// 계정은 하나뿐이다 — 메이커의 계정 고르기 화면이 깨지지 않게 같은 모양으로만 답한다
+// 도우미 v7 과 같은 모양의 계정 목록 — 메이커의 계정 고르기 화면이 그대로 쓴다 (더하기 창은 없다)
 async function accounts(ctx) {
-  const a = await ctx.login.account();
-  return {
-    body: {
-      items: [{ id: 'main', account: maskEmail(a.email), credits: creditsOf(ctx, a), signedIn: true, ok: true, main: true, active: true }],
-      active: 'main', max: 1, adding: false, addError: '',
-    },
-  };
+  return { body: await ctx.accounts.list() };
 }
 
 const isVideoJob = (x) => String(x.job_type || '').startsWith('seedance') || String(x.job_type || '') === 'magi_2';
@@ -180,8 +175,12 @@ function videoRoom(ctx, seconds) {
   if (seconds && used.seconds + seconds > limits.seconds) throw fail('limit_seconds', { limit: limits.seconds, used: used.seconds });
 }
 
-// 초안 확정: 초안 작업의 프롬프트 · 길이 · 비율 · 참조 사진을 그대로 가져와 고화질로 다시 만든다
+// 초안 확정: 초안 작업의 프롬프트 · 길이 · 비율 · 참조 사진을 그대로 가져와 고화질로 다시 만든다.
+// 초안을 만든 계정과 지금 고른 계정이 다르면 접수하지 않는다 (다른 계정으로는 그 초안을 이어 만들 수 없다)
 async function confirmDraft(ctx, id, job) {
+  const owner = ctx.accounts.ownerOf(id);   // undefined = 이 서버로 만든 것이 아님 (예전처럼 지금 계정으로 본다)
+  if (owner === null) throw fail('account_missing');
+  if (owner && owner !== ctx.slot) throw fail('draft_other_account', { account: maskEmail(owner.account) });
   const draftJob = await readJob(ctx, id);   // 다른 읽기와 같이 5초 기억한다
   if (job.abandoned) throw fail('busy');
   const dp = (draftJob && draftJob.params) || {};
@@ -280,7 +279,7 @@ const NOT_CONNECTED = /dial tcp|connection refused|ECONNREFUSED|EAI_AGAIN|ENOTFO
 // 프로그램이 끝난 뒤: 결과에 따라 자리를 돌려주거나 그대로 두고, 답을 정한다.
 // 돈 규칙: 만들어지지 않은 것이 확실할 때만 자리를 돌려주고 같은 요청을 다시 받는다. 모르면 자리를 두고 「먼저 확인」으로 답한다
 function settle(ctx, call, plan, entry, job, order, credits, r) {
-  const { state, login, cli, log } = ctx;
+  const { state, login, cli, log, jobTag } = ctx;
   const giveBack = (why) => { if (!state.refund(plan.kind, job.reserved)) log.error('refund not saved', { kind: plan.kind, why }); };
   const seen = { kind: plan.kind, who: call.who, rid: call.rid, code: r.code, ms: r.ms };
   const known = () => { if (plan.onKnown) plan.onKnown(ctx, job); };   // 결과를 알았다 → 나중에 알아볼 것이 없다
@@ -294,7 +293,7 @@ function settle(ctx, call, plan, entry, job, order, credits, r) {
   }
   const made = r.code === 0 && !r.timedOut ? createdJob(r) : null;
   if (made) {
-    if (!state.remember(made.id, plan.kind, call.clientTag)) log.error('job id not saved', { job: made.id });
+    if (!state.remember(made.id, plan.kind, call.clientTag, jobTag)) log.error('job id not saved', { job: made.id });
     known();
     ctx.reader.invalidate(plan.listKey);   // 방금 만든 것이 다음 목록에 바로 보이게 (5초 기억을 기다리면 또 누른다)
     login.touch();
@@ -308,6 +307,7 @@ function settle(ctx, call, plan, entry, job, order, credits, r) {
   const unknown = (more = {}) => {
     if (!cli.credentialsExist()) login.markLost('create');
     entry.unknown();
+    ctx.accounts.noteUnknown();   // 계정 바꾸기는 지금(프로그램이 끝난 때)부터 2분 막는다 — 504 를 먼저 보냈으면 그 2분은 이미 지났을 수 있다
     ctx.reader.invalidate(plan.listKey);   // 「목록을 먼저 보라」고 답한다 → 기억한 옛 목록을 주지 않는다
     log.warn('create outcome unknown', { ...seen, timedOut: r.timedOut, signal: r.signal, ...more });
     return fail(plan.unknownCode);
@@ -316,7 +316,7 @@ function settle(ctx, call, plan, entry, job, order, credits, r) {
   if (r.timedOut || r.signal || r.code === 0) throw unknownNoId();
   const shown = createdJob(r);   // 0이 아닌 값으로 끝났는데 번호가 보인다 → 만들어졌을 수 있다. 번호는 적어 둔다(목록 · 다운로드가 알아보게)
   if (shown) {
-    if (!state.remember(shown.id, plan.kind, call.clientTag)) log.error('job id not saved', { job: shown.id });
+    if (!state.remember(shown.id, plan.kind, call.clientTag, jobTag)) log.error('job id not saved', { job: shown.id });
     known();
     throw unknown({ why: 'job id shown', job: shown.id });
   }
@@ -351,6 +351,7 @@ async function createJob(ctx, call, plan, entry, job, takeBody) {
     credits = await estimate(ctx, order.costArgs);
     const beforeSpawn = () => {   // 줄에서 차례가 온 바로 그 순간, 띄우기 직전에 (같은 틱)
       if (job.abandoned) throw fail('busy');
+      if (ctx.accounts.activeId() !== ctx.slot.id) throw fail('account_changed');   // 접수 중에는 바꾸지 못하게 막지만, 한 번 더
       const blocked = login.gate('create');   // 기다리는 사이 로그인이 풀렸거나 서버가 꺼지는 중일 수 있다
       if (blocked) throw fail(blocked);
       const got = state.reserve(plan.kind, { seconds: order.seconds, credits: credits || 0 });
@@ -405,6 +406,17 @@ function answerInTime(ctx, plan, entry, job, work) {
 }
 
 export async function runCreate(ctx, call, plan) {
+  // 이 만들기가 끝날 때까지(프로그램이 끝날 때까지) 팀의 계정을 바꾸지 못하게 잡아 둔다
+  const release = ctx.accounts.hold();
+  let work = null;
+  try {
+    return await startCreate(ctx, call, plan, (w) => { work = w; return w; });
+  } finally {
+    if (work) work.then(release, release); else release();
+  }
+}
+
+async function startCreate(ctx, call, plan, track) {
   // 오늘 한도가 이미 찼으면 본문을 읽지 않고 거절. 단, 이미 접수한 요청 번호는 표가 답한다(그 요청의 결과 · 접수 중 · 먼저 확인) —
   // 마지막 자리를 쓴 요청을 다시 보냈는데 「한도를 다 썼어요」라고 하면 접수된 것을 모른다. 본문 열쇠는 본문을 읽어야 알 수 있어 그대로 둔다
   const named = call.requestId ? ctx.replay.keyFor({ who: call.who, route: plan.route, requestId: call.requestId }) : null;
@@ -421,12 +433,12 @@ export async function runCreate(ctx, call, plan) {
   }
   const takeBody = () => { const b = body; body = null; return b; };
   const job = { spawned: false, abandoned: false, reserved: null, cleanup: null };
-  return answerInTime(ctx, plan, seen.entry, job, createJob(ctx, call, plan, seen.entry, job, takeBody));
+  return answerInTime(ctx, plan, seen.entry, job, track(createJob(ctx, call, plan, seen.entry, job, takeBody)));
 }
 
 export const videoRoutes = {
   'GET /account': { gate: 'read', run: account },
-  'GET /accounts': { gate: 'read', run: accounts },
+  'GET /accounts': { gate: 'accounts', run: accounts },
   'GET /list': { gate: 'read', run: list },
   'GET /cost': { gate: 'read', run: cost },
   'POST /generate': { gate: 'create', run: (ctx, call) => runCreate(ctx, call, videoPlan) },

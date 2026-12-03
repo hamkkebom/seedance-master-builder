@@ -1,5 +1,8 @@
 // 오늘 만든 수(팀 전체)와 「이 서버로 만든 작업」 번호 — <dataDir>/state.json 한 파일.
-//   { v:1, day:'YYYY-MM-DD', video:{count, seconds, credits}, board:{count, credits}, jobs:{ '<id>': { k, at, c } } }
+//   { v:1, day:'YYYY-MM-DD', video:{count, seconds, credits}, board:{count, credits}, active?, jobs:{ '<id>': { k, at, c, a? } } }
+//   active = 팀이 고른 Higgsfield 계정 자리('slot-2' …, 없으면 'main'). a = 그 작업을 만든 계정의 꼬리표(이메일 sha256 앞 16자)
+//   · 옛 서버가 쓴 파일(active · a 없음)도 그대로 읽는다: 모두 1번 계정(main)의 것으로 본다
+//   · 옛 서버로 되돌리면 그 서버가 다시 쓸 때 active · a 가 빠진다 → 다시 올리면 모두 1번으로 보인다 (한도 수는 그대로)
 // 지키는 것
 //   · 날짜는 한국 시간 기준 (서버 시간대 설정과 상관없이)
 //   · 쓰기는 임시 파일(fsync) → 지금 파일을 .bak 으로 복사 → 이름 바꿔 끼우기. 전부 한 틱 안에서 끝난다
@@ -39,6 +42,8 @@ export function writeFileAtomic(file, text, { backup = false } = {}) {
 }
 
 const amount = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
+const ACTIVE = /^(main|slot-[2-4])$/;
+const TAG = /^[0-9a-f]{16}$/;
 
 function parseState(text) {
   let j;
@@ -51,12 +56,15 @@ function parseState(text) {
   const jobs = new Map();
   for (const [id, e] of Object.entries(j.jobs)) {
     // 번호 한 줄이 이상하다고 한도 전체를 버리지는 않는다 — 그 줄만 건너뛴다
-    if (e && (e.k === 'video' || e.k === 'board') && Number.isFinite(e.at)) jobs.set(id, { k: e.k, at: e.at, c: typeof e.c === 'string' ? e.c : '' });
+    if (e && (e.k === 'video' || e.k === 'board') && Number.isFinite(e.at)) {
+      jobs.set(id, { k: e.k, at: e.at, c: typeof e.c === 'string' ? e.c : '', ...(typeof e.a === 'string' && TAG.test(e.a) ? { a: e.a } : {}) });
+    }
   }
   return {
     day: j.day,
     video: { count: video[0], seconds: video[1], credits: video[2] },
     board: { count: board[0], credits: board[1] },
+    active: typeof j.active === 'string' && ACTIVE.test(j.active) ? j.active : 'main',   // 모르는 값이면 1번으로 (한도는 버리지 않는다)
     jobs,
   };
 }
@@ -74,7 +82,7 @@ export function createState({ dataDir, now = Date.now, log, limits }) {
   let mainGood = false;   // state.json 이 멀쩡할 때만 .bak 으로 복사한다 (깨진 파일로 멀쩡한 .bak 을 덮지 않게)
 
   const today = () => kstDay(now());
-  const fresh = () => ({ day: today(), video: { count: 0, seconds: 0, credits: 0 }, board: { count: 0, credits: 0 }, jobs: new Map() });
+  const fresh = () => ({ day: today(), video: { count: 0, seconds: 0, credits: 0 }, board: { count: 0, credits: 0 }, active: 'main', jobs: new Map() });
 
   function load() {
     const main = readOne(file);
@@ -104,7 +112,11 @@ export function createState({ dataDir, now = Date.now, log, limits }) {
   }
 
   function persist() {
-    const text = JSON.stringify({ v: 1, day: data.day, video: data.video, board: data.board, jobs: Object.fromEntries(data.jobs) });
+    // active 는 1번이 아닐 때만 적는다 — 계정이 하나인 서버의 파일은 예전과 글자 하나 다르지 않다
+    const text = JSON.stringify({
+      v: 1, day: data.day, video: data.video, board: data.board, ...(data.active !== 'main' ? { active: data.active } : {}),
+      jobs: Object.fromEntries(data.jobs),
+    });
     try {
       writeFileAtomic(file, text, { backup: mainGood });
       mainGood = true;
@@ -176,10 +188,12 @@ export function createState({ dataDir, now = Date.now, log, limits }) {
     for (const [id] of byAge.slice(0, data.jobs.size - KEEP_MAX)) data.jobs.delete(id);
   }
 
-  // 이 서버로 만든 작업 번호를 적어 둔다 (콘티 목록 · 「내가 만든 것」 표시에 쓴다)
-  function remember(id, kind, clientTag = '') {
+  // 이 서버로 만든 작업 번호를 적어 둔다 (콘티 목록 · 「내가 만든 것」 표시 · 어느 계정으로 다시 읽을지에 쓴다)
+  // account = 만든 계정의 꼬리표 (없으면 적지 않는다 = 1번 계정)
+  function remember(id, kind, clientTag = '', account = '') {
     if (!data) return false;
-    data.jobs.set(String(id), { k: kind === 'board' ? 'board' : 'video', at: now(), c: String(clientTag || '') });
+    const a = TAG.test(String(account || '')) ? { a: String(account) } : {};
+    data.jobs.set(String(id), { k: kind === 'board' ? 'board' : 'video', at: now(), c: String(clientTag || ''), ...a });
     prune();
     return persist();   // 적지 못해도 이 프로세스는 기억한다 (작업은 이미 만들어졌다)
   }
@@ -187,7 +201,32 @@ export function createState({ dataDir, now = Date.now, log, limits }) {
   const entry = (id) => (data ? data.jobs.get(String(id)) : undefined);
   const has = (id, kind) => { const e = entry(id); return !!e && e.k === kind; };
   const tag = (id) => { const e = entry(id); return e ? e.c : null; };   // null = 이 서버로 만든 것이 아님
+  const accountOf = (id) => { const e = entry(id); return e ? e.a || '' : null; };   // '' = 1번 계정(옛 기록 포함) · null = 이 서버로 만든 것이 아님
   const count = (kind) => { let n = 0; if (data) for (const e of data.jobs.values()) if (e.k === kind) n += 1; return n; };
 
-  return { load, ok: () => data !== null, reserve, refund, usage, remember, has, tag, count, file };
+  // 팀이 고른 계정 자리. 바꾸면 파일에 먼저 적는다 — 적지 못하면 바꾸지 않는다 (다시 켜도 같은 계정이 골라져 있게)
+  const active = () => (data ? data.active : 'main');
+  function setActive(id) {
+    if (!data || !ACTIVE.test(String(id))) return false;
+    const before = data.active;
+    data.active = String(id);
+    if (persist()) return true;
+    data.active = before;
+    return false;
+  }
+
+  // 한 계정이 오늘(한국 날짜) 만든 작업 수 — 관리자 진단(/diag)에만 보인다. 한도는 팀 전체 하나다 (usage)
+  // legacy = 꼬리표 없는 기록도 이 계정 것으로 센다 (1번 계정)
+  function madeToday(account, legacy = false) {
+    const out = { video: 0, board: 0 };
+    if (!data) return out;
+    const day = today();
+    for (const e of data.jobs.values()) {
+      if (kstDay(e.at) !== day) continue;
+      if (e.a ? e.a === account : legacy) out[e.k] += 1;
+    }
+    return out;
+  }
+
+  return { load, ok: () => data !== null, reserve, refund, usage, remember, has, tag, accountOf, count, active, setActive, madeToday, file };
 }

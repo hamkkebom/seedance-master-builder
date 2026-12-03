@@ -111,7 +111,8 @@
 // 서버   await startServer(options) → server        (options 는 「시험 도구 선택」과 「설정 덮어쓰기」를 한 객체에 같이 적는다)
 //   설정 덮어쓰기 (makeConfig 에 그대로 간다 — cli · limits · timing 은 키별로 합쳐진다. 모르는 키는 TypeError):
 //     limits, timing, paused, workspace, account, allowedOrigins, createConcurrency, readConcurrency, drainSeconds,
-//     seedSecret(글 그대로), problems, configIssues, allowEphemeral, volumeMountPath, authUrl(기본 issuer.url), cli, port
+//     seedSecret(글 그대로), problems, configIssues, allowEphemeral, volumeMountPath, authUrl(기본 issuer.url), cli, port,
+//     extraAccounts([{ account, workspace, seedSecret }] — 2번부터의 Higgsfield 계정. 로그인 폴더는 <dataDir>/hf-2 …), ignoredVariables
 //     · timing 의 기본값은 운영 값 그대로다 (응답 기한 200초 …). 기다림을 시험하려면 줄여서 넘긴다.
 //     · cli 의 기본은 { command: process.execPath, prefixArgs: [FAKE_CLI_FILE], expectedVersion: '1.1.20' }.
 //       command 의 이름이 hf · higgsfield 이거나 command · prefixArgs 가 npm 꾸러미 @higgsfield/… 안의 파일이면 던진다
@@ -147,7 +148,7 @@
 //     await restart(changes)        같은 자료 폴더 · 같은 발급처 · 같은 시계 · 같은 로그로 새 앱을 띄운다 (먼저 stop()).
 //                                   changes = 설정 덮어쓰기(이전 것에 합친다) + seed(true | {…} 새 씨앗 · false 씨앗 변수 없음. 안 주면 그대로) + start
 //     await close({ drainMs = 2000, checkCommands = true })   전부 닫고 임시 폴더를 지운다. 금지 명령이 기록에 있으면 던진다. 여러 번 불러도 된다
-//     await idle(timeoutMs = 10000) app.internals.cli.idle() 을 기다린다 (떠 있거나 줄 선 CLI 가 없을 때까지). 못 끝나면 AssertionError
+//     await idle(timeoutMs = 10000) 모든 계정의 cli.idle() 을 기다린다 (떠 있거나 줄 선 CLI 가 없을 때까지). 못 끝나면 AssertionError
 //     mintPass(opts)                issuer.mintPass 와 같다
 //     request(method, path, { token, origin, ip, body, rawBody, headers, chunked, end, timeoutMs = 30000, signal, onRequest })
 //         → { status, headers(소문자 이름), json(JSON 이 아니면 null), text, ms }      요청마다 새 연결을 쓴다
@@ -461,7 +462,7 @@ export function makeState({ day, video = {}, board = {}, jobs = {} } = {}, { now
 
 /* ---------- 서버 ---------- */
 const CONFIG_KEYS = ['limits', 'timing', 'paused', 'workspace', 'account', 'allowedOrigins', 'createConcurrency', 'readConcurrency', 'drainSeconds',
-  'seedSecret', 'problems', 'configIssues', 'allowEphemeral', 'volumeMountPath', 'authUrl', 'cli', 'port'];
+  'seedSecret', 'problems', 'configIssues', 'allowEphemeral', 'volumeMountPath', 'authUrl', 'cli', 'port', 'extraAccounts', 'ignoredVariables'];
 const TOOL_KEYS = ['login', 'seed', 'state', 'stateBak', 'seedHistory', 'scenario', 'volume', 'dataDir', 'start', 'clock', 'issuer', 'cliEnv', 'fetchImpl', 'httpsGet', 'spawnImpl'];
 const RESTART_KEYS = ['seed', 'start'];
 const MERGED = ['cli', 'limits', 'timing'];   // 키별로 합치는 것 (makeConfig 도 그렇게 한다)
@@ -711,7 +712,8 @@ async function launch({ givenConfig, tool, clock, root, issuer, ownIssuer }) {
     async idle(timeoutMs = 10000) {
       const timer = new AbortController();
       try {
-        const done = await Promise.race([app.internals.cli.idle().then(() => true), sleep(timeoutMs, false, { signal: timer.signal })]);
+        const all = Promise.all(app.internals.accounts.slots.map((slot) => slot.cli.idle()));   // 계정마다 프로그램 줄이 따로 있다
+        const done = await Promise.race([all.then(() => true), sleep(timeoutMs, false, { signal: timer.signal })]);
         assert.ok(done, `${timeoutMs}ms 가 지나도 끝나지 않은 CLI 가 있어요`);
       } finally { timer.abort(); }
     },

@@ -1,7 +1,8 @@
 // 환경 변수 → 설정 객체.
 //   · 값은 어디에도 찍지 않는다 (문제가 있으면 변수 「이름」만 configIssues 에 남긴다)
 //   · 잘못된 값을 조용히 기본값으로 바꾸지 않는다 → 'config' 문제로 남겨 서버가 만들기를 멈춘다 (안 쓴 변수만 기본값)
-//   · 로그인 씨앗(HIGGSFIELD_CREDENTIALS_JSON)은 한 번 읽고 환경에서 지운다 → 자식 프로세스 · 진단 화면에 새지 않는다
+//   · 로그인 씨앗(HIGGSFIELD_CREDENTIALS_JSON · _2 · _3 · _4)은 한 번 읽고 환경에서 지운다 → 자식 프로세스 · 진단 화면에 새지 않는다
+//   · 2~4번 계정(…_2 …)의 변수가 틀리면 그 계정만 멈춘다 — 1번 계정까지 멈추지 않는다 (extraAccounts[].issues)
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
@@ -92,6 +93,43 @@ function findCli(env) {
   return '';
 }
 
+// 계정을 더 둘 자리: 2~4번. 1번은 이름에 번호가 없는 변수들(SEEDANCE_HF_ACCOUNT …) 그대로다
+export const EXTRA_SLOTS = Object.freeze([2, 3, 4]);
+const SLOT_VAR = /^(SEEDANCE_HF_ACCOUNT|SEEDANCE_HF_WORKSPACE|HIGGSFIELD_CREDENTIALS_JSON)_(\d+)$/;
+const EMAIL = /^[^@\s]+@[^@\s]+$/;
+
+// 2~4번 계정. 세 변수 가운데 하나라도 적은 번호만 자리로 친다.
+//   · 번호 붙은 로그인 씨앗은 번호와 상관없이 모두 한 번 읽고 환경에서 지운다 (모르는 번호도 남겨 두지 않는다)
+//   · 자리의 변수가 틀리면 그 자리만 멈춘다(issues) — 1번 계정은 그대로 쓴다. 모르는 번호는 쓰지 않고 이름만 알린다
+//   · 같은 계정을 두 자리에 두면 뒤 자리가 틀린 것이다 (한 계정에 로그인 둘 = 서로 갱신하다 한쪽이 풀린다)
+function readExtraAccounts(env, mainAccount, ignored) {
+  const secrets = new Map();
+  for (const name of Object.keys(env)) {
+    const m = SLOT_VAR.exec(name);
+    if (!m) continue;
+    const n = Number(m[2]);
+    const known = EXTRA_SLOTS.includes(n) && String(n) === m[2];   // _02 · _1 · _5 는 모르는 번호
+    if (m[1] === 'HIGGSFIELD_CREDENTIALS_JSON') {
+      if (known) secrets.set(n, env[name] === undefined || env[name] === null ? '' : String(env[name]));
+      delete env[name];
+    }
+    if (!known) ignored.push(name);
+  }
+  const list = [];
+  const seen = new Set([mainAccount]);
+  for (const n of EXTRA_SLOTS) {
+    const account = given(env, `SEEDANCE_HF_ACCOUNT_${n}`).toLowerCase();
+    const workspace = given(env, `SEEDANCE_HF_WORKSPACE_${n}`);
+    const seedSecret = secrets.get(n) || '';
+    if (!account && !workspace && !seedSecret.trim()) continue;
+    const issues = [];
+    if (!EMAIL.test(account) || seen.has(account)) issues.push(`SEEDANCE_HF_ACCOUNT_${n}`);
+    if (account) seen.add(account);
+    list.push({ n, id: `slot-${n}`, account, workspace, seedSecret, issues });
+  }
+  return list;
+}
+
 function readDrainSeconds(env, issues) {
   const raw = given(env, 'RAILWAY_DEPLOYMENT_DRAINING_SECONDS');
   if (!raw) return 20;
@@ -107,7 +145,9 @@ export function loadConfig(env) {
 
   const volumeMountPath = given(env, 'RAILWAY_VOLUME_MOUNT_PATH');
   const account = given(env, 'SEEDANCE_HF_ACCOUNT').toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+$/.test(account)) issues.push('SEEDANCE_HF_ACCOUNT');
+  if (!EMAIL.test(account)) issues.push('SEEDANCE_HF_ACCOUNT');
+  const ignoredVariables = [];
+  const extraAccounts = readExtraAccounts(env, account, ignoredVariables);
   const pausedRaw = given(env, 'SEEDANCE_PAUSED');
   if (!['', '0', '1'].includes(pausedRaw)) issues.push('SEEDANCE_PAUSED');   // 멈추려고 쓴 값을 못 알아보면 멈춘 채로 알린다
 
@@ -133,11 +173,24 @@ export function loadConfig(env) {
     paused: pausedRaw !== '' && pausedRaw !== '0',
     drainSeconds: readDrainSeconds(env, issues),
     seedSecret,
+    extraAccounts,
+    ignoredVariables: [...new Set(ignoredVariables)].sort(),
     problems: issues.length ? ['config'] : [],
     configIssues: [...new Set(issues)],
     timing: { ...TIMING },
   };
   return deepFreeze(config);
+}
+
+// 시험용 계정 자리: [{ account, workspace, seedSecret, n?, issues? }] → loadConfig 와 같은 모양
+function makeExtraAccounts(list) {
+  return (list || []).map((item, i) => {
+    const n = item.n || i + 2;
+    return {
+      n, id: `slot-${n}`, account: String(item.account || '').trim().toLowerCase(), workspace: String(item.workspace || ''),
+      seedSecret: String(item.seedSecret || ''), issues: [...(item.issues || [])],
+    };
+  });
 }
 
 // 시험용: 같은 모양, 안전한 기본값 (볼륨 없이 돌고, 통행증 확인 주소는 비어 있다 → 시험이 가짜 주소를 넣는다)
@@ -161,6 +214,8 @@ export function makeConfig(overrides = {}) {
     allowedOrigins: [...(overrides.allowedOrigins || [DEFAULT_ORIGIN])],
     cli: { command: '', expectedVersion: '', ...overrides.cli, prefixArgs: [...((overrides.cli && overrides.cli.prefixArgs) || [])] },
     limits: { ...LIMITS, ...overrides.limits },
+    extraAccounts: makeExtraAccounts(overrides.extraAccounts),
+    ignoredVariables: [...(overrides.ignoredVariables || [])],
     problems: [...(overrides.problems || [])],
     timing: { ...TIMING, ...overrides.timing },
   };

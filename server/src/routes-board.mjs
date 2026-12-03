@@ -1,5 +1,6 @@
 // 콘티(스토리보드) 경로 — /storyboard /storyboard/cost /storyboard/list /storyboard/image.
 // 검사 · 문장 · 프로그램 인자는 PC 도우미와 같다. 「이 서버로 만든 콘티」만 목록에 보이고 그림으로 받을 수 있다.
+// 목록은 지금 고른 계정의 것이다. 그림 받기는 그 콘티를 만든 계정으로 읽는다 (계정을 바꾼 뒤에도 받을 수 있게).
 import { createHash } from 'node:crypto';
 
 import { ImageFetchError } from './fetch-image.mjs';
@@ -43,7 +44,7 @@ function boardCounters(ctx) {
 const CLAIM_SKEW_MS = 2 * 60_000;       // 서버와 Higgsfield 의 시계 차이 · 접수까지 걸린 시간의 여유
 const CLAIM_KEEP_MS = 24 * 3600_000;    // 하루가 지난 것은 잊는다
 const MAX_CLAIMS = 50;                  // 많아지면 오래된 것부터 잊는다
-const claimsOf = new WeakMap();         // ctx(서버 하나) → [{ hash, tag, since, until }]
+const claimsOf = new WeakMap();         // ctx(서버 하나의 계정 하나) → [{ hash, tag, since, until }]
 const promptHash = (text) => createHash('sha256').update(String(text || '').trim()).digest('hex');
 
 function claimList(ctx) {
@@ -85,7 +86,7 @@ function adopt(ctx, rows) {
     if (i < 0) continue;
     const [claim] = list.splice(i, 1);
     claim.adopted = true;   // 요청 하나에 줄 하나 — 뒤에 「결과 모름」이 또 와도 다시 기다리지 않는다
-    if (!ctx.state.remember(id, 'board', claim.tag)) ctx.log.error('job id not saved', { job: id });
+    if (!ctx.state.remember(id, 'board', claim.tag, ctx.jobTag)) ctx.log.error('job id not saved', { job: id });
     ctx.log.info('board adopted', { job: id });
   }
 }
@@ -137,7 +138,13 @@ async function boardImage(ctx, call) {
   const id = String(call.query.get('id') || '');
   if (!UUID.test(id)) throw badInput(400, INPUT.board_id);
   if (!ctx.state.has(id, 'board')) throw fail('board_not_ours');
-  const job = await readJob(ctx, id);
+  const owner = ctx.ownerCtx(id);   // 그 콘티를 만든 계정 (null = 그 계정이 지금 서버에 없다)
+  if (!owner) throw fail('account_missing');
+  // 계정이 하나면 그 계정의 문은 이미 지났다. 여럿이면 경로의 문은 모두에 걸린 문제만 봤다 → 만든 계정의 문을 여기서 본다
+  // (고른 계정의 로그인이 풀려도 다른 계정이 만든 콘티 그림은 받는다)
+  const blocked = owner === ctx && !ctx.accounts.multi() ? null : owner.login.gate('read');
+  if (blocked) throw fail(blocked);
+  const job = await readJob(owner, id);
   const src = job && String(job.status) === 'completed' ? safeUrl(job.result_url) : '';
   if (!src) throw badInput(409, INPUT.board_pending);
   if (ctx.downloads.active >= MAX_DOWNLOADS) throw fail('busy');
@@ -159,6 +166,6 @@ async function boardImage(ctx, call) {
 export const boardRoutes = {
   'GET /storyboard/cost': { gate: 'read', run: boardCost },
   'GET /storyboard/list': { gate: 'read', run: boardList },
-  'GET /storyboard/image': { gate: 'read', run: boardImage },
+  'GET /storyboard/image': { gate: 'owner-read', run: boardImage },
   'POST /storyboard': { gate: 'create', run: (ctx, call) => runCreate(ctx, call, boardPlan) },
 };

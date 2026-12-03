@@ -74,5 +74,13 @@ export function createReplay({ now = Date.now, ttlMs = 900_000, unknownBlockMs =
     return { go: true, entry: handle(key, next) };
   }
 
-  return { keyFor, has, begin, size: () => table.size };
+  // 「결과 모름」으로 막아 둔 요청이 하나라도 남아 있는가 (누구의 것이든) — 그동안은 계정을 바꾸지 않는다:
+  // 바꾸면 목록에 그 작업이 안 보여 다시 누르게 되고, 새 계정에서 또 만들어진다
+  function unsettled() {
+    const t = now();
+    for (const row of table.values()) if (row.state === 'unknown' && t - row.at < unknownBlockMs) return true;
+    return false;
+  }
+
+  return { keyFor, has, begin, unsettled, size: () => table.size };
 }

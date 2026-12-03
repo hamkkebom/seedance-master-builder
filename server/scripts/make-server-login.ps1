@@ -4,6 +4,9 @@
 #
 # 언제 쓰나
 #   영상 서버(Railway)를 처음 켤 때, 그리고 서버의 Higgsfield 로그인이 풀렸을 때 (server/README.md 의 S-4).
+#   서버에 Higgsfield 계정이 여럿이면 계정마다 번호가 있다 (1번 = 처음부터 쓰던 계정, 2~4번 = 더한 계정).
+#   시작할 때 번호를 묻는다. make-server-login.cmd 2 처럼 번호를 붙여 실행하면 묻지 않는다.
+#   번호에 따라 붙여 넣을 서버 변수가 다르다: 1번 HIGGSFIELD_CREDENTIALS_JSON, 2번 HIGGSFIELD_CREDENTIALS_JSON_2 …
 #
 # 하는 일
 #   1. 이 PC의 Higgsfield 프로그램을 찾고, 정말 Higgsfield 프로그램인지(--version 에 「higgsfield 」로 시작하는 줄),
@@ -26,7 +29,10 @@
 
 $ErrorActionPreference = 'Stop'
 $CliVersion = '1.1.20'   # server/Dockerfile 의 HF_CLI_VERSION 과 같아야 한다 (server-check.yml 이 두 값이 같은지 본다)
+# 붙여 넣을 서버 변수와 그 계정의 이메일 변수. 2~4번 계정이면 아래에서 끝에 _2 · _3 · _4 를 붙인다
 $VariableName = 'HIGGSFIELD_CREDENTIALS_JSON'
+$AccountVariable = 'SEEDANCE_HF_ACCOUNT'
+$Slot = 1
 # 임시 폴더 이름의 앞부분. 서버가 사진을 잠깐 두는 폴더(seedance-server-…)와 겹치지 않게 한다
 $FolderPrefix = 'seedance-hf-seed-'
 $script:StopReason = $null
@@ -224,6 +230,23 @@ try {
   Add-Type -AssemblyName System.Web.Extensions
   Remove-Leftovers
 
+  # 0. 몇 번 계정의 로그인인지 — 번호를 붙여 실행했으면 그 번호, 아니면 묻는다. 번호는 비밀이 아니다
+  $slotText = ''
+  if ($args.Count -gt 0) { $slotText = "$($args[0])".Trim() }
+  else {
+    Write-Host ''
+    Write-Host '  서버에 Higgsfield 계정이 여럿이면 계정마다 번호가 있어요 (1번 = 처음부터 쓰던 계정).' -ForegroundColor White
+    $slotText = "$(Read-Host '  몇 번 계정의 로그인을 만들까요? 1~4 를 누르고 Enter (그냥 Enter 는 1번)')".Trim()
+  }
+  if (-not $slotText) { $slotText = '1' }
+  if ($slotText -notmatch '^[1-4]$') { Quit '계정 번호는 1, 2, 3, 4 중 하나예요. 다시 실행해서 번호를 골라 주세요.' }
+  $Slot = [int]$slotText
+  if ($Slot -gt 1) {
+    $VariableName = $VariableName + '_' + $Slot
+    $AccountVariable = $AccountVariable + '_' + $Slot
+  }
+  Write-Host "  → $($Slot)번 계정의 로그인을 만들어요. 붙여 넣을 서버 변수: $VariableName" -ForegroundColor White
+
   # 1. 프로그램과 버전
   Step 1 'Higgsfield 프로그램 확인'
   $cli = Find-Cli
@@ -258,7 +281,8 @@ try {
   # 3. 브라우저 로그인 (프로그램이 하는 말은 그대로 보여 준다 — 로그인 값은 여기에 나오지 않는다)
   Step 3 '브라우저로 로그인'
   Info '브라우저에 Higgsfield 로그인 화면이 열려요.'
-  Info '꼭 팀 결제 계정(서버 변수 SEEDANCE_HF_ACCOUNT 에 적은 계정)으로 로그인한 뒤 이 창으로 돌아와 주세요.'
+  Info "꼭 $($Slot)번 계정(서버 변수 $AccountVariable 에 적은 계정)으로 로그인한 뒤 이 창으로 돌아와 주세요."
+  Info '브라우저가 이미 다른 Higgsfield 계정으로 로그인돼 있으면 그 계정으로 넘어갈 수 있어요. 승인하기 전에 화면의 계정을 꼭 봐 주세요.'
   $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
   try { & $cli auth login 2>&1 | ForEach-Object { "$_" } | Out-Host } catch { } finally { $ErrorActionPreference = $old }
 
@@ -283,6 +307,7 @@ try {
   Info '지금 바로 붙여 넣어 주세요. 붙여 넣을 곳은 Railway 한 곳뿐이에요.'
   Info '  1) Railway → 영상 서버 서비스 → Variables'
   Info "  2) $VariableName 의 값 칸에 Ctrl+V  (없으면 New Variable 로 만들기. Raw Editor 는 쓰지 않기)"
+  if ($Slot -gt 1) { Info "     $AccountVariable 에 이 계정의 이메일이 들어 있어야 해요 (없으면 함께 만들기)" }
   Info '  3) 저장 → 그 변수의 메뉴(⋮)에서 Seal → 화면 위쪽의 Deploy'
   Info '     Deploy 를 누르면 서버가 1~2분 쉬어요. 아무도 영상을 만들고 있지 않을 때 눌러 주세요.'
   Warn '채팅 · 메모장 · 메일에는 붙여 넣지 마세요. 이 값이 있으면 누구나 팀 Higgsfield 계정을 쓸 수 있어요.'
