@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { MAKER_URL, blockNetwork } from './helpers.js';
+import { readFileSync } from 'node:fs';
+import { MAKER_URL, MAKER_FILE, blockNetwork, passGate } from './helpers.js';
 
 /* 도우미가 설치되지 않은 컴퓨터는 메이커를 쓰기 전에(대화도 하기 전에) 설치부터 안내하고,
    도우미가 뜨면 저절로 걷힌다. 파일로 연 메이커는 원래 덮지 않으므로 시험 표시로 켠다. */
@@ -112,4 +113,51 @@ test('브라우저가 차단한 상태면 푸는 방법을 안내하고, 허용�
   await expect(gate).toContainText('사이트 설정');
   await page.evaluate(() => { window.__access = 'granted'; });
   await expect(gate).toContainText('먼저 「도우미」를 설치해 주세요');   // 허용됐는데 도우미가 없으면 그때 설치 안내
+});
+
+/* 2026-12-03 사용자 제보: 「막 두 번 뜬다」.
+   도우미 접속·켜기·설치 안내를 「생성 결과」 탭과 설치 안내가 따로따로 해서, 허용 창·「열까요?」 창·설치 안내가 두 번씩 떴다.
+   → 설치 안내 한 곳만 맡는다 */
+test('허용 전에는 「생성 결과」 탭이 따로 접속하지 않고, 로그인해도 설치 안내 창을 한 번 더 띄우지 않는다', async ({ page }) => {
+  const WEB = 'http://localhost:5500/seedance-master-builder.html';
+  let tries = 0;
+  await blockNetwork(page);
+  await page.route('http://127.0.0.1:8766/**', () => { tries++; });   // 답하지 않는다 (허용 창이 떠 있는 것처럼)
+  await page.addInitScript(() => {
+    window.SeedanceHelperGateTest = true; window.SeedanceTestPollMs = 150; window.SeedanceTestTryMs = 300;
+    window.SeedanceTestLocalAccess = () => 'prompt';
+  });
+  const html = readFileSync(MAKER_FILE, 'utf8');
+  await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
+  await page.goto(WEB);
+  const gate = page.locator('#helperGate');
+  await expect(gate).toContainText('도우미와 아직 연결되지 않았어요');
+  await page.waitForTimeout(1200);
+  expect(tries).toBe(1);                                    // 설치 안내의 한 번뿐 — 「생성 결과」 탭은 접속하지 않았다
+  await page.click('#hgSkip');                              // 「나중에 — 프롬프트만 쓸게요」
+  await passGate(page);                                     // 로그인
+  await page.waitForTimeout(1000);
+  expect(tries).toBe(1);                                    // 로그인해도 다시 접속하지 않는다 (허용 창이 또 뜨지 않는다)
+  await expect(page.locator('#hfSetup')).toHaveCount(0);    // 설치 안내를 한 번 더 띄우지 않는다
+});
+
+test('도우미를 저절로 켜는 것은 1분에 한 번뿐 — 새로고침해도 「열까요?」 창을 또 띄우지 않고, 직접 누르면 켠다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (!String(this.href).startsWith('seedance-helper:')) return click.call(this);
+      localStorage.setItem('__launches', String(Number(localStorage.getItem('__launches') || 0) + 1));
+    };
+  });
+  const launches = () => page.evaluate(() => Number(localStorage.getItem('__launches') || 0));
+  await open(page, { token: 'ABCD1234' });
+  const gate = page.locator('#helperGate');
+  await expect(gate).toContainText('도우미를 켜는 중이에요');
+  expect(await launches()).toBe(1);
+  await page.reload();
+  await expect(gate).toBeVisible();
+  await page.waitForTimeout(600);
+  expect(await launches()).toBe(1);                         // 방금 켰으므로 또 켜지 않는다
+  await page.evaluate(() => window.SeedanceHelperGate.launch(true));
+  expect(await launches()).toBe(2);                         // 사용자가 직접 누른 때는 켠다
 });
