@@ -1,0 +1,16 @@
+# 이미지를 지을 때 보내지 않을 것 (빌드 기준 폴더 = server/).
+# 이미지가 실제로 가져가는 것은 package.json 과 src/ 뿐이다 — 아래는 그 밖의 것이 딸려 가지 않게 하는 안전망.
+test/
+scripts/
+README.md
+node_modules/
+*.log
+# 이 폴더에서 일하는 도구가 만드는 상태 폴더 (.gitignore 참고)
+.omc/
+
+# 누가 이 폴더에 비밀 값이나 실행 데이터를 놓아도 빌드로 건너가지 않게
+.env
+.env.*
+**/.env
+**/.env.*
+data/

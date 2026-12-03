@@ -1,0 +1,433 @@
+// 영상 경로 — /account /accounts /list /cost /generate, 그리고 「만들기」의 공통 흐름(runCreate, 콘티도 같이 쓴다).
+// 입력 검사 순서 · 문장 · 프로그램 인자는 PC 도우미(tools/hf-helper.mjs)와 글자 하나 다르지 않게 옮겼다 (parity 시험이 견준다).
+// 도우미와 다른 것은 돈을 지키는 쪽뿐이다: 한도는 팀 전체로 세고, 프로그램을 띄우는 바로 그 순간에 올린다.
+import { BusyError, errorLine, parseJson, reasonLine } from './cli.mjs';
+import { MAX_IMAGE_BYTES, saveImages } from './images.mjs';
+import { describeError } from './log.mjs';
+import { maskEmail } from './login.mjs';
+import { AppError, badInput, fail, INPUT } from './messages.mjs';
+
+// 메이커가 보낸 값 → 글. JSON 으로도 String() 이 던지는 값을 보낼 수 있다({"toString":1,"valueOf":1}) →
+// 코드 오류(500)로 떨어지지 않게 그 칸의 400 으로 답한다
+export function asText(v, text) {
+  try { return String(v); } catch { throw badInput(400, text); }
+}
+
+const MODEL = 'seedance_2_5';
+const MODELS = ['seedance_2_5', 'magi_2'];   // magi_2 = MAGI-2 (언제나 1080p)
+const pickModel = (v) => { const name = asText(v, INPUT.bad_value); return MODELS.includes(name) ? name : MODEL; };
+const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
+const RESOLUTIONS = ['480p', '720p', '1080p'];
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const MAX_IMAGES = 9;
+const MAX_GEN_BODY = Math.ceil((MAX_IMAGES * MAX_IMAGE_BYTES * 4) / 3) + 256 * 1024;   // 사진 9장(base64) + 여유
+
+const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/* ---------- 도우미에서 그대로 옮긴 것 ---------- */
+export const safeUrl = (u) => (/^https:\/\//i.test(String(u || '')) ? String(u) : '');
+
+// 작업에 붙은 참조 사진의 Higgsfield 미디어 id (초안을 확정할 때 그대로 다시 넘긴다)
+export function mediaIds(p) {
+  const list = Array.isArray(p.medias) ? p.medias : Array.isArray(p.image_references) ? p.image_references : [];
+  return list.map((m) => String((m && ((m.data && m.data.id) || m.id)) || m || '')).filter((id) => UUID.test(id));
+}
+
+export function toItem(job) {
+  const p = job.params || {};
+  return {
+    id: String(job.id || ''),
+    created_at: job.created_at || null,
+    status: String(job.status || ''),
+    job_type: String(job.job_type || ''),
+    prompt: String(p.prompt || '').slice(0, 600),
+    params: { duration: p.duration, aspect_ratio: p.aspect_ratio, resolution: p.resolution, generate_audio: p.generate_audio },
+    draft: p.draft === true || p.draft === 'true',
+    from_draft: UUID.test(String(p.draft_job_id || '')),
+    refs: mediaIds(p).length,
+    video_url: safeUrl(job.result_url),
+  };
+}
+
+// 만들기 답에서 작업 번호 꺼내기: 배열 · 객체 · { jobs:[…] } · 글 속의 번호(마지막 수단) → { id, status } | null
+export function createdJob(r) {
+  const j = parseJson(r.out);
+  const first = Array.isArray(j) ? j[0] : (j && (j.jobs ? j.jobs[0] : j));
+  const id = (first && (first.id || first.job_id)) || ((r.out.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [])[0]);
+  return id ? { id: String(id), status: (first && first.status) || 'queued' } : null;
+}
+
+/* ---------- 읽기 ---------- */
+// 목록 줄들. JSON 이 아니면 undefined(=실패)
+export const parseRows = (r) => {
+  const j = parseJson(r.out);
+  if (!j) return undefined;
+  const rows = Array.isArray(j) ? j : (j.items || j.jobs || []);
+  return Array.isArray(rows) ? rows.filter(isObject) : [];
+};
+
+const parseJob = (r) => { const j = parseJson(r.out); const one = Array.isArray(j) ? j[0] : j; return isObject(one) ? one : undefined; };
+
+// 작업 하나 (5초 기억). 찾지 못하면 null — 도우미의 getJob 과 같다. 로그인 · 연결 문제는 오류로 던진다
+export function readJob(ctx, id) {
+  return ctx.reader.read(`job:${id}`, ['generate', 'get', id], { ttlMs: ctx.config.timing.jobTtlMs, parse: parseJob, otherValue: null });
+}
+
+const parseCredits = (r) => { const j = parseJson(r.out); return j && typeof j.credits === 'number' ? j.credits : undefined; };
+
+// 예상 크레딧 (인자 배열마다 10분 기억, 실패는 기억하지 않는다)
+export function readCost(ctx, args) {
+  return ctx.reader.read(`cost:${JSON.stringify(args)}`, args, { ttlMs: ctx.config.timing.costTtlMs, parse: parseCredits });
+}
+
+// 「내가 만든 것」 표시: 요청에 메이커 번호가 있고, 이 서버로 만든 작업일 때만 붙인다
+export function withMine(ctx, call, item) {
+  if (!call.clientTag) return item;
+  const tag = ctx.state.tag(item.id);
+  return tag === null ? item : { ...item, mine: tag === call.clientTag };
+}
+
+function counters(ctx) {
+  const used = ctx.state.usage();
+  const limits = ctx.config.limits;
+  return {
+    usedToday: used.video.count, dailyLimit: limits.videos, secondsToday: used.video.seconds, dailySeconds: limits.seconds,
+    scope: 'team',   // 한도는 팀 전체가 함께 쓴다
+    limits: {
+      video: { used: used.video.count, limit: limits.videos, seconds: used.video.seconds, secondsLimit: limits.seconds },
+      board: { used: used.board.count, limit: limits.boards },
+    },
+  };
+}
+
+// 작업공간을 정해 둔 서버는 그 작업공간의 크레딧을 보여 준다 (도우미와 같다)
+const creditsOf = (ctx, a) => (ctx.config.workspace && a.workspace.credits != null ? a.workspace.credits : a.credits);
+
+async function account(ctx) {
+  const a = await ctx.login.account();
+  return {
+    body: {
+      signedIn: true, plan: a.plan, credits: creditsOf(ctx, a),
+      account: maskEmail(a.email), locked: true, lockedAccount: maskEmail(ctx.config.account), accountOk: true,
+      activeAccount: 'main', accountCount: 1,
+      // 작업공간 이름은 정해 둔 서버만 보여 준다 (도우미와 같다 — 그때만 위의 크레딧이 그 작업공간의 것이다)
+      workspace: ctx.config.workspace ? a.workspace.name : '', workspaceError: '',
+      ...counters(ctx),
+    },
+  };
+}
+
+// 계정은 하나뿐이다 — 메이커의 계정 고르기 화면이 깨지지 않게 같은 모양으로만 답한다
+async function accounts(ctx) {
+  const a = await ctx.login.account();
+  return {
+    body: {
+      items: [{ id: 'main', account: maskEmail(a.email), credits: creditsOf(ctx, a), signedIn: true, ok: true, main: true, active: true }],
+      active: 'main', max: 1, adding: false, addError: '',
+    },
+  };
+}
+
+const isVideoJob = (x) => String(x.job_type || '').startsWith('seedance') || String(x.job_type || '') === 'magi_2';
+
+async function list(ctx, call) {
+  const rows = await ctx.reader.read('list:video', ['generate', 'list', '--video', '--size', '40'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
+  const used = ctx.state.usage();
+  return {
+    body: { items: rows.filter(isVideoJob).map((job) => withMine(ctx, call, toItem(job))), usedToday: used.video.count, dailyLimit: ctx.config.limits.videos },
+  };
+}
+
+const placeholder = (i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;   // 값만 물을 때 쓰는 가짜 사진 번호
+
+// 예상 크레딧을 묻는 인자 — /cost 와 「만들기 전 크레딧 확인」이 함께 쓴다 (순서: 초안 → 초안 확정 → 사진)
+export function videoCostArgs({ model, duration, aspect, resolution, audio, draft, fromDraft, images }) {
+  const magi = model === 'magi_2';
+  const extra = [];
+  if (!magi && draft) extra.push('--draft=true');
+  if (fromDraft && !magi) extra.push('--draft=false', `--draft_job_id=${fromDraft}`);
+  const refs = Math.min(MAX_IMAGES, Math.max(0, Math.round(Number(images) || 0)));
+  if (refs) {
+    if (!magi) extra.push('--mode=omni_reference');
+    for (let i = 0; i < refs; i += 1) extra.push(`--image-references=${placeholder(i)}`);
+  }
+  return ['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
+    `--resolution=${magi ? '1080p' : resolution}`, `--generate_audio=${audio}`, ...extra];
+}
+export const costPlaceholders = (count) => Array.from({ length: count }, (_, i) => `--image-references=${placeholder(i)}`);
+
+// 만들기 전에 크레딧 값만 묻는다 (만들지 않음)
+async function cost(ctx, call) {
+  const q = call.query;
+  const duration = Math.round(Number(q.get('duration')));
+  const aspect = String(q.get('aspect_ratio') || ''), resolution = String(q.get('resolution') || '');
+  if (!(duration >= 4 && duration <= 30) || !RATIOS.includes(aspect) || !RESOLUTIONS.includes(resolution)) throw badInput(400, INPUT.bad_value);
+  const model = pickModel(q.get('model'));
+  const fromDraft = String(q.get('draft_job_id') || '');
+  if (fromDraft && model !== 'magi_2' && !UUID.test(fromDraft)) throw badInput(400, INPUT.bad_value);
+  const args = videoCostArgs({
+    model, duration, aspect, resolution, audio: q.get('generate_audio') !== 'false',
+    draft: q.get('draft') === 'true', fromDraft, images: q.get('images'),
+  });
+  return { body: { credits: await readCost(ctx, args) } };
+}
+
+/* ---------- 만들기: 영상 ---------- */
+function videoRoom(ctx, seconds) {
+  const used = ctx.state.usage().video;
+  const limits = ctx.config.limits;
+  if (used.count >= limits.videos) throw fail('limit_video', { limit: limits.videos, used: used.count });
+  if (seconds && used.seconds + seconds > limits.seconds) throw fail('limit_seconds', { limit: limits.seconds, used: used.seconds });
+}
+
+// 초안 확정: 초안 작업의 프롬프트 · 길이 · 비율 · 참조 사진을 그대로 가져와 고화질로 다시 만든다
+async function confirmDraft(ctx, id, job) {
+  const draftJob = await readJob(ctx, id);   // 다른 읽기와 같이 5초 기억한다
+  if (job.abandoned) throw fail('busy');
+  const dp = (draftJob && draftJob.params) || {};
+  if (!draftJob || !String(draftJob.job_type || '').startsWith('seedance') || !(dp.draft === true || dp.draft === 'true')) throw badInput(400, INPUT.draft_missing);
+  if (String(draftJob.status) !== 'completed') throw badInput(409, INPUT.draft_pending);
+  return draftJob;
+}
+
+// 요청 본문 → 띄울 인자. 검사 순서와 문장은 도우미와 같다 (값은 자기 검사 바로 앞에서 글로 바꾼다 — 순서를 지키려고)
+async function prepareVideo(ctx, body, job) {
+  let b = body;
+  const fromDraft = asText(b.draft_job_id || '', INPUT.draft_id);
+  let draftJob = null;
+  if (fromDraft) {
+    if (!UUID.test(fromDraft)) throw badInput(400, INPUT.draft_id);
+    b = { ...b, images: [] };   // 초안 확정은 보낸 사진을 쓰지 않는다 → 기다리기 전에 놓는다
+    draftJob = await confirmDraft(ctx, fromDraft, job);
+    const dp = draftJob.params || {};
+    b = { ...b, prompt: dp.prompt, duration: dp.duration, aspect_ratio: dp.aspect_ratio, generate_audio: dp.generate_audio !== false && dp.generate_audio !== 'False', images: [] };
+  }
+  const model = fromDraft ? MODEL : pickModel(b.model);   // 초안 확정은 Seedance만
+  const magi = model === 'magi_2';
+  const audio = b.generate_audio !== false;
+  const draft = !magi && !fromDraft && b.draft === true;
+  const prompt = asText(b.prompt || '', INPUT.prompt_empty).trim();
+  if (!prompt) throw badInput(400, INPUT.prompt_empty);
+  if (prompt.length > 12000) throw badInput(413, INPUT.prompt_long);
+  if (/^-/.test(prompt)) throw badInput(400, INPUT.prompt_dash);
+  if (prompt.includes('\u0000')) throw badInput(400, INPUT.prompt_chars);   // 서버에만 있는 검사: 프로그램 인자에 넣을 수 없는 글자
+  const duration = Math.round(Number(asText(b.duration, INPUT.duration)));   // JSON 값에서는 Number(String(v)) 가 Number(v) 와 같은 검사 결과다
+  if (!(duration >= 4 && duration <= 30)) throw badInput(400, INPUT.duration);
+  const aspect = asText(b.aspect_ratio || '9:16', INPUT.ratio);
+  if (!RATIOS.includes(aspect)) throw badInput(400, INPUT.ratio);
+  const resolution = magi ? '1080p' : asText(b.resolution || '720p', INPUT.resolution);
+  if (!RESOLUTIONS.includes(resolution)) throw badInput(400, INPUT.resolution);
+  videoRoom(ctx, duration);   // 사진을 풀기 전에 한 번 더 (진짜 확인은 띄우는 순간의 reserve)
+  const saved = saveImages(b.images, { max: MAX_IMAGES });
+  const refIds = draftJob ? mediaIds(draftJob.params || {}) : [];
+  const refs = [...saved.paths, ...refIds];
+  const args = ['generate', 'create', model, `--prompt=${prompt}`, `--duration=${duration}`,
+    `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`];
+  if (magi) args.push('--enhance_prompt=false');   // 비교해 보니 메이커 프롬프트 그대로가 가장 좋았다
+  if (b.frames === true && saved.paths.length === 2 && !refIds.length) {   // 첫 장면 · 끝 장면 사진
+    if (!magi) args.push('--mode=omni_reference');
+    args.push(`--start-image=${saved.paths[0]}`, `--end-image=${saved.paths[1]}`);
+  } else if (refs.length) {
+    if (!magi) args.push('--mode=omni_reference');
+    refs.forEach((ref) => args.push(`--image-references=${ref}`));
+  }
+  if (draft) args.push('--draft=true');
+  if (fromDraft) args.push('--draft=false', `--draft_job_id=${fromDraft}`);
+  return {
+    args, saved, seconds: duration,
+    costArgs: videoCostArgs({ model, duration, aspect, resolution, audio, draft, fromDraft, images: refs.length }),
+    audit: { model, seconds: duration, resolution, draft, fromDraft: !!fromDraft, refs: refs.length },
+  };
+}
+
+const videoPlan = {
+  kind: 'video', route: '/generate', maxBody: MAX_GEN_BODY, tooBigText: INPUT.too_big_video,
+  unknownCode: 'unknown_state', room: videoRoom, prepare: prepareVideo, listKey: 'list:video',
+};
+
+/* ---------- 만들기: 공통 흐름 ----------
+   plan = { kind, route, maxBody, tooBigText, unknownCode, room(ctx, seconds), prepare(ctx, body, job) → { args, saved, seconds, costArgs, audit, claim? },
+            onUnknown?(ctx, job) 번호를 모른 채 끝났을 때, onKnown?(ctx, job) 결과를 알았을 때,
+            listKey 만들었거나 만들었을 수 있을 때 버릴 목록 기억 }
+   순서: 한도(본문 읽기 전) → 본문 → 같은 요청인가 → 검사 · 사진 저장 → (크레딧 확인) → 줄 서기 → [한도 올리기 + 띄우기] → 결과 */
+function parseBody(raw) {
+  let b;
+  try { b = JSON.parse(raw.toString('utf8')); } catch { throw badInput(400, INPUT.bad_json); }   // JSON 이 아님
+  return isObject(b) ? b : {};
+}
+
+// 크레딧 한도를 켠 서버만: 값을 먼저 묻는다. 값을 모르면 만들지 않는다.
+// 값을 알아들을 수 없을 때(그 밖의 실패 · 숫자가 아닌 답)만 「연결 문제」로 바꾼다. 크레딧 부족 · 줄이 밀림 · 다른 계정 같은
+// 뜻이 분명한 답은 그대로 둔다 — 뭉뚱그리면 충전할지 · 잠깐 기다릴지 · 관리자를 부를지 알 수 없다
+async function estimate(ctx, costArgs) {
+  const limits = ctx.config.limits;
+  if (limits.credits == null && limits.jobCredits == null) return null;
+  let credits;
+  try { credits = await readCost(ctx, costArgs); } catch (e) {
+    if (e instanceof AppError && e.code === 'hf_error') throw fail('hf_unreachable');
+    throw e;
+  }
+  if (limits.jobCredits != null && credits > limits.jobCredits) throw fail('job_too_costly', { limit: limits.jobCredits });
+  return credits;
+}
+
+// 요청이 Higgsfield 에 닿은 뒤에 난 문제 — 작업은 만들어졌을 수 있다 (진짜 프로그램이 이럴 때 하는 말들).
+// 크레딧 · 로그인 낱말보다 먼저 본다: 되돌아온 프롬프트(예: "work-life balance")가 「크레딧 부족」으로 읽혀 자리를 풀어 주면 안 된다
+const MAYBE_CREATED = /server error|\(status (408|5\d\d)\)|HTTP 5\d\d|Failed to (read|decode) (Higgsfield API )?response|did not return a job id|deadline exceeded|connection reset|broken pipe|\bEOF\b/i;
+// 연결조차 못 했다 — 요청이 가지 않았으니 만들어지지 않은 것이 확실하다. 이것 말고의 연결 문제는 「보낸 뒤 끊겼을 수 있다」로 본다
+const NOT_CONNECTED = /dial tcp|connection refused|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|no such host|network is unreachable|TLS handshake|x509:/i;
+
+// 프로그램이 끝난 뒤: 결과에 따라 자리를 돌려주거나 그대로 두고, 답을 정한다.
+// 돈 규칙: 만들어지지 않은 것이 확실할 때만 자리를 돌려주고 같은 요청을 다시 받는다. 모르면 자리를 두고 「먼저 확인」으로 답한다
+function settle(ctx, call, plan, entry, job, order, credits, r) {
+  const { state, login, cli, log } = ctx;
+  const giveBack = (why) => { if (!state.refund(plan.kind, job.reserved)) log.error('refund not saved', { kind: plan.kind, why }); };
+  const seen = { kind: plan.kind, who: call.who, rid: call.rid, code: r.code, ms: r.ms };
+  const known = () => { if (plan.onKnown) plan.onKnown(ctx, job); };   // 결과를 알았다 → 나중에 알아볼 것이 없다
+  if (r.spawnError) {   // 뜨지도 못했다 → 접수되지 않은 것이 확실하다: 자리를 돌려주고 다시 눌러도 된다
+    known();
+    giveBack('not started');
+    entry.remove();
+    if (cli.failure(r) !== 'missing') throw fail('busy');   // 잠깐 자원이 모자랐다(EAGAIN · EMFILE …) — 서버는 막지 않는다
+    login.noteFailure('missing');
+    throw fail('program_missing');
+  }
+  const made = r.code === 0 && !r.timedOut ? createdJob(r) : null;
+  if (made) {
+    if (!state.remember(made.id, plan.kind, call.clientTag)) log.error('job id not saved', { job: made.id });
+    known();
+    ctx.reader.invalidate(plan.listKey);   // 방금 만든 것이 다음 목록에 바로 보이게 (5초 기억을 기다리면 또 누른다)
+    login.touch();
+    log.info('create', { kind: plan.kind, ...order.audit, job: made.id, who: call.who, client: call.clientTag, rid: call.rid, credits });
+    const result = { id: made.id, status: made.status };
+    entry.done(result);   // 답이 전해지지 못하면 같은 요청에 이 번호를 다시 준다
+    return { body: result, onFinish: () => entry.delivered() };
+  }
+  // 접수됐는지 모른다 → 자리는 그대로 두고 같은 요청은 잠시 막는다 (크레딧 쪽으로 안전하게).
+  // 프로그램이 한 말은 로그에 옮기지 않는다 — 보낸 프롬프트가 되돌아와 섞여 있을 수 있다
+  const unknown = (more = {}) => {
+    if (!cli.credentialsExist()) login.markLost('create');
+    entry.unknown();
+    ctx.reader.invalidate(plan.listKey);   // 「목록을 먼저 보라」고 답한다 → 기억한 옛 목록을 주지 않는다
+    log.warn('create outcome unknown', { ...seen, timedOut: r.timedOut, signal: r.signal, ...more });
+    return fail(plan.unknownCode);
+  };
+  const unknownNoId = (more) => { if (plan.onUnknown) plan.onUnknown(ctx, job); return unknown(more); };   // 번호를 모른다 → 나중에 목록에서 알아본다 (콘티)
+  if (r.timedOut || r.signal || r.code === 0) throw unknownNoId();
+  const shown = createdJob(r);   // 0이 아닌 값으로 끝났는데 번호가 보인다 → 만들어졌을 수 있다. 번호는 적어 둔다(목록 · 다운로드가 알아보게)
+  if (shown) {
+    if (!state.remember(shown.id, plan.kind, call.clientTag)) log.error('job id not saved', { job: shown.id });
+    known();
+    throw unknown({ why: 'job id shown', job: shown.id });
+  }
+  if (MAYBE_CREATED.test(`${r.err}\n${r.out}`)) throw unknownNoId({ why: 'after sending' });
+  const kind = cli.failure(r);
+  const neverSent = NOT_CONNECTED.test(r.err) && !r.out.trim();   // 아무 답도 받기 전에, 연결부터 안 됐다
+  if (kind === 'network' && !neverSent) throw unknownNoId({ why: kind });
+  log.warn('create refused', { ...seen, failure: kind, detail: reasonLine(r) });
+  known();
+  entry.remove();   // 만들어지지 않은 것이 확실하다 → 다시 눌러도 된다
+  if (kind === 'auth') { giveBack(kind); login.markLost('create'); throw fail('hf_login'); }
+  if (kind === 'no_workspace') { giveBack(kind); login.workspaceTrouble(); throw fail('hf_workspace'); }
+  if (kind === 'credits') { giveBack(kind); throw fail('hf_credits'); }
+  if (kind === 'network') { giveBack(kind); throw fail('hf_unreachable'); }
+  throw fail('hf_error', {}, errorLine(r));   // Higgsfield 가 거절 — 자리는 돌려주지 않는다 (도우미와 같다)
+}
+
+async function createJob(ctx, call, plan, entry, job, takeBody) {
+  const { cli, state, login, log } = ctx;
+  let order;
+  try { order = await plan.prepare(ctx, takeBody(), job); } catch (e) {
+    entry.remove();
+    throw e;
+  } finally {
+    call.releaseBody();   // 큰 본문 자리를 돌려준다 (사진은 파일로 옮겼고 본문은 놓았다)
+  }
+  job.cleanup = order.saved.cleanup;   // 답할 기한에 포기할 때 사진을 바로 지울 수 있게
+  let credits = null;
+  let r;
+  try {
+    if (job.abandoned) throw fail('busy');
+    credits = await estimate(ctx, order.costArgs);
+    const beforeSpawn = () => {   // 줄에서 차례가 온 바로 그 순간, 띄우기 직전에 (같은 틱)
+      if (job.abandoned) throw fail('busy');
+      const blocked = login.gate('create');   // 기다리는 사이 로그인이 풀렸거나 서버가 꺼지는 중일 수 있다
+      if (blocked) throw fail(blocked);
+      const got = state.reserve(plan.kind, { seconds: order.seconds, credits: credits || 0 });
+      if (!got.ok) throw fail(got.code, { limit: got.limit, used: got.used });
+      job.reserved = { seconds: order.seconds, credits: credits || 0, day: got.day };
+      if (order.claim) job.claim = { ...order.claim, tag: call.clientTag, since: ctx.now() };   // 결과를 모르게 되면 나중에 알아볼 표 (콘티)
+      job.spawned = true;
+    };
+    r = await cli.run(order.args, { lane: 'create', beforeSpawn });
+  } catch (e) {
+    entry.remove();   // 띄우지 않았다 → 다시 눌러도 된다
+    throw e instanceof BusyError ? fail(login.draining() ? 'draining' : 'busy') : e;
+  } finally {
+    // 여기는 프로그램이 끝난 뒤(또는 띄우지 않은 때)다 — 답을 먼저 보냈더라도 사진은 이때 지운다
+    if (!order.saved.cleanup()) log.warn('photo folder not removed', { kind: plan.kind });
+  }
+  return settle(ctx, call, plan, entry, job, order, credits, r);
+}
+
+// 답할 기한(본문을 다 읽고 200초). 기한이 되면: 아직 안 띄웠으면 그만두고 503, 띄웠으면 504 로 먼저 답하고 프로그램은 계속 둔다
+function answerInTime(ctx, plan, entry, job, work) {
+  return new Promise((resolve, reject) => {
+    let answered = false;
+    let unregister = () => {};
+    const finish = (settleWith, value) => { answered = true; clearTimeout(timer); unregister(); settleWith(value); };
+    const giveUp = () => {
+      if (answered) return;
+      ctx.log.warn('create answered at the deadline', { kind: plan.kind, spawned: job.spawned });
+      if (job.spawned) {   // 프로그램은 계속 돈다 — 번호를 받으면 그때 등록하고, 못 받으면 나중에 목록에서 알아본다 (콘티)
+        entry.unknown();
+        if (plan.onUnknown) plan.onUnknown(ctx, job);
+        ctx.reader.invalidate(plan.listKey);   // 「목록을 먼저 보라」고 답한다 → 기억한 옛 목록을 주지 않는다
+        finish(reject, fail(plan.unknownCode));
+        return;
+      }
+      job.abandoned = true;   // beforeSpawn 이 거절한다 → 이 사진을 읽을 프로그램은 뜨지 않는다. 그러니 사진은 지금 지운다
+      entry.remove();         // 「접수되지 않았어요」라고 답하니 같은 요청을 바로 다시 받는다 (줄에서 빠질 때까지 409 로 막지 않는다)
+      if (job.cleanup && !job.cleanup()) ctx.log.warn('photo folder not removed', { kind: plan.kind });
+      finish(reject, fail(ctx.login.draining() ? 'draining' : 'busy'));
+    };
+    const timer = setTimeout(giveUp, ctx.config.timing.responseDeadlineMs);
+    timer.unref();
+    unregister = ctx.onStop(giveUp);   // 서버가 꺼질 때는 기한을 기다리지 않는다
+    work.then(
+      (response) => { if (!answered) finish(resolve, response); },
+      (e) => {
+        if (!answered) finish(reject, e);
+        else if (!(e instanceof AppError)) ctx.log.error('create failed after the answer', describeError(e));
+      },
+    );
+  });
+}
+
+export async function runCreate(ctx, call, plan) {
+  // 오늘 한도가 이미 찼으면 본문을 읽지 않고 거절. 단, 이미 접수한 요청 번호는 표가 답한다(그 요청의 결과 · 접수 중 · 먼저 확인) —
+  // 마지막 자리를 쓴 요청을 다시 보냈는데 「한도를 다 썼어요」라고 하면 접수된 것을 모른다. 본문 열쇠는 본문을 읽어야 알 수 있어 그대로 둔다
+  const named = call.requestId ? ctx.replay.keyFor({ who: call.who, route: plan.route, requestId: call.requestId }) : null;
+  if (!(named && ctx.replay.has(named))) plan.room(ctx, 0);
+  let raw = await call.readBody(plan.maxBody, plan.tooBigText);
+  let body = parseBody(raw);
+  const key = named || ctx.replay.keyFor({ who: call.who, route: plan.route, rawBody: raw });
+  raw = null;   // 큰 본문은 여기서 놓는다
+  const seen = ctx.replay.begin(key);
+  if (!seen.go) {
+    call.releaseBody();
+    if (seen.code) throw fail(seen.code);   // 접수 중(409) · 결과를 모르는 중(409)
+    return { body: seen.result, onFinish: () => seen.entry.delivered() };   // 전해지지 못한 답을 다시 준다
+  }
+  const takeBody = () => { const b = body; body = null; return b; };
+  const job = { spawned: false, abandoned: false, reserved: null, cleanup: null };
+  return answerInTime(ctx, plan, seen.entry, job, createJob(ctx, call, plan, seen.entry, job, takeBody));
+}
+
+export const videoRoutes = {
+  'GET /account': { gate: 'read', run: account },
+  'GET /accounts': { gate: 'read', run: accounts },
+  'GET /list': { gate: 'read', run: list },
+  'GET /cost': { gate: 'read', run: cost },
+  'POST /generate': { gate: 'create', run: (ctx, call) => runCreate(ctx, call, videoPlan) },
+};

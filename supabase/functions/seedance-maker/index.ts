@@ -9,6 +9,7 @@
 //
 // 경로 (함수 주소 뒤)
 //   POST /login                      { password } → { token, expiresAt, gemini }
+//   GET  /session                    (Authorization: Bearer <통행증>) → { ok, app, expiresAt } — 영상 서버가 통행증을 확인할 때
 //   POST /deepseek/chat/completions  (Authorization: Bearer <통행증>)
 //   POST /deepseek/beta/chat/completions
 //   *    /gemini/v1beta/...           (x-goog-api-key: <통행증>)
@@ -95,6 +96,8 @@ async function issueToken() {
   return { token: `mk1.${exp}.${hex(sig)}`, expiresAt: exp };
 }
 async function tokenValid(token: string | null) {
+  // 비밀 값이 비어 있으면 서명 열쇠를 누구나 계산할 수 있다 → 그때는 어떤 통행증도 받지 않는다
+  if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) return false;
   const m = /^mk1\.(\d{10,16})\.([0-9a-f]{64})$/.exec(token || '');
   if (!m) return false;
   if (Number(m[1]) < Date.now()) return false;
@@ -167,6 +170,14 @@ Deno.serve(async (req) => {
   try {
     if (path === 'login' && req.method === 'POST') return await login(req);
     if (path === 'health') return json(req, 200, { ok: true, configured: !!(env('MAKER_PASSWORD') && env('DEEPSEEK_API_KEY')), gemini: !!env('GEMINI_API_KEY') });
+    // 통행증 확인 — 영상 서버(Railway)가 묻는다. DB·외부 호출 없음
+    if (path === 'session' && req.method === 'GET') {
+      if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) return json(req, 503, { ok: false, reason: 'not_configured' }, { 'Cache-Control': 'no-store' });
+      const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+      const m = /^mk1\.(\d{10,16})\./.exec(bearer);
+      if (!m || !(await tokenValid(bearer))) return json(req, 401, { ok: false, reason: 'invalid' }, { 'Cache-Control': 'no-store' });
+      return json(req, 200, { ok: true, app: 'seedance-maker', expiresAt: Number(m[1]) }, { 'Cache-Control': 'no-store' });
+    }
 
     if (path.startsWith('deepseek/')) {
       const rest = path.slice('deepseek/'.length);

@@ -1,0 +1,114 @@
+// 사용자에게 보이는 문장을 한곳에 모은다 — 코드(code) → 상태(status) · 문장(text) · 다시 누를 때까지 초(retryAfter)
+// 문장 규칙: 쉬운 해요체로 「무슨 일이 났고 무엇을 하면 되는지」. 서버 안쪽 낱말(프로그램·변수·회사 이름)은 쓰지 않는다.
+// 메이커는 error 문장을 그대로 보여 주고 code 로는 갈라 쓰지 않는다 — code 는 시험과 로그를 위한 이름이다.
+
+export const MESSAGES = Object.freeze({
+  origin: { status: 403, text: '메이커에서만 쓸 수 있어요.' },
+  not_found: { status: 404, text: '없는 경로입니다.' },
+  local_only_pair: { status: 501, text: '팀 서버는 연결하기가 필요 없어요. 메이커에 로그인만 하면 돼요.' },
+  local_only_account: { status: 501, text: '팀 서버는 정해진 Higgsfield 계정 하나만 써요. 계정을 바꾸려면 관리자에게 말해 주세요.' },
+  // 401은 통행증 문제에만 쓴다 (다른 어떤 일에도 쓰지 않는다)
+  pass_missing: { status: 401, text: '영상을 만들려면 메이커에 비밀번호로 로그인해 주세요.' },
+  pass_expired: { status: 401, text: '로그인한 지 12시간이 지났어요. 다시 로그인해 주세요. 만들던 영상은 그대로 있어요.' },
+  pass_invalid: { status: 401, text: '로그인 정보가 더는 맞지 않아요(비밀번호가 바뀌었을 수 있어요). 다시 로그인해 주세요.' },
+  auth_unavailable: { status: 503, retryAfter: 60, text: '로그인 확인이 잠시 안 되고 있어요. 1분 뒤 다시 눌러 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  busy: { status: 503, retryAfter: 30, text: '지금 다른 분의 요청을 처리하고 있어요. 30초쯤 뒤 다시 눌러 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  not_ready: { status: 503, retryAfter: 15, text: '서버가 켜지는 중이에요. 잠시 뒤 다시 눌러 주세요.' },
+  draining: { status: 503, retryAfter: 60, text: '서버를 새로 켜는 중이에요. 1분 뒤 다시 눌러 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  paused: { status: 503, text: '지금은 관리자가 만들기를 잠시 멈춰 두었어요. 관리자에게 물어봐 주세요.' },
+  no_volume: { status: 503, text: '서버 저장 공간이 연결되지 않았어요. 관리자에게 알려 주세요. (안내 번호 S-1)' },
+  state: { status: 503, text: '서버가 오늘 만든 수를 읽지 못해 멈췄어요. 관리자에게 알려 주세요. (안내 번호 S-2)' },
+  config: { status: 503, text: '서버 설정이 덜 끝났어요. 관리자에게 알려 주세요. (안내 번호 S-3)' },
+  hf_login: { status: 503, text: '서버의 Higgsfield 로그인이 풀렸어요. 관리자에게 알려 주세요. 다시 연결되면 바로 만들 수 있어요. (안내 번호 S-4)' },
+  hf_account: { status: 503, text: '서버가 정해진 Higgsfield 계정이 아닌 계정에 연결돼 있어요. 관리자에게 알려 주세요. (안내 번호 S-5)' },
+  hf_workspace: { status: 503, text: '서버가 쓸 Higgsfield 작업공간이 정해지지 않았어요. 관리자에게 알려 주세요. (안내 번호 S-6)' },
+  program_missing: { status: 503, text: '서버에 Higgsfield 프로그램이 없어요. 관리자에게 알려 주세요. (안내 번호 S-7)' },
+  auth_unsafe: { status: 503, text: '로그인 확인 서버가 올바르게 설정되지 않아 멈췄어요. 관리자에게 알려 주세요. (안내 번호 S-8)' },
+  hf_unreachable: { status: 503, retryAfter: 60, text: 'Higgsfield와 연결이 잠시 안 되고 있어요. 1분 뒤 다시 눌러 주세요.' },
+  hf_credits: { status: 402, text: 'Higgsfield 크레딧이 부족해요. 관리자가 충전한 뒤 다시 눌러 주세요.' },
+  hf_error: { status: 502, text: 'Higgsfield가 요청을 받지 않았어요. 잠시 뒤 다시 눌러 주세요.' },
+  unknown_state: { status: 504, text: '접수됐는지 확인하지 못했어요. 「생성 결과」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
+  unknown_state_board: { status: 504, text: '접수됐는지 확인하지 못했어요. 콘티 목록에 새 그림이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
+  in_progress: { status: 409, text: '같은 요청을 이미 접수하고 있어요. 잠시 뒤 목록을 확인해 주세요.' },
+  check_first: { status: 409, text: '방금 요청이 접수됐는지 확인하지 못했어요. 목록을 먼저 확인하고, 없으면 2분 뒤 다시 눌러 주세요.' },
+  limit_video: { status: 429, text: '오늘 팀 전체가 만들 수 있는 영상 수({limit}개)를 다 썼어요. 내일 0시부터 다시 만들 수 있어요. 급하면 관리자에게 한도를 늘려 달라고 해 주세요.' },
+  limit_seconds: { status: 429, text: '오늘 팀 전체 영상 길이 한도({limit}초 중 {used}초 사용)를 넘어요. 더 짧게 만들거나 내일 만들어 주세요.' },
+  limit_board: { status: 429, text: '오늘 팀 전체가 만들 수 있는 콘티 수({limit}장)를 다 썼어요. 내일 0시부터 다시 만들 수 있어요. 급하면 관리자에게 한도를 늘려 달라고 해 주세요.' },
+  limit_credits: { status: 429, text: '오늘 팀 전체 크레딧 한도({limit})를 넘어요. 내일 다시 만들거나 관리자에게 알려 주세요.' },
+  job_too_costly: { status: 400, text: '이 설정은 한 번에 쓸 수 있는 크레딧({limit})을 넘어요. 길이나 해상도를 낮춰 주세요.' },
+  save_failed: { status: 500, text: '오늘 만든 수를 기록하지 못해 만들지 않았어요. 관리자에게 알려 주세요.' },
+  slow_upload: { status: 408, text: '사진을 올리는 데 너무 오래 걸렸어요. 인터넷 연결을 확인하고 다시 눌러 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  board_not_ours: { status: 404, text: '메이커로 만든 콘티가 아니라서 가져올 수 없어요.' },
+  internal: { status: 500, text: '서버에서 오류가 났어요. 잠시 뒤 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요.' },
+});
+
+// 입력 검사 문장 — PC 도우미(tools/hf-helper.mjs)의 문장을 그대로 쓴다 (code 는 모두 bad_input)
+export const INPUT = Object.freeze({
+  bad_value: '값이 올바르지 않습니다.',
+  too_big_video: '요청이 너무 큽니다 (사진은 9장, 한 장 10MB까지).',
+  too_big_board: '요청이 너무 큽니다 (참조 사진은 4장, 한 장 10MB까지).',
+  bad_json: '요청 본문이 JSON이 아니거나 너무 큽니다.',
+  draft_id: '초안 번호가 올바르지 않습니다.',
+  draft_missing: '확정할 초안을 찾지 못했어요.',
+  draft_pending: '초안이 다 만들어진 뒤에 확정할 수 있어요.',
+  prompt_empty: '프롬프트가 비어 있습니다.',
+  prompt_long: '프롬프트가 너무 깁니다.',
+  prompt_dash: '프롬프트는 -로 시작할 수 없습니다.',
+  prompt_chars: '프롬프트에 쓸 수 없는 글자가 들어 있어요.',   // 서버에만 있는 검사 (글자 사이의 NUL)
+  duration: '길이는 4~30초여야 합니다.',
+  ratio: '허용되지 않은 화면 비율입니다.',
+  resolution: '허용되지 않은 해상도입니다.',
+  photo_type: '사진은 PNG·JPG·WEBP만 쓸 수 있어요.',
+  photo_size: '사진 한 장은 10MB까지예요.',
+  photo_broken: '사진 파일이 올바르지 않아요.',
+  board_id: '콘티 번호가 올바르지 않습니다.',
+  board_pending: '콘티가 다 그려진 뒤에 쓸 수 있어요.',
+  board_fetch: '콘티 그림을 받지 못했어요.',
+  board_big: '콘티 그림이 10MB를 넘어 참조로 쓸 수 없어요.',
+  board_retry: '콘티 그림을 받지 못했어요. 잠시 뒤 다시 눌러 주세요.',   // 그림은 서버가 받는다 → 「인터넷 연결 확인」 대신
+  board_prompt_empty: '콘티 프롬프트가 비어 있습니다.',
+  board_prompt_long: '콘티 프롬프트가 너무 깁니다.',
+});
+export const photoCountText = (max) => `참조 사진은 ${max}장까지예요.`;
+
+// 관리자용 한 줄 처방 — /diag 에만 나온다 (README의 같은 번호 절을 가리킨다)
+export const FIXES = Object.freeze({
+  no_volume: 'Railway 서비스에 볼륨을 붙이고 다시 배포하세요 (README S-1)',
+  state: '볼륨의 state.json · state.json.bak 과 hf/seed-history.json 을 확인하세요 (README S-2)',
+  config: '서버 변수(SEEDANCE_HF_ACCOUNT · MAKER_AUTH_URL · 한도 숫자)를 고치고 다시 배포하세요 (README S-3)',
+  hf_login: 'PC에서 「서버용 로그인 만들기」를 실행해 새 값을 HIGGSFIELD_CREDENTIALS_JSON 에 넣고 다시 배포하세요 (README S-4)',
+  // 변수 쪽이 틀렸을 수도 있다 → 멀쩡한 로그인을 다시 만들기 전에 이메일부터 보게 한다
+  hf_account: 'SEEDANCE_HF_ACCOUNT 의 이메일이 맞는지 먼저 확인하세요. 맞다면 그 계정으로 서버용 로그인을 다시 만드세요 (README S-5)',
+  hf_workspace: 'SEEDANCE_HF_WORKSPACE 에 아래 workspaces 의 이름이나 id 를 넣고 다시 배포하세요 (README S-6)',
+  program_missing: '이미지를 다시 빌드해 Higgsfield 프로그램이 들어 있는지 확인하세요 (README S-7)',
+  auth_unsafe: 'Supabase 함수의 비밀 값(MAKER_PASSWORD · DEEPSEEK_API_KEY)이 들어 있는지 확인하세요 (README S-8)',
+  hf_unreachable: 'Higgsfield 쪽 연결 문제예요. 서버가 스스로 다시 확인합니다.',
+  not_ready: '켜지는 중이에요. 1분 안에 끝나요.',
+  draining: '새 배포로 바뀌는 중이에요.',
+  paused: 'SEEDANCE_PAUSED 변수를 지우고 다시 배포하면 풀려요.',
+});
+
+// 사용자에게 그대로 보여도 되는 오류 — 파이프라인이 status · code · 문장으로 답한다
+export class AppError extends Error {
+  constructor(code, status, text, retryAfter = 0) {
+    super(text);
+    this.name = 'AppError';
+    this.code = code;
+    this.status = status;
+    this.retryAfter = retryAfter;
+  }
+}
+
+export const textOf = (code) => (MESSAGES[code] ? MESSAGES[code].text : '');
+
+// 목록의 코드로 오류를 만든다 (던지는 것은 부르는 쪽). vars = 문장의 {limit}·{used}, detail = Higgsfield가 한 말 한 줄
+export function fail(code, vars = {}, detail = '') {
+  const known = Object.hasOwn(MESSAGES, code) ? code : 'internal';
+  const entry = MESSAGES[known];
+  let text = entry.text.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ''));
+  if (detail) text += ` (원문: ${detail})`;
+  return new AppError(known, entry.status, text, entry.retryAfter || 0);
+}
+
+// 입력 검사 오류 — 상태 번호는 도우미와 같게(400 · 409 · 413 · 502) 부르는 쪽이 정한다
+export const badInput = (status, text) => new AppError('bad_input', status, text);

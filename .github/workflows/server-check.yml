@@ -1,0 +1,328 @@
+# 팀 서버(server/) 점검 — ① 시험  ② 이미지를 진짜로 빌드해서 켜 보기
+#   · 비밀 값을 하나도 쓰지 않는다. Higgsfield 에도 Supabase 에도 접속하지 않는다.
+#     (통행증 모양 「mk1.…」 의 값은 보내지 않는다 — 보내면 서버가 실제 로그인 확인 서버에 물으러 간다)
+#   · 개발 PC에는 Docker 가 없어서 이미지는 여기서 처음으로 빌드된다 → 「켜 보기」는 일부러 깐깐하게 본다
+#   · 「켜 보기」 단계는 틀린 것을 끝까지 다 적고 나서 실패한다. 마지막 단계가 컨테이너 로그와 받은 답을 보여 준다
+name: server-check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'tools/hf-helper.mjs'
+      - 'supabase/**'
+      - '.github/workflows/server-check.yml'
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'tools/hf-helper.mjs'
+      - 'supabase/**'
+      - '.github/workflows/server-check.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash   # bash -eo pipefail 로 돈다 — 줄 하나가 실패하면 그 단계가 멈춘다
+
+env:
+  # Higgsfield 프로그램 판 번호. server/Dockerfile 과 server/scripts/make-server-login.ps1 에도 같은 값이 있다.
+  # 서버용 로그인은 서버와 같은 판으로 만들어야 해서, 세 곳이 같은지 아래 「운영 파일 규칙」이 본다.
+  HF_CLI_VERSION: '1.1.20'
+
+jobs:
+  test:
+    name: 시험
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: PC 도우미 파일이 설치 프로그램에 적힌 지문과 같은지
+        run: node tools/stamp-helper.mjs --check
+      - name: 서버 시험 (가짜 Higgsfield 프로그램으로)
+        working-directory: server
+        run: |
+          # 시험 파일(test/*.test.mjs)만 돌린다 — test/helpers 의 도구 파일은 시험이 아니다 (package.json 의 "test" 와 같은 명령)
+          # 따옴표 안의 * 는 셸이 아니라 Node 가 펼친다. 맞는 파일이 하나도 없으면 Node 는 「0개 통과」로 조용히 끝나므로,
+          # 먼저 ls 로 확인해서 그때는 이 단계가 실패하게 한다
+          ls test/*.test.mjs > /dev/null
+          node --test "test/*.test.mjs"
+      - name: 운영 파일 규칙 (판 번호 · Dockerfile · 로그인 도구 · Supabase 설정)
+        if: success() || failure()   # 앞의 시험이 실패해도 이 규칙은 따로 알려 준다 (취소됐을 때만 건너뛴다)
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const problems = [];
+          const dockerfile = fs.readFileSync('server/Dockerfile', 'utf8');
+          const ps1 = fs.readFileSync('server/scripts/make-server-login.ps1');
+          const cmd = fs.readFileSync('server/scripts/make-server-login.cmd');
+          const toml = fs.readFileSync('supabase/config.toml', 'utf8');
+
+          // 1. 판 번호는 세 곳이 같아야 한다 (다른 판으로 만든 로그인은 서버에서 풀릴 수 있다)
+          const inDocker = (/^ARG HF_CLI_VERSION=(\S+)\s*$/m.exec(dockerfile) || [])[1];
+          const inScript = (/^\$CliVersion\s*=\s*'([^']+)'/m.exec(ps1.toString('utf8')) || [])[1];
+          const inWorkflow = process.env.HF_CLI_VERSION;
+          if (!inDocker || inDocker !== inScript || inDocker !== inWorkflow) {
+            problems.push(`Higgsfield 프로그램 판 번호가 서로 다릅니다 — Dockerfile: ${inDocker} / make-server-login.ps1: ${inScript} / server-check.yml: ${inWorkflow}`);
+          }
+
+          // 2. Dockerfile: 빌드 인자는 판 번호와 지문 둘뿐(비밀은 인자로 받지 않는다), VOLUME 은 쓰지 않는다(볼륨은 Railway 가 붙인다)
+          const lines = dockerfile.split(/\r?\n/);
+          const args = [...new Set(lines.filter((l) => /^\s*ARG\s/i.test(l)).map((l) => l.trim().split(/\s+/)[1].split('=')[0]))].sort();
+          if (args.join(' ') !== 'HF_CLI_SHA256 HF_CLI_VERSION') problems.push(`Dockerfile 의 ARG 는 HF_CLI_SHA256 · HF_CLI_VERSION 뿐이어야 합니다 (지금: ${args.join(' ') || '없음'})`);
+          if (lines.some((l) => /^\s*VOLUME\b/i.test(l))) problems.push('Dockerfile 에 VOLUME 이 있습니다');
+          if (!/^ARG HF_CLI_SHA256=[0-9a-f]{64}\s*$/m.test(dockerfile)) problems.push('Dockerfile 의 HF_CLI_SHA256 이 sha256 지문(소문자 16진수 64자) 모양이 아닙니다');
+
+          // 3. Windows PowerShell 5.1 은 BOM 이 없으면 한글을 다른 글자로 읽어 스크립트가 깨진다
+          if (!(ps1[0] === 0xef && ps1[1] === 0xbb && ps1[2] === 0xbf)) problems.push('make-server-login.ps1 이 UTF-8 BOM 으로 시작하지 않습니다');
+          // 4. .cmd 는 어떤 코드 페이지에서도 똑같이 읽히게 ASCII 만 쓴다
+          if (cmd.some((byte) => byte > 0x7e || (byte < 0x20 && ![0x09, 0x0a, 0x0d].includes(byte)))) problems.push('make-server-login.cmd 에 ASCII 가 아닌 글자가 있습니다');
+          // 4-1. 로그인 도구는 CRLF 로만 줄을 바꾼다 (Windows 의 cmd.exe 는 LF 만 있는 .cmd 를 잘못 읽을 수 있다).
+          //      저장소의 .gitattributes 가 두 파일을 -text 로 바이트 그대로 지킨다 — 그 규칙이 빠지면 여기서 드러난다
+          for (const [name, bytes] of [['make-server-login.ps1', ps1], ['make-server-login.cmd', cmd]]) {
+            if (bytes.some((byte, i) => byte === 0x0a && bytes[i - 1] !== 0x0d)) problems.push(`${name} 에 CRLF 가 아닌 줄바꿈(LF 만)이 있습니다 — .gitattributes 의 -text 규칙을 확인하세요`);
+          }
+          // 4-2. Dockerfile 은 LF 로만 (Linux 에서 빌드된다 — .gitattributes 의 eol=lf)
+          if (dockerfile.includes('\r')) problems.push('server/Dockerfile 에 CR 글자가 있습니다 — LF 로만 줄을 바꿔야 합니다 (.gitattributes 의 eol=lf)');
+          // 4-3. 로그인 도구는 이름만 같은 다른 프로그램을 집지 않는다: PATH 에서 'hf.exe' 를 찾지 않고(Hugging Face 프로그램도 hf.exe 다),
+          //      --version 에 「higgsfield 」로 시작하는 줄이 있는지 본다
+          const ps1Text = ps1.toString('utf8');
+          if (/['"]hf\.exe['"]/i.test(ps1Text)) problems.push("make-server-login.ps1 이 PATH 에서 'hf.exe' 를 찾습니다 — 'higgsfield.exe' 만 찾아야 합니다");
+          if (!ps1Text.includes('(?m)^higgsfield ')) problems.push('make-server-login.ps1 에 「higgsfield 」로 시작하는 줄을 보는 프로그램 확인이 없습니다');
+
+          // 5. 플랫폼의 JWT 확인이 켜지면 팀 전체가 로그인하지 못한다 (supabase/config.toml 의 설명 참고)
+          const tomlLines = toml.split(/\r?\n/).map((l) => l.replace(/#.*$/, '').trim());
+          const at = tomlLines.indexOf('[functions.seedance-maker]');
+          const next = tomlLines.findIndex((l, i) => i > at && l.startsWith('['));
+          const section = at === -1 ? [] : tomlLines.slice(at + 1, next === -1 ? undefined : next);
+          if (!section.some((l) => /^verify_jwt\s*=\s*false$/.test(l))) problems.push('supabase/config.toml 의 [functions.seedance-maker] 에 verify_jwt = false 가 없습니다');
+
+          for (const text of problems) console.log(`::error::${text}`);
+          if (problems.length) process.exit(1);
+          console.log(`운영 파일 규칙: 문제 없음 (Higgsfield 프로그램 ${inDocker})`);
+          EOF
+
+  image:
+    name: 이미지 빌드와 켜 보기
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IMAGE: seedance-server
+      ORIGIN: https://hamkkebom.github.io   # 서버가 기본으로 받아 주는 출처(메이커 주소)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: 점검 도구 준비
+        run: |
+          cat > "$RUNNER_TEMP/json-check.cjs" <<'EOF'
+          // node json-check.cjs <본문 파일> <식> — 식은 b(본문 JSON)를 쓰는 JS 식. 참이면 0, 거짓이면 1, 읽지 못하면 2
+          const fs = require('node:fs');
+          const [file, expr] = process.argv.slice(2);
+          let b;
+          try { b = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { console.log('        (본문이 JSON 이 아니에요)'); process.exit(2); }
+          let ok = false;
+          try { ok = new Function('b', `return (${expr});`)(b) === true; } catch (e) { console.log(`        (식을 계산하지 못했어요: ${e.message})`); process.exit(2); }
+          process.exit(ok ? 0 : 1);
+          EOF
+
+          cat > "$RUNNER_TEMP/smoke.sh" <<'EOF'
+          # 「켜 보기」 단계들이 함께 쓰는 도구 — 각 단계가 source 로 불러 쓴다
+          OUT="$RUNNER_TEMP/smoke-out"
+          mkdir -p "$OUT"
+          FAILS=0
+
+          ok()  { echo "  ok    $1"; }
+          bad() { FAILS=$((FAILS + 1)); echo "::error::$1"; }
+
+          # 요청 하나 → 상태 번호를 출력한다 (연결이 안 되면 000). 본문은 파일로 받는다
+          http() {   # http <본문 파일> <curl 인자…>
+            local out="$1"; shift
+            : > "$out"
+            curl --silent --max-time 10 --output "$out" --write-out '%{http_code}' "$@" 2>/dev/null || true
+          }
+
+          same() {   # same <설명> <실제 값> <기대한 값>
+            if [ "$2" = "$3" ]; then ok "$1 ($2)"; else bad "$1 — 기대한 값 「$3」, 실제 값 「$2」"; fi
+          }
+
+          json() {   # json <설명> <본문 파일> <JS 식 (b = 본문)>
+            if node "$RUNNER_TEMP/json-check.cjs" "$2" "$3"; then ok "$1"; else
+              bad "$1"
+              echo "        식: $3"
+              echo "        받은 본문: $(head -c 600 "$2" 2>/dev/null || true)"
+            fi
+          }
+
+          # 컨테이너의 /health 가 「켜기가 끝났다」고 할 때까지 기다린다 (1초 간격). 컨테이너가 꺼졌으면 바로 그만둔다
+          wait_health() {   # wait_health <컨테이너> <포트> [기다릴 초]
+            local name="$1" port="$2" limit="${3:-60}" body="$OUT/$1-health.json" code=000 i
+            for ((i = 1; i <= limit; i++)); do
+              code="$(http "$body" "http://127.0.0.1:$port/health")"
+              if [ "$code" = 200 ] && node "$RUNNER_TEMP/json-check.cjs" "$body" 'Array.isArray(b.problems) && !b.problems.includes("not_ready")' >/dev/null 2>&1; then
+                ok "$name: ${i}초 안에 켜졌어요"
+                return 0
+              fi
+              if [ "$(docker inspect --format '{{.State.Running}}' "$name" 2>/dev/null || echo false)" != true ]; then
+                bad "$name: 컨테이너가 꺼져 있어요 (맨 아래 「실패하면」 단계의 로그를 보세요)"
+                return 1
+              fi
+              sleep 1
+            done
+            bad "$name: ${limit}초 안에 /health 가 준비되지 않았어요 (마지막 상태 번호 $code)"
+            return 1
+          }
+
+          # 어느 경우에나 같아야 하는 것 — /health 의 이름표와 문 앞 규칙 (출처 → 경로 → 통행증 순서)
+          common_checks() {   # common_checks <컨테이너> <포트>
+            local name="$1" base="http://127.0.0.1:$2" h="$OUT/$1-health.json" b="$OUT/$1-body.json" code
+            code="$(http "$h" "$base/health")"
+            same "$name: 출처(Origin) 없는 /health → 200 (Railway 의 상태 확인이 이렇게 온다)" "$code" 200
+            json "$name: 메이커가 알아보는 이름표" "$h" 'b.ok === true && b.app === "seedance-hf-helper" && b.server === true && b.version === 6'
+            json "$name: Higgsfield 프로그램이 들어 있다 (cli)" "$h" 'b.cli === true'
+            json "$name: 로그인 전이라 준비됨이 아니고, 이유를 문장으로 알려 준다" "$h" 'b.ready === false && typeof b.notice === "string" && b.notice.length > 0'
+            json "$name: 통행증을 보내지 않았으니 연결됨이 아니다" "$h" 'b.paired === false && b.auth === "none" && !("expiresAt" in b)'
+            code="$(http "$b" -H "Origin: $ORIGIN" "$base/account")"
+            same "$name: 메이커 출처 + 통행증 없음 → 401" "$code" 401
+            json "$name: 그 401 의 이유는 「통행증 없음」" "$b" 'b.code === "pass_missing" && typeof b.error === "string"'
+            code="$(http "$b" -H "Origin: $ORIGIN" -H 'X-Helper-Token: not-a-pass' "$base/account")"
+            same "$name: 통행증 모양이 아닌 값 → 401" "$code" 401
+            code="$(http "$b" -H "Origin: $ORIGIN" -H 'Content-Type: application/json' --data '{"prompt":"x"}' "$base/generate")"
+            same "$name: 통행증 없이 만들기 → 401" "$code" 401
+            code="$(http "$b" -H 'Origin: https://example.com' "$base/account")"
+            same "$name: 다른 출처 → 403" "$code" 403
+            code="$(http "$b" "$base/account")"
+            same "$name: 출처 없이 /health 가 아닌 곳 → 403" "$code" 403
+            code="$(http "$b" -X OPTIONS -H "Origin: $ORIGIN" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-helper-token' "$base/generate")"
+            same "$name: 메이커의 사전 요청(OPTIONS) → 204" "$code" 204
+            code="$(http "$b" -X POST -H "Origin: $ORIGIN" "$base/relogin")"
+            same "$name: PC 도우미 전용 경로 → 501" "$code" 501
+            code="$(http "$b" -H "Origin: $ORIGIN" "$base/no-such-route")"
+            same "$name: 없는 경로 → 404" "$code" 404
+          }
+
+          show_logs() {   # show_logs <컨테이너> — 잘 됐을 때도 한 번 볼 수 있게 접어서 보여 준다
+            echo "::group::$1 컨테이너 로그"
+            docker logs --timestamps "$1" 2>&1 || true
+            echo "::endgroup::"
+          }
+
+          finish() {   # 단계 끝 — 하나라도 달랐으면 실패
+            if [ "$FAILS" -gt 0 ]; then echo "::error::이 단계에서 ${FAILS}가지가 기대와 달랐어요"; exit 1; fi
+            echo "  모두 기대한 대로예요"
+          }
+          EOF
+
+      - name: 이미지 빌드 (Higgsfield 프로그램 내려받기 · 지문 확인 포함)
+        run: docker build --progress=plain -t "$IMAGE" ./server
+
+      - name: 이미지 안 확인 (비밀 · 볼륨 · 실행 설정)
+        run: |
+          source "$RUNNER_TEMP/smoke.sh"
+          C="$OUT/image-config.json"
+          docker image inspect --format '{{json .Config}}' "$IMAGE" > "$C"
+          json '스스로 볼륨을 선언하지 않는다 (VOLUME 없음 — 볼륨은 Railway 가 붙인다)' "$C" '!b.Volumes || Object.keys(b.Volumes).length === 0'
+          json '맨 앞에 tini 를 세운다 (끄라는 신호를 서버에 전해 준다)' "$C" 'JSON.stringify(b.Entrypoint) === "[\"/usr/bin/tini\",\"--\"]"'
+          json '서버를 바로 켠다' "$C" 'JSON.stringify(b.Cmd) === "[\"node\",\"src/main.mjs\"]"'
+          json '사용자를 따로 정하지 않는다 (root — README 「알려진 한계」)' "$C" '!b.User'
+          json '작업 폴더는 /app, 알리는 포트는 8080' "$C" 'b.WorkingDir === "/app" && !!b.ExposedPorts && "8080/tcp" in b.ExposedPorts'
+          json '이미지에 넣어 둔 변수 네 가지' "$C" '["NODE_ENV=production", "TZ=Asia/Seoul", "SEEDANCE_HF_CLI=/usr/local/bin/higgsfield", "SEEDANCE_HF_CLI_VERSION=" + process.env.HF_CLI_VERSION].every((e) => (b.Env || []).includes(e))'
+          json '이미지의 변수 이름에 비밀처럼 보이는 것이 없다' "$C" '(b.Env || []).every((e) => !/CREDENTIAL|PASSWORD|SECRET|TOKEN|API_KEY|^MAKER_|^RAILWAY_/i.test(e.split("=")[0]))'
+          same '이미지에 /data 가 없다 (있으면 볼륨이 없어도 있는 것처럼 보인다)' "$(docker run --rm --network none --entrypoint sh "$IMAGE" -c 'test -e /data && echo exists || echo none' 2>&1 || true)" none
+          same 'Higgsfield 프로그램은 root 것이고 0755' "$(docker run --rm --network none --entrypoint stat "$IMAGE" -c '%U:%G %a' /usr/local/bin/higgsfield 2>&1 || true)" 'root:root 755'
+          same '/app 에는 package.json 과 src 만 있다 (시험 · 운영 도구 · 문서는 넣지 않는다)' "$(docker run --rm --network none --entrypoint sh "$IMAGE" -c 'ls -A /app | sort | xargs' 2>&1 || true)" 'package.json src'
+          same '최종 이미지에 curl 이 없다' "$(docker run --rm --network none --entrypoint sh "$IMAGE" -c 'command -v curl || echo none' 2>&1 || true)" none
+          echo "  이미지 크기: $(( $(docker image inspect --format '{{.Size}}' "$IMAGE") / 1000000 )) MB"
+          echo "::group::이미지 층 (빌드 인자가 그대로 남는 곳 — 비밀이 없어야 한다)"
+          docker history --no-trunc --format '{{.Size}}  {{.CreatedBy}}' "$IMAGE"
+          echo "::endgroup::"
+          finish
+
+      - name: 켜 보기 1 — 볼륨 없이, 시험용 허용(SEEDANCE_ALLOW_EPHEMERAL=1)으로
+        run: |
+          source "$RUNNER_TEMP/smoke.sh"
+          docker run -d --name smoke -p 127.0.0.1:18080:8080 -e PORT=8080 -e SEEDANCE_ALLOW_EPHEMERAL=1 "$IMAGE"
+          wait_health smoke 18080
+          json 'smoke: 문제는 「설정」 하나뿐 (계정 변수를 주지 않았다)' "$OUT/smoke-health.json" 'JSON.stringify(b.problems) === "[\"config\"]"'
+          common_checks smoke 18080
+
+          V="$(docker exec -e HIGGSFIELD_NO_UPDATE_CHECK=1 -e HIGGSFIELD_DISABLE_TELEMETRY=1 -e DO_NOT_TRACK=1 smoke higgsfield --version 2>&1 || true)"
+          echo "  higgsfield --version → $V"
+          RE="(^|[^0-9.])${HF_CLI_VERSION//./\\.}([^0-9.]|\$)"
+          if [[ "$V" =~ $RE ]]; then ok "smoke: 컨테이너 안의 Higgsfield 프로그램은 $HF_CLI_VERSION"; else bad "smoke: 컨테이너 안의 Higgsfield 프로그램이 $HF_CLI_VERSION 이 아니에요"; fi
+          same 'smoke: 맨 앞 프로세스는 tini' "$(docker exec smoke cat /proc/1/comm 2>&1 || true)" tini
+          same 'smoke: 서버는 root 로 돈다 (볼륨이 root 것이라서)' "$(docker exec smoke id -u 2>&1 || true)" 0
+          show_logs smoke
+
+          # 끄기 — 새로 배포할 때 Railway 가 보내는 것과 같은 신호(SIGTERM). 서버가 스스로 끝내야 한다
+          T0=$SECONDS
+          docker stop -t 30 smoke >/dev/null
+          TOOK=$((SECONDS - T0))
+          same 'smoke: 끄라는 신호에 스스로 꺼졌다 (종료 번호 0. 137 이면 강제로 꺼진 것, 143 이면 신호를 처리하지 못한 것)' "$(docker inspect --format '{{.State.ExitCode}}' smoke)" 0
+          if [ "$TOOK" -le 15 ]; then ok "smoke: ${TOOK}초 만에 꺼졌어요"; else bad "smoke: 꺼지는 데 ${TOOK}초가 걸렸어요 (할 일이 없을 때는 바로 꺼져야 한다)"; fi
+          finish
+
+      - name: 켜 보기 2 — 볼륨도 허용도 없이 (볼륨을 깜빡한 배포)
+        run: |
+          source "$RUNNER_TEMP/smoke.sh"
+          # 포트를 바꿔서 켠다 — 서버가 PORT 변수를 따르는지도 같이 본다
+          docker run -d --name novolume -p 127.0.0.1:18081:9090 -e PORT=9090 -e SEEDANCE_HF_ACCOUNT=ci@example.com "$IMAGE"
+          wait_health novolume 18081
+          json 'novolume: 문제는 「저장 공간 없음」 하나뿐이고 안내 번호 S-1 이 보인다' "$OUT/novolume-health.json" 'JSON.stringify(b.problems) === "[\"no_volume\"]" && b.notice.includes("S-1")'
+          common_checks novolume 18081
+          same 'novolume: 볼륨이 없으면 /data 를 만들지 않는다 (아무것도 쓰지 않는다)' "$(docker exec novolume sh -c 'test -e /data && echo exists || echo none' 2>&1 || true)" none
+          show_logs novolume
+          finish
+
+      - name: 켜 보기 3 — 볼륨을 붙여서 (Railway 와 같은 모양, Higgsfield 로그인은 없음)
+        run: |
+          source "$RUNNER_TEMP/smoke.sh"
+          docker volume create seedance-smoke-data >/dev/null
+          docker run -d --name withvolume -p 127.0.0.1:18082:8080 -e PORT=8080 -e RAILWAY_VOLUME_MOUNT_PATH=/data -e SEEDANCE_HF_ACCOUNT=ci@example.com -v seedance-smoke-data:/data "$IMAGE"
+          wait_health withvolume 18082
+          json 'withvolume: 문제는 「Higgsfield 로그인 없음」 하나뿐이고 안내 번호 S-4 가 보인다' "$OUT/withvolume-health.json" 'JSON.stringify(b.problems) === "[\"hf_login\"]" && b.notice.includes("S-4")'
+          common_checks withvolume 18082
+          same 'withvolume: 로그인 폴더는 볼륨 안에 있고 주인(root)만 볼 수 있다' "$(docker exec withvolume stat -c '%U %a' /data/hf /data/hf/home 2>&1 | xargs || true)" 'root 700 root 700'
+          same 'withvolume: 로그인 파일은 아직 없다 (로그인 값을 주지 않았다)' "$(docker exec withvolume sh -c 'test -e /data/hf/credentials.json && echo exists || echo none' 2>&1 || true)" none
+          show_logs withvolume
+          finish
+
+      - name: 실패하면 컨테이너 로그와 받은 답 보여 주기
+        if: failure()
+        run: |
+          set +e
+          echo "::group::컨테이너 목록"
+          docker ps -a
+          echo "::endgroup::"
+          for name in smoke novolume withvolume; do
+            docker inspect "$name" >/dev/null 2>&1 || continue
+            echo "::group::$name — 상태"
+            docker inspect --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}} started={{.State.StartedAt}} finished={{.State.FinishedAt}}' "$name"
+            echo "::endgroup::"
+            echo "::group::$name — 로그 (마지막 300줄)"
+            docker logs --timestamps --tail 300 "$name" 2>&1
+            echo "::endgroup::"
+          done
+          echo "::group::서버에서 받은 답 (본문 파일)"
+          for f in "$RUNNER_TEMP"/smoke-out/*; do
+            [ -f "$f" ] || continue
+            echo "--- $(basename "$f")"
+            head -c 2000 "$f"
+            echo
+          done
+          echo "::endgroup::"
+          echo "::group::이미지"
+          docker image ls
+          echo "::endgroup::"
+          exit 0
