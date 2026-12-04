@@ -154,6 +154,7 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   expect(system).toContain('"examples":["warm Korean ballad"');
   expect(system).toContain('"key":"v6wild"');
   expect(system).toContain('"slotMaxChars":60');
+  expect(system).toContain('"id":"exclude","title":"빼는 소리","max":200');   // 빼는 소리는 스타일 밖이라 200자까지
   expect(system).toContain('"defaults":{"kind":"bgm","model":"v6","length":"auto","variety":"exact"}');
   expect(system).toContain('"slotDefaults":{"lang":"Korean lyrics"}');
   expect(system).toContain('예시일 뿐');                            // 예시는 베끼지 말고 이 음악에 맞게 짓는다
@@ -165,20 +166,17 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   expect(last).toContain('음악 만들기: 할 수 있다');
   expect(sunoPaths(st)).toEqual(['/suno/list']);                   // 대화만으로는 수노에 부탁하지 않는다
   await expect(page.locator('#muGo')).toBeEnabled();
-  await expect(page.locator('#muGoNote')).toContainText('한 번에 2곡');
+  await expect(page.locator('#muGoNote')).toContainText('한 번에 2곡 · 누르면 바로 만들어요');
 
-  /* 「🎵 이대로 만들기」 → 상태 확인 → 확인 창 → 만들기 부탁 */
+  /* 「🎵 이대로 만들기」 → 상태 확인(오늘 팀 한도) → 확인 창 없이 바로 만들기 부탁 (2026-12-04 사용자 결정: 「누르면 바로 만들어야지」)
+     창이 뜨면 「취소」로 닫아 만들지 못하게 해 둔다 — 창이 다시 생기면 이 시험이 깨진다 */
   const asked = [];
-  page.once('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.dismiss(); });
   await page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' }).click();
   await expect.poll(() => st.generate.length).toBe(1);
-  expect(asked[0]).toContain('배경음악');
-  expect(asked[0]).toContain('노을 산책');
-  expect(asked[0]).toContain('남은 수노 크레딧: 1,234');
-  expect(asked[0]).toContain('오늘 팀 사용: 3/20');
-  expect(asked[0]).toContain('2곡');
-  expect(asked[0]).toContain('길이: 20초 (자동 — 영상 15초 + 여유 5초)');
-  expect(asked[0]).toContain('모델: V6 (최신) · 프롬프트 그대로');
+  expect(asked).toEqual([]);
+  await expect(page.locator('#aiStatus')).toContainText('오늘 팀 4/20');                       // 만든 뒤 남은 한도·크레딧은 상태 줄에 보인다
+  await expect(page.locator('#aiStatus')).toContainText('만들기 전 수노 크레딧 1,234');
   /* 카드에 보인 그대로 보낸다 — 최신 모델 V6, 변주 0(스타일을 고쳐 쓰지 않음). 배경음악에는 가사·목소리를 보내지 않는다 */
   expect(st.generate[0]).toEqual({ kind: 'bgm', model: 'V6', title: '노을 산책', style: BGM_STYLE, duration: 20, variety: 0, negativeTags: 'vocals, humming' });
   expect(sunoPaths(st).slice(0, 3)).toEqual(['/suno/list', '/suno/status', '/suno/generate']);
@@ -247,13 +245,11 @@ test('음악 탭: 노래는 가사·목소리까지 보내고, "만들어 줘"�
   expect(st.generate).toHaveLength(0);
 
   const asked = [];
-  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.dismiss(); });
   await page.fill('#muChatInput', '좋아요, 만들어 줘');
   await page.locator('#muChatInput').press('Enter');
   await expect.poll(() => st.generate.length).toBe(1);
-  expect(asked).toHaveLength(1);
-  expect(asked[0]).toContain('노래 (가사 있음)');
-  expect(asked[0]).toContain('길이: 2분');
+  expect(asked).toEqual([]);                                           // 본 카드를 「만들어 줘」 하면 바로 만든다
   expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: SONG_STYLE, duration: 120, variety: 0, lyrics: `${LYRICS}\n[End]`, vocalGender: 'f' });
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(1);   // 정한 음악이 그대로면 카드를 또 내지 않는다
   await expect(page.locator('#muChatLog .mu-job audio')).toHaveCount(2);
@@ -275,7 +271,7 @@ test('음악 탭: 첫 말이 "노래 만들어 줘"여도 카드부터 보이고
     { reply: '네, 이대로 만들게요.', suggestions: [], brief: cued, ready: true, make: true }   // 첫 답부터 make: true
   ] });
   const asked = [];
-  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.dismiss(); });
   await talkUntilCard(page, '할머니께 드리는 노래 하나 만들어 줘');
   const card = page.locator('#muChatLog .mu-card');
   await card.locator('summary').click();
@@ -285,16 +281,16 @@ test('음악 탭: 첫 말이 "노래 만들어 줘"여도 카드부터 보이고
   await expect(page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' })).toBeVisible();
   await expect(page.locator('#muGo')).toBeEnabled();
   await page.waitForTimeout(300);
-  expect(sunoPaths(st)).not.toContain('/suno/status');                 // 확인 창도, 수노 부탁도 없다
+  expect(sunoPaths(st)).not.toContain('/suno/status');                 // 수노 상태 확인도, 부탁도 없다
   expect(asked).toEqual([]);
   expect(st.generate).toHaveLength(0);
   expect(st.chats[0].messages[0].content).toContain('연주·소리 설명');
   expect(st.chats[0].messages[0].content).toContain('첫 카드 전');
   expect(st.chats[0].messages.at(-1).content).toContain('정한 음악 카드: 아직 안 보여 줬다');
 
-  await page.click('#muGo');                                           // 카드를 보고 누르면 그때 만든다
+  await page.click('#muGo');                                           // 카드를 보고 누르면 그때 바로 만든다
   await expect.poll(() => st.generate.length).toBe(1);
-  expect(asked).toHaveLength(1);
+  expect(asked).toEqual([]);
   expect(st.generate[0].lyrics).toBe(CLEAN);
 });
 
@@ -305,7 +301,7 @@ test('음악 탭: 카드를 본 뒤라도 이번 답에서 종류·가사가 바
     { reply: '네, 이대로 만들게요.', suggestions: [], brief: {}, ready: true, make: true }        // 바뀐 것 없이 make: true → 만든다
   ] });
   const asked = [];
-  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.dismiss(); });
   await talkUntilCard(page);
   await page.fill('#muChatInput', '아니 가사 있는 노래로 만들어 줘');
   await page.locator('#muChatInput').press('Enter');
@@ -320,7 +316,7 @@ test('음악 탭: 카드를 본 뒤라도 이번 답에서 종류·가사가 바
   await page.fill('#muChatInput', '좋아요, 만들어 줘');
   await page.locator('#muChatInput').press('Enter');
   await expect.poll(() => st.generate.length).toBe(1);
-  expect(asked).toHaveLength(1);
+  expect(asked).toEqual([]);
   expect(st.generate[0]).toMatchObject({ kind: 'song', title: '천천히 걸어가요', lyrics: `${LYRICS}\n[End]`, vocalGender: 'f' });   // 노래 brief 에 없는 칸(소리 질감·쓰임)은 지난 값이 남는다
 });
 
@@ -340,7 +336,7 @@ test('음악 탭: 노래 자동 길이는 가사 줄 수·템포 칸의 BPM으�
   await expect(page.locator('#muGoNote')).toContainText('노래 · 35초 · 한 번에 2곡');
 
   const asked = [];
-  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.dismiss(); });
   await page.fill('#muChatInput', '끝은 페이드 아웃으로 하고 만들어 줘');
   await page.locator('#muChatInput').press('Enter');
   await expect.poll(() => st.generate.length).toBe(1);
@@ -352,7 +348,7 @@ test('음악 탭: 노래 자동 길이는 가사 줄 수·템포 칸의 BPM으�
   expect(context).toContain('"length":["auto"]');
   expect(context).toContain('"slots":{"genre":"Korean ballad"');
   expect(context).not.toContain('[End]');
-  expect(asked[0]).toContain('길이: 35초 (자동 — 가사 4줄 · 72 BPM + 여유 5초)');
+  expect(asked).toEqual([]);
   /* 끝맺음 칸 글은 짜임 다음 자리에 들어간다 */
   const FADE_STYLE = SONG_STYLE.replace('short verse-chorus song', 'short verse-chorus song, slow fade-out ending');
   expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: FADE_STYLE, duration: 35, variety: 0, lyrics: LYRICS, vocalGender: 'f' });
@@ -385,7 +381,7 @@ test('음악 탭: AI가 brief를 일부만 돌려줘도 정한 음악을 지우�
   await expect(card2.locator('summary')).toHaveText('가사 보기 (4줄 · 이대로 보내요)');
   await expect(page.locator('#muGo')).toBeEnabled();
 
-  page.on('dialog', dialog => dialog.accept());
+  page.on('dialog', dialog => dialog.dismiss());   // 확인 창은 없다 — 뜨면 취소돼 만들지 못한다
   await page.fill('#muChatInput', '좋아요, 만들어 줘');
   await page.locator('#muChatInput').press('Enter');
   await expect.poll(() => st.generate.length).toBe(1);
@@ -400,12 +396,12 @@ test('음악 탭: 카드를 낸 뒤 메이커 영상 길이를 바꾸면, 만들
   await expect(page.locator('#muChatLog .mu-card')).toContainText('20초 (자동 — 영상 15초 + 여유 5초)');
   await seedMaker(page, '30s');                                        // 메이커에서 영상을 30초로 바꿨다
   const asked = [];
-  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.dismiss(); });
   await page.click('#muGo');
   await expect.poll(() => st.generate.length).toBe(1);
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
   await expect(page.locator('#muChatLog .mu-card').nth(1)).toContainText('35초 (자동 — 영상 30초 + 여유 5초)');
-  expect(asked[0]).toContain('길이: 35초 (자동 — 영상 30초 + 여유 5초)');
+  expect(asked).toEqual([]);
   expect(st.generate[0]).toEqual({ kind: 'bgm', model: 'V6', title: '노을 산책', style: BGM_STYLE, duration: 35, variety: 0, negativeTags: 'vocals, humming' });
 });
 
@@ -466,7 +462,7 @@ test('음악 탭: 계약에 없는 축·칸은 버리고 칸 글은 다듬는다
   await expect(card3).not.toContainText('아직 정할 것');
   await expect(card3.locator('pre.mu-style')).toHaveText(DONE_STYLE);  // 일부만 와도 나머지 칸은 지난 값 그대로
   await expect(page.locator('#muGo')).toBeEnabled();
-  page.on('dialog', dialog => dialog.accept());
+  page.on('dialog', dialog => dialog.dismiss());   // 확인 창은 없다 — 뜨면 취소돼 만들지 못한다
   await page.click('#muGo');
   await expect.poll(() => st.generate.length).toBe(1);
   expect(st.generate[0]).toEqual({ kind: 'bgm', model: 'V6', title: '시험 음악', style: DONE_STYLE, duration: 30, variety: 0, negativeTags: 'sirens' });
@@ -480,10 +476,11 @@ test('음악 탭: 칸 글 다듬기 — 긴 템포도 BPM은 지키고, 낱말 �
     inst: 'warm piano, soft strings',
     ending: 'clean ending, no fade-out',                                                  // 아니라고 했다 → [End] 를 붙인다
     prod: 'sparse mix, no drums',                                                         // 「no drums」는 넣는 소리가 아니다
-    exclude: 'drums, vocal harmonies, string'                                             // drums 는 남고, string 은 악기 칸의 strings 와 부딪혀 버린다
+    exclude: 'drums, vocal harmonies, string, nursery-rhyme feel, childish sing-song, screaming'   // drums 는 남고, string 은 악기 칸의 strings 와 부딪혀 버린다 · 81자 — 다른 칸(60자)과 달리 200자까지라 뒤쪽도 남는다
   });
   const STYLE = 'Korean ballad, acoustic, a warm and gently swaying ocean breeze sunset atmosphere, relaxed, swaying like a slow beach walk, 85 BPM, warm piano, soft strings, female vocals, soft warm vocals, Korean lyrics, short verse-chorus song, clean ending, no fade-out, sparse mix, no drums';
   const STYLE2 = STYLE.replace('relaxed, swaying like a slow beach walk, 85 BPM', '96 BPM');
+  const NEG = 'drums, vocal harmonies, nursery-rhyme feel, childish sing-song, screaming';
   const st = await setup(page, { replies: [
     { reply: '정했어요.', suggestions: [], brief: tricky, ready: true, make: false },
     /* 템포를 숫자 하나로 · 분위기에 글이 아닌 값 → 분위기는 지난 값 그대로 */
@@ -492,7 +489,7 @@ test('음악 탭: 칸 글 다듬기 — 긴 템포도 BPM은 지키고, 낱말 �
   await talkUntilCard(page, '바닷가 노을 노래');
   const card = page.locator('#muChatLog .mu-card');
   await expect(card.locator('pre.mu-style')).toHaveText(STYLE);
-  await expect(card.locator('pre.mu-negative')).toHaveText('drums, vocal harmonies');
+  await expect(card.locator('pre.mu-negative')).toHaveText(NEG);
   await expect(card).not.toContainText('아직 정할 것');
   await card.locator('summary').click();
   await expect(card.locator('.mu-lyrics div')).toHaveText(`${LYRICS}\n[End]`);
@@ -501,15 +498,15 @@ test('음악 탭: 칸 글 다듬기 — 긴 템포도 BPM은 지키고, 낱말 �
   await page.locator('#muChatInput').press('Enter');
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
   const context = st.chats[1].messages.at(-1).content;
-  expect(context).toContain('수노에 보낼 빼는 소리: drums, vocal harmonies');   // AI도 실제로 보내는 빼는 소리를 본다
+  expect(context).toContain(`수노에 보낼 빼는 소리: ${NEG}`);   // AI도 실제로 보내는 빼는 소리를 본다
   await expect(page.locator('#muChatLog .mu-card').nth(1).locator('pre.mu-style')).toHaveText(STYLE2);
-  page.on('dialog', dialog => dialog.accept());
+  page.on('dialog', dialog => dialog.dismiss());   // 확인 창은 없다 — 뜨면 취소돼 만들지 못한다
   await page.click('#muGo');
   await expect.poll(() => st.generate.length).toBe(1);
-  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: STYLE2, duration: 120, variety: 0, lyrics: `${LYRICS}\n[End]`, vocalGender: 'f', negativeTags: 'drums, vocal harmonies' });
+  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: STYLE2, duration: 120, variety: 0, lyrics: `${LYRICS}\n[End]`, vocalGender: 'f', negativeTags: NEG });
 });
 
-test('음악 탭: 모델(V6 Wild)·수노 변주·스타일 세기·실험성·직접 정한 길이를 고르면 카드·확인 창에 보이고 그대로 보낸다', async ({ page }) => {
+test('음악 탭: 모델(V6 Wild)·수노 변주·스타일 세기·실험성·직접 정한 길이를 고르면 카드에 보이고 그대로 보낸다', async ({ page }) => {
   const wild = withAxes(BGM, { model: ['v6wild'], variety: ['more'], weight: ['strong'], weird: ['bold'], length: ['custom'] }, { durationSec: 47 });
   const st = await setup(page, { replies: [
     { reply: '과감하게 47초로 정했어요.', suggestions: [], brief: wild, ready: true, make: false },
@@ -525,11 +522,12 @@ test('음악 탭: 모델(V6 Wild)·수노 변주·스타일 세기·실험성·�
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
   await expect(page.locator('#muChatLog .mu-card').nth(1)).toContainText('6분 (직접 정한 길이)');   // 수노 한도(360초)로 줄인다
   const asked = [];
-  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.dismiss(); });
   await page.click('#muGo');
   await expect.poll(() => st.generate.length).toBe(1);
-  expect(asked[0]).toContain('모델: V6 Wild · 수노 변주 2');
-  expect(asked[0]).toContain('길이: 6분 (직접 정한 길이)');
+  expect(asked).toEqual([]);
+  await expect(page.locator('#muChatLog .mu-card').nth(1)).toContainText('V6 Wild');
+  await expect(page.locator('#muChatLog .mu-card').nth(1)).toContainText('변주 2 · 스타일 세기 0.8 · 실험성 0.75');
   expect(st.generate[0]).toEqual({ kind: 'bgm', model: 'V6_WILD', title: '노을 산책', style: BGM_STYLE, duration: 360, variety: 2, negativeTags: 'vocals, humming', styleWeight: 0.8, weirdnessConstraint: 0.75 });
 });
 
@@ -566,28 +564,29 @@ test('음악 탭: 비밀번호로 로그인하지 않았으면 대화는 되지�
   await expect(page.locator('#gatePw')).toBeVisible();
 });
 
+/* sends: 상태 확인을 지나 수노에 만들기를 부탁했는가 (확인 창은 없다) */
 const ERRORS = [
-  { name: '서버에 수노 키가 없으면(503)', opts: { statusCode: 503 }, text: '아직 서버에 수노 키가 없어요', confirm: false },
-  { name: '서버가 아직 준비되지 않았으면(configured=false)', opts: { status: { configured: false, credits: null, usedToday: 0, dailyLimit: 20 } }, text: '관리자가 서버에 수노 키를 넣어야', confirm: false },
-  { name: '수노 크레딧이 떨어지면(402)', opts: { generateCode: 402 }, text: '수노 크레딧이 다 떨어졌어요', confirm: true },
-  { name: '오늘 팀 한도를 넘으면(429)', opts: { generateCode: 429 }, text: '오늘 팀이 만들 수 있는 음악을 다 만들었거나', confirm: true },
-  { name: '서버가 한국어로 까닭을 말하면(429) 그 말을 보인다', opts: { generateCode: 429, generateError: '오늘 팀 음악 한도(20번)를 다 썼어요. 내일 다시 해 주세요.' }, text: '오늘 팀 음악 한도(20번)를 다 썼어요', confirm: true },
-  { name: '오늘 팀 한도가 이미 찼으면(상태로 미리 알면)', opts: { status: { configured: true, credits: 50, usedToday: 20, dailyLimit: 20 } }, text: '오늘 팀 음악 한도를 다 썼어요', confirm: false },
-  { name: '음악 만들기가 꺼져 있으면(dailyLimit=0) 확인 전에 멈춘다', opts: { status: { configured: true, credits: 50, usedToday: 0, dailyLimit: 0 } }, text: '음악 만들기가 꺼져 있어요', confirm: false },
-  { name: '통행증이 끝났으면(401)', opts: { statusCode: 401 }, text: '다시 로그인해 주세요', confirm: false, relogin: true },
-  { name: '그 밖의 오류는 서버의 말 그대로', opts: { generateCode: 500, generateError: '수노 서버가 잠시 쉬고 있어요' }, text: '수노 서버가 잠시 쉬고 있어요', confirm: true }
+  { name: '서버에 수노 키가 없으면(503)', opts: { statusCode: 503 }, text: '아직 서버에 수노 키가 없어요', sends: false },
+  { name: '서버가 아직 준비되지 않았으면(configured=false)', opts: { status: { configured: false, credits: null, usedToday: 0, dailyLimit: 20 } }, text: '관리자가 서버에 수노 키를 넣어야', sends: false },
+  { name: '수노 크레딧이 떨어지면(402)', opts: { generateCode: 402 }, text: '수노 크레딧이 다 떨어졌어요', sends: true },
+  { name: '오늘 팀 한도를 넘으면(429)', opts: { generateCode: 429 }, text: '오늘 팀이 만들 수 있는 음악을 다 만들었거나', sends: true },
+  { name: '서버가 한국어로 까닭을 말하면(429) 그 말을 보인다', opts: { generateCode: 429, generateError: '오늘 팀 음악 한도(20번)를 다 썼어요. 내일 다시 해 주세요.' }, text: '오늘 팀 음악 한도(20번)를 다 썼어요', sends: true },
+  { name: '오늘 팀 한도가 이미 찼으면(상태로 미리 알면)', opts: { status: { configured: true, credits: 50, usedToday: 20, dailyLimit: 20 } }, text: '오늘 팀 음악 한도를 다 썼어요', sends: false },
+  { name: '음악 만들기가 꺼져 있으면(dailyLimit=0) 부탁 전에 멈춘다', opts: { status: { configured: true, credits: 50, usedToday: 0, dailyLimit: 0 } }, text: '음악 만들기가 꺼져 있어요', sends: false },
+  { name: '통행증이 끝났으면(401)', opts: { statusCode: 401 }, text: '다시 로그인해 주세요', sends: false, relogin: true },
+  { name: '그 밖의 오류는 서버의 말 그대로', opts: { generateCode: 500, generateError: '수노 서버가 잠시 쉬고 있어요' }, text: '수노 서버가 잠시 쉬고 있어요', sends: true }
 ];
 for (const item of ERRORS) {
   test(`음악 탭 오류 안내: ${item.name}`, async ({ page }) => {
     const st = await setup(page, item.opts);
     await talkUntilCard(page);
     const asked = [];
-    page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+    page.on('dialog', dialog => { asked.push(dialog.message()); dialog.dismiss(); });
     await page.click('#muGo');
     await expect(page.locator('#muChatLog .mu-note')).toContainText(item.text);
     await expect(page.locator('#aiStatus')).toContainText(item.text);
-    expect(asked).toHaveLength(item.confirm ? 1 : 0);
-    expect(st.generate).toHaveLength(item.confirm ? 1 : 0);
+    expect(asked).toEqual([]);
+    expect(st.generate).toHaveLength(item.sends ? 1 : 0);
     expect(st.tasks).toBe(0);
     await expect(page.locator('#muChatLog .mu-card')).toHaveCount(1);   // 정한 음악은 그대로 — 고쳐서 다시 할 수 있다
     await expect(page.locator('#muGo')).toBeEnabled();
@@ -598,7 +597,7 @@ for (const item of ERRORS) {
 test('음악 탭: 수노가 만들기에 실패하면 까닭을 알리고, 정한 음악을 남겨 다시 할 수 있다', async ({ page }) => {
   const st = await setup(page, { taskFailed: true });
   await talkUntilCard(page);
-  page.on('dialog', dialog => dialog.accept());
+  page.on('dialog', dialog => dialog.dismiss());   // 확인 창은 없다 — 뜨면 취소돼 만들지 못한다
   await page.click('#muGo');
   const job = page.locator('#muChatLog .mu-job');
   await expect(job).toContainText('음악을 만들지 못했어요');
@@ -608,7 +607,7 @@ test('음악 탭: 수노가 만들기에 실패하면 까닭을 알리고, 정�
   const tasks = st.tasks;
   await page.waitForTimeout(500);
   expect(st.tasks).toBe(tasks);                                       // 실패한 작업은 더 묻지 않는다
-  await job.locator('.ai-chip', { hasText: '다시 만들기' }).click();   // 같은 내용으로 다시 (확인 창을 거친다)
+  await job.locator('.ai-chip', { hasText: '다시 만들기' }).click();   // 같은 내용으로 바로 다시 만든다
   await expect.poll(() => st.generate.length).toBe(2);
   expect(st.generate[1]).toEqual(st.generate[0]);
 });
@@ -616,7 +615,7 @@ test('음악 탭: 수노가 만들기에 실패하면 까닭을 알리고, 정�
 test('음악 탭: 로그아웃하면 대화·정한 음악·목록을 비우고, 만드는 중 확인도 멈춘다', async ({ page }) => {
   const st = await setup(page);
   await talkUntilCard(page);
-  page.on('dialog', dialog => dialog.accept());
+  page.on('dialog', dialog => dialog.dismiss());   // 확인 창은 없다 — 뜨면 취소돼 만들지 못한다
   await page.click('#muGo');
   await expect(page.locator('#muChatLog .mu-job audio')).toHaveCount(2);   // 만드는 중 (계속 확인하는 상태)
   await expect.poll(() => st.tasks).toBeGreaterThan(1);
@@ -640,7 +639,7 @@ test('음악 탭: 휴대폰 폭(375px)에서도 결과 말풍선과 목록이 �
   const st = await setup(page);
   st.stage = 'done';
   await talkUntilCard(page);
-  page.on('dialog', dialog => dialog.accept());
+  page.on('dialog', dialog => dialog.dismiss());   // 확인 창은 없다 — 뜨면 취소돼 만들지 못한다
   await page.click('#muGo');
   await expect(page.locator('#muChatLog .mu-job a[download]')).toHaveCount(2);
   const overflow = await page.evaluate(() => {
