@@ -75,10 +75,19 @@ test('영상 업그레이드: 파일을 넣으면 바로 분석하고, 대화로
     }));
   });
 
+  await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);   // 키 칸은 「⚙ 세부 조정」 안 — 탭을 바꾸면 왼쪽 열이 「🎬 영상 A」로 바뀐다
+  await page.fill('#aiApiKey', FAKE_DS_KEY);
   await page.click('#aiTabUpgrade');
-  await expect(page.locator('#upChatLog')).toContainText('고칠 영상 A를 위에 넣어 주세요');
-  await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);
-  await page.setInputFiles('#upFile', { name: 'a.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not really a video') });
+  await expect(page.locator('#upChatLog')).toContainText('고칠 영상 A를 넣어 주세요');
+  /* 왼쪽 열: 기획 카드 자리에 영상 A(링크·첨부)가 나온다 */
+  await expect(page.locator('#railUpgrade')).toBeVisible();
+  await expect(page.locator('#railPlan')).toBeHidden();
+  await expect(page.locator('#railTabPlan')).toContainText('🎬 영상 A');
+  await expect(page.locator('#upLink')).toBeVisible();
+  /* 대화창의 「📎 영상 파일 첨부」로도 넣을 수 있다 (휴대폰은 왼쪽 열이 따로 있어서) */
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('#upChatSuggest .ai-chip', { hasText: '📎 영상 파일 첨부' }).click();
+  await (await chooser).setFiles({ name: 'a.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not really a video') });
   /* 넣자마자 분석 → 도우미가 A 요약과 고칠 점으로 말을 건다 */
   await expect(page.locator('#upAnalysis')).toHaveValue(/이 결혼 절대 허락 못한다!/);
   await expect(page.locator('#upChatLog')).toContainText('영상 A를 봤어요. 결혼 반대 → 궁합 결과로 허락');
@@ -88,7 +97,6 @@ test('영상 업그레이드: 파일을 넣으면 바로 분석하고, 대화로
   expect(geminiRequests[0].url).not.toContain(FAKE_GEMINI_KEY);
   expect(geminiRequests[0].body).toContain('inlineData');
 
-  await page.fill('#aiApiKey', FAKE_DS_KEY);
   await page.fill('#upChatInput', '강렬함이 부족하대. 4번째에 사주천궁이라면 ok 넣어 주고 23초로');
   await page.locator('#upChatInput').press('Enter');
   await expect(page.locator('#upChatLog')).toContainText('23초로 만들게요');
@@ -120,8 +128,8 @@ test('영상 업그레이드: 유튜브 링크는 Gemini가 직접 보고(파일
     bodies.push(route.request().postData() || '');
     await route.fulfill(geminiReply({ seconds: 15, ratio: '9:16', format: 'song', summary: '치킨 CM송', cuts: [{ start: 0, end: 15, scene: '치킨집', camera: '클로즈업', speech: '바삭바삭 치킨', speaker: '보컬', sound: '' }] }));
   });
-  await page.click('#aiTabUpgrade');
   await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);
+  await page.click('#aiTabUpgrade');
   /* 아직 영상 A가 없을 때 대화창에 링크를 보내도 그 영상으로 시작한다 */
   await page.fill('#upChatInput', 'https://youtu.be/AbCdEfGhI_1?si=xyz 이거 고쳐 줘');
   await page.locator('#upChatInput').press('Enter');
@@ -154,7 +162,8 @@ test('영상 업그레이드: Gemini 키 없이 넣으면 「다시 분석하기
   await page.fill('#upLink', 'https://www.youtube.com/shorts/AbCdEfGhI_2');
   await page.click('#upLinkBtn');
   await expect(page.locator('#aiStatus')).toContainText('Gemini API 키가 필요해요');
-  await expect(page.locator('#upGeminiKey')).toBeFocused();
+  await expect(page.locator('#upGeminiKey')).toBeFocused();   // 왼쪽 열이 「⚙ 세부 조정」으로 바뀌고 키 칸에 커서
+  await expect(page.locator('#upGeminiKey')).toBeVisible();
   expect(calls).toBe(0);
   await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);
   await page.locator('#upChatLog .ai-chip', { hasText: '다시 분석하기' }).click();
@@ -162,7 +171,7 @@ test('영상 업그레이드: Gemini 키 없이 넣으면 「다시 분석하기
   expect(calls).toBe(1);
 
   await page.click('#upResetBtn');
-  await expect(page.locator('#upChatLog')).toContainText('고칠 영상 A를 위에 넣어 주세요');
+  await expect(page.locator('#upChatLog')).toContainText('고칠 영상 A를 넣어 주세요');
   await expect(page.locator('#upChatLog')).not.toContainText('상담 광고');
   await expect(page.locator('#upLink')).toHaveValue('');
   await expect(page.locator('#upBuildBtn')).toBeDisabled();
@@ -187,11 +196,11 @@ test('영상 업그레이드 · 목소리 음색 유지: 대화로 정한 목소
     await route.fulfill({ status: 503, body: 'busy' });
   });
 
-  await page.click('#aiTabUpgrade');
   await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);
+  await page.fill('#aiApiKey', FAKE_DS_KEY);
+  await page.click('#aiTabUpgrade');
   await page.setInputFiles('#upFile', { name: 'voice-sample.webm', mimeType: 'video/webm', buffer: readFileSync(VOICE_FIXTURE) });
   await expect(page.locator('#upAnalysis')).toHaveValue(/안녕하세요/);
-  await page.fill('#aiApiKey', FAKE_DS_KEY);
   /* 「바로 만들어 줘」 → 도우미가 ready를 주면 B 만들기가 이어서 돈다 */
   await page.fill('#upChatInput', '더 자연스럽게 카메라 움직이고 목소리는 그대로. 바로 만들어 줘');
   await page.click('#upChatSendBtn');

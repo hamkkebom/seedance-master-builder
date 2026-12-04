@@ -1497,7 +1497,7 @@
     display: grid; place-items: center; font-size: 10.5px; font-weight: 800; background: var(--accent); color: var(--on-accent);
   }
   .chat-like .ai-msg.user { background: rgba(var(--ac-rgb), .16); border-color: rgba(var(--ac-rgb), .3); border-top-right-radius: 4px; }
-  .chat-like .ai-msg img.ai-msg-board { display: block; width: 100%; max-width: 520px; margin-top: 8px; border-radius: 8px; border: 1px solid var(--border); }
+  .chat-like .ai-msg img.ai-msg-board { display: block; width: 100%; max-width: 340px; margin-top: 8px; border-radius: 8px; border: 1px solid var(--border); }   /* 크게는 왼쪽 「🎨 콘티」 칸에 */
   .chat-like .ai-chip { border-radius: 99px; background: var(--panel2); border-color: var(--border); padding: 7px 13px; font-size: 12.5px; }
   .chat-like .ai-chat-input-row { align-items: flex-end; gap: 0; background: var(--bg); border: 1px solid #3a3d44; border-radius: 14px; padding: 6px 6px 6px 4px; }
   .chat-like .ai-chat-input-row:focus-within { border-color: var(--accent); }
@@ -1535,6 +1535,26 @@
   .rail-plan .ai-plan-cuts > div:first-child { font-weight: 800; }
   .rail-plan .ai-plan-cuts .cut-missing { color: var(--muted); background: transparent !important; border: 1px dashed var(--border); }
   .rail-plan .ai-plan-axes { margin-top: 10px; font-size: 12px; }
+  /* 기획 카드 자리는 지금 고른 AI 탭에 따라 바뀐다: 자유대화 = 기획 카드 · 업그레이드 = 영상 A · 콘티 = 그린 콘티.
+     body[data-mode]가 없으면(그 스크립트가 고장) 다 보인다 — 어느 탭도 입력칸을 잃지 않게 */
+  .rail-pane { display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+  .rail-pane-head { font-size: 14px; font-weight: 800; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .rail-pane-head span { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-left: 4px; }
+  .rt-for-up, .rt-for-board { display: none; }
+  body[data-mode]:not([data-mode="upgrade"]) .rail-up { display: none; }
+  body[data-mode]:not([data-mode="board"]) .rail-board { display: none; }
+  body[data-mode="upgrade"] .rail-plan, body[data-mode="board"] .rail-plan { display: none; }
+  body[data-mode="upgrade"] .rt-for-plan, body[data-mode="board"] .rt-for-plan { display: none; }
+  body[data-mode="upgrade"] .rt-for-up, body[data-mode="board"] .rt-for-board { display: inline; }
+  body[data-mode="upgrade"] #railTabPlan .rt-num, body[data-mode="board"] #railTabPlan .rt-num,
+  body[data-mode="upgrade"] #railTabPlan .rt-bar, body[data-mode="board"] #railTabPlan .rt-bar { visibility: hidden; }
+  .slots-col[data-view="axes"] .rail-pane { display: none; }
+  .rail-up .up-source-row input { flex-basis: 100%; }
+  .rail-up .up-video { max-height: 340px; }
+  .rail-up .up-thumb { max-height: 300px; }
+  .rail-board-empty { color: var(--muted); font-size: 12.5px; line-height: 1.8; text-align: center; padding: 40px 10px; border: 1px dashed var(--border); border-radius: 10px; }
+  .rail-board-empty[hidden] { display: none; }
+  .rail-board .sb-card-top .sb-make { margin-left: 0; width: 100%; }
   /* ===== 세부 조정 = 설정 모음(AI 연결·내 기본값·44축) ===== */
   .rail-settings { padding: 10px 12px 0; display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
   .rail-settings .ai-connect { border: 1px solid var(--border); border-radius: 9px; background: var(--panel2); }
@@ -1598,6 +1618,8 @@
   .chat-hint { font-size: 11px; color: var(--muted); text-align: center; margin-top: -4px; }
   #aiPanelChat.drop { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 12px; }
   #aiPanelChat.drop .ai-chat-log::after { content: '여기에 놓으면 사진이 첨부됩니다'; display: block; text-align: center; color: var(--accent); font-weight: 700; padding: 20px; }
+  #aiPanelUpgrade.drop { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 12px; }
+  #aiPanelUpgrade.drop .ai-chat-log::after { content: '여기에 놓으면 영상 A로 넣어요'; display: block; text-align: center; color: var(--accent); font-weight: 700; padding: 20px; }
   @media (prefers-reduced-motion: reduce) { .ai-msg.typing .dots i { animation: none; opacity: .7; } }
   @media (max-width: 640px) { .chat-hint { display: none; } .chat-ready { flex-wrap: wrap; } .chat-ready #aiChatFinalizeBtn { width: 100%; justify-content: center; } }
   /* ===== 대화 정리: 안내 문구 없앰 · 상태는 오류만 · 마무리는 왼쪽 ===== */
@@ -1711,10 +1733,6 @@
   .sb-panel .sb-refresh { padding: 5px 10px; font-size: 12px; }
   .sb-panel > .ai-actions { align-items: center; }
   .sb-panel .sb-note[data-state="warn"] { margin-bottom: 0; }
-  .sb-history { border: 1px solid var(--border); border-radius: 12px; background: var(--panel2); }
-  .sb-history > summary { cursor: pointer; padding: 9px 12px; font-size: 12.5px; color: var(--muted); }
-  .sb-history[open] > summary { border-bottom: 1px solid var(--border); }
-  .sb-history .sb-list { padding: 12px; }
   .ai-msg .sb-msg-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .ai-msg .sb-table-wrap { margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; }
   .sb-list { display: flex; flex-direction: column; gap: 14px; }
@@ -1877,7 +1895,7 @@
     <!-- 왼쪽 열: 기획 카드(기본) / 세부 조정(44축). 전환은 시즌2 도우미가 data-view로 한다 — 그 스크립트가 없으면 둘 다 보인다 -->
     <div class="rail-switch" role="tablist" aria-label="왼쪽 열 보기">
       <button type="button" role="tab" class="rail-tab" data-view="plan" id="railTabPlan">
-        <span class="rt-top"><span class="rt-label">📋 기획 카드</span><span class="rt-num" id="railPlanCount">0/13</span></span>
+        <span class="rt-top"><span class="rt-label"><span class="rt-for-plan">📋 기획 카드</span><span class="rt-for-up">🎬 영상 A</span><span class="rt-for-board">🎨 콘티</span></span><span class="rt-num" id="railPlanCount">0/13</span></span>
         <span class="rt-bar"><i id="railPlanBar"></i></span>
       </button>
       <button type="button" role="tab" class="rail-tab" data-view="axes" id="railTabAxes">
@@ -1893,6 +1911,34 @@
         <div class="sk-cut" style="width:92%"></div><div class="sk-cut" style="width:80%"></div><div class="sk-cut" style="width:88%"></div><div class="sk-cut" style="width:74%"></div>
       </div>
       <div class="ai-plan" id="aiChatPlan" aria-label="기획 카드" hidden></div>
+    </div>
+    <!-- 「🔁 영상 업그레이드」 탭일 때 기획 카드 자리: 영상 A (링크·첨부·미리보기·분석). 업그레이드 스크립트가 id로 찾는다 -->
+    <div class="rail-pane rail-up" id="railUpgrade" aria-label="영상 A">
+      <div class="rail-pane-head">🎬 영상 A <span>고칠 원본 영상</span></div>
+      <div class="up-source" id="upSource">
+        <div class="up-drop" id="upDrop">
+          <input id="upFile" type="file" accept="video/mp4,video/quicktime,video/webm,video/*" hidden>
+          <div class="up-source-row">
+            <input id="upLink" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-label="영상 A 유튜브 링크" placeholder="유튜브 링크 붙여넣기 (https://youtu.be/…)">
+            <button class="btn primary" id="upLinkBtn" type="button">링크로 보기</button>
+            <button class="btn ghost" id="upFileBtn" type="button">📎 파일 첨부</button>
+          </div>
+          <span id="upFileInfo">고칠 영상 A를 넣어 주세요 — 유튜브 링크 또는 영상 파일 (여기에 끌어다 놓아도 돼요)</span>
+        </div>
+        <video id="upVideo" class="up-video" controls muted playsinline preload="metadata" hidden></video>
+        <img id="upThumb" class="up-thumb" alt="영상 A 미리보기" hidden>
+        <div class="up-frames" id="upFrames" aria-label="영상 A 장면 프레임"></div>
+        <details class="up-analysis-box" id="upAnalysisWrap" hidden>
+          <summary>A 분석 보기 — 받아쓰기가 틀렸으면 여기서 고쳐도 돼요</summary>
+          <textarea id="upAnalysis" class="up-analysis" rows="12" spellcheck="false" aria-label="A 분석 결과"></textarea>
+        </details>
+      </div>
+    </div>
+    <!-- 「🎨 콘티」 탭일 때 기획 카드 자리: 그린 콘티를 크게 (콘티 스크립트가 채운다) -->
+    <div class="rail-pane rail-board" id="railBoard" aria-label="콘티">
+      <div class="rail-pane-head">🎨 콘티 <span id="sbHistoryCount"></span></div>
+      <div class="rail-board-empty" id="sbEmpty">아직 그린 콘티가 없어요.<br>대화로 컷을 짠 뒤 「🎨 콘티 그리기」를 누르면 여기에 크게 보여요.</div>
+      <div class="sb-list" id="sbList" aria-live="polite"></div>
     </div>
     <div class="rail-axes" id="railAxes">
       <div class="rail-settings">
@@ -2003,24 +2049,6 @@
               <span class="chat-meta" id="upMeta"></span>
               <button class="btn ghost chat-new" id="upResetBtn" type="button" title="영상 A·대화·결과를 비우고 새로 시작 (메이커 설정은 그대로)">＋ 새로 시작</button>
             </div>
-            <div class="up-source" id="upSource">
-              <div class="up-drop" id="upDrop">
-                <input id="upFile" type="file" accept="video/mp4,video/quicktime,video/webm,video/*" hidden>
-                <div class="up-source-row">
-                  <input id="upLink" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-label="영상 A 유튜브 링크" placeholder="유튜브 링크 붙여넣기 (https://youtu.be/…)">
-                  <button class="btn primary" id="upLinkBtn" type="button">링크로 보기</button>
-                  <button class="btn ghost" id="upFileBtn" type="button">📎 파일 첨부</button>
-                </div>
-                <span id="upFileInfo">고칠 영상 A를 넣어 주세요 — 유튜브 링크 또는 영상 파일 (여기에 끌어다 놓아도 돼요)</span>
-              </div>
-              <video id="upVideo" class="up-video" controls muted playsinline preload="metadata" hidden></video>
-              <img id="upThumb" class="up-thumb" alt="영상 A 미리보기" hidden>
-              <div class="up-frames" id="upFrames" aria-label="영상 A 장면 프레임"></div>
-              <details class="up-analysis-box" id="upAnalysisWrap" hidden>
-                <summary>A 분석 보기 — 받아쓰기가 틀렸으면 여기서 고쳐도 돼요</summary>
-                <textarea id="upAnalysis" class="up-analysis" rows="12" spellcheck="false" aria-label="A 분석 결과"></textarea>
-              </details>
-            </div>
             <div class="ai-chat-log" id="upChatLog" role="log" aria-live="polite" aria-label="업그레이드 대화"></div>
             <div class="ai-suggest" id="upChatSuggest" aria-label="빠른 답"></div>
             <div class="chat-composer">
@@ -2037,7 +2065,6 @@
           <div class="ai-panel sb-panel chat-like" id="aiPanelBoard" data-tab-label="콘티" hidden>
             <div class="chat-top">
               <span class="chat-title">🎨 콘티</span>
-              <span class="chat-meta" id="sbCount"></span>
               <button class="btn ghost chat-new" id="sbResetBtn" type="button" title="대화를 비우고 새로 시작 (그린 콘티와 메이커 설정은 그대로)">＋ 새 대화</button>
               <button class="btn ghost sb-refresh" id="sbRefresh" type="button" title="연결 상태와 콘티 목록 다시 보기">↻ 새로고침</button>
             </div>
@@ -2054,10 +2081,6 @@
               <span class="sb-cost" id="sbCost"></span>
               <button class="btn primary" id="sbGo" type="button" disabled>🎨 콘티 그리기</button>
             </div>
-            <details class="sb-history" id="sbHistory">
-              <summary>지난 콘티 <span id="sbHistoryCount"></span></summary>
-              <div class="sb-list" id="sbList" aria-live="polite"></div>
-            </details>
           </div>
           <div class="ai-panel" id="aiPanelResults" data-tab-label="생성 결과" hidden>
             <div class="chat-top">
@@ -5281,6 +5304,10 @@ function readDeepSeekCredentials() {
   if (!apiKey) {
     apiKeyInput.setAttribute('aria-invalid', 'true');
     setAIStatus('error', 'DeepSeek API 키를 입력하세요. 키는 이 탭에서만 유지됩니다.');
+    /* 키 칸은 왼쪽 「⚙ 세부 조정」의 「AI 연결」 안에 있다 — 그 보기를 열고 펼친 뒤 커서를 둔다 */
+    const rail = document.getElementById('leftRail'), axesTab = document.getElementById('railTabAxes'), band = document.getElementById('aiConnect');
+    if (rail && axesTab && rail.dataset.view && rail.dataset.view !== 'axes') axesTab.click();
+    if (band && 'open' in band) band.open = true;
     apiKeyInput.focus();
     return null;
   }
@@ -6880,6 +6907,7 @@ let upFailedText = null;
 const UP_ACTION_BUILD = '🎬 B 만들기';
 const UP_ACTION_MAKE = '🎞 바로 영상 만들기';
 const UP_ACTION_COPY = '📋 작업 기록 복사';
+const UP_ACTION_ATTACH = '📎 영상 파일 첨부';   // 영상 A 넣는 칸은 왼쪽 열에 있다 — 휴대폰에서도 대화창에서 바로 넣게
 
 function upEl(id) { return document.getElementById(id); }
 function upNode(tag, className, text) {
@@ -7188,7 +7216,7 @@ function upClearSource() {
 
 /* ---- 대화 화면 ---- */
 const UP_SOURCE_HINT = '고칠 영상 A를 넣어 주세요 — 유튜브 링크 또는 영상 파일 (여기에 끌어다 놓아도 돼요)';
-const UP_OPENING = '고칠 영상 A를 위에 넣어 주세요. 유튜브 링크를 붙여넣거나 영상 파일을 첨부하면 제가 바로 보고 들으며 분석할게요. 그다음 받은 피드백이나 바꾸고 싶은 점을 편하게 말씀해 주시면, 같이 정리해서 영상 B 프롬프트를 만들어 드려요.';
+const UP_OPENING = '고칠 영상 A를 넣어 주세요. 유튜브 링크는 이 대화창에 붙여 넣으면 되고, 영상 파일은 「📎 영상 파일 첨부」를 누르거나 여기로 끌어다 놓으면 돼요 (왼쪽 「🎬 영상 A」에서 넣어도 돼요). 넣으면 제가 바로 보고 들으며 분석할게요. 그다음 받은 피드백이나 바꾸고 싶은 점을 편하게 말씀해 주시면, 같이 정리해서 영상 B 프롬프트를 만들어 드려요.';
 let upAnalyzeFailed = false;   // A 분석이 실패했으면 「다시 분석하기」를 보인다
 function upRenderMeta() {
   const bits = [];
@@ -7203,14 +7231,15 @@ function upRenderSuggest(busy) {
   const box = upEl('upChatSuggest');
   box.textContent = '';
   const last = upChat.length ? upChat[upChat.length - 1] : null;
-  const items = last && last.role === 'assistant' && last.suggestions ? last.suggestions : [];
+  const items = !upChat.length && !upState.source ? [UP_ACTION_ATTACH]
+    : last && last.role === 'assistant' && last.suggestions ? last.suggestions : [];
   items.forEach(text => {
     const chip = upNode('button', 'ai-chip', text);
     chip.type = 'button';
     chip.disabled = locked;
-    if ([UP_ACTION_BUILD, UP_ACTION_MAKE, UP_ACTION_COPY].includes(text)) chip.classList.add('action');
+    if ([UP_ACTION_BUILD, UP_ACTION_MAKE, UP_ACTION_COPY, UP_ACTION_ATTACH].includes(text)) chip.classList.add('action');
     if (text === UP_ACTION_MAKE) chip.classList.add('make');
-    chip.addEventListener('click', () => upSend(text));
+    chip.addEventListener('click', () => { if (text === UP_ACTION_ATTACH) upEl('upFile').click(); else upSend(text); });
     box.append(chip);
   });
   document.querySelectorAll('#upChatLog .chat-failed .ai-chip').forEach(chip => { chip.disabled = locked; });
@@ -7240,8 +7269,10 @@ function upRenderChat() {
   upRenderSuggest();
   upRenderMeta();
 }
-/* Gemini 키 칸은 위 「AI 연결」 안에 있다 — 접혀 있으면 펼치고 커서를 둔다 */
+/* Gemini 키 칸은 왼쪽 「⚙ 세부 조정」의 「AI 연결」 안에 있다 — 그 보기를 열고, 접혀 있으면 펼치고 커서를 둔다 */
 function upFocusGeminiKey() {
+  const rail = upEl('leftRail'), axesTab = upEl('railTabAxes');
+  if (rail && axesTab && rail.dataset.view && rail.dataset.view !== 'axes') axesTab.click();
   const box = upEl('aiConnect');
   if (box && 'open' in box) box.open = true;
   upEl('upGeminiKey').focus();
@@ -7292,7 +7323,7 @@ function upAnalysisOpening(a) {
 }
 async function upAnalyze() {
   if (AITabs.isBusy()) return;
-  if (!upState.source) { upStatus('error', '먼저 영상 A를 넣어 주세요 — 유튜브 링크 또는 📎 파일 첨부.'); upEl('upLink').focus(); return; }
+  if (!upState.source) { upStatus('error', '먼저 영상 A를 넣어 주세요 — 유튜브 링크를 대화창에 붙여 넣거나 「📎 영상 파일 첨부」.'); upEl('upLink').focus(); return; }
   const apiKey = upGeminiKeyValue();
   if (!apiKey) {
     upAnalyzeFailed = true;
@@ -7685,6 +7716,20 @@ upEl('upDrop').addEventListener('drop', event => {
   const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
   if (file) upSetFile(file);
 });
+/* 대화창(가운데)에 영상 파일을 끌어다 놓아도 영상 A로 넣는다 */
+(() => {
+  const panel = upEl('aiPanelUpgrade');
+  const hasFiles = event => event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files');
+  panel.addEventListener('dragover', event => { if (!hasFiles(event)) return; event.preventDefault(); panel.classList.add('drop'); });
+  panel.addEventListener('dragleave', event => { if (event.target === panel || !panel.contains(event.relatedTarget)) panel.classList.remove('drop'); });
+  panel.addEventListener('drop', event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    panel.classList.remove('drop');
+    const file = event.dataTransfer.files[0];
+    if (file && !AITabs.isBusy()) upSetFile(file);
+  });
+})();
 upEl('upLinkBtn').addEventListener('click', () => {
   const value = upEl('upLink').value.trim();
   if (!value) { upStatus('error', '유튜브 링크를 붙여넣어 주세요.'); upEl('upLink').focus(); return; }
@@ -7991,8 +8036,8 @@ function renderList() {
     if (table && table.rows.length) card.appendChild(cutTable(table.rows));
     list.appendChild(card);
   });
-  $('sbCount').textContent = boards.length ? `${boards.length}장` : '';
-  $('sbHistoryCount').textContent = boards.length ? `(${boards.length}장)` : '';
+  $('sbHistoryCount').textContent = boards.length ? `${boards.length}장` : '';
+  $('sbEmpty').hidden = boards.length > 0;
 }
 async function load() {
   clearTimeout(pollTimer);
@@ -8179,15 +8224,13 @@ function boardBubble(info, locked) {
   bubble.dataset.board = info.id;
   const label = `${info.count}컷 · ${STYLE_KO[info.style] || ''}`;
   if (item && item.image_url) {
-    bubble.appendChild(document.createTextNode(`콘티가 나왔어요 — ${label}. 고칠 컷이 있으면 "2번 컷은 더 가까이"처럼 말씀해 주세요. 마음에 들면 이 콘티로 영상을 만들어요.`));
+    bubble.appendChild(document.createTextNode(`콘티가 나왔어요 — ${label}. 크게 보기와 컷 표는 「🎨 콘티」 칸에 있어요. 고칠 컷이 있으면 "2번 컷은 더 가까이"처럼 말씀해 주세요. 마음에 들면 이 콘티로 영상을 만들어요.`));
     const link = el('a');
     link.href = item.image_url; link.target = '_blank'; link.rel = 'noopener'; link.title = '크게 보기 · 저장';
     const img = el('img', 'ai-msg-board');
     img.src = item.image_url; img.alt = `콘티 ${label}`; img.loading = 'lazy';
     link.appendChild(img);
     bubble.appendChild(link);
-    const table = tables()[info.id];
-    if (table && table.rows.length) bubble.appendChild(cutTable(table.rows));
     const actions = el('div', 'sb-msg-actions');
     const video = el('button', 'ai-chip action make', ACT_VIDEO);
     video.type = 'button'; video.disabled = locked;
@@ -9524,7 +9567,7 @@ AITabs.register({
     const sync = () => {
       const on = bar.querySelector('.ai-tab[aria-selected="true"]');
       const key = on ? (on.getAttribute('aria-controls') || '') : '';
-      document.body.dataset.mode = key === 'aiPanelChat' ? 'chat' : key === 'aiPanelUpgrade' ? 'upgrade' : key === 'aiPanelResults' ? 'results' : 'once';
+      document.body.dataset.mode = key === 'aiPanelChat' ? 'chat' : key === 'aiPanelUpgrade' ? 'upgrade' : key === 'aiPanelBoard' ? 'board' : key === 'aiPanelResults' ? 'results' : 'once';
     };
     new MutationObserver(sync).observe(bar, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
     sync();
@@ -9571,6 +9614,13 @@ AITabs.register({
     if (card) new MutationObserver(sync).observe(card, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
     sync();
     setView('plan');
+    /* 업그레이드·콘티 탭으로 가면 그 탭의 왼쪽 내용(영상 A / 콘티)을 바로 보여 준다 */
+    let lastMode = document.body.dataset.mode;
+    new MutationObserver(() => {
+      const mode = document.body.dataset.mode;
+      if (mode !== lastMode && (mode === 'upgrade' || mode === 'board')) setView('plan');
+      lastMode = mode;
+    }).observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
   });
 
   /* 상태 줄 자리 — 자유대화에서는 대화 기록 바로 아래, 다른 탭에서는 원래 자리(폼 끝) */
@@ -9612,7 +9662,8 @@ AITabs.register({
 
   /* ④ 좁은 화면 아래 탭바 — 축 설정 / 만들기 / 프롬프트 + 복사. 넓은 화면에서는 CSS가 숨긴다 */
   part('아래 탭바', () => {
-    const PANES = [['axes', '기획 카드'], ['make', '대화'], ['out', '프롬프트']];
+    /* 왼쪽 열 이름은 지금 탭에 따라 바뀐다 (CSS가 셋 중 하나만 보인다) */
+    const PANES = [['axes', '<span class="rt-for-plan">기획 카드</span><span class="rt-for-up">영상 A</span><span class="rt-for-board">콘티</span>'], ['make', '대화'], ['out', '프롬프트']];
     const bar = document.createElement('nav');
     bar.className = 'pane-tabs';
     bar.setAttribute('aria-label', '화면 바꾸기');

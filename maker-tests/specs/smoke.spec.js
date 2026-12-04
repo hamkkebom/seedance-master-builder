@@ -22,6 +22,17 @@ test('탭 전환·방향키가 동작하고 자유대화 탭을 열면 대화창
   await page.locator('#aiTabChat').press('ArrowRight');
   await expect(page.locator('#aiTabUpgrade')).toBeFocused();
   await expect(page.locator('#aiPanelUpgrade')).toBeVisible();
+  /* 왼쪽 열의 기획 카드 자리는 탭마다 바뀐다: 업그레이드 = 영상 A, 콘티 = 콘티, 자유대화 = 기획 카드 */
+  await expect(page.locator('#railUpgrade')).toBeVisible();
+  await expect(page.locator('#railTabPlan')).toHaveText(/🎬 영상 A/);
+  await page.click('#aiTabBoard');
+  await expect(page.locator('#railBoard')).toBeVisible();
+  await expect(page.locator('#railUpgrade')).toBeHidden();
+  await expect(page.locator('#railTabPlan')).toHaveText(/🎨 콘티/);
+  await page.click('#aiTabChat');
+  await expect(page.locator('#railPlan')).toBeVisible();
+  await expect(page.locator('#railBoard')).toBeHidden();
+  await expect(page.locator('#railTabPlan')).toHaveText(/📋 기획 카드/);
 });
 
 test('업그레이드 탭 입력칸에서 Enter를 눌러도 페이지가 새로고침되거나 다른 탭이 실행되지 않는다', async ({ page }) => {

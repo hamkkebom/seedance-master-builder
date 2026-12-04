@@ -101,7 +101,9 @@ test('콘티 탭: 대화 없이도 메이커에 있는 컷으로 그린다 — �
 
   // 그리는 중 → 다 되면 그림과 컷 표가 대화에 보이고, 지난 콘티 목록에도 남는다
   await expect(page.locator('#sbChatLog img.ai-msg-board')).toHaveAttribute('src', 'https://cdn.example/board-1.png');
-  await expect(page.locator('#sbChatLog .sb-table')).toContainText('자식들 다 키워 보내고 나니,');
+  await expect(page.locator('#sbList .sb-table')).toContainText('자식들 다 키워 보내고 나니,');   // 컷 표는 왼쪽 「🎨 콘티」 칸에
+  await expect(page.locator('#railBoard')).toBeVisible();
+  await expect(page.locator('#railTabPlan')).toContainText('🎨 콘티');
   await expect(page.locator('#sbList img.sb-img')).toHaveAttribute('src', 'https://cdn.example/board-1.png');
   await expect(page.locator('#sbList .sb-table tr')).toHaveCount(cuts + 1);
   await expect(page.locator('#sbGo')).toHaveText('🎨 다시 그리기');
@@ -144,8 +146,8 @@ test('콘티 탭: 대화로 기획 → 콘티 그리기 → 대화로 컷 고치
   const asked = [];
   page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
 
+  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');   // 키 칸은 「⚙ 세부 조정」 안 — 콘티 탭으로 가면 왼쪽 열이 콘티로 바뀐다
   await page.click('#aiTabBoard');
-  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
   await page.fill('#sbChatInput', '할머니가 자식 전화를 받고 웃는 15초 쇼츠');
   await page.locator('#sbChatInput').press('Enter');
   await expect(page.locator('#sbChatLog')).toContainText('4컷 초안이에요');
