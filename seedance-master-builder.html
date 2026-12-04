@@ -1771,6 +1771,8 @@
   .hf-confirm.finalize .hf-refs, .hf-confirm.finalize .hf-draft, .hf-confirm.finalize .hf-grid > label:not(:nth-child(3)) { display: none; }
   .hf-draft-badge { background: rgba(var(--ac-rgb), .16) !important; color: var(--accent) !important; }
   .hf-final-badge { background: rgba(60, 207, 145, .16) !important; color: var(--accent2) !important; }
+  .hf-mine-badge { background: rgba(var(--ac-rgb), .10) !important; }
+  .hf-helper small.hf-h-warn { color: var(--accent); flex-basis: 100%; }
   .ai-chip.make { background: var(--accent2); border-color: var(--accent2); color: #062016; font-weight: 800; }
   .hf-models { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .hf-model { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px; cursor: pointer; background: var(--panel2); }
@@ -2877,6 +2879,10 @@ const DEEPSEEK_BETA_ENDPOINT = 'https://api.deepseek.com/beta/chat/completions';
 /* 비밀번호 로그인(중계 서버) — 로그인하면 시작 화면이 proxy를 채운다. 그때는 키 칸에 서버 통행증이 들어가고,
    DeepSeek·Gemini 호출은 이 서버로 가서 서버가 진짜 키를 붙인다 (키는 브라우저에 오지 않는다) */
 const MAKER_PROXY_URL = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
+/* 팀 영상 서버(Railway) — 비밀번호로 로그인하면 「🎞 생성 결과」·「🎨 콘티」가 이 컴퓨터의 도우미 대신 이 서버로 만든다.
+   들어갈 때는 키 칸의 통행증(mk1.…)을 쓰고, Higgsfield 로그인은 서버에만 있다. 「내 키로 로그인」은 예전처럼 이 컴퓨터의 도우미.
+   빈 문자열로 바꾸면 모두 예전처럼 도우미를 쓴다 (되돌리기) */
+const MAKER_HF_SERVER_URL = 'https://video-server-production-48af057e.up.railway.app';
 window.SeedanceRoute = window.SeedanceRoute || { proxy: '' };
 function deepSeekUrl(beta) {
   const proxy = window.SeedanceRoute && window.SeedanceRoute.proxy;
@@ -7371,10 +7377,15 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
    🎨 콘티 — 지금 메이커에 있는 프롬프트(컷 구성)로 「콘티 한 장」을 그린다. 영상(수십~수백 크레딧)을 만들기 전에
    약 2크레딧으로 컷 구성·구도·카메라를 미리 본다. 그림은 로컬 도우미(v5 이상)가 Higgsfield 이미지 모델로 만든다.
    한 장에 모든 컷을 그리므로 인물·장소가 컷마다 같게 나온다. 그림 아래에는 만들 때의 컷 표(시간·카메라·장면·대사)를 붙인다.
+   비밀번호로 로그인했으면 도우미 대신 팀 영상 서버(MAKER_HF_SERVER_URL)로 만든다 — 길잡이는 이 탭 안에 따로 둔다(탭끼리 독립).
    ================================================================ */
 const HELPER = 'http://127.0.0.1:8766';
 const TOKEN_KEY = 'seedanceHfHelperToken';   // 「🎞 생성 결과」 탭에서 맺은 연결을 같이 쓴다
 const NEED_VERSION = 5;
+const SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL.replace(/\/+$/, '') : '';
+const PASS_RE = /^mk1\.\d{10,16}\.[0-9a-f]{64}$/;
+const CLIENT_KEY = 'seedanceMakerClient';    // 이 브라우저의 표시 (서버가 「내가 만든 것」을 알아보게) — 비밀이 아니다
+const FRAMED = (() => { try { return window.top !== window.self; } catch (e) { return true; } })();
 const TABLE_KEY = 'seedanceBoards';          // 콘티를 만들 때의 컷 표 (작업 번호별, 이 브라우저에만)
 const SHEET_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4'];
 const MAX_REFS = 4;
@@ -7386,14 +7397,57 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 let ready = false, boards = [], pollTimer = null, busy = false, costSeq = 0;
 
 function token() { if (FILE_MODE) return ''; try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
-async function call(path, init) {
-  const res = await fetch(`${HELPER}${path}`, Object.assign({}, init, {
-    headers: Object.assign({ 'X-Helper-Token': token() }, init && init.body ? { 'Content-Type': 'application/json' } : {})
-  }));
+/* 어디로 보낼지: 비밀번호 로그인 = 팀 영상 서버, 내 키 로그인 = 이 컴퓨터의 도우미 (서버 주소가 비어 있으면 늘 도우미) */
+function viaServer() { return !!SERVER && !FILE_MODE && !FRAMED && (window.SeedanceRoute || {}).via === 'server'; }
+function serverPass() { const v = String(($('aiApiKey') || {}).value || '').trim(); return PASS_RE.test(v) ? v : ''; }
+let memClient = '';
+function makerClient() {
+  try { const saved = localStorage.getItem(CLIENT_KEY) || ''; if (/^[A-Za-z0-9_-]{8,64}$/.test(saved)) return saved; } catch (e) { /* 아래에서 만든다 */ }
+  if (!memClient) { const b = new Uint8Array(16); crypto.getRandomValues(b); memClient = Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
+  try { localStorage.setItem(CLIENT_KEY, memClient); } catch (e) { /* 이 탭에서만 같은 표시 */ }
+  return memClient;
+}
+function newRequestId() { const b = new Uint8Array(12); crypto.getRandomValues(b); return 'b' + Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
+/* 서버로 보낼 때: 읽기는 60초(서버가 Higgsfield를 45초까지 기다린다), 만들기(사진 올리기 포함)는 290초까지 기다린다.
+   답을 못 받으면 접수됐는지 모르는 것(unknown). 만들기 중 서버 안의 오류(internal)도 접수됐을 수 있으므로 모르는 것으로 본다 */
+async function call(path, init, opts) {
+  const server = viaServer();
+  const headers = { 'X-Helper-Token': server ? serverPass() : token() };
+  if (server) headers['X-Maker-Client'] = makerClient();
+  if (server && opts && opts.requestId) headers['X-Request-Id'] = opts.requestId;
+  if (init && init.body) headers['Content-Type'] = 'application/json';
+  if (!server) {
+    const res = await fetch(`${HELPER}${path}`, Object.assign({}, init, { headers }));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(data.error || `HTTP ${res.status}`); e.status = res.status; throw e; }
+    return data;
+  }
+  const ctrl = new AbortController();
+  const long = !!(opts && opts.long);
+  const timer = setTimeout(() => ctrl.abort(), long ? 290000 : (opts && opts.timeoutMs) || 60000);
+  let res;
+  try { res = await fetch(`${SERVER}${path}`, Object.assign({}, init, { headers, signal: ctrl.signal })); }
+  catch (error) {
+    const e = new Error(ctrl.signal.aborted ? '팀 영상 서버가 너무 오래 답하지 않아요. 잠시 뒤 다시 해 주세요.' : '팀 영상 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');
+    e.unknown = true;
+    throw e;
+  } finally { clearTimeout(timer); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const e = new Error(data.error || `HTTP ${res.status}`); e.status = res.status; throw e; }
+  if (!res.ok) {
+    const e = new Error(data.error || `팀 영상 서버가 요청을 받지 않았어요 (HTTP ${res.status}).`);
+    e.status = res.status; e.code = data.code || '';
+    e.unknown = res.status === 504 || (res.status >= 500 && (!data.code || (long && data.code === 'internal')));   // 서버 앞단의 오류(코드 없음)는 접수 여부를 모른다
+    throw e;
+  }
   return data;
 }
+const PASS_TEXT = {
+  expired: '로그인한 지 12시간이 지났어요. 다시 로그인해 주세요. 만든 콘티는 그대로 있어요.',
+  invalid: '로그인 정보가 더는 맞지 않아요(비밀번호가 바뀌었을 수 있어요). 다시 로그인해 주세요.',
+  unavailable: '로그인 확인이 잠시 안 되고 있어요. 1분 뒤 「↻ 새로고침」을 눌러 주세요.',
+  none: '콘티를 만들려면 비밀번호로 다시 로그인해 주세요.'
+};
+const RELOGIN = { text: '🔑 다시 로그인', onClick: () => { try { window.SeedanceGate.open('pw'); } catch (e) { /* 시작 화면이 없으면 새로고침으로 */ } } };
 function tables() { try { return JSON.parse(localStorage.getItem(TABLE_KEY) || '{}') || {}; } catch (e) { return {}; } }
 function saveTable(id, value) {
   try {
@@ -7463,7 +7517,19 @@ function setState(text, warn, link) {
   const box = $('sbState');
   box.textContent = text || '';
   box.dataset.state = warn ? 'warn' : '';
-  if (link) { box.appendChild(document.createTextNode(' ')); const a = el('a', '', link.text); a.href = link.href; if (link.download) a.download = link.download; box.appendChild(a); }
+  if (link && link.onClick) {
+    if (!window.SeedanceGate) return;   // 시작 화면이 없으면 다시 로그인할 곳도 없다
+    box.appendChild(document.createTextNode(' '));
+    const b = el('button', 'btn ghost', link.text); b.type = 'button'; b.addEventListener('click', link.onClick); box.appendChild(b);
+  } else if (link) { box.appendChild(document.createTextNode(' ')); const a = el('a', '', link.text); a.href = link.href; if (link.download) a.download = link.download; box.appendChild(a); }
+}
+/* 서버가 통행증을 받지 않았다(401) → 만들기를 막고 다시 로그인하게 한다 */
+function passLost(error) {
+  if (!viaServer() || !error || error.status !== 401) return false;
+  ready = false; clearTimeout(pollTimer);
+  setState(String(error.message || PASS_TEXT.none), true, RELOGIN);
+  renderPlan();
+  return true;
 }
 function renderPlan() {
   const cuts = readCuts();
@@ -7489,13 +7555,13 @@ async function updateCost() {
   const out = $('sbCost');
   out.textContent = '';
   if (!ready || !renderPlan()) return;
-  const seq = ++costSeq;
+  const seq = ++costSeq, gen = session;
   const cuts = readCuts();
   const q = new URLSearchParams({ aspect_ratio: sheetLayout(cuts.length, videoRatio()).sheet });
   const refs = $('sbUseRefs').checked ? photoRefs().length : 0;
   if (refs) q.set('images', String(refs));
-  try { const r = await call(`/storyboard/cost?${q}`); if (seq === costSeq) out.textContent = `약 ${Number(r.credits).toLocaleString('ko-KR')} 크레딧`; }
-  catch (e) { if (seq === costSeq) out.textContent = ''; }
+  try { const r = await call(`/storyboard/cost?${q}`); if (seq === costSeq && gen === session) out.textContent = `약 ${Number(r.credits).toLocaleString('ko-KR')} 크레딧`; }
+  catch (e) { if (seq === costSeq && gen === session) { out.textContent = ''; passLost(e); } }   // 다시 로그인하기 전에 보낸 요청의 401은 새 로그인을 막지 않는다
 }
 function renderList() {
   const list = $('sbList');
@@ -7543,25 +7609,40 @@ function renderList() {
 async function load() {
   clearTimeout(pollTimer);
   if (!ready) return;
-  try { const r = await call('/storyboard/list'); boards = Array.isArray(r.items) ? r.items : []; renderList(); }
-  catch (e) { setState(String(e.message || e), true); return; }
+  const gen = session;
+  try { const r = await call('/storyboard/list'); if (gen !== session) return; boards = Array.isArray(r.items) ? r.items : []; renderList(); }
+  catch (e) { if (gen === session && !passLost(e)) setState(String(e.message || e), true); return; }
   if (boards.some(item => ACTIVE.includes(item.status))) pollTimer = setTimeout(load, window.SeedanceTestPollMs || 6000);
 }
+const INTRO = '영상을 만들기 전에 컷 구성·구도·카메라를 한 장으로 미리 봐요. 영상보다 훨씬 싸요.';
+let session = 0;   // 로그아웃·로그인마다 올린다 — 그 전에 보낸 요청의 답은 버린다
 async function refresh() {
   ready = false;
   if (FILE_MODE) { setState('🌐 콘티는 웹 주소로 연 메이커에서만 만들 수 있어요.', true); renderPlan(); return; }
+  if (SERVER && !(window.SeedanceRoute || {}).via && window.SeedanceGate) { setState('로그인하면 콘티를 만들 수 있어요.', true); renderPlan(); return; }
+  const gen = session;
   try {
     const h = await call('/health');
-    if (h.app !== 'seedance-hf-helper' || !h.cli) setState('Higgsfield 도우미가 준비되지 않았어요. 「🎞 생성 결과」 탭에서 먼저 연결해 주세요.', true);
+    if (gen !== session) return;
+    if (viaServer()) {
+      /* 팀 영상 서버: 설치·연결은 필요 없다. 통행증만 맞으면 된다 */
+      if (h.app !== 'seedance-hf-helper' || !h.server) setState('팀 영상 서버가 답하지 않아요. 잠시 뒤 「↻ 새로고침」을 눌러 주세요.', true);
+      else if (!h.paired) setState(PASS_TEXT[h.auth] || PASS_TEXT.none, true, h.auth === 'unavailable' ? null : RELOGIN);
+      else { ready = true; setState(h.ready ? INTRO : `⚠ ${h.notice || '팀 영상 서버가 아직 준비되지 않았어요. 관리자에게 알려 주세요.'}`, !h.ready); }
+    }
+    else if (h.app !== 'seedance-hf-helper' || !h.cli) setState('Higgsfield 도우미가 준비되지 않았어요. 「🎞 생성 결과」 탭에서 먼저 연결해 주세요.', true);
     else if (!h.paired) setState('이 컴퓨터의 도우미와 아직 연결되지 않았어요. 「🎞 생성 결과」 탭에서 「연결하기」를 눌러 주세요.', true);
     else if (!(Number(h.version) >= NEED_VERSION)) setState('콘티는 새 판 도우미가 필요해요. 설치 파일을 다시 받아 한 번 실행하면 바뀝니다.', true, { text: '설치 파일 받기', href: 'tools/seedance-helper-setup.cmd', download: '시던스-도우미-설치.cmd' });
-    else { ready = true; setState('영상을 만들기 전에 컷 구성·구도·카메라를 한 장으로 미리 봐요. 영상보다 훨씬 싸요.'); }
+    else { ready = true; setState(INTRO); }
   } catch (e) {
-    setState('Higgsfield 도우미가 꺼져 있거나 설치되지 않았어요. 「🎞 생성 결과」 탭에서 설치·연결해 주세요.', true);
+    if (gen !== session) return;
+    if (viaServer()) setState(String(e.message || e), true);
+    else setState('Higgsfield 도우미가 꺼져 있거나 설치되지 않았어요. 「🎞 생성 결과」 탭에서 설치·연결해 주세요.', true);
   }
   renderPlan();
   if (ready) { updateCost(); load(); }
 }
+let pending = null;   // 서버에서 접수됐는지 모르는 콘티 { sig, id } — 같은 내용으로 다시 누르면 같은 번호로 보내 서버가 두 번 만들지 않는다
 async function make() {
   if (busy || !ready || !renderPlan()) return;
   const cuts = readCuts();
@@ -7572,19 +7653,48 @@ async function make() {
   const cost = $('sbCost').textContent;
   if (!window.confirm(`콘티 한 장을 만들까요?\n${cuts.length}컷 · ${style === 'photo' ? '실사 스틸' : '연필 콘티'}${images.length ? ` · 참조 사진 ${images.length}장` : ''}${cost ? `\n${cost}` : ''}`)) return;
   busy = true; $('sbGo').disabled = true;
+  const body = JSON.stringify({ prompt: boardPrompt(style, cuts, layout, ratio, images.length), aspect_ratio: layout.sheet, images });
+  const server = viaServer();
+  const gen = session;   // 기다리는 동안 로그아웃·다시 로그인하면 이 답은 버린다
+  const reused = server && !!pending && pending.sig === body;
+  const requestId = server ? (reused ? pending.id : newRequestId()) : '';
+  const listed = new Set(boards.map(item => item.id));   // 보내기 전 목록에 이미 있던 콘티
   try {
-    const r = await call('/storyboard', { method: 'POST', body: JSON.stringify({ prompt: boardPrompt(style, cuts, layout, ratio, images.length), aspect_ratio: layout.sheet, images }) });
+    const r = await call('/storyboard', { method: 'POST', body }, { long: true, requestId });
+    if (gen !== session) return;
+    pending = null;
     saveTable(r.id, { at: Date.now(), style, ratio, rows: cuts.map(cut => ({ time: cut.time, cam: cut.cam, scene: cut.scene, dialog: cut.dialog })) });
-    if (typeof showToast === 'function') showToast('🎨 콘티를 그리기 시작했어요 (1~2분)');
+    /* 같은 번호로 다시 보냈더니 목록에 이미 있던 콘티 번호가 왔다 = 앞서 누른 것이 접수돼 있었다.
+       목록에 없던 번호면 서버가 이번에 새로 그린 것이다 → 보통 안내. 번호는 이제 버렸으니 다음 누르기는 새 요청이다 */
+    const already = reused && !!r && listed.has(r.id);
+    if (typeof showToast === 'function') showToast(already ? '🎨 앞에서 누른 콘티가 이미 접수돼 있었어요 — 목록에 있는 그 콘티예요.' : '🎨 콘티를 그리기 시작했어요 (1~2분)');
     await load();
   } catch (e) {
-    setState(`콘티를 만들지 못했어요: ${String(e.message || e)}`, true);
-  } finally { busy = false; renderPlan(); }
+    if (gen !== session) return;
+    /* 접수됐는지 모르면 번호를 남긴다 — 목록에 없어서 다시 누르면 서버가 같은 요청으로 알아본다 */
+    pending = server && (e.unknown || e.code === 'in_progress' || e.code === 'check_first') ? { sig: body, id: requestId } : null;
+    if (passLost(e)) return;
+    if (server && e.unknown) setState(e.code ? String(e.message || e) : '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「↻ 새로고침」으로 콘티 목록을 먼저 보고, 새 그림이 없을 때만 다시 눌러 주세요.', true);
+    else setState(`콘티를 만들지 못했어요: ${String(e.message || e)}`, true);
+  } finally { if (gen === session) { busy = false; renderPlan(); } }
 }
 
 $('sbGo').addEventListener('click', make);
 $('sbRefresh').addEventListener('click', refresh);
 $('sbUseRefs').addEventListener('change', updateCost);
+/* 로그인·로그아웃하면 보내는 곳(서버·도우미)이 바뀔 수 있다 → 지난 목록을 지우고, 이 탭을 보고 있으면 다시 본다 */
+function boardShown() { const panel = $('aiPanelBoard'); return !!panel && !panel.hidden; }
+/* 서버 주소가 비어 있으면(되돌리기) 예전처럼 이 탭은 로그인·로그아웃에 반응하지 않는다 */
+window.addEventListener('seedance:logout', () => {
+  if (!SERVER) return;
+  session++; clearTimeout(pollTimer); ready = false; boards = []; pending = null; busy = false;
+  renderList(); setState('로그인하면 콘티를 만들 수 있어요.', true); renderPlan();
+});
+window.addEventListener('seedance:login', () => {
+  if (!SERVER) return;
+  session++; clearTimeout(pollTimer); boards = []; pending = null; busy = false;
+  renderList(); if (boardShown()) refresh();
+});
 // 시험·다른 스크립트에서 콘티 프롬프트를 볼 수 있게 (만들지는 않음)
 window.SeedanceBoard = { prompt: (style) => { const cuts = readCuts(); const ratio = videoRatio(); return boardPrompt(style === 'photo' ? 'photo' : 'pencil', cuts, sheetLayout(Math.max(1, cuts.length), ratio), ratio, 0); }, layout: sheetLayout };
 
@@ -7604,9 +7714,14 @@ AITabs.register({
    설치는 「설치 파일 받기」(tools/seedance-helper-setup.cmd → install-helper.ps1) 더블클릭 한 번으로 끝나고,
    도우미는 윈도우를 켤 때 자동으로 숨어서 뜬다. 짝맞춤은 설치가 연 주소(#hfpair=코드)로 저절로 된다.
    Higgsfield 서버는 브라우저에서 바로 부를 수 없어(CORS) 도우미가 대신 CLI를 실행한다. 생성은 매번 확인을 받는다.
+   비밀번호로 로그인했으면 도우미 대신 팀 영상 서버(MAKER_HF_SERVER_URL)로 만든다 — 설치·연결 없이 통행증만으로.
+   서버 목록에는 팀 전체가 만든 영상이 보이고, 완성 알림은 이 브라우저에서 만든 것(mine)만 띄운다.
    ================================================================ */
 const HELPER = 'http://127.0.0.1:8766';
 const TOKEN_KEY = 'seedanceHfHelperToken';
+const SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL.replace(/\/+$/, '') : '';
+const PASS_RE = /^mk1\.\d{10,16}\.[0-9a-f]{64}$/;
+const CLIENT_KEY = 'seedanceMakerClient';   // 이 브라우저의 표시 (서버가 「내가 만든 것」을 알아보게) — 비밀이 아니다
 const HF_RATIOS = ['9:16', '16:9', '1:1', '4:3', '3:4', '21:9'];
 const STATUS_KO = { queued: '대기 중', in_progress: '만드는 중', processing: '만드는 중', completed: '완료', failed: '실패', nsfw: '차단됨', canceled: '취소됨', cancelled: '취소됨' };
 const ACTIVE = ['queued', 'in_progress', 'processing', 'pending'];
@@ -7688,29 +7803,124 @@ function token() { if (FILE_MODE) return ''; try { return localStorage.getItem(T
 function setToken(value) { if (FILE_MODE) return; try { value ? localStorage.setItem(TOKEN_KEY, value) : localStorage.removeItem(TOKEN_KEY); } catch (e) { /* 저장 못 함 */ } }
 const FRAMED = (() => { try { return window.top !== window.self; } catch (e) { return true; } })();
 function canUse() { return !FRAMED && helper.found && helper.paired && helper.cli && !(helper.account && helper.account.locked && helper.account.accountOk === false); }
-async function call(path, init) {
-  const res = await fetch(`${HELPER}${path}`, Object.assign({}, init, {
-    headers: Object.assign({ 'X-Helper-Token': token() }, init && init.body ? { 'Content-Type': 'application/json' } : {})
-  }));
+/* 어디로 보낼지 — 'server' 비밀번호 로그인(팀 영상 서버) · 'helper' 내 키 로그인(이 컴퓨터의 도우미) · 'none' 아직 로그인 전.
+   서버 주소가 비어 있거나 시작 화면이 고장 나 로그인할 수 없으면 예전처럼 늘 도우미 */
+function routeMode() {
+  if (!SERVER || FILE_MODE || FRAMED) return 'helper';
+  const via = (window.SeedanceRoute || {}).via || '';
+  if (via === 'server') return 'server';
+  if (via === 'key') return 'helper';
+  return window.SeedanceGate ? 'none' : 'helper';
+}
+function serverPass() { const v = String(($('aiApiKey') || {}).value || '').trim(); return PASS_RE.test(v) ? v : ''; }
+let memClient = '';
+function makerClient() {
+  try { const saved = localStorage.getItem(CLIENT_KEY) || ''; if (/^[A-Za-z0-9_-]{8,64}$/.test(saved)) return saved; } catch (e) { /* 아래에서 만든다 */ }
+  if (!memClient) { const b = new Uint8Array(16); crypto.getRandomValues(b); memClient = Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
+  try { localStorage.setItem(CLIENT_KEY, memClient); } catch (e) { /* 이 탭에서만 같은 표시 */ }
+  return memClient;
+}
+function newRequestId() { const b = new Uint8Array(12); crypto.getRandomValues(b); return 'v' + Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
+/* 서버로 보낼 때: 읽기는 60초(서버가 Higgsfield를 45초까지 기다린다), 콘티 그림 받기는 120초, 만들기(사진 올리기 포함)는 290초까지 기다린다.
+   답을 못 받으면 접수됐는지 모르는 것(unknown). 만들기 중 서버 안의 오류(internal)도 접수됐을 수 있으므로 모르는 것으로 본다 */
+async function call(path, init, opts) {
+  const server = routeMode() === 'server';
+  const gen = session;
+  const headers = { 'X-Helper-Token': server ? serverPass() : token() };
+  if (server) headers['X-Maker-Client'] = makerClient();
+  if (server && opts && opts.requestId) headers['X-Request-Id'] = opts.requestId;
+  if (init && init.body) headers['Content-Type'] = 'application/json';
+  if (!server) {
+    const res = await fetch(`${HELPER}${path}`, Object.assign({}, init, { headers }));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(data.error || `HTTP ${res.status}`); e.status = res.status; throw e; }
+    return data;
+  }
+  const ctrl = new AbortController();
+  const long = !!(opts && opts.long);
+  const timer = setTimeout(() => ctrl.abort(), long ? 290000 : (opts && opts.timeoutMs) || 60000);
+  let res;
+  try { res = await fetch(`${SERVER}${path}`, Object.assign({}, init, { headers, signal: ctrl.signal })); }
+  catch (error) {
+    const e = new Error(ctrl.signal.aborted ? '팀 영상 서버가 너무 오래 답하지 않아요. 잠시 뒤 다시 해 주세요.' : '팀 영상 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');
+    e.unknown = true;
+    throw e;
+  } finally { clearTimeout(timer); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const e = new Error(data.error || `HTTP ${res.status}`); e.status = res.status; throw e; }
+  if (!res.ok) {
+    const e = new Error(data.error || `팀 영상 서버가 요청을 받지 않았어요 (HTTP ${res.status}).`);
+    e.status = res.status; e.code = data.code || '';
+    e.unknown = res.status === 504 || (res.status >= 500 && (!data.code || (long && data.code === 'internal')));   // 서버 앞단의 오류(코드 없음)는 접수 여부를 모른다
+    if (res.status === 401 && gen === session) passLost(e.message);   // 다시 로그인하기 전에 보낸 요청의 401은 새 로그인을 막지 않는다
+    throw e;
+  }
   return data;
+}
+let session = 0;   // 로그아웃·로그인마다 올린다 — 그 전에 보낸 요청의 답은 버린다
+function showMakeButton() {
+  const make = $('hfMakeBtn');
+  if (!make) return;
+  /* 서버: 연결되면 보인다(통행증이 끝났어도 — 누르면 「다시 로그인」 안내로 간다). 도우미: 연결한 적이 있으면 꺼져 있어도 보인다 */
+  make.hidden = helper.server ? !helper.found : !(canUse() || (pairedBefore() && !helper.found));
+  make.dataset.helper = canUse() ? 'on' : 'off';
+}
+/* 서버가 통행증을 받지 않았다(401) → 만들기를 막고 「다시 로그인」을 보인다 */
+function passLost(message) {
+  if (!helper.server) return;
+  helper.paired = false; helper.passError = String(message || '');
+  clearTimeout(pollTimer);
+  window.SeedanceHF = { connected: false };
+  showMakeButton();
+  renderHelper();
+}
+async function probeServer() {
+  const gen = session;
+  let h = null, failure = '';
+  try { h = await call('/health'); } catch (e) { failure = String(e.message || e); }
+  const ok = !!(h && h.app === 'seedance-hf-helper' && h.server);
+  const next = {
+    server: true, found: ok, paired: !!(ok && h.paired), cli: ok, version: ok ? Number(h.version) || 0 : 0, checked: true,
+    ready: !!(ok && h.ready), notice: ok ? String(h.notice || '') : '', auth: ok ? String(h.auth || '') : '',
+    features: ok && Array.isArray(h.features) ? h.features.map(String) : [], failure: ok ? '' : (failure || '팀 영상 서버가 답하지 않아요.'),
+    account: null, passError: ''
+  };
+  if (next.found && next.paired) {
+    try { next.account = await call('/account'); }
+    catch (e) { next.account = { error: String(e.message || e) }; if (e.status === 401) { next.paired = false; next.passError = String(e.message || ''); } }
+  }
+  if (gen !== session) return helper;   // 그사이 로그아웃·다시 로그인했다
+  helper = next;
+  window.SeedanceHF = { connected: canUse() };
+  showMakeButton();
+  renderHelper();
+  return helper;
 }
 async function probe(force) {
   if (FILE_MODE) { helper = { found: false, paired: false, cli: false, account: null, checked: true }; window.SeedanceHF = { connected: false }; renderHelper(); return helper; }
+  const mode = routeMode();
+  if (mode === 'server') return probeServer();
+  if (mode === 'none') {   // 로그인 전 — 서버인지 도우미인지 아직 모른다. 이 컴퓨터의 도우미에 접속하지 않는다 (브라우저 허용 창이 뜨지 않게)
+    helper = { found: false, paired: false, cli: false, account: null, checked: true };
+    window.SeedanceHF = { connected: false }; showMakeButton(); renderHelper(); return helper;
+  }
+  const gen = session;   // 기다리는 동안 로그아웃·다시 로그인하면 이 답은 버린다 (새로 비운 연결 정보에 옛 답을 쓰지 않게)
   try {
     if (force !== true && await accessWaiting()) throw new Error('브라우저 허용을 기다리는 중');
     const h = await call('/health');
-    helper = Object.assign(helper, { found: h.app === 'seedance-hf-helper', paired: !!h.paired, cli: !!h.cli, version: Number(h.version) || 0, checked: true });
+    if (gen !== session) return helper;
+    helper = Object.assign(helper, { server: false, found: h.app === 'seedance-hf-helper', paired: !!h.paired, cli: !!h.cli, version: Number(h.version) || 0, checked: true });
     if (helper.paired && helper.cli) {
-      try { helper.account = await call('/account'); } catch (e) { helper.account = { error: String(e.message || e) }; }
+      let account;
+      try { account = await call('/account'); } catch (e) { account = { error: String(e.message || e) }; }
+      if (gen !== session) return helper;
+      helper.account = account;
     }
   } catch (e) {
+    if (gen !== session) return helper;
     helper = { found: false, paired: false, cli: false, account: null, checked: true };
   }
   window.SeedanceHF = { connected: canUse() };
-  const make = $('hfMakeBtn');
-  if (make) { make.hidden = !(canUse() || (pairedBefore() && !helper.found)); make.dataset.helper = canUse() ? 'on' : 'off'; }
+  showMakeButton();
   renderHelper();
   return helper;
 }
@@ -7732,8 +7942,44 @@ function renderHelper() {
     box.appendChild(a);
     return;
   }
+  if (helper.server) { renderServer(box); return; }
+  if (routeMode() === 'none') { box.dataset.state = 'off'; box.appendChild(el('div', 'hf-h-title', '🔑 로그인하면 영상 만들기가 연결돼요')); return; }
   if (!helper.found) { renderInstall(box); return; }
   renderConnected(box);
+}
+/* ---------- 팀 영상 서버 연결 상태 (비밀번호 로그인) ----------
+   설치·연결하기·다시 로그인(Higgsfield)·계정 더하기는 없다 — Higgsfield 계정은 관리자가 서버에서 관리한다 */
+const PASS_TEXT = {
+  expired: '로그인한 지 12시간이 지났어요. 다시 로그인해 주세요. 만들던 영상은 그대로 있어요.',
+  invalid: '로그인 정보가 더는 맞지 않아요(비밀번호가 바뀌었을 수 있어요). 다시 로그인해 주세요.',
+  unavailable: '1분 뒤 「↻ 새로고침」을 눌러 주세요. 만들던 영상은 그대로 있어요.',
+  none: '영상을 만들려면 메이커에 비밀번호로 다시 로그인해 주세요.'
+};
+function renderServer(box) {
+  box.dataset.state = !helper.found ? 'off' : !helper.paired ? 'pair' : 'on';
+  if (!helper.found) {
+    box.appendChild(el('div', 'hf-h-title', '⚠ 팀 영상 서버에 연결하지 못했어요'));
+    box.appendChild(el('small', '', `${helper.failure} 잠시 뒤 「↻ 새로고침」을 눌러 주세요. 계속되면 관리자에게 알려 주세요.`));
+    return;
+  }
+  if (!helper.paired) {
+    const waiting = !helper.passError && helper.auth === 'unavailable';
+    box.appendChild(el('div', 'hf-h-title', waiting ? '⏳ 로그인 확인이 잠시 안 되고 있어요' : '🔑 다시 로그인해 주세요'));
+    box.appendChild(el('small', '', helper.passError || PASS_TEXT[helper.auth] || PASS_TEXT.none));
+    if (!waiting && window.SeedanceGate) {
+      const re = el('button', 'btn primary', '🔑 다시 로그인'); re.type = 'button'; re.id = 'hfRelogin';
+      re.addEventListener('click', () => { try { window.SeedanceGate.open('pw'); } catch (e) { /* 시작 화면 없음 */ } });
+      box.appendChild(re);
+    }
+    return;
+  }
+  const a = helper.account || {};
+  const line = a.error ? `⚠ ${a.error}`
+    : `🟢 팀 영상 서버 · Higgsfield ${a.account || ''}${a.credits != null ? ` · 크레딧 ${Number(a.credits).toLocaleString('ko-KR')}` : ''} · 오늘 팀 전체 ${a.usedToday || 0}/${a.dailyLimit || 0}개${a.dailySeconds ? ` · ${a.secondsToday || 0}/${a.dailySeconds}초` : ''}`;
+  box.appendChild(el('div', 'hf-h-line', line));
+  if (!helper.ready) box.appendChild(el('small', 'hf-h-warn', `⚠ ${helper.notice || '팀 영상 서버가 아직 준비되지 않았어요. 관리자에게 알려 주세요.'}`));
+  if (helper.features.includes('accounts')) renderAccounts(box);
+  box.appendChild(el('small', '', '팀이 같이 쓰는 서버예요. 목록에는 팀 전체가 만든 영상이 보이고, 완성 알림은 이 브라우저에서 만든 것만 와요.'));
 }
 function renderInstall(box) {
   {
@@ -7855,25 +8101,33 @@ async function renderAccounts(box) {
 }
 function drawAccounts(wrap, data) {
   wrap.textContent = '';
+  const team = !!helper.server;   // 팀 영상 서버: 고르기만 한다 (더하기·빼기는 관리자가 서버에서) — 고르면 팀 전체가 바뀐다
   const accts = Array.isArray(data.items) ? data.items : [];
-  const label = el('label', 'hf-accts-label', '👤 쓸 계정 ');
+  const label = el('label', 'hf-accts-label', team ? '👤 팀이 쓸 계정 ' : '👤 쓸 계정 ');
   const sel = document.createElement('select'); sel.id = 'hfAccountSel';
   accts.forEach(item => {
     const o = document.createElement('option'); o.value = item.id;
     const credits = item.credits != null ? ` · 크레딧 ${Number(item.credits).toLocaleString('ko-KR')}` : '';
-    o.textContent = `${item.account || '로그인 안 됨'}${credits}${item.ok ? '' : ' · ⚠ 다시 로그인 필요'}${item.main ? ' (설치한 계정)' : ''}`;
+    const trouble = item.ok ? '' : team ? ' · ⚠ 지금 쓸 수 없음' : ' · ⚠ 다시 로그인 필요';
+    o.textContent = `${item.account || '로그인 안 됨'}${credits}${trouble}${item.main ? (team ? ' (기본 계정)' : ' (설치한 계정)') : ''}`;
     o.selected = item.id === data.active;
     sel.appendChild(o);
   });
   sel.disabled = !!data.adding;
   sel.addEventListener('change', async () => {
+    const picked = accts.find(item => item.id === sel.value);
+    if (team && !confirm(`팀 전체가 쓰는 Higgsfield 계정을 ${picked && picked.account ? picked.account : '이 계정'}(으)로 바꿀까요?\n바꾸면 모두가 이 계정의 크레딧으로 만들어요.`)) { sel.value = data.active; return; }
     sel.disabled = true;
-    try { await call('/accounts/select', { method: 'POST', body: JSON.stringify({ id: sel.value }) }); showToast('👤 계정을 바꿨어요'); }
+    try { await call('/accounts/select', { method: 'POST', body: JSON.stringify({ id: sel.value }) }); showToast(team ? '👤 팀이 쓸 계정을 바꿨어요' : '👤 계정을 바꿨어요'); }
     catch (e) { showToast(String(e.message || e), true); }
     items = []; await probe(); load();
   });
   label.appendChild(sel);
   wrap.appendChild(label);
+  if (team) {
+    wrap.appendChild(el('small', '', '고른 계정의 크레딧으로 만들어요. 계정을 더하거나 빼는 것은 관리자가 서버에서 해요.'));
+    return;
+  }
   const add = el('button', 'btn ghost', data.adding ? '브라우저에서 로그인해 주세요…' : '＋ 계정 추가'); add.type = 'button'; add.id = 'hfAccountAdd';
   add.disabled = !!data.adding || accts.length >= (data.max || 8);
   add.addEventListener('click', async () => {
@@ -7921,7 +8175,7 @@ function watchAdding() {
 function cardSig(item) {
   const p = item.params || {};
   const hasVideo = /^https:\/\//i.test(item.video_url || '') ? 1 : 0;
-  return JSON.stringify([item.status, hasVideo, item.job_type, !!item.draft, !!item.from_draft, item.refs || 0, item.created_at, p.duration, p.aspect_ratio, p.resolution, p.generate_audio, item.prompt || '']);
+  return JSON.stringify([item.status, hasVideo, item.job_type, !!item.draft, !!item.from_draft, item.refs || 0, item.created_at, p.duration, p.aspect_ratio, p.resolution, p.generate_audio, item.prompt || '', item.mine === true]);
 }
 /* 목록은 만드는 중인 영상이 있으면 10초마다 새로 받는다. 예전에는 그때마다 카드를 모두 지우고 다시 그려,
    재생 중이던 영상이 멈추고 처음으로 돌아갔다 (2026-12-03 사용자 제보). 바뀐 카드만 바꾸고 나머지는 건드리지 않는다 */
@@ -7963,6 +8217,7 @@ function buildCard(item) {
     if (item.draft) top.appendChild(el('span', 'hf-badge hf-draft-badge', '✏️ 초안'));
     if (item.from_draft) top.appendChild(el('span', 'hf-badge hf-final-badge', '✅ 확정본'));
     if (item.refs) top.appendChild(el('span', 'hf-badge', `📷 ${item.refs}`));
+    if (item.mine === true) top.appendChild(el('span', 'hf-badge hf-mine-badge', '🙋 내가 만듦'));   // 팀 영상 서버 목록에서만 온다
     top.appendChild(el('span', 'hf-meta', `${fmtTime(item.created_at)} · ${p.duration || '?'}초 · ${p.aspect_ratio || ''} · ${p.resolution || ''}${p.generate_audio === false ? ' · 무음' : ''}`));
     body.appendChild(top);
     body.appendChild(el('div', 'hf-prompt', item.prompt || ''));
@@ -8000,6 +8255,7 @@ function noticeFinished(next) {
     next.forEach(item => {
       const before = lastStatus.get(item.id);
       if (!before || !ACTIVE.includes(before) || ACTIVE.includes(item.status)) return;
+      if (helper.server && item.mine !== true) return;   // 팀 영상 서버: 다른 사람이 만든 것은 알리지 않는다 (목록에는 보인다)
       const panel = $('aiPanelResults');
       if (!panel || panel.hidden) unseen += 1;
       const ok = item.status === 'completed';
@@ -8018,11 +8274,12 @@ let loadAgain = false;   // 불러오는 중에 또 부르면 끝난 뒤 한 번
 async function load(force) {
   if (loading) { loadAgain = true; return; }
   loading = true;
+  const gen = session;
   try {
     await probe(force === true);
     if (canUse()) {
-      try { const r = await call('/list'); items = r.items || []; noticeFinished(items); }
-      catch (error) { const note = $('hfNote'); if (note) note.textContent = `목록을 불러오지 못했습니다: ${error.message || error}`; }
+      try { const r = await call('/list'); if (gen === session) { items = r.items || []; noticeFinished(items); } }
+      catch (error) { const note = $('hfNote'); if (note && gen === session && canUse()) note.textContent = `목록을 불러오지 못했습니다: ${error.message || error}`; }
     } else items = [];
   } finally { loading = false; }
   render();
@@ -8085,6 +8342,8 @@ function fileToDataUrl(file) {
 }
 function checkReady() {
   const task = currentTask(), warn = $('hfWarn'), go = $('hfGo'), dlg = $('hfConfirm');
+  /* 앞서 누른 만들기를 아직 접수하는 중(사진을 올리면 몇 분)이면, 창을 닫았다 다시 열어도 다시 누를 수 없다 — 두 번 만들어 크레딧이 두 번 나가지 않게 */
+  if (createBusy()) { go.disabled = true; warn.textContent = '앞에서 누른 만들기를 아직 접수하는 중이에요. 끝나면 알려 드릴게요.'; return; }
   if (dlg.dataset.mode === 'finalize') { go.disabled = false; return; }
   const text = dlg.dataset.prompt || '';
   const placeholders = (text.match(/<[^<>\n]{1,24}>/g) || []).filter(t => /[一-鿿]/.test(t) && /画面|主体|事件|描述|文案|台词/.test(t)).length;
@@ -8197,9 +8456,12 @@ $('hfRefsFile').addEventListener('change', async event => {
 const BOARD_REF_VERSION = 6;
 async function addBoardRef(id) {
   if (refs.length >= MAX_REFS) { showToast(`참조 사진은 ${MAX_REFS}장까지예요`, true); return false; }
-  if (!(helper.version >= BOARD_REF_VERSION)) { $('hfWarn').textContent = '콘티를 참조로 쓰려면 새 판 도우미가 필요해요. 설치 파일을 다시 받아 한 번 실행해 주세요.'; return false; }
+  if (helper.server ? !helper.features.includes('board-ref') : !(helper.version >= BOARD_REF_VERSION)) {
+    $('hfWarn').textContent = helper.server ? '팀 영상 서버가 콘티를 참조로 쓰는 기능을 아직 지원하지 않아요. 관리자에게 알려 주세요.' : '콘티를 참조로 쓰려면 새 판 도우미가 필요해요. 설치 파일을 다시 받아 한 번 실행해 주세요.';
+    return false;
+  }
   try {
-    const r = await call(`/storyboard/image?id=${encodeURIComponent(id)}`);
+    const r = await call(`/storyboard/image?id=${encodeURIComponent(id)}`, undefined, { timeoutMs: 120000 });   // 서버가 Higgsfield에서 2K 그림을 받아 오는 데 시간이 걸린다
     if (!/^data:image\/(png|jpeg|webp);base64,/.test(String(r.data || ''))) throw new Error('콘티 그림을 받지 못했어요.');
     refs.push(r.data);
     renderRefs(); checkReady(); updateCost();
@@ -8253,7 +8515,7 @@ function openFinalize(item) {
 
 async function confirmGenerate() {
   const dlg = $('hfConfirm'), go = $('hfGo');
-  if (go.disabled) return;
+  if (go.disabled || createBusy()) return;
   const finalize = dlg.dataset.mode === 'finalize';
   const model = chosenModel();
   const body = finalize ? { draft_job_id: dlg.dataset.draftId, resolution: $('hfRes').value } : {
@@ -8267,22 +8529,45 @@ async function confirmGenerate() {
     images: refs.slice(),
     frames: currentTask() === 'fl' && refs.length === 2
   };
-  const label = go.textContent;
   go.disabled = true; go.textContent = refs.length && !finalize ? '사진 올리고 접수하는 중…' : '접수하는 중…';
   // 완성 알림을 받을 수 있게 처음 한 번만 물어본다 (버튼을 누른 순간이라 브라우저가 허락 창을 띄울 수 있음)
   try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* 무시 */ }
+  const text = JSON.stringify(body);
+  const server = routeMode() === 'server';
+  const reused = server && !!pendingCreate && pendingCreate.sig === text;
+  const requestId = server ? (reused ? pendingCreate.id : newRequestId()) : '';
+  const listed = new Set(items.map(item => item.id));   // 보내기 전 목록에 이미 있던 영상
+  const mine = creating = { session };   // 기다리는 동안 로그아웃·다시 로그인하면 이 답은 화면에 쓰지 않는다
   try {
-    await call('/generate', { method: 'POST', body: JSON.stringify(body) });
+    const r = await call('/generate', { method: 'POST', body: text }, { long: true, requestId });
+    if (mine.session !== session) return;
+    pendingCreate = null;
     dlg.hidden = true;
-    showToast(finalize ? '✅ 확정을 접수했어요 — 완성되면 알려 드릴게요' : body.draft ? '✏️ 초안을 접수했어요 — 완성되면 알려 드릴게요' : '🎞 생성을 접수했어요 — 완성되면 알려 드릴게요');
+    /* 같은 번호로 다시 보냈더니 목록에 이미 있던 영상 번호가 왔다 = 앞서 누른 것이 접수돼 있었다 (서버는 같은 번호에 같은 답을 준다).
+       목록에 없던 번호면 서버가 이번에 새로 만든 것이다 (처음 요청이 서버에 닿지 않았거나, 서버가 다시 켜졌거나, 시간이 지났다) → 보통 안내.
+       번호는 이제 버렸으니, 같은 설정으로 하나 더 만들려면 한 번 더 누르면 된다 */
+    const already = reused && !!r && listed.has(r.id);
+    showToast(already ? '🎞 앞에서 누른 요청이 이미 접수돼 있었어요 — 「🎞 생성 결과」에 있는 그 영상이에요.'
+      : finalize ?'✅ 확정을 접수했어요 — 완성되면 알려 드릴게요' : body.draft ? '✏️ 초안을 접수했어요 — 완성되면 알려 드릴게요' : '🎞 생성을 접수했어요 — 완성되면 알려 드릴게요');
     try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ }
     load();
   } catch (error) {
-    $('hfWarn').textContent = String(error.message || error);
+    if (mine.session !== session) return;
+    /* 접수됐는지 모르면 번호를 남긴다 — 목록에 없어서 같은 설정으로 다시 누르면 서버가 같은 요청으로 알아봐 두 번 만들지 않는다 */
+    pendingCreate = server && (error.unknown || error.code === 'in_progress' || error.code === 'check_first') ? { sig: text, id: requestId } : null;
+    $('hfWarn').textContent = server && error.unknown && !error.code
+      ? '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 생성 결과」 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.'
+      : String(error.message || error);
+    if (server && error.unknown) load();   // 목록을 새로 받아 둔다 (접수됐으면 거기 보인다)
   } finally {
-    go.disabled = false; go.textContent = label;
+    if (creating === mine) creating = null;
+    /* 기다리는 사이 창을 닫았다 다른 방식(확정·새로 만들기)으로 다시 열었을 수 있다 → 지금 창에 맞는 이름으로 되돌린다 */
+    if (mine.session === session) { go.disabled = false; go.textContent = dlg.dataset.mode === 'finalize' ? '✅ 확정하기' : '🎞 만들기'; }
   }
 }
+let pendingCreate = null;   // 서버에서 접수됐는지 모르는 만들기 { sig, id }
+let creating = null;        // 지금 접수하는 중인 만들기 { session } — 다시 누르기를 막는다
+function createBusy() { return !!creating && creating.session === session; }
 // 대화의 「🎞 바로 영상 만들기」 칩 (자유대화 탭이 보낸다 — 탭끼리는 이벤트로만 이야기)
 window.addEventListener('seedance:make-video', event => {
   const boardId = event && event.detail && event.detail.boardId;
@@ -8301,7 +8586,7 @@ $('hfMakeBtn').addEventListener('click', async () => {
   if (canUse()) return openConfirm();
   await probe(true);   // 그 사이 켜졌을 수 있다 (직접 누른 때라 허용 전이어도 접속해 본다)
   if (canUse()) return openConfirm();
-  if (helper.found) { AITabs.select('results'); return; }   // 켜져 있는데 연결·로그인 문제 → 결과 탭의 안내를 보인다
+  if (helper.found || routeMode() !== 'helper') { AITabs.select('results'); return; }   // 연결·로그인 문제(팀 서버 포함) → 결과 탭의 안내를 보인다
   makeWhenReady = true;
   showToast('도우미가 꺼져 있어 다시 켜고 있어요… 「열기」를 묻는 창이 뜨면 허용해 주세요');
   startHelperApp();
@@ -8330,6 +8615,15 @@ function openSetup() {
 window.addEventListener('seedance:login', event => {
   if (FILE_MODE) return;
   const restored = !!(event.detail && event.detail.restored);   // 기억한 로그인으로 다시 열 때는 조용히
+  if (SERVER) {   // 보내는 곳이 바뀌었을 수 있다 (다시 로그인 창에서 다른 방법으로 들어옴) → 지난 연결·목록은 버린다
+    session++; clearTimeout(pollTimer); items = []; lastStatus = null; pendingCreate = null;
+    helper = { found: false, paired: false, cli: false, account: null, checked: false };
+  }
+  if (routeMode() === 'server') {
+    /* 팀 영상 서버: 설치·연결 안내는 없다. 바로 목록까지 받아 둔다 (만드는 중인 것이 있으면 다른 탭에 있어도 완성을 알린다) */
+    load().then(() => { if (canUse() && !restored) showToast('🎞 팀 영상 서버에 연결했어요'); });
+    return;
+  }
   probe().then(() => {
     if (canUse()) { if (!restored) showToast('🎞 Higgsfield도 연결했어요'); return; }
     let later = false;
@@ -8340,9 +8634,27 @@ window.addEventListener('seedance:login', event => {
   });
 });
 // 설치 안내가 도우미를 찾았다 → 이 탭도 다시 본다
-window.addEventListener('seedance:helper-ready', () => { if (!canUse()) load(); });
+window.addEventListener('seedance:helper-ready', () => { if (!canUse() && routeMode() === 'helper') load(); });
+// 로그아웃: 팀 서버든 도우미든 지난 연결·목록을 버린다 (다음 로그인이 다시 정한다)
+window.addEventListener('seedance:logout', () => {
+  if (!SERVER) return;   // 서버 주소가 없으면 예전 그대로 (도우미 연결을 유지)
+  session++; clearTimeout(pollTimer); clearInterval(waitTimer); clearInterval(accountPoll);
+  makeWhenReady = false; pendingCreate = null;
+  items = []; lastStatus = null; unseen = 0;
+  helper = { found: false, paired: false, cli: false, account: null, checked: true };
+  window.SeedanceHF = { connected: false };
+  const make = $('hfMakeBtn'); if (make) make.hidden = true;
+  const dlg = $('hfConfirm'); if (dlg) dlg.hidden = true;
+  closeSetup();
+  render(); updateBadge();
+  setTimeout(renderHelper, 0);   // 시작 화면이 로그인 방법을 지운 뒤에 그린다
+});
 
-if (!FILE_MODE) pairFromLink.then(() => probe());
+/* 처음 열 때: 서버 주소가 있으면 로그인(seedance:login)이 첫 확인을 맡는다 — 로그인 전에 이 컴퓨터의 도우미에 접속하면
+   비밀번호로 쓰는 사람에게도 브라우저의 「로컬 네트워크 접근」 허용 창이 뜬다. 시작 화면이 고장 났으면 예전처럼 바로 찾는다.
+   시작 화면은 이 탭보다 뒤에 있으므로 페이지가 다 읽힌 뒤(DOMContentLoaded)에 본다 */
+function firstProbe() { if (!SERVER || !window.SeedanceGate) probe(); }
+if (!FILE_MODE) pairFromLink.then(() => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', firstProbe, { once: true }); else firstProbe(); });
 
 AITabs.register({
   key: 'results', label: '🎞 생성 결과', panelId: 'aiPanelResults', buttonId: 'aiTabResults', order: 30,
@@ -8861,10 +9173,13 @@ AITabs.register({
    화면을 덮고 설치부터 안내한다. 3초마다 저절로 찾아보고, 도우미가 뜨면 저절로 걷힌다.
    · 연결한 적이 있는 컴퓨터(코드가 저장됨)면 설치 대신 도우미를 저절로 켠다(seedance-helper://start).
    · 파일로 연 메이커·다른 페이지 안에 든 메이커·Windows가 아닌 컴퓨터는 설치할 수 없으므로 덮지 않는다.
+   · 팀 영상 서버(MAKER_HF_SERVER_URL)가 있으면 「내 키로 로그인」한 뒤에만 시작한다 — 비밀번호로 쓰는 사람은 도우미가 필요 없다.
+     로그인 전에는 이 컴퓨터에 접속하지 않는다(브라우저의 허용 창이 뜨지 않게). 서버 주소가 비었거나 시작 화면이 고장 났으면 예전처럼 바로.
    이 스크립트가 고장 나면 안내가 뜨지 않을 뿐 메이커는 그대로 동작한다.
    ================================================================ */
 (function helperGate() {
   try {
+    const SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL : '';
     const HELPER = 'http://127.0.0.1:8766';
     const NEED = 6;                       // 6: 콘티를 영상 참조로 가져오기까지
     const TOKEN_KEY = 'seedanceHfHelperToken';
@@ -8903,6 +9218,8 @@ AITabs.register({
       return states.includes('denied') ? 'denied' : states.includes('prompt') ? 'prompt' : states.includes('granted') ? 'granted' : '';
     }
     let gate = null, timer = null, launched = false;
+    let started = false, launchTimer = null;   // 시작했는가 (서버가 있으면 「내 키로 로그인」 뒤에만)
+    let run = 0;                               // 시작할 때마다 올린다 — 멈추기 전에 시작한 확인·찾기가 다시 시작한 뒤에 끼어들지 않게
     /* 저절로 켜기는 1분에 한 번만 — 탭을 여럿 열거나 새로고침할 때마다 「시던스 도우미를 열까요?」가 또 뜨지 않게.
        사용자가 직접 누른 때(byUser)는 늘 켠다. 「영상 만들기」의 켜기도 이 함수를 쓴다 */
     const LAUNCH_KEY = 'seedanceHelperLaunchedAt';
@@ -8917,6 +9234,7 @@ AITabs.register({
       document.body.appendChild(a); a.click(); a.remove();
     }
     function show(state) {
+      if (!started) return;   // 멈춘 뒤에 끝난 확인이 덮개를 다시 띄우지 않게
       if (!gate) {
         gate = document.createElement('div');
         gate.className = 'gate hgate';
@@ -9054,15 +9372,19 @@ AITabs.register({
     try {
       const bc = new BroadcastChannel('seedance-maker');
       bc.addEventListener('message', event => {
-        if (!event.data || event.data.type !== 'installed' || window.SeedanceOpenedByInstall) return;
+        if (!started || !event.data || event.data.type !== 'installed' || window.SeedanceOpenedByInstall) return;
         moved = true;
         show('moved');
       });
     } catch (e) { /* 이 브라우저에 없으면 예전처럼 두 창이 남는다 */ }
     async function check(tryNow, waitMs) {
+      const my = run, alive = () => started && my === run;   // 멈췄다가 다시 시작했어도 이전 확인은 끝난 것으로 본다
+      if (!alive()) return false;                           // 비밀번호 로그인(팀 서버) — 이 컴퓨터의 도우미에 접속하지 않는다
       if (moved) return false;                              // 새 창으로 넘어갔다 — 이 창은 가만히 둔다
       if (asking && tryNow !== true) return false;          // 허용 창에 답하는 중 — 건드리지 않는다
+      /* 기다리는 사이 멈췄을 수 있다(로그아웃·비밀번호로 다시 로그인) → 기다린 뒤마다 다시 보고, 멈췄으면 켜기·덮기·알림을 하지 않는다 */
       const before = await localAccess();
+      if (!alive()) return false;
       const waitingForUser = before === 'prompt' || before === 'denied';
       let h = null;
       if (!waitingForUser) h = await health();
@@ -9074,13 +9396,16 @@ AITabs.register({
           /* 정책으로 이미 허용된 컴퓨터는 접속이 바로 된다 → 안내는 잠깐 기다렸다가, 그때까지 안 되면 보인다 (열 때마다 깜빡이지 않게) */
           const later = setTimeout(() => { showScreen(); if (before === 'prompt' && waitMs) setWait('브라우저 위쪽에 창이 뜨면 「허용」을 눌러 주세요…'); }, gate ? 0 : 700);
           try { h = await health(waitMs || window.SeedanceTestTryMs || 20000); } finally { asking--; clearTimeout(later); }
+          if (!alive()) return false;
           if (!h) showScreen();
           if (!h && gate && gate.dataset.state === 'ask') setWait(WAIT_ASK);
         } else showScreen();
       }
+      if (!alive()) return false;
       if (h) window.SeedanceHelperReached = true;   // 접속이 됐다 = 브라우저가 막지 않는다 → 다른 스크립트도 접속해도 된다
       if (h && Number(h.version) >= NEED) { hide(); return true; }
       const access = h ? 'granted' : (waitingForUser ? await localAccess() : before);
+      if (!alive()) return false;
       const state = h ? 'old'
         : access === 'denied' ? 'blocked'
         : access === 'prompt' ? 'ask'
@@ -9092,21 +9417,56 @@ AITabs.register({
     }
     window.SeedanceHelperGate = { check, launch, isOpen: () => !!gate };
     /* 설치를 마치고 이 탭으로 돌아오면 한 번 다시 시도한다 */
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && (gate || skipped)) check(true).catch(() => {}); });
-    check(true).then(ready => {
-      if (ready) return;
-      /* 설치(Node.js·로그인 포함)하는 30분 동안은 자주, 그 뒤로도 멈추지 않고 드물게 찾는다 — 멈추면 덮개가 걷히지 않은 채 남는다 */
-      const fastUntil = Date.now() + 30 * 60000;
-      const poll = () => {
-        timer = setTimeout(async () => {
-          if (await check().catch(() => false)) return;
-          poll();
-        }, Date.now() < fastUntil ? (window.SeedanceTestPollMs || 3000) : (window.SeedanceTestSlowPollMs || 30000));
-      };
-      poll();
-      /* 켜기가 오래 안 되면(설치가 지워졌거나 막힘) 10초 뒤 설치 안내로 바꾼다 */
-      setTimeout(() => { if (gate && gate.dataset.state === 'off') show('install'); }, window.SeedanceTestLaunchMs || 10000);
+    document.addEventListener('visibilitychange', () => { if (started && !document.hidden && (gate || skipped)) check(true).catch(() => {}); });
+    /* 로그인 직후에는 시작 화면이 물러나는 중이다(약 1초). 물러날 때 메이커를 누를 수 있게 풀어 버리므로, 다 물러난 뒤에 덮는다 */
+    function afterLoginScreen(fn) {
+      const key = document.getElementById('keyGate');
+      if (!key || key.hidden) { fn(); return; }
+      const watch = new MutationObserver(() => { if (key.hidden) { watch.disconnect(); fn(); } });
+      watch.observe(key, { attributes: true, attributeFilter: ['hidden'] });
+    }
+    function start(afterLogin) {
+      if (started) return;
+      started = true; run++;
+      const my = run;
+      if (afterLogin) { afterLoginScreen(() => begin(my)); return; }
+      begin(my);
+    }
+    function begin(my) {
+      const alive = () => started && my === run;   // 멈췄다가 다시 시작했으면 이 차례의 찾기는 끝낸다 (찾기가 둘로 겹치지 않게)
+      if (!alive()) return;
+      check(true).then(ready => {
+        if (ready || !alive()) return;
+        /* 설치(Node.js·로그인 포함)하는 30분 동안은 자주, 그 뒤로도 멈추지 않고 드물게 찾는다 — 멈추면 덮개가 걷히지 않은 채 남는다 */
+        const fastUntil = Date.now() + 30 * 60000;
+        const poll = () => {
+          timer = setTimeout(async () => {
+            if (!alive()) return;
+            if (await check().catch(() => false)) return;
+            if (alive()) poll();
+          }, Date.now() < fastUntil ? (window.SeedanceTestPollMs || 3000) : (window.SeedanceTestSlowPollMs || 30000));
+        };
+        poll();
+        /* 켜기가 오래 안 되면(설치가 지워졌거나 막힘) 10초 뒤 설치 안내로 바꾼다 */
+        launchTimer = setTimeout(() => { if (gate && gate.dataset.state === 'off') show('install'); }, window.SeedanceTestLaunchMs || 10000);
+      });
+    }
+    /* 멈춤: 비밀번호로 다시 들어왔거나 로그아웃했다 — 덮개를 걷고 찾기를 멈춘다 */
+    function stop() {
+      if (!started) return;
+      started = false;
+      clearTimeout(timer); clearTimeout(launchTimer);
+      release();
+    }
+    const via = () => (window.SeedanceRoute || {}).via || '';
+    if (!SERVER || !window.SeedanceGate) start(false);     // 서버 주소가 없음 · 시작 화면 고장 → 예전처럼 바로 (시작 화면 위를 덮는다)
+    else if (via() === 'key') start(true);
+    window.addEventListener('seedance:login', event => {
+      const how = (event && event.detail && event.detail.via) || via();
+      if (!SERVER) return;
+      if (how === 'key') start(true); else stop();
     });
+    window.addEventListener('seedance:logout', () => { if (SERVER && window.SeedanceGate) stop(); });
   } catch (error) {
     console.warn('[도우미 설치 안내] 꺼짐:', error);
     const left = document.getElementById('helperGate'); if (left) left.remove();
