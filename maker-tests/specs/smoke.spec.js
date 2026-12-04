@@ -29,8 +29,7 @@ test('업그레이드 탭 입력칸에서 Enter를 눌러도 페이지가 새로
   await page.click('#aiTabUpgrade');
   await page.evaluate(() => { window.__alive = true; });
   const statusBefore = await page.locator('#aiStatus').textContent();
-  await page.fill('#upSeconds', '23');
-  await page.locator('#upSeconds').press('Enter');
+  await page.locator('#upLink').press('Enter');   // 빈 링크 칸 — 아무 일도 없어야 한다
   expect(await page.evaluate(() => window.__alive)).toBe(true);
   await expect(page.locator('#aiStatus')).toHaveText(statusBefore);
 });

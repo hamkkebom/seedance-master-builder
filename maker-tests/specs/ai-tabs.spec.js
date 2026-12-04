@@ -12,16 +12,21 @@ const FAKE_GEMINI_KEY = 'AIzaFAKEfakeFAKEfakeFAKEfake0000';
 function geminiReply(object) {
   return { status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(object) }] } }] }) };
 }
+function deepSeekReply(object) {
+  return { status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(object) } }] }) };
+}
+/* 업그레이드 대화 요청인지 (B 구성 요청과 구분) */
+const isUpgradeChat = body => body.includes('업그레이드 도우미');
 
 async function expectUnlocked(page) {
-  for (const id of ['#aiApiKey', '#aiChatFinalizeBtn', '#aiChatSendBtn', '#upAnalyzeBtn']) await expect(page.locator(id)).toBeEnabled();
+  for (const id of ['#aiApiKey', '#aiChatFinalizeBtn', '#aiChatSendBtn', '#upChatSendBtn', '#upLink']) await expect(page.locator(id)).toBeEnabled();
 }
 
 test('자유대화: 실패해도 잠금이 풀리고 오류 메시지에서 키가 가려진다', async ({ page }) => {
   await openMaker(page);
   let locked = null;
   await page.route('https://api.deepseek.com/**', async route => {
-    locked = await page.evaluate(() => ({ busy: AITabs.isBusy(), chat: document.getElementById('aiChatFinalizeBtn').disabled, up: document.getElementById('upAnalyzeBtn').disabled }));
+    locked = await page.evaluate(() => ({ busy: AITabs.isBusy(), chat: document.getElementById('aiChatFinalizeBtn').disabled, up: document.getElementById('upChatSendBtn').disabled }));
     await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { message: `bad key ${FAKE_DS_KEY}` } }) });
   });
   await page.fill('#aiApiKey', FAKE_DS_KEY);
@@ -46,7 +51,7 @@ test('자유대화: 실패하면 보낸 메시지가 입력칸으로 되돌아�
   await expectUnlocked(page);
 });
 
-test('영상 업그레이드: A 분석은 키를 헤더로만 보내고, B 적용이 실패해도 대조표가 남고 잠금이 풀린다', async ({ page }) => {
+test('영상 업그레이드: 파일을 넣으면 바로 분석하고, 대화로 정리한 바꿀 점으로 B를 만든다 (B 적용이 실패해도 대조표가 남고 잠금이 풀린다)', async ({ page }) => {
   await openMaker(page);
   const geminiRequests = [];
   await page.route('https://generativelanguage.googleapis.com/**', async route => {
@@ -55,30 +60,116 @@ test('영상 업그레이드: A 분석은 키를 헤더로만 보내고, B 적�
     const isPlan = (request.postData() || '').includes('광고주 피드백');
     await route.fulfill(isPlan
       ? geminiReply({ changes: [{ feedback: '강렬함이 부족', change: '컷 4에 아빠의 강한 대사 추가' }], plan: { subject: '한국 가족', cuts: Array.from({ length: 6 }, (_, i) => ({ scene: `장면 ${i + 1}`, dialog: i === 3 ? '사주천궁이 오케이면, 나도 오케이!' : '', narration: false })) }, voiceNote: '아빠: 굵은 목소리', musicNote: '코믹', editNotes: ['OK! 효과자막'] })
-      : geminiReply({ seconds: 17.6, format: 'dialog', summary: '결혼 반대 → 궁합 결과로 허락', cuts: [{ start: 0, end: 4, scene: '거실', camera: '풀샷', speech: '이 결혼 절대 허락 못한다!', speaker: '아빠', sound: '' }] }));
+      : geminiReply({ seconds: 17.6, format: 'dialog', summary: '결혼 반대 → 궁합 결과로 허락', cuts: [{ start: 0, end: 4, scene: '거실', camera: '풀샷', speech: '이 결혼 절대 허락 못한다!', speaker: '아빠', sound: '' }], issues: ['아빠 반응이 약함'] }));
   });
-  await page.route('https://api.deepseek.com/**', route => route.fulfill({ status: 503, body: 'busy' }));
+  const chatBodies = [];
+  await page.route('https://api.deepseek.com/**', async route => {
+    const body = route.request().postData() || '';
+    if (!isUpgradeChat(body)) return route.fulfill({ status: 503, body: 'busy' });   // B 구성(메이커 적용)은 실패시킨다
+    chatBodies.push(JSON.parse(body));
+    await route.fulfill(deepSeekReply({
+      reply: '좋아요. 컷 4에 "사주천궁이 오케이면, 나도 오케이!"를 넣고 23초로 만들게요.',
+      suggestions: ['좋아요'],
+      brief: { feedback: '- 강렬함이 부족\n- 컷 4: "사주천궁이 오케이면, 나도 오케이!"', keep: '- 인물 그대로', seconds: 23, format: 'dialog', keepVoice: false, usePhoto: false },
+      ready: false
+    }));
+  });
 
   await page.click('#aiTabUpgrade');
+  await expect(page.locator('#upChatLog')).toContainText('고칠 영상 A를 위에 넣어 주세요');
   await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);
   await page.setInputFiles('#upFile', { name: 'a.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not really a video') });
-  await page.fill('#upFeedback', '강렬함이 부족 / 사주천궁이라면 ok');
-  await page.click('#upAnalyzeBtn');
+  /* 넣자마자 분석 → 도우미가 A 요약과 고칠 점으로 말을 건다 */
   await expect(page.locator('#upAnalysis')).toHaveValue(/이 결혼 절대 허락 못한다!/);
+  await expect(page.locator('#upChatLog')).toContainText('영상 A를 봤어요. 결혼 반대 → 궁합 결과로 허락');
+  await expect(page.locator('#upChatLog')).toContainText('아빠 반응이 약함');
+  await expect(page.locator('#upChatSuggest')).toContainText('A 목소리 그대로');   // 파일이라 목소리 유지를 고를 수 있다
   expect(geminiRequests[0].header).toBe(FAKE_GEMINI_KEY);
   expect(geminiRequests[0].url).not.toContain(FAKE_GEMINI_KEY);
+  expect(geminiRequests[0].body).toContain('inlineData');
 
   await page.fill('#aiApiKey', FAKE_DS_KEY);
-  await page.fill('#upSeconds', '23');
-  await page.click('#upBuildBtn');
+  await page.fill('#upChatInput', '강렬함이 부족하대. 4번째에 사주천궁이라면 ok 넣어 주고 23초로');
+  await page.locator('#upChatInput').press('Enter');
+  await expect(page.locator('#upChatLog')).toContainText('23초로 만들게요');
+  await expect(page.locator('#upChatInput')).toHaveValue('');
+  /* 대화 요청: A 분석은 system에, 지금까지의 brief는 마지막 사용자 말 앞에 붙는다 · 생각 모드(low) · JSON 모드 */
+  expect(chatBodies).toHaveLength(1);
+  expect(chatBodies[0].messages[0].content).toContain('이 결혼 절대 허락 못한다!');
+  expect(chatBodies[0].messages.at(-1).content).toContain('[지금까지 정리한 brief]');
+  expect(chatBodies[0].messages.at(-1).content).toContain('4번째에 사주천궁이라면 ok');
+  expect(chatBodies[0]).toMatchObject({ reasoning_effort: 'low', max_tokens: 16000, response_format: { type: 'json_object' } });
+
+  /* 빠른 답의 「🎬 B 만들기」 → 정리한 바꿀 점·길이로 B 기획 요청 */
+  await page.locator('#upChatSuggest .ai-chip', { hasText: '🎬 B 만들기' }).click();
   await expect(page.locator('#aiStatus')).toHaveAttribute('data-state', 'error');
+  const plan = geminiRequests.find(item => item.body.includes('광고주 피드백'));
+  expect(plan.body).toContain('사주천궁이 오케이면, 나도 오케이!');
+  expect(plan.body).toContain('B 길이는 23초');
+  expect(plan.body).toContain('인물 그대로');
   await expect(page.locator('#upResult')).toContainText('컷 4에 아빠의 강한 대사 추가');
   await expect(page.locator('#upResult')).toContainText('사주천궁이 오케이면, 나도 오케이!');
   await expect(page.locator('#aiStatus')).not.toContainText(FAKE_DS_KEY);
   await expectUnlocked(page);
 });
 
-test('영상 업그레이드 · 목소리 음색 유지: A에서 목소리 WAV를 뽑고, B를 참조 영상(음성 1)으로 구성 요청한다', async ({ page }) => {
+test('영상 업그레이드: 유튜브 링크는 Gemini가 직접 보고(파일을 올리지 않음), 길이·비율은 분석 결과로 채운다', async ({ page }) => {
+  await openMaker(page);
+  const bodies = [];
+  await page.route('https://generativelanguage.googleapis.com/**', async route => {
+    bodies.push(route.request().postData() || '');
+    await route.fulfill(geminiReply({ seconds: 15, ratio: '9:16', format: 'song', summary: '치킨 CM송', cuts: [{ start: 0, end: 15, scene: '치킨집', camera: '클로즈업', speech: '바삭바삭 치킨', speaker: '보컬', sound: '' }] }));
+  });
+  await page.click('#aiTabUpgrade');
+  await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);
+  /* 아직 영상 A가 없을 때 대화창에 링크를 보내도 그 영상으로 시작한다 */
+  await page.fill('#upChatInput', 'https://youtu.be/AbCdEfGhI_1?si=xyz 이거 고쳐 줘');
+  await page.locator('#upChatInput').press('Enter');
+  await expect(page.locator('#upChatLog')).toContainText('영상 A를 봤어요. 치킨 CM송');
+  expect(bodies).toHaveLength(1);
+  const request = JSON.parse(bodies[0]);
+  expect(request.contents[0].parts[0]).toEqual({ fileData: { fileUri: 'https://www.youtube.com/watch?v=AbCdEfGhI_1' } });
+  expect(bodies[0]).not.toContain('inlineData');
+  await expect(page.locator('#upLink')).toHaveValue('https://www.youtube.com/watch?v=AbCdEfGhI_1');
+  await expect(page.locator('#upMeta')).toHaveText('유튜브 · 15초 · 9:16 · 컷 1개');
+  await expect(page.locator('#upAnalysis')).toHaveValue(/CM송 · 길이 15초 · 비율 9:16/);
+  await expect(page.locator('#upChatSuggest')).not.toContainText('A 목소리 그대로');   // 링크는 목소리를 뽑을 수 없다
+  await expect(page.locator('#upBuildBtn')).toBeEnabled();
+
+  /* 유튜브가 아닌 링크는 파일로 넣으라고 알린다 */
+  await page.fill('#upLink', 'https://example.com/video.mp4');
+  await page.click('#upLinkBtn');
+  await expect(page.locator('#aiStatus')).toContainText('파일 첨부');
+  await expect(page.locator('#upChatLog')).toContainText('치킨 CM송');   // 넣었던 A는 그대로
+});
+
+test('영상 업그레이드: Gemini 키 없이 넣으면 「다시 분석하기」로 이어서 분석하고, 「＋ 새로 시작」은 대화까지 비운다', async ({ page }) => {
+  await openMaker(page);
+  let calls = 0;
+  await page.route('https://generativelanguage.googleapis.com/**', async route => {
+    calls++;
+    await route.fulfill(geminiReply({ seconds: 10, format: 'dialog', summary: '상담 광고', cuts: [{ start: 0, end: 10, scene: '상담실', camera: '미디엄', speech: '안녕하세요', speaker: '상담사', sound: '' }] }));
+  });
+  await page.click('#aiTabUpgrade');
+  await page.fill('#upLink', 'https://www.youtube.com/shorts/AbCdEfGhI_2');
+  await page.click('#upLinkBtn');
+  await expect(page.locator('#aiStatus')).toContainText('Gemini API 키가 필요해요');
+  await expect(page.locator('#upGeminiKey')).toBeFocused();
+  expect(calls).toBe(0);
+  await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);
+  await page.locator('#upChatLog .ai-chip', { hasText: '다시 분석하기' }).click();
+  await expect(page.locator('#upChatLog')).toContainText('영상 A를 봤어요. 상담 광고');
+  expect(calls).toBe(1);
+
+  await page.click('#upResetBtn');
+  await expect(page.locator('#upChatLog')).toContainText('고칠 영상 A를 위에 넣어 주세요');
+  await expect(page.locator('#upChatLog')).not.toContainText('상담 광고');
+  await expect(page.locator('#upLink')).toHaveValue('');
+  await expect(page.locator('#upBuildBtn')).toBeDisabled();
+  await expect(page.locator('#upMeta')).toHaveText('');
+});
+
+test('영상 업그레이드 · 목소리 음색 유지: 대화로 정한 목소리 유지면 A에서 목소리 WAV를 뽑고, B를 참조 영상(음성 1)으로 구성 요청한다', async ({ page }) => {
   await openMaker(page);
   await page.route('https://generativelanguage.googleapis.com/**', async route => {
     const isPlan = (route.request().postData() || '').includes('광고주 피드백');
@@ -88,20 +179,23 @@ test('영상 업그레이드 · 목소리 음색 유지: A에서 목소리 WAV�
   });
   let composerBody = '';
   await page.route('https://api.deepseek.com/**', async route => {
-    composerBody = route.request().postData() || '';
+    const body = route.request().postData() || '';
+    if (isUpgradeChat(body)) {
+      return route.fulfill(deepSeekReply({ reply: 'A 목소리 그대로, 더 자연스럽게 카메라를 움직일게요. 바로 만들게요.', suggestions: [], brief: { feedback: '- 더 자연스럽게, 카메라 움직임', keep: '', seconds: null, format: 'dialog', keepVoice: true, usePhoto: false }, ready: true }));
+    }
+    composerBody = body;
     await route.fulfill({ status: 503, body: 'busy' });
   });
 
   await page.click('#aiTabUpgrade');
   await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);
   await page.setInputFiles('#upFile', { name: 'voice-sample.webm', mimeType: 'video/webm', buffer: readFileSync(VOICE_FIXTURE) });
-  await page.fill('#upFeedback', '더 자연스럽게, 카메라 움직임');
-  await page.check('#upKeepVoice');
-  await page.click('#upAnalyzeBtn');
   await expect(page.locator('#upAnalysis')).toHaveValue(/안녕하세요/);
   await page.fill('#aiApiKey', FAKE_DS_KEY);
-  await page.click('#upBuildBtn');
-  await expect(page.locator('#aiStatus')).toHaveAttribute('data-state', 'error');   // DeepSeek는 가짜로 실패시킴
+  /* 「바로 만들어 줘」 → 도우미가 ready를 주면 B 만들기가 이어서 돈다 */
+  await page.fill('#upChatInput', '더 자연스럽게 카메라 움직이고 목소리는 그대로. 바로 만들어 줘');
+  await page.click('#upChatSendBtn');
+  await expect(page.locator('#aiStatus')).toHaveAttribute('data-state', 'error');   // B 구성(DeepSeek)은 가짜로 실패시킴
 
   /* 목소리 파일: 앞 무음을 건너뛰어 약 0.4초부터, 1.5초 남짓, 올바른 WAV */
   const link = page.locator('#upVoiceDownload');
