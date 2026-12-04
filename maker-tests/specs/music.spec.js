@@ -6,15 +6,25 @@ import { blockNetwork, collectErrors, openMaker, MAKER_URL } from './helpers.js'
 const PROXY = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
 const TOKEN = 'mk1.9999999999999.' + 'c'.repeat(64);
 
-/* AI는 축마다 보기 key만 고른다 (순서는 일부러 섞었다 — 메이커가 정해진 순서로 잇는다) */
-const BGM = { axes: { use: ['vo'], exclude: ['vocals'], tempo: ['relaxed'], genre: ['lofi'], kind: ['bgm'], inst: ['epiano', 'drums'], mood: ['calm', 'warm'], prod: ['lofi'], model: ['v6'], length: ['auto'], variety: ['exact'] }, title: '노을 산책', lyrics: '', detail: 'gentle swing feel', excludeExtra: '', durationSec: 0 };
+/* 고정 축(종류·모델·길이·목소리·수노 변주…)은 보기 key만 고르고, 칸(장르·분위기·템포·악기…)은 AI가 영어 구절을 지어 쓴다.
+   칸 순서는 일부러 섞었다 — 메이커가 정해진 순서로 잇는다 */
+const BGM = {
+  axes: { kind: ['bgm'], model: ['v6'], length: ['auto'], variety: ['exact'] },
+  slots: { use: 'unobtrusive background, leaves space for voice-over', exclude: 'vocals, humming', tempo: 'relaxed, 85 BPM', genre: 'lo-fi hip hop', inst: 'electric piano, drums', mood: 'calm, peaceful, warm', prod: 'lo-fi texture, vinyl crackle' },
+  title: '노을 산책', lyrics: '', detail: 'gentle swing feel', durationSec: 0
+};
 /* 메이커가 이어 붙여 수노에 그대로 보내는 스타일: 종류 → 장르 → 분위기 → 템포 → 악기 → 소리 질감 → 쓰임 → 덧붙임 */
 const BGM_STYLE = 'instrumental, no vocals, lo-fi hip hop, calm, peaceful, warm, relaxed, 85 BPM, electric piano, drums, lo-fi texture, vinyl crackle, unobtrusive background, leaves space for voice-over, gentle swing feel';
 const BGM_REPLY = { reply: '15초 영상에 맞춰 20초짜리 잔잔한 배경음악으로 정했어요. 이대로 만들까요? 한 번에 2곡이 나와요.', suggestions: ['조금 더 밝게'], brief: BGM, ready: true, make: false };
 const LYRICS = '[Verse]\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요\n[Chorus]\n괜찮아요 오늘도\n천천히 걸어가요';
-const SONG = { axes: { kind: ['song'], model: ['v6'], length: ['120'], genre: ['kballad'], mood: ['warm', 'comforting'], tempo: ['slow'], inst: ['piano', 'strings'], vocal: ['female'], timbre: ['soft'], lang: ['ko'], form: ['short'], variety: ['exact'] }, title: '천천히 걸어가요', lyrics: LYRICS, detail: '', excludeExtra: '', durationSec: 0 };
-const SONG_STYLE = 'Korean ballad, warm, comforting, slow, 72 BPM, piano, strings, female vocals, soft warm vocals, Korean lyrics';
+const SONG = {
+  axes: { kind: ['song'], model: ['v6'], length: ['120'], vocal: ['female'], variety: ['exact'] },
+  slots: { genre: 'Korean ballad', mood: 'warm, comforting', tempo: 'slow, 72 BPM', inst: 'piano, strings', timbre: 'soft warm vocals', lang: 'Korean lyrics', form: 'short verse-chorus song' },
+  title: '천천히 걸어가요', lyrics: LYRICS, detail: '', durationSec: 0
+};
+const SONG_STYLE = 'Korean ballad, warm, comforting, slow, 72 BPM, piano, strings, female vocals, soft warm vocals, Korean lyrics, short verse-chorus song';
 const withAxes = (brief, axes, more = {}) => Object.assign({}, brief, { axes: Object.assign({}, brief.axes, axes) }, more);
+const withSlots = (brief, slots, more = {}) => Object.assign({}, brief, { slots: Object.assign({}, brief.slots, slots) }, more);
 
 /* 가짜 중계 서버: 비밀번호 로그인 · DeepSeek(서버 경유) · 수노(/suno/*) — 받은 요청을 모두 적어 둔다 */
 async function fakeRelay(page, opts = {}) {
@@ -122,6 +132,9 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   await expect(card).toContainText('노을 산책');
   await expect(card).toContainText('20초 (자동 — 영상 15초 + 여유 5초)');   // 자동 길이 = 메이커 영상 15초 + 5초
   await expect(card).toContainText('85 BPM');
+  await expect(card.locator('dt', { hasText: '쓰임' })).toHaveCount(1);     // 칸마다 AI가 쓴 글 그대로
+  await expect(card).toContainText('unobtrusive background, leaves space for voice-over');
+  await expect(card.locator('dt', { hasText: '목소리' })).toHaveCount(0);  // 배경음악에는 목소리 줄이 없다
   await expect(card).toContainText('V6 (최신)');
   await expect(card).toContainText('프롬프트 그대로');
   await expect(card.locator('pre.mu-style')).toHaveText(BGM_STYLE);        // 수노에 보내는 스타일을 카드에 그대로
@@ -133,12 +146,16 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   expect(system).toContain('instrumental');
   expect(system).toContain('[Chorus]');
   expect(system).toContain('가수·밴드');
-  /* 축 계약: 축·보기 key·붙을 영어 문구·기본값을 AI에게 그대로 보여 준다 */
+  /* 축 계약: 고정 축의 보기 key와, 칸의 이름·꼭 채울지·규칙·예시를 AI에게 그대로 보여 준다 */
   expect(system).toContain('[축 계약]');
-  expect(system).toContain('"id":"genre"');
-  expect(system).toContain('"key":"lofi","label":"로파이","text":"lo-fi hip hop"');
+  expect(system).toContain('"id":"genre","title":"장르","required":true');
+  expect(system).toContain('"id":"tempo","title":"템포","required":true,"hint":"\\"NN BPM\\" 숫자를 꼭 넣는다');
+  expect(system).toContain('"examples":["warm Korean ballad"');
   expect(system).toContain('"key":"v6wild"');
-  expect(system).toContain('"defaults":{"kind":"bgm","model":"v6","length":"auto","variety":"exact"');
+  expect(system).toContain('"slotMaxChars":60');
+  expect(system).toContain('"defaults":{"kind":"bgm","model":"v6","length":"auto","variety":"exact"}');
+  expect(system).toContain('"slotDefaults":{"lang":"Korean lyrics"}');
+  expect(system).toContain('예시일 뿐');                            // 예시는 베끼지 말고 이 음악에 맞게 짓는다
   expect(system).not.toContain('V4');
   const last = st.chats[0].messages.at(-1).content;
   expect(last).toContain('메이커 영상 길이: 15초');
@@ -218,7 +235,8 @@ test('음악 탭: 노래는 가사·목소리까지 보내고, "만들어 줘"�
   await expect(card).toContainText('노래 (가사 있음)');
   await expect(card).toContainText('2분');
   await expect(card).toContainText('여성');
-  await expect(card).toContainText('짧은 노래 — 1절 + 후렴');
+  await expect(card.locator('dt', { hasText: '짜임' })).toHaveCount(1);
+  await expect(card).toContainText('short verse-chorus song');
   await expect(card.locator('pre.mu-style')).toHaveText(SONG_STYLE);
   await expect(card.locator('pre.mu-negative')).toHaveCount(0);       // 빼는 소리를 정하지 않았으면 보내지 않는다
   await expect(card.locator('summary')).toHaveText('가사 보기 (4줄 · 이대로 보내요)');
@@ -247,12 +265,12 @@ test('음악 탭: 노래는 가사·목소리까지 보내고, "만들어 줘"�
   await expect(page.locator('#muList .mu-item')).toHaveCount(1);
 });
 
-test('음악 탭: 노래 자동 길이는 가사 줄 수·템포로 계산하고, [End] 는 한 번만 — 페이드 아웃이면 붙이지 않는다', async ({ page }) => {
-  /* AI가 [End] 까지 써서 돌려줘도 메이커가 끝맺음 축을 보고 한 번만 붙인다 */
+test('음악 탭: 노래 자동 길이는 가사 줄 수·템포 칸의 BPM으로 계산하고, [End] 는 한 번만 — 끝맺음 칸에 fade가 있으면 붙이지 않는다', async ({ page }) => {
+  /* AI가 [End] 까지 써서 돌려줘도 메이커가 끝맺음 칸을 보고 한 번만 붙인다 */
   const auto = withAxes(SONG, { length: ['auto'] }, { lyrics: `${LYRICS}\n[End]` });
   const st = await setup(page, { replies: [
     { reply: '가사 길이에 맞춰 길이를 정했어요.', suggestions: [], brief: auto, ready: true, make: false },
-    { reply: '끝을 페이드 아웃으로 바꿔 만들게요.', suggestions: [], brief: withAxes(auto, { ending: ['fade'] }), ready: true, make: true }
+    { reply: '끝을 페이드 아웃으로 바꿔 만들게요.', suggestions: [], brief: withSlots(auto, { ending: 'slow fade-out ending' }), ready: true, make: true }
   ] });
   await talkUntilCard(page, '할머니께 드리는 짧은 노래');
   const card = page.locator('#muChatLog .mu-card');
@@ -273,19 +291,22 @@ test('음악 탭: 노래 자동 길이는 가사 줄 수·템포로 계산하고
   expect(context).toContain('길이: 35초 (자동 — 가사 4줄 · 72 BPM + 여유 5초)');
   expect(context).toContain('아직 정할 것: 없음');
   expect(context).toContain('"length":["auto"]');
+  expect(context).toContain('"slots":{"genre":"Korean ballad"');
   expect(context).not.toContain('[End]');
   expect(asked[0]).toContain('길이: 35초 (자동 — 가사 4줄 · 72 BPM + 여유 5초)');
-  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: `${SONG_STYLE}, fade-out ending`, duration: 35, variety: 0, lyrics: LYRICS, vocalGender: 'f' });
+  /* 끝맺음 칸 글은 짜임 다음 자리에 들어간다 */
+  const FADE_STYLE = SONG_STYLE.replace('short verse-chorus song', 'short verse-chorus song, slow fade-out ending');
+  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: FADE_STYLE, duration: 35, variety: 0, lyrics: LYRICS, vocalGender: 'f' });
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);   // 끝맺음이 바뀌어 카드를 새로 냈다
-  await expect(page.locator('#muChatLog .mu-card').nth(1).locator('pre.mu-style')).toHaveText(`${SONG_STYLE}, fade-out ending`);
+  await expect(page.locator('#muChatLog .mu-card').nth(1).locator('pre.mu-style')).toHaveText(FADE_STYLE);
 });
 
 test('음악 탭: AI가 brief를 일부만 돌려줘도 정한 음악을 지우지 않고, 부딪히는 빼는 소리는 버린다', async ({ page }) => {
-  const SINGRAP_STYLE = 'Korean ballad, warm, comforting, slow, 72 BPM, piano, strings, female vocals, soft warm vocals, sung hooks with rap verses, Korean lyrics';
+  const SINGRAP_STYLE = 'Korean ballad, warm, comforting, slow, 72 BPM, piano, strings, female vocals, soft warm vocals, sung hooks with rap verses, Korean lyrics, short verse-chorus song';
   const st = await setup(page, { replies: [
     { reply: '가사를 써 봤어요.', suggestions: [], brief: Object.assign({}, SONG, { lyrics: `${LYRICS}\n[ End ]\n[End]` }), ready: true, make: false },
     /* 바뀐 것만: 제목 · 길이(숫자 하나로) · 부르는 방식 · 빼는 소리 — 종류·가사·장르는 빠졌다 */
-    { reply: '제목을 바꾸고 랩을 조금 넣었어요.', suggestions: [], brief: { title: '새 제목', axes: { length: 60, delivery: ['singrap'], exclude: ['rap', 'autotune'] } }, ready: true, make: false },
+    { reply: '제목을 바꾸고 랩을 조금 넣었어요.', suggestions: [], brief: { title: '새 제목', axes: { length: 60 }, slots: { delivery: 'sung hooks with rap verses', exclude: 'rap, autotune' } }, ready: true, make: false },
     { reply: '네, 이대로 만들게요.', suggestions: [], brief: {}, ready: true, make: true }   // 빈 brief = 바뀐 것 없음
   ] });
   await talkUntilCard(page, '할머니께 드리는 노래');
@@ -329,48 +350,104 @@ test('음악 탭: 카드를 낸 뒤 메이커 영상 길이를 바꾸면, 만들
   expect(st.generate[0]).toEqual({ kind: 'bgm', model: 'V6', title: '노을 산책', style: BGM_STYLE, duration: 35, variety: 0, negativeTags: 'vocals, humming' });
 });
 
-test('음악 탭: AI가 계약에 없는 축·보기를 내면 버리고, 빠진 핵심 축은 「아직 정할 것」으로 남겨 만들지 않는다', async ({ page }) => {
+test('음악 탭: 계약에 없는 축·칸은 버리고 칸 글은 다듬는다 — 꼭 채울 칸이 비거나 템포에 BPM이 없으면 「아직 정할 것」으로 남겨 만들지 않는다', async ({ page }) => {
   const messy = {
     axes: {
       kind: ['bgm'], model: ['v7'], length: ['45'],                        // 없는 모델·길이 → 기본값(V6 · 자동)
-      genre: ['lofi', 'kpop'],                                             // 하나만 고르는 축 → 첫 번째만
-      mood: ['calm', 'warm', 'dreamy', 'sad'],                             // 3개까지
-      tempo: ['superfast'],                                                // 없는 보기 → 템포가 빠진다
-      vocal: ['female'], flow: ['chorusup'], exclude: ['english', 'rap'],  // 배경음악에 안 맞는 축·보기 → 뺀다
-      inst: 'piano', foo: ['bar']                                          // 글자 하나도 받는다 · 없는 축은 버린다
+      vocal: ['female'],                                                   // 배경음악에 안 맞는 축 → 뺀다
+      genre: ['lo-fi hip hop'], foo: ['bar']                               // 칸 글을 axes 에 넣어 보내도 칸으로 받는다 · 없는 축은 버린다
     },
-    title: '시험 음악', lyrics: '배경음악에는 가사를 보내지 않는다', detail: '', excludeExtra: 'sirens', durationSec: 0
+    slots: {
+      mood: 'calm [dreamy] {soft}',                                        // 꼬리표 글자는 뺀다
+      tempo: 'medium pace',                                                // BPM 숫자가 없다 → 아직 정할 것
+      inst: 'soft piano, warm pads, gentle mallets, airy flute, light shaker, distant bells',   // 60자 넘으면 쉼표 앞에서 자른다
+      timbre: 'airy vocals',                                               // 노래에만 쓰는 칸 → 뺀다
+      exclude: 'piano, sirens',                                            // 악기 칸에 쓴 「piano」 빼기는 버린다
+      foo: 'bar'                                                           // 없는 칸은 버린다
+    },
+    title: '시험 음악', lyrics: '배경음악에는 가사를 보내지 않는다', detail: '', durationSec: 0
   };
-  const fixed = Object.assign({}, messy, { axes: Object.assign({}, messy.axes, { tempo: ['mid'] }) });
+  const STYLE = 'instrumental, no vocals, lo-fi hip hop, calm dreamy soft, medium pace, soft piano, warm pads, gentle mallets, airy flute';
+  const DONE_STYLE = 'instrumental, no vocals, lo-fi hip hop, calm, dreamy, medium pace, 100 BPM, soft piano, warm pads, gentle mallets, airy flute';
   const st = await setup(page, { replies: [
     { reply: '템포를 정해 주세요.', suggestions: [], brief: messy, ready: true, make: false },
-    { reply: '보통 빠르기로 할게요.', suggestions: [], brief: fixed, ready: true, make: false }
+    /* 바뀐 것만: 템포에 BPM을 넣고, 분위기 칸은 ""로 비운다 */
+    { reply: '보통 빠르기로 할게요. 분위기는 다시 정해요.', suggestions: [], brief: { slots: { tempo: 'medium pace, 100 BPM', mood: '' } }, ready: true, make: false },
+    { reply: '분위기를 채웠어요.', suggestions: [], brief: { slots: { mood: 'calm, dreamy' } }, ready: true, make: false }
   ] });
   await talkUntilCard(page, '잔잔한 배경음악');
   const card = page.locator('#muChatLog .mu-card');
   await expect(card).toContainText('아직 정할 것');
-  await expect(card).toContainText('템포');
+  await expect(card).toContainText('템포의 BPM 숫자');
   await expect(card).toContainText('V6 (최신)');
   await expect(card).toContainText('30초 (자동 — 영상 길이를 몰라 30초)');
   await expect(card).not.toContainText('여성');
+  await expect(card).not.toContainText('airy vocals');
+  await expect(card).not.toContainText('bar');
+  await expect(card).not.toContainText('piano, sirens');               // 빼는 소리는 보내는 값만 보인다
   await expect(card.locator('.mu-lyrics')).toHaveCount(0);
-  await expect(card.locator('pre.mu-style')).toHaveText('instrumental, no vocals, lo-fi hip hop, calm, peaceful, warm, dreamy, piano');
-  await expect(card.locator('pre.mu-negative')).toHaveText('rap, sirens');
-  await expect(page.locator('#muGo')).toBeDisabled();                  // AI가 ready라고 해도 핵심 축이 빠지면 만들지 않는다
+  await expect(card.locator('pre.mu-style')).toHaveText(STYLE);
+  await expect(card.locator('pre.mu-negative')).toHaveText('sirens');
+  await expect(page.locator('#muGo')).toBeDisabled();                  // AI가 ready라고 해도 BPM이 없으면 만들지 않는다
   await expect(page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' })).toHaveCount(0);
 
   await page.fill('#muChatInput', '보통 빠르기로');
   await page.locator('#muChatInput').press('Enter');
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
-  expect(st.chats[1].messages.at(-1).content).toContain('아직 정할 것: 템포');
+  expect(st.chats[1].messages.at(-1).content).toContain('아직 정할 것: 템포의 BPM 숫자');
   const card2 = page.locator('#muChatLog .mu-card').nth(1);
-  await expect(card2).not.toContainText('아직 정할 것');
-  await expect(card2.locator('pre.mu-style')).toHaveText('instrumental, no vocals, lo-fi hip hop, calm, peaceful, warm, dreamy, mid-tempo, 100 BPM, piano');
+  await expect(card2).toContainText('아직 정할 것');
+  await expect(card2.locator('dd').last()).toHaveText('분위기');        // 비운 분위기 칸 = 꼭 채울 칸이 비었다
+  await expect(page.locator('#muGo')).toBeDisabled();
+
+  await page.fill('#muChatInput', '차분하고 몽환적으로');
+  await page.locator('#muChatInput').press('Enter');
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(3);
+  const card3 = page.locator('#muChatLog .mu-card').nth(2);
+  await expect(card3).not.toContainText('아직 정할 것');
+  await expect(card3.locator('pre.mu-style')).toHaveText(DONE_STYLE);  // 일부만 와도 나머지 칸은 지난 값 그대로
   await expect(page.locator('#muGo')).toBeEnabled();
   page.on('dialog', dialog => dialog.accept());
   await page.click('#muGo');
   await expect.poll(() => st.generate.length).toBe(1);
-  expect(st.generate[0]).toEqual({ kind: 'bgm', model: 'V6', title: '시험 음악', style: 'instrumental, no vocals, lo-fi hip hop, calm, peaceful, warm, dreamy, mid-tempo, 100 BPM, piano', duration: 30, variety: 0, negativeTags: 'rap, sirens' });
+  expect(st.generate[0]).toEqual({ kind: 'bgm', model: 'V6', title: '시험 음악', style: DONE_STYLE, duration: 30, variety: 0, negativeTags: 'sirens' });
+});
+
+test('음악 탭: 칸 글 다듬기 — 긴 템포도 BPM은 지키고, 낱말 가운데서 자르지 않고, "no drums"·"no fade-out" 같은 아니라는 말은 넣는 소리로 보지 않는다', async ({ page }) => {
+  const tricky = withSlots(SONG, {
+    genre: ['Korean ballad', '  ', 'acoustic'],                                          // 배열 · 빈 글은 버린다
+    mood: 'a warm and gently swaying ocean breeze sunset atmosphere with soft lights',     // 쉼표가 없으면 낱말 사이에서 자른다
+    tempo: 'relaxed, swaying like a slow beach walk, unhurried feel, 85 BPM',             // 63자 — 끝의 BPM이 잘려 나가지 않게
+    inst: 'warm piano, soft strings',
+    ending: 'clean ending, no fade-out',                                                  // 아니라고 했다 → [End] 를 붙인다
+    prod: 'sparse mix, no drums',                                                         // 「no drums」는 넣는 소리가 아니다
+    exclude: 'drums, vocal harmonies, string'                                             // drums 는 남고, string 은 악기 칸의 strings 와 부딪혀 버린다
+  });
+  const STYLE = 'Korean ballad, acoustic, a warm and gently swaying ocean breeze sunset atmosphere, relaxed, swaying like a slow beach walk, 85 BPM, warm piano, soft strings, female vocals, soft warm vocals, Korean lyrics, short verse-chorus song, clean ending, no fade-out, sparse mix, no drums';
+  const STYLE2 = STYLE.replace('relaxed, swaying like a slow beach walk, 85 BPM', '96 BPM');
+  const st = await setup(page, { replies: [
+    { reply: '정했어요.', suggestions: [], brief: tricky, ready: true, make: false },
+    /* 템포를 숫자 하나로 · 분위기에 글이 아닌 값 → 분위기는 지난 값 그대로 */
+    { reply: '템포를 96으로 바꿨어요.', suggestions: [], brief: { slots: { tempo: 96, mood: true } }, ready: true, make: false }
+  ] });
+  await talkUntilCard(page, '바닷가 노을 노래');
+  const card = page.locator('#muChatLog .mu-card');
+  await expect(card.locator('pre.mu-style')).toHaveText(STYLE);
+  await expect(card.locator('pre.mu-negative')).toHaveText('drums, vocal harmonies');
+  await expect(card).not.toContainText('아직 정할 것');
+  await card.locator('summary').click();
+  await expect(card.locator('.mu-lyrics div')).toHaveText(`${LYRICS}\n[End]`);
+
+  await page.fill('#muChatInput', '템포 96으로');
+  await page.locator('#muChatInput').press('Enter');
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
+  const context = st.chats[1].messages.at(-1).content;
+  expect(context).toContain('수노에 보낼 빼는 소리: drums, vocal harmonies');   // AI도 실제로 보내는 빼는 소리를 본다
+  await expect(page.locator('#muChatLog .mu-card').nth(1).locator('pre.mu-style')).toHaveText(STYLE2);
+  page.on('dialog', dialog => dialog.accept());
+  await page.click('#muGo');
+  await expect.poll(() => st.generate.length).toBe(1);
+  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: STYLE2, duration: 120, variety: 0, lyrics: `${LYRICS}\n[End]`, vocalGender: 'f', negativeTags: 'drums, vocal harmonies' });
 });
 
 test('음악 탭: 모델(V6 Wild)·수노 변주·스타일 세기·실험성·직접 정한 길이를 고르면 카드·확인 창에 보이고 그대로 보낸다', async ({ page }) => {

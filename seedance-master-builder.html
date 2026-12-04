@@ -8608,143 +8608,66 @@ const MU_MSG = Object.freeze({
   notConfigured: '아직 서버에 수노 키가 없어요. 관리자가 서버에 수노 키를 넣어야 음악을 만들 수 있어요.',
   unknown: '서버의 답을 받지 못해 접수됐는지 모르겠어요. 잠시 뒤 왼쪽 「🎵 음악」 목록을 먼저 보고, 새 곡이 없을 때만 다시 눌러 주세요.'
 });
-/* ---------- 음악 축 — 영상 메이커의 축처럼: AI는 보기(key)만 고르고, 메이커가 보기마다 붙은 영어 문구를 정해진 순서로 이어
-   수노 스타일 프롬프트를 만든다. 만든 프롬프트는 카드에 그대로 보이고, 그대로 수노에 보낸다.
+/* ---------- 음악 축 — 축은 「꼭 채울 칸」(규칙)이고, 칸에 들어갈 영어 구절은 AI가 영상·기획에 맞게 직접 지어 쓴다.
+   보기는 예시일 뿐이다 (보기에서만 고르게 하면 오히려 정하기 어렵다 — 2026-12-04 사용자).
+   수노에 정해진 값으로 가야 하는 것(종류·모델·길이·목소리·수노 변주·스타일 세기·실험성)만 보기 key로 고른다.
+   메이커는 칸을 정해진 순서로 이어 수노 스타일 프롬프트를 만들고, 카드에 그대로 보이고, 그대로 보낸다.
    근거 (2026-12 확인): docs.sunoapi.org 「Generate Music」 — 최신 모델 V6(기본)·V6_WILD·V6_MINI, duration 10~360초(안 보내면 20초),
    variety 0~4(0 = 스타일 문장을 고쳐 쓰지 않음), styleWeight·weirdnessConstraint 0~1.
    help.suno.com — 장르는 구체적으로, 악기 이름을 대고, 분위기·템포·목소리 음색·짜임·소리 질감을 쓴다. 가사에는 [Verse] [Chorus] 같은 꼬리표.
    실제 가수·밴드 이름, 상표, 남의 가사는 쓰지 않는다 (수노가 거부한다).
-   only: 'song' | 'bgm' — 그 종류에서만 쓰는 축·보기. sec: 길이(초). bpm: 자동 길이 계산용. param: 수노 설정값. ---------- */
+   only: 'song' | 'bgm' — 그 종류에서만 쓰는 축·칸. sec: 길이(초). param: 수노 설정값. required: 꼭 채울 칸. ---------- */
+/* 고정 축 — 보기 key만 고른다 */
 const MU_AXES = Object.freeze([
-  { id: 'kind', title: '종류', group: '기본', type: 'single', core: true, options: [
+  { id: 'kind', title: '종류', type: 'single', core: true, options: [
     { k: 'bgm', label: '배경음악 — 가사·목소리 없음', text: 'instrumental, no vocals' },
     { k: 'song', label: '노래 — 가사 있음', text: '' }] },
-  { id: 'model', title: '수노 모델', group: '기본', type: 'single', core: true, options: [
+  { id: 'model', title: '수노 모델', type: 'single', core: true, options: [
     { k: 'v6', label: 'V6 — 최신 기본 (추천)', param: 'V6' },
     { k: 'v6wild', label: 'V6 Wild — 더 과감하고 개성 있게', param: 'V6_WILD' },
     { k: 'v6mini', label: 'V6 Mini — 가볍고 빠르게 (시안용)', param: 'V6_MINI' }] },
-  { id: 'length', title: '길이', group: '기본', type: 'single', core: true, options: [
+  { id: 'length', title: '길이', type: 'single', core: true, options: [
     { k: 'auto', label: '자동 — 배경음악은 영상 길이, 노래는 가사·템포로 계산 (기본)' },
     { k: '15', label: '15초', sec: 15 }, { k: '30', label: '30초', sec: 30 }, { k: '60', label: '1분', sec: 60 },
     { k: '90', label: '1분 30초', sec: 90 }, { k: '120', label: '2분', sec: 120 }, { k: '180', label: '3분', sec: 180 },
     { k: '240', label: '4분', sec: 240 }, { k: '360', label: '6분 (최대)', sec: 360 },
     { k: 'custom', label: '직접 — durationSec 초 (10~360)' }] },
-  { id: 'genre', title: '장르', group: '장르·분위기', type: 'single', core: true, options: [
-    { k: 'kpop', label: 'K-팝', text: 'K-pop' }, { k: 'kballad', label: '한국 발라드', text: 'Korean ballad' },
-    { k: 'trot', label: '트로트', text: 'Korean trot' }, { k: 'pop', label: '팝', text: 'modern pop' },
-    { k: 'dancepop', label: '댄스 팝', text: 'dance pop' }, { k: 'hiphop', label: '힙합', text: 'hip hop' },
-    { k: 'rnb', label: 'R&B', text: 'R&B' }, { k: 'rock', label: '록', text: 'pop rock' },
-    { k: 'indie', label: '인디 팝', text: 'indie pop' }, { k: 'folk', label: '어쿠스틱 포크', text: 'acoustic folk' },
-    { k: 'lofi', label: '로파이', text: 'lo-fi hip hop' }, { k: 'edm', label: 'EDM·하우스', text: 'EDM, house' },
-    { k: 'citypop', label: '시티팝', text: 'city pop' }, { k: 'jazz', label: '재즈', text: 'jazz' },
-    { k: 'bossa', label: '보사노바', text: 'bossa nova' }, { k: 'cinematic', label: '영화 음악·오케스트라', text: 'cinematic orchestral' },
-    { k: 'ambient', label: '앰비언트', text: 'ambient' }, { k: 'neoclassical', label: '피아노 클래식', text: 'neoclassical piano' },
-    { k: 'gugak', label: '국악 퓨전', text: 'Korean traditional fusion' }, { k: 'kids', label: '동요', text: "children's song" },
-    { k: 'jingle', label: '광고 징글·로고송', text: 'advertising jingle' }, { k: 'corporate', label: '밝은 기업·제품 소개', text: 'upbeat corporate' },
-    { k: 'ccm', label: 'CCM·찬양', text: 'contemporary worship' }, { k: 'latin', label: '라틴', text: 'latin pop' },
-    { k: 'country', label: '컨트리', text: 'country' }] },
-  { id: 'era', title: '시대 느낌', group: '장르·분위기', type: 'single', options: [
-    { k: 'now', label: '요즘 (2020년대)', text: 'modern 2020s production' }, { k: 'y2010', label: '2010년대', text: '2010s' },
-    { k: 'y2000', label: '2000년대 초', text: 'early 2000s' }, { k: 'y90', label: '90년대', text: '1990s' },
-    { k: 'y80', label: '80년대 레트로', text: '1980s retro' }, { k: 'y70', label: '70년대 빈티지', text: '1970s vintage' }] },
-  { id: 'mood', title: '분위기', group: '장르·분위기', type: 'multi', max: 3, core: true, options: [
-    { k: 'warm', label: '따뜻한', text: 'warm' }, { k: 'hopeful', label: '희망찬', text: 'hopeful' },
-    { k: 'bright', label: '밝고 경쾌한', text: 'bright, cheerful' }, { k: 'calm', label: '잔잔한', text: 'calm, peaceful' },
-    { k: 'touching', label: '뭉클한', text: 'emotional, touching' }, { k: 'comforting', label: '위로가 되는', text: 'comforting' },
-    { k: 'nostalgic', label: '그리운', text: 'nostalgic' }, { k: 'romantic', label: '설레는', text: 'romantic' },
-    { k: 'energetic', label: '힘찬', text: 'energetic' }, { k: 'exciting', label: '신나는', text: 'exciting, festive' },
-    { k: 'dreamy', label: '몽환적인', text: 'dreamy' }, { k: 'mysterious', label: '신비로운', text: 'mysterious' },
-    { k: 'tense', label: '긴장감 있는', text: 'tense, suspenseful' }, { k: 'epic', label: '웅장한', text: 'epic, grand' },
-    { k: 'sad', label: '슬픈', text: 'melancholic, sad' }, { k: 'playful', label: '귀엽고 장난스러운', text: 'playful, cute' },
-    { k: 'chic', label: '세련된', text: 'chic, stylish' }, { k: 'groovy', label: '그루비한', text: 'groovy' },
-    { k: 'solemn', label: '엄숙한', text: 'solemn' }] },
-  { id: 'tempo', title: '템포', group: '장르·분위기', type: 'single', core: true, options: [
-    { k: 'vslow', label: '아주 느리게 (60 BPM)', text: 'very slow, 60 BPM', bpm: 60 },
-    { k: 'slow', label: '느리게 (72 BPM)', text: 'slow, 72 BPM', bpm: 72 },
-    { k: 'relaxed', label: '여유롭게 (85 BPM)', text: 'relaxed, 85 BPM', bpm: 85 },
-    { k: 'mid', label: '보통 (100 BPM)', text: 'mid-tempo, 100 BPM', bpm: 100 },
-    { k: 'upbeat', label: '경쾌하게 (115 BPM)', text: 'upbeat, 115 BPM', bpm: 115 },
-    { k: 'fast', label: '빠르게 (128 BPM)', text: 'fast, 128 BPM', bpm: 128 },
-    { k: 'vfast', label: '아주 빠르게 (150 BPM)', text: 'very fast, 150 BPM', bpm: 150 }] },
-  { id: 'key', title: '조성', group: '장르·분위기', type: 'single', options: [
-    { k: 'major', label: '밝은 장조', text: 'major key' }, { k: 'minor', label: '어두운 단조', text: 'minor key' }] },
-  { id: 'inst', title: '악기', group: '악기·목소리', type: 'multi', max: 5, options: [
-    { k: 'piano', label: '피아노', text: 'piano' }, { k: 'epiano', label: '일렉 피아노', text: 'electric piano' },
-    { k: 'aguitar', label: '어쿠스틱 기타', text: 'acoustic guitar' }, { k: 'eguitar', label: '일렉 기타', text: 'electric guitar' },
-    { k: 'bass', label: '베이스', text: 'bass guitar' }, { k: 'strings', label: '현악기', text: 'strings' },
-    { k: 'orchestra', label: '오케스트라', text: 'full orchestra' }, { k: 'synth', label: '신스', text: 'synth' },
-    { k: 'pad', label: '신스 패드', text: 'warm synth pads' }, { k: 'b808', label: '808 베이스', text: '808 bass' },
-    { k: 'drums', label: '드럼', text: 'drums' }, { k: 'perc', label: '가벼운 타악기', text: 'light percussion' },
-    { k: 'claps', label: '박수', text: 'hand claps' }, { k: 'brass', label: '브라스', text: 'brass section' },
-    { k: 'sax', label: '색소폰', text: 'saxophone' }, { k: 'ukulele', label: '우쿨렐레', text: 'ukulele' },
-    { k: 'flute', label: '플루트', text: 'flute' }, { k: 'musicbox', label: '오르골', text: 'music box' },
-    { k: 'glock', label: '글로켄슈필·벨', text: 'glockenspiel' }, { k: 'whistle', label: '휘파람', text: 'whistling' },
-    { k: 'gayageum', label: '가야금', text: 'gayageum' }, { k: 'haegeum', label: '해금', text: 'haegeum' },
-    { k: 'daegeum', label: '대금', text: 'daegeum flute' }, { k: 'janggu', label: '장구', text: 'janggu drum' },
-    { k: 'choir', label: '합창 (소리로만)', text: 'choir pads' }] },
-  { id: 'vocal', title: '목소리', group: '악기·목소리', type: 'single', only: 'song', core: true, options: [
+  { id: 'vocal', title: '목소리', type: 'single', only: 'song', core: true, options: [
     { k: 'female', label: '여성', text: 'female vocals', param: 'f' }, { k: 'male', label: '남성', text: 'male vocals', param: 'm' },
     { k: 'duet', label: '남녀 듀엣', text: 'male and female duet vocals' }, { k: 'group', label: '여럿이 (떼창·합창)', text: 'group vocals' },
     { k: 'child', label: '어린이', text: "children's vocals" }] },
-  { id: 'timbre', title: '목소리 음색', group: '악기·목소리', type: 'single', only: 'song', options: [
-    { k: 'soft', label: '부드럽고 따뜻하게', text: 'soft warm vocals' }, { k: 'airy', label: '숨결 섞인', text: 'airy breathy vocals' },
-    { k: 'clear', label: '맑고 깨끗하게', text: 'clear bright vocals' }, { k: 'powerful', label: '시원하게 내지르는', text: 'powerful belting vocals' },
-    { k: 'husky', label: '허스키하게', text: 'husky raspy vocals' }, { k: 'deep', label: '낮고 굵게', text: 'deep low vocals' },
-    { k: 'cute', label: '귀엽고 발랄하게', text: 'cute youthful vocals' }, { k: 'trotstyle', label: '꺾기 있는 트로트 창법', text: 'trot-style vibrato vocals' },
-    { k: 'emotional', label: '감정 깊게', text: 'emotional expressive vocals' }] },
-  { id: 'delivery', title: '부르는 방식', group: '악기·목소리', type: 'single', only: 'song', options: [
-    { k: 'sing', label: '노래', text: 'sung vocals' }, { k: 'rap', label: '랩', text: 'rap vocals' },
-    { k: 'singrap', label: '노래 + 랩', text: 'sung hooks with rap verses' }, { k: 'spoken', label: '말하듯 (내레이션)', text: 'spoken word vocals' }] },
-  { id: 'lang', title: '가사 언어', group: '가사·짜임', type: 'single', only: 'song', core: true, options: [
-    { k: 'ko', label: '한국어', text: 'Korean lyrics' }, { k: 'koen', label: '한국어 + 영어 조금', text: 'Korean lyrics with some English phrases' },
-    { k: 'en', label: '영어', text: 'English lyrics' }, { k: 'ja', label: '일본어', text: 'Japanese lyrics' }, { k: 'zh', label: '중국어', text: 'Mandarin lyrics' }] },
-  { id: 'form', title: '노래 짜임', group: '가사·짜임', type: 'single', only: 'song', core: true, options: [
-    { k: 'jingle', label: '징글 — 짧은 훅 하나 (광고·로고송)', text: 'short catchy jingle', tags: '[Intro] [Hook] [Outro]' },
-    { k: 'short', label: '짧은 노래 — 1절 + 후렴', text: '', tags: '[Intro] [Verse] [Chorus] [Outro]' },
-    { k: 'simple', label: '기본 — 1절·후렴·2절·후렴', text: '', tags: '[Intro] [Verse] [Chorus] [Verse] [Chorus] [Outro]' },
-    { k: 'full', label: '정석 — 프리코러스·브리지까지', text: 'verse-chorus structure with a bridge', tags: '[Intro] [Verse] [Pre-Chorus] [Chorus] [Verse] [Pre-Chorus] [Chorus] [Bridge] [Chorus] [Outro]' },
-    { k: 'hookverse', label: '랩 곡 — 훅·벌스 번갈아', text: '', tags: '[Intro] [Hook] [Verse] [Hook] [Verse] [Hook] [Outro]' }] },
-  { id: 'flow', title: '흐름', group: '가사·짜임', type: 'single', options: [
-    { k: 'steady', label: '고르게 — 처음부터 끝까지 비슷한 세기', text: 'steady consistent energy' },
-    { k: 'build', label: '점점 커지게', text: 'gradual build-up to a powerful climax' },
-    { k: 'chorusup', label: '후렴에서 터지게', text: 'crescendo into a powerful chorus', only: 'song' },
-    { k: 'drop', label: '빌드업 뒤 드롭', text: 'build-up and drop' },
-    { k: 'calmdown', label: '잔잔하게 가라앉으며', text: 'gently winding down' },
-    { k: 'loop', label: '이음새 없이 반복 (루프)', text: 'seamless loopable groove', only: 'bgm' }] },
-  { id: 'ending', title: '끝맺음', group: '가사·짜임', type: 'single', options: [
-    { k: 'clean', label: '깔끔하게 끝', text: 'clean ending' }, { k: 'fade', label: '페이드 아웃', text: 'fade-out ending' }] },
-  { id: 'prod', title: '소리 질감', group: '소리·쓰임', type: 'single', options: [
-    { k: 'polished', label: '깔끔한 최신 스튜디오', text: 'polished modern studio production' },
-    { k: 'analog', label: '따뜻한 아날로그', text: 'warm analog sound' },
-    { k: 'lofi', label: '로파이 질감', text: 'lo-fi texture, vinyl crackle' },
-    { k: 'live', label: '라이브 밴드', text: 'live band recording' },
-    { k: 'wide', label: '넓고 웅장하게', text: 'wide cinematic mix' },
-    { k: 'minimal', label: '소리 적게, 비어 있게', text: 'minimal sparse arrangement' },
-    { k: 'punchy', label: '라디오처럼 꽉 차게', text: 'punchy radio-ready mix' }] },
-  { id: 'use', title: '쓰임', group: '소리·쓰임', type: 'single', options: [
-    { k: 'vo', label: '나레이션·대사 밑에 깔기', text: 'unobtrusive background, leaves space for voice-over' },
-    { k: 'ad', label: '광고 — 첫 소리부터 귀에 꽂히게', text: 'instantly catchy opening' },
-    { k: 'vlog', label: '브이로그', text: 'easygoing vlog background' },
-    { k: 'story', label: '감동 사연', text: 'heartfelt storytelling' },
-    { k: 'product', label: '제품 소개', text: 'clean product showcase' },
-    { k: 'opening', label: '오프닝·인트로', text: 'energetic opening theme' }] },
-  { id: 'exclude', title: '빼는 소리', group: '소리·쓰임', type: 'multi', max: 6, options: [
-    { k: 'vocals', label: '목소리·허밍', text: 'vocals, humming', only: 'bgm' }, { k: 'heavydrums', label: '센 드럼', text: 'heavy drums' },
-    { k: 'distortion', label: '찌그러진 기타', text: 'distorted guitar' }, { k: 'autotune', label: '오토튠', text: 'autotune' },
-    { k: 'scream', label: '샤우팅', text: 'screaming' }, { k: 'rap', label: '랩', text: 'rap' },
-    { k: 'edmdrop', label: 'EDM 드롭', text: 'EDM drop' }, { k: 'heavybass', label: '쿵쿵 울리는 저음', text: 'heavy bass' },
-    { k: 'english', label: '영어 가사', text: 'English lyrics', only: 'song' }] },
-  { id: 'variety', title: '수노 변주', group: '수노 설정', type: 'single', core: true, options: [
+  { id: 'variety', title: '수노 변주', type: 'single', core: true, options: [
     { k: 'exact', label: '프롬프트 그대로 (기본)', param: 0 }, { k: 'little', label: '조금 변주', param: 1 },
     { k: 'more', label: '많이 변주', param: 2 }, { k: 'free', label: '수노 마음대로', param: 4 }] },
-  { id: 'weight', title: '스타일 세기', group: '수노 설정', type: 'single', options: [
+  { id: 'weight', title: '스타일 세기', type: 'single', options: [
     { k: 'loose', label: '느슨하게 (0.3)', param: 0.3 }, { k: 'normal', label: '보통 (0.5)', param: 0.5 }, { k: 'strong', label: '스타일 강하게 (0.8)', param: 0.8 }] },
-  { id: 'weird', title: '실험성', group: '수노 설정', type: 'single', options: [
+  { id: 'weird', title: '실험성', type: 'single', options: [
     { k: 'safe', label: '안전하게 (0.3)', param: 0.3 }, { k: 'normal', label: '보통 (0.5)', param: 0.5 }, { k: 'bold', label: '실험적으로 (0.75)', param: 0.75 }] }
 ]);
 const MU_AXIS = new Map(MU_AXES.map(axis => [axis.id, axis]));
-/* 축이 빠졌을 때 메이커가 넣는 기본값 (장르·분위기·템포는 대화로 정해야 한다) */
-const MU_DEFAULTS = Object.freeze({ kind: 'bgm', model: 'v6', length: 'auto', variety: 'exact', lang: 'ko', form: 'simple' });
+/* 자유 칸 — AI가 이 음악·영상·기획에 맞게 짧은 영어 구절을 지어 쓴다. examples 는 예시일 뿐 (그대로 베끼지 않고 기획에 맞게) */
+const MU_SLOT_MAX = 60;   // 칸 하나의 글자 수 (넘으면 쉼표 앞에서 자른다)
+const MU_SLOTS = Object.freeze([
+  { id: 'genre', title: '장르', required: true, hint: '구체적으로 — 큰 장르 + 세부 느낌', examples: ['warm Korean ballad', 'lo-fi hip hop', 'cinematic orchestral', 'upbeat city pop', 'Korean trot', 'Korean traditional fusion'] },
+  { id: 'era', title: '시대 느낌', examples: ['modern 2020s production', '1990s Korean pop', '1980s retro synth'] },
+  { id: 'mood', title: '분위기', required: true, hint: '영상·기획의 장면에서 느낌을 가져온다', examples: ['warm, nostalgic', 'quiet early-morning calm', 'hopeful, uplifting', 'tense, suspenseful'] },
+  { id: 'tempo', title: '템포', required: true, hint: '"NN BPM" 숫자를 꼭 넣는다 (40~220 사이 숫자 하나, 자동 길이 계산에 쓴다)', examples: ['slow, 72 BPM', 'relaxed, 85 BPM', 'upbeat, 115 BPM'] },
+  { id: 'key', title: '조성', examples: ['major key', 'minor key'] },
+  { id: 'inst', title: '악기', required: true, hint: '악기 이름을 2~4개 댄다', examples: ['soft piano, warm strings', 'acoustic guitar, light percussion', 'gayageum, daegeum flute', 'electric piano, dusty drums'] },
+  { id: 'timbre', title: '목소리 음색', only: 'song', examples: ['soft warm vocals', 'airy breathy vocals', 'powerful belting vocals', 'trot-style vibrato vocals'] },
+  { id: 'delivery', title: '부르는 방식', only: 'song', examples: ['sung vocals', 'sung hooks with rap verses', 'spoken word vocals'] },
+  { id: 'lang', title: '가사 언어', only: 'song', required: true, examples: ['Korean lyrics', 'Korean lyrics with some English phrases'] },
+  { id: 'form', title: '짜임', hint: '노래면 가사 꼬리표 순서도 이대로', examples: ['verse-chorus structure', 'short catchy jingle', 'verse-chorus with a bridge', 'seamless loopable groove'] },
+  { id: 'flow', title: '흐름', examples: ['gradual build-up to a warm climax', 'steady consistent energy', 'gently winding down'] },
+  { id: 'ending', title: '끝맺음', hint: '"fade"가 들어가면 페이드 아웃 (가사 끝에 [End]를 붙이지 않는다)', examples: ['clean ending', 'fade-out ending'] },
+  { id: 'prod', title: '소리 질감', examples: ['polished modern studio production', 'warm analog sound', 'lo-fi texture, vinyl crackle'] },
+  { id: 'use', title: '쓰임', examples: ['unobtrusive background, leaves space for voice-over', 'instantly catchy opening'] },
+  { id: 'exclude', title: '빼는 소리', hint: '쉼표로 나눈 영어 낱말 — 수노 negativeTags 로 간다. 다른 칸에 쓴 소리는 넣지 않는다', examples: ['vocals, humming', 'heavy drums', 'distorted guitar, autotune'] }
+]);
+const MU_SLOT = new Map(MU_SLOTS.map(slot => [slot.id, slot]));
+/* 비었을 때 메이커가 넣는 기본값 (장르·분위기·템포·악기는 대화로 정해야 한다) */
+const MU_DEFAULTS = Object.freeze({ kind: 'bgm', model: 'v6', length: 'auto', variety: 'exact' });
+const MU_SLOT_DEFAULTS = Object.freeze({ lang: 'Korean lyrics' });
 /* 스타일 프롬프트를 잇는 순서 — 수노 안내대로 장르 → 분위기 → 템포 → 악기 → 목소리 → 짜임·흐름 → 소리 질감 → 쓰임 */
 const MU_STYLE_ORDER = ['kind', 'genre', 'era', 'mood', 'tempo', 'key', 'inst', 'vocal', 'timbre', 'delivery', 'lang', 'form', 'flow', 'ending', 'prod', 'use'];
 /* 대화: 말풍선 { role, text, suggestions } · 정한 음악 카드 { card } · 만들기 { job: 작업 번호 } · 알림 { note } */
@@ -8786,21 +8709,13 @@ function muMakerHasPlan() {
   try { const snap = getMakerSnapshot(); return !!snap && (snap.cuts.length > 0 || Object.keys(snap.content).length > 0); } catch (e) { return false; }
 }
 
-/* ---------- 정한 음악 = 축(보기 key) + 제목·가사·덧붙임 → 메이커가 수노 프롬프트를 만든다 ---------- */
+/* ---------- 정한 음악 = 고정 축(보기 key) + 자유 칸(영어 구절) + 제목·가사 → 메이커가 수노 프롬프트를 만든다 ---------- */
 const muClamp = sec => Math.min(MU_LIMITS.maxSec, Math.max(MU_LIMITS.minSec, Math.round(sec)));
-function muOptionFits(option, kind) { return !option.only || option.only === kind; }
-function muAxisFits(axis, kind) { return !axis.only || axis.only === kind; }
+function muFits(item, kind) { return !item.only || item.only === kind; }
 function muPick(axes, id) { const keys = axes[id]; return Array.isArray(keys) && keys.length ? keys : []; }
 function muOption(id, key) { const axis = MU_AXIS.get(id); return axis ? axis.options.find(option => option.k === key) || null : null; }
-/* AI가 낸 축을 계약대로 다듬는다: 없는 축·보기는 버리고, 하나만 고르는 축은 하나, 여럿 고르는 축은 max 개까지.
-   종류에 맞지 않는 축·보기(배경음악의 목소리 등)는 뺀다. 빠진 기본 축은 기본값으로 채운다 */
-/* 서로 부딪히는 보기: 이 축에서 이 보기를 골랐으면 빼는 소리의 그 보기는 버린다 (랩으로 부르는데 랩을 빼라고 하지 않게) */
-const MU_CONFLICTS = Object.freeze([
-  { id: 'delivery', keys: ['rap', 'singrap'], drop: 'rap' },
-  { id: 'lang', keys: ['en', 'koen'], drop: 'english' },
-  { id: 'flow', keys: ['drop'], drop: 'edmdrop' }
-]);
 const MU_END_RE = /(\s*\[\s*end\s*\])+\s*$/i;   // 가사 끝의 [End] (여러 번·[ End ] 도)
+/* 고정 축을 계약대로 다듬는다: 없는 축·보기는 버리고 하나만 남긴다. 종류에 맞지 않는 축(배경음악의 목소리)은 뺀다. 빈 기본 축은 기본값으로 */
 function muCleanAxes(raw) {
   const src = isPlainObject(raw) ? raw : {};
   const asKeys = value => (Array.isArray(value) ? value : typeof value === 'string' || typeof value === 'number' ? [value] : []).map(item => String(item == null ? '' : item).trim()).filter(Boolean);
@@ -8808,20 +8723,68 @@ function muCleanAxes(raw) {
   const kind = kindKey === 'song' || kindKey === 'bgm' ? kindKey : MU_DEFAULTS.kind;
   const axes = {};
   MU_AXES.forEach(axis => {
-    if (!muAxisFits(axis, kind)) return;
-    const keys = [];
-    asKeys(src[axis.id]).forEach(key => { const option = axis.options.find(item => item.k === key); if (option && muOptionFits(option, kind) && !keys.includes(key)) keys.push(key); });
-    const limited = axis.type === 'single' ? keys.slice(0, 1) : keys.slice(0, axis.max || keys.length);
-    if (!limited.length && MU_DEFAULTS[axis.id]) limited.push(MU_DEFAULTS[axis.id]);
-    if (limited.length) axes[axis.id] = limited;
+    if (!muFits(axis, kind)) return;
+    const key = asKeys(src[axis.id]).find(item => axis.options.some(option => option.k === item)) || MU_DEFAULTS[axis.id];
+    if (key) axes[axis.id] = [key];
   });
   axes.kind = [kind];
-  MU_CONFLICTS.forEach(rule => {
-    if (!axes.exclude || !muPick(axes, rule.id).some(key => rule.keys.includes(key))) return;
-    axes.exclude = axes.exclude.filter(key => key !== rule.drop);
-    if (!axes.exclude.length) delete axes.exclude;
-  });
   return axes;
+}
+/* 글을 max 자 안쪽으로: 쉼표 앞에서, 쉼표가 없으면 낱말 사이에서 자른다 (낱말 가운데서 끊지 않는다) */
+function muCut(text, max) {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const comma = cut.lastIndexOf(',');
+  const space = cut.lastIndexOf(' ');
+  return (comma >= 20 ? cut.slice(0, comma) : space >= 20 ? cut.slice(0, space) : cut).replace(/[\s,]+$/, '');
+}
+const muTidy = text => text.replace(/\s+/g, ' ').replace(/\s*,[\s,]*/g, ', ').replace(/^[\s,]+|[\s,]+$/g, '');
+/* 쉼표로 이은 글을 max 자 안쪽으로 — 마지막 「, 」 앞에서 자른다 (수노 한도: 스타일 1000자) */
+function muCutList(text, max) { if (text.length <= max) return text; const cut = text.slice(0, max); const at = cut.lastIndexOf(', '); return at > 0 ? cut.slice(0, at) : cut; }
+/* 템포 칸의 BPM 숫자 (40~220). 없으면 0 */
+const MU_BPM_RE = /(?:^|\D)(\d{2,3})\s*bpm/i;
+function muBpm(tempo) { const m = MU_BPM_RE.exec(tempo || ''); const n = m ? Number(m[1]) : 0; return n >= 40 && n <= 220 ? n : 0; }
+/* 칸 글: 한 줄로, 꼬리표 글자([ ] { } < >)는 빼고, 60자까지. 배열로 오면 쉼표로 잇는다. 숫자도 글로 받는다 */
+function muSlotText(value, id) {
+  const items = Array.isArray(value) ? value : [value];
+  let text = muTidy(items.filter(item => typeof item === 'string' || typeof item === 'number').map(item => String(item).replace(/[\[\]{}<>]/g, ' ').trim()).filter(Boolean).join(', '));
+  if (id === 'tempo' && /^\d{2,3}$/.test(text)) text = `${text} BPM`;   // 템포를 숫자 하나로 보내면 BPM으로
+  const cut = muCut(text, MU_SLOT_MAX);
+  const bpm = id === 'tempo' ? muBpm(text) : 0;
+  if (!bpm || muBpm(cut)) return cut;
+  /* 템포 칸이 길어 끝의 BPM 숫자가 잘려 나가면, 앞부분을 줄이고 BPM을 다시 붙인다 (BPM이 없으면 만들 수 없으니) */
+  const tail = `${bpm} BPM`;
+  const head = muCut(muTidy(text.replace(/\d{2,3}\s*bpm/ig, ' ')), MU_SLOT_MAX - tail.length - 2);
+  return head ? `${head}, ${tail}` : tail;
+}
+function muCleanSlots(raw, kind) {
+  const src = isPlainObject(raw) ? raw : {};
+  const slots = {};
+  MU_SLOTS.forEach(slot => {
+    if (!muFits(slot, kind)) return;
+    const text = muSlotText(src[slot.id], slot.id) || MU_SLOT_DEFAULTS[slot.id] || '';
+    if (text) slots[slot.id] = text;
+  });
+  return slots;
+}
+/* 끝맺음 칸에 페이드가 있나 ("no fade-out" 처럼 아니라고 한 것은 빼고) */
+function muFades(ending) { const text = ending || ''; return /\bfade/i.test(text) && !/\b(?:no|without|not)\s+(?:a\s+)?fade/i.test(text); }
+/* 빼는 소리 → negativeTags. 스타일에 넣은 소리와 부딪히는 말(랩으로 부르는데 「rap」 빼기 등)은 뺀다.
+   positive = 스타일에 들어가는 글 (종류의 「instrumental, no vocals」는 빼고 본다 — 배경음악에서 「vocals」 빼기는 맞는 말이다).
+   「no drums」·「without percussion」처럼 아니라고 한 말은 넣는 소리가 아니다. drum ↔ drums 처럼 -s·-es 만 다른 말은 같은 말로 본다 */
+function muExcludes(slots, positiveExtra) {
+  const positive = MU_SLOTS.filter(slot => slot.id !== 'exclude').map(slot => slots[slot.id] || '').concat(positiveExtra || []).join(' , ').toLowerCase()
+    .replace(/\b(?:no|without|not)\s+[^,]*/g, ' ');
+  const esc = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const used = word => new RegExp(`(^|[^a-z])${esc(word)}(s|es)?([^a-z]|$)`).test(positive);
+  const seen = new Set();
+  return String(slots.exclude || '').split(',').map(item => item.trim()).filter(item => {
+    const low = item.toLowerCase();
+    if (!low || seen.has(low)) return false;
+    seen.add(low);
+    const single = low.length > 3 ? low.replace(/e?s$/, '') : low;
+    return !used(low) && !used(single);
+  });
 }
 /* 노래의 자동 길이: 가사 줄은 2마디, 가사 없는 [Intro]·[Outro]는 4마디, [Instrumental]·[Break]·[Drop] 같은 연주 부분은 8마디. 1마디 = 240 / BPM 초.
    마지막 줄이 잘리지 않게 여유 5초를 더하고 5초 단위로 올린다 */
@@ -8848,18 +8811,19 @@ function muSongSeconds(lyrics, bpm) {
 }
 /* 정한 음악 → 수노에 그대로 보낼 값. 카드에도 이 값을 그대로 보인다 */
 function muCompose(source) {
-  const axes = source.axes, kind = axes.kind[0];
+  const axes = source.axes, slots = source.slots || {}, kind = axes.kind[0];
   const texts = [];
-  MU_STYLE_ORDER.forEach(id => muPick(axes, id).forEach(key => { const option = muOption(id, key); if (option && option.text) texts.push(option.text); }));
-  let style = texts.join(', ');
-  if (source.detail) style = style ? `${style}, ${source.detail}` : source.detail;
-  const excludes = muPick(axes, 'exclude').map(key => (muOption('exclude', key) || {}).text).filter(Boolean);
-  if (source.excludeExtra) excludes.push(source.excludeExtra);
+  MU_STYLE_ORDER.forEach(id => {
+    if (MU_SLOT.has(id)) { if (slots[id]) texts.push(slots[id]); return; }
+    muPick(axes, id).forEach(key => { const option = muOption(id, key); if (option && option.text) texts.push(option.text); });
+  });
+  if (source.detail) texts.push(source.detail);
+  const style = texts.join(', ');
   let lyrics = kind === 'song' ? source.lyrics : '';
-  /* 깔끔하게 끝내려면 가사 끝에 [End] (페이드 아웃이면 붙이지 않는다) */
+  /* 깔끔하게 끝내려면 가사 끝에 [End] (끝맺음 칸에 fade 가 있으면 붙이지 않는다) */
   if (lyrics) lyrics = lyrics.replace(MU_END_RE, '');
-  if (lyrics && muPick(axes, 'ending')[0] !== 'fade') lyrics = `${lyrics.replace(/\s+$/, '')}\n[End]`;
-  const tempo = muOption('tempo', muPick(axes, 'tempo')[0]);
+  if (lyrics && !muFades(slots.ending)) lyrics = `${lyrics.replace(/\s+$/, '')}\n[End]`;
+  const bpm = muBpm(slots.tempo);
   const lengthKey = muPick(axes, 'length')[0] || 'auto';
   let duration, durationNote;
   if (lengthKey === 'custom' && source.durationSec > 0) { duration = muClamp(source.durationSec); durationNote = '직접 정한 길이'; }
@@ -8869,22 +8833,24 @@ function muCompose(source) {
     duration = muClamp(video ? video + 5 : 30);
     durationNote = video ? `자동 — 영상 ${video}초 + 여유 5초` : '자동 — 영상 길이를 몰라 30초';
   } else {
-    const bpm = tempo && tempo.bpm ? tempo.bpm : 100;
     const lines = String(lyrics || '').split('\n').filter(line => line.trim() && !/^\[[^\]]+\]$/.test(line.trim())).length;
-    duration = muClamp(lyrics ? muSongSeconds(lyrics, bpm) : 120);
-    durationNote = lyrics ? `자동 — 가사 ${lines}줄 · ${bpm} BPM + 여유 5초` : '자동 — 가사가 생기면 다시 계산';
+    duration = muClamp(lyrics ? muSongSeconds(lyrics, bpm || 100) : 120);
+    durationNote = !lyrics ? '자동 — 가사가 생기면 다시 계산' : `자동 — 가사 ${lines}줄 · ${bpm ? `${bpm} BPM` : 'BPM 몰라 100 BPM'} + 여유 5초`;
   }
   const vocal = kind === 'song' ? muOption('vocal', muPick(axes, 'vocal')[0]) : null;
   const param = id => { const option = muOption(id, muPick(axes, id)[0]); return option ? option.param : undefined; };
-  const missing = ['genre', 'mood', 'tempo'].concat(kind === 'song' ? ['vocal'] : []).filter(id => !muPick(axes, id).length);
+  /* 꼭 채울 칸이 비었거나 템포에 BPM 숫자가 없으면 아직 만들지 않는다 */
+  const missing = MU_SLOTS.filter(slot => slot.required && muFits(slot, kind) && !slots[slot.id]).map(slot => slot.id);
+  if (slots.tempo && !bpm) missing.push('bpm');
+  if (kind === 'song' && !muPick(axes, 'vocal').length) missing.push('vocal');
   if (!source.title) missing.push('title');
   if (kind === 'song' && !source.lyrics) missing.push('lyrics');
   return Object.assign({}, source, {
     kind,
     model: param('model') || 'V6',
-    style: style.slice(0, MU_LIMITS.style),
+    style: muCutList(style, MU_LIMITS.style),
     lyrics,
-    negativeTags: excludes.join(', ').slice(0, MU_LIMITS.negativeTags),
+    negativeTags: muCutList(muExcludes(slots, [vocal ? vocal.text : '', source.detail || '']).join(', '), MU_LIMITS.negativeTags),
     duration, durationNote,
     vocalGender: vocal && vocal.param ? vocal.param : '',
     variety: param('variety') == null ? 0 : param('variety'),
@@ -8894,25 +8860,35 @@ function muCompose(source) {
   });
 }
 /* AI가 brief를 일부만 돌려줘도(예: "고마워요"에 {} 나 제목만) 지금까지 정한 것을 지우지 않는다:
-   빠진 칸·축은 지난 값을 그대로 쓰고, 축을 비우려면 빈 배열([])을 보내야 한다 */
+   빠진 축·칸은 지난 값을 그대로 쓴다. 칸을 비우려면 ""를 보낸다. 칸 글을 axes 에 넣어 보내도 칸으로 받는다 */
 function muNormalizeBrief(raw, previous) {
   if (!isPlainObject(raw)) return previous;
   const prev = previous || null;
   const has = key => Object.prototype.hasOwnProperty.call(raw, key) && raw[key] != null;
   const pick = key => (has(key) ? raw[key] : prev ? prev[key] : '');
-  const merged = Object.assign({}, prev ? prev.axes : {});
-  if (isPlainObject(raw.axes)) Object.keys(raw.axes).forEach(id => { if (raw.axes[id] != null) merged[id] = raw.axes[id]; });
-  const axes = muCleanAxes(merged);
+  const rawAxes = isPlainObject(raw.axes) ? raw.axes : {};
+  const rawSlots = isPlainObject(raw.slots) ? raw.slots : {};
+  const mergedAxes = Object.assign({}, prev ? prev.axes : {});
+  Object.keys(rawAxes).forEach(id => { if (MU_AXIS.has(id) && rawAxes[id] != null) mergedAxes[id] = rawAxes[id]; });
+  const axes = muCleanAxes(mergedAxes);
   const kind = axes.kind[0];
+  const mergedSlots = Object.assign({}, prev ? prev.slots : {});
+  MU_SLOTS.forEach(slot => {
+    /* 글·숫자·배열만 받는다 (true·{} 같은 값은 바뀐 것이 없는 것으로 본다) */
+    const usable = value => typeof value === 'string' || typeof value === 'number' || Array.isArray(value);
+    const value = usable(rawSlots[slot.id]) ? rawSlots[slot.id] : rawAxes[slot.id];
+    if (usable(value)) mergedSlots[slot.id] = value;
+  });
+  const slots = muCleanSlots(mergedSlots, kind);
   const sec = parseInt(String(pick('durationSec') == null ? '' : pick('durationSec')), 10);
-  /* 끝의 [End] 는 메이커가 끝맺음 축을 보고 붙인다 (AI가 지난 가사를 그대로 돌려줘도 두 번 붙지 않게, 페이드 아웃으로 바꾸면 빠지게) — 지우고 나서 자른다 */
+  /* 끝의 [End] 는 메이커가 끝맺음 칸을 보고 붙인다 (AI가 지난 가사를 그대로 돌려줘도 두 번 붙지 않게, 페이드 아웃으로 바꾸면 빠지게) — 지우고 나서 자른다 */
   const lyrics = kind === 'song' ? String(pick('lyrics') || '').trim().replace(MU_END_RE, '').slice(0, MU_LIMITS.lyrics - 8).trim() : '';
   return muCompose({
     axes,
+    slots,
     title: muText(String(pick('title') || ''), MU_LIMITS.title),
     lyrics,
-    detail: muText(String(pick('detail') || ''), 300).replace(/\s+/g, ' '),
-    excludeExtra: muText(String(pick('excludeExtra') || ''), 300).replace(/\s+/g, ' '),
+    detail: muText(String(pick('detail') || ''), 200).replace(/\s+/g, ' '),
     durationSec: sec > 0 ? sec : 0
   });
 }
@@ -9187,43 +9163,51 @@ async function muMake() {
 }
 
 /* ---------- 대화 ---------- */
-const MU_OPENING = '영상 배경음악(가사 없음)이나 가사 있는 노래를 만들어요. 어떤 영상에 쓸지, 분위기, 길이, 가사가 있는지 편하게 말해 주세요. 메이커에 기획이나 컷이 있으면 그걸 보고 먼저 제안해 드려요. 이야기한 내용은 장르·분위기·템포·악기·목소리 같은 축으로 정리해 수노 프롬프트로 만들고, 수노 최신 모델(V6)로 그대로 만들어요. 한 번 만들면 2곡이 나와요.';
+const MU_OPENING = '영상 배경음악(가사 없음)이나 가사 있는 노래를 만들어요. 어떤 영상에 쓸지, 분위기, 길이, 가사가 있는지 편하게 말해 주세요. 메이커에 기획이나 컷이 있으면 그걸 보고 먼저 제안해 드려요. 장르·분위기·템포·악기 같은 칸은 꼭 채우되, 칸에 들어갈 말은 영상·기획에 맞게 새로 지어 수노 프롬프트로 만들고, 수노 최신 모델(V6)로 그대로 만들어요. 한 번 만들면 2곡이 나와요.';
 const MU_RULES = [
   '너는 짧은 영상에 쓸 음악을 함께 정하는 음악 도우미다. 사용자는 개발자가 아닌 한국 사람이고 휴대폰으로도 쓴다. 한국어로, 짧고 친절한 해요체로, 어려운 말 없이 답한다. reply는 마크다운 없는 일반 텍스트로 짧게.',
   '만들 수 있는 것은 두 가지다: "bgm" = 영상 배경음악(가사·목소리 없는 연주곡), "song" = 가사 있는 노래. 음악은 수노(Suno) 최신 모델 V6로 만들고, 한 번 만들면 2곡이 나온다.',
   '꼭 필요한 것만 묻는다: 어떤 영상에 쓸지, 분위기, 길이, 가사가 있는지. 질문은 한 번에 한두 개. [컨텍스트]에 메이커 기획·컷이 있으면 먼저 그걸 보고 어울리는 음악을 바로 제안한다(묻기 전에 초안을 낸다). 사용자가 맡기면 빈 칸은 네가 채운다.',
-  '음악은 축으로 정한다 (영상 메이커의 축과 같은 방식). [축 계약]의 축마다 보기 key만 고른다. 메이커가 고른 보기의 text(영어)를 정해진 순서로 이어 수노 스타일 프롬프트를 만들고, 카드에 보인 그대로 수노에 보낸다. 그러니 스타일 문장을 따로 쓰지 않는다.',
-  '축 고르기: type "single" 축은 key 하나, "multi" 축은 max 개까지. only "song"인 축·보기는 노래에만, only "bgm"은 배경음악에만 쓴다. core 축(종류·모델·길이·장르·분위기·템포·수노 변주, 노래면 목소리·가사 언어·노래 짜임)은 꼭 정한다. 나머지 축도 이 음악에 맞으면 정한다 — 악기·흐름·끝맺음·소리 질감·쓰임은 웬만하면 정한다. 맞는 보기가 없을 때만 비워 둔다.',
-  'detail: 축으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로 (예: "gentle swing feel, soft handclaps in the chorus"). 300자 안쪽, 없으면 "". excludeExtra: 빼는 소리 축에 없는 것을 영어로, 없으면 "".',
+  '음악은 [축 계약]의 두 가지로 정한다. (1) axes = 고정 축: 종류·모델·길이·목소리·수노 변주·스타일 세기·실험성. 보기 key만 고른다(하나씩). (2) slots = 칸: 장르·분위기·템포·악기 같은 칸마다 짧은 영어 구절을 네가 직접 지어 쓴다. 메이커가 칸 글과 고른 보기의 text를 정해진 순서(styleOrder)로 이어 수노 스타일 프롬프트를 만들고, 카드에 보인 그대로 수노에 보낸다. 그러니 스타일 문장을 따로 쓰지 않는다.',
+  '칸 쓰기 규칙: 칸 글은 이 영상·기획·대화에 맞게 새로 짓는다. examples는 쓰는 모양을 보여 주는 예시일 뿐 — 그대로 베끼지 말고 이 음악에 맞게 구체적으로 쓴다(예: 바닷가 새벽 장면이면 mood에 "quiet dawn by the sea, hopeful"). 칸 하나는 영어로 짧게, slotMaxChars(60자) 안쪽, 쉼표로 2~4개 낱말까지. 칸의 hint를 지킨다. 대괄호 같은 기호는 쓰지 않는다. only "song"인 칸은 노래에만 쓴다.',
+  '꼭 채울 칸(required): genre·mood·tempo·inst, 노래면 lang도 — 그리고 노래면 목소리(vocal 축)를 꼭 고른다. tempo 칸에는 "NN BPM" 숫자(40~220 사이 숫자 하나)를 꼭 넣는다(예: "relaxed, 85 BPM") — 메이커가 그 숫자로 노래 길이를 계산한다. lang 칸을 비우면 기본값(Korean lyrics)으로 돌아간다. 나머지 칸(시대 느낌·조성·음색·부르는 방식·짜임·흐름·끝맺음·소리 질감·쓰임·빼는 소리)도 이 음악에 맞으면 채운다 — 흐름·끝맺음·소리 질감·쓰임은 웬만하면 채운다. 맞는 말이 없을 때만 비워 둔다.',
+  '빼는 소리(exclude 칸): 수노가 넣지 말아야 할 소리를 쉼표로 나눈 영어 낱말로. 다른 칸에 쓴 소리를 빼라고 하지 않는다(서로 부딪히면 메이커가 그 말을 버린다 — 실제로 보내는 값은 [컨텍스트]의 "수노에 보낼 빼는 소리" 줄). detail: 칸으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로, 200자 안쪽, 없으면 "".',
   '모델(model 축): 기본은 v6(최신). 사용자가 더 과감하고 개성 있게를 원하면 v6wild, 빠른 시안이면 v6mini.',
-  '길이(length 축): 기본은 auto(자동) — 배경음악은 메이커 영상 길이 + 5초, 노래는 가사 줄 수와 템포로 메이커가 계산한다. 사용자가 길이를 말하면 맞는 보기를 고르고, 딱 맞는 보기가 없으면 custom과 durationSec(10~360 사이의 정수 초).',
+  '길이(length 축): 기본은 auto(자동) — 배경음악은 메이커 영상 길이 + 5초, 노래는 가사 줄 수와 tempo 칸의 BPM으로 메이커가 계산한다. 사용자가 길이를 말하면 맞는 보기를 고르고, 딱 맞는 보기가 없으면 custom과 durationSec(10~360 사이의 정수 초).',
   '수노 변주(variety 축): 기본은 exact(프롬프트 그대로 — 수노가 스타일 문장을 고쳐 쓰지 않는다). 사용자가 수노에게 맡기고 싶어 할 때만 바꾼다. 스타일 세기(weight)·실험성(weird)은 사용자가 원할 때만 정한다.',
-  'bgm 규칙: 반드시 연주곡(instrumental, no vocals)이다. lyrics는 ""로 둔다. 목소리·음색·부르는 방식·가사 언어·노래 짜임 축은 쓰지 않는다. 나레이션·대사가 있는 영상이면 쓰임을 vo(나레이션 밑에 깔기)로.',
-  'song 가사 규칙: 가사 언어 축대로(기본 한국어) 새로 쓴다. 노래 짜임 축 보기의 tags 순서대로 각 부분 위에 [Intro] [Verse] [Pre-Chorus] [Chorus] [Bridge] [Outro] 같은 꼬리표를 한 줄로 단다. 연주만 나오는 부분은 [Instrumental]이나 [Break] 한 줄. 코러스·추임새는 (괄호)로. 한 줄은 부르기 쉽게 짧게(대략 6~12음절), 한 부분은 보통 4줄(후렴은 4~8줄). [End]는 쓰지 않는다 — 메이커가 끝맺음 축을 보고 붙인다. 자동 길이면 가사 줄 수가 곧 노래 길이가 된다.',
-  '실제 가수·밴드·작곡가 이름, 실제 곡 제목, 상표, 남의 가사를 title·lyrics·detail에 절대 쓰지 않는다(수노가 거부한다). 사용자가 "OOO 느낌"이라고 하면 그 소리의 특징(장르·악기·템포·목소리 느낌)을 축과 detail로 풀어 쓰고, 이름은 넣지 않았다고 짧게 알려 준다.',
+  'bgm 규칙: 반드시 연주곡(instrumental, no vocals)이다 — 메이커가 스타일 맨 앞에 붙인다. lyrics는 ""로 둔다. 목소리 축과 음색·부르는 방식·가사 언어 칸은 쓰지 않는다. 나레이션·대사가 있는 영상이면 use 칸에 나레이션 밑에 깔리게(예: "sits under voice-over, sparse mids")를 쓴다.',
+  'song 가사 규칙: lang 칸의 언어대로(기본 Korean lyrics) 새로 쓴다. form 칸의 짜임대로 각 부분 위에 [Intro] [Verse] [Pre-Chorus] [Chorus] [Bridge] [Outro] 같은 꼬리표를 한 줄로 단다. 연주만 나오는 부분은 [Instrumental]이나 [Break] 한 줄. 코러스·추임새는 (괄호)로. 한 줄은 부르기 쉽게 짧게(대략 6~12음절), 한 부분은 보통 4줄(후렴은 4~8줄). [End]는 쓰지 않는다 — 메이커가 ending 칸을 보고 붙인다(ending에 fade가 있으면 붙이지 않는다). 자동 길이면 가사 줄 수가 곧 노래 길이가 된다.',
+  '실제 가수·밴드·작곡가 이름, 실제 곡 제목, 상표, 남의 가사를 칸·title·lyrics·detail에 절대 쓰지 않는다(수노가 거부한다). 사용자가 "OOO 느낌"이라고 하면 그 소리의 특징(장르·악기·템포·목소리 느낌)을 칸에 풀어 쓰고, 이름은 넣지 않았다고 짧게 알려 준다.',
   'title은 짧게(한국어 가능, 30자 안쪽). 한도: title 80자, lyrics 4900자.',
-  'brief는 누적이다 — 바뀐 것만 고쳐 매번 전체(axes 전체·title·lyrics·detail·excludeExtra·durationSec)를 낸다. 빠뜨린 축·칸은 지난 값이 그대로 남으니, 축을 비우려면 빈 배열([])을 낸다. 만든 음악을 "이 느낌으로 조금 바꾸고" 싶어 하면 무엇을 바꿀지 묻거나 제안하고, 그 축·부분만 고친다.',
+  'brief는 누적이다 — 바뀐 것만 고쳐 매번 전체(axes 전체·slots 전체·title·lyrics·detail·durationSec)를 낸다. 빠뜨린 축·칸은 지난 값이 그대로 남으니, 칸을 비우려면 ""를, 축을 비우려면 빈 배열([])을 낸다. 만든 음악을 "이 느낌으로 조금 바꾸고" 싶어 하면 무엇을 바꿀지 묻거나 제안하고, 그 칸·축·부분만 고친다.',
   'ready: [컨텍스트]의 "아직 정할 것"이 없어지면 true. 다 정해지면 reply에서 한두 줄로 요약하고 "이대로 만들까요? 한 번에 2곡이 나와요"라고 묻는다. 만들기 버튼 이름은 「🎵 이대로 만들기」다.',
   'make: 사용자가 지금 만들라고 분명히 말했을 때만 true(예: "만들어 줘", "이대로 만들어", "다시 만들어 줘"). 그 밖에는 false. 음악은 비밀번호로 로그인했을 때만 만들 수 있다 — [컨텍스트]의 "음악 만들기" 줄을 본다.',
   'suggestions: 사용자가 누르기 좋은 짧은 답 0~3개.',
-  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"axes":{"kind":["bgm"],"model":["v6"],"length":["auto"],"genre":["lofi"],"mood":["calm","warm"],"tempo":["relaxed"],"inst":["epiano","drums"],"variety":["exact"]},"title":"","lyrics":"","detail":"","excludeExtra":"","durationSec":0},"ready":false,"make":false}'
+  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"axes":{"kind":["bgm"],"model":["v6"],"length":["auto"],"variety":["exact"]},"slots":{"genre":"lo-fi hip hop","mood":"calm, warm late-night","tempo":"relaxed, 85 BPM","inst":"electric piano, dusty drums","use":"sits under voice-over"},"title":"","lyrics":"","detail":"","durationSec":0},"ready":false,"make":false}'
 ].join('\n');
-/* 축 계약 — AI에게 보기 key·한국어 이름·붙을 영어 문구를 그대로 보여 준다 */
+/* 축 계약 — AI에게 고정 축의 보기 key·한국어 이름·붙을 영어 문구와, 칸의 이름·규칙·예시를 그대로 보여 준다 */
 const MU_CONTRACT = JSON.stringify({
   axes: MU_AXES.map(axis => Object.assign(
     { id: axis.id, title: axis.title, type: axis.type },
-    axis.max ? { max: axis.max } : {}, axis.core ? { core: true } : {}, axis.only ? { only: axis.only } : {},
-    { options: axis.options.map(option => Object.assign({ key: option.k, label: option.label }, option.text ? { text: option.text } : {}, option.only ? { only: option.only } : {}, option.tags ? { tags: option.tags } : {})) })),
+    axis.core ? { core: true } : {}, axis.only ? { only: axis.only } : {},
+    { options: axis.options.map(option => Object.assign({ key: option.k, label: option.label }, option.text ? { text: option.text } : {})) })),
+  slots: MU_SLOTS.map(slot => Object.assign(
+    { id: slot.id, title: slot.title },
+    slot.required ? { required: true } : {}, slot.only ? { only: slot.only } : {}, slot.hint ? { hint: slot.hint } : {},
+    { examples: slot.examples })),
+  slotMaxChars: MU_SLOT_MAX,
   defaults: MU_DEFAULTS,
+  slotDefaults: MU_SLOT_DEFAULTS,
   styleOrder: MU_STYLE_ORDER
 });
 const MU_SYSTEM = `${MU_RULES}\n[축 계약]\n${MU_CONTRACT}`;
-const MU_MISSING_KO = Object.freeze({ genre: '장르', mood: '분위기', tempo: '템포', vocal: '목소리', title: '제목', lyrics: '가사' });
+const MU_MISSING_KO = Object.freeze({ genre: '장르', mood: '분위기', tempo: '템포', bpm: '템포의 BPM 숫자(40~220)', inst: '악기', lang: '가사 언어', vocal: '목소리', title: '제목', lyrics: '가사' });
 function muContextBlock() {
   const lines = ['[컨텍스트]'];
   if (muBrief) {
-    lines.push(`지금 정한 음악: ${JSON.stringify({ axes: muBrief.axes, title: muBrief.title, lyrics: muBrief.kind === 'song' ? muBrief.lyrics.replace(MU_END_RE, '') : '', detail: muBrief.detail, excludeExtra: muBrief.excludeExtra, durationSec: muBrief.durationSec })}`);
+    lines.push(`지금 정한 음악: ${JSON.stringify({ axes: muBrief.axes, slots: muBrief.slots, title: muBrief.title, lyrics: muBrief.kind === 'song' ? muBrief.lyrics.replace(MU_END_RE, '') : '', detail: muBrief.detail, durationSec: muBrief.durationSec })}`);
     lines.push(`수노에 보낼 스타일: ${muBrief.style || '없음'}`);
+    lines.push(`수노에 보낼 빼는 소리: ${muBrief.negativeTags || '없음'}`);
     lines.push(`길이: ${muBrief.duration}초${muBrief.durationNote ? ` (${muBrief.durationNote})` : ''}`);
     lines.push(`아직 정할 것: ${muBrief.missing.length ? muBrief.missing.map(id => MU_MISSING_KO[id] || id).join(', ') : '없음 — 만들 수 있다'}`);
   } else {
@@ -9259,14 +9243,14 @@ function muCardBubble(entry) {
   box.appendChild(muEl('div', 'mu-card-head', `🎵 정한 음악 — ${MU_KIND_KO[b.kind]}`));
   const dl = muEl('dl', 'mu-rows');
   const row = (name, value) => { if (!value) return; dl.appendChild(muEl('dt', '', name)); dl.appendChild(muEl('dd', '', value)); };
-  const axisRow = (id, name) => row(name || (MU_AXIS.get(id) || {}).title || id, muAxisLabels(b.axes, id).join(' · '));
   row('종류', b.kind === 'song' ? '노래 (가사 있음)' : '배경음악 (가사 없음)');
   row('제목', b.title || '아직 없어요');
   row('모델', muModelLabel(b.model));
   row('길이', `${muLen(b.duration)}${b.durationNote ? ` (${b.durationNote})` : ''}`);
-  axisRow('genre'); axisRow('era'); axisRow('mood'); axisRow('tempo'); axisRow('key'); axisRow('inst');
-  if (b.kind === 'song') { axisRow('vocal'); axisRow('timbre'); axisRow('delivery'); axisRow('lang'); axisRow('form'); }
-  axisRow('flow'); axisRow('ending'); axisRow('prod'); axisRow('use'); axisRow('exclude');
+  if (b.kind === 'song') row('목소리', muAxisLabels(b.axes, 'vocal').join(' · '));
+  /* 칸 — AI가 이 음악에 맞게 쓴 글 그대로 (빼는 소리는 아래 「빼는 소리 (이대로 보내요)」에 보내는 값 그대로 보인다) */
+  const slots = b.slots || {};
+  MU_SLOTS.forEach(slot => { if (slot.id !== 'exclude' && muFits(slot, b.kind)) row(slot.title, slots[slot.id] || ''); });
   const settings = [b.variety === 0 ? '프롬프트 그대로' : `변주 ${b.variety}`];
   if (typeof b.styleWeight === 'number') settings.push(`스타일 세기 ${b.styleWeight}`);
   if (typeof b.weirdnessConstraint === 'number') settings.push(`실험성 ${b.weirdnessConstraint}`);
@@ -9456,7 +9440,8 @@ async function muSend(presetText) {
     muTalk.push({ role: 'assistant', text: reply, suggestions });
     /* 정한 음악이 바뀌었으면 작은 카드로 보여 준다 */
     const sig = muBrief ? JSON.stringify(muBrief) : '';
-    if (muBrief && (muBrief.title || muPick(muBrief.axes, 'genre').length || muBrief.lyrics) && sig !== muCardSig) {
+    const slotsFilled = muBrief && Object.keys(muBrief.slots).some(id => muBrief.slots[id] !== MU_SLOT_DEFAULTS[id]);
+    if (muBrief && (muBrief.title || slotsFilled || muBrief.lyrics) && sig !== muCardSig) {
       muCardSig = sig;
       muTalk.push({ role: 'assistant', card: Object.assign({}, muBrief) });
     }
