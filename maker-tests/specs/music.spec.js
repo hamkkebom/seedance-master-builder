@@ -1,0 +1,353 @@
+import { test, expect } from '@playwright/test';
+import { blockNetwork, collectErrors, openMaker, MAKER_URL } from './helpers.js';
+
+/* 🎵 음악 탭: 대화로 배경음악·노래를 정하고, 비밀번호 로그인의 중계 서버(/suno/*)로 수노에 만들기를 부탁한다.
+   진짜 중계 서버·DeepSeek·수노는 부르지 않는다 (가짜 응답) */
+const PROXY = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
+const TOKEN = 'mk1.9999999999999.' + 'c'.repeat(64);
+
+const BGM = { kind: 'bgm', title: '노을 산책', style: 'warm lofi hip hop, soft electric piano, vinyl crackle, 80 BPM, calm, instrumental, no vocals', lyrics: '', duration: 20, vocalGender: '', negativeTags: 'vocals' };
+const BGM_REPLY = { reply: '15초 영상에 맞춰 20초짜리 잔잔한 배경음악으로 정했어요. 이대로 만들까요? 한 번에 2곡이 나와요.', suggestions: ['조금 더 밝게'], brief: BGM, ready: true, make: false };
+const LYRICS = '[Verse]\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요\n[Chorus]\n괜찮아요 오늘도\n천천히 걸어가요';
+const SONG = { kind: 'song', title: '천천히 걸어가요', style: 'k-pop ballad, piano, strings, 72 BPM, warm, female vocal', lyrics: LYRICS, duration: 120, vocalGender: 'f', negativeTags: '' };
+
+/* 가짜 중계 서버: 비밀번호 로그인 · DeepSeek(서버 경유) · 수노(/suno/*) — 받은 요청을 모두 적어 둔다 */
+async function fakeRelay(page, opts = {}) {
+  const st = {
+    replies: opts.replies || [BGM_REPLY], chats: [], calls: [], generate: [], tasks: 0, lists: 0,
+    status: opts.status || { configured: true, credits: 1234, usedToday: 3, dailyLimit: 20 },
+    statusCode: opts.statusCode || 200, generateCode: opts.generateCode || 200, generateError: opts.generateError || '',
+    stage: 'pending', taskFailed: !!opts.taskFailed, items: []
+  };
+  await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: TOKEN, expiresAt: Date.now() + 3600000, gemini: false }) }));
+  await page.route(`${PROXY}/deepseek/**`, async route => {
+    st.chats.push(JSON.parse(route.request().postData() || '{}'));
+    const reply = st.replies[Math.min(st.chats.length, st.replies.length) - 1];
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(reply) } }] }) });
+  });
+  await page.route(`${PROXY}/suno/**`, async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname.replace(/^.*\/suno\//, '/suno/');
+    st.calls.push({ path, method: req.method(), auth: req.headers()['authorization'] || '' });
+    const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (path === '/suno/status') return st.statusCode === 200 ? json(st.status) : json({ error: { message: `status ${st.statusCode}` } }, st.statusCode);
+    if (path === '/suno/generate') {
+      st.generate.push(JSON.parse(req.postData() || '{}'));
+      if (st.generateCode !== 200) return json({ error: { message: st.generateError || `generate ${st.generateCode}` } }, st.generateCode);
+      return json({ taskId: `task-${st.generate.length}`, usedToday: 4, dailyLimit: 20 });
+    }
+    if (path === '/suno/task') {
+      st.tasks++;
+      const id = url.searchParams.get('id');
+      if (st.taskFailed) return json({ status: 'GENERATE_AUDIO_FAILED', done: false, failed: true, error: '스타일 문장에 쓸 수 없는 말이 있어요', tracks: [] });
+      const done = st.stage === 'done';
+      return json({
+        status: done ? 'SUCCESS' : 'FIRST_SUCCESS', done, failed: false, error: '',
+        tracks: [1, 2].map(n => ({ id: `${id}-t${n}`, title: `노을 산책 ${n}`, audioUrl: done ? `https://cdn.suno.example/${id}-${n}.mp3` : '', streamUrl: `https://stream.suno.example/${id}-${n}`, imageUrl: '', duration: done ? 95.3 : 0, tags: 'lofi' }))
+      });
+    }
+    if (path === '/suno/list') {
+      st.lists++;
+      return json({ items: st.generate.map((body, i) => ({ taskId: `task-${i + 1}`, kind: body.kind, title: body.title, at: '2026-12-04T03:00:00Z' })).reverse() });
+    }
+    return json({ error: { message: '없는 경로입니다.' } }, 404);
+  });
+  return st;
+}
+
+/* 비밀번호로 로그인한 메이커 (확인 간격은 짧게) */
+async function openWithPassword(page) {
+  await page.addInitScript(() => { window.SeedanceTestPollMs = 150; });
+  await page.goto(MAKER_URL);
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await page.fill('#gatePw', '0000');
+  await page.click('#gateGo');
+  await expect(page.locator('#keyGate')).toBeHidden();
+}
+async function setup(page, opts) {
+  await blockNetwork(page);
+  const st = await fakeRelay(page, opts);
+  await openWithPassword(page);
+  return st;
+}
+/* 메이커에 15초 영상 기획이 있는 상태 */
+async function seedMaker(page) {
+  await page.evaluate(() => {
+    const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'drama').basic, { duration: ['15s'] });
+    const content = {}; AI_CONTENT_FIELDS.forEach(field => { content[field] = ''; });
+    content.subject = '七十岁出头的韩国奶奶';
+    applyAIComposition({ axes, content, timeline: [
+      { scene: '她独自坐在餐桌前吃早饭', dialog: '', cam: '中景', narration: false, light: '', sfx: '' },
+      { scene: '她在窗边微笑', dialog: '', cam: '全景', narration: false, light: '', sfx: '' },
+      { scene: '她看着手机', dialog: '', cam: '近景', narration: false, light: '', sfx: '' },
+      { scene: '她走向阳台', dialog: '', cam: '全景', narration: false, light: '', sfx: '' }
+    ] });
+  });
+}
+async function talkUntilCard(page, text = '할머니 영상에 쓸 잔잔한 배경음악') {
+  await page.click('#aiTabMusic');
+  await page.fill('#muChatInput', text);
+  await page.locator('#muChatInput').press('Enter');
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(1);
+}
+const sunoPaths = st => st.calls.map(call => call.path);
+
+test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 부탁 → 만드는 중에도 듣고 → 다 되면 2곡을 듣고 내려받는다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const st = await setup(page);
+  await seedMaker(page);
+  await page.click('#aiTabMusic');
+  await expect(page.locator('#railMusic')).toBeVisible();
+  await expect(page.locator('#railTabPlan')).toContainText('🎵 음악');
+  await expect(page.locator('#muChatLog')).toContainText('가사 있는 노래');
+  await expect(page.locator('#muChatLog')).toContainText('메이커에 지금 기획이 있어요');
+  await expect(page.locator('#muChatLog')).not.toContainText('비밀번호로 로그인했을 때만');
+  await expect.poll(() => st.lists).toBe(1);                       // 탭을 열면 팀 목록을 받는다
+  await expect(page.locator('#muEmpty')).toBeVisible();
+  await expect(page.locator('.mu-foot')).toContainText('2주');
+  await expect(page.locator('#muGo')).toBeDisabled();
+
+  /* 빠른 답 → DeepSeek 한 번 → 정한 음악 카드 */
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '지금 기획에 맞는 배경음악' }).click();
+  await expect(page.locator('#muChatLog')).toContainText('20초짜리 잔잔한 배경음악');
+  const card = page.locator('#muChatLog .mu-card');
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('배경음악 (가사 없음)');
+  await expect(card).toContainText('노을 산책');
+  await expect(card).toContainText('20초');
+  await expect(card).toContainText('80 BPM');
+  expect(st.chats).toHaveLength(1);
+  expect(st.chats[0]).toMatchObject({ reasoning_effort: 'low', max_tokens: 16000 });
+  expect(st.chats[0].messages[0].content).toContain('instrumental');
+  expect(st.chats[0].messages[0].content).toContain('[Chorus]');
+  expect(st.chats[0].messages[0].content).toContain('가수·밴드');
+  const last = st.chats[0].messages.at(-1).content;
+  expect(last).toContain('메이커 영상 길이: 15초');
+  expect(last).toContain('"duration":["15s"]');
+  expect(last).toContain('七十岁出头的韩国奶奶');
+  expect(last).toContain('음악 만들기: 할 수 있다');
+  expect(sunoPaths(st)).toEqual(['/suno/list']);                   // 대화만으로는 수노에 부탁하지 않는다
+  await expect(page.locator('#muGo')).toBeEnabled();
+  await expect(page.locator('#muGoNote')).toContainText('한 번에 2곡');
+
+  /* 「🎵 이대로 만들기」 → 상태 확인 → 확인 창 → 만들기 부탁 */
+  const asked = [];
+  page.once('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' }).click();
+  await expect.poll(() => st.generate.length).toBe(1);
+  expect(asked[0]).toContain('배경음악');
+  expect(asked[0]).toContain('노을 산책');
+  expect(asked[0]).toContain('남은 수노 크레딧: 1,234');
+  expect(asked[0]).toContain('오늘 팀 사용: 3/20');
+  expect(asked[0]).toContain('2곡');
+  expect(st.generate[0]).toEqual({ kind: 'bgm', title: '노을 산책', style: BGM.style, duration: 20, negativeTags: 'vocals' });   // 배경음악에는 가사·목소리를 보내지 않는다
+  expect(sunoPaths(st).slice(0, 3)).toEqual(['/suno/list', '/suno/status', '/suno/generate']);
+  expect(new Set(st.calls.map(call => call.auth))).toEqual(new Set([`Bearer ${TOKEN}`]));   // 늘 통행증으로
+
+  /* 만드는 중: 먼저 들어 볼 수 있다 (스트림), 내려받기는 아직 없다 */
+  const job = page.locator('#muChatLog .mu-job');
+  await expect(job.locator('audio')).toHaveCount(2);
+  await expect(job.locator('audio').first()).toHaveAttribute('src', 'https://stream.suno.example/task-1-1');
+  await expect(job.locator('audio').first()).toHaveAttribute('preload', 'none');
+  await expect(job.locator('a[download]')).toHaveCount(0);
+  await expect(job).toContainText('먼저 들어 볼 수 있어요');
+  await expect.poll(() => st.lists).toBeGreaterThanOrEqual(2);     // 부탁한 뒤 목록을 다시 받는다
+  await expect(page.locator('#muList .mu-item')).toHaveCount(1);
+  await expect(page.locator('#muList')).toContainText('노을 산책');
+  await expect(page.locator('#muList .mu-badge')).toHaveText('배경음악');
+
+  /* 다 되면: 2곡 · 파일 주소로 재생 · 내려받기 · 다음 할 일 */
+  const listsBefore = st.lists;
+  st.stage = 'done';
+  await expect(job).toContainText('음악이 나왔어요');
+  await expect(job.locator('audio')).toHaveCount(2);
+  await expect(job.locator('audio').nth(0)).toHaveAttribute('src', 'https://cdn.suno.example/task-1-1.mp3');
+  await expect(job.locator('audio').nth(1)).toHaveAttribute('src', 'https://cdn.suno.example/task-1-2.mp3');
+  const links = job.locator('a[download]');
+  await expect(links).toHaveCount(2);
+  await expect(links.nth(1)).toHaveAttribute('href', 'https://cdn.suno.example/task-1-2.mp3');
+  await expect(links.nth(1)).toHaveAttribute('target', '_blank');
+  await expect(links.nth(1)).toHaveAttribute('rel', 'noopener');
+  await expect(links.nth(0)).toHaveText('⬇ 내려받기 (새 탭)');
+  await expect(job.locator('.mu-track-top').first()).toContainText('1분 35초');   // 곡마다 실제 길이
+  await expect(job.locator('.ai-chip', { hasText: '다시 만들기' })).toBeVisible();
+  await expect(job.locator('.ai-chip', { hasText: '이 느낌으로 조금 바꾸기' })).toBeVisible();
+  await expect.poll(() => st.lists).toBeGreaterThan(listsBefore);  // 다 되면 목록을 다시 받는다
+  /* 다 된 뒤에는 더 묻지 않는다 */
+  const tasksDone = st.tasks;
+  await page.waitForTimeout(600);
+  expect(st.tasks).toBe(tasksDone);
+
+  /* 왼쪽 목록의 곡을 누르면 그때 불러와 그 자리에서 들려준다 */
+  await page.locator('#muList .mu-item-btn').first().click();
+  await expect(page.locator('#muList audio')).toHaveCount(2);
+  await expect(page.locator('#muList audio').first()).toHaveAttribute('src', 'https://cdn.suno.example/task-1-1.mp3');
+  await expect(page.locator('#muList a[download]').first()).toHaveAttribute('href', 'https://cdn.suno.example/task-1-1.mp3');
+  expect(errors).toEqual([]);
+});
+
+test('음악 탭: 노래는 가사·목소리까지 보내고, "만들어 줘"라고 하면 확인 뒤 바로 만든다', async ({ page }) => {
+  const st = await setup(page, { replies: [
+    { reply: '가사를 써 봤어요. 여성 목소리로 할까요?', suggestions: [], brief: SONG, ready: true, make: false },
+    { reply: '네, 이대로 만들게요.', suggestions: [], brief: SONG, ready: true, make: true }
+  ] });
+  await talkUntilCard(page, '할머니께 드리는 따뜻한 노래 만들어 줘');
+  const card = page.locator('#muChatLog .mu-card');
+  await expect(card).toContainText('노래 (가사 있음)');
+  await expect(card).toContainText('2분');
+  await expect(card).toContainText('여성');
+  await card.locator('summary').click();                            // 가사는 접혀 있다 — 펼쳐서 본다
+  await expect(card.locator('.mu-lyrics div')).toContainText('[Chorus]');
+  expect(st.generate).toHaveLength(0);
+
+  const asked = [];
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  await page.fill('#muChatInput', '좋아요, 만들어 줘');
+  await page.locator('#muChatInput').press('Enter');
+  await expect.poll(() => st.generate.length).toBe(1);
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toContain('노래 (가사 있음)');
+  expect(asked[0]).toContain('길이: 2분');
+  expect(st.generate[0]).toEqual({ kind: 'song', title: '천천히 걸어가요', style: SONG.style, duration: 120, lyrics: LYRICS, vocalGender: 'f' });
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(1);   // 정한 음악이 그대로면 카드를 또 내지 않는다
+  await expect(page.locator('#muChatLog .mu-job audio')).toHaveCount(2);
+
+  /* 「＋ 새 대화」: 대화와 정한 음악을 비운다 (만든 음악 목록은 그대로) */
+  await page.click('#muResetBtn');
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(0);
+  await expect(page.locator('#muChatLog .mu-job')).toHaveCount(0);
+  await expect(page.locator('#muGo')).toBeDisabled();
+  await expect(page.locator('#muList .mu-item')).toHaveCount(1);
+});
+
+test('음악 탭: 비밀번호로 로그인하지 않았으면 대화는 되지만 만들기는 안내만 하고 수노를 부르지 않는다', async ({ page }) => {
+  const suno = [];
+  const chats = [];
+  page.on('request', request => { if (/\/suno\//.test(request.url())) suno.push(request.url()); });
+  await page.addInitScript(() => { window.SeedanceTestPollMs = 150; });
+  await openMaker(page);   // 내 키로 로그인
+  await page.route('https://api.deepseek.com/**', async route => {
+    chats.push(JSON.parse(route.request().postData() || '{}'));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(BGM_REPLY) } }] }) });
+  });
+  const dialogs = [];
+  page.on('dialog', dialog => { dialogs.push(dialog.message()); dialog.dismiss(); });
+  await page.click('#aiTabMusic');
+  await expect(page.locator('#muChatLog')).toContainText('비밀번호로 로그인했을 때만');
+  await expect(page.locator('#muListNote')).toContainText('비밀번호로 로그인하면');
+  await expect(page.locator('#muEmpty')).toBeHidden();
+  await page.fill('#muChatInput', '잔잔한 배경음악');
+  await page.locator('#muChatInput').press('Enter');
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(1);
+  expect(chats[0].messages.at(-1).content).toContain('음악 만들기: 지금은 못 한다');
+  await expect(page.locator('#muGoNote')).toContainText('비밀번호 로그인 때만');
+  await page.click('#muGo');
+  await expect(page.locator('#muChatLog')).toContainText('음악 만들기는 비밀번호로 로그인했을 때만 돼요');
+  await expect(page.locator('#aiStatus')).toContainText('비밀번호로 로그인했을 때만');
+  await page.waitForTimeout(300);
+  expect(dialogs).toEqual([]);
+  expect(suno).toEqual([]);
+  /* 안내의 빠른 답으로 비밀번호 로그인 화면을 연다 */
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '🔑 비밀번호로 로그인' }).click();
+  await expect(page.locator('#keyGate')).toBeVisible();
+  await expect(page.locator('#gatePw')).toBeVisible();
+});
+
+const ERRORS = [
+  { name: '서버에 수노 키가 없으면(503)', opts: { statusCode: 503 }, text: '아직 서버에 수노 키가 없어요', confirm: false },
+  { name: '서버가 아직 준비되지 않았으면(configured=false)', opts: { status: { configured: false, credits: null, usedToday: 0, dailyLimit: 20 } }, text: '관리자가 서버에 수노 키를 넣어야', confirm: false },
+  { name: '수노 크레딧이 떨어지면(402)', opts: { generateCode: 402 }, text: '수노 크레딧이 다 떨어졌어요', confirm: true },
+  { name: '오늘 팀 한도를 넘으면(429)', opts: { generateCode: 429 }, text: '오늘 팀이 만들 수 있는 음악을 다 만들었거나', confirm: true },
+  { name: '서버가 한국어로 까닭을 말하면(429) 그 말을 보인다', opts: { generateCode: 429, generateError: '오늘 팀 음악 한도(20번)를 다 썼어요. 내일 다시 해 주세요.' }, text: '오늘 팀 음악 한도(20번)를 다 썼어요', confirm: true },
+  { name: '오늘 팀 한도가 이미 찼으면(상태로 미리 알면)', opts: { status: { configured: true, credits: 50, usedToday: 20, dailyLimit: 20 } }, text: '오늘 팀 음악 한도를 다 썼어요', confirm: false },
+  { name: '음악 만들기가 꺼져 있으면(dailyLimit=0) 확인 전에 멈춘다', opts: { status: { configured: true, credits: 50, usedToday: 0, dailyLimit: 0 } }, text: '음악 만들기가 꺼져 있어요', confirm: false },
+  { name: '통행증이 끝났으면(401)', opts: { statusCode: 401 }, text: '다시 로그인해 주세요', confirm: false, relogin: true },
+  { name: '그 밖의 오류는 서버의 말 그대로', opts: { generateCode: 500, generateError: '수노 서버가 잠시 쉬고 있어요' }, text: '수노 서버가 잠시 쉬고 있어요', confirm: true }
+];
+for (const item of ERRORS) {
+  test(`음악 탭 오류 안내: ${item.name}`, async ({ page }) => {
+    const st = await setup(page, item.opts);
+    await talkUntilCard(page);
+    const asked = [];
+    page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+    await page.click('#muGo');
+    await expect(page.locator('#muChatLog .mu-note')).toContainText(item.text);
+    await expect(page.locator('#aiStatus')).toContainText(item.text);
+    expect(asked).toHaveLength(item.confirm ? 1 : 0);
+    expect(st.generate).toHaveLength(item.confirm ? 1 : 0);
+    expect(st.tasks).toBe(0);
+    await expect(page.locator('#muChatLog .mu-card')).toHaveCount(1);   // 정한 음악은 그대로 — 고쳐서 다시 할 수 있다
+    await expect(page.locator('#muGo')).toBeEnabled();
+    if (item.relogin) await expect(page.locator('#muChatSuggest .ai-chip', { hasText: '🔑 다시 로그인' })).toBeVisible();
+  });
+}
+
+test('음악 탭: 수노가 만들기에 실패하면 까닭을 알리고, 정한 음악을 남겨 다시 할 수 있다', async ({ page }) => {
+  const st = await setup(page, { taskFailed: true });
+  await talkUntilCard(page);
+  page.on('dialog', dialog => dialog.accept());
+  await page.click('#muGo');
+  const job = page.locator('#muChatLog .mu-job');
+  await expect(job).toContainText('음악을 만들지 못했어요');
+  await expect(job).toContainText('스타일 문장에 쓸 수 없는 말이 있어요');
+  await expect(job.locator('.ai-chip', { hasText: '다시 만들기' })).toBeVisible();
+  await expect(page.locator('#muGo')).toBeEnabled();
+  const tasks = st.tasks;
+  await page.waitForTimeout(500);
+  expect(st.tasks).toBe(tasks);                                       // 실패한 작업은 더 묻지 않는다
+  await job.locator('.ai-chip', { hasText: '다시 만들기' }).click();   // 같은 내용으로 다시 (확인 창을 거친다)
+  await expect.poll(() => st.generate.length).toBe(2);
+  expect(st.generate[1]).toEqual(st.generate[0]);
+});
+
+test('음악 탭: 로그아웃하면 대화·정한 음악·목록을 비우고, 만드는 중 확인도 멈춘다', async ({ page }) => {
+  const st = await setup(page);
+  await talkUntilCard(page);
+  page.on('dialog', dialog => dialog.accept());
+  await page.click('#muGo');
+  await expect(page.locator('#muChatLog .mu-job audio')).toHaveCount(2);   // 만드는 중 (계속 확인하는 상태)
+  await expect.poll(() => st.tasks).toBeGreaterThan(1);
+  await expect(page.locator('#muList .mu-item')).toHaveCount(1);
+  await page.evaluate(() => window.SeedanceGate.logout());
+  await expect(page.locator('#keyGate')).toBeVisible();
+  await page.waitForTimeout(300);                                     // 로그아웃 전에 보낸 확인이 끝나기를 기다린다
+  const tasks = st.tasks;
+  await page.waitForTimeout(1200);                                    // 확인 간격(150ms)이 여러 번 지나도
+  expect(st.tasks).toBe(tasks);
+  const log = await page.locator('#muChatLog').textContent();
+  expect(log).not.toContain('노을 산책');
+  expect(log).toContain('배경음악(가사 없음)이나 가사 있는 노래');
+  expect(await page.locator('#muChatLog .mu-card').count()).toBe(0);
+  expect(await page.locator('#muList .mu-item').count()).toBe(0);
+  expect(await page.locator('#muGo').isDisabled()).toBe(true);
+});
+
+test('음악 탭: 휴대폰 폭(375px)에서도 결과 말풍선과 목록이 옆으로 넘치지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const st = await setup(page);
+  st.stage = 'done';
+  await talkUntilCard(page);
+  page.on('dialog', dialog => dialog.accept());
+  await page.click('#muGo');
+  await expect(page.locator('#muChatLog .mu-job a[download]')).toHaveCount(2);
+  const overflow = await page.evaluate(() => {
+    const wide = el => el.getBoundingClientRect().right > window.innerWidth + 1;
+    return {
+      page: document.documentElement.scrollWidth > window.innerWidth + 1,
+      parts: Array.from(document.querySelectorAll('#aiPanelMusic .mu-job, #aiPanelMusic .mu-card, #aiPanelMusic .mu-track, #aiPanelMusic audio, #muGo, #muResetBtn, #muRefresh')).filter(wide).map(el => el.className || el.id || el.tagName)
+    };
+  });
+  expect(overflow).toEqual({ page: false, parts: [] });
+  /* 아래 탭바의 「음악」(왼쪽 열) → 목록의 곡을 펼쳐도 넘치지 않는다 */
+  await page.locator('.pane-tab[data-pane="axes"]').click();
+  await expect(page.locator('.pane-tab[data-pane="axes"]')).toContainText('음악');
+  await expect(page.locator('#railMusic')).toBeVisible();
+  await page.locator('#muList .mu-item-btn').first().click();
+  await expect(page.locator('#muList audio')).toHaveCount(2);
+  const railOverflow = await page.evaluate(() => ({
+    page: document.documentElement.scrollWidth > window.innerWidth + 1,
+    parts: Array.from(document.querySelectorAll('#railMusic, #railMusic .mu-item, #railMusic .mu-track, #railMusic audio')).filter(el => el.getBoundingClientRect().right > window.innerWidth + 1).map(el => el.className || el.tagName)
+  }));
+  expect(railOverflow).toEqual({ page: false, parts: [] });
+});

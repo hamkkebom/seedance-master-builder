@@ -6,6 +6,8 @@
 //   MAKER_PASSWORD     로그인 비밀번호
 //   DEEPSEEK_API_KEY   DeepSeek 키
 //   GEMINI_API_KEY     Gemini 키 (없으면 영상 업그레이드만 못 씀)
+//   SUNO_API_KEY       sunoapi.org 키 (없으면 음악 탭만 못 씀)
+//   SUNO_DAILY_LIMIT   하루 음악 만들기 횟수 — 팀 전체, 한 번에 2곡 (없으면 20, 0이면 막음)
 //
 // 경로 (함수 주소 뒤)
 //   POST /login                      { password } → { token, expiresAt, gemini }
@@ -14,6 +16,12 @@
 //   POST /deepseek/beta/chat/completions
 //   *    /gemini/v1beta/...           (x-goog-api-key: <통행증>)
 //   POST /gemini/upload/v1beta/files
+//   GET  /suno/status                (Authorization: Bearer <통행증>) → { configured, credits, usedToday, dailyLimit }
+//   POST /suno/generate              { kind, title, style, lyrics?, duration, vocalGender?, negativeTags? } → { taskId, usedToday, dailyLimit }
+//   GET  /suno/task?id=<taskId>      → { status, done, failed, error, tracks[] }
+//   GET  /suno/list                  → { items: [{ taskId, kind, title, at }] } (팀 전체, 14일)
+//   POST /suno/callback?seat=&sig=   수노가 완성 알림을 보내는 곳 — 서명이 맞으면 그 자리에 작업 번호만 채운다 (만들기 답을 못 받았을 때 대비).
+//                                    곡 상태는 메이커가 /suno/task 로 직접 본다
 import postgres from 'https://deno.land/x/postgresjs@v3.4.5/mod.js';
 
 const SESSION_HOURS = 12;
@@ -41,6 +49,16 @@ const GEMINI_ROUTES = [
   { re: /^v1beta\/files\/[\w-]+$/, methods: ['GET'] },
   { re: /^upload\/v1beta\/files$/, methods: ['POST'] },
 ];
+
+// 수노(sunoapi.org) — 메이커가 쓰는 만들기(사용자 지정 모드)만 연다. 다른 기능(커버·확장·업로드)은 열지 않는다
+const SUNO_BASE = 'https://api.sunoapi.org';
+const SUNO_MODEL = 'V6';
+const SUNO_DEFAULT_DAILY = 20;
+const SUNO_TIMEOUT_MS = 30000;
+const SUNO_TASK_ID = /^[A-Za-z0-9_-]{6,80}$/;
+// CALLBACK_EXCEPTION(완성 알림 실패)은 곡 실패가 아니다 — 곡이 다 있으면 끝, 아니면 아직 만드는 중으로 본다
+const SUNO_FAILED = new Set(['CREATE_TASK_FAILED', 'GENERATE_AUDIO_FAILED', 'SENSITIVE_WORD_ERROR']);
+const SUNO_LIST_DAYS = 14;
 
 const env = (name: string) => (Deno.env.get(name) || '').trim();
 const enc = new TextEncoder();
@@ -162,6 +180,200 @@ async function relay(req: Request, upstream: string, headers: Headers, body?: st
   return new Response(res.body, { status: res.status, headers: out });
 }
 
+/* ---------- 수노 (음악) ---------- */
+const sunoError = (req: Request, status: number, message: string) => json(req, status, { error: { message } });
+
+function sunoDailyLimit() {
+  const raw = env('SUNO_DAILY_LIMIT');
+  if (!raw) return SUNO_DEFAULT_DAILY;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : SUNO_DEFAULT_DAILY;
+}
+
+// 오늘(한국 시간 0시부터) 팀이 만든 수 — 접수 전 자리 잡은 것도 센다
+const TODAY_KST = `date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul'`;
+async function sunoUsedToday(): Promise<number> {
+  const [{ n }] = await db().unsafe(`select count(*)::int as n from maker.suno_jobs where at >= ${TODAY_KST}`);
+  return n;
+}
+
+// 수노 호출 → { status, code, msg, data }. 답은 언제나 { code, msg, data } 봉투다 (code 200 = 성공)
+async function sunoCall(path: string, init: RequestInit = {}) {
+  const res = await fetch(`${SUNO_BASE}${path}`, {
+    ...init,
+    headers: { 'Authorization': `Bearer ${env('SUNO_API_KEY')}`, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(SUNO_TIMEOUT_MS),
+  });
+  let body: { code?: unknown; msg?: unknown; data?: unknown } = {};
+  try { body = await res.json(); } catch { /* 봉투가 아니면 HTTP 상태로만 판단 */ }
+  const code = typeof body.code === 'number' ? body.code : res.status;
+  return { status: res.status, code, msg: typeof body.msg === 'string' ? body.msg.slice(0, 200) : '', data: body.data };
+}
+
+// 수노의 오류 번호 → 메이커에 보일 말과 상태. 401 은 쓰지 않는다 (메이커는 401 을 「통행증 만료」로 읽는다)
+function sunoFailure(req: Request, code: number, msg: string) {
+  if (code === 401 || code === 403) return sunoError(req, 502, '서버의 수노 키가 맞지 않아요. 관리자가 Supabase 의 SUNO_API_KEY 를 확인해야 해요.');
+  if (code === 429) return sunoError(req, 402, '수노 크레딧이 다 떨어졌어요. 관리자에게 sunoapi.org 충전을 부탁해 주세요.');
+  if (code === 405 || code === 430) return sunoError(req, 429, '수노에 요청이 너무 잦아요. 잠시 뒤 다시 해 주세요.');
+  if (code === 413) return sunoError(req, 400, '가사나 스타일이 너무 길어요. 줄여서 다시 해 주세요.');
+  if (code === 455) return sunoError(req, 503, '수노가 점검 중이에요. 잠시 뒤 다시 해 주세요.');
+  if (code === 400) return sunoError(req, 400, `수노가 요청을 받지 않았어요${msg ? ` (${msg})` : ''}. 가수 이름이나 금칙어가 있으면 빼고 다시 해 주세요.`);
+  return sunoError(req, 502, '수노 서버에서 오류가 났어요. 잠시 뒤 다시 해 주세요.');
+}
+
+// 완성 알림 주소의 자리 서명 — 통행증과 같은 열쇠로. 남이 아무 자리에 작업 번호를 써 넣지 못하게
+async function seatSig(id: number) {
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(), enc.encode(`suno-seat|${id}`)));
+  return hex(sig).slice(0, 32);
+}
+
+// 수노의 완성 알림: 서명이 맞으면 그 자리에 작업 번호를 채운다 (이미 있으면 그대로). 무슨 일이 있어도 200 으로 빨리 답한다
+async function sunoCallback(req: Request, url: URL) {
+  const ok = () => json(req, 200, { ok: true });
+  const seat = Number(url.searchParams.get('seat') || '');
+  const sig = url.searchParams.get('sig') || '';
+  if (!Number.isInteger(seat) || seat <= 0 || !/^[0-9a-f]{32}$/.test(sig)) return ok();
+  if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) return ok();
+  if (!sameBytes(enc.encode(sig), enc.encode(await seatSig(seat)))) return ok();
+  const raw = await req.text();
+  if (raw.length > 256 * 1024) return ok();
+  let taskId = '';
+  try {
+    const b = JSON.parse(raw);
+    const d = b && typeof b === 'object' ? b.data : null;
+    taskId = d && typeof d === 'object' ? String(d.task_id || d.taskId || '') : '';
+  } catch { /* 모양이 다르면 무시 */ }
+  if (SUNO_TASK_ID.test(taskId)) {
+    try { await db()`update maker.suno_jobs set task_id = ${taskId} where id = ${seat} and task_id is null`; } catch { /* 같은 번호가 이미 있음 등 */ }
+  }
+  return ok();
+}
+
+const clip = (value: unknown, max: number) => (typeof value === 'string' ? value.trim() : '').slice(0, max + 1);
+
+async function sunoStatus(req: Request) {
+  const dailyLimit = sunoDailyLimit();
+  const usedToday = await sunoUsedToday();
+  if (!env('SUNO_API_KEY')) return json(req, 200, { configured: false, credits: null, usedToday, dailyLimit });
+  let credits: number | null = null;
+  try {
+    const out = await sunoCall('/api/v1/generate/credit', { method: 'GET' });
+    const d = out.data as unknown;
+    if (out.code === 200) {
+      if (typeof d === 'number') credits = d;
+      else if (d && typeof d === 'object' && typeof (d as { credits?: unknown }).credits === 'number') credits = (d as { credits: number }).credits;
+    }
+  } catch { /* 크레딧을 못 읽어도 만들기는 막지 않는다 — 메이커가 「확인 못 함」으로 보인다 */ }
+  return json(req, 200, { configured: true, credits, usedToday, dailyLimit });
+}
+
+async function sunoGenerate(req: Request) {
+  if (!env('SUNO_API_KEY')) return sunoError(req, 503, '서버에 수노 키가 아직 없어요. 관리자가 Supabase 에 SUNO_API_KEY 를 넣어야 해요.');
+  const raw = await req.text();
+  if (raw.length > 32 * 1024) return sunoError(req, 413, '요청이 너무 커요.');
+  let b: Record<string, unknown>;
+  try { b = JSON.parse(raw); } catch { return sunoError(req, 400, '요청 본문이 JSON 이 아니에요.'); }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return sunoError(req, 400, '요청 모양이 맞지 않아요.');
+  const kind = b.kind === 'bgm' || b.kind === 'song' ? b.kind : '';
+  const title = clip(b.title, 80), style = clip(b.style, 1000), negativeTags = clip(b.negativeTags, 1000);
+  const lyrics = kind === 'song' ? clip(b.lyrics, 5000) : '';
+  const duration = Number(b.duration);
+  const vocalGender = kind === 'song' && (b.vocalGender === 'm' || b.vocalGender === 'f') ? b.vocalGender : '';
+  if (!kind) return sunoError(req, 400, '종류(배경음악·노래)를 정해 주세요.');
+  if (!title || title.length > 80) return sunoError(req, 400, '제목은 1~80자로 써 주세요.');
+  if (!style || style.length > 1000) return sunoError(req, 400, '스타일은 1~1000자로 써 주세요.');
+  if (negativeTags.length > 1000) return sunoError(req, 400, '빼고 싶은 요소는 1000자까지예요.');
+  if (kind === 'song' && (!lyrics || lyrics.length > 5000)) return sunoError(req, 400, '노래는 가사가 있어야 해요 (5000자까지).');
+  if (!Number.isInteger(duration) || duration < 10 || duration > 360) return sunoError(req, 400, '길이는 10~360초 사이의 정수로 정해 주세요.');
+
+  // 한도: 자리를 먼저 잡고(잠금 안에서 세기), 수노가 받으면 작업 번호를 적고, 못 받으면 자리를 지운다
+  const dailyLimit = sunoDailyLimit();
+  const seat = await db().begin(async (t) => {
+    await t`select pg_advisory_xact_lock(727275)`;
+    const [{ n }] = await t.unsafe(`select count(*)::int as n from maker.suno_jobs where at >= ${TODAY_KST}`);
+    if (n >= dailyLimit) return { id: 0, used: n };
+    const [row] = await t`insert into maker.suno_jobs (kind, title) values (${kind}, ${title}) returning id`;
+    await t`delete from maker.suno_jobs where at < now() - interval '60 days'`;
+    return { id: Number(row.id), used: n + 1 };
+  });
+  if (!seat.id) {
+    return sunoError(req, 429, dailyLimit ? `오늘 팀 음악 한도(${dailyLimit}번)를 다 썼어요. 내일 다시 하거나 관리자에게 한도를 늘려 달라고 해 주세요.` : '음악 만들기가 꺼져 있어요 (SUNO_DAILY_LIMIT = 0).');
+  }
+  const release = () => db()`delete from maker.suno_jobs where id = ${seat.id} and task_id is null`.catch(() => {});
+  // 완성 알림 주소에 이 자리 번호와 서명을 붙인다 — 답을 못 받아도(시간 초과) 수노가 알림을 보내면 그 자리에 작업 번호가 채워져 목록에 나온다
+  const callBackUrl = `${env('SUPABASE_URL')}/functions/v1/seedance-maker/suno/callback?seat=${seat.id}&sig=${await seatSig(seat.id)}`;
+  const body = {
+    customMode: true, instrumental: kind === 'bgm', model: SUNO_MODEL, title, style, duration, callBackUrl,
+    // V6 는 가사를 lyrics 칸으로 받는다. 예전 방식(prompt = 가사)도 3000자까지는 함께 보낸다 (lyrics 가 먼저 쓰인다)
+    ...(kind === 'song' ? { lyrics, ...(lyrics.length <= 3000 ? { prompt: lyrics } : {}) } : {}),
+    ...(negativeTags ? { negativeTags } : {}),
+    ...(vocalGender ? { vocalGender } : {}),
+  };
+  const unknown = () => sunoError(req, 504, '수노가 접수했는지 확인하지 못했어요. 1~2분 안에 왼쪽 목록에 나타나면 접수된 것이니 다시 누르지 마세요. 나타나지 않으면 그때 다시 해 주세요.');
+  let out;
+  try {
+    out = await sunoCall('/api/v1/generate', { method: 'POST', body: JSON.stringify(body) });
+  } catch {
+    // 답을 못 받았다 — 접수됐을 수도 있으니 자리는 남긴다 (한도 쪽으로 안전하게. 접수됐으면 완성 알림이 작업 번호를 채운다)
+    return unknown();
+  }
+  const taskId = out.data && typeof out.data === 'object' ? String((out.data as { taskId?: unknown }).taskId || '') : '';
+  // 수노가 분명히 거절했을 때만 자리를 돌려준다. 「성공」인데 작업 번호를 못 읽었으면 접수됐을 수 있다 → 자리를 남긴다
+  if (out.code !== 200) { await release(); return sunoFailure(req, out.code, out.msg); }
+  if (!SUNO_TASK_ID.test(taskId)) return unknown();
+  try {
+    await db()`update maker.suno_jobs set task_id = ${taskId} where id = ${seat.id} and task_id is null`;
+  } catch (error) {
+    console.error('[seedance-maker] suno seat update', error instanceof Error ? error.name : 'error');   // 완성 알림이 다시 채운다
+  }
+  return json(req, 200, { taskId, usedToday: seat.used, dailyLimit });
+}
+
+async function sunoTask(req: Request, url: URL) {
+  if (!env('SUNO_API_KEY')) return sunoError(req, 503, '서버에 수노 키가 아직 없어요.');
+  const id = url.searchParams.get('id') || '';
+  if (!SUNO_TASK_ID.test(id)) return sunoError(req, 400, '작업 번호가 맞지 않아요.');
+  const [row] = await db()`select 1 from maker.suno_jobs where task_id = ${id}`;
+  if (!row) return sunoError(req, 404, '이 서버로 만든 곡이 아니에요.');
+  const out = await sunoCall(`/api/v1/generate/record-info?taskId=${encodeURIComponent(id)}`, { method: 'GET' });
+  if (out.code !== 200) {
+    // 상태 읽기는 돈이 들지 않는다 — 만들기용 안내(금칙어·크레딧)를 쓰지 않는다
+    if (out.code === 401 || out.code === 403) return sunoError(req, 502, '서버의 수노 키가 맞지 않아요. 관리자가 Supabase 의 SUNO_API_KEY 를 확인해야 해요.');
+    if (out.code === 405 || out.code === 430) return sunoError(req, 429, '수노에 요청이 너무 잦아요. 잠시 뒤 다시 볼게요.');
+    return sunoError(req, 502, '곡 상태를 읽지 못했어요. 잠시 뒤 다시 볼게요.');
+  }
+  const d = (out.data && typeof out.data === 'object' ? out.data : {}) as Record<string, unknown>;
+  const status = typeof d.status === 'string' ? d.status : '';
+  const response = (d.response && typeof d.response === 'object' ? d.response : {}) as Record<string, unknown>;
+  const list = Array.isArray(response.sunoData) ? response.sunoData : Array.isArray(response.data) ? response.data : [];
+  const str = (v: unknown) => (typeof v === 'string' ? v : '');
+  const tracks = list.filter((t) => t && typeof t === 'object').slice(0, 4).map((t: Record<string, unknown>) => ({
+    id: str(t.id),
+    title: str(t.title),
+    audioUrl: str(t.audio_url) || str(t.audioUrl),
+    streamUrl: str(t.stream_audio_url) || str(t.streamAudioUrl),
+    imageUrl: str(t.image_url) || str(t.imageUrl),
+    duration: Number(t.duration) || 0,
+    tags: str(t.tags),
+  }));
+  const ready = tracks.length > 0 && tracks.every((t) => t.audioUrl);
+  const done = status === 'SUCCESS' || (status === 'CALLBACK_EXCEPTION' && ready);
+  const failed = !done && SUNO_FAILED.has(status);
+  const error = !failed ? '' : status === 'SENSITIVE_WORD_ERROR'
+    ? '가사나 스타일에 수노가 받지 않는 말이 있어요 (가수 이름·금칙어 등). 고쳐서 다시 해 주세요.'
+    : `수노가 곡을 만들지 못했어요${typeof d.errorMessage === 'string' && d.errorMessage ? ` (${d.errorMessage.slice(0, 200)})` : ''}. 다시 해 주세요.`;
+  return json(req, 200, { status, done, failed, error, tracks }, { 'Cache-Control': 'no-store' });
+}
+
+async function sunoList(req: Request) {
+  const rows = await db()`
+    select task_id, kind, title, at from maker.suno_jobs
+    where task_id is not null and at > now() - make_interval(days => ${SUNO_LIST_DAYS})
+    order by at desc limit 30`;
+  const items = rows.map((r) => ({ taskId: r.task_id, kind: r.kind, title: r.title, at: new Date(r.at).getTime() }));
+  return json(req, 200, { items }, { 'Cache-Control': 'no-store' });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
   const url = new URL(req.url);
@@ -207,6 +419,19 @@ Deno.serve(async (req) => {
       query.delete('key');   // 키는 서버가 헤더로만 붙인다
       const qs = query.toString();
       return await relay(req, `https://generativelanguage.googleapis.com/${rest}${qs ? '?' + qs : ''}`, headers);
+    }
+
+    if (path.startsWith('suno/')) {
+      const rest = path.slice('suno/'.length);
+      // 수노의 완성 알림: 통행증이 없다 — 주소의 자리 서명으로만 믿는다. 늘 바로 200
+      if (rest === 'callback' && req.method === 'POST') return await sunoCallback(req, url);
+      const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+      if (!(await tokenValid(bearer))) return json(req, 401, { error: { message: '로그인이 만료되었습니다. 메이커에서 다시 로그인하세요.' } });
+      if (rest === 'status' && req.method === 'GET') return await sunoStatus(req);
+      if (rest === 'generate' && req.method === 'POST') return await sunoGenerate(req);
+      if (rest === 'task' && req.method === 'GET') return await sunoTask(req, url);
+      if (rest === 'list' && req.method === 'GET') return await sunoList(req);
+      return json(req, 404, { error: { message: '허용되지 않은 수노 경로입니다.' } });
     }
     return json(req, 404, { error: '없는 경로입니다.' });
   } catch (error) {

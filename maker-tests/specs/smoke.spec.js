@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { collectErrors, openMaker } from './helpers.js';
 
-test('메이커가 오류 없이 열리고 탭 4개(자유대화·업그레이드·콘티·생성 결과)가 순서대로 등록된다', async ({ page }) => {
+test('메이커가 오류 없이 열리고 탭 5개(자유대화·업그레이드·콘티·음악·생성 결과)가 순서대로 등록된다', async ({ page }) => {
   const errors = collectErrors(page);
   await openMaker(page);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'upgrade', 'board', 'results']);
-  await expect(page.locator('#aiTabs .ai-tab')).toHaveText(['💬 자유대화로 기획하기', '🔁 영상 업그레이드 (A→B)', '🎨 콘티', '🎞 생성 결과']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'upgrade', 'board', 'music', 'results']);
+  await expect(page.locator('#aiTabs .ai-tab')).toHaveText(['💬 자유대화로 기획하기', '🔁 영상 업그레이드 (A→B)', '🎨 콘티', '🎵 음악', '🎞 생성 결과']);
   await expect(page.locator('#aiPanelChat')).toBeVisible();   // 자유대화가 기본
   await expect(page.locator('#aiPanelUpgrade')).toBeHidden();
   expect(await page.evaluate(() => AXES.length)).toBe(44);
@@ -22,16 +22,24 @@ test('탭 전환·방향키가 동작하고 자유대화 탭을 열면 대화창
   await page.locator('#aiTabChat').press('ArrowRight');
   await expect(page.locator('#aiTabUpgrade')).toBeFocused();
   await expect(page.locator('#aiPanelUpgrade')).toBeVisible();
-  /* 왼쪽 열의 기획 카드 자리는 탭마다 바뀐다: 업그레이드 = 영상 A, 콘티 = 콘티, 자유대화 = 기획 카드 */
+  /* 왼쪽 열의 기획 카드 자리는 탭마다 바뀐다: 업그레이드 = 영상 A, 콘티 = 콘티, 음악 = 음악 목록, 자유대화 = 기획 카드 */
   await expect(page.locator('#railUpgrade')).toBeVisible();
   await expect(page.locator('#railTabPlan')).toHaveText(/🎬 영상 A/);
   await page.click('#aiTabBoard');
   await expect(page.locator('#railBoard')).toBeVisible();
   await expect(page.locator('#railUpgrade')).toBeHidden();
   await expect(page.locator('#railTabPlan')).toHaveText(/🎨 콘티/);
+  /* 세부 조정을 보고 있다가 음악 탭으로 가도 왼쪽은 음악 목록으로 바로 바뀐다 */
+  await page.click('#railTabAxes');
+  await page.click('#aiTabMusic');
+  await expect(page.locator('#railMusic')).toBeVisible();
+  await expect(page.locator('#railBoard')).toBeHidden();
+  await expect(page.locator('#railTabPlan')).toHaveText(/🎵 음악/);
+  await expect(page.locator('#railTabPlan')).toHaveAttribute('aria-selected', 'true');
   await page.click('#aiTabChat');
   await expect(page.locator('#railPlan')).toBeVisible();
   await expect(page.locator('#railBoard')).toBeHidden();
+  await expect(page.locator('#railMusic')).toBeHidden();
   await expect(page.locator('#railTabPlan')).toHaveText(/📋 기획 카드/);
 });
 
