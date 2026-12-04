@@ -2,7 +2,8 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { blockNetwork, passGate, MAKER_FILE } from './helpers.js';
 
-/* 콘티 → 영상 참조: 콘티 탭에서 만든 실사 콘티를 영상 만들기의 참조 사진(图N)으로 넣는다.
+/* 콘티 → 영상 참조: 만들기 창의 「🎨 콘티 가져오기」로 사람이 고를 때만 콘티 그림을 참조 사진(图N)으로 넣는다.
+   콘티 탭의 「이 콘티로 영상 만들기」는 그림을 자동으로 붙이지 않는다 (그림이 영상 표현을 깎았다 — 2026-12-04 비교).
    그림은 도우미(v6)의 /storyboard/image가 대신 받아 data URL로 준다. 실제 도우미·Higgsfield는 부르지 않는다 */
 const HELPER = 'http://127.0.0.1:8766';
 const CODE = 'K7M2Q9XA';
@@ -56,21 +57,27 @@ test('만들기 창의 「콘티 가져오기」로 다 그린 콘티를 골라 
   expect(sent.generate.images[0]).toBe(PNG);
 });
 
-test('콘티 탭의 「이 콘티로 영상 만들기」를 누르면 만들기 창이 열리고 그 콘티가 참조로 들어가 있다', async ({ page }) => {
+test('콘티 탭의 「이 콘티로 영상 만들기」를 누르면 만들기 창만 열리고, 콘티 그림은 붙이지 않는다', async ({ page }) => {
   const sent = await openWebMaker(page);
   await page.evaluate(() => AITabs.select('board'));
   await expect(page.locator('#railBoard')).toBeVisible();     // 콘티는 왼쪽 열(기획 카드 자리)에 크게
   const make = page.locator('.sb-card .sb-make');
-  await expect(make).toHaveCount(1);                         // 다 그린 콘티에만 (표 정보가 없으면 그림체를 몰라 묻지 않는다)
+  await expect(make).toHaveCount(1);                         // 다 그린 콘티에만
   await make.click();
   await expect(page.locator('#hfConfirm')).toBeVisible();
-  await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(1);
-  expect(sent.image).toEqual(['b-done']);
+  await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(0);
+  await expect(page.locator('#hfWarn')).not.toContainText('콘티');
+  expect(sent.image).toEqual([]);                            // 콘티 그림을 받아 오지도 않는다
+  await page.click('#hfGo');
+  await expect.poll(() => sent.generate && sent.generate.images.length).toBe(0);
 });
 
 test('예전 판 도우미(v5)면 콘티를 가져오지 않고 새 판 설치를 안내한다', async ({ page }) => {
   const sent = await openWebMaker(page, { version: 5 });
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:make-video', { detail: { boardId: 'b-done' } })));
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:make-video')));
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+  await page.click('#hfRefsBoard');
+  await page.locator('#hfBoardPick .hf-board-row button').first().click();
   await expect(page.locator('#hfWarn')).toContainText('새 판 도우미');
   await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(0);
   expect(sent.image).toEqual([]);
