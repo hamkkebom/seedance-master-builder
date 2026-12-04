@@ -74,9 +74,49 @@ for (const [name, first] of [
     await page.click('#aiChatSendBtn');
     await expect(page.locator('#aiChatLog')).toContainText('다시 받은 답');
     await expect(page.locator('#aiChatLog')).toContainText('15초 사주 광고');   // 보낸 메시지가 되돌려지지 않음
-    if (name.startsWith('길이')) expect(bodies[1].max_tokens).toBe(16000);   // 잘렸으면 더 길게 다시 받음
+    // 생각 모드에서 잘렸으면 생각을 빼고 길이를 모두 답에 쓴다 (더 길게 달라고 해도 중계 서버가 16000으로 묶는다)
+    if (name.startsWith('길이')) expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, max_tokens: 16000 });
   });
 }
+
+/* 대화도 생각 모드(low)로 답한다. 생각 모드가 거부되면(400·422) 그 답만 예전처럼 생각 없이 다시 묻는다 */
+async function chatWith(page, statusFor) {
+  await openMaker(page);
+  const bodies = [];
+  await page.route('https://api.deepseek.com/**', route => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    bodies.push(body);
+    const status = statusFor(body, bodies.length);
+    if (status !== 200) return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ error: { message: 'rejected' } }) });
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [ok('생각 없이 받은 답')] }) });
+  });
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.fill('#aiChatInput', '15초 사주 광고');
+  await page.click('#aiChatSendBtn');
+  return bodies;
+}
+for (const status of [400, 422]) {
+  test(`대화: 생각 모드(low)로 묻고, 거부되면(${status}) 생각 없이 한 번 더 물어 답을 보여 준다`, async ({ page }) => {
+    const bodies = await chatWith(page, body => body.reasoning_effort === 'low' ? status : 200);
+    await expect(page.locator('#aiChatLog')).toContainText('생각 없이 받은 답');
+    expect(bodies.length).toBe(2);
+    expect(bodies[0]).toMatchObject({ reasoning_effort: 'low', max_tokens: 16000, response_format: { type: 'json_object' } });
+    expect(bodies[0].thinking).toBeUndefined();
+    expect(bodies[0].temperature).toBeUndefined();   // 생각 모드에서는 temperature가 무시된다
+    expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, temperature: 0.6, max_tokens: 8000 });
+  });
+}
+test('대화: 생각 없이 다시 물은 것도 거부되면 두 번만 묻고 보낸 글을 입력창에 되돌린다', async ({ page }) => {
+  const bodies = await chatWith(page, () => 400);
+  await expect.poll(() => page.inputValue('#aiChatInput')).toBe('15초 사주 광고');
+  await expect(page.locator('#aiStatus')).toHaveAttribute('data-state', 'error');
+  expect(bodies.length).toBe(2);
+});
+test('대화: 서버 오류(500)는 생각 모드 탓이 아니므로 생각 없이 다시 묻지 않는다', async ({ page }) => {
+  const bodies = await chatWith(page, () => 500);
+  await expect(page.locator('#aiStatus')).toHaveAttribute('data-state', 'error');
+  expect(bodies.length).toBe(1);
+});
 
 test('대화: 두 번 다 형식이 어긋나면 그때 실패를 알리고 보낸 글을 입력창에 되돌린다', async ({ page }) => {
   await openMaker(page);
