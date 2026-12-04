@@ -77,9 +77,9 @@ async function setup(page, opts) {
   return st;
 }
 /* 메이커에 15초 영상 기획이 있는 상태 */
-async function seedMaker(page) {
-  await page.evaluate(() => {
-    const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'drama').basic, { duration: ['15s'] });
+async function seedMaker(page, duration = '15s') {
+  await page.evaluate(duration => {
+    const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'drama').basic, { duration: [duration] });
     const content = {}; AI_CONTENT_FIELDS.forEach(field => { content[field] = ''; });
     content.subject = '七十岁出头的韩国奶奶';
     applyAIComposition({ axes, content, timeline: [
@@ -88,7 +88,7 @@ async function seedMaker(page) {
       { scene: '她看着手机', dialog: '', cam: '近景', narration: false, light: '', sfx: '' },
       { scene: '她走向阳台', dialog: '', cam: '全景', narration: false, light: '', sfx: '' }
     ] });
-  });
+  }, duration);
 }
 async function talkUntilCard(page, text = '할머니 영상에 쓸 잔잔한 배경음악') {
   await page.click('#aiTabMusic');
@@ -256,11 +256,11 @@ test('음악 탭: 노래 자동 길이는 가사 줄 수·템포로 계산하고
   ] });
   await talkUntilCard(page, '할머니께 드리는 짧은 노래');
   const card = page.locator('#muChatLog .mu-card');
-  /* 가사 4줄 = 8마디, 72 BPM 한 마디 = 240/72초 → 26.7초 → 5초 단위 25초 */
-  await expect(card).toContainText('25초 (자동 — 가사 4줄 · 72 BPM으로 계산)');
+  /* 가사 4줄 = 8마디, 72 BPM 한 마디 = 240/72초 → 26.7초 + 여유 5초 = 31.7초 → 5초 단위로 올려 35초 (마지막 줄이 잘리지 않게) */
+  await expect(card).toContainText('35초 (자동 — 가사 4줄 · 72 BPM + 여유 5초)');
   await card.locator('summary').click();
   await expect(card.locator('.mu-lyrics div')).toHaveText(`${LYRICS}\n[End]`);
-  await expect(page.locator('#muGoNote')).toContainText('노래 · 25초 · 한 번에 2곡');
+  await expect(page.locator('#muGoNote')).toContainText('노래 · 35초 · 한 번에 2곡');
 
   const asked = [];
   page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
@@ -270,14 +270,63 @@ test('음악 탭: 노래 자동 길이는 가사 줄 수·템포로 계산하고
   /* 두 번째 물음의 [컨텍스트]: 지금 정한 음악(가사는 [End] 빼고) · 수노에 보낼 스타일 · 길이 · 아직 정할 것 */
   const context = st.chats[1].messages.at(-1).content;
   expect(context).toContain(`수노에 보낼 스타일: ${SONG_STYLE}`);
-  expect(context).toContain('길이: 25초 (자동 — 가사 4줄 · 72 BPM으로 계산)');
+  expect(context).toContain('길이: 35초 (자동 — 가사 4줄 · 72 BPM + 여유 5초)');
   expect(context).toContain('아직 정할 것: 없음');
   expect(context).toContain('"length":["auto"]');
   expect(context).not.toContain('[End]');
-  expect(asked[0]).toContain('길이: 25초 (자동 — 가사 4줄 · 72 BPM으로 계산)');
-  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: `${SONG_STYLE}, fade-out ending`, duration: 25, variety: 0, lyrics: LYRICS, vocalGender: 'f' });
+  expect(asked[0]).toContain('길이: 35초 (자동 — 가사 4줄 · 72 BPM + 여유 5초)');
+  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: `${SONG_STYLE}, fade-out ending`, duration: 35, variety: 0, lyrics: LYRICS, vocalGender: 'f' });
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);   // 끝맺음이 바뀌어 카드를 새로 냈다
   await expect(page.locator('#muChatLog .mu-card').nth(1).locator('pre.mu-style')).toHaveText(`${SONG_STYLE}, fade-out ending`);
+});
+
+test('음악 탭: AI가 brief를 일부만 돌려줘도 정한 음악을 지우지 않고, 부딪히는 빼는 소리는 버린다', async ({ page }) => {
+  const SINGRAP_STYLE = 'Korean ballad, warm, comforting, slow, 72 BPM, piano, strings, female vocals, soft warm vocals, sung hooks with rap verses, Korean lyrics';
+  const st = await setup(page, { replies: [
+    { reply: '가사를 써 봤어요.', suggestions: [], brief: Object.assign({}, SONG, { lyrics: `${LYRICS}\n[ End ]\n[End]` }), ready: true, make: false },
+    /* 바뀐 것만: 제목 · 길이(숫자 하나로) · 부르는 방식 · 빼는 소리 — 종류·가사·장르는 빠졌다 */
+    { reply: '제목을 바꾸고 랩을 조금 넣었어요.', suggestions: [], brief: { title: '새 제목', axes: { length: 60, delivery: ['singrap'], exclude: ['rap', 'autotune'] } }, ready: true, make: false },
+    { reply: '네, 이대로 만들게요.', suggestions: [], brief: {}, ready: true, make: true }   // 빈 brief = 바뀐 것 없음
+  ] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  const card = page.locator('#muChatLog .mu-card');
+  await card.locator('summary').click();
+  await expect(card.locator('.mu-lyrics div')).toHaveText(`${LYRICS}\n[End]`);   // [ End ]·[End] 여러 개 → 끝에 하나만
+
+  await page.fill('#muChatInput', '제목 바꾸고 랩도 조금 넣어 줘');
+  await page.locator('#muChatInput').press('Enter');
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
+  const card2 = page.locator('#muChatLog .mu-card').nth(1);
+  await expect(card2).toContainText('노래 (가사 있음)');                   // 종류가 배경음악으로 바뀌지 않는다
+  await expect(card2).toContainText('새 제목');
+  await expect(card2).toContainText('1분');                               // 숫자 하나(60)로 와도 받는다
+  await expect(card2.locator('pre.mu-style')).toHaveText(SINGRAP_STYLE);  // 장르·분위기·목소리는 지난 값 그대로
+  await expect(card2.locator('pre.mu-negative')).toHaveText('autotune');  // 노래 + 랩으로 부르니 「랩」 빼기는 버린다
+  await expect(card2.locator('summary')).toHaveText('가사 보기 (4줄 · 이대로 보내요)');
+  await expect(page.locator('#muGo')).toBeEnabled();
+
+  page.on('dialog', dialog => dialog.accept());
+  await page.fill('#muChatInput', '좋아요, 만들어 줘');
+  await page.locator('#muChatInput').press('Enter');
+  await expect.poll(() => st.generate.length).toBe(1);
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);      // 바뀐 게 없으면 카드를 또 내지 않는다
+  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '새 제목', style: SINGRAP_STYLE, duration: 60, variety: 0, lyrics: `${LYRICS}\n[End]`, vocalGender: 'f', negativeTags: 'autotune' });
+});
+
+test('음악 탭: 카드를 낸 뒤 메이커 영상 길이를 바꾸면, 만들 때 자동 길이를 다시 계산해 새 카드로 보이고 그 값을 보낸다', async ({ page }) => {
+  const st = await setup(page);
+  await seedMaker(page);                                               // 영상 15초
+  await talkUntilCard(page);
+  await expect(page.locator('#muChatLog .mu-card')).toContainText('20초 (자동 — 영상 15초 + 여유 5초)');
+  await seedMaker(page, '30s');                                        // 메이커에서 영상을 30초로 바꿨다
+  const asked = [];
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  await page.click('#muGo');
+  await expect.poll(() => st.generate.length).toBe(1);
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
+  await expect(page.locator('#muChatLog .mu-card').nth(1)).toContainText('35초 (자동 — 영상 30초 + 여유 5초)');
+  expect(asked[0]).toContain('길이: 35초 (자동 — 영상 30초 + 여유 5초)');
+  expect(st.generate[0]).toEqual({ kind: 'bgm', model: 'V6', title: '노을 산책', style: BGM_STYLE, duration: 35, variety: 0, negativeTags: 'vocals, humming' });
 });
 
 test('음악 탭: AI가 계약에 없는 축·보기를 내면 버리고, 빠진 핵심 축은 「아직 정할 것」으로 남겨 만들지 않는다', async ({ page }) => {
