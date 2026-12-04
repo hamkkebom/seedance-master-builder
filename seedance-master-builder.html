@@ -9098,7 +9098,8 @@ async function muPollJobs() {
 }
 
 /* ---------- 만들기 ---------- */
-/* 「🎵 이대로 만들기」: 수노 상태 확인 → 확인 창(크레딧·오늘 팀 사용) → 만들기 부탁 → 대화에 「만드는 중」 → 확인 */
+/* 「🎵 이대로 만들기」: 수노 상태 확인(오늘 팀 한도) → 바로 만들기 부탁 → 대화에 「만드는 중」(남은 크레딧·오늘 팀 사용) → 확인.
+   확인 창은 없다(사용자 결정) — 못 본 카드로 바로 만드는 것은 대화 쪽에서 막는다(첫 카드·종류·가사가 바뀐 카드는 먼저 보인다). */
 async function muMake() {
   if (AITabs.isBusy()) return;
   if (!muProxy()) {
@@ -9121,7 +9122,6 @@ async function muMake() {
   const pass = credentials.apiKey;
   const brief = Object.assign({}, muBrief);
   const myGen = muTalkGen;
-  let declined = false;
   await runAIJob(async () => {
     muThinking = '수노 상태를 확인하고 있어요';
     muRenderTalk(true);
@@ -9133,22 +9133,7 @@ async function muMake() {
     const limit = Number.isInteger(st.dailyLimit) && st.dailyLimit >= 0 ? st.dailyLimit : -1;   // -1 = 모름
     if (limit === 0) throw muError(MU_MSG.off);
     if (limit > 0 && used >= limit) throw muError(`${MU_MSG.capFull} (오늘 ${used}/${limit})`);
-    const credits = typeof st.credits === 'number' && Number.isFinite(st.credits) ? st.credits.toLocaleString('ko-KR') : '확인 못 함';
-    muThinking = '';
-    muRenderTalk(true);
-    setAIStatus('loading', '만들지 확인을 기다리고 있어요...');
-    const ask = [
-      '수노로 음악을 만들까요?',
-      `종류: ${brief.kind === 'song' ? '노래 (가사 있음)' : '배경음악 (가사 없음)'}`,
-      `제목: ${brief.title}`,
-      `길이: ${muLen(brief.duration)}${brief.durationNote ? ` (${brief.durationNote})` : ''}`,
-      `모델: ${muModelLabel(brief.model)} · ${brief.variety === 0 ? '프롬프트 그대로' : `수노 변주 ${brief.variety}`}`,
-      `남은 수노 크레딧: ${credits}`,
-      `오늘 팀 사용: ${used}/${limit > 0 ? limit : '?'}`,
-      '한 번에 2곡이 나와요. 수노 크레딧을 써요.'
-    ].join('\n');
-    if (!window.confirm(ask)) { declined = true; return; }
-    if (myGen !== muTalkGen) return;
+    const credits = typeof st.credits === 'number' && Number.isFinite(st.credits) ? st.credits.toLocaleString('ko-KR') : '';
     muThinking = '만들기를 부탁하고 있어요';
     muRenderTalk(true);
     setAIStatus('loading', '수노에 만들기를 부탁하고 있습니다...');
@@ -9161,7 +9146,7 @@ async function muMake() {
     muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title, duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '' });
     muTalk.push({ role: 'assistant', job: taskId });
     const usage = Number(r.dailyLimit) > 0 ? ` 오늘 팀 ${Number(r.usedToday) || 0}/${Number(r.dailyLimit)}` : '';
-    setAIStatus('success', `음악을 만들기 시작했어요 — 보통 1~3분 걸려요.${usage}`);
+    setAIStatus('success', `음악을 만들기 시작했어요 — 보통 1~3분 걸려요.${usage}${credits ? ` · 만들기 전 수노 크레딧 ${credits}` : ''}`);
     muSchedulePoll();
     muLoadList();
   }, [pass], {
@@ -9172,7 +9157,6 @@ async function muMake() {
     },
     onFinally() { muThinking = ''; muRenderTalk(); muRenderGo(); }
   });
-  if (declined) setAIStatus('default', '음악을 만들지 않았어요. 고칠 게 있으면 말씀해 주세요.');
 }
 
 /* ---------- 대화 ---------- */
@@ -9375,7 +9359,7 @@ function muRenderGo(locked) {
   const isLocked = typeof locked === 'boolean' ? locked : AITabs.isBusy();
   const ready = muBriefReady(muBrief);
   $('muGo').disabled = !ready || isLocked;
-  $('muGoNote').textContent = !muProxy() ? '만들기는 비밀번호 로그인 때만 돼요' : ready ? `${MU_KIND_KO[muBrief.kind]} · ${muLen(muBrief.duration)} · 한 번에 2곡` : '';
+  $('muGoNote').textContent = !muProxy() ? '만들기는 비밀번호 로그인 때만 돼요' : ready ? `${MU_KIND_KO[muBrief.kind]} · ${muLen(muBrief.duration)} · 한 번에 2곡 · 누르면 바로 만들어요` : '';
 }
 function muAutoGrow() {
   const input = $('muChatInput');
@@ -9446,14 +9430,14 @@ async function muSend(presetText) {
       : [];
     let modelReady = false;
     /* 처음 정한 음악은 카드로 먼저 보이고 묻는다 — 첫 말이 "노래 만들어 줘"여도 바로 만들지 않는다
-       (음악을 지어 달라는 뜻일 때가 많고, 사용자가 정한 내용을 한 번도 못 본 채 확인 창부터 뜨게 된다 — 2026-12-04 실제로 써 보고) */
+       (음악을 지어 달라는 뜻일 때가 많고, 확인 창도 없으니 사용자가 정한 내용을 한 번도 못 본 채 크레딧을 쓰게 된다 — 2026-12-04 실제로 써 보고) */
     const hadCard = !!muCardSig;
     const prevKind = muBrief ? muBrief.kind : '';
     const prevLyrics = muBrief ? muBrief.lyrics.replace(MU_END_RE, '') : '';
     let heldMake = false;
     if (payload) {
       muBrief = muNormalizeBrief(payload.brief, muBrief);
-      /* 사용자가 못 본 것 — 첫 카드, 이번 답에서 바뀐 종류나 가사 — 은 카드부터 보이고 묻는다 (확인 창에는 가사가 없다) */
+      /* 사용자가 못 본 것 — 첫 카드, 이번 답에서 바뀐 종류나 가사 — 은 카드부터 보이고 묻는다 (만들기에 확인 창이 없어 이것이 유일한 멈춤) */
       const unseen = !muBrief || !hadCard || muBrief.kind !== prevKind || muBrief.lyrics.replace(MU_END_RE, '') !== prevLyrics;
       heldMake = payload.make === true && unseen;
       wantMake = payload.make === true && !unseen;
