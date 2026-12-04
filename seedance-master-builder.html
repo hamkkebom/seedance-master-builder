@@ -6350,16 +6350,29 @@ async function sendChatMessage(presetText) {
   renderChatAttachments();
 
   await runAIJob(async () => {
-    setAIStatus('loading', '기획 도우미가 답하고 있습니다...');
+    setAIStatus('loading', '기획 도우미가 생각하며 답하고 있습니다...');
     /* 가끔 AI 답 형식이 어긋난다(빈 답 · 말풍선 글 reply 빠짐 · 길이 제한으로 잘림). 서버에는 정상 응답으로 남고
        브라우저에서만 실패로 보였다. 이런 경우 사용자에게 실패를 보이기 전에 한 번 자동으로 다시 묻는다(잘렸으면 더 길게) */
-    let content = '', payload = null, reply = '';
+    /* 대화도 생각 모드(low)로 답한다 — 생각을 끄면 빠르지만 컷끼리 맞추기·규칙 지키기를 놓쳤다.
+       생각 글도 출력 길이(max_tokens)에 들어가므로 16000을 준다(비밀번호 로그인은 중계 서버 상한도 16000).
+       생각 모드에서는 temperature가 무시된다(공식 문서). 이 답만 예전처럼 생각 없이 다시 묻는 경우:
+       · 생각 모드 요청이 거부되면(400·422) — 같은 차례로 다시 묻는다
+       · 길이 제한으로 잘리면 — 더 길게 달라고 해도 중계 서버가 16000으로 묶고 120초 안에 못 끝나므로, 생각을 빼 길이를 모두 답에 쓴다 */
+    let content = '', payload = null, reply = '', think = true;
+    const noThink = message => { think = false; chatThinking = '답을 쓰고 있어요'; renderChatLog(); setAIStatus('loading', message); };
     for (let attempt = 1; attempt <= 2; attempt++) {
       const last = attempt === 2;
       try {
-        content = (await callDeepSeek(credentials.apiKey, credentials.model, chatApiMessages(), { effort: 'none', temperature: 0.6, maxTokens: attempt === 1 ? 8000 : 16000 })).trim();
+        content = (await callDeepSeek(credentials.apiKey, credentials.model, chatApiMessages(), think
+          ? { effort: 'low', maxTokens: 16000 }
+          : { effort: 'none', temperature: 0.6, maxTokens: attempt === 1 ? 8000 : 16000 })).trim();
       } catch (error) {
-        if (!last && error && error.code === 'length') { setAIStatus('loading', '답이 길어 끝까지 다시 받고 있습니다...'); continue; }
+        if (think && error && [400, 422].includes(error.status)) { noThink('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
+        if (!last && error && error.code === 'length') {
+          if (think) noThink('답이 길어 생각 없이 끝까지 다시 받고 있습니다...');
+          else setAIStatus('loading', '답이 길어 끝까지 다시 받고 있습니다...');
+          continue;
+        }
         throw error;
       }
       if (!content) {
@@ -6396,7 +6409,7 @@ async function sendChatMessage(presetText) {
       ? '정해진 내용을 프롬프트에 바로 반영했습니다. 장면 문장까지 채우려면 「🎬 마무리」를 누르세요.'
       : '기획 카드가 채워지면 「🎬 마무리」를 누르세요.');
   }, [credentials.apiKey], {
-    onStart() { chatThinking = '답을 쓰고 있어요'; renderChatLog(); },
+    onStart() { chatThinking = '생각하며 답을 쓰고 있어요'; renderChatLog(); },
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
     onError() {
       chatFailedText = text;
