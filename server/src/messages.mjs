@@ -6,7 +6,16 @@ export const MESSAGES = Object.freeze({
   origin: { status: 403, text: '메이커에서만 쓸 수 있어요.' },
   not_found: { status: 404, text: '없는 경로입니다.' },
   local_only_pair: { status: 501, text: '팀 서버는 연결하기가 필요 없어요. 메이커에 로그인만 하면 돼요.' },
-  local_only_account: { status: 501, text: '팀 서버는 정해진 Higgsfield 계정 하나만 써요. 계정을 바꾸려면 관리자에게 말해 주세요.' },
+  local_only_account: { status: 501, text: '팀 서버의 Higgsfield 계정은 관리자가 서버 설정에서 관리해요. 계정을 더하거나 다시 로그인하려면 관리자에게 말해 주세요.' },
+  // 계정 고르기 (서버에 계정이 둘 이상일 때)
+  account_unknown: { status: 404, text: '없는 계정이에요.' },
+  account_busy: { status: 409, text: '지금 만들기 요청을 접수하고 있어요. 끝난 뒤 계정을 바꿔 주세요.' },
+  account_check_first: { status: 409, text: '방금 요청이 접수됐는지 아직 확인하지 못했어요. 목록을 먼저 확인하고, 2분 뒤 계정을 바꿔 주세요.' },
+  account_not_ready: { status: 409, text: '그 계정은 지금 쓸 수 없어요. 관리자에게 알려 주세요.' },
+  account_save_failed: { status: 500, text: '고른 계정을 저장하지 못해 바꾸지 않았어요. 관리자에게 알려 주세요.' },
+  account_changed: { status: 409, text: '접수하는 사이에 계정이 바뀌었어요. 접수되지 않았고 크레딧도 쓰이지 않았어요. 계정을 확인하고 다시 눌러 주세요.' },
+  account_missing: { status: 409, text: '이것을 만든 Higgsfield 계정이 지금 서버에 없어요. 관리자에게 알려 주세요.' },
+  draft_other_account: { status: 409, text: '이 초안은 다른 Higgsfield 계정({account})으로 만들었어요. 그 계정을 고른 뒤 확정해 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
   // 401은 통행증 문제에만 쓴다 (다른 어떤 일에도 쓰지 않는다)
   pass_missing: { status: 401, text: '영상을 만들려면 메이커에 비밀번호로 로그인해 주세요.' },
   pass_expired: { status: 401, text: '로그인한 지 12시간이 지났어요. 다시 로그인해 주세요. 만들던 영상은 그대로 있어요.' },
@@ -87,6 +96,15 @@ export const FIXES = Object.freeze({
   draining: '새 배포로 바뀌는 중이에요.',
   paused: 'SEEDANCE_PAUSED 변수를 지우고 다시 배포하면 풀려요.',
 });
+
+// n번 계정의 처방: 변수 이름에 _n 을 붙이고 로그인 폴더는 hf-n 으로 (1번은 그대로)
+export function fixFor(code, n = 1) {
+  const text = FIXES[code] || '';
+  if (!text || n === 1) return text;
+  return text.replace(/\b(HIGGSFIELD_CREDENTIALS_JSON|SEEDANCE_HF_ACCOUNT|SEEDANCE_HF_WORKSPACE)\b/g, `$1_${n}`)
+    .replace('「서버용 로그인 만들기」를 실행해', `「서버용 로그인 만들기」를 ${n}번 계정으로 실행해`)
+    .replace('hf/seed-history.json', `hf-${n}/seed-history.json`);
+}
 
 // 사용자에게 그대로 보여도 되는 오류 — 파이프라인이 status · code · 문장으로 답한다
 export class AppError extends Error {

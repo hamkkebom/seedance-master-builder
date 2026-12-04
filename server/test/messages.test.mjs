@@ -61,17 +61,18 @@ test('fail(code): 목록의 상태 · 문장 · Retry-After 를 그대로 가진
     assert.equal(error.code, code);
     assert.equal(error.status, status, code);
     assert.equal(error.retryAfter || 0, retryAfter, code);
-    assert.equal(error.message, text.replace('{limit}', '7').replace('{used}', '3'), code);
+    assert.equal(error.message, text.replace(/\{(\w+)\}/g, (_, name) => ({ limit: '7', used: '3' })[name] ?? ''), code);   // 주지 않은 자리는 빈칸
   }
 });
 
-test('fail(code, vars): {limit} · {used} 자리에 숫자가 들어가고 중괄호가 남지 않는다', () => {
+test('fail(code, vars): {limit} · {used} · {account} 자리에 값이 들어가고 중괄호가 남지 않는다', () => {
   const cases = [
     ['limit_video', { limit: 30 }, '영상 수(30개)'],
     ['limit_seconds', { limit: 600, used: 598 }, '한도(600초 중 598초 사용)'],
     ['limit_board', { limit: 40 }, '콘티 수(40장)'],
     ['limit_credits', { limit: 5000 }, '크레딧 한도(5000)'],
     ['job_too_costly', { limit: 300 }, '크레딧(300)'],
+    ['draft_other_account', { account: 'ot***@example.com' }, '계정(ot***@example.com)'],
   ];
   for (const [code, vars, piece] of cases) {
     const error = made(code, vars);
@@ -79,7 +80,7 @@ test('fail(code, vars): {limit} · {used} 자리에 숫자가 들어가고 중�
     assert.ok(error.message.includes(piece), `${code}: ${error.message}`);
     assert.doesNotMatch(error.message, /[{}]/, code);
   }
-  // 자리가 있는 코드는 이 다섯뿐이다 — 다른 문장에 중괄호가 섞여 들어가지 않았다
+  // 자리가 있는 코드는 이 여섯뿐이다 — 다른 문장에 중괄호가 섞여 들어가지 않았다
   const withSlots = codes.filter((code) => /[{}]/.test(SPEC_MESSAGES[code][2])).sort();
   assert.deepEqual(withSlots, cases.map(([code]) => code).sort());
 });

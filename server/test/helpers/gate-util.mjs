@@ -19,7 +19,16 @@ export const SPEC_MESSAGES = Object.freeze({
   origin: [403, 0, '메이커에서만 쓸 수 있어요.'],
   not_found: [404, 0, '없는 경로입니다.'],
   local_only_pair: [501, 0, '팀 서버는 연결하기가 필요 없어요. 메이커에 로그인만 하면 돼요.'],
-  local_only_account: [501, 0, '팀 서버는 정해진 Higgsfield 계정 하나만 써요. 계정을 바꾸려면 관리자에게 말해 주세요.'],
+  local_only_account: [501, 0, '팀 서버의 Higgsfield 계정은 관리자가 서버 설정에서 관리해요. 계정을 더하거나 다시 로그인하려면 관리자에게 말해 주세요.'],
+  // 계정 고르기 (서버에 Higgsfield 계정이 둘 이상일 때만)
+  account_unknown: [404, 0, '없는 계정이에요.'],
+  account_busy: [409, 0, '지금 만들기 요청을 접수하고 있어요. 끝난 뒤 계정을 바꿔 주세요.'],
+  account_check_first: [409, 0, '방금 요청이 접수됐는지 아직 확인하지 못했어요. 목록을 먼저 확인하고, 2분 뒤 계정을 바꿔 주세요.'],
+  account_not_ready: [409, 0, '그 계정은 지금 쓸 수 없어요. 관리자에게 알려 주세요.'],
+  account_save_failed: [500, 0, '고른 계정을 저장하지 못해 바꾸지 않았어요. 관리자에게 알려 주세요.'],
+  account_changed: [409, 0, '접수하는 사이에 계정이 바뀌었어요. 접수되지 않았고 크레딧도 쓰이지 않았어요. 계정을 확인하고 다시 눌러 주세요.'],
+  account_missing: [409, 0, '이것을 만든 Higgsfield 계정이 지금 서버에 없어요. 관리자에게 알려 주세요.'],
+  draft_other_account: [409, 0, '이 초안은 다른 Higgsfield 계정({account})으로 만들었어요. 그 계정을 고른 뒤 확정해 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.'],
   pass_missing: [401, 0, '영상을 만들려면 메이커에 비밀번호로 로그인해 주세요.'],
   pass_expired: [401, 0, '로그인한 지 12시간이 지났어요. 다시 로그인해 주세요. 만들던 영상은 그대로 있어요.'],
   pass_invalid: [401, 0, '로그인 정보가 더는 맞지 않아요(비밀번호가 바뀌었을 수 있어요). 다시 로그인해 주세요.'],
@@ -126,7 +135,7 @@ export const GATED_ROUTES = Object.freeze([
   { method: 'POST', path: '/storyboard', body: { prompt: '앞문 시험 콘티 — 4컷', aspect_ratio: '16:9' }, create: true },
   { method: 'GET', path: `/storyboard/image?id=${BOARD_ID}` },
 ]);
-// PC 전용 경로 (spec 4.1-3): 통행증을 보기 전에 501
+// PC 전용 경로 (spec 4.1-3): 통행증을 보기 전에 501. 계정 고르기(/accounts/select)는 계정이 하나인 서버에서만 501 이다
 export const LOCAL_ONLY_ROUTES = Object.freeze([
   ['/pair-confirm', 'local_only_pair'], ['/unpair', 'local_only_pair'],
   ['/accounts/add', 'local_only_account'], ['/accounts/select', 'local_only_account'], ['/accounts/remove', 'local_only_account'], ['/relogin', 'local_only_account'],

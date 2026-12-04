@@ -1,28 +1,30 @@
 // 요청 하나가 지나는 길 (순서는 바꾸지 않는다):
-//   경로 → 출처(Origin) → 경로표(PC 전용 경로는 501) → /health → 통행증 → 준비 상태 → 처리
+//   경로 → 출처(Origin) → 경로표(PC 전용 경로는 501) → /health → 통행증 → 계정 정하기 · 준비 상태 → 처리
 // 지키는 것
 //   · 통행증을 확인하기 전에는 본문을 한 바이트도 읽지 않는다
 //   · 401 은 통행증 문제에만 쓴다. /health 는 언제나 200 이다
 //   · 본문을 읽지 않고 거절할 때는 답을 먼저 보내고, 들어오는 본문은 저장하지 않고 버린 뒤 연결을 닫는다
+//   · 요청이 쓸 Higgsfield 계정은 통행증 확인 직후에 정하고, 그 요청은 끝까지 그 계정으로 간다
 //   · 모듈 바깥에 상태를 두지 않는다 — createApp() 을 두 번 불러도 서로 영향이 없다
 import { createHash } from 'node:crypto';
+import { accountTag, createAccounts } from './accounts.mjs';
 import { createAuth } from './auth.mjs';
 import { createCli, createReader } from './cli.mjs';
 import { createImageFetcher } from './fetch-image.mjs';
 import { createLogger, describeError, guardLog } from './log.mjs';
-import { createLogin } from './login.mjs';
-import { AppError, badInput, fail, FIXES, INPUT, textOf } from './messages.mjs';
+import { createBase, createLogin } from './login.mjs';
+import { AppError, badInput, fail, fixFor, INPUT, textOf } from './messages.mjs';
 import { createReplay } from './replay.mjs';
 import { boardRoutes } from './routes-board.mjs';
 import { videoRoutes } from './routes-video.mjs';
 import { createState } from './state.mjs';
 
-// PC 도우미에만 뜻이 있는 경로(짝맞춤 · 계정 바꾸기 · 다시 로그인) — 통행증을 보기 전에 501 로 답하고 아무것도 띄우지 않는다
+// PC 도우미에만 뜻이 있는 경로(짝맞춤 · 계정 더하기 · 빼기 · 다시 로그인) — 통행증을 보기 전에 501 로 답하고 아무것도 띄우지 않는다.
+// 계정 고르기(POST /accounts/select)는 서버에 계정이 둘 이상일 때만 있는 경로다 — 하나뿐이면 이것도 501
 const LOCAL_ONLY = Object.freeze({
   'POST /pair-confirm': 'local_only_pair',
   'POST /unpair': 'local_only_pair',
   'POST /accounts/add': 'local_only_account',
-  'POST /accounts/select': 'local_only_account',
   'POST /accounts/remove': 'local_only_account',
   'POST /relogin': 'local_only_account',
 });
@@ -64,6 +66,12 @@ function hasUnreadBody(req) {
   return Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'] !== undefined;
 }
 
+// 2번부터의 계정이 남기는 로그 줄에는 어느 계정인지(slot)를 붙인다 (1번 계정의 줄은 예전과 같다)
+function taggedLog(logger, id) {
+  const wrap = (level) => (msg, fields) => logger[level](msg, { slot: id, ...(fields && typeof fields === 'object' ? fields : {}) });
+  return { info: wrap('info'), warn: wrap('warn'), error: wrap('error') };
+}
+
 // spawnImpl: 시험에서만 넘긴다 (「프로그램을 못 띄웠다」를 흉내 내려고). 운영(main.mjs)은 넘기지 않는다 → 진짜 spawn
 export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.fetch, httpsGet, extraCliEnv = {}, spawnImpl }) {
   const logger = guardLog(log || createLogger());
@@ -71,20 +79,34 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   const bornAt = performance.now();
   const auth = createAuth({ authUrl: config.authUrl, fetchImpl, now, log: logger, timing: t });
   const state = createState({ dataDir: config.dataDir, now, log: logger, limits: config.limits });
-  const cli = createCli({
-    command: config.cli.command, prefixArgs: config.cli.prefixArgs, dataDir: config.dataDir, now, log: logger,
-    concurrency: { create: config.createConcurrency, read: config.readConcurrency }, extraEnv: extraCliEnv, timing: t,
-    ...(spawnImpl ? { spawnImpl } : {}),
-  });
-  let login = null;
-  const reader = createReader({
-    cli, now, timing: t, log: logger,
-    onFailure: (kind) => login.noteFailure(kind),
-    gate: () => login.gate('read'),   // 줄에서 기다리던 읽기도 띄우기 직전에 다시 확인한다
-  });
-  login = createLogin({ config, cli, state, auth, reader, now, log: logger });
+  const base = createBase({ config, state, auth, log: logger });
   const replay = createReplay({ now, ttlMs: t.replayTtlMs, unknownBlockMs: t.unknownBlockMs });
   const fetcher = createImageFetcher({ ...(httpsGet ? { httpsGet } : {}), timeoutMs: t.imageFetchMs });
+
+  // 계정마다: 로그인 폴더(hf · hf-2 …) · 프로그램 줄 · 읽기 기억 · 로그인 지킴이
+  const specs = [
+    { n: 1, id: 'main', account: config.account, workspace: config.workspace, seedSecret: config.seedSecret, issues: [] },
+    ...(config.extraAccounts || []),
+  ];
+  // 번호를 모르는 계정 변수(_1 · _5 · _02 …)는 쓰지 않는다 — 이름만 알린다 (값은 적지 않는다)
+  if (config.ignoredVariables && config.ignoredVariables.length) logger.warn('account variables ignored', { variables: [...config.ignoredVariables] });
+  const slots = specs.map((spec) => {
+    const slotLog = spec.n === 1 ? logger : taggedLog(logger, spec.id);
+    const cli = createCli({
+      command: config.cli.command, prefixArgs: config.cli.prefixArgs, dataDir: config.dataDir, dirName: spec.n === 1 ? 'hf' : `hf-${spec.n}`,
+      now, log: slotLog, concurrency: { create: config.createConcurrency, read: config.readConcurrency }, extraEnv: extraCliEnv, timing: t,
+      ...(spawnImpl ? { spawnImpl } : {}),
+    });
+    let login = null;
+    const reader = createReader({
+      cli, now, timing: t, log: slotLog,
+      onFailure: (kind) => login.noteFailure(kind),
+      gate: () => login.gate('read'),   // 줄에서 기다리던 읽기도 띄우기 직전에 다시 확인한다
+    });
+    login = createLogin({ config, slot: spec, base, cli, auth, reader, now, log: slotLog });
+    return { ...spec, hash: accountTag(spec.account), cli, reader, login, ctx: null };
+  });
+  const accounts = createAccounts({ base, slots, state, replay, log: logger, now, unknownBlockMs: t.unknownBlockMs });
 
   const stoppers = new Set();   // 끌 때 「지금 끝내라」고 알릴 것들 (읽는 중인 본문 · 응답 기한 · 자리 대기 · 닫기 대기)
   let stopped = false;
@@ -95,7 +117,22 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     return () => stoppers.delete(fn);
   }
 
-  const ctx = { config, now, log: logger, state, cli, reader, login, replay, fetcher, onStop, downloads: { active: 0 } };
+  // 경로가 받는 ctx — 계정마다 하나(같은 계정이면 늘 같은 객체). 계정과 상관없는 것(한도 · 같은 요청 표 · 그림 받기)은 함께 쓴다
+  const shared = { config, now, log: logger, state, replay, fetcher, onStop, downloads: { active: 0 }, accounts };
+  for (const slot of slots) {
+    slot.ctx = {
+      ...shared, slot, cli: slot.cli, reader: slot.reader, login: slot.login,
+      // 작업 기록에 붙이는 계정 꼬리표 — 계정이 하나뿐인 서버는 붙이지 않는다 (state.json 이 예전 모양 그대로)
+      jobTag: slots.length > 1 ? slot.hash : '',
+      // 작업을 만든 계정의 ctx: undefined = 이 서버로 만든 것이 아님 · null = 만든 계정이 지금 서버에 없다
+      ownerCtx: (jobId) => { const owner = accounts.ownerOf(jobId); return owner ? owner.ctx : owner; },
+    };
+  }
+  const allQuiet = () => slots.every((slot) => slot.cli.quiet());
+  const queueStats = () => slots.reduce((sum, slot) => {
+    const s = slot.cli.stats();
+    return { running: sum.running + s.running, waiting: sum.waiting + s.waiting };
+  }, { running: 0, waiting: 0 });
 
   /* ---------- 답 보내기 ---------- */
   // 본문을 읽지 않고 거절: 답은 지금 다 보내고, 연결은 본문이 다 들어오거나 15초가 지난 뒤에 닫는다
@@ -137,16 +174,16 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   /* ---------- 본문 읽기 ---------- */
-  const slots = { free: LARGE_SLOTS, waiters: [] };
+  const bodySlots = { free: LARGE_SLOTS, waiters: [] };   // 큰 본문 자리 (계정 자리 slots 와 다르다)
 
   function acquireSlot() {
     return new Promise((resolve, reject) => {
-      if (slots.free > 0) { slots.free -= 1; resolve(); return; }
+      if (bodySlots.free > 0) { bodySlots.free -= 1; resolve(); return; }
       const waiter = { resolve, reject, timer: null, unregister: () => {} };
       const leave = (error) => {
-        const at = slots.waiters.indexOf(waiter);
+        const at = bodySlots.waiters.indexOf(waiter);
         if (at === -1) return;
-        slots.waiters.splice(at, 1);
+        bodySlots.waiters.splice(at, 1);
         clearTimeout(waiter.timer);
         waiter.unregister();
         reject(error);
@@ -154,13 +191,13 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       waiter.timer = setTimeout(() => leave(fail('busy')), t.largeBodyWaitMs);
       waiter.timer.unref();
       waiter.unregister = onStop(() => leave(fail('draining')));
-      slots.waiters.push(waiter);
+      bodySlots.waiters.push(waiter);
     });
   }
 
   function releaseSlot() {
-    const next = slots.waiters.shift();
-    if (!next) { slots.free += 1; return; }
+    const next = bodySlots.waiters.shift();
+    if (!next) { bodySlots.free += 1; return; }
     clearTimeout(next.timer);
     next.unregister();
     next.resolve();
@@ -246,10 +283,12 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   /* ---------- /health · /diag ---------- */
+  // version 은 6 으로 둔다 — 7 이면 메이커가 PC 도우미의 계정 더하기 화면을 켠다. 계정이 둘 이상이면 features 에 'accounts'
   const HEALTH_BASE = Object.freeze({ ok: true, app: 'seedance-hf-helper', server: true, version: 6 });
   const FEATURES = Object.freeze(['video', 'board', 'board-ref']);
+  const features = () => (accounts.multi() ? [...FEATURES, 'accounts'] : [...FEATURES]);
 
-  // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다
+  // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다. 준비 상태는 지금 고른 계정의 것이다
   async function health(token, ip) {
     let seen = 'none', exp = 0;
     if (token) {
@@ -257,10 +296,10 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       seen = HEALTH_AUTH[pass.state] || 'unavailable';
       exp = pass.exp || 0;
     }
-    const problems = login.problems('create');
+    const problems = accounts.active().login.problems('create');
     return {
-      ...HEALTH_BASE, features: [...FEATURES],
-      cli: login.cliFound(), ready: problems.length === 0, notice: problems.length ? textOf(problems[0]) : '', problems,
+      ...HEALTH_BASE, features: features(),
+      cli: base.cliFound(), ready: problems.length === 0, notice: problems.length ? textOf(problems[0]) : '', problems,
       paired: seen === 'ok', auth: seen, ...(seen === 'ok' ? { expiresAt: exp } : {}), serverTime: now(),
     };
   }
@@ -269,23 +308,49 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     paired: false, auth: 'unavailable', serverTime: now(),
   });
 
-  // 관리자용 진단 — 비밀 값 · 이메일 전체 · 프롬프트 · 환경 변수 값은 넣지 않는다
+  // 관리자용 진단 — 비밀 값 · 이메일 전체 · 프롬프트 · 환경 변수 값은 넣지 않는다. 위쪽은 지금 고른 계정의 것이다
   function diag() {
-    const info = login.diag();
+    const slot = accounts.active();
+    const info = slot.login.diag();
     const issuer = auth.status();
+    const ignored = config.ignoredVariables || [];
     return {
-      phase: login.phase(),
-      problems: login.problems('create').map((code) => ({ code, message: textOf(code), fix: FIXES[code] || '' })),
+      phase: accounts.phase(),
+      problems: slot.login.problems('create').map((code) => ({ code, message: textOf(code), fix: fixFor(code, slot.n) })),
       cli: info.cli, volume: info.volume, login: info.login,
       ...(info.workspaces ? { workspaces: info.workspaces } : {}),
       auth: { selfTest: issuer.selfTest, lastIssuerOkAt: issuer.lastIssuerOkAt },
-      limits: { ...config.limits }, usage: state.usage(), queue: cli.stats(), paused: config.paused,
+      limits: { ...config.limits }, usage: state.usage(), queue: queueStats(), paused: config.paused,
       uptimeSec: Math.round((performance.now() - bornAt) / 1000), node: process.version,
       seed: info.seed, configIssues: [...(config.configIssues || [])],   // 변수 「이름」만
+      ...(accounts.multi() ? { active: slot.id, accounts: accounts.diagAccounts() } : {}),
+      ...(ignored.length ? { ignoredVariables: [...ignored] } : {}),   // 번호를 모르는 계정 변수 (쓰지 않는다)
     };
   }
 
-  const routes = { ...videoRoutes, ...boardRoutes, 'GET /diag': { gate: null, run: async () => ({ body: diag() }) } };
+  // 계정 고르기: { id } 하나만 받는다
+  async function selectAccount(ctx, call) {
+    const raw = await call.readBody(4096, INPUT.bad_json);
+    let b;
+    try { b = JSON.parse(raw.toString('utf8')); } catch { throw badInput(400, INPUT.bad_json); }
+    const id = b && typeof b === 'object' && !Array.isArray(b) && typeof b.id === 'string' ? b.id : '';
+    return { body: ctx.accounts.select(id, call.who) };
+  }
+
+  const routes = {
+    ...videoRoutes, ...boardRoutes,
+    'POST /accounts/select': { gate: 'select', run: selectAccount },
+    'GET /diag': { gate: null, run: async () => ({ body: diag() }) },
+  };
+  // 경로의 문: read · create = 그 요청의 계정 / accounts · select = 계정을 고르는 화면 (모두에 걸린 문제로만 막는다)
+  function gateOf(kind, slot) {
+    if (!kind) return null;
+    if (kind === 'accounts') return accounts.listGate();
+    if (kind === 'select') return accounts.selectGate();
+    // 콘티 그림: 그 콘티를 만든 계정의 문으로 본다(경로 안에서). 여기서는 모두에 걸린 문제만 — 계정이 하나면 예전처럼 그 계정의 문
+    if (kind === 'owner-read') return accounts.multi() ? accounts.listGate() : slot.login.gate('read');
+    return slot.login.gate(kind);
+  }
 
   /* ---------- 요청 하나 ---------- */
   function makeCall(req, target, pass, startedAt) {
@@ -322,7 +387,8 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     if (!allowed && !(isHealth && origin === '')) { refuse(fail('origin')); return; }
     if (req.method === 'OPTIONS') { res.writeHead(204, { ...cors, 'Cache-Control': 'no-store' }); res.end(); return; }
     // 3. 경로표
-    if (LOCAL_ONLY[name]) { refuse(fail(LOCAL_ONLY[name])); return; }
+    const localOnly = LOCAL_ONLY[name] || (name === 'POST /accounts/select' && !accounts.multi() ? 'local_only_account' : '');
+    if (localOnly) { refuse(fail(localOnly)); return; }
     const route = routes[name];
     if (!isHealth && !route) { refuse(fail('not_found')); return; }
 
@@ -348,12 +414,14 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
         refuse(fail(code));
         return;
       }
-      // 6. 준비 상태
-      const blocked = route.gate ? login.gate(route.gate) : null;
+      // 6. 이 요청이 쓸 계정 — 지금 이 순간 팀이 고른 계정. 이 요청은 끝까지 이 계정으로 간다
+      const slot = accounts.active();
+      // 7. 준비 상태
+      const blocked = gateOf(route.gate, slot);
       if (blocked) { refuse(fail(blocked)); return; }
-      // 7. 처리
+      // 8. 처리
       call = makeCall(req, target, pass, startedAt);
-      const out = await route.run(ctx, call);
+      const out = await route.run(slot.ctx, call);
       send(req, res, cors, out.status || 200, out.body, { onFinish: out.onFinish });
     } catch (e) {
       if (e instanceof ClientGone) return;
@@ -374,7 +442,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
 
   /* ---------- 끄기 ---------- */
   async function shutdown(drainMs) {
-    login.drain();   // 이제부터 만들기는 받지 않는다
+    base.drain();   // 이제부터 만들기는 받지 않는다 (모든 계정)
     let timer = null;
     let timedOut = false;
     const timeUp = new Promise((resolve) => {
@@ -382,11 +450,11 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       timer.unref();
     });
     for (;;) {
-      await Promise.race([cli.idle(), timeUp]);   // 돌고 있는 프로그램이 끝나기를 기다린다
+      await Promise.race([Promise.all(slots.map((slot) => slot.cli.idle())), timeUp]);   // 모든 계정의 돌고 있는 프로그램이 끝나기를 기다린다
       // 한 박자 쉰다: 방금 끝난 프로그램의 답이 먼저 나가게 (바로 끊으면 다 만들어진 영상에 「확인 못 함(504)」으로 답하게 된다),
       // 그리고 그 답을 받은 쪽이 이어서 띄우는 프로그램(켜기 · 로그인 확인의 다음 단계)이 있는지 보게
       await new Promise((resolve) => { setImmediate(resolve); });
-      if (timedOut || cli.quiet()) break;   // 이어서 뜬 것이 있으면 그것도 기다린다 — 토큰을 받아 저장하는 중일 수 있다
+      if (timedOut || allQuiet()) break;   // 이어서 뜬 것이 있으면 그것도 기다린다 — 토큰을 받아 저장하는 중일 수 있다
     }
     clearTimeout(timer);
     stopped = true;
@@ -394,10 +462,10 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       try { fn(); } catch (e) { logger.error('stop hook failed', describeError(e)); }
     }
     stoppers.clear();
-    reader.stop();
+    for (const slot of slots) slot.reader.stop();
     fetcher.stop();
-    login.stop();
-    cli.stop();
+    accounts.stop();
+    for (const slot of slots) slot.cli.stop();
   }
 
   function stop({ drainMs } = {}) {
@@ -405,11 +473,12 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     return stopping;
   }
 
+  // internals 의 cli · login · reader 는 1번 계정의 것이다 (계정이 하나인 서버의 시험이 예전처럼 쓴다)
   return {
     handler,
-    start: () => login.start(),
+    start: () => accounts.start(),
     stop,
-    phase: () => login.phase(),
-    internals: { auth, state, cli, login, replay, reader },
+    phase: () => accounts.phase(),
+    internals: { auth, state, cli: slots[0].cli, login: slots[0].login, replay, reader: slots[0].reader, accounts, base },
   };
 }

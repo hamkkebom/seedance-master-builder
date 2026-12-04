@@ -116,9 +116,10 @@ function collect(stream, cap, onFull) {
 }
 
 // spawnImpl: 시험에서만 바꿔 끼운다 (「뜨지 못함」 흉내). 운영은 늘 node:child_process 의 spawn
-export function createCli({ command, prefixArgs = [], dataDir, now = Date.now, log, concurrency = {}, extraEnv = {}, timing = {}, baseEnv = process.env, spawnImpl = spawn }) {
+// dirName: 이 계정의 로그인 · 프로그램 설정을 두는 폴더 이름 (1번 계정 'hf', n번 계정 'hf-n'). 계정마다 줄 · 갱신 규칙도 따로다
+export function createCli({ command, prefixArgs = [], dataDir, dirName = 'hf', now = Date.now, log, concurrency = {}, extraEnv = {}, timing = {}, baseEnv = process.env, spawnImpl = spawn }) {
   const t = { createWaitMs: 45_000, readWaitMs: 20_000, cliKillMs: 90_000, createKillMs: 170_000, killGraceMs: 30_000, closeGraceMs: 5_000, refreshWindowMs: 120_000, ...timing };
-  const dir = path.join(dataDir, 'hf');
+  const dir = path.join(dataDir, dirName);
   const paths = Object.freeze({
     dir,
     home: path.join(dir, 'home'),
