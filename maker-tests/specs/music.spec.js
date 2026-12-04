@@ -700,3 +700,26 @@ test('음악 탭: 휴대폰 폭(375px)에서도 결과 말풍선과 목록이 �
   }));
   expect(railOverflow).toEqual({ page: false, parts: [] });
 });
+
+/* 노래 영상 (2026-12-04 사용자 결정: 노래를 먼저 완성하고 영상을 붙인다) — 다 된 곡마다 「🎞 이 노래로 영상 기획」.
+   누르면 대화 탭이 이 노래(주소·길이·가사·스타일)에 맞춰 기획한다. 탭끼리는 이벤트로만 이야기한다 */
+test('음악 탭: 다 된 노래에 「🎞 이 노래로 영상 기획」이 생기고, 누르면 노래 주소·길이·가사를 대화 탭에 넘긴다', async ({ page }) => {
+  const st = await setup(page, { replies: [{ reply: '가사를 써 봤어요. 이대로 만들까요?', suggestions: [], brief: SONG, ready: true, make: false }] });
+  await talkUntilCard(page, '할머니께 드리는 따뜻한 노래 만들어 줘');
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' }).click();
+  await expect.poll(() => st.generate.length).toBe(1);
+  const job = page.locator('#muChatLog .mu-job');
+  await expect(job.locator('audio')).toHaveCount(2);
+  await expect(job.locator('.mu-to-video')).toHaveCount(0);           // 만드는 중(미리 듣기)에는 없다
+  await page.evaluate(() => { window.__songs = []; window.addEventListener('seedance:song-for-video', event => window.__songs.push(event.detail)); });
+  st.stage = 'done';
+  await expect(job.locator('.mu-to-video')).toHaveCount(2);
+  await expect(job.locator('.mu-to-video').first()).toHaveText('🎞 이 노래로 영상 기획');
+  await job.locator('.mu-to-video').nth(1).click();
+  expect(await page.evaluate(() => window.__songs)).toEqual([{
+    from: 'music', title: '노을 산책 2', url: 'https://cdn.suno.example/task-1-2.mp3', seconds: 95.3, lyrics: `${LYRICS}\n[End]`, style: SONG_STYLE
+  }]);
+  await expect(page.locator('#aiChatInput')).toHaveValue('이 노래로 뮤직비디오를 만들고 싶어');
+  await expect(page.locator('#aiChatLog')).toContainText('🎵 노래 「노을 산책 2」 (1:35)를 붙였습니다');
+});

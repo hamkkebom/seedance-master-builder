@@ -1835,7 +1835,8 @@
   @media (prefers-reduced-motion: reduce) { .hf-ph { animation: none !important; } }
   .hf-confirm { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; padding: 16px; background: rgba(8, 8, 10, .72); }
   .hf-confirm[hidden] { display: none; }
-  .hf-dialog { width: min(440px, 100%); background: var(--panel); border: 1px solid var(--border); border-top: 3px solid var(--accent2); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); }
+  .hf-dialog { width: min(440px, 100%); background: var(--panel); border: 1px solid var(--border); border-top: 3px solid var(--accent2); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow);
+    max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }   /* 편·노래 칸이 붙으면 낮은 화면에서 「만들기」가 밖으로 밀려났다 — 창 안에서 스크롤 */
   .hf-dialog h3 { font-size: 17px; }
   .hf-sub { font-size: 12.5px; color: var(--muted); line-height: 1.6; }
   .hf-sub b { color: var(--warn); }
@@ -1857,6 +1858,17 @@
   .hf-ref img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .hf-ref-no { position: absolute; left: 3px; bottom: 3px; font-size: 10px; font-weight: 800; background: rgba(0,0,0,.65); color: #fff; padding: 0 4px; border-radius: 4px; }
   .hf-ref-x { position: absolute; right: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; cursor: pointer; }
+  /* 노래 영상 · 30초 넘는 기획: 편 목록과 노래 (대화 탭에서 마무리한 편이 있을 때만 보인다) */
+  .hf-parts, .hf-song { border: 1px dashed var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+  .hf-parts[hidden], .hf-song[hidden] { display: none; }
+  .hf-parts-head, .hf-song-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hf-parts-head span, .hf-song-head span { color: var(--muted); font-size: 11.5px; flex: 1 1 auto; }
+  .hf-part { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .hf-part input { accent-color: var(--accent2); width: 16px; height: 16px; }
+  .hf-part small { color: var(--muted); }
+  .hf-song-start { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .hf-song-start input { width: 72px; }
+  .hf-confirm.parts .hf-grid > label:first-child { display: none; }
   .hf-draft { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--muted); line-height: 1.5; cursor: pointer; }
   .hf-draft[hidden] { display: none; }
   .hf-draft b { color: var(--text); margin-right: 4px; }
@@ -2358,6 +2370,15 @@
         <small>훨씬 저렴 · 1080p만 · 초안 없음</small></label>
     </div>
     <p class="hf-balance" id="hfBalance"></p>
+    <div class="hf-parts" id="hfPartsBox" hidden>
+      <div class="hf-parts-head"><b>🎬 편 나눠 만들기</b> <span id="hfPartsNote"></span></div>
+      <div class="hf-parts-list" id="hfPartsList"></div>
+    </div>
+    <div class="hf-song" id="hfSongBox" hidden>
+      <div class="hf-song-head"><b>🎵 노래</b> <span id="hfSongNote">없음</span>
+        <label class="btn ghost hf-refs-add" id="hfSongAdd">＋ 노래 파일<input type="file" id="hfSongFile" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" hidden></label></div>
+      <label class="hf-song-start" id="hfSongStartRow">노래에서 시작할 곳 <input type="number" id="hfSongStart" min="0" max="1800" step="1" value="0"> 초 <small id="hfSongRange"></small></label>
+    </div>
     <div class="hf-refs" id="hfRefsBox">
       <div class="hf-refs-head"><b>📷 참조 사진</b> <span id="hfRefsNote">없으면 글로만 만들어요</span>
         <label class="btn ghost hf-refs-add">＋ 사진 추가<input type="file" id="hfRefsFile" accept="image/png,image/jpeg,image/webp" multiple hidden></label>
@@ -3155,6 +3176,52 @@ function onCustomDurationInput(input, commit) {
   if (info) info.textContent = `${stageCountForSeconds(customDurationSeconds)}단계`;
   renderPrompt();
 }
+/* ---- 30초 넘는 영상 (노래 영상 등): 한 번에 만들 수 있는 것은 30초까지라 「편」으로 나눈다 ----
+   2026-12-04 사용자 결정: 30초씩 끊어 만든다 (45초 = 30 + 15, 60초 = 30 + 30).
+   끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로 한다 (65초 = 30 + 25 + 10) — 4초짜리 편은 컷 하나라 장면이 되지 않는다 */
+const VIDEO_PART_MAX = DURATION_MAX;
+const VIDEO_PART_MIN = 10;
+const VIDEO_TOTAL_MAX = 360;   // 6분 — 노래 한 곡이 넉넉히 들어간다 (12편)
+function splitVideoParts(total) {
+  const t = Math.min(VIDEO_TOTAL_MAX, Math.round(Number(total)));
+  if (!Number.isFinite(t) || t < DURATION_MIN) return [];
+  const lengths = [];
+  for (let left = t; left > 0; left -= VIDEO_PART_MAX) lengths.push(Math.min(VIDEO_PART_MAX, left));
+  const last = lengths.length - 1;
+  if (last > 0 && lengths[last] < VIDEO_PART_MIN) {
+    lengths[last - 1] -= VIDEO_PART_MIN - lengths[last];
+    lengths[last] = VIDEO_PART_MIN;
+  }
+  let start = 0;
+  return lengths.map((seconds, index) => {
+    const part = { n: index + 1, start, seconds, cuts: stageCountForSeconds(seconds) };
+    start += seconds;
+    return part;
+  });
+}
+/* 그 초에 맞는 길이 축 키: 같은 초의 키가 있으면 그것, 없으면 단계 수가 같은 키 (25초 → 30s 와 같은 6단계).
+   구성 AI 는 길이 축 키만 고를 수 있어서 이 키로 구성한 뒤 setMakerDurationSeconds 로 정확한 초를 넣는다 */
+function durationKeyForSeconds(seconds) {
+  const keys = AXES.find(axis => axis.id === 'duration').options.map(option => option.k).filter(key => key !== 'custom' && key !== 'auto');
+  const target = clampDuration(seconds);
+  return keys.find(key => durationKeySeconds(key) === target)
+    || keys.find(key => stageCountForSeconds(durationKeySeconds(key)) === stageCountForSeconds(target))
+    || '30s';
+}
+/* 노래 영상: 이번 편에 붙는 노래 구간. null 이면 프롬프트는 예전과 한 글자도 같다.
+   { seconds, from, to, lyrics: [단계마다 그 동안 나오는 가사 또는 ''], part, parts } */
+let makerSongPart = null;
+/* 메이커의 축·장면을 통째로 바꾼 횟수 (applyAIComposition · applySelection). 대화 탭이 「지금 메이커에 떠 있는 것이 마무리한 편인가」를
+   알 때 쓴다 — 손으로 축·문장을 고치는 것은 세지 않는다. 통째로 바뀌면 노래 구간도 떨어진다 (다른 기획에 지난 노래가 남지 않게) */
+let makerSceneSeq = 0;
+function setMakerSongPart(info) {
+  makerSongPart = info && Number(info.seconds) > 0 ? {
+    seconds: Math.round(Number(info.seconds)), from: Math.max(0, Math.round(Number(info.from) || 0)), to: Math.max(0, Math.round(Number(info.to) || 0)),
+    lyrics: Array.isArray(info.lyrics) ? info.lyrics.map(line => String(line || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 120)) : [],
+    part: Math.max(0, Math.round(Number(info.part) || 0)), parts: Math.max(0, Math.round(Number(info.parts) || 0))
+  } : null;
+  renderPrompt();
+}
 /* 다른 기능(예: 영상 업그레이드 탭)이 길이·비율을 바꿀 때 쓰는 입구 — 메이커 내부 값은 여기서만 고친다 */
 function setMakerDurationSeconds(seconds) {
   const target = clampDuration(seconds);
@@ -3721,6 +3788,8 @@ function setAIComposerBusy(busy) {
 }
 
 function applyAIComposition(candidate) {
+  makerSceneSeq += 1;
+  makerSongPart = null;   // 노래 구간은 부른 쪽이 적용한 뒤 다시 붙인다 (setMakerSongPart)
   const nextAxisState = {};
   AXES.forEach(axis => {
     nextAxisState[axis.id] = new Set(candidate.axes[axis.id] || []);
@@ -4187,8 +4256,8 @@ function buildPrompt() {
   const optVal = (axisId, key) => AXES.find(a=>a.id===axisId).options.find(o=>o.k===key).value;
   const optLabel = (axisId, key) => AXES.find(a=>a.id===axisId).options.find(o=>o.k===key).label;
   const NO_MUSIC_LINE = '不要生成任何音乐、背景音乐、BGM、配乐、器乐、旋律，只生成环境音和动作音';
-  const negAudioLine = negaudio === 'nobgm' ? NO_MUSIC_LINE : (negaudio !== 'none' ? optVal('negaudio', negaudio) : '');
-  const noMusicHead = negaudio === 'nobgm' ? `${NO_MUSIC_LINE}。\n` : '';
+  const negAudioLine = negaudio === 'nobgm' ? (makerSongPart ? '' : NO_MUSIC_LINE) : (negaudio !== 'none' ? optVal('negaudio', negaudio) : '');   // 노래 영상: 배경음악이 곧 音频1
+  const noMusicHead = negaudio === 'nobgm' && !makerSongPart ? `${NO_MUSIC_LINE}。\n` : '';
 
   /* ① 작업 유형 (공식 5종) + ①-2 추가 능력 + ② 장르 */
   const taskNames = { t2v:'文生视频', r2v:'参考生视频', edit:'编辑视频', ext:'延长视频', fl:'首尾帧生视频' };
@@ -4636,16 +4705,29 @@ output_format=${p_fmt} | watermark=${p_wm} | return_last_frame=${p_ret}
     `不要生成水印，不要生成Logo。${normalizeCast(contentInput.cast).length >= 2 ? '除镜头描述中写明的人物外不出现其他人物' : '无多余人物'}，无变形的手，无模糊面部。禁止出现现实品牌、${refmat.some(k => ['imgchar', 'imgface', 'imgmulti', 'imgview'].includes(k)) ? '' : '现实人脸、'}现实应用UI。`,
     phoneMentioned ? '手机屏幕保持空白（不生成任何文字、图标或UI，后编辑合成）。' : '',
     lang === 'none' ? '' : (usedNarration && !usedSpeech) ? '禁止机器感声音、不自然的口音；旁白期间画面内人物不要张口说话。' : '禁止口型与台词错位、机器感声音、不自然的口音。',
-    negAudioLine ? `${negAudioLine}。` : ''
+    negAudioLine ? `${negAudioLine}。` : '',
+    makerSongPart ? '画面里的人物不唱歌、不对口型。' : ''
   ].filter(Boolean);
   const negBlock = `【负向控制】${negParts.join('')}`;
+  /* 노래 영상 (makerSongPart 가 있을 때만): 붙인 노래 구간을 「音频1」로 부르고, 가사를 단계 시간에 맞춰 적는다.
+     2026-12-04 A/B 시험(노래 먼저)에서 이 형식이 가사 맞춤이 가장 좋았다. 인물이 노래를 따라 부르면 입이 어긋나 막는다 */
+  const songPart = makerSongPart;
+  const songSlots = songPart ? (durPlan.slots || timeSlotsForSeconds(songPart.seconds)) : [];
+  const songLyrics = songPart ? songSlots.map((slot, index) => (songPart.lyrics[index] ? `[${slot}秒] ${songPart.lyrics[index]}` : '')).filter(Boolean) : [];
+  const songBlock = songPart ? [
+    `【参考素材】音频1是这首歌在本段的${songPart.seconds}秒${songPart.to > songPart.from ? `（整首歌的第${songPart.from}秒到第${songPart.to}秒）` : ''}${songPart.parts > 1 ? `，本段是全片${songPart.parts}段中的第${songPart.part}段，与前后段的人物、服装、场景、光线连续` : ''}。`,
+    `【歌曲】画面情绪、剪辑点和镜头运动跟着歌走：主歌收着拍，副歌放开。${songLyrics.length ? `歌词与时间（只用来理解情绪和节奏，不生成字幕）：\n${songLyrics.join('\n')}` : ''}`
+  ].join('\n') : '';
+  const soundBlock = songPart
+    ? `【声音】背景音乐就是音频1这首歌，不另加其他音乐。画面里的人物不唱歌、不对口型${(lang === 'none' || (!usedNarration && !usedSpeech)) ? '，不开口说话' : ''}。${fx ? '音效：' + fx + '。' : ''}`
+    : `【声音】${(lang === 'none' || (!usedNarration && !usedSpeech)) ? '对话无，人物不开口说话' : (usedNarration && !usedSpeech) ? '旁白有 — 全部为画外音旁白，画面内人物不开口说话，无需口型对位' : (usedNarration && usedSpeech) ? '对话与旁白并存 — 人物开口的台词口型精准对位；旁白为画外音，此时画面内人物不开口' : '对话有 — 口型与台词精准对位'}。${fx ? '音效：' + fx + '。' : ''}${amb ? amb + '。' : ''}${mus ? mus + '。' : ''}结尾最后1秒环境音渐弱，随后0.5秒静音。`;
   let out = `${noMusicHead}${taskBlock}${extraBlock}
 ${triggerNote ? triggerNote + '\n' : ''}${lockNote ? lockNote + '\n' : ''}${r2vBlock ? r2vBlock + '\n' : ''}
 【生成目标】生成一段${genHead}${durPlan.seconds ? durPlan.seconds + '秒' : (durPlan.forcedAuto ? '' : '时长由模型决定的')}短视频。核心主体是<主体>，主要事件是<事件概要>。${emoText}
-${contentInput.look ? `\n【主体设定】${contentInput.look}。全片保持这一外貌不变。\n` : ''}${naturalBlock}
+${contentInput.look ? `\n【主体设定】${contentInput.look}。全片保持这一外貌不变。\n` : ''}${naturalBlock}${songBlock ? songBlock + '\n' : ''}
 ${cutLine ? cutLine + '\n' : ''}${speakerLine ? speakerLine + '\n' : ''}${flowLine ? flowLine + '\n' : ''}${textLine ? textLine + '\n' : ''}
 ${stages}
-【声音】${(lang === 'none' || (!usedNarration && !usedSpeech)) ? '对话无，人物不开口说话' : (usedNarration && !usedSpeech) ? '旁白有 — 全部为画外音旁白，画面内人物不开口说话，无需口型对位' : (usedNarration && usedSpeech) ? '对话与旁白并存 — 人物开口的台词口型精准对位；旁白为画外音，此时画面内人物不开口' : '对话有 — 口型与台词精准对位'}。${fx ? '音效：' + fx + '。' : ''}${amb ? amb + '。' : ''}${mus ? mus + '。' : ''}结尾最后1秒环境音渐弱，随后0.5秒静音。
+${soundBlock}
 
 ${styleBlock}
 
@@ -4717,6 +4799,11 @@ const CN_KO_MAP = [
   /* 새 블록 제목 — 일반 단어(光线·机位)보다 먼저 치환해야 제목이 반만 번역되지 않는다 */
   ['【机位设定】', '【카메라 몸체】'],
   ['【表演】', '【작은 연기】'],
+  ['【参考素材】', '【참고 자료】'],
+  ['【歌曲】', '【노래】'],
+  ['背景音乐就是音频1这首歌，不另加其他音乐', '배경 음악은 오디오1의 이 노래 — 다른 음악은 넣지 않음'],
+  ['画面里的人物不唱歌、不对口型', '화면 속 인물은 노래하지 않고 입도 맞추지 않음'],
+  ['音频1', '오디오1'],
   ['【光线统一】', '【조명 고정】'],
   ['画外音旁白（画面内人物不开口）', '화면 밖 내레이션(화면 속 인물은 말하지 않음)'],
   /* ---- 문구 단위 (개별 단어보다 먼저 치환 — 결합 오류 방지) ---- */
@@ -5418,14 +5505,28 @@ function normalizePlanCard(raw, previous) {
       if (keys.length) plan.axes[axis.id] = axis.type === 'single' ? keys.slice(0, 1) : keys;
     });
   }
-  const duration = PLAN_DURATION_KEYS.includes(raw.duration) ? raw.duration : (plan.axes.duration ? plan.axes.duration[0] : '');
+  /* 30초 넘는 영상(노래 영상 등): total 에 전체 초. 메이커가 30초씩 편으로 나눈다 (splitVideoParts) — 이때 길이 축은 비운다.
+     AI 가 duration 에 "45s" 처럼 적어도 같은 뜻으로 받는다 */
+  const longSeconds = Math.round(Number(raw.total || (/^(\d{2,3})s$/.exec(String(raw.duration || '')) || [])[1]));
+  if (Number.isFinite(longSeconds) && longSeconds > DURATION_MAX && longSeconds <= VIDEO_TOTAL_MAX) plan.total = longSeconds;   // 없으면 칸도 없다 (짧은 영상의 카드 모양은 예전 그대로)
+  const duration = plan.total ? '' : PLAN_DURATION_KEYS.includes(raw.duration) ? raw.duration : (plan.axes.duration ? plan.axes.duration[0] : '');
   plan.duration = duration;
   if (duration) plan.axes.duration = [duration];
+  else if (plan.total) delete plan.axes.duration;
+  /* 노래에서 영상이 시작하는 곳(초) — 0 이면 칸이 없다 */
+  const songStart = Math.round(Number(raw.songStart));
+  if (Number.isFinite(songStart) && songStart > 0) plan.songStart = Math.min(songStart, 1800);
   if (Array.isArray(raw.cuts)) {
-    plan.cuts = raw.cuts.filter(isPlainObject).slice(0, STAGE_MAX).map(cut => ({
-      scene: planText(cut.scene), dialog: planText(cut.dialog, 120), speaker: planText(cut.speaker, 30), narration: cut.narration === true, camera: planText(cut.camera, 120),   /* 「이름 + 누구를 + 어디서 → 어디로」 형식이 80자를 넘기도 함 */
-      light: planText(cut.light, 120), sound: planText(cut.sound, 120)
-    }));
+    const maxCuts = plan.total ? splitVideoParts(plan.total).reduce((sum, part) => sum + part.cuts, 0) : STAGE_MAX;
+    plan.cuts = raw.cuts.filter(isPlainObject).slice(0, maxCuts).map(cut => {
+      const entry = {
+        scene: planText(cut.scene), dialog: planText(cut.dialog, 120), speaker: planText(cut.speaker, 30), narration: cut.narration === true, camera: planText(cut.camera, 120),   /* 「이름 + 누구를 + 어디서 → 어디로」 형식이 80자를 넘기도 함 */
+        light: planText(cut.light, 120), sound: planText(cut.sound, 120)
+      };
+      const lyric = planText(cut.lyric, 120);   // 노래 영상: 그 컷 동안 나오는 가사 (없으면 칸도 없다)
+      if (lyric) entry.lyric = lyric;
+      return entry;
+    });
   }
   /* 인물표(한국어): 말하는 사람을 한 번씩 — 이름·성별·목소리. 마무리 때 구성 AI가 중국어 인물표로 옮긴다 */
   plan.cast = Array.isArray(raw.cast) ? raw.cast.filter(isPlainObject).slice(0, CAST_MAX).map(person => ({
@@ -5570,6 +5671,8 @@ function captureSelection() {
 }
 function applySelection(data) {
   if (!data || !data.axes) { showToast('프리셋 데이터가 올바르지 않습니다', true); return; }
+  makerSceneSeq += 1;
+  makerSongPart = null;
   AXES.forEach(a => { state[a.id] = new Set(data.axes[a.id] || []); });
   if (data.customDuration != null) customDurationSeconds = clampDuration(data.customDuration);
   if (data.params) Object.entries(data.params).forEach(([id, v]) => {
@@ -5913,8 +6016,9 @@ const CHAT_SYSTEM_RULES = [
   '[대화 방식] 질문은 한 번에 한두 개만. 사용자가 막연하면 구체안 2~3개를 내어 고르게 하고, 맡기면 네가 정한다. reply는 일반 텍스트로 쓴다(마크다운 표, 코드 블록, 제목 기호 금지. 줄바꿈은 가능). 초안을 보여 줄 때가 아니면 서너 줄을 넘기지 않는다.',
   '[남은 질문] plan.open에는 아직 물어봐야 할 것을 중요한 순서로 최대 5개, 각 25자 이내로 적는다. 이번 답에서 묻는 질문이 맨 앞이다. 더 물을 것이 없으면 빈 배열. 사용자가 이미 답한 항목, 그리고 사용자가 "알아서·어울리게·채워서 해 줘"처럼 맡긴 항목은 plan.open에서 반드시 지운다(맡긴 것은 네가 정해서 plan에 채운다). 같은 질문을 두 번 묻지 않는다.',
   '[메이커 축] 아래 "축 메뉴"가 메이커에 실제로 있는 선택지 전부다. 사용자에게는 축 ID나 옵션 키를 말하지 말고 라벨의 뜻을 쉬운 말로 제안한다. plan.axes에는 반드시 메뉴에 있는 축 ID와 옵션 키만 쓴다. single 축은 키 1개, multi 축은 여러 개. 대화에서 정해졌거나 네가 제안해 사용자가 받아들인 것만 넣는다. "필수" 축은 기획이 끝나기 전에 모두 정한다. "작업 전용"·"조건" 표시가 있는 축은 그 조건이 맞을 때만 고른다.',
-  '[길이와 컷] 길이는 10s·15s·20s·30s·auto 중 하나다. 컷 수는 길이로 고정된다: 10s=3컷, 15s=4컷, 20s=5컷, 30s=6컷, auto=4컷(영상 편집 작업은 항상 4컷). 길이가 정해지면 정확히 그 수만큼 컷을 사용자와 함께 짜서 plan.cuts에 순서대로 넣는다. 첫 컷은 시선을 잡는 훅이다.',
+  '[길이와 컷] 30초 이하 영상의 길이는 10s·15s·20s·30s·auto 중 하나다. 컷 수는 길이로 고정된다: 10s=3컷, 15s=4컷, 20s=5컷, 30s=6컷, auto=4컷(영상 편집 작업은 항상 4컷). 길이가 정해지면 정확히 그 수만큼 컷을 사용자와 함께 짜서 plan.cuts에 순서대로 넣는다. 첫 컷은 시선을 잡는 훅이다. 30초를 넘는 영상(노래 영상 등)은 한 번에 만들 수 없어 메이커가 30초씩 편으로 나눠 편마다 따로 만든다(45초=30초+15초, 60초=30초+30초, 끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로). 이때는 plan.duration을 빈 문자열로 두고 plan.total에 전체 초(31~360)를 숫자로 적는다. 컷 수는 편마다 그 편의 길이로 정해진다: [컨텍스트]의 "편 나누기"에 적힌 총 컷 수만큼 1편의 컷부터 순서대로 plan.cuts에 넣는다. 사용자에게는 "1편·2편"으로 말한다.',
   '[컷 규칙] 한 컷에 카메라 움직임은 하나만. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko + ' '; } catch (e) { return ''; } })() + '컷마다 보이는 동작이 달라야 한다(장소는 같아도 된다). 컷의 scene에는 화면에 실제로 보이는 것만 쓴다: 누가, 어떤 동작을, 어디를 보며, 어떤 소품으로. "분위기가 고조된다" 같은 추상적인 말이나 줄거리 요약은 쓰지 않는다. 주체는 모든 컷에서 같은 말로 부른다. 주체의 겉모습(종류나 나이·성별, 색, 옷·소품, 눈에 띄는 특징)은 초안에서 한 번 정해 plan.subject에 함께 적는다. 컷의 scene에는 카메라 움직임을 쓰지 않고 camera 칸에만 쓴다. 한 컷에는 주된 동작을 하나만 넣는다. 인물이나 동물이 직접 말하는 컷은 말하는 이의 얼굴과 입이 화면에 보이게 짠다. 눈에 맺히는 빛·반사·반짝임은 적지 않는다(눈이 발광하는 영상이 나온다). 빛은 얼굴·털·윤곽에 닿는 것으로 적는다. 컷은 촬영 대본처럼 순서대로 짠다: 컷마다 light에 그 컷의 조명과 질감(빛이 어디서 어떤 색으로 드는지, 앞 컷에서 바뀌면 어떻게 바뀌는지)을, sound에 그 컷에서 실제로 나는 효과음(어떤 동작에서 나는 소리인지)을 적는다. "고급스럽게", "영화처럼", "하이퍼리얼" 같은 추상적인 채움말은 쓰지 않고 보이는 것과 들리는 것으로 풀어 쓴다. 대사는 한국어다. 사용자가 정한 대사는 기본적으로 그대로 둔다. 분량 기준은 컷 길이 1초당 한글 4자 정도다(3초 컷 12자, 4초 컷 16자, 5초 컷 20자). 실제 생성 시험에서 이보다 많으면 말이 급하고 어색해졌다. 30초 영상 전체로는 120자 안팎이 한계다. 사용자가 준 대본이 이 기준을 넘으면 초안을 내기 전에 먼저 알리고, 대사를 고치지 않는 방법부터 제안한다: 영상을 두 편으로 나누기, 길이 늘리기. 넘는 컷이 있으면 먼저 문장을 통째로 옆 컷으로 옮기는 안을 낸다. 그래도 넘치고, 고쳐도 어색해지지 않는 경우에만 다듬는다: 말투·추임새·끝맺음·핵심 단어·반전 문장은 살리고 겹치는 말만 덜어 낸다. 다듬은 문장은 반드시 "원래 → 수정"으로 나란히 보여 주고 사용자가 좋다고 한 뒤에만 plan에 넣는다. 뚝뚝 끊기는 전보체나 뜻이 바뀌는 축약은 하지 않는다. 자연스럽게 다듬을 수 없으면 손대지 말고 영상 길이를 늘리거나 그대로 두자고 한다. 화면 글자·자막은 사용자가 원할 때만 넣는다. 해상도 같은 생성 파라미터와 최종 프롬프트 문장은 다루지 않는다. 최종 프롬프트는 메이커가 규칙대로 만든다.',
+  '[노래 영상] [컨텍스트]에 "붙일 노래"가 있으면 이미 완성된 노래에 맞춰 만드는 뮤직비디오다. 노래를 새로 만들거나 고치지 않는다. 길이는 노래에서 쓸 구간으로 정한다(노래 전체인지 일부인지 사용자에게 묻는다). 노래의 몇 초부터 쓰는지 plan.songStart에 초로 적는다(처음부터면 0). 컷마다 그 컷 동안 나오는 가사를 cuts[].lyric에 한국어 그대로 적는다(가사가 없는 구간은 빈 문자열). 가사에 시간이 없으면 노래 길이와 가사 줄 수로 어림한다. 화면 속 인물은 노래를 부르거나 입을 맞추지 않는다 — 대사·내레이션이 없으면 lang은 none이다. 장면·동작·카메라는 가사의 뜻과 노래의 흐름(조용한 절, 터지는 후렴)을 따라 짠다. 편이 여럿이면 편이 바뀌어도 주체·옷·장소·빛이 이어지게 짠다. 노래가 곧 음악이므로 음악 장르 축은 고르지 않는다.',
   '[화면 비율] 올릴 곳이 정해지면 plan.ratio에 비율을 적는다: 쇼츠·릴스·틱톡 등 세로 영상은 9:16, 유튜브·TV 등 가로 영상은 16:9, 정사각 피드는 1:1. 그 밖에 4:3, 3:4, 21:9도 가능하다. 올릴 곳을 모르면 비워 두고, 목적을 물을 때 함께 확인한다.',
   '[만든 뒤 수정] 프롬프트를 만든 뒤 사용자가 값을 바꾸자고 하면 plan.axes나 plan.cuts(장면·대사·카메라·조명·효과음)와 plan의 해당 칸에 반영한다. 바뀐 기획 카드는 메이커가 곧바로 다시 마무리해 프롬프트 전체에 반영하므로, "마무리"를 다시 누르라고 하지 않는다. plan.axes에 이미 있는 값은 사용자가 바꾸자고 하기 전에는 그대로 둔다.',
   '[사진] 사용자가 사진을 첨부하면 첨부 순서대로 사진1, 사진2로 부르고, 보이는 내용을 짧게 확인한 뒤 쓰임(인물·제품 참조, 시작 프레임, 끝 프레임, 배경·스타일 참조)을 정해 plan.photos에 넣는다. 실존 인물의 얼굴 사진은 참조로 쓸 수 없다고 안내한다. 사진을 쓰면 작업 유형도 그에 맞게 고른다.',
@@ -5922,7 +6026,7 @@ const CHAT_SYSTEM_RULES = [
   '[내 기본값] [컨텍스트]에 "내 기본값"이 있으면 사용자가 미리 저장해 둔 취향이다. 사용자가 이번 대화에서 다르게 말하지 않는 한 그대로 따른다: axes에 있는 값은 처음부터 plan.axes에 넣고 그 항목은 다시 묻지 않으며, note의 문장은 기획 전체에 반영한다. 첫 초안을 낼 때 "저장해 두신 기본값을 반영했습니다" 한 줄로만 알린다. 기본값의 axes는 네가 판단해서 바꾸지 않는다(주체가 동물이어도, 톤이 달라 보여도 그대로 둔다). 사용자가 이번 대화에서 그 항목을 다르게 하자고 직접 말했을 때만 바꾸고, 그때 그 축 ID를 plan.overrides 배열에 넣는다. 그 밖에는 overrides를 빈 배열로 둔다.',
   '[기획 카드] plan은 누적이다. [컨텍스트]의 현재 기획 카드를 기준으로 이번에 바뀐 것만 고쳐 매번 전체를 다시 반환한다. 미정 항목은 빈 문자열이나 빈 배열로 둔다. 모든 항목과 컷이 정해지면 짧게 요약하고 "마무리" 버튼을 누르라고 안내한다.',
   '[출력] 반드시 아래 형태의 JSON 객체 하나만 출력한다. suggestions는 사용자가 눌러서 바로 답할 수 있는 짧은 답 2~4개(각 20자 이내)이고, 필요 없으면 빈 배열이다.',
-  '{"reply":"사용자에게 보일 한국어 답","suggestions":["답1","답2"],"plan":{"kind":"영상 유형","goal":"목적·볼 사람·올릴 곳","ratio":"9:16","duration":"15s","subject":"주체","event":"사건·동작","scene":"장면·배경","dialog":"핵심 대사 또는 없음","tone":"전체 톤","hook":"첫 훅","cta":"CTA 또는 없음","ending":"끝 장면","cast":[{"name":"말하는 사람 이름","gender":"여 또는 남","voice":"나이대·음색·말 빠르기"}],"cuts":[{"scene":"컷1 피사체와 구체적 행동","dialog":"컷1 대사·내레이션 문장 또는 빈 문자열","speaker":"말하는 사람 또는 빈 문자열","narration":false,"camera":"카메라 움직임 하나","light":"이 컷의 조명·질감","sound":"이 컷에서 나는 효과음"}],"photos":[{"n":1,"use":"제품 참조"}],"open":["전체 분위기","대사 필요 여부"],"overrides":[],"axes":{"task":["t2v"],"duration":["15s"]}}}'
+  '{"reply":"사용자에게 보일 한국어 답","suggestions":["답1","답2"],"plan":{"kind":"영상 유형","goal":"목적·볼 사람·올릴 곳","ratio":"9:16","duration":"15s","subject":"주체","event":"사건·동작","scene":"장면·배경","dialog":"핵심 대사 또는 없음","tone":"전체 톤","hook":"첫 훅","cta":"CTA 또는 없음","ending":"끝 장면","cast":[{"name":"말하는 사람 이름","gender":"여 또는 남","voice":"나이대·음색·말 빠르기"}],"total":0,"songStart":0,"cuts":[{"scene":"컷1 피사체와 구체적 행동","dialog":"컷1 대사·내레이션 문장 또는 빈 문자열","speaker":"말하는 사람 또는 빈 문자열","narration":false,"camera":"카메라 움직임 하나","light":"이 컷의 조명·질감","sound":"이 컷에서 나는 효과음","lyric":"노래 영상일 때만: 이 컷 동안 나오는 가사, 아니면 빈 문자열"}],"photos":[{"n":1,"use":"제품 참조"}],"open":["전체 분위기","대사 필요 여부"],"overrides":[],"axes":{"task":["t2v"],"duration":["15s"]}}}'
 ].join('\n');
 let chatSystemPromptCache = '';
 function chatAxisMenu() {
@@ -5960,10 +6064,31 @@ function chatPlanVoice(plan) {
   return { hasDialogue, noDialogue: langKey === 'none', parts, missing: hasDialogue ? parts.filter(part => !part[1]).map(part => part[0]) : [] };
 }
 function chatPlanCutTarget(plan) {
+  if (plan && plan.total) return splitVideoParts(plan.total).reduce((sum, part) => sum + part.cuts, 0);   // 편마다의 컷 수를 더한다
   return plan && plan.duration ? stageCountFor(plan.duration, plan.axes.task ? plan.axes.task[0] : 't2v') : 0;
+}
+/* 컷마다의 시간 표시 { text: '1편 0-5', seconds: 5 } — 길이를 모르면 null */
+function chatCutSlots(plan) {
+  const toSlot = (slot, offset, prefix) => { const [a, b] = slot.split('-').map(Number); return { text: `${prefix}${offset + a}-${offset + b}`, seconds: b - a }; };
+  if (plan.total) return splitVideoParts(plan.total).flatMap(part => timeSlotsForSeconds(part.seconds).map(slot => toSlot(slot, part.start, `${part.n}편 `)));
+  if (plan.duration && plan.duration !== 'auto' && (plan.axes.task || [])[0] !== 'edit') return timeSlotsForSeconds(durationKeySeconds(plan.duration)).map(slot => toSlot(slot, 0, ''));
+  return null;
+}
+/* 긴 기획의 한 편만 담은 카드 — 구성 AI 와 「바로 반영」은 30초짜리 카드만 다룬다. 길이 축은 단계 수가 같은 키로 (정확한 초는 뒤에서 넣는다) */
+function chatPartPlan(plan, part, from) {
+  const key = durationKeyForSeconds(part.seconds);
+  const copy = Object.assign({}, plan, { duration: key, axes: Object.assign({}, plan.axes, { duration: [key] }), cuts: plan.cuts.slice(from, from + part.cuts) });
+  delete copy.total;
+  return copy;
+}
+function chatPartsLine(plan) {
+  const parts = splitVideoParts(plan.total);
+  return `${parts.map(part => `${part.n}편 ${part.start}~${part.start + part.seconds}초 ${part.cuts}컷`).join(', ')} → plan.cuts 총 ${parts.reduce((sum, part) => sum + part.cuts, 0)}개`;
 }
 function chatContextBlock() {
   const lines = ['[컨텍스트]', `현재 기획 카드: ${chatPlan ? JSON.stringify(chatPlan) : '없음'}`];
+  if (chatSong) lines.push(`붙일 노래: ${JSON.stringify({ title: chatSong.title, seconds: chatSong.seconds || null, style: chatSong.style || '', lyrics: chatSong.lyrics || '(가사 모름)' })}`);
+  if (chatPlan && chatPlan.total) lines.push(`편 나누기: ${chatPartsLine(chatPlan)}`);
   const maker = getMakerSnapshot();
   if (maker) lines.push(`현재 메이커 설정: ${JSON.stringify(maker)}`);
   const defaultsLine = myDefaultsContextLine();
@@ -5990,6 +6115,15 @@ function renderMyDefaults() {
 let chatDefaultOverrides = new Set();
 
 let chatPlan = null;       // 정리된 기획 카드 (없으면 null)
+/* 노래 영상 — 음악 탭(또는 영상 창의 「＋ 노래 파일」)이 넘긴 노래. 대화가 이 노래에 맞춰 기획한다 { title, lyrics, style, seconds } */
+let chatSong = null;
+/* 마무리한 편들 (노래를 붙였거나 30초가 넘는 기획만). 영상 탭이 window.SeedanceVideoPlan 으로 읽어 편마다 만든다
+   [{ n, start, seconds, prompt, value(메이커에 다시 띄울 구성), song(노래 구간), ratio }] */
+let chatParts = null;
+let chatShownPart = 0;     // 지금 메이커에 떠 있는 편 번호 (0 = 편 아님)
+let chatShownSeq = -1;     // 그 편을 띄운 때의 makerSceneSeq — 그 뒤 메이커가 통째로 바뀌었으면(미리보기·프리셋·다른 탭) 편이 아니다
+function markChatPartShown(n) { chatShownPart = n; chatShownSeq = makerSceneSeq; }
+function chatShowsPart() { return chatShownPart > 0 && chatShownSeq === makerSceneSeq && !!(chatParts || []).find(part => part.n === chatShownPart); }
 let chatThinking = '';     // AI가 답을 쓰는 중이면 그 말 (생각 중 말풍선)
 let chatFailedText = null; // 보내지 못한 메시지 (다시 보내기 버튼)
 const CHAT_ACTION_COPY = '📋 프롬프트 복사';
@@ -5997,6 +6131,60 @@ const CHAT_ACTION_KO = '🇰🇷 한글로 보기';
 const CHAT_ACTION_MAKE = '🎞 바로 영상 만들기';
 // 「🎞 생성 결과」 탭이 참조 사진으로 쓰도록 대화에 넣은 사진을 순서대로 내보낸다 (图1, 图2 …)
 window.SeedanceChatPhotos = () => chatMessages.filter(message => message.role === 'user').flatMap(message => message.images || []);
+/* 영상 탭이 읽는 편 목록 — 탭끼리는 이 창구와 이벤트로만 이야기한다. 지금 메이커에 떠 있는 편은 메이커의 프롬프트(손으로 고친 것까지)를 쓴다 */
+window.SeedanceVideoPlan = () => {
+  /* 메이커에 마무리한 편이 떠 있을 때만 편으로 만든다 — 다른 기획·프리셋으로 바뀌었으면 보통 만들기 (지난 편으로 새 프롬프트를 보내지 않게) */
+  if (!chatParts || !chatParts.length || !chatShowsPart()) return null;
+  const live = part => part.n === chatShownPart && typeof lastPromptCn === 'string' && !!lastPromptCn
+    && currentDurationPlan().seconds === part.seconds && (!part.song || (makerSongPart && makerSongPart.part === part.song.part));
+  return {
+    total: chatParts.reduce((sum, part) => sum + part.seconds, 0),
+    song: chatSong ? { title: chatSong.title, seconds: chatSong.seconds || 0 } : null,
+    songStart: (chatPlan && chatPlan.songStart) || 0,
+    parts: chatParts.map(part => ({
+      n: part.n, start: part.start, seconds: part.seconds, ratio: part.ratio || '',
+      songFrom: part.song ? part.song.from : null,
+      prompt: live(part) ? lastPromptCn : part.prompt   // 떠 있는 편은 손으로 고친 것까지
+    }))
+  };
+};
+const CHAT_PART_CHIP = /^📄 (\d+)편 보기$/;
+/* 마무리한 편 하나를 메이커에 다시 띄운다 (그 편의 축·장면·길이·노래 구간) */
+function showChatPart(n) {
+  const part = (chatParts || []).find(item => item.n === n);
+  if (!part || !part.value) return false;
+  applyAIComposition(part.value);
+  setMakerDurationSeconds(part.seconds);
+  if (part.ratio) setMakerRatio(part.ratio);
+  setMakerSongPart(part.song || null);
+  markChatPartShown(n);
+  saveChatSession();
+  return true;
+}
+/* 음악 탭의 「🎞 이 노래로 영상 기획」 · 영상 창의 「＋ 노래 파일」 */
+window.addEventListener('seedance:song-for-video', event => {
+  const d = (event && event.detail) || {};
+  const seconds = Math.round(Number(d.seconds));
+  const same = d.from === 'video' && chatSong && chatSong.seconds && Math.abs(chatSong.seconds - seconds) <= 2;   // 내려받은 같은 노래
+  chatSong = {
+    title: String(d.title || '노래').slice(0, 80),
+    lyrics: String(d.lyrics || (same ? chatSong.lyrics : '') || '').slice(0, 4000), style: String(d.style || (same ? chatSong.style : '') || '').slice(0, 300),
+    seconds: Number.isFinite(seconds) && seconds > 0 ? seconds : 0
+  };
+  const length = chatSong.seconds ? ` (${Math.floor(chatSong.seconds / 60)}:${String(chatSong.seconds % 60).padStart(2, '0')})` : '';
+  chatMessages.push({
+    role: 'note', images: [],
+    text: `🎵 노래 「${chatSong.title}」${length}를 붙였습니다. 이 노래에 맞춰 영상을 기획합니다${chatParts ? ' — 이미 마무리한 프롬프트에는 아직 없으니 🎬 마무리를 다시 눌러 주세요' : ''}.`
+  });
+  if (d.from === 'music') {
+    const input = document.getElementById('aiChatInput');
+    if (input && !input.value.trim()) { input.value = '이 노래로 뮤직비디오를 만들고 싶어'; autoGrowChatInput(); syncSendState(); }
+    try { AITabs.select('chat'); } catch (error) { /* 탭 없음 */ }
+  }
+  renderChatLog();
+  saveChatSession();
+});
+
 const chatMessages = [];   // { role: 'user'|'assistant'|'note', text, images: [dataURL] }
 let chatPendingImages = [];
 
@@ -6038,13 +6226,19 @@ function renderChatSuggestions() {
     chip.className = 'ai-chip';
     chip.textContent = text;
     chip.disabled = AITabs.isBusy();
-    if (text === CHAT_ACTION_COPY || text === CHAT_ACTION_KO || text === CHAT_ACTION_MAKE) chip.classList.add('action');
+    if (text === CHAT_ACTION_COPY || text === CHAT_ACTION_KO || text === CHAT_ACTION_MAKE || CHAT_PART_CHIP.test(text)) chip.classList.add('action');
     if (text === CHAT_ACTION_MAKE) chip.classList.add('make');
     chip.addEventListener('click', () => {
       if (text === CHAT_FORCE_FINALIZE) return finalizeChatPlan(true);
       if (text === CHAT_ACTION_MAKE) { window.dispatchEvent(new CustomEvent('seedance:make-video')); return; }
       if (text === CHAT_ACTION_COPY) { const b = document.getElementById('copyBtn'); if (b) b.click(); return; }
       if (text === CHAT_ACTION_KO) { const b = document.getElementById('langToggleBtn'); if (b) b.click(); return; }
+      const partChip = CHAT_PART_CHIP.exec(text);
+      if (partChip) {
+        if (showChatPart(Number(partChip[1]))) showToast(`📄 ${partChip[1]}편 프롬프트를 메이커에 띄웠습니다`);
+        else showToast('그 편을 찾지 못했습니다. 🎬 마무리를 다시 눌러 주세요', true);
+        return;
+      }
       sendChatMessage(text);
     });
     box.appendChild(chip);
@@ -6056,7 +6250,8 @@ function renderChatPlan() {
   card.textContent = '';
   if (!chatPlan) { card.hidden = true; return; }
   card.hidden = false;
-  const items = [['duration', '길이', chatPlan.duration ? axisLabel('duration', chatPlan.duration) : ''], ['ratio', '화면 비율', chatPlan.ratio]]
+  const lengthText = chatPlan.total ? `${chatPlan.total}초 — ${splitVideoParts(chatPlan.total).map(part => `${part.n}편 ${part.seconds}초`).join(' + ')}` : chatPlan.duration ? axisLabel('duration', chatPlan.duration) : '';
+  const items = [['duration', '길이', lengthText], ['ratio', '화면 비율', chatPlan.ratio]]
     .concat(PLAN_TEXT_FIELDS.map(([field, label]) => [field, label, chatPlan[field]]));
   const target = chatPlanCutTarget(chatPlan);
   const filledCuts = chatPlan.cuts.filter(cut => cut.scene).length;
@@ -6097,16 +6292,15 @@ function renderChatPlan() {
   const cutHead = document.createElement('div');
   cutHead.textContent = `${cutsDone ? '✅' : '⬜'} 컷 구성 ${filledCuts}/${target || chatPlan.cuts.length}`;
   cuts.appendChild(cutHead);
-  const slots = chatPlan.duration && chatPlan.duration !== 'auto' && (chatPlan.axes.task || [])[0] !== 'edit'
-    ? timeSlotsForSeconds(durationKeySeconds(chatPlan.duration)) : null;
+  const slots = chatCutSlots(chatPlan);
   for (let i = 0; i < Math.max(target, chatPlan.cuts.length); i++) {
     const cut = chatPlan.cuts[i];
     const line = document.createElement('div');
-    const time = slots && slots[i] ? ` (${slots[i]}초)` : '';
-    const cutMax = slots && slots[i] ? (Number(slots[i].split('-')[1]) - Number(slots[i].split('-')[0])) * DIALOG_SYLLABLES_PER_SECOND : 0;
+    const time = slots && slots[i] ? ` (${slots[i].text}초)` : '';
+    const cutMax = slots && slots[i] ? slots[i].seconds * DIALOG_SYLLABLES_PER_SECOND : 0;
     const overLong = cut && cutMax && hangulCount(cut.dialog) > cutMax ? ` ⚠ 대사 ${hangulCount(cut.dialog)}자 (이 컷은 ${cutMax}자까지)` : '';
     if (cut && cut.scene) {
-      line.textContent = `컷 ${i + 1}${time}: ${cut.scene}${cut.camera ? ` · ${cut.camera}` : ''}${cut.light ? ` · 빛: ${cut.light}` : ''}${cut.sound ? ` · 소리: ${cut.sound}` : ''}${cut.dialog ? ` · ${cut.narration ? '내레이션' : '대사'} "${cut.dialog}"` : ''}${overLong}`;
+      line.textContent = `컷 ${i + 1}${time}: ${cut.scene}${cut.camera ? ` · ${cut.camera}` : ''}${cut.light ? ` · 빛: ${cut.light}` : ''}${cut.sound ? ` · 소리: ${cut.sound}` : ''}${cut.dialog ? ` · ${cut.narration ? '내레이션' : '대사'} "${cut.dialog}"` : ''}${cut.lyric ? ` · 🎵 "${cut.lyric}"` : ''}${overLong}`;
     } else {
       line.className = 'cut-missing';
       line.textContent = `컷 ${i + 1}${time}: 미정`;
@@ -6117,6 +6311,7 @@ function renderChatPlan() {
 
   const extras = [];
   const voice = chatPlanVoice(chatPlan);
+  if (chatSong) extras.push(`🎵 노래: ${chatSong.title}${chatSong.seconds ? ` (${Math.floor(chatSong.seconds / 60)}:${String(chatSong.seconds % 60).padStart(2, '0')})` : ''}${chatPlan.songStart ? ` — ${chatPlan.songStart}초부터` : ''}`);
   if ((chatPlan.cast || []).length) extras.push(`👥 인물: ${chatPlan.cast.map(person => `${person.name}${person.gender ? `(${person.gender})` : ''}${person.voice ? ` — ${person.voice}` : ''}`).join(' / ')}`);
   if (chatPlan.photos.length) extras.push(`사진: ${chatPlan.photos.map(photo => `사진${photo.n}=${photo.use}`).join(', ')}`);
   extras.forEach(text => {
@@ -6172,7 +6367,7 @@ function renderChatReady() {
     box.dataset.state = 'empty';
     return;
   }
-  const fields = [chatPlan.duration, chatPlan.ratio].concat(PLAN_TEXT_FIELDS.map(([field]) => chatPlan[field]));
+  const fields = [chatPlan.duration || (chatPlan.total ? `${chatPlan.total}` : ''), chatPlan.ratio].concat(PLAN_TEXT_FIELDS.map(([field]) => chatPlan[field]));
   const target = chatPlanCutTarget(chatPlan);
   const cutsDone = target > 0 && chatPlan.cuts.filter(cut => cut.scene).length === target;
   const total = fields.length + 1;
@@ -6203,6 +6398,7 @@ function saveChatSession() {
       v: 1, at: Date.now(), finalized: chatFinalized,
       messages: chatMessages.map(message => ({ role: message.role, text: message.text || '', applied: message.applied || '', suggestions: message.suggestions || [], images: message.images || [] })),
       plan: chatPlan, overrides: Array.from(chatDefaultOverrides),
+      song: chatSong, parts: chatParts, shownPart: chatShowsPart() ? chatShownPart : 0,
       maker: { axes: selection.axes, params: selection.params, customDuration: selection.customDuration, content, timeline: contentInput.timeline || [], cast: contentInput.cast || [] }
     };
     const dropImages = () => data.messages.forEach(message => { if (message.images.length) { message.text = `${message.text}${message.text ? '\n' : ''}(사진 ${message.images.length}장)`; message.images = []; } });
@@ -6227,6 +6423,9 @@ function restoreChatSession() {
   if (data.plan) { try { chatPlan = normalizePlanCard(data.plan, null); } catch (error) { chatPlan = null; } }
   chatDefaultOverrides = new Set(Array.isArray(data.overrides) ? data.overrides : []);
   chatFinalized = !!data.finalized;
+  chatSong = data.song && typeof data.song === 'object' ? { title: String(data.song.title || '노래'), lyrics: String(data.song.lyrics || ''), style: String(data.song.style || ''), seconds: Number(data.song.seconds) || 0 } : null;
+  chatParts = Array.isArray(data.parts) && data.parts.length ? data.parts.filter(part => part && typeof part.prompt === 'string' && Number(part.seconds) > 0) : null;
+  chatShownPart = Number(data.shownPart) || 0;
   const maker = data.maker;
   if (maker && maker.axes) {
     try {
@@ -6246,6 +6445,9 @@ function restoreChatSession() {
         axes, content: maker.content || {}, cast: maker.cast || [],
         timeline: (maker.timeline || []).map(entry => Object.assign({}, entry, { narration: entry.mode === 'vo' }))
       });
+      const shown = (chatParts || []).find(part => part.n === chatShownPart);
+      if (shown && shown.song) setMakerSongPart(shown.song);   // 떠 있던 편의 노래 구간도 (프롬프트의 【歌曲】)
+      if (shown) markChatPartShown(shown.n);
     } catch (error) { console.warn('[자유대화] 메이커 상태를 되살리지 못했습니다:', error && error.name); }
   }
   return true;
@@ -6418,17 +6620,20 @@ function chatTranscript(limit) {
 }
 
 /* 최종 변환 요청: 기획 카드가 있으면 카드가 기준, 대화는 뉘앙스 보충용 */
-function chatFinalRequest() {
-  const transcript = chatTranscript(chatPlan ? 5000 : CHAT_TRANSCRIPT_LIMIT);
+function chatFinalRequest(planArg, partNote) {
+  const plan = planArg === undefined ? chatPlan : planArg;
+  const transcript = chatTranscript(plan ? 5000 : CHAT_TRANSCRIPT_LIMIT);
   const photoNote = transcript.imageCount ? ` 사용자가 참조 사진 ${transcript.imageCount}장을 첨부했으므로 정해진 사진의 쓰임에 맞는 작업 유형과 참조 축을 고른다.` : '';
-  if (!chatPlan) {
+  const songNote = plan && plan.cuts.some(cut => cut.lyric)
+    ? ' 컷의 lyric은 그 컷 동안 나오는 노래 가사다. 장면의 정서·동작·카메라에만 반영하고 timeline에는 가사를 옮기지 않는다(가사는 메이커가 따로 넣는다). 화면 속 인물은 노래하거나 입을 맞추지 않는다.' : '';
+  if (!plan) {
     return `아래는 사용자와 기획 도우미가 나눈 영상 기획 대화다. 대화에서 최종 합의된 내용을 기준으로 구성하고, 뒤에 나온 결정이 앞선 내용보다 우선한다.${photoNote}\n\n${transcript.text}`;
   }
   return [
     `아래 기획 카드(JSON)가 사용자와 합의한 최종 기획이다. 카드의 axes에 있는 선택은 허용 계약 안에서 그대로 따르고, 카드에 없는 필수 축만 기획에 어울리게 고른다. 카드의 cuts는 순서 그대로 timeline의 각 단계가 된다(컷 수가 단계 수와 다르면 단계 수에 맞춰 나누거나 합친다). 컷에 camera가 있으면 그 컷의 cam에 중국어로 옮기고(${(() => { try { return CAM_WRITING_RULE.zh; } catch (e) { return '运镜写清作用主体与起止位置。'; } })()} 움직임 이름은 공식 용어로), 말하면서 손이 하는 일이 카드에 있으면 그 컷의 hands에 중국어로 옮기고(scene에 중복해 쓰지 않음), 컷의 light는 timeline의 light에, 컷의 sound는 timeline의 sfx에 중국어로 옮긴다(sfx는 소리마다 <>로 감싼다). 컷의 narration 값은 timeline의 narration에 그대로 옮긴다. 카드에서 정하지 않은 축도 기획에 어울리게 모두 정한다. 카드의 한국어 내용은 계약대로 옮기되 대사는 한국어 그대로 둔다.${photoNote}`,
-    `[기획 카드]\n${JSON.stringify(chatPlan)}`,
+    `[기획 카드]\n${JSON.stringify(plan)}`,
     `[대화 발췌 — 카드에 없는 뉘앙스 참고용]\n${transcript.text}`
-  ].concat(loadMyDefaults().note ? [`[내 기본값 메모 — 카드와 충돌하지 않는 한 따른다]\n${loadMyDefaults().note}`] : []).join('\n\n');
+  ].concat(partNote ? [`[편]\n${partNote}${songNote}`] : songNote ? [`[노래]\n${songNote.trim()}`] : []).concat(loadMyDefaults().note ? [`[내 기본값 메모 — 카드와 충돌하지 않는 한 따른다]\n${loadMyDefaults().note}`] : []).join('\n\n');
 }
 
 async function sendChatMessage(presetText) {
@@ -6439,6 +6644,13 @@ async function sendChatMessage(presetText) {
   if (!text && !chatPendingImages.length) {
     setAIStatus('error', '메시지를 입력하거나 사진을 첨부하세요.');
     input.focus();
+    return;
+  }
+  const partAsk = chatParts && !chatPendingImages.length ? /^(?:📄\s*)?(\d{1,2})\s*편\s*(?:보기|보여\s*줘|보여\s*주세요)\s*$/.exec(text) : null;
+  if (partAsk && chatParts.some(part => part.n === Number(partAsk[1]))) {
+    if (!fromChip) { input.value = ''; autoGrowChatInput(); syncSendState(); }
+    saveChatDraft('');
+    if (showChatPart(Number(partAsk[1]))) showToast(`📄 ${partAsk[1]}편 프롬프트를 메이커에 띄웠습니다`);
     return;
   }
   if (chatPlan && !chatPendingImages.length && chatFinalizeIntent(text)) {
@@ -6518,7 +6730,8 @@ async function sendChatMessage(presetText) {
     chatMessages.push(assistantMessage);
     let previewed = false;
     const before = makerDigest();
-    try { previewed = payload ? previewPlanOnMaker(chatPlan) : false; }
+    const keepPart = chatShowsPart() && JSON.stringify(chatPlan || null) === planBefore;
+    try { previewed = payload && !keepPart ? previewPlanOnMaker(chatPlan) : false; }
     catch (error) { console.warn('[자유대화] 프롬프트 바로 반영 실패:', error && error.name); }
     if (previewed) assistantMessage.applied = describeMakerChange(before, makerDigest());
     refinalize = !!(payload && chatFinalized && chatPlan && JSON.stringify(chatPlan) !== planBefore);
@@ -6554,6 +6767,12 @@ async function sendChatMessage(presetText) {
    한국어라 중국어 프롬프트에 섞이지 않게 넣지 않고 「채울 곳」으로 두었다가 「마무리」에서 중국어로 채운다.
    이미 마무리한 컷 문장은 컷 수가 같으면 그대로 둔다 (대사만 바꿔도 장면이 지워지지 않게) */
 function previewPlanOnMaker(plan) {
+  if (plan && plan.total) {   // 30초 넘는 기획: 1편만 바로 반영한다 (편마다의 프롬프트는 마무리에서)
+    const first = splitVideoParts(plan.total)[0];
+    const shown = previewPlanOnMaker(chatPartPlan(plan, first, 0));
+    if (shown && currentDurationPlan().seconds !== first.seconds) setMakerDurationSeconds(first.seconds);
+    return shown;
+  }
   if (!plan || (!Object.keys(plan.axes).length && !plan.duration)) return false;
   const task = plan.axes.task && AI_TASKS.includes(plan.axes.task[0]) ? plan.axes.task[0] : 't2v';
   const baseline = pickBaselinePreset(plan, task);
@@ -6615,7 +6834,7 @@ function describeMakerChange(before, after) {
 /* 아직 안 정해진 것 목록 (버튼을 눌렀을 때 먼저 확인) */
 function chatPlanUnresolved(plan) {
   const items = plan.open.slice();
-  if (!plan.duration) items.push('길이');
+  if (!plan.duration && !plan.total) items.push('길이');
   const target = chatPlanCutTarget(plan);
   const filled = plan.cuts.filter(cut => cut.scene).length;
   if (target && filled !== target) items.push(`컷 구성 ${filled}/${target}`);
@@ -6688,6 +6907,72 @@ function chatFinalizeIntent(text) {
   if (/^(네|넵|응|어|ㅇㅇ|그래|좋아)?(이제|그냥|바로)?(채워서|어울리게|알아서|그냥|바로)(잘)?(채워서)?(만들어|해|마무리)(줘|주세요|요)?$/.test(t) || /^(어울리게|알아서|채워서)$/.test(t)) return 'force';
   return '';
 }
+/* 노래 영상 · 30초 넘는 기획: 「🎬 마무리」 한 번으로 모든 편의 프롬프트를 쓴다 (2026-12-05 사용자 결정 — 2분짜리도 나올 수 있다).
+   편마다 구성 AI 를 한 번씩 부르고, 1편에서 정한 축을 뒤 편에도 그대로 써서 편끼리 어긋나지 않게 한다 */
+async function finalizeChatParts(credentials) {
+  const total = chatPlan.total || durationKeySeconds(chatPlan.duration || '30s') || DURATION_MAX;
+  const parts = chatPlan.total ? splitVideoParts(chatPlan.total) : [{ n: 1, start: 0, seconds: total, cuts: chatPlan.cuts.length || stageCountForSeconds(total) }];
+  const songStart = chatPlan.songStart || 0;
+  const made = [];
+  let from = 0;
+  let last = null;
+  chatParts = null;
+  chatShownPart = 0;
+  for (const part of parts) {
+    chatThinking = parts.length > 1
+      ? `마무리하는 중 — ${part.n}편 / ${parts.length}편 (${part.start}~${part.start + part.seconds}초) 장면을 중국어로 쓰고 있어요`
+      : '마무리하는 중 — 장면을 중국어로 쓰고 규칙을 검증하고 있어요';
+    renderChatLog();
+    const partPlan = chatPlan.total ? chatPartPlan(chatPlan, part, from) : chatPlan;
+    const cuts = chatPlan.cuts.slice(from, from + part.cuts);
+    from += part.cuts;
+    const song = chatSong ? {
+      seconds: part.seconds, from: songStart + part.start, to: songStart + part.start + part.seconds,
+      lyrics: cuts.map(cut => cut.lyric || ''), part: part.n, parts: parts.length
+    } : null;
+    const note = parts.length > 1
+      ? `이 카드는 전체 ${parts.reduce((sum, item) => sum + item.seconds, 0)}초 영상을 30초씩 나눈 ${parts.length}편 중 ${part.n}편(${part.start}~${part.start + part.seconds}초, ${part.seconds}초)이다. 카드의 cuts는 이 편의 컷만 담았다. 앞뒤 편과 주체·옷·장소·빛이 이어지게 쓰고, 이 편의 처음과 끝이 앞뒤 편과 자연스럽게 이어지게 한다.`
+      : '';
+    try {
+      last = await runAIComposer(credentials.apiKey, credentials.model, chatFinalRequest(partPlan, note), { plan: partPlan });
+    } catch (error) {
+      if (makerSongPart) setMakerSongPart(null);   // 중간에 실패하면 앞 편의 노래 구간을 메이커에 남기지 않는다 (보통 만들기로 노래 없이 그 글이 나가지 않게)
+      throw error;
+    }
+    if (chatPlan.ratio && (last.task === 't2v' || last.task === 'r2v') && setMakerRatio(chatPlan.ratio)) last.ratioNote = `화면 비율을 ${chatPlan.ratio}로 맞췄습니다`;
+    setMakerSongPart(song);
+    if (currentDurationPlan().seconds !== part.seconds) setMakerDurationSeconds(part.seconds);   // 25초처럼 길이 축 키가 없는 초
+    /* 1편에서 정한 축을 카드에 고정한다 — 다음 편도 같은 목소리·스타일·조명으로 */
+    Object.entries(last.value.axes).forEach(([axisId, keys]) => { if (axisId !== 'duration') chatPlan.axes[axisId] = keys.slice(); });
+    if (chatPlan.total) delete chatPlan.axes.duration;
+    made.push({ n: part.n, start: part.start, seconds: part.seconds, prompt: lastPromptCn, value: last.value, song, ratio: (document.getElementById('p_ratio') || {}).value || '' });
+  }
+  chatParts = made;
+  const canMake = !!(window.SeedanceHF && window.SeedanceHF.connected);
+  const songLine = chatSong ? `· 🎵 노래 「${chatSong.title}」의 ${songStart}초부터 ${made.length > 1 ? '편마다 그 구간을' : '영상 길이만큼'} 붙여 만듭니다. 화면 속 인물은 노래하지 않게 적었습니다.` : '';
+  let lines;
+  if (made.length > 1) {
+    const checks = last ? chatResultChecks(last.value) : [];   // 마지막 편이 메이커에 떠 있을 때 본다
+    chatShownPart = 0;
+    showChatPart(1);   // 마무리가 끝나면 메이커에는 1편이 떠 있다
+    lines = [`${made.length}편의 프롬프트를 모두 만들었습니다: ${made.map(part => `${part.n}편 ${part.start}~${part.start + part.seconds}초`).join(', ')}.`,
+      `· 메이커에는 지금 1편이 떠 있습니다. 「📄 N편 보기」${made.length > 4 ? '(또는 "5편 보기"라고 쓰기)' : ''}로 편마다 보고 복사할 수 있어요.`,
+      `· 「${CHAT_ACTION_MAKE}」은 모든 편을 차례로 만듭니다 (편마다 크레딧이 듭니다).`];
+    if (songLine) lines.push(songLine);
+    if (checks.length) lines.push(`· 점검(${made.length}편): ${checks.join(' / ')}`);
+    lines.push('바꾸고 싶은 것이 있으면 말씀해 주세요. 말씀하신 값은 고정해 두고 모든 편을 다시 만듭니다.');
+  } else {
+    markChatPartShown(1);
+    lines = chatAppliedSummary(last).split('\n');
+    if (songLine) lines.splice(lines.length - 1, 0, songLine);
+  }
+  chatMessages.push({
+    role: 'assistant', images: [], text: lines.join('\n'),
+    suggestions: [...(canMake ? [CHAT_ACTION_MAKE] : []), ...(made.length > 1 ? made.slice(0, 4).map(part => `📄 ${part.n}편 보기`) : []), CHAT_ACTION_COPY, '바꾸고 싶은 게 있어'].slice(0, 6)
+  });
+  showToast(made.length > 1 ? `🎬 ${made.length}편의 프롬프트를 만들었습니다` : '🎬 기획을 메이커에 적용했습니다');
+}
+
 async function finalizeChatPlan(force) {
   if (AITabs.isBusy()) return;
   if (!chatMessages.some(message => message.role === 'user')) {
@@ -6717,8 +7002,13 @@ async function finalizeChatPlan(force) {
     }
   }
 
+  const byParts = !!(chatPlan && (chatPlan.total || chatSong));
   const applied = await runAIJob(async () => {
     applyMyDefaultsToPlan(chatPlan, chatDefaultOverrides);
+    if (byParts) { await finalizeChatParts(credentials); return; }
+    chatParts = null;
+    chatShownPart = 0;
+    if (makerSongPart) setMakerSongPart(null);
     const result = await runAIComposer(credentials.apiKey, credentials.model, chatFinalRequest(), chatPlan ? { plan: chatPlan } : null);
     if (chatPlan) {
       /* 화면 비율: 길이처럼 기획을 따라간다 (비율이 고정인 작업은 건드리지 않음) */
@@ -6872,6 +7162,7 @@ document.getElementById('aiChatInput').addEventListener('paste', event => {
    AI가 지난 영상을 이어서 말했다 (2026-12-03 사용자 제보: 새 대화인데 이전 내용을 기억함) */
 function clearMakerForNewChat() {
   try {
+    if (makerSongPart) setMakerSongPart(null);
     applyAIComposition({ axes: {}, content: {}, cast: [], timeline: [] });
     lastPromptCn = '';
   } catch (error) { console.warn('[새 대화] 메이커를 비우지 못했습니다:', error && error.message); }
@@ -6884,6 +7175,9 @@ function resetChat(statusText) {
   chatFailedText = null;
   chatFinalized = false;
   chatUnresolvedShown = '';
+  chatSong = null;
+  chatParts = null;
+  chatShownPart = 0;
   clearMakerForNewChat();
   try { localStorage.removeItem(CHAT_SESSION_KEY); } catch (error) { /* 무시 */ }
   document.getElementById('aiChatInput').value = '';
@@ -9011,6 +9305,18 @@ function muTrack(scope, track, index, done) {
     a.href = track.audioUrl; a.target = '_blank'; a.rel = 'noopener';
     a.download = `${(track.title || 'suno').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'suno'}-${index + 1}.mp3`;
     wrap.appendChild(a);
+    /* 노래 영상 (2026-12-04 사용자 결정: 노래를 먼저 완성하고 영상을 붙인다) — 대화 탭이 이 노래로 기획하고, 영상 탭이 편마다 잘라 붙인다.
+       탭끼리는 이벤트로만 이야기한다. 가사·스타일은 이 탭에서 만든 곡만 안다 (목록에서 연 지난 곡은 제목·길이만) */
+    if (done) {
+      const job = muJobs.get(String(scope).split('|').slice(1).join('|')) || {};
+      const plan = muEl('button', 'btn ghost mu-to-video', '🎞 이 노래로 영상 기획');
+      plan.type = 'button';
+      plan.title = '대화 탭에서 이 노래에 맞춰 뮤직비디오를 기획해요. 30초가 넘으면 30초씩 편으로 나눠 만들어요.';
+      plan.addEventListener('click', () => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: {
+        from: 'music', title: track.title || job.title || '노래', url: track.audioUrl, seconds: track.duration || 0, lyrics: job.lyrics || '', style: job.style || ''
+      } })));
+      wrap.appendChild(plan);
+    }
   } else {
     wrap.appendChild(muEl('small', '', done ? '내려받을 파일이 아직 없어요.' : '내려받기는 다 만들어지면 돼요.'));
   }
@@ -9172,7 +9478,7 @@ async function muMake() {
     if (myGen !== muTalkGen) return;   // 기다리는 사이 대화를 비웠으면(로그아웃) 새 대화에 끼워 넣지 않는다 — 곡은 왼쪽 목록에 나온다
     const taskId = muText(String(r.taskId == null ? '' : r.taskId), 120);
     if (!taskId) throw muError('서버가 작업 번호를 주지 않았어요. 잠시 뒤 왼쪽 「🎵 음악」 목록을 확인해 주세요.');
-    muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title, duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '' });
+    muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title, duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: brief.lyrics || '', style: brief.style || '' });
     muTalk.push({ role: 'assistant', job: taskId });
     const usage = Number(r.dailyLimit) > 0 ? ` 오늘 팀 ${Number(r.usedToday) || 0}/${Number(r.dailyLimit)}` : '';
     setAIStatus('success', `음악을 만들기 시작했어요 — 보통 1~3분 걸려요.${usage}${credits ? ` · 만들기 전 수노 크레딧 ${credits}` : ''}`);
@@ -10080,6 +10386,7 @@ function buildCard(item) {
     if (item.draft) top.appendChild(el('span', 'hf-badge hf-draft-badge', '✏️ 초안'));
     if (item.from_draft) top.appendChild(el('span', 'hf-badge hf-final-badge', '✅ 확정본'));
     if (item.refs) top.appendChild(el('span', 'hf-badge', `📷 ${item.refs}`));
+    if (item.song) top.appendChild(el('span', 'hf-badge', '🎵 노래'));   // 팀 영상 서버에서 노래를 붙여 만든 영상
     if (item.mine === true) top.appendChild(el('span', 'hf-badge hf-mine-badge', '🙋 내가 만듦'));   // 팀 영상 서버 목록에서만 온다
     top.appendChild(el('span', 'hf-meta', `${fmtTime(item.created_at)} · ${p.duration || '?'}초 · ${p.aspect_ratio || ''} · ${p.resolution || ''}${p.generate_audio === false ? ' · 무음' : ''}`));
     body.appendChild(top);
@@ -10208,6 +10515,15 @@ function checkReady() {
   /* 앞서 누른 만들기를 아직 접수하는 중(사진을 올리면 몇 분)이면, 창을 닫았다 다시 열어도 다시 누를 수 없다 — 두 번 만들어 크레딧이 두 번 나가지 않게 */
   if (createBusy()) { go.disabled = true; warn.textContent = '앞에서 누른 만들기를 아직 접수하는 중이에요. 끝나면 알려 드릴게요.'; return; }
   if (dlg.dataset.mode === 'finalize') { go.disabled = false; return; }
+  if (dlg.dataset.mode === 'parts') {
+    const picked = pickedParts();
+    const block = !picked.length ? '만들 편을 하나 이상 골라 주세요.' : PHOTO_TASKS.includes(task) && !refs.length ? '이 작업은 참조 사진이 필요해요. 「＋ 사진 추가」로 넣어 주세요.' : '';
+    const unfilled = picked.filter(part => (part.prompt.match(/<[^<>\n]{1,24}>/g) || []).some(t => /[一-鿿]/.test(t) && /画面|主体|事件|描述|文案|台词/.test(t))).map(part => `${part.n}편`);
+    warn.textContent = block || (unfilled.length ? `⚠ ${unfilled.join('·')}에 아직 채우지 않은 자리가 남아 있어요. 대화에서 「🎬 마무리」를 다시 하는 걸 권해요.` : '');
+    go.disabled = !!block;
+    go.textContent = picked.length ? `🎞 ${picked.length}편 만들기` : '🎞 만들기';
+    return;
+  }
   const text = dlg.dataset.prompt || '';
   const placeholders = (text.match(/<[^<>\n]{1,24}>/g) || []).filter(t => /[一-鿿]/.test(t) && /画面|主体|事件|描述|文案|台词/.test(t)).length;
   let block = '';
@@ -10266,6 +10582,7 @@ function openConfirm() {
   $('hfAudio').checked = (($('p_audio') || {}).value || 'true') !== 'false';
   dlg.dataset.prompt = text;
   document.querySelectorAll('input[name="hfModel"]').forEach(input => { input.checked = input.value === 'seedance_2_5'; });
+  openParts();
   applyModelUI();
   checkReady();
   updateCost();
@@ -10273,11 +10590,218 @@ function openConfirm() {
   dlg.hidden = false;
   $('hfGo').focus();
 }
+/* ---------- 노래 영상 · 30초 넘는 기획: 편마다 만든다 ----------
+   대화 탭이 「🎬 마무리」로 모든 편의 프롬프트를 써 두면(window.SeedanceVideoPlan) 이 창은 편 목록을 보이고,
+   「만들기」 한 번으로 고른 편을 차례로 접수한다. 노래를 붙이면 편마다 그 구간을 잘라(WAV) 함께 보낸다 — 팀 영상 서버만 */
+let partsPlan = null;            // 창을 연 때의 편 목록 { total, song, songStart, parts: [{ n, start, seconds, prompt, ratio }] }
+const madeParts = new Set();     // 이번 탭에서 접수한 편 (프롬프트가 같으면 ✅)
+let song = null;                 // 붙일 노래 { title, url | file, seconds, buffer }
+const partSig = part => { let h = 5381; const s = `${part.seconds}|${part.prompt}`; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return `${part.n}:${h}`; };
+const fmtClock = seconds => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
+function songAllowed() { return routeMode() === 'server' && !!helper.server && Array.isArray(helper.features) && helper.features.includes('song-ref'); }
+/* 노래 구간을 넣어 마무리한 편이어야 노래를 붙인다 (프롬프트의 音频1 과 짝) */
+function partsHaveSong() { return !!partsPlan && partsPlan.parts.some(part => part.songFrom != null); }
+function songAttached() { return !!song && songAllowed() && partsHaveSong(); }
+function pickedParts() {
+  if (!partsPlan) return [];
+  const on = new Set(Array.from(document.querySelectorAll('#hfPartsList input[type=checkbox]:checked')).map(input => Number(input.dataset.n)));
+  return partsPlan.parts.filter(part => on.has(part.n));
+}
+function openParts() {
+  const dlg = $('hfConfirm');
+  let plan = null;
+  try { plan = window.SeedanceVideoPlan ? window.SeedanceVideoPlan() : null; } catch (e) { plan = null; }
+  partsPlan = plan && Array.isArray(plan.parts) && plan.parts.length ? plan : null;
+  dlg.classList.toggle('parts', !!partsPlan);
+  $('hfPartsBox').hidden = !partsPlan;
+  $('hfSongBox').hidden = !partsPlan;
+  if (!partsPlan) return;
+  dlg.dataset.mode = 'parts';
+  const first = partsPlan.parts[0];
+  if (HF_RATIOS.includes(first.ratio)) $('hfRatio').value = first.ratio;
+  $('hfDur').value = String(first.seconds);
+  $('hfSongStart').value = String(partsPlan.songStart || 0);
+  $('hfPartsList').textContent = '';   // 지난번 창의 체크를 끌고 오지 않는다
+  renderParts();
+  renderSong();
+}
+function renderParts() {
+  const list = $('hfPartsList');
+  if (!list || !partsPlan) return;
+  const before = new Map(Array.from(list.querySelectorAll('input[type=checkbox]')).map(input => [Number(input.dataset.n), input.checked]));
+  list.textContent = '';
+  partsPlan.parts.forEach(part => {
+    const made = madeParts.has(partSig(part));
+    const row = el('label', 'hf-part');
+    const box = document.createElement('input'); box.type = 'checkbox'; box.dataset.n = String(part.n);
+    box.checked = before.has(part.n) ? before.get(part.n) : !made;   // 처음에는 아직 안 만든 편만 고른다
+    box.addEventListener('change', () => { checkReady(); updateCost(); });
+    row.appendChild(box);
+    row.appendChild(el('span', '', `${part.n}편 · ${part.start}~${part.start + part.seconds}초 (${part.seconds}초)`));
+    if (made) row.appendChild(el('small', '', '✅ 접수함'));
+    list.appendChild(row);
+  });
+  $('hfPartsNote').textContent = partsPlan.parts.length > 1
+    ? `전체 ${partsPlan.total}초 = ${partsPlan.parts.map(part => `${part.seconds}초`).join(' + ')} · 편마다 크레딧이 들어요`
+    : `${partsPlan.total}초 한 편`;
+}
+function renderSong() {
+  const note = $('hfSongNote'), add = $('hfSongAdd'), file = $('hfSongFile'), start = $('hfSongStart'), range = $('hfSongRange');
+  if (!note) return;
+  const allowed = songAllowed();
+  file.disabled = !allowed; add.classList.toggle('disabled', !allowed); start.disabled = !allowed || !song;
+  if (!allowed) note.textContent = routeMode() === 'server' && helper.server
+    ? '팀 영상 서버가 아직 노래 붙이기를 몰라요 (서버를 새 판으로 올리면 돼요) — 지금은 화면만 만들어요'
+    : '노래 붙이기는 팀 영상 서버(비밀번호 로그인)에서만 돼요 — 지금은 화면만 만들어요';
+  else if (!song) note.textContent = partsPlan && partsPlan.song ? `「${partsPlan.song.title}」 — 노래 파일을 넣어 주세요 (음악 탭에서 넘긴 곡이 아니면)` : '없음 — 노래 없이 화면만 만들어요';
+  else if (!partsHaveSong()) note.textContent = `「${song.title}」 — 이 편들은 노래 없이 마무리했어요. 노래를 붙이려면 대화에서 🎬 마무리를 다시 눌러 주세요`;
+  else note.textContent = `「${song.title}」${song.seconds ? ` (${fmtClock(song.seconds)})` : ''} — 편마다 그 구간을 잘라 붙여요`;
+  const from = Number(start.value) || 0;
+  range.textContent = song && partsPlan ? `→ 노래의 ${fmtClock(from)}~${fmtClock(from + partsPlan.total)}` : '';
+  if (songAttached()) $('hfAudio').checked = false;   // 노래가 곧 소리 — 영상 소리는 만들지 않는다 (편집에서 노래를 깐다)
+}
+/* 노래 파일 → 소리 데이터 (한 번만 푼다). 수노 파일 주소는 브라우저가 바로 받을 수 있다 */
+async function decodeSong(source) {
+  if (source.buffer) return source.buffer;
+  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!Ctx) throw new Error('이 브라우저는 노래를 자를 수 없어요. Chrome에서 열어 주세요.');
+  let bytes;
+  if (source.file) bytes = await source.file.arrayBuffer();
+  else {
+    const res = await fetch(source.url).catch(() => null);
+    if (!res || !res.ok) throw new Error('노래 파일을 받지 못했어요. 「＋ 노래 파일」로 내려받은 파일을 넣어 주세요.');
+    bytes = await res.arrayBuffer();
+  }
+  const ctx = new Ctx(2, 44100, 44100);
+  try {
+    source.buffer = await new Promise((resolve, reject) => { const p = ctx.decodeAudioData(bytes, resolve, reject); if (p && p.then) p.then(resolve, reject); });
+  } catch (e) { throw new Error('노래 파일을 읽지 못했어요 (mp3·wav·m4a 를 넣어 주세요).'); }
+  source.seconds = Math.round(source.buffer.duration);
+  return source.buffer;
+}
+/* 노래에서 from 초부터 seconds 초를 잘라 WAV(16비트) data URL 로 — 서버에는 소리를 자르는 프로그램이 없다 */
+async function songClip(source, from, seconds) {
+  const buffer = await decodeSong(source);
+  const rate = buffer.sampleRate;
+  const first = Math.max(0, Math.floor(from * rate));
+  const count = Math.min(Math.floor(seconds * rate), buffer.length - first);
+  if (!(count >= rate)) throw new Error(`노래가 ${fmtClock(from)}까지 닿지 않아요 (노래 길이 ${fmtClock(buffer.duration)}). 「노래에서 시작할 곳」을 당겨 주세요.`);
+  const channels = Math.min(2, buffer.numberOfChannels);
+  const data = Array.from({ length: channels }, (_, c) => buffer.getChannelData(c));
+  const bytes = new Uint8Array(44 + count * channels * 2);
+  const view = new DataView(bytes.buffer);
+  const text = (at, s) => { for (let i = 0; i < s.length; i++) view.setUint8(at + i, s.charCodeAt(i)); };
+  text(0, 'RIFF'); view.setUint32(4, 36 + count * channels * 2, true); text(8, 'WAVE');
+  text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, channels, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * channels * 2, true); view.setUint16(32, channels * 2, true); view.setUint16(34, 16, true);
+  text(36, 'data'); view.setUint32(40, count * channels * 2, true);
+  let at = 44;
+  for (let i = 0; i < count; i++) {
+    for (let c = 0; c < channels; c++) { const v = Math.max(-1, Math.min(1, data[c][first + i])); view.setInt16(at, v < 0 ? v * 0x8000 : v * 0x7fff, true); at += 2; }
+  }
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return `data:audio/wav;base64,${btoa(binary)}`;
+}
+/* 고른 편을 차례로 접수한다. 하나가 실패하면 거기서 멈추고, 접수한 편은 ✅ 로 남긴다 (다시 누르면 남은 편만 골라져 있다) */
+async function generateParts() {
+  const dlg = $('hfConfirm'), go = $('hfGo');
+  const picked = pickedParts();
+  if (go.disabled || createBusy() || !picked.length) return;
+  /* 누른 때의 설정을 한 번만 읽어 모든 편에 쓴다 — 접수 중에 창을 닫았다 열면 해상도·초안·사진이 처음 값으로 돌아가
+     뒤 편이 견적과 다른 설정으로 나갔다 */
+  const model = chosenModel();
+  const tune = songAttached() ? song : null;
+  const songFrom = Number($('hfSongStart').value) || 0;
+  const settings = {
+    aspect_ratio: $('hfRatio').value, resolution: $('hfRes').value, generate_audio: $('hfAudio').checked,
+    draft: model !== 'magi_2' && $('hfDraft').checked, images: refs.slice()
+  };
+  const server = routeMode() === 'server';
+  const mine = creating = { session };
+  let done = 0;
+  let failure = '';   // 끝난 뒤 checkReady 가 안내 줄을 다시 쓰므로, 실패한 까닭은 그 뒤에 다시 보인다
+  go.disabled = true;
+  $('hfWarn').textContent = '';
+  try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* 무시 */ }
+  try {
+    /* 노래가 고른 편을 다 덮는지 먼저 본다 — 3편에서야 모자란 걸 알면 1·2편은 이미 크레딧이 나갔다 */
+    if (tune) {
+      go.textContent = '노래를 읽는 중…';
+      const buffer = await decodeSong(tune);
+      const short = picked.filter(part => songFrom + part.start + part.seconds > buffer.duration + 1);
+      if (short.length) throw new Error(`노래가 ${short.map(part => `${part.n}편(노래의 ${fmtClock(songFrom + part.start)}~${fmtClock(songFrom + part.start + part.seconds)})`).join(', ')}까지 닿지 않아요 — 노래 길이 ${fmtClock(buffer.duration)}. 「노래에서 시작할 곳」을 당기거나 그 편을 빼 주세요.`);
+      if (mine.session !== session) return;
+    }
+    for (const part of picked) {
+      go.textContent = `${part.n}편 ${tune ? '노래 자르고 ' : ''}접수하는 중… (${done + 1}/${picked.length})`;
+      const body = Object.assign({ model, prompt: part.prompt, duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
+      if (tune) body.audio = await songClip(tune, songFrom + part.start, part.seconds);
+      if (mine.session !== session) return;
+      const text = JSON.stringify(body);
+      const reused = server && !!pendingCreate && pendingCreate.sig === text;
+      const requestId = server ? (reused ? pendingCreate.id : newRequestId()) : '';
+      try {
+        await call('/generate', { method: 'POST', body: text }, { long: true, requestId });
+      } catch (error) {
+        pendingCreate = server && (error.unknown || error.code === 'in_progress' || error.code === 'check_first') ? { sig: text, id: requestId } : null;
+        throw error;
+      }
+      if (mine.session !== session) return;
+      pendingCreate = null;
+      madeParts.add(partSig(part));
+      done += 1;
+      renderParts();
+      const box = document.querySelector(`#hfPartsList input[data-n="${part.n}"]`);
+      if (box) box.checked = false;
+    }
+    dlg.hidden = true;
+    showToast(`🎞 ${done}편을 접수했어요 — 완성되면 알려 드릴게요`);
+    try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ }
+    load();
+  } catch (error) {
+    if (mine.session !== session) return;
+    const head = done ? `${done}편은 접수했어요. ` : '';
+    failure = head + (server && error.unknown && !error.code
+      ? '팀 영상 서버의 답을 받지 못해 이 편이 접수됐는지 모르겠어요. 「🎞 생성 결과」 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.'
+      : String(error.message || error));
+    if (done || (server && error.unknown)) load();
+  } finally {
+    if (creating === mine) creating = null;
+    if (mine.session === session) { go.disabled = false; checkReady(); if (failure) $('hfWarn').textContent = failure; }
+  }
+}
+$('hfSongFile').addEventListener('change', async event => {
+  const file = (event.target.files || [])[0];
+  event.target.value = '';
+  if (!file) return;
+  if (file.size > 80 * 1024 * 1024) { showToast('노래 파일은 80MB까지예요', true); return; }
+  const next = { title: file.name.replace(/\.[^.]+$/, '').slice(0, 80) || '노래', file };
+  $('hfSongNote').textContent = '노래를 읽는 중…';
+  try { await decodeSong(next); }
+  catch (e) { renderSong(); $('hfWarn').textContent = String(e.message || e); return; }
+  song = next;
+  renderSong(); updateCost();
+  /* 대화 탭도 이 노래에 맞춰 기획하게 알린다 (탭끼리는 이벤트로만) */
+  window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'video', title: song.title, seconds: song.seconds } }));
+});
+$('hfSongStart').addEventListener('input', () => renderSong());
+/* 새 대화·로그아웃이면 붙여 둔 노래도 버린다 (다음 영상에 지난 노래가 붙지 않게) */
+['seedance:chat-reset', 'seedance:logout'].forEach(name => window.addEventListener(name, () => { song = null; }));
+/* 음악 탭의 「🎞 이 노래로 영상 기획」 — 파일 주소를 받아 두었다가 만들 때 자른다 */
+window.addEventListener('seedance:song-for-video', event => {
+  const d = (event && event.detail) || {};
+  if (d.from === 'video') return;
+  if (!/^https:\/\//i.test(String(d.url || ''))) return;
+  song = { title: String(d.title || '노래').slice(0, 80), url: String(d.url), seconds: Math.round(Number(d.seconds)) || 0 };
+  if (!$('hfConfirm').hidden) { renderSong(); updateCost(); }
+});
 // 길이·비율·해상도·소리를 바꿀 때마다 예상 크레딧을 도우미(CLI generate cost)에 묻는다
 let costSeq = 0;
 async function updateCost() {
   const out = $('hfCost');
   if (!out) return;
+  if ($('hfConfirm').dataset.mode === 'parts') return updatePartsCost();
   const seq = ++costSeq;
   out.textContent = '예상 크레딧 계산 중…';
   const dlg = $('hfConfirm');
@@ -10305,6 +10829,40 @@ async function updateCost() {
   if (after != null && after < 0) out.textContent += ' · 크레딧이 모자라요';
 }
 ['hfDur', 'hfRatio', 'hfRes', 'hfAudio', 'hfDraft'].forEach(id => { const n = $(id); if (n) n.addEventListener('change', updateCost); });
+/* 편마다 값을 물어 더한다 (같은 길이는 한 번만 묻는다) */
+async function updatePartsCost() {
+  const out = $('hfCost');
+  const seq = ++costSeq;
+  const picked = pickedParts();
+  if (!picked.length) { out.textContent = ''; $('hfCostSeedance').textContent = '—'; $('hfCostMagi').textContent = '—'; return; }
+  out.textContent = '예상 크레딧 계산 중…';
+  const withSong = songAttached();
+  const base = { aspect_ratio: $('hfRatio').value, generate_audio: String($('hfAudio').checked) };
+  const query = (model, seconds) => {
+    const q = new URLSearchParams({ ...base, duration: String(seconds), model, resolution: model === 'magi_2' ? '1080p' : ($('hfRes').dataset.before || $('hfRes').value) });
+    if (model !== 'magi_2' && $('hfDraft').checked) q.set('draft', 'true');
+    if (refs.length) q.set('images', String(refs.length));
+    if (withSong) q.set('songs', '1');
+    return q;
+  };
+  const ask = q => call(`/cost?${q}`).then(r => r.credits).catch(() => null);
+  const lengths = Array.from(new Set(picked.map(part => part.seconds)));
+  const prices = {};
+  await Promise.all(['seedance_2_5', 'magi_2'].flatMap(model => lengths.map(async seconds => { prices[`${model}:${seconds}`] = await ask(query(model, seconds)); })));
+  if (seq !== costSeq) return;
+  const sum = model => { const each = picked.map(part => prices[`${model}:${part.seconds}`]); return each.some(n => n == null) ? null : { total: each.reduce((a, b) => a + b, 0), each }; };
+  const seed = sum('seedance_2_5'), magi = sum('magi_2');
+  const fmt = n => (n == null ? '—' : `${Number(n.total).toLocaleString('ko-KR')} 크레딧`);
+  $('hfCostSeedance').textContent = fmt(seed) + (seed && $('hfDraft').checked ? ' (초안)' : '');
+  $('hfCostMagi').textContent = fmt(magi);
+  const pick = chosenModel() === 'magi_2' ? magi : seed;
+  if (!pick) { out.textContent = ''; return; }
+  const balance = Number($('hfBalance').dataset.credits);
+  const after = Number.isFinite(balance) && $('hfBalance').dataset.credits !== '' ? balance - pick.total : null;
+  out.textContent = `이번에 ${picked.length}편 ${Number(pick.total).toLocaleString('ko-KR')} 크레딧${picked.length > 1 ? ` (${picked.map((part, i) => `${part.n}편 ${pick.each[i].toLocaleString('ko-KR')}`).join(' + ')})` : ''}${after != null ? ` → 만든 뒤 ${after.toLocaleString('ko-KR')} 남음` : ''}`;
+  out.classList.toggle('short', after != null && after < 0);
+  if (after != null && after < 0) out.textContent += ' · 크레딧이 모자라요';
+}
 $('hfRefsFile').addEventListener('change', async event => {
   const files = Array.from(event.target.files || []);
   event.target.value = '';
@@ -10361,6 +10919,7 @@ function openFinalize(item) {
   dlg.dataset.mode = 'finalize';
   dlg.dataset.draftId = item.id;
   dlg.classList.add('finalize');
+  dlg.classList.remove('parts'); $('hfPartsBox').hidden = true; $('hfSongBox').hidden = true; partsPlan = null;
   $('hfConfirmTitle').textContent = '✅ 이 초안을 고화질로 확정할까요?';
   $('hfGo').textContent = '✅ 확정하기';
   const p = item.params || {};
@@ -10378,6 +10937,7 @@ function openFinalize(item) {
 
 async function confirmGenerate() {
   const dlg = $('hfConfirm'), go = $('hfGo');
+  if (dlg.dataset.mode === 'parts') return generateParts();
   if (go.disabled || createBusy()) return;
   const finalize = dlg.dataset.mode === 'finalize';
   const model = chosenModel();
