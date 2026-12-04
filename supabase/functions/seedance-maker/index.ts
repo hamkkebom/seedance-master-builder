@@ -17,7 +17,8 @@
 //   *    /gemini/v1beta/...           (x-goog-api-key: <통행증>)
 //   POST /gemini/upload/v1beta/files
 //   GET  /suno/status                (Authorization: Bearer <통행증>) → { configured, credits, usedToday, dailyLimit }
-//   POST /suno/generate              { kind, title, style, lyrics?, duration, vocalGender?, negativeTags? } → { taskId, usedToday, dailyLimit }
+//   POST /suno/generate              { kind, title, style, lyrics?, duration, vocalGender?, negativeTags?,
+//                                      model?(V6·V6_WILD·V6_MINI, 기본 V6), variety?(0~4), styleWeight?(0~1), weirdnessConstraint?(0~1) } → { taskId, usedToday, dailyLimit }
 //   GET  /suno/task?id=<taskId>      → { status, done, failed, error, tracks[] }
 //   GET  /suno/list                  → { items: [{ taskId, kind, title, at }] } (팀 전체, 14일)
 //   POST /suno/callback?seat=&sig=   수노가 완성 알림을 보내는 곳 — 서명이 맞으면 그 자리에 작업 번호만 채운다 (만들기 답을 못 받았을 때 대비).
@@ -52,7 +53,9 @@ const GEMINI_ROUTES = [
 
 // 수노(sunoapi.org) — 메이커가 쓰는 만들기(사용자 지정 모드)만 연다. 다른 기능(커버·확장·업로드)은 열지 않는다
 const SUNO_BASE = 'https://api.sunoapi.org';
+// 지금 모델만 받는다 (docs.sunoapi.org 2026-12: V6 기본·V6_WILD·V6_MINI. 그 전 모델은 지원 끝)
 const SUNO_MODEL = 'V6';
+const SUNO_MODELS = ['V6', 'V6_WILD', 'V6_MINI'];
 const SUNO_DEFAULT_DAILY = 20;
 const SUNO_TIMEOUT_MS = 30000;
 const SUNO_TASK_ID = /^[A-Za-z0-9_-]{6,80}$/;
@@ -279,6 +282,14 @@ async function sunoGenerate(req: Request) {
   const lyrics = kind === 'song' ? clip(b.lyrics, 5000) : '';
   const duration = Number(b.duration);
   const vocalGender = kind === 'song' && (b.vocalGender === 'm' || b.vocalGender === 'f') ? b.vocalGender : '';
+  // 수노 설정 — 보낸 것만 쓴다. variety 0 = 스타일 문장을 고쳐 쓰지 않는다 (메이커가 만든 프롬프트 그대로)
+  const model = b.model === undefined ? SUNO_MODEL : SUNO_MODELS.includes(String(b.model)) ? String(b.model) : '';
+  const unit = (v: unknown) => (v === undefined ? undefined : typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? Math.round(v * 100) / 100 : NaN);
+  const variety = b.variety === undefined ? undefined : Number.isInteger(b.variety) && (b.variety as number) >= 0 && (b.variety as number) <= 4 ? b.variety as number : NaN;
+  const styleWeight = unit(b.styleWeight), weirdnessConstraint = unit(b.weirdnessConstraint);
+  if (!model) return sunoError(req, 400, `모델은 ${SUNO_MODELS.join('·')} 중 하나예요.`);
+  if (Number.isNaN(variety)) return sunoError(req, 400, '변주(variety)는 0~4 사이의 정수예요.');
+  if (Number.isNaN(styleWeight) || Number.isNaN(weirdnessConstraint)) return sunoError(req, 400, '스타일 세기·실험성은 0~1 사이의 숫자예요.');
   if (!kind) return sunoError(req, 400, '종류(배경음악·노래)를 정해 주세요.');
   if (!title || title.length > 80) return sunoError(req, 400, '제목은 1~80자로 써 주세요.');
   if (!style || style.length > 1000) return sunoError(req, 400, '스타일은 1~1000자로 써 주세요.');
@@ -303,11 +314,14 @@ async function sunoGenerate(req: Request) {
   // 완성 알림 주소에 이 자리 번호와 서명을 붙인다 — 답을 못 받아도(시간 초과) 수노가 알림을 보내면 그 자리에 작업 번호가 채워져 목록에 나온다
   const callBackUrl = `${env('SUPABASE_URL')}/functions/v1/seedance-maker/suno/callback?seat=${seat.id}&sig=${await seatSig(seat.id)}`;
   const body = {
-    customMode: true, instrumental: kind === 'bgm', model: SUNO_MODEL, title, style, duration, callBackUrl,
+    customMode: true, instrumental: kind === 'bgm', model, title, style, duration, callBackUrl,
     // V6 는 가사를 lyrics 칸으로 받는다. 예전 방식(prompt = 가사)도 3000자까지는 함께 보낸다 (lyrics 가 먼저 쓰인다)
     ...(kind === 'song' ? { lyrics, ...(lyrics.length <= 3000 ? { prompt: lyrics } : {}) } : {}),
     ...(negativeTags ? { negativeTags } : {}),
     ...(vocalGender ? { vocalGender } : {}),
+    ...(variety !== undefined ? { variety } : {}),
+    ...(styleWeight !== undefined ? { styleWeight } : {}),
+    ...(weirdnessConstraint !== undefined ? { weirdnessConstraint } : {}),
   };
   const unknown = () => sunoError(req, 504, '수노가 접수했는지 확인하지 못했어요. 1~2분 안에 왼쪽 목록에 나타나면 접수된 것이니 다시 누르지 마세요. 나타나지 않으면 그때 다시 해 주세요.');
   let out;
