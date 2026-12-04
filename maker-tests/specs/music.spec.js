@@ -265,6 +265,64 @@ test('음악 탭: 노래는 가사·목소리까지 보내고, "만들어 줘"�
   await expect(page.locator('#muList .mu-item')).toHaveCount(1);
 });
 
+test('음악 탭: 첫 말이 "노래 만들어 줘"여도 카드부터 보이고 묻는다 · 가사의 연주·소리 설명 괄호 줄은 [꼬리표]로 바꾼다', async ({ page }) => {
+  /* 2026-12-04 진짜 수노로 써 보고: 첫 말에 바로 확인 창이 떴고, 가사에 「(가벼운 기타 리프)」가 들어갔다 (수노는 괄호를 노래로 부른다) */
+  const cued = Object.assign({}, SONG, { lyrics: `[Intro]\n(가벼운 기타 리프)\n${LYRICS}\n(파도 소리)\n(너의 목소리)\n(전주에서 만나요)\n[Outro]\n(Soft piano outro)\n（간주）\n라라라 (라라라)` });
+  /* 연주·소리 설명 → [꼬리표] (수노가 부르지 않는다) · 「(너의 목소리)」「(전주에서 만나요)」「(라라라)」는 부르는 말이라 그대로 */
+  const CLEAN = `[Intro]\n[가벼운 기타 리프]\n${LYRICS}\n[파도 소리]\n(너의 목소리)\n(전주에서 만나요)\n[Outro]\n[Soft piano outro]\n[간주]\n라라라 (라라라)\n[End]`;
+  const st = await setup(page, { replies: [
+    { reply: '네, 이대로 만들게요.', suggestions: [], brief: cued, ready: true, make: true }   // 첫 답부터 make: true
+  ] });
+  const asked = [];
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  await talkUntilCard(page, '할머니께 드리는 노래 하나 만들어 줘');
+  const card = page.locator('#muChatLog .mu-card');
+  await card.locator('summary').click();
+  await expect(card.locator('.mu-lyrics div')).toHaveText(CLEAN);
+  await expect(card.locator('summary')).toHaveText('가사 보기 (7줄 · 이대로 보내요)');   // 꼬리표는 부르는 줄로 세지 않는다
+  await expect(page.locator('#muChatLog .mu-note')).toContainText('처음 정한 음악이라 카드부터 보여 드려요');
+  await expect(page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' })).toBeVisible();
+  await expect(page.locator('#muGo')).toBeEnabled();
+  await page.waitForTimeout(300);
+  expect(sunoPaths(st)).not.toContain('/suno/status');                 // 확인 창도, 수노 부탁도 없다
+  expect(asked).toEqual([]);
+  expect(st.generate).toHaveLength(0);
+  expect(st.chats[0].messages[0].content).toContain('연주·소리 설명');
+  expect(st.chats[0].messages[0].content).toContain('첫 카드 전');
+  expect(st.chats[0].messages.at(-1).content).toContain('정한 음악 카드: 아직 안 보여 줬다');
+
+  await page.click('#muGo');                                           // 카드를 보고 누르면 그때 만든다
+  await expect.poll(() => st.generate.length).toBe(1);
+  expect(asked).toHaveLength(1);
+  expect(st.generate[0].lyrics).toBe(CLEAN);
+});
+
+test('음악 탭: 카드를 본 뒤라도 이번 답에서 종류·가사가 바뀌면 바로 만들지 않고 새 카드부터 보인다', async ({ page }) => {
+  const st = await setup(page, { replies: [
+    BGM_REPLY,                                                                                   // 배경음악 카드 (make: false)
+    { reply: '노래로 바꿔 만들게요.', suggestions: [], brief: SONG, ready: true, make: true },   // 종류·가사가 바뀌었는데 make: true
+    { reply: '네, 이대로 만들게요.', suggestions: [], brief: {}, ready: true, make: true }        // 바뀐 것 없이 make: true → 만든다
+  ] });
+  const asked = [];
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  await talkUntilCard(page);
+  await page.fill('#muChatInput', '아니 가사 있는 노래로 만들어 줘');
+  await page.locator('#muChatInput').press('Enter');
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
+  await expect(page.locator('#muChatLog .mu-note')).toContainText('종류나 가사가 바뀌어서 새 카드부터 보여 드려요');
+  await expect(page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' })).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(sunoPaths(st)).not.toContain('/suno/status');
+  expect(asked).toEqual([]);
+  expect(st.chats[1].messages.at(-1).content).toContain('정한 음악 카드: 사용자에게 보여 줬다');
+
+  await page.fill('#muChatInput', '좋아요, 만들어 줘');
+  await page.locator('#muChatInput').press('Enter');
+  await expect.poll(() => st.generate.length).toBe(1);
+  expect(asked).toHaveLength(1);
+  expect(st.generate[0]).toMatchObject({ kind: 'song', title: '천천히 걸어가요', lyrics: `${LYRICS}\n[End]`, vocalGender: 'f' });   // 노래 brief 에 없는 칸(소리 질감·쓰임)은 지난 값이 남는다
+});
+
 test('음악 탭: 노래 자동 길이는 가사 줄 수·템포 칸의 BPM으로 계산하고, [End] 는 한 번만 — 끝맺음 칸에 fade가 있으면 붙이지 않는다', async ({ page }) => {
   /* AI가 [End] 까지 써서 돌려줘도 메이커가 끝맺음 칸을 보고 한 번만 붙인다 */
   const auto = withAxes(SONG, { length: ['auto'] }, { lyrics: `${LYRICS}\n[End]` });

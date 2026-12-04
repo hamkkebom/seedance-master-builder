@@ -8859,6 +8859,19 @@ function muCompose(source) {
     missing
   });
 }
+/* 가사에서 연주·소리 설명만 든 괄호 줄(「(가벼운 기타 리프)」·「(파도 소리)」 같은)은 [꼬리표]로 바꾼다 — 수노는 (괄호) 안을 코러스로 불러 버리고,
+   [ ] 안은 부르지 않는다 (연주 구간·길이 계산은 꼬리표로 남는다). 「(라라라)」·「(너의 목소리)」 같은 진짜 추임새는 그대로 (2026-12-04 진짜 수노로 써 보고).
+   전주·간주·솔로·intro 같은 말은 괄호 안에 그 말만 있을 때만 (「(전주에서 만나요)」·「(솔로는 싫어)」는 부르는 말) */
+const MU_CUE_INST = '기타|피아노|드럼|베이스|우쿨렐레|현악|스트링|신스|색소폰|하모니카|아코디언|바이올린|첼로|트럼펫|플루트|가야금|대금|해금|장구|휘파람|선율|멜로디|리프|효과음|악기|(?<!목)소리'
+  + '|guitar|piano|drums?|bass|riff|instrumental|strings|synth|percussion|violin|cello|sax(?:ophone)?|harmonica|accordion|flute|trumpet|whistl(?:e|ing)|handclaps|clapping';
+const MU_CUE_BARE = '전주|간주|후주|반주|솔로|연주|intro|outro|interlude|solo|fade[ -]?out';
+const MU_CUE_RE = new RegExp(`^[(（]((?:\\s*(?:${MU_CUE_BARE})\\s*)|[^)）]*(?:${MU_CUE_INST})[^)）]*)[)）]$`, 'i');
+function muStripCues(lyrics) {
+  return String(lyrics == null ? '' : lyrics).split('\n').map(line => {
+    const m = MU_CUE_RE.exec(line.trim());
+    return m ? `[${m[1].replace(/[\[\]]/g, ' ').replace(/\s+/g, ' ').trim()}]` : line;
+  }).join('\n');
+}
 /* AI가 brief를 일부만 돌려줘도(예: "고마워요"에 {} 나 제목만) 지금까지 정한 것을 지우지 않는다:
    빠진 축·칸은 지난 값을 그대로 쓴다. 칸을 비우려면 ""를 보낸다. 칸 글을 axes 에 넣어 보내도 칸으로 받는다 */
 function muNormalizeBrief(raw, previous) {
@@ -8882,7 +8895,7 @@ function muNormalizeBrief(raw, previous) {
   const slots = muCleanSlots(mergedSlots, kind);
   const sec = parseInt(String(pick('durationSec') == null ? '' : pick('durationSec')), 10);
   /* 끝의 [End] 는 메이커가 끝맺음 칸을 보고 붙인다 (AI가 지난 가사를 그대로 돌려줘도 두 번 붙지 않게, 페이드 아웃으로 바꾸면 빠지게) — 지우고 나서 자른다 */
-  const lyrics = kind === 'song' ? String(pick('lyrics') || '').trim().replace(MU_END_RE, '').slice(0, MU_LIMITS.lyrics - 8).trim() : '';
+  const lyrics = kind === 'song' ? muStripCues(pick('lyrics')).trim().replace(MU_END_RE, '').slice(0, MU_LIMITS.lyrics - 8).trim() : '';
   return muCompose({
     axes,
     slots,
@@ -9176,12 +9189,12 @@ const MU_RULES = [
   '길이(length 축): 기본은 auto(자동) — 배경음악은 메이커 영상 길이 + 5초, 노래는 가사 줄 수와 tempo 칸의 BPM으로 메이커가 계산한다. 사용자가 길이를 말하면 맞는 보기를 고르고, 딱 맞는 보기가 없으면 custom과 durationSec(10~360 사이의 정수 초).',
   '수노 변주(variety 축): 기본은 exact(프롬프트 그대로 — 수노가 스타일 문장을 고쳐 쓰지 않는다). 사용자가 수노에게 맡기고 싶어 할 때만 바꾼다. 스타일 세기(weight)·실험성(weird)은 사용자가 원할 때만 정한다.',
   'bgm 규칙: 반드시 연주곡(instrumental, no vocals)이다 — 메이커가 스타일 맨 앞에 붙인다. lyrics는 ""로 둔다. 목소리 축과 음색·부르는 방식·가사 언어 칸은 쓰지 않는다. 나레이션·대사가 있는 영상이면 use 칸에 나레이션 밑에 깔리게(예: "sits under voice-over, sparse mids")를 쓴다.',
-  'song 가사 규칙: lang 칸의 언어대로(기본 Korean lyrics) 새로 쓴다. form 칸의 짜임대로 각 부분 위에 [Intro] [Verse] [Pre-Chorus] [Chorus] [Bridge] [Outro] 같은 꼬리표를 한 줄로 단다. 연주만 나오는 부분은 [Instrumental]이나 [Break] 한 줄. 코러스·추임새는 (괄호)로. 한 줄은 부르기 쉽게 짧게(대략 6~12음절), 한 부분은 보통 4줄(후렴은 4~8줄). [End]는 쓰지 않는다 — 메이커가 ending 칸을 보고 붙인다(ending에 fade가 있으면 붙이지 않는다). 자동 길이면 가사 줄 수가 곧 노래 길이가 된다.',
+  'song 가사 규칙: lang 칸의 언어대로(기본 Korean lyrics) 새로 쓴다. form 칸의 짜임대로 각 부분 위에 [Intro] [Verse] [Pre-Chorus] [Chorus] [Bridge] [Outro] 같은 꼬리표를 한 줄로 단다. 연주만 나오는 부분은 [Instrumental]·[Break]·[Guitar Solo] 같은 꼬리표 한 줄. (괄호) 안은 수노가 노래로 부르는 코러스·추임새만 쓴다(예: "(라라라)", "(오늘도)") — 연주·소리 설명("(가벼운 기타 리프)", "(박수 소리)")은 괄호에 쓰지 않는다(수노가 그 말을 노래로 불러 버린다. 메이커는 그런 줄을 [꼬리표]로 바꾼다). 한 줄은 부르기 쉽게 짧게(대략 6~12음절), 한 부분은 보통 4줄(후렴은 4~8줄). [End]는 쓰지 않는다 — 메이커가 ending 칸을 보고 붙인다(ending에 fade가 있으면 붙이지 않는다). 자동 길이면 가사 줄 수가 곧 노래 길이가 된다.',
   '실제 가수·밴드·작곡가 이름, 실제 곡 제목, 상표, 남의 가사를 칸·title·lyrics·detail에 절대 쓰지 않는다(수노가 거부한다). 사용자가 "OOO 느낌"이라고 하면 그 소리의 특징(장르·악기·템포·목소리 느낌)을 칸에 풀어 쓰고, 이름은 넣지 않았다고 짧게 알려 준다.',
   'title은 짧게(한국어 가능, 30자 안쪽). 한도: title 80자, lyrics 4900자.',
   'brief는 누적이다 — 바뀐 것만 고쳐 매번 전체(axes 전체·slots 전체·title·lyrics·detail·durationSec)를 낸다. 빠뜨린 축·칸은 지난 값이 그대로 남으니, 칸을 비우려면 ""를, 축을 비우려면 빈 배열([])을 낸다. 만든 음악을 "이 느낌으로 조금 바꾸고" 싶어 하면 무엇을 바꿀지 묻거나 제안하고, 그 칸·축·부분만 고친다.',
   'ready: [컨텍스트]의 "아직 정할 것"이 없어지면 true. 다 정해지면 reply에서 한두 줄로 요약하고 "이대로 만들까요? 한 번에 2곡이 나와요"라고 묻는다. 만들기 버튼 이름은 「🎵 이대로 만들기」다.',
-  'make: 사용자가 지금 만들라고 분명히 말했을 때만 true(예: "만들어 줘", "이대로 만들어", "다시 만들어 줘"). 그 밖에는 false. 음악은 비밀번호로 로그인했을 때만 만들 수 있다 — [컨텍스트]의 "음악 만들기" 줄을 본다.',
+  'make: 사용자가 이미 본 정한 음악 카드를 지금 만들라고 분명히 말했을 때만 true(예: "이대로 만들어", "좋아요, 만들어 줘", "다시 만들어 줘"). 그 밖에는 false. [컨텍스트]의 "정한 음악 카드" 줄이 "아직 안 보여 줬다"이면(첫 카드 전) 사용자가 "노래 만들어 줘"라고 해도 그건 음악을 지어 달라는 뜻이다 — make는 false로 두고 초안을 brief로 내고 "이대로 만들까요?"라고 묻는다. 이번 답에서 종류(bgm↔song)나 가사를 바꾸면 그것도 사용자가 아직 못 본 것이니 make는 false. (메이커도 이런 때는 만들지 않고 카드부터 보인다.) 음악은 비밀번호로 로그인했을 때만 만들 수 있다 — [컨텍스트]의 "음악 만들기" 줄을 본다.',
   'suggestions: 사용자가 누르기 좋은 짧은 답 0~3개.',
   '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"axes":{"kind":["bgm"],"model":["v6"],"length":["auto"],"variety":["exact"]},"slots":{"genre":"lo-fi hip hop","mood":"calm, warm late-night","tempo":"relaxed, 85 BPM","inst":"electric piano, dusty drums","use":"sits under voice-over"},"title":"","lyrics":"","detail":"","durationSec":0},"ready":false,"make":false}'
 ].join('\n');
@@ -9208,10 +9221,12 @@ function muContextBlock() {
     lines.push(`지금 정한 음악: ${JSON.stringify({ axes: muBrief.axes, slots: muBrief.slots, title: muBrief.title, lyrics: muBrief.kind === 'song' ? muBrief.lyrics.replace(MU_END_RE, '') : '', detail: muBrief.detail, durationSec: muBrief.durationSec })}`);
     lines.push(`수노에 보낼 스타일: ${muBrief.style || '없음'}`);
     lines.push(`수노에 보낼 빼는 소리: ${muBrief.negativeTags || '없음'}`);
+    lines.push(`정한 음악 카드: ${muCardSig ? '사용자에게 보여 줬다' : '아직 안 보여 줬다 (첫 카드 전 — make는 false)'}`);
     lines.push(`길이: ${muBrief.duration}초${muBrief.durationNote ? ` (${muBrief.durationNote})` : ''}`);
     lines.push(`아직 정할 것: ${muBrief.missing.length ? muBrief.missing.map(id => MU_MISSING_KO[id] || id).join(', ') : '없음 — 만들 수 있다'}`);
   } else {
     lines.push('지금 정한 음악: 없음');
+    lines.push('정한 음악 카드: 아직 안 보여 줬다 (첫 카드 전 — make는 false)');
   }
   const made = muTalk.filter(m => m.job).map(m => muJobs.get(m.job)).filter(Boolean);
   lines.push(`이 대화에서 만든 음악: ${made.length ? made.map(job => `「${job.title}」(${MU_KIND_KO[job.kind]}, ${muLen(job.duration)}, ${job.failed ? '실패' : job.done ? '다 만들어짐' : '만드는 중'})`).join(', ') : '아직 없다'}`);
@@ -9430,13 +9445,22 @@ async function muSend(presetText) {
       ? payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 3)
       : [];
     let modelReady = false;
+    /* 처음 정한 음악은 카드로 먼저 보이고 묻는다 — 첫 말이 "노래 만들어 줘"여도 바로 만들지 않는다
+       (음악을 지어 달라는 뜻일 때가 많고, 사용자가 정한 내용을 한 번도 못 본 채 확인 창부터 뜨게 된다 — 2026-12-04 실제로 써 보고) */
+    const hadCard = !!muCardSig;
+    const prevKind = muBrief ? muBrief.kind : '';
+    const prevLyrics = muBrief ? muBrief.lyrics.replace(MU_END_RE, '') : '';
+    let heldMake = false;
     if (payload) {
       muBrief = muNormalizeBrief(payload.brief, muBrief);
-      wantMake = payload.make === true;
-      modelReady = payload.ready === true;
+      /* 사용자가 못 본 것 — 첫 카드, 이번 답에서 바뀐 종류나 가사 — 은 카드부터 보이고 묻는다 (확인 창에는 가사가 없다) */
+      const unseen = !muBrief || !hadCard || muBrief.kind !== prevKind || muBrief.lyrics.replace(MU_END_RE, '') !== prevLyrics;
+      heldMake = payload.make === true && unseen;
+      wantMake = payload.make === true && !unseen;
+      modelReady = payload.ready === true || payload.make === true;
     }
     const ready = muBriefReady(muBrief);
-    if (ready && (modelReady || wantMake) && !wantMake && !suggestions.includes(ACT_MAKE)) suggestions.push(ACT_MAKE);
+    if (ready && modelReady && !wantMake && !suggestions.includes(ACT_MAKE)) suggestions.push(ACT_MAKE);
     muTalk.push({ role: 'assistant', text: reply, suggestions });
     /* 정한 음악이 바뀌었으면 작은 카드로 보여 준다 */
     const sig = muBrief ? JSON.stringify(muBrief) : '';
@@ -9445,6 +9469,8 @@ async function muSend(presetText) {
       muCardSig = sig;
       muTalk.push({ role: 'assistant', card: Object.assign({}, muBrief) });
     }
+    if (heldMake && ready) muTalk.push({ role: 'assistant', note: true, suggestions,   // 빠른 답은 마지막 말풍선을 따른다
+      text: `${hadCard ? '종류나 가사가 바뀌어서 새 카드부터 보여 드려요' : '처음 정한 음악이라 카드부터 보여 드려요'}. 살펴보고 「${ACT_MAKE}」를 누르면 만들어요.` });
     setAIStatus('default', wantMake && ready ? '음악을 만들 준비를 합니다...'
       : ready ? `다 정해졌어요. 「${ACT_MAKE}」를 누르면 만들어요.` : '정할 게 남았어요. 대화로 마저 정해요.');
   }, [credentials.apiKey], {
