@@ -47,6 +47,54 @@ export function saveImages(images, { max = 9 } = {}) {
   } catch (e) { cleanup(); throw e; }
 }
 
+/* ---------- 노래 조각 (뮤직비디오) ----------
+   메이커가 노래에서 이번 영상 길이만큼 잘라 WAV(PCM)로 보낸다 — 서버에는 소리를 자르는 프로그램이 없다.
+   앞머리(RIFF · WAVE · fmt · data)를 직접 읽어 진짜 WAV 인지, 길이가 몇 초인지 본다. 사진과 같은 임시 폴더 규칙을 따른다 */
+export const MAX_SONG_BYTES = 12 * 1024 * 1024;   // 30초 · 96kHz · 스테레오 · 16비트도 들어간다
+const SONG_DATA_URL = /^data:audio\/(?:wav|wave|x-wav);base64,([A-Za-z0-9+/=]+)$/;
+
+// WAV 앞머리 → { seconds } | null (PCM 또는 float, 1~2채널, 8k~96kHz 만)
+export function wavInfo(buf) {
+  if (buf.length < 44 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') return null;
+  let fmt = null, dataBytes = -1;
+  for (let at = 12; at + 8 <= buf.length;) {
+    const id = buf.toString('ascii', at, at + 4);
+    const size = buf.readUInt32LE(at + 4);
+    const body = at + 8;
+    if (id === 'fmt ' && size >= 16 && body + 16 <= buf.length) {
+      fmt = { format: buf.readUInt16LE(body), channels: buf.readUInt16LE(body + 2), rate: buf.readUInt32LE(body + 4), byteRate: buf.readUInt32LE(body + 8) };
+    } else if (id === 'data') {
+      dataBytes = Math.min(size, buf.length - body);
+      break;
+    }
+    at = body + size + (size % 2);
+  }
+  if (!fmt || dataBytes <= 0) return null;
+  if (![1, 3].includes(fmt.format) || fmt.channels < 1 || fmt.channels > 2 || fmt.rate < 8000 || fmt.rate > 96000 || !fmt.byteRate) return null;
+  return { seconds: dataBytes / fmt.byteRate };
+}
+
+// 노래 조각 하나 → 임시 파일. maxSeconds = 이번 영상 길이 (조금 넘는 것은 반올림 차이로 본다)
+export function saveSong(audio, { maxSeconds }) {
+  if (audio === undefined || audio === null || audio === '') return { path: '', seconds: 0, cleanup: () => true };
+  let m = null;
+  try { m = SONG_DATA_URL.exec(String(audio)); } catch { /* 글로 바꿀 수 없는 값 — 노래가 아니다 */ }
+  if (!m) throw badInput(400, INPUT.song_type);
+  const buf = Buffer.from(m[1], 'base64');
+  if (!buf.length || buf.length > MAX_SONG_BYTES) throw badInput(413, INPUT.song_size);
+  const info = wavInfo(buf);
+  if (!info || info.seconds < 0.5) throw badInput(400, INPUT.song_broken);
+  if (info.seconds > maxSeconds + 0.6) throw badInput(400, INPUT.song_long);
+  const dir = mkdtempSync(join(tmpdir(), `${TMP_PREFIX}${process.pid}-`));
+  let gone = false;
+  const cleanup = () => { if (!gone) gone = removeFolder(dir); return gone; };
+  try {
+    const file = join(dir, 'song.wav');
+    writeFileSync(file, buf, { flag: 'wx', mode: 0o600 });
+    return { path: file, seconds: info.seconds, cleanup };
+  } catch (e) { cleanup(); throw e; }
+}
+
 // 지금 쓰는 폴더인가: 살아 있는 다른 프로세스의 것이거나, 이 프로세스가 켜진 뒤에 만든 것
 // (같은 컴퓨터에서 여러 서버 · 시험이 함께 돌 때 남의 요청 사진을 지우지 않으려고)
 function inUse(name, dir, bootedAt) {

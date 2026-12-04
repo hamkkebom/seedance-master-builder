@@ -285,7 +285,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   /* ---------- /health · /diag ---------- */
   // version 은 6 으로 둔다 — 7 이면 메이커가 PC 도우미의 계정 더하기 화면을 켠다. 계정이 둘 이상이면 features 에 'accounts'
   const HEALTH_BASE = Object.freeze({ ok: true, app: 'seedance-hf-helper', server: true, version: 6 });
-  const FEATURES = Object.freeze(['video', 'board', 'board-ref']);
+  const FEATURES = Object.freeze(['video', 'board', 'board-ref', 'song-ref']);   // song-ref = 영상에 노래 조각(WAV)을 붙일 수 있다 (서버에만)
   const features = () => (accounts.multi() ? [...FEATURES, 'accounts'] : [...FEATURES]);
 
   // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다. 준비 상태는 지금 고른 계정의 것이다

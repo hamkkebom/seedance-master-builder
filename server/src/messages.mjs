@@ -77,6 +77,12 @@ export const INPUT = Object.freeze({
   board_retry: '콘티 그림을 받지 못했어요. 잠시 뒤 다시 눌러 주세요.',   // 그림은 서버가 받는다 → 「인터넷 연결 확인」 대신
   board_prompt_empty: '콘티 프롬프트가 비어 있습니다.',
   board_prompt_long: '콘티 프롬프트가 너무 깁니다.',
+  // 노래 조각 (서버에만 있는 칸 — 도우미는 노래를 받지 않는다)
+  song_type: '노래 조각은 WAV 파일만 보낼 수 있어요.',
+  song_size: '노래 조각은 12MB까지예요.',
+  song_broken: '노래 조각 파일이 올바르지 않아요.',
+  song_long: '노래 조각이 영상 길이보다 길어요.',
+  song_frames: 'MAGI-2는 첫 장면·끝 장면 사진과 노래를 함께 쓸 수 없어요.',
 });
 export const photoCountText = (max) => `참조 사진은 ${max}장까지예요.`;
 
