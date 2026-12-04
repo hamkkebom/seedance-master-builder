@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { MAKER_URL, blockNetwork, openMaker } from './helpers.js';
+import { MAKER_URL, blockNetwork, openMaker, passGate } from './helpers.js';
 
 /* 2026-12-02 점검에서 찾은 버그들 — 고친 것이 다시 깨지지 않게 */
 const cut = (scene, dialog = '') => ({ scene, dialog, narration: false, camera: '', light: '', sound: '' });
@@ -100,6 +100,7 @@ async function openGate(page, { pollMs = 150 } = {}) {
     window.__helperReady = 0; window.addEventListener('seedance:helper-ready', () => { window.__helperReady++; });
   }, pollMs);
   await page.goto(MAKER_URL);
+  await passGate(page);   // 설치 안내는 「내 키로 로그인」한 뒤에 시작한다 (팀 영상 서버가 있으므로)
   return state;
 }
 test('도우미 안내의 「나중에」를 누르면 프롬프트를 쓸 수 있고, 뒤에서 계속 찾다가 도우미가 켜지면 알린다', async ({ page }) => {
@@ -114,6 +115,7 @@ test('도우미 안내의 「나중에」를 누르면 프롬프트를 쓸 수 �
   await expect.poll(() => page.evaluate(() => window.__helperReady)).toBe(1);
   await page.reload();                                                  // 같은 탭에서는 다시 묻지 않는다
   state.health = null;
+  await passGate(page);
   await page.waitForFunction(() => !!window.SeedanceHelperGate);
   await page.waitForTimeout(500);
   await expect(page.locator('#helperGate')).toHaveCount(0);
