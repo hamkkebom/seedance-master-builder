@@ -59,9 +59,9 @@ test('만들기 창의 「콘티 가져오기」로 다 그린 콘티를 골라 
 test('콘티 탭의 「이 콘티로 영상 만들기」를 누르면 만들기 창이 열리고 그 콘티가 참조로 들어가 있다', async ({ page }) => {
   const sent = await openWebMaker(page);
   await page.evaluate(() => AITabs.select('board'));
+  await expect(page.locator('#railBoard')).toBeVisible();     // 콘티는 왼쪽 열(기획 카드 자리)에 크게
   const make = page.locator('.sb-card .sb-make');
-  await expect(make).toHaveCount(1);                         // 다 그린 콘티에만
-  page.once('dialog', d => d.accept());                      // 표 정보가 없는 콘티 → 연필일 수 있다는 확인
+  await expect(make).toHaveCount(1);                         // 다 그린 콘티에만 (표 정보가 없으면 그림체를 몰라 묻지 않는다)
   await make.click();
   await expect(page.locator('#hfConfirm')).toBeVisible();
   await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(1);

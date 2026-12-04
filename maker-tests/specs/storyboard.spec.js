@@ -19,8 +19,8 @@ async function openWebMaker(page) {
   await passGate(page);
 }
 async function fakeHelper(page, { version = 5 } = {}) {
-  const sent = { board: null, cost: null, lists: 0 };
-  let made = [];
+  const sent = { board: null, boards: [], cost: null, lists: 0 };
+  const made = [];
   await page.route(`${HELPER}/**`, async route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -33,14 +33,16 @@ async function fakeHelper(page, { version = 5 } = {}) {
     if (url.pathname === '/storyboard/cost') { sent.cost = Object.fromEntries(url.searchParams); return ok({ credits: 2 }); }
     if (url.pathname === '/storyboard/list') {
       sent.lists++;
-      // 처음엔 그리는 중, 다음 확인 때 완료
-      const items = made.map(item => (item.seen++ ? { ...item, status: 'completed', image_url: 'https://cdn.example/board.png' } : item));
+      // 처음엔 그리는 중, 다음 확인 때 완료 (새것이 위)
+      const items = made.map(item => (item.seen++ ? { ...item, status: 'completed', image_url: `https://cdn.example/${item.id}.png` } : item)).reverse();
       return ok({ items, usedToday: made.length, dailyLimit: 40 });
     }
     if (url.pathname === '/storyboard') {
       sent.board = JSON.parse(req.postData() || '{}');
-      made = [{ id: 'board-1', status: 'queued', created_at: new Date().toISOString(), aspect_ratio: sent.board.aspect_ratio, image_url: '', seen: 0 }];
-      return ok({ id: 'board-1', status: 'queued' });
+      sent.boards.push(sent.board);
+      const id = `board-${made.length + 1}`;
+      made.push({ id, status: 'queued', created_at: new Date().toISOString(), aspect_ratio: sent.board.aspect_ratio, image_url: '', seen: 0 });
+      return ok({ id, status: 'queued' });
     }
     return route.fulfill({ status: 404, body: '{}' });
   });
@@ -63,14 +65,15 @@ async function seedCuts(page) {
   });
 }
 
-test('콘티 탭: 컷이 없으면 만들 수 없고, 컷이 있으면 칸 배치·값을 보여 준 뒤 확인을 받고 도우미에 보낸다', async ({ page }) => {
+test('콘티 탭: 대화 없이도 메이커에 있는 컷으로 그린다 — 값을 보여 주고 확인을 받은 뒤 도우미에 보내고, 그림은 대화에 뜬다', async ({ page }) => {
   await openWebMaker(page);
   const sent = await fakeHelper(page);
   await page.click('#aiTabBoard');
+  await expect(page.locator('#sbChatLog')).toContainText('콘티 한 장');
   await expect(page.locator('#sbGo')).toBeDisabled();
   await seedCuts(page);
   await page.click('#sbRefresh');
-  await expect(page.locator('#sbPlan')).toContainText('컷');
+  await expect(page.locator('#sbChatLog')).toContainText('메이커에 이미 컷이 있어요');
   await expect(page.locator('#sbCost')).toContainText('2 크레딧');
   await expect(page.locator('#sbGo')).toBeEnabled();
   const cuts = await page.evaluate(() => contentInput.timeline.length);
@@ -79,36 +82,155 @@ test('콘티 탭: 컷이 없으면 만들 수 없고, 컷이 있으면 칸 배�
   // [취소]를 누르면 만들지 않는다
   page.once('dialog', dialog => dialog.dismiss());
   await page.click('#sbGo');
+  await expect(page.locator('#aiStatus')).toContainText('콘티를 그리지 않았어요');
   expect(sent.board).toBeNull();
 
-  page.once('dialog', dialog => { expect(dialog.message()).toContain('2 크레딧'); dialog.accept(); });
+  const asked = [];
+  page.once('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
   await page.click('#sbGo');
   await expect.poll(() => sent.board && sent.board.aspect_ratio).toBeTruthy();
+  expect(asked[0]).toContain('2 크레딧');
+  expect(asked[0]).toContain('실사 스틸');
   expect(sent.board.aspect_ratio).toBe(sent.cost.aspect_ratio);          // 값을 물은 종이 비율 그대로
   expect(sent.board.prompt).toContain(`exactly ${cuts} panels`);
   expect(sent.board.prompt).toContain('9:16 aspect ratio (vertical');     // 칸은 영상 비율
-  expect(sent.board.prompt).toContain('hand-drawn film storyboard');      // 기본은 연필 콘티
+  expect(sent.board.prompt).toContain('photorealistic cinematic film stills');   // 기본은 실사 스틸 (영상과 같은 느낌)
   expect(sent.board.prompt).toContain('她独自坐在餐桌前吃早饭');           // 컷의 장면
   expect(sent.board.prompt).toContain('缓慢推近');                         // 컷의 카메라
   expect(sent.board.images || []).toEqual([]);
 
-  // 그리는 중 → 다 되면 그림과 컷 표가 보인다
-  await expect(page.locator('#sbList img.sb-img')).toHaveAttribute('src', 'https://cdn.example/board.png');
-  await expect(page.locator('#sbList .sb-table')).toContainText('자식들 다 키워 보내고 나니,');
+  // 그리는 중 → 다 되면 그림과 컷 표가 대화에 보이고, 지난 콘티 목록에도 남는다
+  await expect(page.locator('#sbChatLog img.ai-msg-board')).toHaveAttribute('src', 'https://cdn.example/board-1.png');
+  await expect(page.locator('#sbList .sb-table')).toContainText('자식들 다 키워 보내고 나니,');   // 컷 표는 왼쪽 「🎨 콘티」 칸에
+  await expect(page.locator('#railBoard')).toBeVisible();
+  await expect(page.locator('#railTabPlan')).toContainText('🎨 콘티');
+  await expect(page.locator('#sbList img.sb-img')).toHaveAttribute('src', 'https://cdn.example/board-1.png');
   await expect(page.locator('#sbList .sb-table tr')).toHaveCount(cuts + 1);
+  await expect(page.locator('#sbGo')).toHaveText('🎨 다시 그리기');
 });
 
-test('콘티 탭: 실사 스틸을 고르면 그림체가 바뀌고, 칸 배치는 영상 비율에 맞는 종이 비율을 고른다', async ({ page }) => {
+test('콘티 탭: 대화로 기획 → 콘티 그리기 → 대화로 컷 고치기 → 다시 그리기 → 이 콘티로 영상 만들기', async ({ page }) => {
   await openWebMaker(page);
   const sent = await fakeHelper(page);
-  await seedCuts(page);
+  const plan = cam3 => ({
+    kind: '감성 쇼츠', goal: '유튜브 쇼츠', ratio: '9:16', duration: '15s', subject: '70대 할머니', event: '자식 전화를 받고 웃는다', scene: '아파트 거실', dialog: '여보세요', tone: '따뜻함', hook: '혼자 먹는 아침', cta: '', ending: '창가 미소', cast: [],
+    cuts: [
+      { scene: '할머니가 혼자 아침을 먹는다', dialog: '', camera: '미디엄, 천천히 다가감' },
+      { scene: '소파에서 휴대폰을 본다', dialog: '', camera: '옆으로 이동' },
+      { scene: '휴대폰을 귀에 댄다', dialog: '여보세요…', camera: cam3 },
+      { scene: '창가에서 웃는다', dialog: '', camera: '풀샷, 천천히 멀어짐' }
+    ], open: [], overrides: [], axes: {}
+  });
+  const replies = [
+    { reply: '4컷 초안이에요. 콘티로 그려 볼까요?', suggestions: ['좋아요'], plan: plan('고정'), draw: false, boardStyle: 'photo' },
+    { reply: '3번 컷을 클로즈업으로 바꾸고 연필 콘티로 다시 그릴게요.', suggestions: [], plan: plan('클로즈업, 고정'), draw: true, boardStyle: 'pencil' },
+    { reply: '좋아요. 그대로 두면 돼요.', suggestions: [], plan: plan('클로즈업, 고정'), draw: false, boardStyle: 'pencil' },
+    { reply: '네, 이대로 영상을 만들면 돼요.', suggestions: [], plan: plan('클로즈업, 고정'), draw: false, boardStyle: 'pencil' },
+    { reply: '메이커 내용이 바뀌었네요. 다시 그릴까요?', suggestions: [], plan: plan('클로즈업, 고정'), draw: false, boardStyle: 'pencil' }
+  ];
+  const chats = [];
+  await page.route('https://api.deepseek.com/**', async route => {
+    chats.push(JSON.parse(route.request().postData() || '{}'));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(replies[chats.length - 1]) } }] }) });
+  });
+  /* 장면 채우기(메이커 구성)는 가짜로 — 기획 카드의 컷대로 메이커에 넣는다 */
+  await page.evaluate(() => {
+    window.__composed = [];
+    window.__made = [];
+    window.addEventListener('seedance:make-video', event => window.__made.push(event.detail));
+    window.runAIComposer = async (apiKey, model, request, opts) => {
+      window.__composed.push({ request, cuts: opts.plan.cuts.map(cut => cut.camera) });
+      const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'drama').basic, { duration: ['15s'] });
+      const content = {}; AI_CONTENT_FIELDS.forEach(field => { content[field] = ''; });
+      applyAIComposition({ axes, content, timeline: opts.plan.cuts.map((cut, index) => ({ scene: `奶奶镜头${index + 1}`, dialog: cut.dialog, cam: cut.camera.includes('클로즈업') ? '特写' : '中景', narration: false, light: '', sfx: '' })) });
+      return { task: 't2v', value: { axes } };
+    };
+  });
+  const asked = [];
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+
+  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');   // 키 칸은 「⚙ 세부 조정」 안 — 콘티 탭으로 가면 왼쪽 열이 콘티로 바뀐다
   await page.click('#aiTabBoard');
+  await page.fill('#sbChatInput', '할머니가 자식 전화를 받고 웃는 15초 쇼츠');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('4컷 초안이에요');
+  expect(chats[0].messages[0].content).toContain('[콘티 탭 — 위 규칙보다 우선]');
+  expect(chats[0].messages[0].content).toContain('[길이와 컷]');               // 자유대화와 같은 기획 규칙
+  expect(chats[0].messages.at(-1).content).toContain('콘티: 아직 그리지 않았다');
+  expect(chats[0]).toMatchObject({ reasoning_effort: 'low', max_tokens: 16000 });
   await expect(page.locator('#sbGo')).toBeEnabled();
-  await page.check('input[name="sbStyle"][value="photo"]');
-  page.once('dialog', dialog => dialog.accept());
+
+  /* 빠른 답 「🎨 콘티 그리기」 → 장면 채우기 → 확인 → 그리기 */
+  await page.locator('#sbChatSuggest .ai-chip', { hasText: '🎨 콘티 그리기' }).click();
+  await expect.poll(() => sent.boards.length).toBe(1);
+  expect(await page.evaluate(() => window.__composed.length)).toBe(1);
+  expect(asked.at(-1)).toContain('4컷 · 실사 스틸');
+  expect(sent.boards[0].prompt).toContain('photorealistic');
+  expect(sent.boards[0].prompt).toContain('奶奶镜头1');
+  expect(sent.boards[0].prompt).toContain('9:16 aspect ratio (vertical');
+  await expect(page.locator('#sbChatLog img.ai-msg-board')).toHaveAttribute('src', 'https://cdn.example/board-1.png');
+  await expect(page.locator('#sbChatLog')).toContainText('콘티가 나왔어요 — 4컷 · 실사 스틸');
+
+  /* 대화로 3번 컷 고치기 + 연필로 다시 그려 달라 → 바뀐 카드로 장면을 다시 채우고 다시 그린다 */
+  await page.fill('#sbChatInput', '3번 컷은 클로즈업으로, 연필 콘티로 다시 그려 줘');
+  await page.click('#sbChatSendBtn');
+  await expect.poll(() => sent.boards.length).toBe(2);
+  expect(chats[1].messages.at(-1).content).toContain('콘티: 지금 기획 카드대로 그린 콘티가 있다');
+  /* 다시 그리는 장면 채우기에는 지난번 구성이 고른 축이 함께 간다 (기획 카드 자체에는 넣지 않는다) */
+  expect(await page.evaluate(() => window.__composed[1].request)).toContain('"stylelock":["both"]');
+  expect(await page.evaluate(() => window.__composed[0].request)).not.toContain('"stylelock":["both"]');
+  expect(await page.evaluate(() => window.__composed.map(item => item.cuts[2]))).toEqual(['고정', '클로즈업, 고정']);
+  expect(asked.at(-1)).toContain('연필 콘티');
+  expect(sent.boards[1].prompt).toContain('hand-drawn film storyboard');
+  expect(sent.boards[1].prompt).toContain('特写');
+  await expect(page.locator('#sbChatLog img.ai-msg-board')).toHaveCount(2);
+  await expect(page.locator('#sbChatLog img.ai-msg-board').last()).toHaveAttribute('src', 'https://cdn.example/board-2.png');
+
+  /* 같은 기획으로 대화를 더 해도 "기획이 바뀌었다"고 하지 않는다 (축 순서가 달라지거나 AI가 축을 빼도) */
+  for (const text of ['좋아요', '이대로 괜찮아?']) {
+    await page.fill('#sbChatInput', text);
+    await page.locator('#sbChatInput').press('Enter');
+    await expect(page.locator('#sbChatInput')).toHaveValue('');
+    await expect(page.locator('#sbChatSendBtn')).toBeEnabled();
+  }
+  expect(chats).toHaveLength(4);
+  expect(chats[3].messages.at(-1).content).toContain('콘티: 지금 기획 카드대로 그린 콘티가 있다');
+  await expect(page.locator('#sbGo')).toHaveText('🎨 다시 그리기');
+
+  /* 마지막 콘티로 영상 만들기 → 연필이면 한 번 묻고(기획은 그대로라 「바뀌었어요」는 묻지 않는다), 「🎞 생성 결과」 탭에 콘티 번호를 넘긴다 */
+  const askedBefore = asked.length;
+  await page.locator('#sbChatLog .sb-msg-board').last().locator('.ai-chip', { hasText: '이 콘티로 영상 만들기' }).click();
+  await expect.poll(() => page.evaluate(() => window.__made.length)).toBe(1);
+  expect(asked.slice(askedBefore)).toHaveLength(1);
+  expect(asked.at(-1)).toContain('연필 콘티는 그림체까지');
+  expect(await page.evaluate(() => window.__made[0])).toEqual({ boardId: 'board-2' });
+  expect(await page.evaluate(() => window.__composed.length)).toBe(2);
+
+  /* 다른 탭(자유대화 등)이 메이커를 바꾸면 알아챈다 — 다시 그리면 이 기획으로 장면을 다시 채운다 */
+  await page.evaluate(() => {
+    const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'drama').basic, { duration: ['15s'] });
+    const content = {}; AI_CONTENT_FIELDS.forEach(field => { content[field] = ''; });
+    applyAIComposition({ axes, content, timeline: [1, 2, 3, 4].map(n => ({ scene: `别的视频${n}`, dialog: '', cam: '中景', narration: false, light: '', sfx: '' })) });
+  });
+  await page.click('#aiTabBoard');   // 영상 만들기는 「🎞 생성 결과」 탭으로 넘어가므로 콘티 탭으로 돌아온다
+  await page.fill('#sbChatInput', '그대로야?');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('메이커 내용이 바뀌었네요');
+  expect(chats[4].messages.at(-1).content).toContain('콘티를 그린 뒤 기획 카드나 메이커 내용이 바뀌었다');
   await page.click('#sbGo');
-  await expect.poll(() => sent.board && sent.board.prompt).toContain('photorealistic cinematic film stills');
-  expect(sent.board.prompt).not.toContain('red pencil arrows');
+  await expect.poll(() => sent.boards.length).toBe(3);
+  expect(await page.evaluate(() => window.__composed.length)).toBe(3);
+  expect(sent.boards[2].prompt).toContain('奶奶镜头1');
+  expect(sent.boards[2].prompt).not.toContain('别的视频');
+
+  /* 로그아웃하면 콘티 대화를 비운다 (같은 컴퓨터의 다음 사람에게 보이지 않게) */
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:logout')));
+  await expect(page.locator('#sbChatLog')).not.toContainText('콘티가 나왔어요');
+  await expect(page.locator('#sbChatLog')).toContainText('어떤 영상을 만들고 싶으세요?');
+});
+
+test('콘티 탭: 칸 배치는 영상 비율에 맞는 종이 비율을 고른다', async ({ page }) => {
+  await openWebMaker(page);
   const layouts = await page.evaluate(() => ({
     v7: SeedanceBoard.layout(7, '9:16'), h4: SeedanceBoard.layout(4, '16:9'), h6: SeedanceBoard.layout(6, '16:9'),
   }));

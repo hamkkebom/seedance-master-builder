@@ -22,6 +22,17 @@ test('탭 전환·방향키가 동작하고 자유대화 탭을 열면 대화창
   await page.locator('#aiTabChat').press('ArrowRight');
   await expect(page.locator('#aiTabUpgrade')).toBeFocused();
   await expect(page.locator('#aiPanelUpgrade')).toBeVisible();
+  /* 왼쪽 열의 기획 카드 자리는 탭마다 바뀐다: 업그레이드 = 영상 A, 콘티 = 콘티, 자유대화 = 기획 카드 */
+  await expect(page.locator('#railUpgrade')).toBeVisible();
+  await expect(page.locator('#railTabPlan')).toHaveText(/🎬 영상 A/);
+  await page.click('#aiTabBoard');
+  await expect(page.locator('#railBoard')).toBeVisible();
+  await expect(page.locator('#railUpgrade')).toBeHidden();
+  await expect(page.locator('#railTabPlan')).toHaveText(/🎨 콘티/);
+  await page.click('#aiTabChat');
+  await expect(page.locator('#railPlan')).toBeVisible();
+  await expect(page.locator('#railBoard')).toBeHidden();
+  await expect(page.locator('#railTabPlan')).toHaveText(/📋 기획 카드/);
 });
 
 test('업그레이드 탭 입력칸에서 Enter를 눌러도 페이지가 새로고침되거나 다른 탭이 실행되지 않는다', async ({ page }) => {
@@ -29,10 +40,13 @@ test('업그레이드 탭 입력칸에서 Enter를 눌러도 페이지가 새로
   await page.click('#aiTabUpgrade');
   await page.evaluate(() => { window.__alive = true; });
   const statusBefore = await page.locator('#aiStatus').textContent();
-  await page.fill('#upSeconds', '23');
-  await page.locator('#upSeconds').press('Enter');
+  await page.locator('#upLink').press('Enter');   // 왼쪽 「🎬 영상 A」의 빈 링크 칸 — 아무 일도 없어야 한다
   expect(await page.evaluate(() => window.__alive)).toBe(true);
   await expect(page.locator('#aiStatus')).toHaveText(statusBefore);
+  /* 가운데 대화 입력칸(만들기 폼 안)의 Enter는 이 탭이 받는다 — 폼 제출(다른 탭 실행)로 번지지 않는다 */
+  await page.locator('#upChatInput').press('Enter');
+  expect(await page.evaluate(() => window.__alive)).toBe(true);
+  await expect(page.locator('#aiStatus')).toContainText('메시지를 입력하세요');
 });
 
 test('저장 프리셋 이름의 HTML은 글자로만 보이고 실행되지 않는다', async ({ page }) => {
