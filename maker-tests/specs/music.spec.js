@@ -141,11 +141,12 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   await expect(card.locator('pre.mu-negative')).toHaveText('vocals, humming');
   await expect(card).not.toContainText('아직 정할 것');
   expect(st.chats).toHaveLength(1);
-  expect(st.chats[0]).toMatchObject({ reasoning_effort: 'low', max_tokens: 16000 });
+  expect(st.chats[0]).toMatchObject({ reasoning_effort: 'high', max_tokens: 16000 });   // 음악은 다른 탭(low)보다 깊게 생각한다
   const system = st.chats[0].messages[0].content;
   expect(system).toContain('instrumental');
   expect(system).toContain('[Chorus]');
   expect(system).toContain('가수·밴드');
+  expect(system).toContain('말과 brief가 다르면');                  // 바꿨다고 말한 것은 brief 에도 넣는다
   /* 축 계약: 고정 축의 보기 key와, 칸의 이름·꼭 채울지·규칙·예시를 AI에게 그대로 보여 준다 */
   expect(system).toContain('[축 계약]');
   expect(system).toContain('"id":"genre","title":"장르","required":true');

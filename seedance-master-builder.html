@@ -9179,6 +9179,7 @@ const MU_RULES = [
   'song 가사 규칙: lang 칸의 언어대로(기본 Korean lyrics) 새로 쓴다. form 칸의 짜임대로 각 부분 위에 [Intro] [Verse] [Pre-Chorus] [Chorus] [Bridge] [Outro] 같은 꼬리표를 한 줄로 단다. 연주만 나오는 부분은 [Instrumental]·[Break]·[Guitar Solo] 같은 꼬리표 한 줄. (괄호) 안은 수노가 노래로 부르는 코러스·추임새만 쓴다(예: "(라라라)", "(오늘도)") — 연주·소리 설명("(가벼운 기타 리프)", "(박수 소리)")은 괄호에 쓰지 않는다(수노가 그 말을 노래로 불러 버린다. 메이커는 그런 줄을 [꼬리표]로 바꾼다). 한 줄은 부르기 쉽게 짧게(대략 6~12음절), 한 부분은 보통 4줄(후렴은 4~8줄). [End]는 쓰지 않는다 — 메이커가 ending 칸을 보고 붙인다(ending에 fade가 있으면 붙이지 않는다). 자동 길이면 가사 줄 수가 곧 노래 길이가 된다.',
   '실제 가수·밴드·작곡가 이름, 실제 곡 제목, 상표, 남의 가사를 칸·title·lyrics·detail에 절대 쓰지 않는다(수노가 거부한다). 사용자가 "OOO 느낌"이라고 하면 그 소리의 특징(장르·악기·템포·목소리 느낌)을 칸에 풀어 쓰고, 이름은 넣지 않았다고 짧게 알려 준다.',
   'title은 짧게(한국어 가능, 30자 안쪽). 한도: title 80자, lyrics 4900자.',
+  'reply에서 무엇을 바꿨다고 말하면(예: "악기를 마림바로 바꿨어요", "후렴에 한 줄 넣었어요") 그 값이 이번 brief에 꼭 들어 있어야 한다 — 말과 brief가 다르면 사용자는 카드에서 바뀌지 않은 것을 본다. 가사를 안 바꿨다고 말했으면 lyrics도 한 글자도 바꾸지 않는다. 답을 내기 전에 reply와 brief를 맞춰 본다.',
   'brief는 누적이다 — 바뀐 것만 고쳐 매번 전체(axes 전체·slots 전체·title·lyrics·detail·durationSec)를 낸다. 빠뜨린 축·칸은 지난 값이 그대로 남으니, 칸을 비우려면 ""를, 축을 비우려면 빈 배열([])을 낸다. 만든 음악을 "이 느낌으로 조금 바꾸고" 싶어 하면 무엇을 바꿀지 묻거나 제안하고, 그 칸·축·부분만 고친다.',
   'ready: [컨텍스트]의 "아직 정할 것"이 없어지면 true. 다 정해지면 reply에서 한두 줄로 요약하고 "이대로 만들까요? 한 번에 2곡이 나와요"라고 묻는다. 만들기 버튼 이름은 「🎵 이대로 만들기」다.',
   'make: 사용자가 이미 본 정한 음악 카드를 지금 만들라고 분명히 말했을 때만 true(예: "이대로 만들어", "좋아요, 만들어 줘", "다시 만들어 줘"). 그 밖에는 false. [컨텍스트]의 "정한 음악 카드" 줄이 "아직 안 보여 줬다"이면(첫 카드 전) 사용자가 "노래 만들어 줘"라고 해도 그건 음악을 지어 달라는 뜻이다 — make는 false로 두고 초안을 brief로 내고 "이대로 만들까요?"라고 묻는다. 이번 답에서 종류(bgm↔song)나 가사를 바꾸면 그것도 사용자가 아직 못 본 것이니 make는 false. (메이커도 이런 때는 만들지 않고 카드부터 보인다.) 음악은 비밀번호로 로그인했을 때만 만들 수 있다 — [컨텍스트]의 "음악 만들기" 줄을 본다.',
@@ -9397,15 +9398,18 @@ async function muSend(presetText) {
   let wantMake = false;
   const myGen = muTalkGen;
   await runAIJob(async () => {
-    setAIStatus('loading', '음악 도우미가 생각하며 답하고 있습니다...');
-    /* 콘티와 같은 방식: 생각 모드(low)로 묻고, 거부(400·422)되거나 잘리면 그 답만 생각 없이 다시 묻는다 */
+    setAIStatus('loading', '음악 도우미가 깊이 생각하며 답하고 있습니다...');
+    /* 생각 모드 high 로 묻는다 — 다른 탭(low)보다 깊게. 가사·후렴을 다듬고, 칸을 바꿨다고 말한 것을 brief 에 빠뜨리지 않게
+       (2026-12-04 low 로 써 보니 「악기 바꿨어요」라고 하고 brief 에는 안 넣은 적이 있다. 사용자 「1번 진행」).
+       거부(400·422)되거나 잘리면 그 답만 생각 없이 다시 묻는 것은 콘티와 같다 */
+    const MU_EFFORT = 'high';
     let content = '', payload = null, reply = '', think = true;
     const noThink = message => { think = false; muThinking = '답을 쓰고 있어요'; muRenderTalk(true); setAIStatus('loading', message); };
     for (let attempt = 1; attempt <= 2; attempt++) {
       const last = attempt === 2;
       try {
         content = (await callDeepSeek(credentials.apiKey, credentials.model, muApiMessages(), think
-          ? { effort: 'low', maxTokens: 16000 }
+          ? { effort: MU_EFFORT, maxTokens: 16000 }
           : { effort: 'none', temperature: 0.7, maxTokens: attempt === 1 ? 8000 : 16000 })).trim();
       } catch (error) {
         if (think && error && [400, 422].includes(error.status)) { noThink('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
@@ -9461,7 +9465,7 @@ async function muSend(presetText) {
     setAIStatus('default', wantMake && ready ? '음악을 만들 준비를 합니다...'
       : ready ? `다 정해졌어요. 「${ACT_MAKE}」를 누르면 만들어요.` : '정할 게 남았어요. 대화로 마저 정해요.');
   }, [credentials.apiKey], {
-    onStart() { muThinking = '생각하며 답을 쓰고 있어요'; muRenderTalk(true); },
+    onStart() { muThinking = '깊이 생각하며 답을 쓰고 있어요 — 조금 걸려요'; muRenderTalk(true); },
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
     onError() {
       if (myGen !== muTalkGen) return;
