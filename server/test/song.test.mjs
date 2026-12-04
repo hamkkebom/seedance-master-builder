@@ -90,6 +90,7 @@ describe('노래 조각 (POST /generate · /list · /cost)', { concurrency: 4 },
     t.after(() => server.close());
     const ok = wav(2);
     const broken = Buffer.from(ok.bytes); broken.write('JUNK', 12, 'ascii'); broken.write('JUNK', 36, 'ascii');   // fmt · data 가 없다
+    const liar = Buffer.from(wav(20).bytes); liar.writeUInt32LE(8000 * 2 * 10, 28);   // 20초 노래인데 byteRate 를 10배로 적어 2초인 척
     const stereo24k = wav(5.4, { rate: 24000, channels: 2 });   // 5초 영상에 5.4초 — 반올림 차이로 보고 받는다
     const refused = [
       ['mp3 라고 한 것', { audio: `data:audio/mpeg;base64,${ok.bytes.toString('base64')}` }, 400, SONG_TEXT.type],
@@ -97,6 +98,7 @@ describe('노래 조각 (POST /generate · /list · /cost)', { concurrency: 4 },
       ['글이 아닌 값', { audio: { toString: 1 } }, 400, SONG_TEXT.type],
       ['WAV 앞머리가 아님', { audio: `data:audio/wav;base64,${randomBytes(200).toString('base64')}` }, 400, SONG_TEXT.broken],
       ['fmt · data 가 없음', { audio: `data:audio/wav;base64,${broken.toString('base64')}` }, 400, SONG_TEXT.broken],
+      ['byteRate 를 부풀려 길이를 속임', { audio: `data:audio/wav;base64,${liar.toString('base64')}` }, 400, SONG_TEXT.broken],
       ['영상(5초)보다 긴 노래', { audio: wav(6).url }, 400, SONG_TEXT.long],
       ['12MB 넘음', { audio: `data:audio/wav;base64,${Buffer.alloc(12 * 1024 * 1024 + 1).toString('base64')}` }, 413, SONG_TEXT.size],
     ];

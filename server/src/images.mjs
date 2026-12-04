@@ -62,7 +62,7 @@ export function wavInfo(buf) {
     const size = buf.readUInt32LE(at + 4);
     const body = at + 8;
     if (id === 'fmt ' && size >= 16 && body + 16 <= buf.length) {
-      fmt = { format: buf.readUInt16LE(body), channels: buf.readUInt16LE(body + 2), rate: buf.readUInt32LE(body + 4), byteRate: buf.readUInt32LE(body + 8) };
+      fmt = { format: buf.readUInt16LE(body), channels: buf.readUInt16LE(body + 2), rate: buf.readUInt32LE(body + 4), byteRate: buf.readUInt32LE(body + 8), blockAlign: buf.readUInt16LE(body + 12), bits: buf.readUInt16LE(body + 14) };
     } else if (id === 'data') {
       dataBytes = Math.min(size, buf.length - body);
       break;
@@ -70,7 +70,10 @@ export function wavInfo(buf) {
     at = body + size + (size % 2);
   }
   if (!fmt || dataBytes <= 0) return null;
-  if (![1, 3].includes(fmt.format) || fmt.channels < 1 || fmt.channels > 2 || fmt.rate < 8000 || fmt.rate > 96000 || !fmt.byteRate) return null;
+  if (![1, 3].includes(fmt.format) || fmt.channels < 1 || fmt.channels > 2 || fmt.rate < 8000 || fmt.rate > 96000) return null;
+  // 길이는 byteRate 로 잰다 — 앞머리의 byteRate 만 크게 적어 긴 노래를 짧다고 속이지 못하게, 표본 크기에서 다시 계산해 맞춰 본다
+  if (![8, 16, 24, 32].includes(fmt.bits) || (fmt.format === 3 && fmt.bits !== 32)) return null;
+  if (fmt.blockAlign !== fmt.channels * fmt.bits / 8 || fmt.byteRate !== fmt.rate * fmt.blockAlign) return null;
   return { seconds: dataBytes / fmt.byteRate };
 }
 
