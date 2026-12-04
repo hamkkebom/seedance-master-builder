@@ -40,9 +40,13 @@ test('업그레이드 탭 입력칸에서 Enter를 눌러도 페이지가 새로
   await page.click('#aiTabUpgrade');
   await page.evaluate(() => { window.__alive = true; });
   const statusBefore = await page.locator('#aiStatus').textContent();
-  await page.locator('#upLink').press('Enter');   // 빈 링크 칸 — 아무 일도 없어야 한다
+  await page.locator('#upLink').press('Enter');   // 왼쪽 「🎬 영상 A」의 빈 링크 칸 — 아무 일도 없어야 한다
   expect(await page.evaluate(() => window.__alive)).toBe(true);
   await expect(page.locator('#aiStatus')).toHaveText(statusBefore);
+  /* 가운데 대화 입력칸(만들기 폼 안)의 Enter는 이 탭이 받는다 — 폼 제출(다른 탭 실행)로 번지지 않는다 */
+  await page.locator('#upChatInput').press('Enter');
+  expect(await page.evaluate(() => window.__alive)).toBe(true);
+  await expect(page.locator('#aiStatus')).toContainText('메시지를 입력하세요');
 });
 
 test('저장 프리셋 이름의 HTML은 글자로만 보이고 실행되지 않는다', async ({ page }) => {

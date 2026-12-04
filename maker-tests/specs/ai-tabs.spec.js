@@ -144,11 +144,29 @@ test('영상 업그레이드: 유튜브 링크는 Gemini가 직접 보고(파일
   await expect(page.locator('#upChatSuggest')).not.toContainText('A 목소리 그대로');   // 링크는 목소리를 뽑을 수 없다
   await expect(page.locator('#upBuildBtn')).toBeEnabled();
 
-  /* 유튜브가 아닌 링크는 파일로 넣으라고 알린다 */
-  await page.fill('#upLink', 'https://example.com/video.mp4');
+  await expect(page.locator('#upChatInput')).toHaveValue('이거 고쳐 줘');   // 링크와 함께 쓴 말은 입력칸에 남는다
+
+  /* 같은 링크를 다시 넣어도 대화를 지우거나 다시 분석하지 않는다 */
   await page.click('#upLinkBtn');
-  await expect(page.locator('#aiStatus')).toContainText('파일 첨부');
+  await expect(page.locator('#aiStatus')).toContainText('이미 넣어서 분석한 영상 A');
+  expect(bodies).toHaveLength(1);
+  await expect(page.locator('#upChatLog')).toContainText('치킨 CM송');
+
+  /* 유튜브가 아닌 링크(비슷한 주소 포함)는 파일로 넣으라고 알린다 */
+  for (const link of ['https://example.com/video.mp4', 'https://notyoutube.com/watch?v=AbCdEfGhI_9', 'https://youtu.be/AbCdEfGhI_12x']) {
+    await page.fill('#upLink', link);
+    await page.click('#upLinkBtn');
+    await expect(page.locator('#aiStatus')).toContainText('파일 첨부');
+  }
+  expect(bodies).toHaveLength(1);
   await expect(page.locator('#upChatLog')).toContainText('치킨 CM송');   // 넣었던 A는 그대로
+
+  /* 로그아웃하면 영상 A·대화를 비운다 (같은 컴퓨터의 다음 사람에게 보이지 않게) */
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:logout')));
+  await expect(page.locator('#upChatLog')).not.toContainText('치킨 CM송');
+  await expect(page.locator('#upLink')).toHaveValue('');
+  await expect(page.locator('#upAnalysis')).toHaveValue('');
+  await expect(page.locator('#upMeta')).toHaveText('');
 });
 
 test('영상 업그레이드: Gemini 키 없이 넣으면 「다시 분석하기」로 이어서 분석하고, 「＋ 새로 시작」은 대화까지 비운다', async ({ page }) => {

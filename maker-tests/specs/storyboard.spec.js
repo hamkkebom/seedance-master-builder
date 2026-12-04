@@ -123,7 +123,10 @@ test('콘티 탭: 대화로 기획 → 콘티 그리기 → 대화로 컷 고치
   });
   const replies = [
     { reply: '4컷 초안이에요. 콘티로 그려 볼까요?', suggestions: ['좋아요'], plan: plan('고정'), draw: false, boardStyle: 'photo' },
-    { reply: '3번 컷을 클로즈업으로 바꾸고 연필 콘티로 다시 그릴게요.', suggestions: [], plan: plan('클로즈업, 고정'), draw: true, boardStyle: 'pencil' }
+    { reply: '3번 컷을 클로즈업으로 바꾸고 연필 콘티로 다시 그릴게요.', suggestions: [], plan: plan('클로즈업, 고정'), draw: true, boardStyle: 'pencil' },
+    { reply: '좋아요. 그대로 두면 돼요.', suggestions: [], plan: plan('클로즈업, 고정'), draw: false, boardStyle: 'pencil' },
+    { reply: '네, 이대로 영상을 만들면 돼요.', suggestions: [], plan: plan('클로즈업, 고정'), draw: false, boardStyle: 'pencil' },
+    { reply: '메이커 내용이 바뀌었네요. 다시 그릴까요?', suggestions: [], plan: plan('클로즈업, 고정'), draw: false, boardStyle: 'pencil' }
   ];
   const chats = [];
   await page.route('https://api.deepseek.com/**', async route => {
@@ -173,6 +176,9 @@ test('콘티 탭: 대화로 기획 → 콘티 그리기 → 대화로 컷 고치
   await page.click('#sbChatSendBtn');
   await expect.poll(() => sent.boards.length).toBe(2);
   expect(chats[1].messages.at(-1).content).toContain('콘티: 지금 기획 카드대로 그린 콘티가 있다');
+  /* 다시 그리는 장면 채우기에는 지난번 구성이 고른 축이 함께 간다 (기획 카드 자체에는 넣지 않는다) */
+  expect(await page.evaluate(() => window.__composed[1].request)).toContain('"stylelock":["both"]');
+  expect(await page.evaluate(() => window.__composed[0].request)).not.toContain('"stylelock":["both"]');
   expect(await page.evaluate(() => window.__composed.map(item => item.cuts[2]))).toEqual(['고정', '클로즈업, 고정']);
   expect(asked.at(-1)).toContain('연필 콘티');
   expect(sent.boards[1].prompt).toContain('hand-drawn film storyboard');
@@ -180,11 +186,47 @@ test('콘티 탭: 대화로 기획 → 콘티 그리기 → 대화로 컷 고치
   await expect(page.locator('#sbChatLog img.ai-msg-board')).toHaveCount(2);
   await expect(page.locator('#sbChatLog img.ai-msg-board').last()).toHaveAttribute('src', 'https://cdn.example/board-2.png');
 
-  /* 마지막 콘티로 영상 만들기 → 연필이면 한 번 묻고, 「🎞 생성 결과」 탭에 콘티 번호를 넘긴다 */
+  /* 같은 기획으로 대화를 더 해도 "기획이 바뀌었다"고 하지 않는다 (축 순서가 달라지거나 AI가 축을 빼도) */
+  for (const text of ['좋아요', '이대로 괜찮아?']) {
+    await page.fill('#sbChatInput', text);
+    await page.locator('#sbChatInput').press('Enter');
+    await expect(page.locator('#sbChatInput')).toHaveValue('');
+    await expect(page.locator('#sbChatSendBtn')).toBeEnabled();
+  }
+  expect(chats).toHaveLength(4);
+  expect(chats[3].messages.at(-1).content).toContain('콘티: 지금 기획 카드대로 그린 콘티가 있다');
+  await expect(page.locator('#sbGo')).toHaveText('🎨 다시 그리기');
+
+  /* 마지막 콘티로 영상 만들기 → 연필이면 한 번 묻고(기획은 그대로라 「바뀌었어요」는 묻지 않는다), 「🎞 생성 결과」 탭에 콘티 번호를 넘긴다 */
+  const askedBefore = asked.length;
   await page.locator('#sbChatLog .sb-msg-board').last().locator('.ai-chip', { hasText: '이 콘티로 영상 만들기' }).click();
   await expect.poll(() => page.evaluate(() => window.__made.length)).toBe(1);
+  expect(asked.slice(askedBefore)).toHaveLength(1);
   expect(asked.at(-1)).toContain('연필 콘티는 그림체까지');
   expect(await page.evaluate(() => window.__made[0])).toEqual({ boardId: 'board-2' });
+  expect(await page.evaluate(() => window.__composed.length)).toBe(2);
+
+  /* 다른 탭(자유대화 등)이 메이커를 바꾸면 알아챈다 — 다시 그리면 이 기획으로 장면을 다시 채운다 */
+  await page.evaluate(() => {
+    const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'drama').basic, { duration: ['15s'] });
+    const content = {}; AI_CONTENT_FIELDS.forEach(field => { content[field] = ''; });
+    applyAIComposition({ axes, content, timeline: [1, 2, 3, 4].map(n => ({ scene: `别的视频${n}`, dialog: '', cam: '中景', narration: false, light: '', sfx: '' })) });
+  });
+  await page.click('#aiTabBoard');   // 영상 만들기는 「🎞 생성 결과」 탭으로 넘어가므로 콘티 탭으로 돌아온다
+  await page.fill('#sbChatInput', '그대로야?');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('메이커 내용이 바뀌었네요');
+  expect(chats[4].messages.at(-1).content).toContain('콘티를 그린 뒤 기획 카드나 메이커 내용이 바뀌었다');
+  await page.click('#sbGo');
+  await expect.poll(() => sent.boards.length).toBe(3);
+  expect(await page.evaluate(() => window.__composed.length)).toBe(3);
+  expect(sent.boards[2].prompt).toContain('奶奶镜头1');
+  expect(sent.boards[2].prompt).not.toContain('别的视频');
+
+  /* 로그아웃하면 콘티 대화를 비운다 (같은 컴퓨터의 다음 사람에게 보이지 않게) */
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:logout')));
+  await expect(page.locator('#sbChatLog')).not.toContainText('콘티가 나왔어요');
+  await expect(page.locator('#sbChatLog')).toContainText('어떤 영상을 만들고 싶으세요?');
 });
 
 test('콘티 탭: 칸 배치는 영상 비율에 맞는 종이 비율을 고른다', async ({ page }) => {

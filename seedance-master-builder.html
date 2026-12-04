@@ -6901,6 +6901,7 @@ const upState = { source: '', link: '', file: null, url: '', seconds: 0, ratio: 
 /* 대화: 말풍선 목록 · 대화로 정리한 바꿀 점(brief) · 생각 중 말풍선 · 보내지 못한 글 */
 const UP_BRIEF_EMPTY = Object.freeze({ feedback: '', keep: '', seconds: null, format: '', keepVoice: false, usePhoto: false });
 let upChat = [];
+let upGen = 0;   // 영상 A를 비울 때마다 바뀐다 — 그 전에 시작한 분석·대화·프레임 읽기의 결과는 버린다
 let upBrief = Object.assign({}, UP_BRIEF_EMPTY);
 let upThinking = '';
 let upFailedText = null;
@@ -7116,6 +7117,7 @@ function upSeek(video, time) {
   });
 }
 async function upExtractFrames(video) {
+  const gen = upGen;
   const wrap = upEl('upFrames');
   wrap.textContent = '';
   upState.frames = [];
@@ -7129,6 +7131,7 @@ async function upExtractFrames(video) {
   for (let i = 0; i < UP_FRAME_COUNT; i++) {
     const time = Math.min(duration - 0.05, (i + 0.5) * duration / UP_FRAME_COUNT);
     await upSeek(video, time);
+    if (gen !== upGen) return;   // 그사이 다른 영상으로 바꿨다
     try {
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
       const src = canvas.toDataURL('image/jpeg', 0.7);
@@ -7141,7 +7144,12 @@ async function upExtractFrames(video) {
       wrap.append(frame);
     } catch (error) { break; }
   }
-  await upSeek(video, 0);
+  if (gen === upGen) await upSeek(video, 0);
+}
+/* 대화를 나누던 중에 다른 영상 A를 넣으면 그 대화가 지워진다 — 먼저 묻는다 */
+function upConfirmReplace() {
+  if (!upChat.some(message => message.role === 'user')) return true;
+  return window.confirm('지금 대화와 정리한 내용을 비우고 새 영상 A로 시작할까요?');
 }
 function upSetFile(file) {
   if (!file) return;
@@ -7154,6 +7162,7 @@ function upSetFile(file) {
     upStatus('error', '영상이 너무 큽니다 (최대 500MB). 해상도를 낮춰 다시 저장해 주세요.');
     return;
   }
+  if (!upConfirmReplace()) return;
   upClearSource();
   upEl('upLink').value = '';
   Object.assign(upState, { source: 'file', file, url: URL.createObjectURL(file) });
@@ -7161,7 +7170,9 @@ function upSetFile(file) {
   const video = upEl('upVideo');
   video.hidden = false;
   video.src = upState.url;
+  const gen = upGen;
   video.onloadedmetadata = async () => {
+    if (gen !== upGen) return;
     upState.seconds = Math.round(video.duration * 10) / 10;
     upState.ratio = upRatioOf(video.videoWidth, video.videoHeight);
     upEl('upFileInfo').textContent += ` · ${upState.seconds}초 · ${upState.ratio || '비율 미확인'}`;
@@ -7171,8 +7182,10 @@ function upSetFile(file) {
   upAnalyze();   // 넣자마자 분석한다 — 피드백은 분석이 끝난 뒤 대화로 받는다
 }
 /* 유튜브 링크 (watch · shorts · youtu.be · embed · live) → 11자 영상 번호 */
+/* 주소는 글 맨 앞·공백 뒤·// 뒤에서만 찾는다(notyoutube.com 같은 것 제외). 도메인은 대소문자 무관, 번호는 정확히 11자 */
+const UP_YOUTUBE_RE = /(?:^|[\s(<"'\/.])(?:https?:\/\/)?(?:www\.|m\.)?(?:[Yy][Oo][Uu][Tt][Uu][Bb][Ee]\.[Cc][Oo][Mm]\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|embed\/|live\/)|[Yy][Oo][Uu][Tt][Uu]\.[Bb][Ee]\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/;
 function upYouTube(text) {
-  const match = String(text || '').match(/(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  const match = String(text || '').match(UP_YOUTUBE_RE);
   return match ? { id: match[1], url: `https://www.youtube.com/watch?v=${match[1]}` } : null;
 }
 function upSetLink(text) {
@@ -7182,6 +7195,9 @@ function upSetLink(text) {
     upStatus('error', '유튜브 영상 링크만 바로 볼 수 있어요 (youtube.com/watch · shorts · youtu.be). 다른 영상은 「📎 파일 첨부」로 넣어 주세요.');
     return false;
   }
+  /* 이미 분석한 같은 영상이면 다시 하지 않는다 (대화가 지워지고 Gemini를 또 부르게 된다) */
+  if (upState.link === yt.url && upState.analysis) { upEl('upLink').value = yt.url; upStatus('default', '이미 넣어서 분석한 영상 A예요. 바꾸고 싶은 점을 말해 주세요.'); return false; }
+  if (!upConfirmReplace()) return false;
   upClearSource();
   Object.assign(upState, { source: 'link', link: yt.url });
   upEl('upLink').value = yt.url;
@@ -7194,6 +7210,7 @@ function upSetLink(text) {
 }
 /* 넣었던 영상 A와 그 분석·대화·결과를 비운다 (메이커 설정은 그대로) */
 function upClearSource() {
+  upGen++;
   if (upState.url) URL.revokeObjectURL(upState.url);
   upClearVoice();
   Object.assign(upState, { source: '', link: '', file: null, url: '', seconds: 0, ratio: '', frames: [], uploaded: null, analysis: null, result: null });
@@ -7333,10 +7350,12 @@ async function upAnalyze() {
     return;
   }
   upAnalyzeFailed = false;
+  const gen = upGen;
   await runAIJob(async () => {
     const videoPart = await upVideoPart(apiKey);
     upStatus('loading', 'Gemini가 영상 A의 화면·대사·음악을 분석하고 있습니다... (보통 30초~1분)');
     const analysis = await callGemini(apiKey, [videoPart, { text: upAnalysisPrompt() }], { label: 'A 분석', temperature: 0.2 });
+    if (gen !== upGen) return;   // 기다리는 사이 비웠다(로그아웃·새로 시작)
     if (!Array.isArray(analysis.cuts) || !analysis.cuts.length) throw new Error('분석 결과에 컷 정보가 없습니다. 다시 시도해 주세요.');
     upState.analysis = analysis;
     /* 유튜브 링크는 브라우저가 길이·비율을 읽을 수 없으니 분석 결과로 채운다 */
@@ -7350,7 +7369,7 @@ async function upAnalyze() {
     upStatus('success', `A 분석 완료 — 컷 ${analysis.cuts.length}개. 바꾸고 싶은 점을 말해 주세요.`);
   }, [apiKey], {
     onStart() { upThinking = '영상 A를 보고 듣는 중이에요 (보통 30초~1분)'; upRenderChat(); },
-    onError() { upAnalyzeFailed = true; },
+    onError() { if (gen === upGen) upAnalyzeFailed = true; },
     onFinally() {
       upThinking = '';
       upRenderChat();
@@ -7403,8 +7422,17 @@ function upChatSystem() {
   ].join('\n');
 }
 function upApiMessages() {
-  const messages = [{ role: 'system', content: upChatSystem() }];
-  const turns = upChat.filter(message => message.role === 'user' || message.role === 'assistant');
+  /* 같은 역할이 이어지면 하나로 합친다 (B를 만든 뒤 안내가 이어 붙는다) */
+  const turns = [];
+  upChat.filter(message => message.role === 'user' || message.role === 'assistant').forEach(message => {
+    const prev = turns[turns.length - 1];
+    if (prev && prev.role === message.role) prev.text += `\n\n${message.text}`;
+    else turns.push({ role: message.role, text: message.text });
+  });
+  /* 대화는 사용자 말로 시작한다(모델에 따라 assistant로 시작하면 거부한다) — A를 보고 건넨 첫 말은 system에 붙인다 */
+  let opening = '';
+  while (turns.length && turns[0].role === 'assistant') opening += `${turns.shift().text}\n`;
+  const messages = [{ role: 'system', content: upChatSystem() + (opening ? `\n\n[처음에 사용자에게 한 말]\n${opening.trim()}` : '') }];
   turns.forEach((message, index) => {
     if (message.role === 'assistant') { messages.push({ role: 'assistant', content: JSON.stringify({ reply: message.text }) }); return; }
     const text = index === turns.length - 1 ? `[지금까지 정리한 brief]\n${JSON.stringify(upBrief)}\n\n${message.text}` : message.text;
@@ -7423,8 +7451,15 @@ async function upSend(presetText) {
   if (!text) { upStatus('error', '메시지를 입력하세요.'); input.focus(); return; }
   /* 영상 A를 아직 분석하지 않았으면: 유튜브 링크를 보냈으면 그 영상으로 시작하고, 아니면 먼저 넣어 달라고 한다 */
   if (!upState.analysis) {
-    if (!upState.source && upYouTube(text)) { if (!fromChip) input.value = ''; upSetLink(text); return; }
-    upStatus('error', upState.source ? 'A 분석이 끝나야 대화할 수 있어요. 분석이 실패했으면 「다시 분석하기」를 누르세요.' : '먼저 위에 영상 A를 넣어 주세요 — 유튜브 링크 또는 📎 파일 첨부.');
+    /* 아직 A가 없거나 분석이 안 됐으면, 보낸 유튜브 링크로 (다시) 시작한다 — 실패한 비공개 영상 대신 다른 링크를 보내도 된다 */
+    const yt = upYouTube(text);
+    if (yt) {
+      /* 링크와 함께 쓴 말은 입력칸에 남겨 둔다 — 분석이 끝나면 그대로 보내면 된다 */
+      const rest = text.split(/\s+/).filter(token => !upYouTube(token)).join(' ').trim();
+      if (upSetLink(text) && !fromChip) { input.value = rest; upAutoGrow(); }
+      return;
+    }
+    upStatus('error', upState.source ? 'A 분석이 끝나야 대화할 수 있어요. 분석이 실패했으면 「다시 분석하기」를 누르거나 다른 유튜브 링크를 보내 주세요.' : '먼저 영상 A를 넣어 주세요 — 유튜브 링크를 여기 붙여 넣거나 「📎 영상 파일 첨부」.');
     return;
   }
   const credentials = readDeepSeekCredentials();   // DeepSeek 키·모델 (없으면 안내하고 멈춤)
@@ -7435,6 +7470,7 @@ async function upSend(presetText) {
   if (!fromChip) input.value = '';
   upAutoGrow();
   let ready = false;
+  const gen = upGen;
   await runAIJob(async () => {
     upStatus('loading', '업그레이드 도우미가 생각하며 답하고 있습니다...');
     /* 자유대화와 같은 방식: 생각 모드(low)로 묻고, 거부(400·422)되거나 잘리면 그 답만 생각 없이 다시 묻는다 */
@@ -7466,6 +7502,7 @@ async function upSend(presetText) {
       if (!last) { upStatus('loading', '답 형식이 어긋나 한 번 더 묻고 있습니다...'); continue; }
       throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
     }
+    if (gen !== upGen) return;   // 기다리는 사이 비웠다(로그아웃·새로 시작) — 이 답은 버린다
     const suggestions = payload && Array.isArray(payload.suggestions)
       ? payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 3)
       : [];
@@ -7478,6 +7515,7 @@ async function upSend(presetText) {
     onStart() { upThinking = '생각하며 답을 쓰고 있어요'; upRenderChat(); },
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
     onError() {
+      if (gen !== upGen) return;
       upFailedText = text;
       const index = upChat.indexOf(userMessage);
       if (index !== -1) upChat.splice(index, 1);
@@ -7485,7 +7523,7 @@ async function upSend(presetText) {
     },
     onFinally() { upThinking = ''; upRenderChat(); upAutoGrow(); input.focus(); }
   });
-  if (ready) await upBuild();
+  if (ready && gen === upGen) await upBuild();
 }
 function upAutoGrow() {
   const input = upEl('upChatInput');
@@ -7659,10 +7697,12 @@ async function upBuild() {
   const keepVoice = upBrief.keepVoice && upState.source === 'file';
   const usePhoto = upBrief.usePhoto;
   const task = keepVoice || usePhoto ? 'r2v' : 't2v';
+  const gen = upGen;
   const applied = await runAIJob(async () => {
     if (keepVoice) await upPrepareVoice();   // 목소리를 못 뽑으면 Gemini를 부르기 전에 멈춘다
     upStatus('loading', `1/2 Gemini가 피드백을 반영한 ${seconds}초 B 기획을 짜고 있습니다...`);
     const payload = await callGemini(geminiKey, [{ text: upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice, usePhoto) }], { label: 'B 기획', temperature: 0.4 });
+    if (gen !== upGen) return;   // 기다리는 사이 비웠다(로그아웃·새로 시작) — 메이커에 넣지 않는다
     if (!payload.plan || !Array.isArray(payload.plan.cuts) || !payload.plan.cuts.length) throw new Error('B 기획에 컷이 없습니다. 다시 시도해 주세요.');
     const durationKey = upDurationKeyFor(seconds);
     const ratio = PLAN_RATIOS.includes(upState.ratio) ? upState.ratio : '9:16';
@@ -7679,6 +7719,7 @@ async function upBuild() {
     /* 길이·비율은 A(또는 입력한 길이)에 맞춘다. 컷 수는 구성할 때와 같다 */
     setMakerDurationSeconds(seconds);
     setMakerRatio(ratio);
+    if (gen !== upGen) return;
     upRenderResult(upState.result, true);
     const refs = `${usePhoto ? ' · 이미지 1 = 프로필 사진(얼굴만)' : ''}${keepVoice ? ' · 음성 1 = A 목소리' : ''}`;
     const changed = (payload.changes || []).filter(item => isPlainObject(item) && item.change).slice(0, 6).map(item => `· ${planText(item.change, 200)}`);
@@ -7713,8 +7754,20 @@ upEl('upFile').addEventListener('change', event => {
 ['dragleave', 'drop'].forEach(type => upEl('upDrop').addEventListener(type, () => upEl('upDrop').classList.remove('drag')));
 upEl('upDrop').addEventListener('drop', event => {
   event.preventDefault();
-  const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
-  if (file) upSetFile(file);
+  const data = event.dataTransfer;
+  const file = data && data.files && data.files[0];
+  if (file) { upSetFile(file); return; }
+  /* 브라우저에서 유튜브 링크를 끌어다 놓아도 된다 */
+  const link = data ? String(data.getData('text/uri-list') || data.getData('text/plain') || '').split(/\r?\n/).find(line => line.trim() && !line.startsWith('#')) : '';
+  if (link) { upEl('upLink').value = link.trim(); upSetLink(link.trim()); }
+});
+/* 로그아웃: 영상 A·대화·결과를 비운다 — 같은 컴퓨터의 다음 사람에게 보이지 않게 (자유대화와 같다) */
+window.addEventListener('seedance:logout', () => {
+  upClearSource();
+  ['upLink', 'upChatInput'].forEach(id => { upEl(id).value = ''; });
+  upEl('upFileInfo').textContent = UP_SOURCE_HINT;
+  upAutoGrow();
+  upRenderChat();
 });
 /* 대화창(가운데)에 영상 파일을 끌어다 놓아도 영상 A로 넣는다 */
 (() => {
@@ -7804,6 +7857,8 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 let ready = false, boards = [], pollTimer = null, busy = false, costSeq = 0;
 /* 대화: 말풍선 { role, text, suggestions, board: { id, style, count } } · 기획 카드 · 마지막으로 장면을 채운 카드 */
 let talk = [], plan = null, composedSig = '', drawnSig = '', thinking = '', failedText = null, boardStyle = 'photo';
+/* 장면을 채운 그때의 메이커 서명 · 구성이 고른 축(다시 그려도 흔들리지 않게 — 기획 카드에는 넣지 않는다) · 대화 세대 */
+let composedMaker = '', pinnedAxes = {}, pinnedFor = '', talkGen = 0;
 const overrides = new Set();   // 사용자가 이 대화에서 직접 바꾸자고 한 「내 기본값」 축
 const ACT_DRAW = '🎨 콘티 그리기';
 const ACT_REDRAW = '🎨 다시 그리기';
@@ -7953,7 +8008,25 @@ function planComplete(card) {
   return target > 0 && card.cuts.length === target && card.cuts.every(cut => cut.scene);
 }
 /* 그리기 전에 장면을 다시 채워야 하나: 대화 기획 카드가 마지막으로 채운 뒤 바뀌었으면 */
-function needsCompose() { return !!plan && JSON.stringify(plan) !== composedSig; }
+/* 비교용 서명: 키 순서가 달라도 같게 (normalizePlanCard는 축을 AXES 순서로 다시 쓴다) */
+function stableJson(value) {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
+  return JSON.stringify(value === undefined ? null : value);
+}
+function planSig(card) { return card ? stableJson(card) : ''; }
+/* 메이커 서명: 다른 탭(자유대화·업그레이드)이 메이커를 바꾸거나 비웠으면 장면을 다시 채워야 한다 */
+function makerSig() { try { return `${stableJson(readCuts())}|${videoRatio()}`; } catch (e) { return ''; } }
+function needsCompose() { return !!plan && (planSig(plan) !== composedSig || makerSig() !== composedMaker); }
+/* 지금 콘티 대화를 비운다 (「＋ 새 대화」·로그아웃) — 응답을 기다리던 대화는 버린다 */
+function clearTalk() {
+  talkGen++;
+  talk = []; plan = null; composedSig = ''; drawnSig = ''; failedText = null; boardStyle = 'photo';
+  composedMaker = ''; pinnedAxes = {}; pinnedFor = '';
+  overrides.clear();
+  $('sbChatInput').value = '';
+  autoGrow();
+}
 function canDraw() { return needsCompose() ? planComplete(plan) : readCuts().some(cut => cut.scene); }
 /* 그릴 모양 (값 미리 보기용): 채우기 전이면 기획 카드의 컷 수·비율, 채운 뒤면 메이커의 컷 */
 function drawShape() {
@@ -8005,7 +8078,7 @@ function makeVideo(info) {
   if (!item || item.status !== 'completed' || !item.image_url) { setAIStatus('error', '콘티를 아직 그리는 중이에요. 다 그려지면 눌러 주세요.'); return; }
   if (info.style && info.style !== 'photo' && !confirm('연필 콘티는 그림체까지 영상에 옮겨져요. 실사 스틸 콘티를 권해요. 그래도 이 콘티로 만들까요?')) return;
   if (needsCompose() && talk.some(message => message.board && message.board.id === info.id)
-    && !confirm('콘티를 그린 뒤 대화로 바꾼 내용은 아직 콘티·프롬프트에 들어가지 않았어요 (「🎨 다시 그리기」를 누르면 들어가요). 지금 콘티로 그대로 만들까요?')) return;
+    && !confirm('콘티를 그린 뒤 기획이나 메이커 내용이 바뀌어서, 지금 프롬프트는 이 콘티와 달라요 (「🎨 다시 그리기」를 누르면 맞춰져요). 그래도 지금 콘티로 만들까요?')) return;
   window.dispatchEvent(new CustomEvent('seedance:make-video', { detail: { boardId: info.id } }));
 }
 function renderList() {
@@ -8117,7 +8190,7 @@ async function draw() {
   if (!compose && !readCuts().some(cut => cut.scene)) { setAIStatus('error', '아직 그릴 컷이 없어요. 만들 영상을 말해 주세요 — 컷을 같이 짜서 바로 그려 드려요.'); $('sbChatInput').focus(); return; }
   const credentials = compose ? readDeepSeekCredentials() : null;   // 장면을 채울 때만 DeepSeek를 부른다
   if (compose && !credentials) return;
-  const gen = session;
+  const gen = session, myTalk = talkGen;
   let declined = false;
   busy = true;
   renderGo(true);
@@ -8127,10 +8200,17 @@ async function draw() {
       renderTalk(true);
       setAIStatus('loading', '컷 구성을 메이커에 채우고 있습니다...');
       applyMyDefaultsToPlan(plan, overrides);
-      const result = await runAIComposer(credentials.apiKey, credentials.model, composeRequest(), { plan });
+      /* 지난번 구성이 고른 축으로 빈 축을 채워 보낸다 (기획 카드가 정한 축이 우선). 길이·비율이 바뀌었으면 처음부터 */
+      const shape = `${plan.duration}|${plan.ratio}`;
+      if (shape !== pinnedFor) { pinnedAxes = {}; pinnedFor = shape; }
+      const card = Object.assign({}, plan, { axes: Object.assign({}, pinnedAxes, plan.axes) });
+      const result = await runAIComposer(credentials.apiKey, credentials.model, composeRequest(card), { plan: card });
+      if (gen !== session) return;
       if (plan.ratio && (result.task === 't2v' || result.task === 'r2v')) setMakerRatio(plan.ratio);
-      Object.entries(result.value.axes).forEach(([axisId, keys]) => { plan.axes[axisId] = keys.slice(); });   // 다음에 다시 그려도 흔들리지 않게
-      composedSig = JSON.stringify(plan);
+      pinnedAxes = {};
+      Object.entries(result.value.axes).forEach(([axisId, keys]) => { pinnedAxes[axisId] = keys.slice(); });
+      composedSig = planSig(plan);
+      composedMaker = makerSig();
     }
     const cuts = readCuts();
     if (!cuts.some(cut => cut.scene)) throw new Error('컷 장면이 비어 있어 그릴 수 없어요. 다시 해 주세요.');
@@ -8141,7 +8221,7 @@ async function draw() {
     renderTalk(true);
     let cost = '';
     try { cost = await costOf(layout.sheet, images.length); } catch (e) { if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none)); }
-    if (gen !== session) return;
+    if (gen !== session) { setAIStatus('default', '로그인 상태가 바뀌어 콘티 그리기를 멈췄어요.'); return; }
     $('sbCost').textContent = cost;
     thinking = '';
     renderTalk(true);
@@ -8150,9 +8230,10 @@ async function draw() {
     renderTalk(true);
     setAIStatus('loading', '콘티 그리기를 부탁하고 있습니다...');
     const id = await submit(boardStyle, cuts, layout, ratio, images);
-    if (!id) return;
+    if (!id) { setAIStatus('default', '로그인 상태가 바뀌어 콘티 그리기를 멈췄어요.'); return; }
+    if (myTalk !== talkGen) return;   // 그리는 사이 대화를 비웠으면(로그아웃) 새 대화에 끼워 넣지 않는다
     drawnSig = composedSig;
-    talk.push({ role: 'assistant', text: '', board: { id, style: boardStyle, count: cuts.length }, suggestions: ['고칠 컷이 있어'] });
+    talk.push({ role: 'assistant', text: '', board: { id, style: boardStyle, count: cuts.length, at: Date.now() }, suggestions: ['고칠 컷이 있어'] });
     setAIStatus('success', `콘티를 그리기 시작했어요 — ${cuts.length}컷 · ${STYLE_KO[boardStyle]}. 보통 1~2분 걸려요.`);
   }, [credentials && credentials.apiKey, serverPass()], {
     onFinally() { thinking = ''; if (gen === session) busy = false; renderTalk(); renderGo(); }
@@ -8186,9 +8267,9 @@ function rulesText() {
 }
 function contextBlock() {
   const drewAny = talk.some(message => message.board);
-  const drawnNow = drewAny && !!plan && drawnSig === JSON.stringify(plan);
+  const drawnNow = drewAny && !!plan && drawnSig === planSig(plan) && makerSig() === composedMaker;
   const lines = ['[컨텍스트]', `현재 기획 카드: ${plan ? JSON.stringify(plan) : '없음'}`,
-    `콘티: ${!drewAny ? '아직 그리지 않았다' : drawnNow ? '지금 기획 카드대로 그린 콘티가 있다' : '콘티를 그린 뒤 기획 카드가 바뀌었다 — 다시 그릴지 묻는다'} · 그림체 ${STYLE_KO[boardStyle]}`];
+    `콘티: ${!drewAny ? '아직 그리지 않았다' : drawnNow ? '지금 기획 카드대로 그린 콘티가 있다' : '콘티를 그린 뒤 기획 카드나 메이커 내용이 바뀌었다 — 다시 그릴지 묻는다'} · 그림체 ${STYLE_KO[boardStyle]}`];
   try { const maker = getMakerSnapshot(); if (maker) lines.push(`현재 메이커 설정: ${JSON.stringify(maker)}`); } catch (e) { /* 메이커 설정 없이 */ }
   try { const defaults = myDefaultsContextLine(); if (defaults) lines.push(defaults); } catch (e) { /* 기본값 없이 */ }
   lines.push('[사용자 메시지]');
@@ -8204,7 +8285,7 @@ function apiMessages() {
   return messages;
 }
 /* 장면 채우기 요청 (자유대화의 마무리와 같은 계약) */
-function composeRequest() {
+function composeRequest(card = plan) {
   const lines = talk.filter(message => !message.board && (message.role === 'user' || message.role === 'assistant'))
     .map(message => `${message.role === 'user' ? '[사용자]' : '[기획 도우미]'} ${message.text}`).join('\n');
   const excerpt = lines.length > 5000 ? `${lines.slice(0, 1200)}\n…(중략)…\n${lines.slice(-3800)}` : lines;
@@ -8214,7 +8295,7 @@ function composeRequest() {
   try { note = loadMyDefaults().note; } catch (e) { note = ''; }
   return [
     `아래 기획 카드(JSON)가 사용자와 합의한 최종 기획이다. 카드의 axes에 있는 선택은 허용 계약 안에서 그대로 따르고, 카드에 없는 필수 축만 기획에 어울리게 고른다. 카드의 cuts는 순서 그대로 timeline의 각 단계가 된다(컷 수가 단계 수와 다르면 단계 수에 맞춰 나누거나 합친다). 컷에 camera가 있으면 그 컷의 cam에 중국어로 옮기고(${camZh} 움직임 이름은 공식 용어로), 말하면서 손이 하는 일이 카드에 있으면 그 컷의 hands에 중국어로 옮기고(scene에 중복해 쓰지 않음), 컷의 light는 timeline의 light에, 컷의 sound는 timeline의 sfx에 중국어로 옮긴다(sfx는 소리마다 <>로 감싼다). 컷의 narration 값은 timeline의 narration에 그대로 옮긴다. 카드에서 정하지 않은 축도 기획에 어울리게 모두 정한다. 카드의 한국어 내용은 계약대로 옮기되 대사는 한국어 그대로 둔다. 이 구성은 먼저 「콘티 한 장」으로 그려 본 뒤 영상으로 만든다 — 컷마다 scene에 보이는 인물·동작·구도를 또렷하게 쓴다.`,
-    `[기획 카드]\n${JSON.stringify(plan)}`,
+    `[기획 카드]\n${JSON.stringify(card)}`,
     `[대화 발췌 — 카드에 없는 뉘앙스 참고용]\n${excerpt}`
   ].concat(note ? [`[내 기본값 메모 — 카드와 충돌하지 않는 한 따른다]\n${note}`] : []).join('\n\n');
 }
@@ -8237,6 +8318,9 @@ function boardBubble(info, locked) {
     video.addEventListener('click', () => makeVideo(info));
     actions.appendChild(video);
     bubble.appendChild(actions);
+  } else if (!item && !(Date.now() - (info.at || 0) < 180000)) {
+    /* 목록에 없는 콘티: 막 부탁한 게 아니면 계속 돌지 않고 알린다 (계정이 바뀌었거나 지워짐) */
+    bubble.textContent = `이 콘티(${label})를 목록에서 찾지 못했어요 — 계정이 바뀌었거나 지워졌을 수 있어요.`;
   } else if (!item || ACTIVE.includes(item.status)) {
     bubble.classList.add('typing');
     bubble.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
@@ -8264,6 +8348,9 @@ function renderSuggest(locked) {
 function renderTalk(locked) {
   const isLocked = typeof locked === 'boolean' ? locked : AITabs.isBusy() || busy;
   const log = $('sbChatLog');
+  /* 위로 올려 읽는 중이면(목록을 6초마다 다시 볼 때) 자리를 지킨다 */
+  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const keepTop = log.scrollTop;
   log.textContent = '';
   if (!talk.length) {
     const hasCuts = readCuts().some(cut => cut.scene);
@@ -8284,7 +8371,7 @@ function renderTalk(locked) {
     typing.appendChild(document.createTextNode(thinking));
     log.appendChild(typing);
   }
-  log.scrollTop = log.scrollHeight;
+  log.scrollTop = nearBottom || thinking ? log.scrollHeight : keepTop;
   renderSuggest(isLocked);
 }
 function autoGrow() {
@@ -8309,6 +8396,7 @@ async function send(presetText) {
   if (!fromChip) input.value = '';
   autoGrow();
   let wantDraw = false;
+  const myGen = talkGen;
   await runAIJob(async () => {
     setAIStatus('loading', '콘티 도우미가 생각하며 답하고 있습니다...');
     /* 자유대화와 같은 방식: 생각 모드(low)로 묻고, 거부(400·422)되거나 잘리면 그 답만 생각 없이 다시 묻는다 */
@@ -8340,6 +8428,7 @@ async function send(presetText) {
       if (!last) { setAIStatus('loading', '답 형식이 어긋나 한 번 더 묻고 있습니다...'); continue; }
       throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
     }
+    if (myGen !== talkGen) return;   // 기다리는 동안 대화를 비웠으면(새 대화·로그아웃) 이 답은 버린다
     const suggestions = payload && Array.isArray(payload.suggestions)
       ? payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 3)
       : [];
@@ -8361,6 +8450,7 @@ async function send(presetText) {
     onStart() { thinking = '생각하며 답을 쓰고 있어요'; renderTalk(true); },
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
     onError() {
+      if (myGen !== talkGen) return;
       failedText = text;
       const index = talk.indexOf(userMessage);
       if (index !== -1) talk.splice(index, 1);
@@ -8368,6 +8458,7 @@ async function send(presetText) {
     },
     onFinally() { thinking = ''; renderTalk(); renderGo(); autoGrow(); input.focus(); }
   });
+  if (myGen !== talkGen) return;
   if (wantDraw && planComplete(plan)) await draw();
   else updateCost();
 }
@@ -8383,17 +8474,17 @@ $('sbChatInput').addEventListener('keydown', event => {
 $('sbChatInput').addEventListener('input', autoGrow);
 $('sbResetBtn').addEventListener('click', () => {
   if (busy || AITabs.isBusy()) return;
-  talk = []; plan = null; composedSig = ''; drawnSig = ''; failedText = null; boardStyle = 'photo';
-  overrides.clear();
-  $('sbChatInput').value = '';
-  autoGrow(); renderTalk(); renderGo(); updateCost();
+  clearTalk();
+  renderTalk(); renderGo(); updateCost();
   setAIStatus('default', '콘티 대화를 비웠습니다. 그린 콘티와 메이커 설정은 그대로입니다.');
 });
 /* 로그인·로그아웃하면 보내는 곳(서버·도우미)이 바뀔 수 있다 → 지난 목록을 지우고, 이 탭을 보고 있으면 다시 본다 */
 function boardShown() { const panel = $('aiPanelBoard'); return !!panel && !panel.hidden; }
 /* 서버 주소가 비어 있으면(되돌리기) 예전처럼 이 탭은 로그인·로그아웃에 반응하지 않는다 */
 window.addEventListener('seedance:logout', () => {
-  if (!SERVER) return;
+  /* 콘티 대화는 서버 주소와 상관없이 비운다 — 같은 컴퓨터의 다음 사람에게 보이지 않게 (자유대화와 같다) */
+  clearTalk();
+  if (!SERVER) { renderTalk(); renderGo(); return; }
   session++; clearTimeout(pollTimer); ready = false; boards = []; pending = null; busy = false;
   renderList(); setState('로그인하면 콘티를 만들 수 있어요.', true); renderGo(); renderTalk();
 });
