@@ -14,7 +14,7 @@ test('업그레이드 탭이 불러오는 중 오류를 내면 그 탭만 빠진
   await blockNetwork(page);
   await page.goto(url);
   await expectMakerAlive(page);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'board', 'results']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'board', 'music', 'results']);
   await expect(page.locator('#aiPanelUpgrade')).toBeHidden();
   await expect(page.locator('#aiStatus')).toContainText('「영상 업그레이드 (A→B)」 탭을 불러오지 못했습니다');
   await passGate(page);
@@ -28,7 +28,7 @@ test('자유대화 탭에 문법 오류가 있어도 나머지는 동작한다',
   await blockNetwork(page);
   await page.goto(url);
   await expectMakerAlive(page);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['upgrade', 'board', 'results']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['upgrade', 'board', 'music', 'results']);
   await expect(page.locator('#aiStatus')).toContainText('「자유대화로 기획하기」 탭을 불러오지 못했습니다');
   await passGate(page);
   /* 시즌2에서 「자유대화로 기획」 바로가기는 화면에 내지 않지만(AI 탭과 중복) 처리기는 남아 있다 — 대화 탭이 없어도 오류를 내지 않는지 그대로 본다 */
@@ -37,11 +37,39 @@ test('자유대화 탭에 문법 오류가 있어도 나머지는 동작한다',
   await expect(page.locator('#aiPanelUpgrade')).toBeVisible();
 });
 
+test('콘티 탭이 불러오는 중 오류를 내도 음악 탭은 제자리에 등록된다', async ({ page }, testInfo) => {
+  const url = writeVariant(testInfo, 'board-throws', html =>
+    html.replace("const TABLE_KEY = 'seedanceBoards';", "throw new Error('고장 시험');\nconst TABLE_KEY = 'seedanceBoards';"));
+  await blockNetwork(page);
+  await page.goto(url);
+  await expectMakerAlive(page);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'upgrade', 'music', 'results']);
+  await expect(page.locator('#aiStatus')).toContainText('「콘티」 탭을 불러오지 못했습니다');
+  await passGate(page);
+  await page.click('#aiTabMusic');
+  await expect(page.locator('#aiPanelMusic')).toBeVisible();
+  await expect(page.locator('#muChatLog')).toContainText('배경음악');
+});
+
+test('음악 탭이 불러오는 중 오류를 내면 그 탭만 빠진다', async ({ page }, testInfo) => {
+  const url = writeVariant(testInfo, 'music-throws', html =>
+    html.replace('const MU_POLL_MS = 10000;', "throw new Error('고장 시험');\nconst MU_POLL_MS = 10000;"));
+  await blockNetwork(page);
+  await page.goto(url);
+  await expectMakerAlive(page);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'upgrade', 'board', 'results']);
+  await expect(page.locator('#aiPanelMusic')).toBeHidden();
+  await expect(page.locator('#aiStatus')).toContainText('「음악」 탭을 불러오지 못했습니다');
+  await passGate(page);
+  await page.click('#aiTabBoard');
+  await expect(page.locator('#aiPanelBoard')).toBeVisible();
+});
+
 test('탭 스크립트 안의 이름은 밖으로 새지 않는다 (다른 스크립트와 이름이 겹쳐도 안전)', async ({ page }) => {
   await blockNetwork(page);
   await page.goto(writeVariant(test.info(), 'same', html => html.replace('<title>', '<title> ')));
   await expectMakerAlive(page);
-  const leaked = await page.evaluate(() => ['upAnalyze', 'callGemini', 'sendChatMessage', 'chatPlan', 'onceSubmit'].filter(name => {
+  const leaked = await page.evaluate(() => ['upAnalyze', 'callGemini', 'sendChatMessage', 'chatPlan', 'onceSubmit', 'muSend', 'muBrief', 'muMake'].filter(name => {
     try { return typeof eval(name) !== 'undefined'; } catch { return false; }
   }));
   expect(leaked).toEqual([]);

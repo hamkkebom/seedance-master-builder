@@ -1535,19 +1535,20 @@
   .rail-plan .ai-plan-cuts > div:first-child { font-weight: 800; }
   .rail-plan .ai-plan-cuts .cut-missing { color: var(--muted); background: transparent !important; border: 1px dashed var(--border); }
   .rail-plan .ai-plan-axes { margin-top: 10px; font-size: 12px; }
-  /* 기획 카드 자리는 지금 고른 AI 탭에 따라 바뀐다: 자유대화 = 기획 카드 · 업그레이드 = 영상 A · 콘티 = 그린 콘티.
+  /* 기획 카드 자리는 지금 고른 AI 탭에 따라 바뀐다: 자유대화 = 기획 카드 · 업그레이드 = 영상 A · 콘티 = 그린 콘티 · 음악 = 만든 음악 목록.
      body[data-mode]가 없으면(그 스크립트가 고장) 다 보인다 — 어느 탭도 입력칸을 잃지 않게 */
   .rail-pane { display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
   .rail-pane-head { font-size: 14px; font-weight: 800; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
   .rail-pane-head span { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-left: 4px; }
-  .rt-for-up, .rt-for-board { display: none; }
+  .rt-for-up, .rt-for-board, .rt-for-music { display: none; }
   body[data-mode]:not([data-mode="upgrade"]) .rail-up { display: none; }
   body[data-mode]:not([data-mode="board"]) .rail-board { display: none; }
-  body[data-mode="upgrade"] .rail-plan, body[data-mode="board"] .rail-plan { display: none; }
-  body[data-mode="upgrade"] .rt-for-plan, body[data-mode="board"] .rt-for-plan { display: none; }
-  body[data-mode="upgrade"] .rt-for-up, body[data-mode="board"] .rt-for-board { display: inline; }
-  body[data-mode="upgrade"] #railTabPlan .rt-num, body[data-mode="board"] #railTabPlan .rt-num,
-  body[data-mode="upgrade"] #railTabPlan .rt-bar, body[data-mode="board"] #railTabPlan .rt-bar { visibility: hidden; }
+  body[data-mode]:not([data-mode="music"]) .rail-music { display: none; }
+  body[data-mode="upgrade"] .rail-plan, body[data-mode="board"] .rail-plan, body[data-mode="music"] .rail-plan { display: none; }
+  body[data-mode="upgrade"] .rt-for-plan, body[data-mode="board"] .rt-for-plan, body[data-mode="music"] .rt-for-plan { display: none; }
+  body[data-mode="upgrade"] .rt-for-up, body[data-mode="board"] .rt-for-board, body[data-mode="music"] .rt-for-music { display: inline; }
+  body[data-mode="upgrade"] #railTabPlan .rt-num, body[data-mode="board"] #railTabPlan .rt-num, body[data-mode="music"] #railTabPlan .rt-num,
+  body[data-mode="upgrade"] #railTabPlan .rt-bar, body[data-mode="board"] #railTabPlan .rt-bar, body[data-mode="music"] #railTabPlan .rt-bar { visibility: hidden; }
   .slots-col[data-view="axes"] .rail-pane { display: none; }
   .rail-up .up-source-row input { flex-basis: 100%; }
   .rail-up .up-video { max-height: 340px; }
@@ -1748,6 +1749,39 @@
   .sb-table td:first-child, .sb-table td:nth-child(2) { white-space: nowrap; }
   .sb-table-wrap { overflow-x: auto; }
 
+  /* ===== 🎵 음악 (수노 배경음악·노래) ===== */
+  .mu-panel .mu-refresh { padding: 5px 10px; font-size: 12px; }
+  .mu-panel > .ai-actions { align-items: center; }
+  .mu-go-note { font-size: 12.5px; color: var(--muted); }
+  .ai-msg .mu-card-head { font-weight: 800; margin-bottom: 6px; }
+  .ai-msg .mu-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; margin: 0; font-size: 12.5px; }
+  .ai-msg .mu-rows dt { color: var(--muted); white-space: nowrap; }
+  .ai-msg .mu-rows dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .ai-msg .mu-lyrics { margin-top: 6px; font-size: 12.5px; }
+  .ai-msg .mu-lyrics summary { cursor: pointer; color: var(--accent); }
+  .ai-msg .mu-lyrics div { margin-top: 6px; max-height: 260px; overflow-y: auto; white-space: pre-wrap; }
+  .mu-track { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); white-space: normal; min-width: 0; }
+  .mu-track-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; font-size: 12.5px; }
+  .mu-track-top b { min-width: 0; overflow-wrap: anywhere; }
+  .mu-track-top span { color: var(--muted); }
+  .mu-track audio { display: block; width: 100%; min-width: 0; height: 40px; }
+  .mu-track a { align-self: flex-start; color: var(--accent); text-decoration: none; font-size: 12.5px; }
+  .mu-track small { color: var(--muted); font-size: 11.5px; }
+  .ai-msg .mu-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; white-space: normal; }
+  .rail-music-empty { color: var(--muted); font-size: 12.5px; line-height: 1.8; text-align: center; padding: 40px 10px; border: 1px dashed var(--border); border-radius: 10px; }
+  .rail-music-empty[hidden], .mu-list-note:empty { display: none; }
+  .mu-list-note { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .mu-list { display: flex; flex-direction: column; gap: 8px; }
+  .mu-item { border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); overflow: hidden; }
+  .mu-item-btn { appearance: none; width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 9px 11px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+  .mu-item-btn b { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+  .mu-item-btn span:last-child { color: var(--muted); font-size: 11.5px; }
+  .mu-badge { flex: 0 0 auto; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 700; background: rgba(var(--ac-rgb), .14); color: var(--accent); }
+  .mu-badge.song { background: rgba(60, 207, 145, .16); color: var(--accent2); }
+  .mu-item-body { padding: 0 10px 10px; font-size: 12.5px; color: var(--muted); }
+  .mu-item-body .mu-track { margin-top: 6px; }
+  .mu-foot { font-size: 11.5px; color: var(--muted); line-height: 1.6; padding-top: 4px; }
+
   /* ===== 🎞 생성 결과 (Higgsfield) ===== */
   .hf-helper { border: 1px solid var(--border); border-radius: 12px; background: var(--panel2); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
   .hf-helper:empty { display: none; }
@@ -1851,6 +1885,7 @@
   .hf-btns { display: flex; justify-content: flex-end; gap: 8px; }
   .hf-btns #hfGo { background: var(--accent2); border-color: var(--accent2); color: #062016; font-weight: 800; padding: 10px 18px; }
   body[data-mode="results"] .preview > .params-axis { display: none !important; }
+  body[data-mode="music"] .preview > .params-axis { display: none !important; }   /* 음악은 영상 프롬프트 칸을 쓰지 않는다 */
 </style>
 </head>
 <body>
@@ -1895,7 +1930,7 @@
     <!-- 왼쪽 열: 기획 카드(기본) / 세부 조정(44축). 전환은 시즌2 도우미가 data-view로 한다 — 그 스크립트가 없으면 둘 다 보인다 -->
     <div class="rail-switch" role="tablist" aria-label="왼쪽 열 보기">
       <button type="button" role="tab" class="rail-tab" data-view="plan" id="railTabPlan">
-        <span class="rt-top"><span class="rt-label"><span class="rt-for-plan">📋 기획 카드</span><span class="rt-for-up">🎬 영상 A</span><span class="rt-for-board">🎨 콘티</span></span><span class="rt-num" id="railPlanCount">0/13</span></span>
+        <span class="rt-top"><span class="rt-label"><span class="rt-for-plan">📋 기획 카드</span><span class="rt-for-up">🎬 영상 A</span><span class="rt-for-board">🎨 콘티</span><span class="rt-for-music">🎵 음악</span></span><span class="rt-num" id="railPlanCount">0/13</span></span>
         <span class="rt-bar"><i id="railPlanBar"></i></span>
       </button>
       <button type="button" role="tab" class="rail-tab" data-view="axes" id="railTabAxes">
@@ -1939,6 +1974,14 @@
       <div class="rail-pane-head">🎨 콘티 <span id="sbHistoryCount"></span></div>
       <div class="rail-board-empty" id="sbEmpty">아직 그린 콘티가 없어요.<br>대화로 컷을 짠 뒤 「🎨 콘티 그리기」를 누르면 여기에 크게 보여요.</div>
       <div class="sb-list" id="sbList" aria-live="polite"></div>
+    </div>
+    <!-- 「🎵 음악」 탭일 때 기획 카드 자리: 팀이 만든 음악 목록 (음악 스크립트가 채운다) -->
+    <div class="rail-pane rail-music" id="railMusic" aria-label="음악">
+      <div class="rail-pane-head">🎵 음악 <span id="muListCount"></span></div>
+      <div class="mu-list-note" id="muListNote"></div>
+      <div class="rail-music-empty" id="muEmpty">아직 만든 음악이 없어요.<br>대화로 정한 뒤 「🎵 이대로 만들기」를 누르면 여기에 모여요.</div>
+      <div class="mu-list" id="muList" aria-live="polite"></div>
+      <div class="mu-foot">수노 파일은 2주쯤 지나면 사라지니 필요한 곡은 내려받아 두세요.</div>
     </div>
     <div class="rail-axes" id="railAxes">
       <div class="rail-settings">
@@ -2080,6 +2123,25 @@
             <div class="ai-actions">
               <span class="sb-cost" id="sbCost"></span>
               <button class="btn primary" id="sbGo" type="button" disabled>🎨 콘티 그리기</button>
+            </div>
+          </div>
+          <div class="ai-panel mu-panel chat-like" id="aiPanelMusic" data-tab-label="음악" hidden>
+            <div class="chat-top">
+              <span class="chat-title">🎵 음악</span>
+              <button class="btn ghost chat-new" id="muResetBtn" type="button" title="대화와 정한 음악을 비우고 새로 시작 (만든 음악 목록은 그대로)">＋ 새 대화</button>
+              <button class="btn ghost mu-refresh" id="muRefresh" type="button" title="만든 음악 목록 다시 보기">↻ 새로고침</button>
+            </div>
+            <div class="ai-chat-log" id="muChatLog" role="log" aria-live="polite" aria-label="음악 대화"></div>
+            <div class="ai-suggest" id="muChatSuggest" aria-label="빠른 답"></div>
+            <div class="chat-composer">
+              <div class="ai-chat-input-row">
+                <textarea id="muChatInput" rows="1" aria-label="메시지" aria-describedby="aiStatus" placeholder="어떤 영상에 쓸 음악인지 말해 주세요 — 분위기·길이·가사 있는지"></textarea>
+                <button class="btn primary" id="muChatSendBtn" type="button" aria-label="보내기" title="보내기 (Enter) · 줄바꿈은 Shift+Enter">보내기 ↑</button>
+              </div>
+            </div>
+            <div class="ai-actions">
+              <span class="mu-go-note" id="muGoNote"></span>
+              <button class="btn primary" id="muGo" type="button" disabled>🎵 이대로 만들기</button>
             </div>
           </div>
           <div class="ai-panel" id="aiPanelResults" data-tab-label="생성 결과" hidden>
@@ -8510,6 +8572,654 @@ AITabs.register({
 })();
 </script>
 
+<!-- ===== AI 컴포저 탭: 🎵 음악 (수노) — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
+<script>
+(() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다
+/* ================================================================
+   🎵 음악 — 대화로 영상 배경음악(가사 없음)이나 가사 있는 노래를 정하고 수노(Suno)로 만든다.
+   DeepSeek가 대화하며 「정한 음악」(종류·제목·스타일·길이·가사)을 채우고, 「🎵 이대로 만들기」를 누르면
+   중계 서버(비밀번호 로그인 때의 SeedanceRoute.proxy)의 /suno/* 로 부탁한다. 수노 키는 서버에만 있다.
+   그래서 만들기는 비밀번호 로그인 때만 된다 (내 키 로그인은 대화로 정하는 것까지만).
+   한 번 만들면 2곡이 나온다. 다 될 때까지 10초마다 확인하고(8분까지), 만드는 중에도 먼저 들어 볼 수 있다.
+   왼쪽 「🎵 음악」 칸에는 팀이 최근 2주 동안 만든 음악이 보인다 (수노 파일은 2주쯤 뒤 사라진다).
+   대화는 이 탭의 메모리에만 두고 저장하지 않는다. 다른 탭의 함수는 부르지 않는다 (공용 도구만 쓴다).
+   ================================================================ */
+const $ = id => document.getElementById(id);
+const muEl = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const MU_POLL_MS = 10000;                 // 만드는 중 확인 간격 (시험에서는 SeedanceTestPollMs로 짧게)
+const MU_GIVE_UP_MS = 8 * 60000;          // 이만큼 기다려도 안 끝나면 확인을 멈춘다 (서버에서는 계속 만들 수 있다)
+const MU_LIMITS = Object.freeze({ title: 80, style: 1000, lyrics: 5000, negativeTags: 1000, minSec: 10, maxSec: 360 });   // 서버가 받는 한도
+const MU_KIND_KO = Object.freeze({ bgm: '배경음악', song: '노래' });
+const ACT_MAKE = '🎵 이대로 만들기';
+const ACT_AGAIN = '다시 만들기';
+const ACT_TWEAK = '이 느낌으로 조금 바꾸기';
+const ACT_LOGIN = '🔑 비밀번호로 로그인';
+const ACT_RELOGIN = '🔑 다시 로그인';
+const MU_OPEN_CHIPS = ['지금 기획에 맞는 배경음악', '가사 있는 노래'];
+const MU_MSG = Object.freeze({
+  needPw: '음악 만들기는 비밀번호로 로그인했을 때만 돼요. 지금은 대화로 정하는 것까지만 할 수 있어요. 비밀번호로 다시 로그인해 주세요.',
+  pass: '로그인한 지 오래돼 통행증이 끝났어요. 다시 로그인해 주세요. 정한 음악은 그대로 있어요.',
+  credits: '수노 크레딧이 다 떨어졌어요. 관리자에게 충전을 부탁해 주세요. 정한 음악은 그대로 있어요.',
+  limit: '오늘 팀이 만들 수 있는 음악을 다 만들었거나, 너무 자주 눌렀어요. 잠시 뒤에(한도가 찼으면 내일) 다시 해 주세요.',
+  capFull: '오늘 팀 음악 한도를 다 썼어요. 내일 다시 하거나 관리자에게 한도를 늘려 달라고 해 주세요. 정한 음악은 그대로 있어요.',
+  off: '지금은 음악 만들기가 꺼져 있어요. 관리자에게 물어봐 주세요. 정한 음악은 그대로 있어요.',
+  notConfigured: '아직 서버에 수노 키가 없어요. 관리자가 서버에 수노 키를 넣어야 음악을 만들 수 있어요.',
+  unknown: '서버의 답을 받지 못해 접수됐는지 모르겠어요. 잠시 뒤 왼쪽 「🎵 음악」 목록을 먼저 보고, 새 곡이 없을 때만 다시 눌러 주세요.'
+});
+/* 대화: 말풍선 { role, text, suggestions } · 정한 음악 카드 { card } · 만들기 { job: 작업 번호 } · 알림 { note } */
+let muTalk = [], muBrief = null, muCardSig = '', muThinking = '', muFailed = null, muTalkGen = 0;
+const muJobs = new Map();      // 작업 번호 → { taskId, kind, title, duration, started, status, done, failed, error, tracks, gaveUp, lost }
+let muPollTimer = null, muPolling = false;
+/* 왼쪽 목록: 팀이 만든 음악 · 펼친 곡(작업 번호 → 불러온 곡) · 로그아웃·로그인 세대 */
+let muItems = [], muListNote = '', muListGen = 0, muListSeq = 0;
+const muOpen = new Map();
+const muPlayers = new Map();   // 재생기를 다시 쓴다 — 화면을 다시 그려도(10초마다 확인) 듣던 곡이 멈추지 않게
+
+/* ---------- 작은 도구 ---------- */
+function muText(value, limit) { return typeof value === 'string' ? value.trim().slice(0, limit) : ''; }
+function muProxy() { const p = (window.SeedanceRoute || {}).proxy; return typeof p === 'string' ? p.trim().replace(/\/+$/, '') : ''; }
+function muPassQuiet() { const input = $('aiApiKey'); return input ? String(input.value || '').trim() : ''; }
+function muSafeUrl(value) { return typeof value === 'string' && /^https:\/\//i.test(value.trim()) ? value.trim() : ''; }
+function muLen(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if (s < 60) return `${s}초`;
+  const m = Math.floor(s / 60), r = s % 60;
+  return r ? `${m}분 ${r}초` : `${m}분`;
+}
+function muWhen(value) {
+  try { const d = new Date(value); return isNaN(d.getTime()) ? '' : d.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+}
+function muError(message, extra) { return Object.assign(new Error(message), extra || {}); }
+function muOpenLogin() { try { if (window.SeedanceGate) window.SeedanceGate.open('pw'); } catch (e) { /* 시작 화면이 없으면 새로고침으로 */ } }
+/* 메이커 영상 길이(초). 길이 축이 없거나 「자동」이면 0 */
+function muVideoSeconds() {
+  try {
+    const snap = getMakerSnapshot();
+    const key = snap && snap.axes && Array.isArray(snap.axes.duration) ? snap.axes.duration[0] : '';
+    if (!key || key === 'auto') return 0;
+    const sec = typeof durationKeySeconds === 'function' ? durationKeySeconds(key) : parseInt(key, 10);
+    return Number(sec) > 0 ? Math.round(Number(sec)) : 0;
+  } catch (e) { return 0; }
+}
+function muMakerHasPlan() {
+  try { const snap = getMakerSnapshot(); return !!snap && (snap.cuts.length > 0 || Object.keys(snap.content).length > 0); } catch (e) { return false; }
+}
+
+/* ---------- 정한 음악 (서버 한도에 맞춰 정리) ---------- */
+function muNormalizeBrief(raw, previous) {
+  if (!isPlainObject(raw)) return previous;
+  const kind = raw.kind === 'song' || raw.kind === 'bgm' ? raw.kind : (previous ? previous.kind : 'bgm');
+  const asked = parseInt(String(raw.duration == null ? '' : raw.duration), 10);
+  const fallback = kind === 'song' ? 120 : Math.max(MU_LIMITS.minSec, muVideoSeconds() || 30);
+  const gender = String(raw.vocalGender || '').trim().toLowerCase();
+  return {
+    kind,
+    title: muText(raw.title, MU_LIMITS.title),
+    style: muText(raw.style, MU_LIMITS.style),
+    lyrics: kind === 'song' ? muText(raw.lyrics, MU_LIMITS.lyrics) : '',
+    duration: Math.min(MU_LIMITS.maxSec, Math.max(MU_LIMITS.minSec, asked > 0 ? asked : fallback)),
+    vocalGender: kind !== 'song' ? '' : /^(f|female|woman|여|여자|여성)$/.test(gender) ? 'f' : /^(m|male|man|남|남자|남성)$/.test(gender) ? 'm' : '',
+    negativeTags: muText(raw.negativeTags, MU_LIMITS.negativeTags)
+  };
+}
+function muBriefReady(b) {
+  return !!b && !!b.title && !!b.style && (b.kind !== 'song' || !!b.lyrics) && b.duration >= MU_LIMITS.minSec && b.duration <= MU_LIMITS.maxSec;
+}
+/* 서버에 보내는 값 — 계약에 있는 칸만 (배경음악에는 가사·목소리를 넣지 않는다) */
+function muRequestBody(b) {
+  const body = { kind: b.kind, title: b.title, style: b.style, duration: b.duration };
+  if (b.kind === 'song') { body.lyrics = b.lyrics; if (b.vocalGender) body.vocalGender = b.vocalGender; }
+  if (b.negativeTags) body.negativeTags = b.negativeTags;
+  return body;
+}
+
+/* ---------- 중계 서버 (/suno/*) ---------- */
+function muHttpError(status, data) {
+  const err = data && data.error;
+  const serverText = typeof err === 'string' ? err : err && typeof err.message === 'string' ? err.message : '';
+  const known = { 402: MU_MSG.credits, 429: MU_MSG.limit, 503: MU_MSG.notConfigured };
+  /* 서버가 한국어로 까닭을 말해 주면(오늘 한도 몇 번 · 너무 잦음 · 점검 중 등) 그 말을 쓴다. 401 은 언제나 「다시 로그인」 */
+  const told = /[가-힣]/.test(serverText) ? serverText : '';
+  const message = status === 401 ? MU_MSG.pass : (told || known[status] || serverText || `음악 서버가 요청을 받지 않았어요 (HTTP ${status}).`);
+  return muError(message, { status, relogin: status === 401 });
+}
+async function muApi(method, path, body, pass) {
+  const base = muProxy();
+  if (!base) throw muError(MU_MSG.needPw);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 45000);
+  const headers = { Authorization: `Bearer ${pass || muPassQuiet()}` };
+  if (body) headers['Content-Type'] = 'application/json';
+  let res;
+  try { res = await fetch(`${base}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: ctrl.signal }); }
+  catch (error) {
+    throw muError(ctrl.signal.aborted ? '음악 서버가 너무 오래 답하지 않아요. 잠시 뒤 다시 해 주세요.' : '음악 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.', { network: true });
+  } finally { clearTimeout(timer); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw muHttpError(res.status, data);
+  return isPlainObject(data) ? data : {};
+}
+/* 작업 답 정리 — 주소는 https만 쓴다 */
+function muReadTask(r) {
+  const data = isPlainObject(r) ? r : {};
+  const tracks = Array.isArray(data.tracks) ? data.tracks.filter(isPlainObject).slice(0, 4).map((t, i) => ({
+    id: muText(String(t.id == null ? '' : t.id), 80) || String(i), title: muText(t.title, 120),
+    audioUrl: muSafeUrl(t.audioUrl), streamUrl: muSafeUrl(t.streamUrl), duration: Number(t.duration) > 0 ? Number(t.duration) : 0
+  })) : [];
+  return { status: muText(data.status, 40), done: data.done === true, failed: data.failed === true, error: muText(data.error, 300), tracks };
+}
+
+/* ---------- 곡 하나 (재생기·내려받기) ---------- */
+function muPlayer(key, src) {
+  const kept = muPlayers.get(key);
+  // 듣는 중이거나 듣다 멈춘 곳이 있으면 주소를 바꾸지 않는다 (바꾸면 처음으로 돌아간다). 끝까지 들었으면 완성본으로 바꾼다
+  if (kept && (kept.src === src || !kept.node.paused || (kept.node.currentTime > 0 && !kept.node.ended))) return kept.node;
+  const node = kept ? kept.node : document.createElement('audio');
+  node.controls = true; node.preload = 'none'; node.src = src;
+  muPlayers.set(key, { node, src });
+  return node;
+}
+function muTrack(scope, track, index, done) {
+  const wrap = muEl('div', 'mu-track');
+  const top = muEl('div', 'mu-track-top');
+  top.appendChild(muEl('b', '', track.title || `${index + 1}번 곡`));
+  if (track.duration) top.appendChild(muEl('span', '', muLen(track.duration)));
+  wrap.appendChild(top);
+  const src = track.audioUrl || track.streamUrl;
+  if (src) wrap.appendChild(muPlayer(`${scope}|${track.id}`, src));
+  if (track.audioUrl) {
+    // 수노 파일은 다른 주소라 브라우저가 바로 저장하지 않고 새 탭에서 열 수 있다 — 그때는 재생기의 ⋮ 메뉴로 저장
+    const a = muEl('a', '', '⬇ 내려받기 (새 탭)');
+    a.title = '새 탭에서 열리면 재생기의 ⋮ 메뉴(또는 오른쪽 클릭)에서 저장하세요. 파일은 14일 동안 남아 있어요.';
+    a.href = track.audioUrl; a.target = '_blank'; a.rel = 'noopener';
+    a.download = `${(track.title || 'suno').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'suno'}-${index + 1}.mp3`;
+    wrap.appendChild(a);
+  } else {
+    wrap.appendChild(muEl('small', '', done ? '내려받을 파일이 아직 없어요.' : '내려받기는 다 만들어지면 돼요.'));
+  }
+  return wrap;
+}
+
+/* ---------- 왼쪽 「🎵 음악」 목록 ---------- */
+function muRenderList() {
+  const list = $('muList');
+  list.textContent = '';
+  muItems.forEach(item => {
+    const st = muOpen.get(item.taskId);
+    const wrap = muEl('div', 'mu-item');
+    wrap.dataset.task = item.taskId;
+    const btn = muEl('button', 'mu-item-btn');
+    btn.type = 'button';
+    btn.setAttribute('aria-expanded', st && st.open ? 'true' : 'false');
+    btn.appendChild(muEl('span', `mu-badge${item.kind === 'song' ? ' song' : ''}`, MU_KIND_KO[item.kind]));
+    btn.appendChild(muEl('b', '', item.title || '제목 없음'));
+    btn.appendChild(muEl('span', '', muWhen(item.at)));
+    btn.addEventListener('click', () => muToggleItem(item));
+    wrap.appendChild(btn);
+    if (st && st.open) {
+      const body = muEl('div', 'mu-item-body');
+      const playable = st.tracks.filter(t => t.audioUrl || t.streamUrl);
+      if (st.loading) body.textContent = '곡을 불러오는 중이에요…';
+      else if (st.loadError) body.textContent = st.loadError;
+      else if (st.failed) body.textContent = `만들지 못한 음악이에요.${st.error ? ` (${st.error})` : ''}`;
+      else if (!playable.length) body.textContent = st.done ? '파일을 찾지 못했어요 — 2주가 지나 사라졌을 수 있어요.' : '아직 만드는 중이에요. 잠시 뒤 다시 눌러 보세요.';
+      playable.forEach((t, i) => { if (!st.loading && !st.loadError && !st.failed) body.appendChild(muTrack(`rail|${item.taskId}`, t, i, st.done)); });
+      wrap.appendChild(body);
+    }
+    list.appendChild(wrap);
+  });
+  $('muListCount').textContent = muItems.length ? `${muItems.length}개` : '';
+  $('muListNote').textContent = muListNote;
+  $('muEmpty').hidden = muItems.length > 0 || !!muListNote;
+}
+async function muLoadList() {
+  const seq = ++muListSeq, gen = muListGen;
+  if (!muProxy()) { muItems = []; muListNote = '비밀번호로 로그인하면 팀이 만든 음악이 여기에 보여요.'; muRenderList(); return; }
+  try {
+    const r = await muApi('GET', '/suno/list');
+    if (seq !== muListSeq || gen !== muListGen) return;
+    muItems = (Array.isArray(r.items) ? r.items : []).filter(i => isPlainObject(i) && typeof i.taskId === 'string' && i.taskId).slice(0, 30)
+      .map(i => ({ taskId: i.taskId.slice(0, 120), kind: i.kind === 'song' ? 'song' : 'bgm', title: muText(i.title, MU_LIMITS.title), at: i.at }));
+    muListNote = '';
+  } catch (e) {
+    if (seq !== muListSeq || gen !== muListGen) return;
+    muListNote = e.status === 401 ? '다시 로그인하면 목록이 보여요.' : '목록을 불러오지 못했어요. 잠시 뒤 「↻ 새로고침」을 눌러 주세요.';   // 조용히 작은 알림만
+  }
+  muRenderList();
+}
+/* 목록의 곡을 누르면 그때 곡을 불러와 그 자리에서 들려준다 (다 만들어진 곡은 한 번만 불러온다) */
+async function muToggleItem(item) {
+  const st = muOpen.get(item.taskId);
+  if (st && st.open) { st.open = false; muRenderList(); return; }
+  if (st && st.done && !st.loadError) { st.open = true; muRenderList(); return; }
+  if (!muProxy()) return;
+  const gen = muListGen;
+  const next = { open: true, loading: true, loadError: '', done: false, failed: false, error: '', tracks: [] };
+  muOpen.set(item.taskId, next);
+  muRenderList();
+  try {
+    const r = await muApi('GET', `/suno/task?id=${encodeURIComponent(item.taskId)}`);
+    if (gen !== muListGen || muOpen.get(item.taskId) !== next) return;
+    Object.assign(next, muReadTask(r));
+  } catch (e) {
+    if (gen !== muListGen || muOpen.get(item.taskId) !== next) return;
+    next.loadError = e.status === 401 ? MU_MSG.pass : String(e.message || e);
+  }
+  next.loading = false;
+  muRenderList();
+}
+
+/* ---------- 만드는 중 확인 ---------- */
+function muActiveJobs() { return Array.from(muJobs.values()).filter(job => !job.done && !job.failed && !job.gaveUp && !job.lost); }
+function muSchedulePoll() {
+  clearTimeout(muPollTimer);
+  muPollTimer = null;
+  if (!muActiveJobs().length) return;
+  muPollTimer = setTimeout(muPoll, Number(window.SeedanceTestPollMs) || MU_POLL_MS);
+}
+async function muPoll() {
+  muPollTimer = null;
+  if (muPolling) return;
+  muPolling = true;
+  try { await muPollJobs(); } catch (e) { console.warn('[음악] 확인 오류:', e && e.message); }
+  finally { muPolling = false; muSchedulePoll(); }
+}
+async function muPollJobs() {
+  const gen = muTalkGen;   // 기다리는 동안 대화를 비웠으면(새 대화·로그아웃) 답을 버리고 더 묻지 않는다
+  let finished = null;
+  for (const job of muActiveJobs()) {
+    if (Date.now() - job.started > MU_GIVE_UP_MS) { job.gaveUp = true; continue; }
+    try {
+      const r = await muApi('GET', `/suno/task?id=${encodeURIComponent(job.taskId)}`);
+      if (gen !== muTalkGen) return;
+      Object.assign(job, muReadTask(r));
+      if (job.done || job.failed) finished = job;
+    } catch (e) {
+      if (gen !== muTalkGen) return;
+      if (e.status === 401) job.lost = MU_MSG.pass;   // 그 밖의 오류(잠깐 끊김)는 다음 확인 때 다시
+    }
+  }
+  if (gen !== muTalkGen) return;
+  muRenderTalk();
+  if (finished) {
+    if (typeof showToast === 'function') showToast(finished.failed ? '🎵 음악을 만들지 못했어요' : '🎵 음악이 나왔어요', finished.failed);
+    /* 「만들기 시작했어요」 줄을 바꿔 둔다 — 이 탭을 보고 있고 다른 AI 작업이 없을 때만 (상태 줄은 탭들이 같이 쓴다) */
+    if (muShown() && !AITabs.isBusy()) setAIStatus(finished.failed ? 'error' : 'success', finished.failed ? '음악을 만들지 못했어요. 까닭은 대화에 남겼어요.' : '음악이 나왔어요 — 들어 보고 마음에 드는 걸 내려받으세요.');
+    muLoadList();
+  }
+}
+
+/* ---------- 만들기 ---------- */
+/* 「🎵 이대로 만들기」: 수노 상태 확인 → 확인 창(크레딧·오늘 팀 사용) → 만들기 부탁 → 대화에 「만드는 중」 → 확인 */
+async function muMake() {
+  if (AITabs.isBusy()) return;
+  if (!muProxy()) {
+    muTalk.push({ role: 'assistant', note: true, text: MU_MSG.needPw, suggestions: window.SeedanceGate ? [ACT_LOGIN] : [] });
+    muRenderTalk();
+    setAIStatus('error', MU_MSG.needPw);
+    return;
+  }
+  if (!muBriefReady(muBrief)) { setAIStatus('error', '아직 정할 게 남았어요. 어떤 음악인지 대화로 마저 정해 주세요.'); $('muChatInput').focus(); return; }
+  const credentials = readDeepSeekCredentials();   // 비밀번호 로그인이면 키 칸에 통행증이 들어 있다
+  if (!credentials) return;
+  const pass = credentials.apiKey;
+  const brief = Object.assign({}, muBrief);
+  const myGen = muTalkGen;
+  let declined = false;
+  await runAIJob(async () => {
+    muThinking = '수노 상태를 확인하고 있어요';
+    muRenderTalk(true);
+    setAIStatus('loading', '수노 상태를 확인하고 있습니다...');
+    const st = await muApi('GET', '/suno/status', null, pass);
+    if (myGen !== muTalkGen) return;
+    if (st.configured !== true) throw muError(MU_MSG.notConfigured);
+    const used = Number(st.usedToday) || 0;
+    const limit = Number.isInteger(st.dailyLimit) && st.dailyLimit >= 0 ? st.dailyLimit : -1;   // -1 = 모름
+    if (limit === 0) throw muError(MU_MSG.off);
+    if (limit > 0 && used >= limit) throw muError(`${MU_MSG.capFull} (오늘 ${used}/${limit})`);
+    const credits = typeof st.credits === 'number' && Number.isFinite(st.credits) ? st.credits.toLocaleString('ko-KR') : '확인 못 함';
+    muThinking = '';
+    muRenderTalk(true);
+    setAIStatus('loading', '만들지 확인을 기다리고 있어요...');
+    const ask = [
+      '수노로 음악을 만들까요?',
+      `종류: ${brief.kind === 'song' ? '노래 (가사 있음)' : '배경음악 (가사 없음)'}`,
+      `제목: ${brief.title}`,
+      `길이: ${muLen(brief.duration)}`,
+      `남은 수노 크레딧: ${credits}`,
+      `오늘 팀 사용: ${used}/${limit > 0 ? limit : '?'}`,
+      '한 번에 2곡이 나와요. 수노 크레딧을 써요.'
+    ].join('\n');
+    if (!window.confirm(ask)) { declined = true; return; }
+    if (myGen !== muTalkGen) return;
+    muThinking = '만들기를 부탁하고 있어요';
+    muRenderTalk(true);
+    setAIStatus('loading', '수노에 만들기를 부탁하고 있습니다...');
+    let r;
+    try { r = await muApi('POST', '/suno/generate', muRequestBody(brief), pass); }
+    catch (e) { throw e.network ? muError(MU_MSG.unknown) : e; }
+    if (myGen !== muTalkGen) return;   // 기다리는 사이 대화를 비웠으면(로그아웃) 새 대화에 끼워 넣지 않는다 — 곡은 왼쪽 목록에 나온다
+    const taskId = muText(String(r.taskId == null ? '' : r.taskId), 120);
+    if (!taskId) throw muError('서버가 작업 번호를 주지 않았어요. 잠시 뒤 왼쪽 「🎵 음악」 목록을 확인해 주세요.');
+    muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title, duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '' });
+    muTalk.push({ role: 'assistant', job: taskId });
+    const usage = Number(r.dailyLimit) > 0 ? ` 오늘 팀 ${Number(r.usedToday) || 0}/${Number(r.dailyLimit)}` : '';
+    setAIStatus('success', `음악을 만들기 시작했어요 — 보통 1~3분 걸려요.${usage}`);
+    muSchedulePoll();
+    muLoadList();
+  }, [pass], {
+    /* 실패하면 대화에 까닭을 남긴다 — 정한 음악은 그대로라 고쳐서 다시 할 수 있다 */
+    onError(error) {
+      if (myGen !== muTalkGen) return;
+      muTalk.push({ role: 'assistant', note: true, text: `⚠ ${String(error && error.message || '음악을 만들지 못했어요.')}`, suggestions: error && error.relogin && window.SeedanceGate ? [ACT_RELOGIN] : [] });
+    },
+    onFinally() { muThinking = ''; muRenderTalk(); muRenderGo(); }
+  });
+  if (declined) setAIStatus('default', '음악을 만들지 않았어요. 고칠 게 있으면 말씀해 주세요.');
+}
+
+/* ---------- 대화 ---------- */
+const MU_OPENING = '영상 배경음악(가사 없음)이나 가사 있는 노래를 만들어요. 어떤 영상에 쓸지, 분위기, 길이, 가사가 있는지 편하게 말해 주세요. 메이커에 기획이나 컷이 있으면 그걸 보고 먼저 제안해 드려요. 한 번 만들면 2곡이 나와요.';
+const MU_RULES = [
+  '너는 짧은 영상에 쓸 음악을 함께 정하는 음악 도우미다. 사용자는 개발자가 아닌 한국 사람이고 휴대폰으로도 쓴다. 한국어로, 짧고 친절한 해요체로, 어려운 말 없이 답한다. reply는 마크다운 없는 일반 텍스트로 짧게.',
+  '만들 수 있는 것은 두 가지다: "bgm" = 영상 배경음악(가사·목소리 없는 연주곡), "song" = 가사 있는 노래. 음악은 수노(Suno)로 만들고, 한 번 만들면 2곡이 나온다.',
+  '꼭 필요한 것만 묻는다: 어떤 영상에 쓸지, 분위기, 길이, 가사가 있는지. 질문은 한 번에 한두 개. [컨텍스트]에 메이커 기획·컷이 있으면 먼저 그걸 보고 어울리는 음악을 바로 제안한다(묻기 전에 초안을 낸다). 사용자가 맡기면 빈 칸은 네가 채운다.',
+  'bgm 규칙: 반드시 연주곡이다. style에 "instrumental, no vocals"를 넣고 lyrics는 ""로 둔다. duration은 영상 길이에 맞춘다 — 최소 10초, 15초 영상이면 15~20초쯤, 30초 영상이면 30~35초쯤. 영상 길이를 모르면 30초.',
+  'song 규칙: 사용자가 따로 말하지 않으면 부르기 쉬운 한국어 가사를 쓴다. 가사의 각 부분 위에 [Intro] [Verse] [Pre-Chorus] [Chorus] [Bridge] [Outro] 같은 태그를 한 줄로 단다. 보통 길이는 60~180초. vocalGender는 여성 "f", 남성 "m", 정하지 않았으면 "".',
+  'style은 수노가 가장 잘 읽는 짧은 영어 음악 태그로 쓴다: 장르, 분위기, 악기, 템포(BPM), 목소리 종류를 쉼표로 잇는다. 예: "warm acoustic folk, fingerpicked guitar, soft piano, 90 BPM, hopeful, instrumental, no vocals".',
+  '실제 가수·밴드·작곡가 이름이나 실제 곡 제목을 style·lyrics·title에 절대 쓰지 않는다(수노가 거부한다). 사용자가 "OOO 느낌"이라고 하면 그 소리의 특징(장르·악기·템포·목소리 느낌)으로 풀어 쓰고, 이름은 넣지 않았다고 짧게 알려 준다.',
+  'negativeTags는 빼고 싶은 소리를 영어 태그로(예: "vocals, heavy drums"), 없으면 "". title은 짧게(한국어 가능, 30자 안쪽).',
+  '한도: title 80자, style 1000자, lyrics 5000자, negativeTags 1000자, duration은 10~360 사이의 정수(초).',
+  'brief는 누적이다 — 바뀐 것만 고쳐 매번 전체를 낸다. 만든 음악을 "이 느낌으로 조금 바꾸고" 싶어 하면 무엇을 바꿀지 묻거나 제안하고, 그 부분만 고친다.',
+  'ready: 종류·제목·스타일·길이(노래면 가사까지)가 다 정해졌으면 true. 다 정해지면 reply에서 한두 줄로 요약하고 "이대로 만들까요? 한 번에 2곡이 나와요"라고 묻는다. 만들기 버튼 이름은 「🎵 이대로 만들기」다.',
+  'make: 사용자가 지금 만들라고 분명히 말했을 때만 true(예: "만들어 줘", "이대로 만들어", "다시 만들어 줘"). 그 밖에는 false. 음악은 비밀번호로 로그인했을 때만 만들 수 있다 — [컨텍스트]의 "음악 만들기" 줄을 본다.',
+  'suggestions: 사용자가 누르기 좋은 짧은 답 0~3개.',
+  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"kind":"bgm","title":"","style":"","lyrics":"","duration":30,"vocalGender":"","negativeTags":""},"ready":false,"make":false}'
+].join('\n');
+function muContextBlock() {
+  const lines = ['[컨텍스트]', `지금 정한 음악: ${muBrief ? JSON.stringify(muBrief) : '없음'}`];
+  const made = muTalk.filter(m => m.job).map(m => muJobs.get(m.job)).filter(Boolean);
+  lines.push(`이 대화에서 만든 음악: ${made.length ? made.map(job => `「${job.title}」(${MU_KIND_KO[job.kind]}, ${muLen(job.duration)}, ${job.failed ? '실패' : job.done ? '다 만들어짐' : '만드는 중'})`).join(', ') : '아직 없다'}`);
+  const sec = muVideoSeconds();
+  lines.push(`메이커 영상 길이: ${sec ? `${sec}초` : '모름'}`);
+  try { const maker = getMakerSnapshot(); if (maker) lines.push(`메이커 기획·컷: ${JSON.stringify(maker).slice(0, 4000)}`); } catch (e) { /* 메이커 설정 없이 */ }
+  lines.push(`음악 만들기: ${muProxy() ? '할 수 있다 (비밀번호 로그인)' : '지금은 못 한다 — 비밀번호로 로그인해야 만들 수 있다 (대화로 정하는 것은 된다)'}`);
+  lines.push('[사용자 메시지]');
+  return lines.join('\n');
+}
+function muApiMessages() {
+  const messages = [{ role: 'system', content: MU_RULES }];
+  const turns = muTalk.filter(m => (m.role === 'user' || m.role === 'assistant') && !m.card && !m.job && !m.note);
+  turns.forEach((m, index) => {
+    if (m.role === 'assistant') { messages.push({ role: 'assistant', content: JSON.stringify({ reply: m.text }) }); return; }
+    messages.push({ role: 'user', content: index === turns.length - 1 ? `${muContextBlock()}\n${m.text}` : m.text });
+  });
+  return messages;
+}
+function muOpening() {
+  let text = MU_OPENING;
+  if (!muProxy()) text += '\n\n※ 음악 만들기는 비밀번호로 로그인했을 때만 돼요. 지금은 대화로 정하는 것까지만 할 수 있어요.';
+  if (muMakerHasPlan()) text += '\n\n메이커에 지금 기획이 있어요 — 「지금 기획에 맞는 배경음악」을 누르면 그걸 보고 제안해요.';
+  return text;
+}
+function muCardBubble(entry) {
+  const b = entry.card;
+  const box = muEl('div', 'ai-msg assistant mu-card');
+  box.appendChild(muEl('div', 'mu-card-head', `🎵 정한 음악 — ${MU_KIND_KO[b.kind]}`));
+  const dl = muEl('dl', 'mu-rows');
+  const row = (name, value) => { if (!value) return; dl.appendChild(muEl('dt', '', name)); dl.appendChild(muEl('dd', '', value)); };
+  row('종류', b.kind === 'song' ? '노래 (가사 있음)' : '배경음악 (가사 없음)');
+  row('제목', b.title || '아직 없어요');
+  row('길이', muLen(b.duration));
+  row('스타일', b.style || '아직 없어요');
+  if (b.kind === 'song') row('목소리', b.vocalGender === 'f' ? '여성' : b.vocalGender === 'm' ? '남성' : '알아서');
+  row('빼는 소리', b.negativeTags);
+  box.appendChild(dl);
+  if (b.kind === 'song' && b.lyrics) {
+    const details = muEl('details', 'mu-lyrics');
+    details.appendChild(muEl('summary', '', `가사 보기 (${b.lyrics.split('\n').filter(line => line.trim()).length}줄)`));
+    details.appendChild(muEl('div', '', b.lyrics));
+    details.open = !!entry.open;
+    details.addEventListener('toggle', () => { entry.open = details.open; });
+    box.appendChild(details);
+  } else if (b.kind === 'song') {
+    box.appendChild(muEl('div', 'mu-lyrics', '가사는 아직 없어요.'));
+  }
+  return box;
+}
+function muJobBubble(taskId, locked) {
+  const job = muJobs.get(taskId);
+  const box = muEl('div', 'ai-msg assistant mu-job');
+  box.dataset.task = taskId;
+  if (!job) { box.textContent = '이 음악을 찾지 못했어요.'; return box; }
+  const label = `「${job.title}」 · ${MU_KIND_KO[job.kind]} · ${muLen(job.duration)}`;
+  const chips = list => {
+    const actions = muEl('div', 'mu-actions');
+    list.forEach(text => {
+      const chip = muEl('button', `ai-chip${text === ACT_AGAIN ? ' action' : ''}`, text);
+      chip.type = 'button'; chip.disabled = locked;
+      chip.addEventListener('click', () => muSend(text));
+      actions.appendChild(chip);
+    });
+    box.appendChild(actions);
+  };
+  if (job.failed) {
+    box.textContent = `음악을 만들지 못했어요 — ${label}.${job.error ? ` 까닭: ${job.error}.` : ''} 정한 내용은 그대로 있어요. 고칠 점을 말하거나 「${ACT_AGAIN}」로 다시 해 보세요.`;
+    chips([ACT_AGAIN]);
+    return box;
+  }
+  if (job.lost) { box.textContent = `${label} — ${job.lost} 만든 곡은 왼쪽 「🎵 음악」 목록에 나와요.`; return box; }
+  const playable = job.tracks.filter(t => t.audioUrl || t.streamUrl);
+  if (!job.done && !job.gaveUp && !playable.length) {
+    box.classList.add('typing');
+    box.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+    box.appendChild(document.createTextNode(`음악을 만들고 있어요 — ${label} (보통 1~3분)`));
+    return box;
+  }
+  box.appendChild(document.createTextNode(job.done && !playable.length ? `음악은 다 만들었는데 들을 파일을 받지 못했어요 — ${label}. 잠시 뒤 왼쪽 「🎵 음악」 목록에서 눌러 보세요.`
+    : job.done ? `음악이 나왔어요 — ${label}. 한 번에 ${playable.length}곡이 나왔어요. 들어 보고 마음에 드는 걸 내려받으세요.`
+    : job.gaveUp ? `아직 다 만들어지지 않았어요 — ${label}. 서버에서는 계속 만들고 있을 수 있어요. 다 되면 왼쪽 「🎵 음악」 목록에 나와요.`
+    : `만드는 중이에요 — ${label}. 먼저 들어 볼 수 있어요. 내려받기는 다 만들어지면 돼요.`));
+  playable.forEach((track, index) => box.appendChild(muTrack(`chat|${taskId}`, track, index, job.done)));
+  if (job.done) chips([ACT_AGAIN, ACT_TWEAK]);
+  return box;
+}
+function muRenderSuggest(locked) {
+  const box = $('muChatSuggest');
+  box.textContent = '';
+  let last = null;
+  for (let i = muTalk.length - 1; i >= 0; i--) { if (muTalk[i].card) continue; last = muTalk[i]; break; }
+  const items = !muTalk.length ? MU_OPEN_CHIPS : last && last.role === 'assistant' && Array.isArray(last.suggestions) ? last.suggestions : [];
+  items.forEach(text => {
+    const chip = muEl('button', 'ai-chip', text);
+    chip.type = 'button';
+    chip.disabled = locked;
+    if (text === ACT_MAKE) chip.classList.add('action', 'make');
+    else if (text === ACT_LOGIN || text === ACT_RELOGIN || text === ACT_AGAIN) chip.classList.add('action');
+    chip.addEventListener('click', () => muSend(text));
+    box.appendChild(chip);
+  });
+}
+function muRenderTalk(locked) {
+  const isLocked = typeof locked === 'boolean' ? locked : AITabs.isBusy();
+  const log = $('muChatLog');
+  /* 위로 올려 읽는 중이면(만드는 중 10초마다 다시 그릴 때) 자리를 지킨다 */
+  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const keepTop = log.scrollTop;
+  log.textContent = '';
+  if (!muTalk.length) log.appendChild(muEl('div', 'ai-msg assistant', muOpening()));
+  muTalk.forEach(m => log.appendChild(m.card ? muCardBubble(m) : m.job ? muJobBubble(m.job, isLocked) : muEl('div', `ai-msg ${m.role}${m.note ? ' mu-note' : ''}`, m.text)));
+  if (!muThinking && muFailed !== null) {
+    const note = muEl('div', 'ai-msg note chat-failed', '⚠ 보내지 못했습니다. 메시지는 입력칸에 그대로 있어요. ');
+    const retry = muEl('button', 'ai-chip', '다시 보내기');
+    retry.type = 'button'; retry.disabled = isLocked;
+    retry.addEventListener('click', () => muSend());
+    note.appendChild(retry);
+    log.appendChild(note);
+  }
+  if (muThinking) {
+    const typing = muEl('div', 'ai-msg assistant typing');
+    typing.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+    typing.appendChild(document.createTextNode(muThinking));
+    log.appendChild(typing);
+  }
+  log.scrollTop = nearBottom || muThinking ? log.scrollHeight : keepTop;
+  muRenderSuggest(isLocked);
+}
+function muRenderGo(locked) {
+  const isLocked = typeof locked === 'boolean' ? locked : AITabs.isBusy();
+  const ready = muBriefReady(muBrief);
+  $('muGo').disabled = !ready || isLocked;
+  $('muGoNote').textContent = !muProxy() ? '만들기는 비밀번호 로그인 때만 돼요' : ready ? `${MU_KIND_KO[muBrief.kind]} · ${muLen(muBrief.duration)} · 한 번에 2곡` : '';
+}
+function muAutoGrow() {
+  const input = $('muChatInput');
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(200, input.scrollHeight)}px`;
+}
+/* 지금 음악 대화를 비운다 (「＋ 새 대화」·로그아웃) — 답을 기다리던 대화와 만드는 중 확인은 버린다 */
+function muClearTalk() {
+  muTalkGen++;
+  muTalk = []; muBrief = null; muCardSig = ''; muFailed = null;
+  muJobs.clear();
+  clearTimeout(muPollTimer); muPollTimer = null;
+  Array.from(muPlayers.keys()).forEach(key => { if (key.startsWith('chat|')) muPlayers.delete(key); });
+  $('muChatInput').value = '';
+  muAutoGrow();
+}
+async function muSend(presetText) {
+  if (AITabs.isBusy()) return;
+  const input = $('muChatInput');
+  const fromChip = typeof presetText === 'string';
+  const text = (fromChip ? presetText : input.value).trim();
+  if (text === ACT_MAKE || text === ACT_AGAIN) return muMake();
+  if (text === ACT_LOGIN || text === ACT_RELOGIN) { muOpenLogin(); return; }
+  if (!text) { setAIStatus('error', '메시지를 입력하세요.'); input.focus(); return; }
+  const credentials = readDeepSeekCredentials();   // DeepSeek 키·모델 (없으면 안내하고 멈춤)
+  if (!credentials) return;
+  const userMessage = { role: 'user', text };
+  muFailed = null;
+  muTalk.push(userMessage);
+  if (!fromChip) input.value = '';
+  muAutoGrow();
+  let wantMake = false;
+  const myGen = muTalkGen;
+  await runAIJob(async () => {
+    setAIStatus('loading', '음악 도우미가 생각하며 답하고 있습니다...');
+    /* 콘티와 같은 방식: 생각 모드(low)로 묻고, 거부(400·422)되거나 잘리면 그 답만 생각 없이 다시 묻는다 */
+    let content = '', payload = null, reply = '', think = true;
+    const noThink = message => { think = false; muThinking = '답을 쓰고 있어요'; muRenderTalk(true); setAIStatus('loading', message); };
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const last = attempt === 2;
+      try {
+        content = (await callDeepSeek(credentials.apiKey, credentials.model, muApiMessages(), think
+          ? { effort: 'low', maxTokens: 16000 }
+          : { effort: 'none', temperature: 0.7, maxTokens: attempt === 1 ? 8000 : 16000 })).trim();
+      } catch (error) {
+        if (think && error && [400, 422].includes(error.status)) { noThink('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
+        if (!last && error && error.code === 'length') {
+          if (think) noThink('답이 길어 생각 없이 끝까지 다시 받고 있습니다...');
+          else setAIStatus('loading', '답이 길어 끝까지 다시 받고 있습니다...');
+          continue;
+        }
+        throw error;
+      }
+      if (!content) {
+        if (!last) { setAIStatus('loading', '빈 답이 와서 한 번 더 묻고 있습니다...'); continue; }
+        throw new Error('DeepSeek가 빈 답을 돌려줬습니다. 다시 보내 보세요.');
+      }
+      const parsed = parseAIJson(content);
+      payload = isPlainObject(parsed.value) ? parsed.value : null;
+      reply = payload ? muText(payload.reply, 4000) : content;
+      if (reply) break;
+      if (!last) { setAIStatus('loading', '답 형식이 어긋나 한 번 더 묻고 있습니다...'); continue; }
+      throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
+    }
+    if (myGen !== muTalkGen) return;   // 기다리는 동안 대화를 비웠으면(새 대화·로그아웃) 이 답은 버린다
+    const suggestions = payload && Array.isArray(payload.suggestions)
+      ? payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 3)
+      : [];
+    let modelReady = false;
+    if (payload) {
+      muBrief = muNormalizeBrief(payload.brief, muBrief);
+      wantMake = payload.make === true;
+      modelReady = payload.ready === true;
+    }
+    const ready = muBriefReady(muBrief);
+    if (ready && (modelReady || wantMake) && !wantMake && !suggestions.includes(ACT_MAKE)) suggestions.push(ACT_MAKE);
+    muTalk.push({ role: 'assistant', text: reply, suggestions });
+    /* 정한 음악이 바뀌었으면 작은 카드로 보여 준다 */
+    const sig = muBrief ? JSON.stringify(muBrief) : '';
+    if (muBrief && (muBrief.title || muBrief.style || muBrief.lyrics) && sig !== muCardSig) {
+      muCardSig = sig;
+      muTalk.push({ role: 'assistant', card: Object.assign({}, muBrief) });
+    }
+    setAIStatus('default', wantMake && ready ? '음악을 만들 준비를 합니다...'
+      : ready ? `다 정해졌어요. 「${ACT_MAKE}」를 누르면 만들어요.` : '정할 게 남았어요. 대화로 마저 정해요.');
+  }, [credentials.apiKey], {
+    onStart() { muThinking = '생각하며 답을 쓰고 있어요'; muRenderTalk(true); },
+    /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
+    onError() {
+      if (myGen !== muTalkGen) return;
+      muFailed = text;
+      const index = muTalk.indexOf(userMessage);
+      if (index !== -1) muTalk.splice(index, 1);
+      if (!fromChip) input.value = text;
+    },
+    onFinally() { muThinking = ''; muRenderTalk(); muRenderGo(); muAutoGrow(); input.focus(); }
+  });
+  if (myGen !== muTalkGen) return;
+  if (wantMake && muBriefReady(muBrief)) await muMake();
+}
+
+$('muGo').addEventListener('click', () => muMake());
+$('muRefresh').addEventListener('click', () => muLoadList());
+$('muChatSendBtn').addEventListener('click', () => muSend());
+$('muChatInput').addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();   // 폼 제출(다른 탭의 Enter 동작)로 번지지 않게
+  muSend();
+});
+$('muChatInput').addEventListener('input', muAutoGrow);
+$('muResetBtn').addEventListener('click', () => {
+  if (AITabs.isBusy()) return;
+  muClearTalk();
+  muRenderTalk(); muRenderGo();
+  setAIStatus('default', '음악 대화를 비웠어요. 만든 음악은 왼쪽 「🎵 음악」 목록에 그대로 있어요.');
+});
+function muShown() { const panel = $('aiPanelMusic'); return !!panel && !panel.hidden; }
+/* 로그아웃: 대화·정한 음악·목록을 비우고 확인을 멈춘다 — 같은 컴퓨터의 다음 사람에게 보이지 않게 */
+window.addEventListener('seedance:logout', () => {
+  muClearTalk();
+  muListGen++; muItems = []; muOpen.clear(); muPlayers.clear();
+  muListNote = '로그인하면 팀이 만든 음악이 여기에 보여요.';
+  muRenderList(); muRenderTalk(); muRenderGo();
+});
+/* 로그인: 보내는 곳(비밀번호 로그인인지)이 바뀔 수 있다 → 지난 목록을 지우고, 이 탭을 보고 있으면 다시 본다 */
+window.addEventListener('seedance:login', () => {
+  muListGen++; muItems = []; muOpen.clear(); muListNote = '';
+  if (muShown()) muLoadList(); else muRenderList();
+  muRenderTalk(); muRenderGo();
+});
+
+muRenderTalk(false);
+muRenderGo(false);
+muRenderList();
+/* 순서 30: 같은 순서 값끼리는 등록한 차례대로 놓인다. 이 스크립트는 콘티 뒤 · 생성 결과 앞에 있어서
+   탭 줄이 「… 🎨 콘티 · 🎵 음악 · 🎞 생성 결과」가 된다 (스크립트 자리를 옮기면 순서도 바뀐다) */
+AITabs.register({
+  key: 'music', label: '🎵 음악', panelId: 'aiPanelMusic', buttonId: 'aiTabMusic', order: 30,
+  onShow() { muRenderTalk(); muRenderGo(); muLoadList(); },
+  /* AI 컴포저가 일하는 동안(어느 탭이든) 이 탭의 입력칸도 잠근다 */
+  setLocked(locked) {
+    ['muChatInput', 'muChatSendBtn', 'muResetBtn'].forEach(id => { $(id).disabled = locked; });
+    muRenderGo(locked);
+    muRenderTalk(locked);
+  }
+});
+})();
+</script>
+
 <!-- ===== AI 컴포저 탭: 🎞 생성 결과 (Higgsfield) — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
 <script>
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다
@@ -9658,7 +10368,7 @@ AITabs.register({
     const sync = () => {
       const on = bar.querySelector('.ai-tab[aria-selected="true"]');
       const key = on ? (on.getAttribute('aria-controls') || '') : '';
-      document.body.dataset.mode = key === 'aiPanelChat' ? 'chat' : key === 'aiPanelUpgrade' ? 'upgrade' : key === 'aiPanelBoard' ? 'board' : key === 'aiPanelResults' ? 'results' : 'once';
+      document.body.dataset.mode = key === 'aiPanelChat' ? 'chat' : key === 'aiPanelUpgrade' ? 'upgrade' : key === 'aiPanelBoard' ? 'board' : key === 'aiPanelMusic' ? 'music' : key === 'aiPanelResults' ? 'results' : 'once';
     };
     new MutationObserver(sync).observe(bar, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
     sync();
@@ -9705,11 +10415,11 @@ AITabs.register({
     if (card) new MutationObserver(sync).observe(card, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
     sync();
     setView('plan');
-    /* 업그레이드·콘티 탭으로 가면 그 탭의 왼쪽 내용(영상 A / 콘티)을 바로 보여 준다 */
+    /* 업그레이드·콘티·음악 탭으로 가면 그 탭의 왼쪽 내용(영상 A / 콘티 / 음악 목록)을 바로 보여 준다 */
     let lastMode = document.body.dataset.mode;
     new MutationObserver(() => {
       const mode = document.body.dataset.mode;
-      if (mode !== lastMode && (mode === 'upgrade' || mode === 'board')) setView('plan');
+      if (mode !== lastMode && (mode === 'upgrade' || mode === 'board' || mode === 'music')) setView('plan');
       lastMode = mode;
     }).observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
   });
@@ -9753,8 +10463,8 @@ AITabs.register({
 
   /* ④ 좁은 화면 아래 탭바 — 축 설정 / 만들기 / 프롬프트 + 복사. 넓은 화면에서는 CSS가 숨긴다 */
   part('아래 탭바', () => {
-    /* 왼쪽 열 이름은 지금 탭에 따라 바뀐다 (CSS가 셋 중 하나만 보인다) */
-    const PANES = [['axes', '<span class="rt-for-plan">기획 카드</span><span class="rt-for-up">영상 A</span><span class="rt-for-board">콘티</span>'], ['make', '대화'], ['out', '프롬프트']];
+    /* 왼쪽 열 이름은 지금 탭에 따라 바뀐다 (CSS가 넷 중 하나만 보인다) */
+    const PANES = [['axes', '<span class="rt-for-plan">기획 카드</span><span class="rt-for-up">영상 A</span><span class="rt-for-board">콘티</span><span class="rt-for-music">음악</span>'], ['make', '대화'], ['out', '프롬프트']];
     const bar = document.createElement('nav');
     bar.className = 'pane-tabs';
     bar.setAttribute('aria-label', '화면 바꾸기');
