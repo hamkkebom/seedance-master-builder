@@ -153,6 +153,7 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   expect(system).toContain('"examples":["warm Korean ballad"');
   expect(system).toContain('"key":"v6wild"');
   expect(system).toContain('"slotMaxChars":60');
+  expect(system).toContain('"id":"exclude","title":"빼는 소리","max":200');   // 빼는 소리는 스타일 밖이라 200자까지
   expect(system).toContain('"defaults":{"kind":"bgm","model":"v6","length":"auto","variety":"exact"}');
   expect(system).toContain('"slotDefaults":{"lang":"Korean lyrics"}');
   expect(system).toContain('예시일 뿐');                            // 예시는 베끼지 말고 이 음악에 맞게 짓는다
@@ -474,10 +475,11 @@ test('음악 탭: 칸 글 다듬기 — 긴 템포도 BPM은 지키고, 낱말 �
     inst: 'warm piano, soft strings',
     ending: 'clean ending, no fade-out',                                                  // 아니라고 했다 → [End] 를 붙인다
     prod: 'sparse mix, no drums',                                                         // 「no drums」는 넣는 소리가 아니다
-    exclude: 'drums, vocal harmonies, string'                                             // drums 는 남고, string 은 악기 칸의 strings 와 부딪혀 버린다
+    exclude: 'drums, vocal harmonies, string, nursery-rhyme feel, childish sing-song, screaming'   // drums 는 남고, string 은 악기 칸의 strings 와 부딪혀 버린다 · 81자 — 다른 칸(60자)과 달리 200자까지라 뒤쪽도 남는다
   });
   const STYLE = 'Korean ballad, acoustic, a warm and gently swaying ocean breeze sunset atmosphere, relaxed, swaying like a slow beach walk, 85 BPM, warm piano, soft strings, female vocals, soft warm vocals, Korean lyrics, short verse-chorus song, clean ending, no fade-out, sparse mix, no drums';
   const STYLE2 = STYLE.replace('relaxed, swaying like a slow beach walk, 85 BPM', '96 BPM');
+  const NEG = 'drums, vocal harmonies, nursery-rhyme feel, childish sing-song, screaming';
   const st = await setup(page, { replies: [
     { reply: '정했어요.', suggestions: [], brief: tricky, ready: true, make: false },
     /* 템포를 숫자 하나로 · 분위기에 글이 아닌 값 → 분위기는 지난 값 그대로 */
@@ -486,7 +488,7 @@ test('음악 탭: 칸 글 다듬기 — 긴 템포도 BPM은 지키고, 낱말 �
   await talkUntilCard(page, '바닷가 노을 노래');
   const card = page.locator('#muChatLog .mu-card');
   await expect(card.locator('pre.mu-style')).toHaveText(STYLE);
-  await expect(card.locator('pre.mu-negative')).toHaveText('drums, vocal harmonies');
+  await expect(card.locator('pre.mu-negative')).toHaveText(NEG);
   await expect(card).not.toContainText('아직 정할 것');
   await card.locator('summary').click();
   await expect(card.locator('.mu-lyrics div')).toHaveText(`${LYRICS}\n[End]`);
@@ -495,12 +497,12 @@ test('음악 탭: 칸 글 다듬기 — 긴 템포도 BPM은 지키고, 낱말 �
   await page.locator('#muChatInput').press('Enter');
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
   const context = st.chats[1].messages.at(-1).content;
-  expect(context).toContain('수노에 보낼 빼는 소리: drums, vocal harmonies');   // AI도 실제로 보내는 빼는 소리를 본다
+  expect(context).toContain(`수노에 보낼 빼는 소리: ${NEG}`);   // AI도 실제로 보내는 빼는 소리를 본다
   await expect(page.locator('#muChatLog .mu-card').nth(1).locator('pre.mu-style')).toHaveText(STYLE2);
   page.on('dialog', dialog => dialog.dismiss());   // 확인 창은 없다 — 뜨면 취소돼 만들지 못한다
   await page.click('#muGo');
   await expect.poll(() => st.generate.length).toBe(1);
-  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: STYLE2, duration: 120, variety: 0, lyrics: `${LYRICS}\n[End]`, vocalGender: 'f', negativeTags: 'drums, vocal harmonies' });
+  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: STYLE2, duration: 120, variety: 0, lyrics: `${LYRICS}\n[End]`, vocalGender: 'f', negativeTags: NEG });
 });
 
 test('음악 탭: 모델(V6 Wild)·수노 변주·스타일 세기·실험성·직접 정한 길이를 고르면 카드에 보이고 그대로 보낸다', async ({ page }) => {

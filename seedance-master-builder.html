@@ -8646,7 +8646,10 @@ const MU_AXES = Object.freeze([
 ]);
 const MU_AXIS = new Map(MU_AXES.map(axis => [axis.id, axis]));
 /* 자유 칸 — AI가 이 음악·영상·기획에 맞게 짧은 영어 구절을 지어 쓴다. examples 는 예시일 뿐 (그대로 베끼지 않고 기획에 맞게) */
-const MU_SLOT_MAX = 60;   // 칸 하나의 글자 수 (넘으면 쉼표 앞에서 자른다)
+const MU_SLOT_MAX = 60;   // 칸 하나의 글자 수 (넘으면 쉼표 앞에서 자른다) — 스타일 칸 15개가 이어져도 수노 스타일 1000자 안에 들게
+/* 빼는 소리 칸은 스타일에 들어가지 않고 따로 negativeTags(1000자)로 가서 60자에 묶을 까닭이 없다 — 뺄 소리를 여러 개 적게 200자.
+   (2026-12-04 「KONG KONG」에서 60자에 걸려 「childish sing-song」이 조용히 잘렸다) */
+const MU_EXCLUDE_MAX = 200;
 const MU_SLOTS = Object.freeze([
   { id: 'genre', title: '장르', required: true, hint: '구체적으로 — 큰 장르 + 세부 느낌', examples: ['warm Korean ballad', 'lo-fi hip hop', 'cinematic orchestral', 'upbeat city pop', 'Korean trot', 'Korean traditional fusion'] },
   { id: 'era', title: '시대 느낌', examples: ['modern 2020s production', '1990s Korean pop', '1980s retro synth'] },
@@ -8662,7 +8665,7 @@ const MU_SLOTS = Object.freeze([
   { id: 'ending', title: '끝맺음', hint: '"fade"가 들어가면 페이드 아웃 (가사 끝에 [End]를 붙이지 않는다)', examples: ['clean ending', 'fade-out ending'] },
   { id: 'prod', title: '소리 질감', examples: ['polished modern studio production', 'warm analog sound', 'lo-fi texture, vinyl crackle'] },
   { id: 'use', title: '쓰임', examples: ['unobtrusive background, leaves space for voice-over', 'instantly catchy opening'] },
-  { id: 'exclude', title: '빼는 소리', hint: '쉼표로 나눈 영어 낱말 — 수노 negativeTags 로 간다. 다른 칸에 쓴 소리는 넣지 않는다', examples: ['vocals, humming', 'heavy drums', 'distorted guitar, autotune'] }
+  { id: 'exclude', title: '빼는 소리', max: MU_EXCLUDE_MAX, hint: '쉼표로 나눈 영어 낱말, 200자까지 — 스타일이 아니라 수노 negativeTags 로 간다. 다른 칸에 쓴 소리는 넣지 않는다', examples:['vocals, humming', 'heavy drums', 'distorted guitar, autotune'] }
 ]);
 const MU_SLOT = new Map(MU_SLOTS.map(slot => [slot.id, slot]));
 /* 비었을 때 메이커가 넣는 기본값 (장르·분위기·템포·악기는 대화로 정해야 한다) */
@@ -8744,12 +8747,12 @@ function muCutList(text, max) { if (text.length <= max) return text; const cut =
 /* 템포 칸의 BPM 숫자 (40~220). 없으면 0 */
 const MU_BPM_RE = /(?:^|\D)(\d{2,3})\s*bpm/i;
 function muBpm(tempo) { const m = MU_BPM_RE.exec(tempo || ''); const n = m ? Number(m[1]) : 0; return n >= 40 && n <= 220 ? n : 0; }
-/* 칸 글: 한 줄로, 꼬리표 글자([ ] { } < >)는 빼고, 60자까지. 배열로 오면 쉼표로 잇는다. 숫자도 글로 받는다 */
+/* 칸 글: 한 줄로, 꼬리표 글자([ ] { } < >)는 빼고, 60자까지(빼는 소리는 200자). 배열로 오면 쉼표로 잇는다. 숫자도 글로 받는다 */
 function muSlotText(value, id) {
   const items = Array.isArray(value) ? value : [value];
   let text = muTidy(items.filter(item => typeof item === 'string' || typeof item === 'number').map(item => String(item).replace(/[\[\]{}<>]/g, ' ').trim()).filter(Boolean).join(', '));
   if (id === 'tempo' && /^\d{2,3}$/.test(text)) text = `${text} BPM`;   // 템포를 숫자 하나로 보내면 BPM으로
-  const cut = muCut(text, MU_SLOT_MAX);
+  const cut = muCut(text, (MU_SLOT.get(id) || {}).max || MU_SLOT_MAX);
   const bpm = id === 'tempo' ? muBpm(text) : 0;
   if (!bpm || muBpm(cut)) return cut;
   /* 템포 칸이 길어 끝의 BPM 숫자가 잘려 나가면, 앞부분을 줄이고 BPM을 다시 붙인다 (BPM이 없으면 만들 수 없으니) */
@@ -9166,9 +9169,9 @@ const MU_RULES = [
   '만들 수 있는 것은 두 가지다: "bgm" = 영상 배경음악(가사·목소리 없는 연주곡), "song" = 가사 있는 노래. 음악은 수노(Suno) 최신 모델 V6로 만들고, 한 번 만들면 2곡이 나온다.',
   '꼭 필요한 것만 묻는다: 어떤 영상에 쓸지, 분위기, 길이, 가사가 있는지. 질문은 한 번에 한두 개. [컨텍스트]에 메이커 기획·컷이 있으면 먼저 그걸 보고 어울리는 음악을 바로 제안한다(묻기 전에 초안을 낸다). 사용자가 맡기면 빈 칸은 네가 채운다.',
   '음악은 [축 계약]의 두 가지로 정한다. (1) axes = 고정 축: 종류·모델·길이·목소리·수노 변주·스타일 세기·실험성. 보기 key만 고른다(하나씩). (2) slots = 칸: 장르·분위기·템포·악기 같은 칸마다 짧은 영어 구절을 네가 직접 지어 쓴다. 메이커가 칸 글과 고른 보기의 text를 정해진 순서(styleOrder)로 이어 수노 스타일 프롬프트를 만들고, 카드에 보인 그대로 수노에 보낸다. 그러니 스타일 문장을 따로 쓰지 않는다.',
-  '칸 쓰기 규칙: 칸 글은 이 영상·기획·대화에 맞게 새로 짓는다. examples는 쓰는 모양을 보여 주는 예시일 뿐 — 그대로 베끼지 말고 이 음악에 맞게 구체적으로 쓴다(예: 바닷가 새벽 장면이면 mood에 "quiet dawn by the sea, hopeful"). 칸 하나는 영어로 짧게, slotMaxChars(60자) 안쪽, 쉼표로 2~4개 낱말까지. 칸의 hint를 지킨다. 대괄호 같은 기호는 쓰지 않는다. only "song"인 칸은 노래에만 쓴다.',
+  '칸 쓰기 규칙: 칸 글은 이 영상·기획·대화에 맞게 새로 짓는다. examples는 쓰는 모양을 보여 주는 예시일 뿐 — 그대로 베끼지 말고 이 음악에 맞게 구체적으로 쓴다(예: 바닷가 새벽 장면이면 mood에 "quiet dawn by the sea, hopeful"). 칸 하나는 영어로 짧게, slotMaxChars(60자) 안쪽, 쉼표로 2~4개 낱말까지(칸에 max가 있으면 그 글자 수까지 — 빼는 소리 200자). 칸의 hint를 지킨다. 대괄호 같은 기호는 쓰지 않는다. only "song"인 칸은 노래에만 쓴다.',
   '꼭 채울 칸(required): genre·mood·tempo·inst, 노래면 lang도 — 그리고 노래면 목소리(vocal 축)를 꼭 고른다. tempo 칸에는 "NN BPM" 숫자(40~220 사이 숫자 하나)를 꼭 넣는다(예: "relaxed, 85 BPM") — 메이커가 그 숫자로 노래 길이를 계산한다. lang 칸을 비우면 기본값(Korean lyrics)으로 돌아간다. 나머지 칸(시대 느낌·조성·음색·부르는 방식·짜임·흐름·끝맺음·소리 질감·쓰임·빼는 소리)도 이 음악에 맞으면 채운다 — 흐름·끝맺음·소리 질감·쓰임은 웬만하면 채운다. 맞는 말이 없을 때만 비워 둔다.',
-  '빼는 소리(exclude 칸): 수노가 넣지 말아야 할 소리를 쉼표로 나눈 영어 낱말로. 다른 칸에 쓴 소리를 빼라고 하지 않는다(서로 부딪히면 메이커가 그 말을 버린다 — 실제로 보내는 값은 [컨텍스트]의 "수노에 보낼 빼는 소리" 줄). detail: 칸으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로, 200자 안쪽, 없으면 "".',
+  '빼는 소리(exclude 칸): 수노가 넣지 말아야 할 소리를 쉼표로 나눈 영어 낱말로, 200자 안쪽(스타일 문장이 아니라 따로 가서 다른 칸보다 길게 써도 된다). 다른 칸에 쓴 소리를 빼라고 하지 않는다(서로 부딪히면 메이커가 그 말을 버린다 — 실제로 보내는 값은 [컨텍스트]의 "수노에 보낼 빼는 소리" 줄). detail: 칸으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로, 200자 안쪽, 없으면 "".',
   '모델(model 축): 기본은 v6(최신). 사용자가 더 과감하고 개성 있게를 원하면 v6wild, 빠른 시안이면 v6mini.',
   '길이(length 축): 기본은 auto(자동) — 배경음악은 메이커 영상 길이 + 5초, 노래는 가사 줄 수와 tempo 칸의 BPM으로 메이커가 계산한다. 사용자가 길이를 말하면 맞는 보기를 고르고, 딱 맞는 보기가 없으면 custom과 durationSec(10~360 사이의 정수 초).',
   '수노 변주(variety 축): 기본은 exact(프롬프트 그대로 — 수노가 스타일 문장을 고쳐 쓰지 않는다). 사용자가 수노에게 맡기고 싶어 할 때만 바꾼다. 스타일 세기(weight)·실험성(weird)은 사용자가 원할 때만 정한다.',
@@ -9190,7 +9193,7 @@ const MU_CONTRACT = JSON.stringify({
     { options: axis.options.map(option => Object.assign({ key: option.k, label: option.label }, option.text ? { text: option.text } : {})) })),
   slots: MU_SLOTS.map(slot => Object.assign(
     { id: slot.id, title: slot.title },
-    slot.required ? { required: true } : {}, slot.only ? { only: slot.only } : {}, slot.hint ? { hint: slot.hint } : {},
+    slot.required ? { required: true } : {}, slot.only ? { only: slot.only } : {}, slot.max ? { max: slot.max } : {}, slot.hint ? { hint: slot.hint } : {},
     { examples: slot.examples })),
   slotMaxChars: MU_SLOT_MAX,
   defaults: MU_DEFAULTS,
