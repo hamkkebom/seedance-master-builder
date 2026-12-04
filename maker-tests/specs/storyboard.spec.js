@@ -197,13 +197,13 @@ test('콘티 탭: 대화로 기획 → 콘티 그리기 → 대화로 컷 고치
   expect(chats[3].messages.at(-1).content).toContain('콘티: 지금 기획 카드대로 그린 콘티가 있다');
   await expect(page.locator('#sbGo')).toHaveText('🎨 다시 그리기');
 
-  /* 마지막 콘티로 영상 만들기 → 연필이면 한 번 묻고(기획은 그대로라 「바뀌었어요」는 묻지 않는다), 「🎞 생성 결과」 탭에 콘티 번호를 넘긴다 */
+  /* 마지막 콘티로 영상 만들기 → 「🎞 생성 결과」 탭에 만들기만 부탁한다. 콘티 그림은 넘기지 않으니
+     연필 콘티여도 묻지 않고, 기획은 그대로라 「바뀌었어요」도 묻지 않는다 */
   const askedBefore = asked.length;
   await page.locator('#sbChatLog .sb-msg-board').last().locator('.ai-chip', { hasText: '이 콘티로 영상 만들기' }).click();
   await expect.poll(() => page.evaluate(() => window.__made.length)).toBe(1);
-  expect(asked.slice(askedBefore)).toHaveLength(1);
-  expect(asked.at(-1)).toContain('연필 콘티는 그림체까지');
-  expect(await page.evaluate(() => window.__made[0])).toEqual({ boardId: 'board-2' });
+  expect(asked.slice(askedBefore)).toHaveLength(0);
+  expect(await page.evaluate(() => window.__made[0])).toBeNull();
   expect(await page.evaluate(() => window.__composed.length)).toBe(2);
 
   /* 다른 탭(자유대화 등)이 메이커를 바꾸면 알아챈다 — 다시 그리면 이 기획으로 장면을 다시 채운다 */

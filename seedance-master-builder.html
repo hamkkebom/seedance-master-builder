@@ -8429,15 +8429,16 @@ function cutTable(rows) {
   wrap.appendChild(t);
   return wrap;
 }
-/* 이 콘티로 영상 만들기 → 「🎞 생성 결과」 탭이 받는다 (탭끼리는 이벤트로만 이야기) */
+/* 이 콘티로 영상 만들기 → 「🎞 생성 결과」 탭이 받는다 (탭끼리는 이벤트로만 이야기)
+   콘티 그림은 붙이지 않는다 — 영상은 이 콘티를 그린 프롬프트로 만든다. 그림을 참조로 붙이면 빛·질감·색이
+   그림 수준으로 눌렸다 (2026-12-04 「쌍가락지」 콘티 첨부 vs 없음 비교). 그림이 꼭 필요하면 만들기 창의 「🎨 콘티 가져오기」로 */
 function makeVideo(info) {
   if (!info) { setAIStatus('error', '먼저 콘티를 그려 주세요.'); return; }
   const item = boards.find(board => board.id === info.id);
   if (!item || item.status !== 'completed' || !item.image_url) { setAIStatus('error', '콘티를 아직 그리는 중이에요. 다 그려지면 눌러 주세요.'); return; }
-  if (info.style && info.style !== 'photo' && !confirm('연필 콘티는 그림체까지 영상에 옮겨져요. 실사 스틸 콘티를 권해요. 그래도 이 콘티로 만들까요?')) return;
   if (needsCompose() && talk.some(message => message.board && message.board.id === info.id)
     && !confirm('콘티를 그린 뒤 기획이나 메이커 내용이 바뀌어서, 지금 프롬프트는 이 콘티와 달라요 (「🎨 다시 그리기」를 누르면 맞춰져요). 그래도 지금 콘티로 만들까요?')) return;
-  window.dispatchEvent(new CustomEvent('seedance:make-video', { detail: { boardId: info.id } }));
+  window.dispatchEvent(new CustomEvent('seedance:make-video'));
 }
 function renderList() {
   const list = $('sbList');
@@ -8455,7 +8456,7 @@ function renderList() {
     if (item.image_url) { const a = el('a', '', '🔍 크게 보기 · 저장'); a.href = item.image_url; a.target = '_blank'; a.rel = 'noopener'; top.appendChild(a); }
     if (item.status === 'completed' && item.image_url) {
       const mk = el('button', 'btn primary sb-make', ACT_VIDEO); mk.type = 'button';
-      mk.addEventListener('click', () => makeVideo({ id: item.id, style: table ? table.style : '' }));
+      mk.addEventListener('click', () => makeVideo({ id: item.id }));
       top.appendChild(mk);
     }
     card.appendChild(top);
@@ -8614,8 +8615,8 @@ const BOARD_RULES = [
   '이 대화는 「🎨 콘티」 탭이다. 기획을 마치면 영상을 만들기 전에 컷 구성을 「콘티 한 장」(모든 컷을 한 장에 그린 그림)으로 먼저 그려 보고, 사용자가 그림을 보며 컷별로 고친 뒤 영상을 만든다. 이 탭에는 「마무리」 버튼이 없다 — "마무리를 누르라"고 하지 않는다.',
   '모든 컷(장면·카메라)이 정해지면 컷마다 한 줄로 요약하고 "콘티로 그려 볼까요?"라고 묻는다. 콘티 한 장은 약 2크레딧이라 영상보다 훨씬 싸다.',
   'draw: 사용자가 콘티를 그리라고(다시 그리라고) 분명히 말했을 때만 true(예: "그려 줘", "콘티 보여 줘", "다시 그려", "알아서 채워서 그려 줘"). 그 밖에는 false. 사용자가 맡기면 빈 칸을 네가 채우고 draw를 true로 한다.',
-  'boardStyle: 기본 "photo"(실사 스틸 — 영상과 같은 느낌). 사용자가 연필·스케치 콘티를 원하면 "pencil". 연필 콘티로 영상을 만들면 그림체까지 영상에 옮겨질 수 있다고 한 번 알려 준다.',
-  '[컨텍스트]의 "콘티" 줄이 지금 콘티 상태다. 콘티를 그린 뒤 사용자가 "3번 컷 더 가까이"처럼 고치면 plan.cuts의 그 컷만 고치고, reply에서 무엇을 바꿨는지 말한 뒤 다시 그릴지 묻는다. 그림이 마음에 든다고 하면 「🎞 이 콘티로 영상 만들기」를 누르면 된다고 알려 준다.',
+  'boardStyle: 기본 "photo"(실사 스틸 — 영상과 같은 느낌). 사용자가 연필·스케치 콘티를 원하면 "pencil".',
+  '[컨텍스트]의 "콘티" 줄이 지금 콘티 상태다. 콘티를 그린 뒤 사용자가 "3번 컷 더 가까이"처럼 고치면 plan.cuts의 그 컷만 고치고, reply에서 무엇을 바꿨는지 말한 뒤 다시 그릴지 묻는다. 그림이 마음에 든다고 하면 「🎞 이 콘티로 영상 만들기」를 누르면 된다고 알려 준다. 영상은 콘티 그림을 붙이지 않고 이 콘티를 그린 프롬프트로 만든다 — 그림을 붙이면 빛·질감이 그림 수준으로 눌린다. "그림대로 똑같이 나오느냐"고 물으면 컷 구성은 같지만 화면은 새로 만들어진다고 말한다.',
   '출력 json의 맨 바깥에 "draw":false,"boardStyle":"photo"를 함께 넣는다.'
 ].join('\n');
 function rulesText() {
@@ -10872,8 +10873,10 @@ $('hfRefsFile').addEventListener('change', async event => {
   }
   renderRefs(); checkReady(); updateCost();
 });
-/* 콘티 탭에서 만든 콘티 그림을 참조 사진(图N)으로 넣는다 — 실사 스틸 콘티를 참조로 넣으면 구도·인물·옷·색이 따라온다
-   (2026-11-30 효심말벗 시험). 연필 콘티는 그림체까지 영상에 옮겨져 실패했다. 그림은 도우미가 대신 받아 준다(v6) */
+/* 콘티 탭에서 만든 콘티 그림을 참조 사진(图N)으로 넣는다 — 「🎨 콘티 가져오기」로 사람이 고를 때만.
+   실사 스틸 콘티를 넣으면 구도·인물·옷·색이 따라오지만(2026-11-30 효심말벗 시험), 빛·질감·색이 그림 수준으로 눌려
+   영상 표현이 떨어졌다(2026-12-04 쌍가락지 비교) → 「이 콘티로 영상 만들기」는 그림을 자동으로 붙이지 않는다.
+   연필 콘티는 그림체까지 영상에 옮겨져 실패했다. 그림은 도우미가 대신 받아 준다(v6) */
 const BOARD_REF_VERSION = 6;
 async function addBoardRef(id) {
   if (refs.length >= MAX_REFS) { showToast(`참조 사진은 ${MAX_REFS}장까지예요`, true); return false; }
@@ -10900,7 +10903,7 @@ async function openBoardPick() {
   catch (e) { box.textContent = ''; box.appendChild(el('small', '', String(e.message || e))); return; }
   box.textContent = '';
   if (!items.length) { box.appendChild(el('small', '', '아직 만든 콘티가 없어요. 「🎨 콘티」 탭에서 먼저 만들어 주세요.')); return; }
-  box.appendChild(el('small', '', '눌러서 참조 사진으로 넣어요. 실사 스틸 콘티가 잘 따라가요 — 연필 콘티는 그림체까지 영상에 옮겨져요.'));
+  box.appendChild(el('small', '', '눌러서 참조 사진으로 넣어요. 구도는 따라오지만 빛·질감이 그림 수준으로 눌릴 수 있어요 — 보통은 넣지 않는 게 나아요. 연필 콘티는 그림체까지 영상에 옮겨져요.'));
   const row = el('div', 'hf-board-row');
   items.slice(0, 12).forEach(item => {
     const b = el('button'); b.type = 'button'; b.title = '이 콘티를 참조로 넣기';
@@ -10991,12 +10994,11 @@ async function confirmGenerate() {
 let pendingCreate = null;   // 서버에서 접수됐는지 모르는 만들기 { sig, id }
 let creating = null;        // 지금 접수하는 중인 만들기 { session } — 다시 누르기를 막는다
 function createBusy() { return !!creating && creating.session === session; }
-// 대화의 「🎞 바로 영상 만들기」 칩 (자유대화 탭이 보낸다 — 탭끼리는 이벤트로만 이야기)
-window.addEventListener('seedance:make-video', event => {
-  const boardId = event && event.detail && event.detail.boardId;
+// 대화의 「🎞 바로 영상 만들기」 칩, 콘티 탭의 「🎞 이 콘티로 영상 만들기」 (탭끼리는 이벤트로만 이야기)
+// 콘티 그림은 붙이지 않는다 — 위 addBoardRef 설명
+window.addEventListener('seedance:make-video', () => {
   if (!canUse()) { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } return; }
   openConfirm();
-  if (boardId) addBoardRef(boardId);
 });
 
 const copy = $('copyBtn');
