@@ -60,7 +60,7 @@ const tty = require('node:tty');
 const VERSION_LINE = 'higgsfield 1.1.20 (3f9c2ab) built 2026-07-27T23:05:11Z';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VERBS = ['account', 'workspace', 'generate', 'auth'];
-const MEDIA_FLAGS = ['--image-references', '--start-image', '--end-image'];
+const MEDIA_FLAGS = ['--image-references', '--start-image', '--end-image', '--audio-references'];
 const FATAL = 97;   // 가짜 CLI 자신의 문제(설정·시나리오)로 끝낼 때
 // 부른 쪽의 번호는 뜨자마자 적어 둔다 — 나중에(hang 에 들어가서) 물으면, 그 사이 부른 쪽이 죽은 경우
 // Linux 에서는 새 부모(1번)가 나와 「부른 쪽이 죽었다」를 영영 알아채지 못한다
