@@ -356,6 +356,44 @@ test('음악 탭: 노래 자동 길이는 가사 줄 수·템포 칸의 BPM으�
   await expect(page.locator('#muChatLog .mu-card').nth(1).locator('pre.mu-style')).toHaveText(FADE_STYLE);
 });
 
+test('음악 탭: 길이를 정한 노래는 가사 줄 수를 그 길이에 맞춘다 — 넘치면 「가사 줄이기」로 남겨 만들지 않고, 줄이면 만든다', async ({ page }) => {
+  /* 2026-12-04 실제로: 1분으로 정하고 가사 18줄을 보냈더니 수노가 2분 18초·2분 17초를 만들었다 (가사를 다 부르느라) */
+  const LONG = '[Intro]\n[Verse]\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요\n창밖에 새가 노래해\n오늘도 하루가 열려요\n'
+    + '[Chorus]\n괜찮아요 오늘도\n천천히 걸어가요\n손을 잡고 함께\n천천히 걸어가요\n[Verse 2]\n저녁 노을 물들면\n전화 한 통 걸어요\n보고 싶은 그 목소리\n오늘도 고마워요';
+  const SHORT = '[Verse]\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요\n창밖에 새가 노래해\n오늘도 하루가 열려요\n'
+    + '[Chorus]\n괜찮아요 오늘도\n천천히 걸어가요\n손을 잡고 함께\n천천히 걸어가요';
+  const minute = withAxes(SONG, { length: ['60'] });
+  const st = await setup(page, { replies: [
+    { reply: '1분짜리 노래로 가사를 써 봤어요. 이대로 만들까요?', suggestions: ['조금 더 밝게'], brief: Object.assign({}, minute, { lyrics: LONG }), ready: true, make: false },
+    { reply: '1분에 맞게 가사를 8줄로 줄였어요. 이대로 만들까요?', suggestions: [], brief: Object.assign({}, minute, { lyrics: SHORT }), ready: true, make: false }
+  ] });
+  /* 셈: 부르는 한 줄 = 2마디(72 BPM이면 6.7초), [Intro] = 4마디, 끝에 여유 5초 — 정한 길이를 2초 넘게 넘지 않는 줄 수까지.
+     1분이면 [Intro]가 있을 때 6줄(6.7×6 + 13.3 + 5 = 58.3초), 없으면 8줄(6.7×8 + 5 = 58.3초) */
+  await talkUntilCard(page, '할머니께 드리는 1분짜리 노래');
+  const card = page.locator('#muChatLog .mu-card');
+  await expect(card).toContainText('1분 (가사 12줄이면 약 1분 40초)');
+  await expect(card.locator('dd').last()).toHaveText('가사 줄이기 (1분이면 부르는 줄 6줄까지)');
+  await expect(page.locator('#muGo')).toBeDisabled();                  // AI가 ready라고 해도 가사가 길면 만들지 않는다
+  await expect(page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' })).toHaveCount(0);
+  await expect(page.locator('#muChatSuggest .ai-chip').first()).toHaveText('가사를 6줄로 줄여 줘');
+
+  await page.locator('#muChatSuggest .ai-chip').first().click();
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
+  /* 두 번째 물음의 [컨텍스트]: 가사 줄 한도와 아직 정할 것 */
+  const context = st.chats[1].messages.at(-1).content;
+  expect(context).toContain('가사 줄 한도: 부르는 줄 6줄까지 (1분 · 72 BPM · 연주 꼬리표 4마디를 빼면 8줄까지) — 지금 12줄');
+  expect(context).toContain('아직 정할 것: 가사 줄이기 (1분이면 부르는 줄 6줄까지)');
+  expect(st.chats[0].messages[0].content).toContain('가사 줄 한도');   // 규칙에도 셈법이 있다
+  const card2 = page.locator('#muChatLog .mu-card').nth(1);
+  await expect(card2).not.toContainText('아직 정할 것');
+  await expect(card2.locator('summary')).toHaveText('가사 보기 (8줄 · 이대로 보내요)');
+  await expect(page.locator('#muGo')).toBeEnabled();
+  page.on('dialog', dialog => dialog.dismiss());   // 확인 창은 없다 — 뜨면 취소돼 만들지 못한다
+  await page.click('#muGo');
+  await expect.poll(() => st.generate.length).toBe(1);
+  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: SONG_STYLE, duration: 60, variety: 0, lyrics: `${SHORT}\n[End]`, vocalGender: 'f' });
+});
+
 test('음악 탭: AI가 brief를 일부만 돌려줘도 정한 음악을 지우지 않고, 부딪히는 빼는 소리는 버린다', async ({ page }) => {
   const SINGRAP_STYLE = 'Korean ballad, warm, comforting, slow, 72 BPM, piano, strings, female vocals, soft warm vocals, sung hooks with rap verses, Korean lyrics, short verse-chorus song';
   const st = await setup(page, { replies: [
