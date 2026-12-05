@@ -15,7 +15,7 @@
 // (인자 없는 「node --test」는 test/ 아래 파일을 모두 시험 파일로 돌린다. npm test 는 test/*.test.mjs 만 돌리지만,
 //  누가 손으로 인자 없이 쳐도 깨지지 않게 — 맨 아래 참고)
 //   { argv, envKeys, env, stdin, hasStdin, at, pid, files, rule }
-//   argv     받은 인자 그대로. 사진 인자(--image-references= · --start-image= · --end-image=)의 값이
+//   argv     받은 인자 그대로. 사진 · 노래 · 영상 인자(--image-references= · --start-image= · --end-image= · --audio-references= · --video-references=)의 값이
 //            실제 파일이면 --이름=<file:확장자:바이트:sha256> 으로 바꾼다 (임시 폴더가 달라도 같게 비교)
 //   envKeys  환경 변수 「이름」만, 정렬. 값은 적지 않는다
 //   env      시험이 값을 확인하는 네 가지만: HIGGSFIELD_CREDENTIALS_PATH · HIGGSFIELD_CONFIG_PATH ·
@@ -60,7 +60,7 @@ const tty = require('node:tty');
 const VERSION_LINE = 'higgsfield 1.1.20 (3f9c2ab) built 2026-07-27T23:05:11Z';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VERBS = ['account', 'workspace', 'generate', 'auth'];
-const MEDIA_FLAGS = ['--image-references', '--start-image', '--end-image', '--audio-references'];
+const MEDIA_FLAGS = ['--image-references', '--start-image', '--end-image', '--audio-references', '--video-references'];
 const FATAL = 97;   // 가짜 CLI 자신의 문제(설정·시나리오)로 끝낼 때
 // 부른 쪽의 번호는 뜨자마자 적어 둔다 — 나중에(hang 에 들어가서) 물으면, 그 사이 부른 쪽이 죽은 경우
 // Linux 에서는 새 부모(1번)가 나와 「부른 쪽이 죽었다」를 영영 알아채지 못한다

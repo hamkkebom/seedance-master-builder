@@ -8,6 +8,7 @@ import { MAX_IMAGE_BYTES, saveImages, saveSong } from './images.mjs';
 import { describeError } from './log.mjs';
 import { maskEmail } from './login.mjs';
 import { AppError, badInput, fail, INPUT } from './messages.mjs';
+import { PREV_SECONDS, PREV_SECONDS_RANGE } from './prev-clip.mjs';
 
 // 메이커가 보낸 값 → 글. JSON 으로도 String() 이 던지는 값을 보낼 수 있다({"toString":1,"valueOf":1}) →
 // 코드 오류(500)로 떨어지지 않게 그 칸의 400 으로 답한다
@@ -23,6 +24,7 @@ const RESOLUTIONS = ['480p', '720p', '1080p'];
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_IMAGES = 9;
 export const MAX_SONGS = 1;   // 영상 하나에 노래 조각 하나
+export const MAX_VIDEOS = 1;  // 영상 하나에 앞 편 영상 하나
 const MAX_GEN_BODY = Math.ceil((MAX_IMAGES * MAX_IMAGE_BYTES * 4) / 3) + 256 * 1024;   // 사진 9장(base64) + 여유
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -32,17 +34,24 @@ export const safeUrl = (u) => (/^https:\/\//i.test(String(u || '')) ? String(u) 
 
 // 작업에 붙은 노래(오디오 참조)인가 — Higgsfield 는 medias 에 사진과 같이 넣고 role 'audio' · type 'audio_input' 으로 가른다
 const isSong = (m) => !!m && typeof m === 'object' && (m.role === 'audio' || (!!m.data && m.data.type === 'audio_input'));
+// 작업에 붙은 참조 영상(앞 편 영상의 끝부분)인가 — role 'video' · type 'video_input'
+const isVideo = (m) => !!m && typeof m === 'object' && (m.role === 'video' || (!!m.data && m.data.type === 'video_input'));
 const idOf = (m) => String((m && ((m.data && m.data.id) || m.id)) || m || '');
 
 // 작업에 붙은 참조 사진의 Higgsfield 미디어 id (초안을 확정할 때 그대로 다시 넘긴다).
-// 도우미에서 옮겼고, 노래만 뺐다 — 노래를 붙인 초안을 확정하면 노래가 사진(--image-references)으로 넘어갔다
+// 도우미에서 옮겼고, 노래 · 참조 영상만 뺐다 — 노래를 붙인 초안을 확정하면 노래가 사진(--image-references)으로 넘어갔다
 export function mediaIds(p) {
   const list = Array.isArray(p.medias) ? p.medias : Array.isArray(p.image_references) ? p.image_references : [];
-  return list.filter((m) => !isSong(m)).map(idOf).filter((id) => UUID.test(id));
+  return list.filter((m) => !isSong(m) && !isVideo(m)).map(idOf).filter((id) => UUID.test(id));
 }
 // 작업에 붙은 노래의 미디어 id (서버에만 있다 — 초안을 확정할 때 --audio-references 로 다시 넘긴다)
 export function songIds(p) {
   const list = Array.isArray(p.medias) ? p.medias.filter(isSong) : Array.isArray(p.audio_references) ? p.audio_references : [];
+  return list.map(idOf).filter((id) => UUID.test(id));
+}
+// 작업에 붙은 참조 영상의 미디어 id (서버에만 있다 — 초안을 확정할 때 --video-references 로 다시 넘긴다)
+export function videoIds(p) {
+  const list = Array.isArray(p.medias) ? p.medias.filter(isVideo) : Array.isArray(p.video_references) ? p.video_references : [];
   return list.map(idOf).filter((id) => UUID.test(id));
 }
 
@@ -61,6 +70,7 @@ export function toItem(job) {
     video_url: safeUrl(job.result_url),
   };
   if (songIds(p).length) item.song = true;   // 노래를 붙여 만든 영상 (서버에만 있는 칸 — 없으면 칸도 없다)
+  if (videoIds(p).length) item.prev = true;   // 앞 편 영상을 이어 받아 만든 영상 (서버에만 있는 칸 — 없으면 칸도 없다)
   return item;
 }
 
@@ -148,16 +158,18 @@ async function list(ctx, call) {
 
 const placeholder = (i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;   // 값만 물을 때 쓰는 가짜 사진 번호
 
-// 예상 크레딧을 묻는 인자 — /cost 와 「만들기 전 크레딧 확인」이 함께 쓴다 (순서: 초안 → 초안 확정 → 사진 → 노래)
-export function videoCostArgs({ model, duration, aspect, resolution, audio, draft, fromDraft, images, songs }) {
+// 예상 크레딧을 묻는 인자 — /cost 와 「만들기 전 크레딧 확인」이 함께 쓴다 (순서: 초안 → 초안 확정 → 사진 → 영상 → 노래)
+export function videoCostArgs({ model, duration, aspect, resolution, audio, draft, fromDraft, images, songs, videos }) {
   const magi = model === 'magi_2';
   const extra = [];
   if (!magi && draft) extra.push('--draft=true');
   if (fromDraft && !magi) extra.push('--draft=false', `--draft_job_id=${fromDraft}`);
   const refs = Math.min(MAX_IMAGES, Math.max(0, Math.round(Number(images) || 0)));
   const tunes = Math.min(MAX_SONGS, Math.max(0, Math.round(Number(songs) || 0)));
-  if ((refs || tunes) && !magi) extra.push('--mode=omni_reference');
+  const clips = Math.min(MAX_VIDEOS, Math.max(0, Math.round(Number(videos) || 0)));
+  if ((refs || tunes || clips) && !magi) extra.push('--mode=omni_reference');
   for (let i = 0; i < refs; i += 1) extra.push(`--image-references=${placeholder(i)}`);
+  for (let i = 0; i < clips; i += 1) extra.push(`--video-references=${placeholder(MAX_IMAGES + MAX_SONGS + i)}`);
   for (let i = 0; i < tunes; i += 1) extra.push(`--audio-references=${placeholder(MAX_IMAGES + i)}`);
   return ['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
     `--resolution=${magi ? '1080p' : resolution}`, `--generate_audio=${audio}`, ...extra];
@@ -175,7 +187,7 @@ async function cost(ctx, call) {
   if (fromDraft && model !== 'magi_2' && !UUID.test(fromDraft)) throw badInput(400, INPUT.bad_value);
   const args = videoCostArgs({
     model, duration, aspect, resolution, audio: q.get('generate_audio') !== 'false',
-    draft: q.get('draft') === 'true', fromDraft, images: q.get('images'), songs: q.get('songs'),
+    draft: q.get('draft') === 'true', fromDraft, images: q.get('images'), songs: q.get('songs'), videos: q.get('videos'),
   });
   return { body: { credits: await readCost(ctx, args) } };
 }
@@ -202,6 +214,32 @@ async function confirmDraft(ctx, id, job) {
   return draftJob;
 }
 
+// 앞 편 영상 칸 { job, seconds? } → { id, seconds } | null (없음). 서버에만 있는 칸이다 — 도우미는 받지 않는다
+function readPrev(v) {
+  if (v === undefined || v === null || v === '') return null;
+  if (!isObject(v) || typeof v.job !== 'string' || !UUID.test(v.job)) throw badInput(400, INPUT.prev_id);
+  const [min, max] = PREV_SECONDS_RANGE;
+  if (v.seconds === undefined || v.seconds === null) return { id: v.job, seconds: PREV_SECONDS };
+  if (!Number.isInteger(v.seconds) || v.seconds < min || v.seconds > max) throw badInput(400, INPUT.prev_seconds);
+  return { id: v.job, seconds: v.seconds };
+}
+
+// 앞 편 영상의 끝 N초를 받아 잘라 둔다 → { path, cleanup }. 초안 확정과 같은 규칙으로 계정을 본다:
+// 앞 편을 만든 계정과 지금 고른 계정이 다르면 받지 않는다. 모두 프로그램(만들기)을 띄우기 전이다
+async function prevClip(ctx, prev, job) {
+  if (!ctx.prevClips.usable()) throw fail('prev_unsupported');   // 서버에 자르는 프로그램이 없다
+  const owner = ctx.accounts.ownerOf(prev.id);   // undefined = 이 서버로 만든 것이 아님 (지금 계정으로 본다)
+  if (owner === null) throw fail('account_missing');
+  if (owner && owner !== ctx.slot) throw fail('prev_other_account', { account: maskEmail(owner.account) });
+  const prevJob = await readJob(ctx, prev.id);   // 다른 읽기와 같이 5초 기억한다
+  if (job.abandoned) throw fail('busy');
+  if (!prevJob || !isVideoJob(prevJob)) throw badInput(400, INPUT.prev_missing);
+  if (String(prevJob.status) !== 'completed') throw badInput(409, INPUT.prev_pending);
+  const src = safeUrl(prevJob.result_url);
+  if (!src) throw badInput(400, INPUT.prev_missing);
+  return ctx.prevClips.make(src, prev.seconds, { abandoned: () => job.abandoned });
+}
+
 // 요청 본문 → 띄울 인자. 검사 순서와 문장은 도우미와 같다 (값은 자기 검사 바로 앞에서 글로 바꾼다 — 순서를 지키려고)
 async function prepareVideo(ctx, body, job) {
   let b = body;
@@ -209,7 +247,7 @@ async function prepareVideo(ctx, body, job) {
   let draftJob = null;
   if (fromDraft) {
     if (!UUID.test(fromDraft)) throw badInput(400, INPUT.draft_id);
-    b = { ...b, images: [], audio: '' };   // 초안 확정은 보낸 사진 · 노래를 쓰지 않는다 → 기다리기 전에 놓는다
+    b = { ...b, images: [], audio: '', prev: null };   // 초안 확정은 보낸 사진 · 노래 · 앞 편 영상을 쓰지 않는다 → 기다리기 전에 놓는다
     draftJob = await confirmDraft(ctx, fromDraft, job);
     const dp = draftJob.params || {};
     b = { ...b, prompt: dp.prompt, duration: dp.duration, aspect_ratio: dp.aspect_ratio, generate_audio: dp.generate_audio !== false && dp.generate_audio !== 'False', images: [], audio: '' };
@@ -229,6 +267,7 @@ async function prepareVideo(ctx, body, job) {
   if (!RATIOS.includes(aspect)) throw badInput(400, INPUT.ratio);
   const resolution = magi ? '1080p' : asText(b.resolution || '720p', INPUT.resolution);
   if (!RESOLUTIONS.includes(resolution)) throw badInput(400, INPUT.resolution);
+  const prev = fromDraft ? null : readPrev(b.prev);   // 앞 편 영상 칸의 모양만 먼저 본다 (받기 · 자르기는 맨 뒤)
   videoRoom(ctx, duration);   // 사진을 풀기 전에 한 번 더 (진짜 확인은 띄우는 순간의 reserve)
   const photos = saveImages(b.images, { max: MAX_IMAGES });
   const refIds = draftJob ? mediaIds(draftJob.params || {}) : [];
@@ -241,25 +280,40 @@ async function prepareVideo(ctx, body, job) {
     if (sent && magi && frames) throw badInput(400, INPUT.song_frames);   // MAGI-2 는 첫·끝 장면 사진과 참조를 함께 받지 않는다
     song = saveSong(fromDraft ? '' : b.audio, { maxSeconds: duration });
   } catch (e) { photos.cleanup(); throw e; }
+  // 앞 편 영상의 끝 N초 (서버에만 있는 칸). 초안 확정은 보낸 칸 대신 초안에 붙었던 영상을 그대로 쓴다.
+  // 다른 검사가 다 끝난 뒤에 받고 자른다 — 실패하면 먼저 풀어 둔 사진 · 노래도 지운다
+  let clip = { path: '', cleanup: () => true };
+  if (prev) {
+    try {
+      if (magi && frames) throw badInput(400, INPUT.prev_frames);   // MAGI-2 는 첫·끝 장면 사진과 참조를 함께 받지 않는다
+      clip = await prevClip(ctx, prev, job);
+    } catch (e) { photos.cleanup(); song.cleanup(); throw e; }
+  }
   const tunes = song.path ? [song.path] : draftJob ? songIds(draftJob.params || {}) : [];
-  const saved = { paths: photos.paths, cleanup: () => { const a = photos.cleanup(); const c = song.cleanup(); return a && c; } };
+  const clips = clip.path ? [clip.path] : draftJob ? videoIds(draftJob.params || {}) : [];
+  const saved = {
+    paths: photos.paths,
+    cleanup: () => { const a = photos.cleanup(); const c = song.cleanup(); const v = clip.cleanup(); return a && c && v; },
+  };
   const args = ['generate', 'create', model, `--prompt=${prompt}`, `--duration=${duration}`,
     `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`];
   if (magi) args.push('--enhance_prompt=false');   // 비교해 보니 메이커 프롬프트 그대로가 가장 좋았다
-  if (!magi && (frames || refs.length || tunes.length)) args.push('--mode=omni_reference');   // Seedance 는 참조가 하나라도 있으면
+  if (!magi && (frames || refs.length || tunes.length || clips.length)) args.push('--mode=omni_reference');   // Seedance 는 참조가 하나라도 있으면
   if (frames) {
     args.push(`--start-image=${photos.paths[0]}`, `--end-image=${photos.paths[1]}`);
   } else if (refs.length) {
     refs.forEach((ref) => args.push(`--image-references=${ref}`));
   }
+  clips.forEach((ref) => args.push(`--video-references=${ref}`));
   tunes.forEach((ref) => args.push(`--audio-references=${ref}`));
   if (draft) args.push('--draft=true');
   if (fromDraft) args.push('--draft=false', `--draft_job_id=${fromDraft}`);
   const audit = { model, seconds: duration, resolution, draft, fromDraft: !!fromDraft, refs: refs.length };
   if (tunes.length) audit.song = true;   // 노래가 없으면 칸도 없다 (로그 모양이 예전과 같게)
+  if (clips.length) audit.prev = true;   // 앞 편 영상도 같다
   return {
     args, saved, seconds: duration,
-    costArgs: videoCostArgs({ model, duration, aspect, resolution, audio, draft, fromDraft, images: refs.length, songs: tunes.length }),
+    costArgs: videoCostArgs({ model, duration, aspect, resolution, audio, draft, fromDraft, images: refs.length, songs: tunes.length, videos: clips.length }),
     audit,
   };
 }

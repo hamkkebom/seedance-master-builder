@@ -1863,6 +1863,11 @@
   .hf-parts[hidden], .hf-song[hidden] { display: none; }
   .hf-parts-head, .hf-song-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .hf-parts-head span, .hf-song-head span { color: var(--muted); font-size: 11.5px; flex: 1 1 auto; }
+  .hf-parts-chain { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+  .hf-parts-chain[hidden] { display: none; }
+  .hf-chain { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: inherit; }
+  .hf-chain[hidden] { display: none; }
+  .hf-chain span { flex: 1 1 240px; }
   .hf-part { display: flex; align-items: center; gap: 8px; cursor: pointer; }
   .hf-part input { accent-color: var(--accent2); width: 16px; height: 16px; }
   .hf-part small { color: var(--muted); }
@@ -2166,6 +2171,7 @@
             </div>
             <div class="hf-helper" id="hfHelper"></div>
             <div class="hf-note" id="hfNote"></div>
+            <div class="hf-note hf-chain" id="hfChain" role="status" hidden></div>
             <div class="hf-list" id="hfList" aria-live="polite"></div>
           </div>
           </div>
@@ -2373,6 +2379,7 @@
     <div class="hf-parts" id="hfPartsBox" hidden>
       <div class="hf-parts-head"><b>🎬 편 나눠 만들기</b> <span id="hfPartsNote"></span></div>
       <div class="hf-parts-list" id="hfPartsList"></div>
+      <p class="hf-parts-chain" id="hfChainInfo" hidden></p>
     </div>
     <div class="hf-song" id="hfSongBox" hidden>
       <div class="hf-song-head"><b>🎵 노래</b> <span id="hfSongNote">없음</span>
@@ -3222,6 +3229,14 @@ function setMakerSongPart(info) {
   } : null;
   renderPrompt();
 }
+/* 편으로 나눈 영상의 몇 번째 편인가 { part, parts } — 노래가 없어도 쓴다. null 이면 프롬프트는 예전과 한 글자도 같다.
+   생성 목표에 「전체 이야기 + 본段是全片N段中的第n段」을 쓴다 (예전의 「与前后段…连续」는 영상 모델이 다른 편을 못 봐서 효과가 없었다) */
+let makerPartInfo = null;
+function setMakerPartInfo(info) {
+  const parts = Math.round(Number(info && info.parts) || 0), part = Math.round(Number(info && info.part) || 0);
+  makerPartInfo = parts > 1 && part >= 1 && part <= parts ? { part, parts } : null;
+  renderPrompt();
+}
 /* 다른 기능(예: 영상 업그레이드 탭)이 길이·비율을 바꿀 때 쓰는 입구 — 메이커 내부 값은 여기서만 고친다 */
 function setMakerDurationSeconds(seconds) {
   const target = clampDuration(seconds);
@@ -3790,6 +3805,7 @@ function setAIComposerBusy(busy) {
 function applyAIComposition(candidate) {
   makerSceneSeq += 1;
   makerSongPart = null;   // 노래 구간은 부른 쪽이 적용한 뒤 다시 붙인다 (setMakerSongPart)
+  makerPartInfo = null;   // 편 정보도 (setMakerPartInfo)
   const nextAxisState = {};
   AXES.forEach(axis => {
     nextAxisState[axis.id] = new Set(candidate.axes[axis.id] || []);
@@ -4593,7 +4609,7 @@ function buildPrompt() {
        ① 샷: 화면 크기·각도·시간대·구도·렌즈·운경 → ② 장면: 피사체와 구체적 행동, 그 동작에 이어서 대사 → ③ 조명·질감 → ④ 효과음 큐 → ⑤ 다음 컷으로의 전환(시점·방식) */
     const shotHead = [arcHere, angleHere, i === 0 ? twText : '', i === 0 ? compText : '', i === 0 ? optLine : '', camHere].filter(Boolean).join('，');
     const lightHere = trimTailPunct(tl.light || '');
-    const sfxHere = (tl.sfx || '').trim();
+    const sfxHere = makerSongPart ? '' : (tl.sfx || '').trim();   // 노래 영상: 효과음 줄을 넣지 않는다 (소리는 노래만 — 편집에서 깐다)
     if (sfxHere) usedCutSfx = true;
     const cutEnd = timeSlots ? Number(timeSlots[i].split('-')[1]) : 0;
     const transHere = sel('transition').length && transition !== 'hard' && i < stageCount - 1
@@ -4715,15 +4731,15 @@ output_format=${p_fmt} | watermark=${p_wm} | return_last_frame=${p_ret}
   const songSlots = songPart ? (durPlan.slots || timeSlotsForSeconds(songPart.seconds)) : [];
   const songLyrics = songPart ? songSlots.map((slot, index) => (songPart.lyrics[index] ? `[${slot}秒] ${songPart.lyrics[index]}` : '')).filter(Boolean) : [];
   const songBlock = songPart ? [
-    `【参考素材】音频1是这首歌在本段的${songPart.seconds}秒${songPart.to > songPart.from ? `（整首歌的第${songPart.from}秒到第${songPart.to}秒）` : ''}${songPart.parts > 1 ? `，本段是全片${songPart.parts}段中的第${songPart.part}段，与前后段的人物、服装、场景、光线连续` : ''}。`,
+    `【参考素材】音频1是这首歌在本段的${songPart.seconds}秒${songPart.to > songPart.from ? `（整首歌的第${songPart.from}秒到第${songPart.to}秒）` : ''}。`,   // 몇 번째 편인지는 생성 목표에 (makerPartInfo)
     `【歌曲】画面情绪、剪辑点和镜头运动跟着歌走：主歌收着拍，副歌放开。${songLyrics.length ? `歌词与时间（只用来理解情绪和节奏，不生成字幕）：\n${songLyrics.join('\n')}` : ''}`
   ].join('\n') : '';
   const soundBlock = songPart
-    ? `【声音】背景音乐就是音频1这首歌，不另加其他音乐。画面里的人物不唱歌、不对口型${(lang === 'none' || (!usedNarration && !usedSpeech)) ? '，不开口说话' : ''}。${fx ? '音效：' + fx + '。' : ''}`
+    ? `【声音】背景音乐就是音频1这首歌，不另加其他音乐。画面里的人物不唱歌、不对口型${(lang === 'none' || (!usedNarration && !usedSpeech)) ? '，不开口说话' : ''}。`   // 효과음 줄은 넣지 않는다
     : `【声音】${(lang === 'none' || (!usedNarration && !usedSpeech)) ? '对话无，人物不开口说话' : (usedNarration && !usedSpeech) ? '旁白有 — 全部为画外音旁白，画面内人物不开口说话，无需口型对位' : (usedNarration && usedSpeech) ? '对话与旁白并存 — 人物开口的台词口型精准对位；旁白为画外音，此时画面内人物不开口' : '对话有 — 口型与台词精准对位'}。${fx ? '音效：' + fx + '。' : ''}${amb ? amb + '。' : ''}${mus ? mus + '。' : ''}结尾最后1秒环境音渐弱，随后0.5秒静音。`;
   let out = `${noMusicHead}${taskBlock}${extraBlock}
 ${triggerNote ? triggerNote + '\n' : ''}${lockNote ? lockNote + '\n' : ''}${r2vBlock ? r2vBlock + '\n' : ''}
-【生成目标】生成一段${genHead}${durPlan.seconds ? durPlan.seconds + '秒' : (durPlan.forcedAuto ? '' : '时长由模型决定的')}短视频。核心主体是<主体>，主要事件是<事件概要>。${emoText}
+【生成目标】生成一段${genHead}${durPlan.seconds ? durPlan.seconds + '秒' : (durPlan.forcedAuto ? '' : '时长由模型决定的')}短视频。核心主体是<主体>，${makerPartInfo ? `全片故事是<事件概要>。本段是全片${makerPartInfo.parts}段中的第${makerPartInfo.part}段，只拍下面镜头里的内容，人物、服装、场景、时间和天气与其他各段相同` : '主要事件是<事件概要>'}。${emoText}
 ${contentInput.look ? `\n【主体设定】${contentInput.look}。全片保持这一外貌不变。\n` : ''}${naturalBlock}${songBlock ? songBlock + '\n' : ''}
 ${cutLine ? cutLine + '\n' : ''}${speakerLine ? speakerLine + '\n' : ''}${flowLine ? flowLine + '\n' : ''}${textLine ? textLine + '\n' : ''}
 ${stages}
@@ -5673,6 +5689,7 @@ function applySelection(data) {
   if (!data || !data.axes) { showToast('프리셋 데이터가 올바르지 않습니다', true); return; }
   makerSceneSeq += 1;
   makerSongPart = null;
+  makerPartInfo = null;
   AXES.forEach(a => { state[a.id] = new Set(data.axes[a.id] || []); });
   if (data.customDuration != null) customDurationSeconds = clampDuration(data.customDuration);
   if (data.params) Object.entries(data.params).forEach(([id, v]) => {
@@ -6075,11 +6092,60 @@ function chatCutSlots(plan) {
   return null;
 }
 /* 긴 기획의 한 편만 담은 카드 — 구성 AI 와 「바로 반영」은 30초짜리 카드만 다룬다. 길이 축은 단계 수가 같은 키로 (정확한 초는 뒤에서 넣는다) */
-function chatPartPlan(plan, part, from) {
+function chatPartPlan(plan, part, from, count) {
   const key = durationKeyForSeconds(part.seconds);
   const copy = Object.assign({}, plan, { duration: key, axes: Object.assign({}, plan.axes, { duration: [key] }), cuts: plan.cuts.slice(from, from + part.cuts) });
   delete copy.total;
+  /* 여는 장면(hook)은 1편에만, 끝 장면(ending)은 마지막 편에만 — 편마다 넣으면 편마다 영상이 끝나 버린다 */
+  if (count > 1) {
+    if (part.n > 1) copy.hook = '';
+    if (part.n < count) copy.ending = '';
+  }
   return copy;
+}
+/* 편끼리 이어지게 (2026-12-05 첫 실사용: 2편 AI 가 제 컷만 보고 「雪夜的胡同」을 전체 목표로 쓰고, 가방·목도리를 새로 만들고,
+   이름 표기도 徐妍/书延 으로 달랐다). 1편이 쓴 주체·외모·장면·전체 이야기·화자 글을 뒤 편에 글자 그대로 덮어쓴다 —
+   AI 에게 「이어지게」라고만 하면 안 지켜진다. 컷마다의 장면(timeline)은 편마다 AI 가 쓴다 */
+const PART_LOCK_FIELDS = ['subject', 'look', 'scene', 'event', 'speaker'];
+function partLockOf(content) {
+  const lock = {};
+  PART_LOCK_FIELDS.forEach(field => { const text = String((content && content[field]) || '').trim(); if (text) lock[field] = text; });
+  return lock;
+}
+/* 중국이 배경이 아니면 골목을 胡同(베이징 골목)으로 쓰지 않는다 — 한국 골목이 돌담 후퉁으로 나왔다 */
+function planInChina(plan) { return /중국(?!집|요리|음식|어)|베이징|북경|상하이|후퉁|후통|北京|上海|中国|胡同/.test(JSON.stringify(plan || {})); }
+const fixKoreanAlley = text => (typeof text === 'string' ? text.replace(/胡同/g, '小巷') : text);
+function lockPartValue(value, lock, korea) {
+  const content = Object.assign({}, value.content);
+  if (lock) Object.entries(lock).forEach(([field, text]) => { content[field] = text; });
+  let timeline = value.timeline || [];
+  if (korea) {
+    Object.keys(content).forEach(field => { content[field] = fixKoreanAlley(content[field]); });
+    timeline = timeline.map(entry => Object.assign({}, entry, { scene: fixKoreanAlley(entry.scene), cam: fixKoreanAlley(entry.cam), light: fixKoreanAlley(entry.light) }));
+  }
+  return Object.assign({}, value, { content, timeline });
+}
+/* 모든 편의 컷 한 줄 요약 — 편마다 AI 가 전체 흐름을 보고 쓰게 */
+function chatPartsSummary(plan, parts) {
+  let from = 0;
+  return parts.map(part => {
+    const cuts = plan.cuts.slice(from, from + part.cuts);
+    from += part.cuts;
+    return `${part.n}편(${part.start}~${part.start + part.seconds}초): ${cuts.map((cut, i) => `${i + 1}) ${String(cut.scene || '').slice(0, 60)}`).join(' / ')}`;
+  }).join('\n');
+}
+function chatPartsNote(parts, part, ctx) {
+  const total = parts.reduce((sum, item) => sum + item.seconds, 0);
+  const lines = [`이 카드는 전체 ${total}초 영상을 30초씩 나눈 ${parts.length}편 중 ${part.n}편(${part.start}~${part.start + part.seconds}초, ${part.seconds}초)이다. 카드의 cuts는 이 편의 컷만 담았다. 이 편의 처음과 끝이 앞뒤 편과 자연스럽게 이어지게 한다.`,
+    `[전체 컷 요약 — 모든 편]\n${ctx.summary}`];
+  if (!ctx.lock) {
+    lines.push(`content.${PART_LOCK_FIELDS.join('·')}는 메이커가 모든 편에 글자 그대로 넣는다. 그러니 이 편에서만 생기는 날씨 변화·소품은 넣지 말고, 모든 편에 공통인 인물(이름 표기 포함)·옷·장소·시간·날씨만 쓴다. content.event에는 이 편만이 아니라 전체 이야기를 한 줄로 쓴다.`);
+  } else {
+    lines.push(`[고정된 글 — 메이커가 이 편에 글자 그대로 덮어쓴다]\n${Object.entries(ctx.lock).map(([field, text]) => `content.${field}: ${text}`).join('\n')}\ntimeline 장면은 이 글과 같은 인물 이름 표기·옷·장소·시간·날씨로 쓴다. 여기 없는 옷·소품(가방·목도리 등)을 새로 만들지 않는다.`);
+    if (ctx.prevPrompt) lines.push(`[앞 편(${part.n - 1}편) 프롬프트 — 이어지게 참고만 하고, 그 컷을 되풀이하지 않는다]\n${ctx.prevPrompt.slice(0, 3000)}`);
+  }
+  if (ctx.korea) lines.push('한국 골목은 胡同이 아니라 小巷 또는 窄巷으로 쓴다.');
+  return lines.join('\n');
 }
 function chatPartsLine(plan) {
   const parts = splitVideoParts(plan.total);
@@ -6157,6 +6223,7 @@ function showChatPart(n) {
   setMakerDurationSeconds(part.seconds);
   if (part.ratio) setMakerRatio(part.ratio);
   setMakerSongPart(part.song || null);
+  setMakerPartInfo(chatParts.length > 1 ? { part: n, parts: chatParts.length } : null);
   markChatPartShown(n);
   saveChatSession();
   return true;
@@ -6916,6 +6983,10 @@ async function finalizeChatParts(credentials) {
   const made = [];
   let from = 0;
   let last = null;
+  const korea = !planInChina(chatPlan);
+  const summary = parts.length > 1 ? chatPartsSummary(chatPlan, parts) : '';
+  let lock = null;          // 1편이 쓴 주체·외모·장면·전체 이야기 (뒤 편에 덮어쓴다)
+  let prevPrompt = '';      // 바로 앞 편의 프롬프트 (뒤 편 AI 가 보고 잇는다)
   chatParts = null;
   chatShownPart = 0;
   for (const part of parts) {
@@ -6923,29 +6994,34 @@ async function finalizeChatParts(credentials) {
       ? `마무리하는 중 — ${part.n}편 / ${parts.length}편 (${part.start}~${part.start + part.seconds}초) 장면을 중국어로 쓰고 있어요`
       : '마무리하는 중 — 장면을 중국어로 쓰고 규칙을 검증하고 있어요';
     renderChatLog();
-    const partPlan = chatPlan.total ? chatPartPlan(chatPlan, part, from) : chatPlan;
+    const partPlan = chatPlan.total ? chatPartPlan(chatPlan, part, from, parts.length) : chatPlan;
     const cuts = chatPlan.cuts.slice(from, from + part.cuts);
     from += part.cuts;
     const song = chatSong ? {
       seconds: part.seconds, from: songStart + part.start, to: songStart + part.start + part.seconds,
       lyrics: cuts.map(cut => cut.lyric || ''), part: part.n, parts: parts.length
     } : null;
-    const note = parts.length > 1
-      ? `이 카드는 전체 ${parts.reduce((sum, item) => sum + item.seconds, 0)}초 영상을 30초씩 나눈 ${parts.length}편 중 ${part.n}편(${part.start}~${part.start + part.seconds}초, ${part.seconds}초)이다. 카드의 cuts는 이 편의 컷만 담았다. 앞뒤 편과 주체·옷·장소·빛이 이어지게 쓰고, 이 편의 처음과 끝이 앞뒤 편과 자연스럽게 이어지게 한다.`
-      : '';
+    const note = parts.length > 1 ? chatPartsNote(parts, part, { summary, lock, prevPrompt, korea }) : '';
     try {
       last = await runAIComposer(credentials.apiKey, credentials.model, chatFinalRequest(partPlan, note), { plan: partPlan });
     } catch (error) {
       if (makerSongPart) setMakerSongPart(null);   // 중간에 실패하면 앞 편의 노래 구간을 메이커에 남기지 않는다 (보통 만들기로 노래 없이 그 글이 나가지 않게)
+      if (makerPartInfo) setMakerPartInfo(null);
       throw error;
     }
+    /* 1편의 글을 덮어쓰고(뒤 편), 한국 골목의 胡同 을 고친다 — 바뀌었으면 메이커에 다시 넣는다 */
+    const locked = lockPartValue(last.value, lock, korea);
+    if (JSON.stringify(locked) !== JSON.stringify(last.value)) { applyAIComposition(locked); last = Object.assign({}, last, { value: locked }); }
+    if (!lock && parts.length > 1) lock = partLockOf(last.value.content);
     if (chatPlan.ratio && (last.task === 't2v' || last.task === 'r2v') && setMakerRatio(chatPlan.ratio)) last.ratioNote = `화면 비율을 ${chatPlan.ratio}로 맞췄습니다`;
     setMakerSongPart(song);
+    setMakerPartInfo(parts.length > 1 ? { part: part.n, parts: parts.length } : null);
     if (currentDurationPlan().seconds !== part.seconds) setMakerDurationSeconds(part.seconds);   // 25초처럼 길이 축 키가 없는 초
     /* 1편에서 정한 축을 카드에 고정한다 — 다음 편도 같은 목소리·스타일·조명으로 */
     Object.entries(last.value.axes).forEach(([axisId, keys]) => { if (axisId !== 'duration') chatPlan.axes[axisId] = keys.slice(); });
     if (chatPlan.total) delete chatPlan.axes.duration;
     made.push({ n: part.n, start: part.start, seconds: part.seconds, prompt: lastPromptCn, value: last.value, song, ratio: (document.getElementById('p_ratio') || {}).value || '' });
+    prevPrompt = lastPromptCn;
   }
   chatParts = made;
   const canMake = !!(window.SeedanceHF && window.SeedanceHF.connected);
@@ -10497,7 +10573,7 @@ function renderRefs() {
   const task = currentTask();
   const frames = task === 'fl' && refs.length === 2;
   const draftRow = $('hfDraftRow');
-  if (draftRow) draftRow.hidden = frames || chosenModel() === 'magi_2';   // 첫·끝 장면·MAGI-2는 초안 없이 바로 만든다
+  if (draftRow) draftRow.hidden = frames || chosenModel() === 'magi_2' || chainOn();   // 첫·끝 장면·MAGI-2·편 이어 만들기는 초안 없이 바로 만든다
   note.textContent = refs.length ? `${refs.length}장 — 프롬프트의 图1·图2… 순서대로 보내요${frames ? ' (첫 장면·끝 장면, 초안 없이 바로)' : ''}`
     : PHOTO_TASKS.includes(task) ? '이 작업은 사진이 필요해요 — 「＋ 사진 추가」' : '없으면 글로만 만들어요';
 }
@@ -10518,11 +10594,21 @@ function checkReady() {
   if (dlg.dataset.mode === 'finalize') { go.disabled = false; return; }
   if (dlg.dataset.mode === 'parts') {
     const picked = pickedParts();
-    const block = !picked.length ? '만들 편을 하나 이상 골라 주세요.' : PHOTO_TASKS.includes(task) && !refs.length ? '이 작업은 참조 사진이 필요해요. 「＋ 사진 추가」로 넣어 주세요.' : '';
+    const chain = chainOn() ? loadChain(chainKey(partsPlan)) : null;
+    const busyChain = !!chainRun && chainRun.session === session;
+    const running = busyChain && !!chain && chainRun.key === chain.key;
+    /* 이어 만들기: 앞 편을 고르지 않았으면 앞 편이 이미 있어야(실패하지 않은 작업) 이어 붙일 수 있다 */
+    const needPrev = chain ? picked.find(part => part.n > 1 && !picked.some(other => other.n === part.n - 1)
+      && (!chain.jobs[part.n - 1] || FAIL_STATES.includes(jobStatus(chain.jobs[part.n - 1])))) : null;
+    const block = running ? '이 편들은 지금 차례로 만드는 중이에요 — 「🎞 생성 결과」 위에서 차례를 볼 수 있어요.'
+      : busyChain ? '다른 편들을 아직 차례로 만드는 중이에요 — 「🎞 생성 결과」 위에서 멈추거나 다 끝난 뒤 만들어 주세요.'
+      : !picked.length ? '만들 편을 하나 이상 골라 주세요.'
+      : needPrev ? `${needPrev.n}편은 ${needPrev.n - 1}편 영상에 이어 만들어요 — ${needPrev.n - 1}편도 골라 주세요.`
+      : PHOTO_TASKS.includes(task) && !refs.length ? '이 작업은 참조 사진이 필요해요. 「＋ 사진 추가」로 넣어 주세요.' : '';
     const unfilled = picked.filter(part => (part.prompt.match(/<[^<>\n]{1,24}>/g) || []).some(t => /[一-鿿]/.test(t) && /画面|主体|事件|描述|文案|台词/.test(t))).map(part => `${part.n}편`);
     warn.textContent = block || (unfilled.length ? `⚠ ${unfilled.join('·')}에 아직 채우지 않은 자리가 남아 있어요. 대화에서 「🎬 마무리」를 다시 하는 걸 권해요.` : '');
     go.disabled = !!block;
-    go.textContent = picked.length ? `🎞 ${picked.length}편 만들기` : '🎞 만들기';
+    go.textContent = picked.length ? `🎞 ${picked.length}편 ${chain ? '차례로 ' : ''}만들기` : '🎞 만들기';
     return;
   }
   const text = dlg.dataset.prompt || '';
@@ -10546,7 +10632,7 @@ function applyModelUI() {
   if (magi) { if (!res.dataset.before) res.dataset.before = res.value; res.value = '1080p'; res.disabled = true; }
   else { res.disabled = false; if (res.dataset.before) { res.value = res.dataset.before; delete res.dataset.before; } }
   const frames = currentTask() === 'fl' && refs.length === 2;
-  if (draftRow) draftRow.hidden = magi || frames;
+  if (draftRow) draftRow.hidden = magi || frames || chainOn();
   document.querySelectorAll('.hf-model').forEach(label => label.classList.toggle('on', label.querySelector('input').checked));
 }
 document.querySelectorAll('input[name="hfModel"]').forEach(input => input.addEventListener('change', () => { applyModelUI(); updateCost(); }));
@@ -10603,6 +10689,96 @@ function songAllowed() { return routeMode() === 'server' && !!helper.server && A
 /* 노래 구간을 넣어 마무리한 편이어야 노래를 붙인다 (프롬프트의 音频1 과 짝) */
 function partsHaveSong() { return !!partsPlan && partsPlan.parts.some(part => part.songFrom != null); }
 function songAttached() { return !!song && songAllowed() && partsHaveSong(); }
+/* ---------- 편 이어 만들기 (팀 영상 서버 'prev-ref') ----------
+   2026-12-05 첫 실사용: 편을 한꺼번에 보내니 30초 지점에서 골목·옷이 바뀌었다. 앞 편이 완성된 뒤 그 끝 15초를 다음 편에
+   참고 영상으로 붙이니 이어졌다 (MAGI-2 시험 — 30초를 넘는 참고 영상은 실패, 자르기는 서버의 ffmpeg).
+   → 편을 차례로 만든다: 앞 편이 다 되면 다음 편을 보낸다. 어느 편이 어느 작업인지는 이 브라우저에 적어 둔다 —
+   창·페이지를 닫았다 열어도 남은 편부터 이어 만든다 */
+const CHAIN_KEY = 'seedance.partChain.v1';
+const PREV_SECONDS = 15;
+const FAIL_STATES = ['failed', 'nsfw', 'canceled', 'cancelled'];
+let chainRun = null;   // 지금 차례로 만드는 중 { key, session, stop, text, wake }
+let chainError = '';   // 차례로 만들다 멈춘 까닭 (결과 탭 위에 남긴다)
+function chainOn() { return routeMode() === 'server' && !!helper.server && Array.isArray(helper.features) && helper.features.includes('prev-ref') && !!partsPlan && partsPlan.parts.length > 1; }
+function chainKey(plan) { let h = 5381; const s = plan.parts.map(partSig).join('|'); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return `c${h}`; }
+function readChains() {
+  try { const saved = JSON.parse(localStorage.getItem(CHAIN_KEY) || 'null'); return saved && saved.chains && typeof saved.chains === 'object' ? saved.chains : {}; } catch (e) { return {}; }
+}
+function loadChain(key) {
+  const one = readChains()[key];
+  return { key, jobs: one && one.jobs && typeof one.jobs === 'object' ? Object.assign({}, one.jobs) : {} };
+}
+/* 기획마다 따로 적는다 (다른 기획을 이어 만들어도 앞 기획의 작업 번호가 지워지지 않게) — 최근 8개만 */
+function saveChain(chain) {
+  try {
+    const chains = Object.assign(readChains(), { [chain.key]: { jobs: chain.jobs, at: Date.now() } });
+    const keep = Object.entries(chains).sort((a, b) => (Number(b[1] && b[1].at) || 0) - (Number(a[1] && a[1].at) || 0)).slice(0, 8);
+    localStorage.setItem(CHAIN_KEY, JSON.stringify({ chains: Object.fromEntries(keep) }));
+  } catch (e) { /* 이 탭에서만 기억 */ }
+}
+function jobStatus(id) { const item = id ? items.find(i => i.id === id) : null; return item ? String(item.status || '') : ''; }
+/* 앞 편 참고 영상(视频1)을 프롬프트에 알린다 — 노래(音频1) 줄이 있으면 그 줄 앞에, 없으면 생성 목표 다음 줄에 */
+function withPrevLine(prompt, n, seconds) {
+  const line = `视频1是第${n}段成片的最后${seconds}秒。本段紧接视频1的最后一个画面继续，人物、服装、发型、场景、光线和天气与视频1一致，不重复视频1里的镜头。`;
+  const text = String(prompt || '');
+  if (text.includes('【参考素材】音频1')) return text.replace('【参考素材】音频1', `【参考素材】${line}音频1`);
+  const lines = text.split('\n');
+  const goal = lines.findIndex(row => row.startsWith('【生成目标】'));
+  lines.splice(goal >= 0 ? goal + 1 : 0, 0, `【参考素材】${line}`);
+  return lines.join('\n');
+}
+/* 결과 탭 위의 한 줄: 지금 차례 (멈추기) 또는 멈춘 까닭 (닫기) */
+function renderChain() {
+  const box = $('hfChain');
+  if (!box) return;
+  box.textContent = '';
+  const running = !!chainRun && chainRun.session === session;
+  const text = running ? chainRun.text : chainError;
+  box.hidden = !text;
+  if (!text) return;
+  box.appendChild(el('span', '', `🎬 ${text}`));
+  const btn = el('button', 'btn ghost', running ? '멈추기' : '✕'); btn.type = 'button';
+  btn.title = running ? '다음 편을 보내지 않아요 (만드는 중인 편은 그대로 만들어져요)' : '닫기';
+  btn.addEventListener('click', () => {
+    if (running) { chainRun.stop = true; chainRun.text = '멈추는 중…'; if (chainRun.wake) chainRun.wake(); } else chainError = '';
+    renderChain();
+  });
+  box.appendChild(btn);
+}
+/* 앞 편 작업이 끝날 때까지 목록을 다시 읽으며 기다린다. 실패하면 그 편부터 다시 만들 수 있게 알린다 */
+async function waitForPart(id, n, run) {
+  const started = Date.now();
+  for (;;) {
+    if (run.stop || run.session !== session) throw Object.assign(new Error('멈췄어요.'), { stopped: true });
+    const status = jobStatus(id);
+    if (status === 'completed') return;
+    if (FAIL_STATES.includes(status)) throw new Error(`${n}편을 만들지 못했어요 (${STATUS_KO[status] || status}). 「🎞 만들기」에서 ${n}편부터 다시 만들 수 있어요.`);
+    if (Date.now() - started > 90 * 60 * 1000) throw new Error(`${n}편이 90분이 지나도 끝나지 않았어요. 「🎞 생성 결과」를 보고 다시 눌러 주세요.`);
+    await new Promise(resolve => { run.wake = resolve; setTimeout(resolve, Number(window.SeedanceTestPollMs) || 15000); });
+    run.wake = null;
+    if (!run.stop && run.session === session) await load();
+  }
+}
+/* 노래가 고른 편을 다 덮는지 먼저 본다 — 3편에서야 모자란 걸 알면 1·2편은 이미 크레딧이 나갔다 */
+async function checkSongCovers(tune, picked, songFrom) {
+  const buffer = await decodeSong(tune);
+  const short = picked.filter(part => songFrom + part.start + part.seconds > buffer.duration + 1);
+  if (short.length) throw new Error(`노래가 ${short.map(part => `${part.n}편(노래의 ${fmtClock(songFrom + part.start)}~${fmtClock(songFrom + part.start + part.seconds)})`).join(', ')}까지 닿지 않아요 — 노래 길이 ${fmtClock(buffer.duration)}. 「노래에서 시작할 곳」을 당기거나 그 편을 빼 주세요.`);
+}
+/* 한 편 보내기 — 답을 못 받으면 같은 요청 번호로 다시 보낼 수 있게 남긴다 (한 번 만들기와 같다) */
+async function submitPart(body, server) {
+  const text = JSON.stringify(body);
+  const reused = server && !!pendingCreate && pendingCreate.sig === text;
+  const requestId = server ? (reused ? pendingCreate.id : newRequestId()) : '';
+  try {
+    const r = await call('/generate', { method: 'POST', body: text }, { long: true, requestId });
+    pendingCreate = null;
+    return r || {};
+  } catch (error) {
+    pendingCreate = server && (error.unknown || error.code === 'in_progress' || error.code === 'check_first') ? { sig: text, id: requestId } : null;
+    throw error;
+  }
+}
 function pickedParts() {
   if (!partsPlan) return [];
   const on = new Set(Array.from(document.querySelectorAll('#hfPartsList input[type=checkbox]:checked')).map(input => Number(input.dataset.n)));
@@ -10631,17 +10807,30 @@ function renderParts() {
   if (!list || !partsPlan) return;
   const before = new Map(Array.from(list.querySelectorAll('input[type=checkbox]')).map(input => [Number(input.dataset.n), input.checked]));
   list.textContent = '';
+  const chain = chainOn() ? loadChain(chainKey(partsPlan)) : null;
   partsPlan.parts.forEach(part => {
     const made = madeParts.has(partSig(part));
+    const job = chain ? chain.jobs[part.n] : '';
+    const status = job ? jobStatus(job) : '';
+    const failed = FAIL_STATES.includes(status);
     const row = el('label', 'hf-part');
     const box = document.createElement('input'); box.type = 'checkbox'; box.dataset.n = String(part.n);
-    box.checked = before.has(part.n) ? before.get(part.n) : !made;   // 처음에는 아직 안 만든 편만 고른다
+    box.checked = before.has(part.n) ? before.get(part.n) : chain ? !job || failed : !made;   // 처음에는 아직 안 만든(이어 만들기: 실패한) 편만 고른다
     box.addEventListener('change', () => { checkReady(); updateCost(); });
     row.appendChild(box);
     row.appendChild(el('span', '', `${part.n}편 · ${part.start}~${part.start + part.seconds}초 (${part.seconds}초)`));
-    if (made) row.appendChild(el('small', '', '✅ 접수함'));
+    const mark = job ? (status === 'completed' ? '✅ 완성' : failed ? '⚠ 실패 — 다시 만들 수 있어요' : ACTIVE.includes(status) ? '⏳ 만드는 중' : '✅ 접수함') : made ? '✅ 접수함' : '';
+    if (mark) row.appendChild(el('small', '', mark));
     list.appendChild(row);
   });
+  const info = $('hfChainInfo');
+  if (info) {
+    const count = partsPlan.parts.length;
+    info.hidden = count < 2 || routeMode() !== 'server' || !helper.server;
+    info.textContent = chainOn()
+      ? `🔗 편 이어 만들기: 앞 편이 완성되면 그 끝 ${PREV_SECONDS}초를 다음 편에 붙여 차례로 보내요. 한 편에 보통 10~20분 (${count}편이면 약 ${count * 10}~${count * 20}분). 이 페이지는 열어 두세요 — 닫았다 다시 열면 남은 편부터 이어 만들어요.`
+      : '팀 영상 서버가 앞 편 이어 붙이기를 몰라 편을 한꺼번에 보내요 — 편 사이 장면이 끊길 수 있어요 (서버를 새 판으로 올리면 돼요).';
+  }
   $('hfPartsNote').textContent = partsPlan.parts.length > 1
     ? `전체 ${partsPlan.total}초 = ${partsPlan.parts.map(part => `${part.seconds}초`).join(' + ')} · 편마다 크레딧이 들어요`
     : `${partsPlan.total}초 한 편`;
@@ -10704,72 +10893,119 @@ async function songClip(source, from, seconds) {
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return `data:audio/wav;base64,${btoa(binary)}`;
 }
-/* 고른 편을 차례로 접수한다. 하나가 실패하면 거기서 멈추고, 접수한 편은 ✅ 로 남긴다 (다시 누르면 남은 편만 골라져 있다) */
+/* 고른 편을 차례로 접수한다. 하나가 실패하면 거기서 멈추고, 접수한 편은 ✅ 로 남긴다 (다시 누르면 남은 편만 골라져 있다).
+   편 이어 만들기(chainOn)면 앞 편이 완성될 때까지 기다렸다가 그 끝 15초를 붙여 보낸다 — 기다리는 동안 창은 닫고 결과 탭 위에 차례를 보인다 */
 async function generateParts() {
   const dlg = $('hfConfirm'), go = $('hfGo');
   const picked = pickedParts();
   if (go.disabled || createBusy() || !picked.length) return;
+  if (chainRun && chainRun.session === session) return;   // 이어 만들기는 한 번에 하나 (checkReady 가 단추도 막는다)
   /* 누른 때의 설정을 한 번만 읽어 모든 편에 쓴다 — 접수 중에 창을 닫았다 열면 해상도·초안·사진이 처음 값으로 돌아가
      뒤 편이 견적과 다른 설정으로 나갔다 */
+  const chained = chainOn();
   const model = chosenModel();
   const tune = songAttached() ? song : null;
   const songFrom = Number($('hfSongStart').value) || 0;
   const settings = {
     aspect_ratio: $('hfRatio').value, resolution: $('hfRes').value, generate_audio: $('hfAudio').checked,
-    draft: model !== 'magi_2' && $('hfDraft').checked, images: refs.slice()
+    draft: model !== 'magi_2' && !chained && $('hfDraft').checked, images: refs.slice()   // 이어 만들기는 초안 없이 (다음 편이 초안 화질을 참고하게 된다)
   };
   const server = routeMode() === 'server';
+  const chain = chained ? loadChain(chainKey(partsPlan)) : null;
+  const run = { key: chain ? chain.key : '', session, stop: false, text: '', wake: null };
+  if (chained) { chainRun = run; chainError = ''; }
   const mine = creating = { session };
   let done = 0;
   let failure = '';   // 끝난 뒤 checkReady 가 안내 줄을 다시 쓰므로, 실패한 까닭은 그 뒤에 다시 보인다
+  let left = false;   // 이어 만들기: 창을 닫고 결과 탭 위에서 차례를 알리는 중
+  const status = text => { if (chained) { run.text = text; renderChain(); } };
+  const leave = () => {
+    if (left) return;
+    left = true;
+    if (creating === mine) creating = null;   // 기다리는 동안 다른 영상은 만들 수 있다
+    dlg.hidden = true;
+    try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ }
+  };
   go.disabled = true;
   $('hfWarn').textContent = '';
   try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* 무시 */ }
   try {
-    /* 노래가 고른 편을 다 덮는지 먼저 본다 — 3편에서야 모자란 걸 알면 1·2편은 이미 크레딧이 나갔다 */
     if (tune) {
       go.textContent = '노래를 읽는 중…';
-      const buffer = await decodeSong(tune);
-      const short = picked.filter(part => songFrom + part.start + part.seconds > buffer.duration + 1);
-      if (short.length) throw new Error(`노래가 ${short.map(part => `${part.n}편(노래의 ${fmtClock(songFrom + part.start)}~${fmtClock(songFrom + part.start + part.seconds)})`).join(', ')}까지 닿지 않아요 — 노래 길이 ${fmtClock(buffer.duration)}. 「노래에서 시작할 곳」을 당기거나 그 편을 빼 주세요.`);
+      await checkSongCovers(tune, picked, songFrom);
       if (mine.session !== session) return;
     }
     for (const part of picked) {
-      go.textContent = `${part.n}편 ${tune ? '노래 자르고 ' : ''}접수하는 중… (${done + 1}/${picked.length})`;
-      const body = Object.assign({ model, prompt: part.prompt, duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
+      let prev = null;
+      if (chained && part.n > 1) {
+        const prevId = chain.jobs[part.n - 1];
+        if (!prevId) throw new Error(`${part.n}편은 ${part.n - 1}편 영상에 이어 만들어요 — ${part.n - 1}편을 먼저 만들어 주세요.`);
+        if (jobStatus(prevId) !== 'completed') {
+          leave();
+          status(`${part.n - 1}편 만드는 중 — 다 되면 ${part.n}편을 그 끝 ${PREV_SECONDS}초에 이어 보내요 (한 편에 보통 10~20분). 이 페이지는 열어 두세요.`);
+          await waitForPart(prevId, part.n - 1, run);
+        }
+        prev = { job: prevId, seconds: PREV_SECONDS };
+      }
+      const label = `${part.n}편 ${tune ? '노래 자르고 ' : ''}접수하는 중… (${done + 1}/${picked.length})`;
+      if (left) status(label); else go.textContent = label;
+      const body = Object.assign({ model, prompt: prev ? withPrevLine(part.prompt, part.n - 1, PREV_SECONDS) : part.prompt, duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
+      if (prev) body.prev = prev;
       if (tune) body.audio = await songClip(tune, songFrom + part.start, part.seconds);
       if (mine.session !== session) return;
-      const text = JSON.stringify(body);
-      const reused = server && !!pendingCreate && pendingCreate.sig === text;
-      const requestId = server ? (reused ? pendingCreate.id : newRequestId()) : '';
-      try {
-        await call('/generate', { method: 'POST', body: text }, { long: true, requestId });
-      } catch (error) {
-        pendingCreate = server && (error.unknown || error.code === 'in_progress' || error.code === 'check_first') ? { sig: text, id: requestId } : null;
-        throw error;
+      if (run.stop) throw Object.assign(new Error('멈췄어요.'), { stopped: true });
+      let made;
+      for (let attempt = 0; ; attempt += 1) {
+        const busy = left && !createBusy() ? (creating = { session }) : null;   // 보내는 동안만 다른 만들기를 막는다 (다른 만들기가 접수 중이면 그 표시를 그대로 둔다)
+        try { made = await submitPart(body, server); break; }
+        catch (error) {
+          /* 목록에서는 완성인데 서버가 그 작업을 몇 초 전 상태(만드는 중)로 기억하고 있으면 409 — 접수 전이라 크레딧은 안 나갔다. 잠시 뒤 다시 보낸다 */
+          if (!(prev && error.status === 409 && error.code === 'bad_input' && attempt < 5)) throw error;
+        } finally { if (busy && creating === busy) creating = null; }
+        if (mine.session !== session) return;
+        const wait = `${part.n - 1}편 영상을 서버가 아직 받는 중이에요 — 잠시 뒤 ${part.n}편을 다시 보내요`;
+        if (left) status(wait); else go.textContent = wait;
+        await new Promise(resolve => { run.wake = resolve; setTimeout(resolve, Number(window.SeedanceTestPollMs) || 10000); });
+        run.wake = null;
+        if (mine.session !== session) return;
+        if (run.stop) throw Object.assign(new Error('멈췄어요.'), { stopped: true });
+        if (left) status(label); else go.textContent = label;
       }
+      if (chain) { chain.jobs[part.n] = String(made.id || ''); saveChain(chain); }   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)
       if (mine.session !== session) return;
-      pendingCreate = null;
       madeParts.add(partSig(part));
       done += 1;
-      renderParts();
-      const box = document.querySelector(`#hfPartsList input[data-n="${part.n}"]`);
-      if (box) box.checked = false;
+      if (!left) {
+        renderParts();
+        const box = document.querySelector(`#hfPartsList input[data-n="${part.n}"]`);
+        if (box) box.checked = false;
+      }
+      if (chained && done < picked.length) {
+        if (!left) { leave(); showToast(`🎞 ${part.n}편을 접수했어요 — 다 되면 다음 편을 이어서 보내요`); }
+        load();
+      }
     }
-    dlg.hidden = true;
-    showToast(`🎞 ${done}편을 접수했어요 — 완성되면 알려 드릴게요`);
+    if (!left) dlg.hidden = true;
+    showToast(chained && left ? `🎞 ${done}편을 모두 보냈어요 — 마지막 편이 완성되면 알려 드릴게요` : `🎞 ${done}편을 접수했어요 — 완성되면 알려 드릴게요`);
     try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ }
     load();
   } catch (error) {
     if (mine.session !== session) return;
     const head = done ? `${done}편은 접수했어요. ` : '';
-    failure = head + (server && error.unknown && !error.code
+    failure = error.stopped ? `${head}멈췄어요 — 「🎞 만들기」에서 남은 편을 이어 만들 수 있어요.` : head + (server && error.unknown && !error.code
       ? '팀 영상 서버의 답을 받지 못해 이 편이 접수됐는지 모르겠어요. 「🎞 생성 결과」 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.'
       : String(error.message || error));
+    if (left) chainError = failure;
     if (done || (server && error.unknown)) load();
   } finally {
     if (creating === mine) creating = null;
-    if (mine.session === session) { go.disabled = false; checkReady(); if (failure) $('hfWarn').textContent = failure; }
+    if (chainRun === run) chainRun = null;
+    if (chained) renderChain();
+    if (mine.session === session) {
+      go.disabled = false;
+      if (!left) { checkReady(); if (failure) $('hfWarn').textContent = failure; }
+      else if (!dlg.hidden) { if (dlg.dataset.mode === 'parts') renderParts(); checkReady(); }   // 기다리는 사이 창을 다시 열었으면 지금 상태로
+    }
   }
 }
 $('hfSongFile').addEventListener('change', async event => {
@@ -10838,23 +11074,27 @@ async function updatePartsCost() {
   if (!picked.length) { out.textContent = ''; $('hfCostSeedance').textContent = '—'; $('hfCostMagi').textContent = '—'; return; }
   out.textContent = '예상 크레딧 계산 중…';
   const withSong = songAttached();
+  const chained = chainOn();
+  const linked = part => chained && part.n > 1;   // 앞 편 끝을 참고 영상으로 붙이는 편
   const base = { aspect_ratio: $('hfRatio').value, generate_audio: String($('hfAudio').checked) };
-  const query = (model, seconds) => {
-    const q = new URLSearchParams({ ...base, duration: String(seconds), model, resolution: model === 'magi_2' ? '1080p' : ($('hfRes').dataset.before || $('hfRes').value) });
-    if (model !== 'magi_2' && $('hfDraft').checked) q.set('draft', 'true');
+  const query = (model, part) => {
+    const q = new URLSearchParams({ ...base, duration: String(part.seconds), model, resolution: model === 'magi_2' ? '1080p' : ($('hfRes').dataset.before || $('hfRes').value) });
+    if (model !== 'magi_2' && !chained && $('hfDraft').checked) q.set('draft', 'true');
     if (refs.length) q.set('images', String(refs.length));
     if (withSong) q.set('songs', '1');
+    if (linked(part)) q.set('videos', '1');
     return q;
   };
   const ask = q => call(`/cost?${q}`).then(r => r.credits).catch(() => null);
-  const lengths = Array.from(new Set(picked.map(part => part.seconds)));
+  const kindOf = part => `${part.seconds}${linked(part) ? '+v' : ''}`;
+  const kinds = Array.from(new Map(picked.map(part => [kindOf(part), part])).values());   // 같은 길이(·참고 영상)는 한 번만 묻는다
   const prices = {};
-  await Promise.all(['seedance_2_5', 'magi_2'].flatMap(model => lengths.map(async seconds => { prices[`${model}:${seconds}`] = await ask(query(model, seconds)); })));
+  await Promise.all(['seedance_2_5', 'magi_2'].flatMap(model => kinds.map(async part => { prices[`${model}:${kindOf(part)}`] = await ask(query(model, part)); })));
   if (seq !== costSeq) return;
-  const sum = model => { const each = picked.map(part => prices[`${model}:${part.seconds}`]); return each.some(n => n == null) ? null : { total: each.reduce((a, b) => a + b, 0), each }; };
+  const sum = model => { const each = picked.map(part => prices[`${model}:${kindOf(part)}`]); return each.some(n => n == null) ? null : { total: each.reduce((a, b) => a + b, 0), each }; };
   const seed = sum('seedance_2_5'), magi = sum('magi_2');
   const fmt = n => (n == null ? '—' : `${Number(n.total).toLocaleString('ko-KR')} 크레딧`);
-  $('hfCostSeedance').textContent = fmt(seed) + (seed && $('hfDraft').checked ? ' (초안)' : '');
+  $('hfCostSeedance').textContent = fmt(seed) + (seed && !chained && $('hfDraft').checked ? ' (초안)' : '');
   $('hfCostMagi').textContent = fmt(magi);
   const pick = chosenModel() === 'magi_2' ? magi : seed;
   if (!pick) { out.textContent = ''; return; }
