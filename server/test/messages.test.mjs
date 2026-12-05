@@ -73,6 +73,7 @@ test('fail(code, vars): {limit} · {used} · {account} 자리에 값이 들어�
     ['limit_credits', { limit: 5000 }, '크레딧 한도(5000)'],
     ['job_too_costly', { limit: 300 }, '크레딧(300)'],
     ['draft_other_account', { account: 'ot***@example.com' }, '계정(ot***@example.com)'],
+    ['prev_other_account', { account: 'ot***@example.com' }, '계정(ot***@example.com)'],
   ];
   for (const [code, vars, piece] of cases) {
     const error = made(code, vars);
@@ -80,7 +81,7 @@ test('fail(code, vars): {limit} · {used} · {account} 자리에 값이 들어�
     assert.ok(error.message.includes(piece), `${code}: ${error.message}`);
     assert.doesNotMatch(error.message, /[{}]/, code);
   }
-  // 자리가 있는 코드는 이 여섯뿐이다 — 다른 문장에 중괄호가 섞여 들어가지 않았다
+  // 자리가 있는 코드는 이 일곱뿐이다 — 다른 문장에 중괄호가 섞여 들어가지 않았다
   const withSlots = codes.filter((code) => /[{}]/.test(SPEC_MESSAGES[code][2])).sort();
   assert.deepEqual(withSlots, cases.map(([code]) => code).sort());
 });

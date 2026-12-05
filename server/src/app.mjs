@@ -10,10 +10,11 @@ import { createHash } from 'node:crypto';
 import { accountTag, createAccounts } from './accounts.mjs';
 import { createAuth } from './auth.mjs';
 import { createCli, createReader } from './cli.mjs';
-import { createImageFetcher } from './fetch-image.mjs';
+import { createImageFetcher, createVideoFetcher } from './fetch-image.mjs';
 import { createLogger, describeError, guardLog } from './log.mjs';
 import { createBase, createLogin } from './login.mjs';
 import { AppError, badInput, fail, fixFor, INPUT, textOf } from './messages.mjs';
+import { createPrevClipper } from './prev-clip.mjs';
 import { createReplay } from './replay.mjs';
 import { boardRoutes } from './routes-board.mjs';
 import { videoRoutes } from './routes-video.mjs';
@@ -73,7 +74,8 @@ function taggedLog(logger, id) {
 }
 
 // spawnImpl: 시험에서만 넘긴다 (「프로그램을 못 띄웠다」를 흉내 내려고). 운영(main.mjs)은 넘기지 않는다 → 진짜 spawn
-export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.fetch, httpsGet, extraCliEnv = {}, spawnImpl }) {
+// ffmpegRun: 시험에서만 넘긴다 (앞 편 영상을 자르는 프로그램 대신). 안 넘기면 config.ffmpeg 를 진짜로 띄운다
+export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.fetch, httpsGet, extraCliEnv = {}, spawnImpl, ffmpegRun }) {
   const logger = guardLog(log || createLogger());
   const t = config.timing;
   const bornAt = performance.now();
@@ -82,6 +84,12 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   const base = createBase({ config, state, auth, log: logger });
   const replay = createReplay({ now, ttlMs: t.replayTtlMs, unknownBlockMs: t.unknownBlockMs });
   const fetcher = createImageFetcher({ ...(httpsGet ? { httpsGet } : {}), timeoutMs: t.imageFetchMs });
+  // 앞 편 영상 받기 · 끝부분 자르기 (긴 노래 영상을 나눠 만들 때). 전송은 콘티 그림과 같은 것을 바꿔 끼운다
+  const videoFetcher = createVideoFetcher({ ...(httpsGet ? { httpsGet } : {}), timeoutMs: t.prevFetchMs });
+  const prevClips = createPrevClipper({
+    command: config.ffmpeg, fetchVideo: videoFetcher.fetchVideo, timeoutMs: t.ffmpegKillMs, log: logger,
+    ...(ffmpegRun ? { run: ffmpegRun } : {}),
+  });
 
   // 계정마다: 로그인 폴더(hf · hf-2 …) · 프로그램 줄 · 읽기 기억 · 로그인 지킴이
   const specs = [
@@ -118,7 +126,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   // 경로가 받는 ctx — 계정마다 하나(같은 계정이면 늘 같은 객체). 계정과 상관없는 것(한도 · 같은 요청 표 · 그림 받기)은 함께 쓴다
-  const shared = { config, now, log: logger, state, replay, fetcher, onStop, downloads: { active: 0 }, accounts };
+  const shared = { config, now, log: logger, state, replay, fetcher, prevClips, onStop, downloads: { active: 0 }, accounts };
   for (const slot of slots) {
     slot.ctx = {
       ...shared, slot, cli: slot.cli, reader: slot.reader, login: slot.login,
@@ -286,7 +294,8 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   // version 은 6 으로 둔다 — 7 이면 메이커가 PC 도우미의 계정 더하기 화면을 켠다. 계정이 둘 이상이면 features 에 'accounts'
   const HEALTH_BASE = Object.freeze({ ok: true, app: 'seedance-hf-helper', server: true, version: 6 });
   const FEATURES = Object.freeze(['video', 'board', 'board-ref', 'song-ref']);   // song-ref = 영상에 노래 조각(WAV)을 붙일 수 있다 (서버에만)
-  const features = () => (accounts.multi() ? [...FEATURES, 'accounts'] : [...FEATURES]);
+  // prev-ref = 앞 편 영상의 끝부분을 참조 영상으로 이어 받을 수 있다 (서버에만 — 켤 때 자르는 프로그램이 실행될 때만)
+  const features = () => [...FEATURES, ...(prevClips.usable() ? ['prev-ref'] : []), ...(accounts.multi() ? ['accounts'] : [])];
 
   // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다. 준비 상태는 지금 고른 계정의 것이다
   async function health(token, ip) {
@@ -464,6 +473,8 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     stoppers.clear();
     for (const slot of slots) slot.reader.stop();
     fetcher.stop();
+    videoFetcher.stop();
+    prevClips.stop();
     accounts.stop();
     for (const slot of slots) slot.cli.stop();
   }
@@ -476,7 +487,8 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   // internals 의 cli · login · reader 는 1번 계정의 것이다 (계정이 하나인 서버의 시험이 예전처럼 쓴다)
   return {
     handler,
-    start: () => accounts.start(),
+    // 켜기: 로그인 확인과 함께 자르는 프로그램이 실행되는지 한 번 본다 (안 돼도 서버는 그대로 켠다)
+    start: async () => { const [booted] = await Promise.all([accounts.start(), prevClips.probe()]); return booted; },
     stop,
     phase: () => accounts.phase(),
     internals: { auth, state, cli: slots[0].cli, login: slots[0].login, replay, reader: slots[0].reader, accounts, base },

@@ -18,7 +18,7 @@ export function looksLike(type, buf) {
   return false;
 }
 
-function removeFolder(dir) {
+export function removeFolder(dir) {
   try { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); return true; }
   catch { return false; }   // 부르는 쪽이 false 를 보고 로그에 남긴다. 남은 폴더는 다음에 켤 때 지운다
 }

@@ -48,6 +48,11 @@ export const MESSAGES = Object.freeze({
   save_failed: { status: 500, text: '오늘 만든 수를 기록하지 못해 만들지 않았어요. 관리자에게 알려 주세요.' },
   slow_upload: { status: 408, text: '사진을 올리는 데 너무 오래 걸렸어요. 인터넷 연결을 확인하고 다시 눌러 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
   board_not_ours: { status: 404, text: '메이커로 만든 콘티가 아니라서 가져올 수 없어요.' },
+  // 앞 편 영상 이어 받기 (긴 노래 영상을 나눠 만들 때 — 서버에만 있다). 모두 띄우기 전에 난 일이라 접수되지 않았다
+  prev_other_account: { status: 409, text: '앞 편 영상은 다른 Higgsfield 계정({account})으로 만들었어요. 그 계정을 고른 뒤 다시 눌러 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  prev_fetch: { status: 502, text: '앞 편 영상을 받지 못했어요. 잠시 뒤 다시 눌러 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  prev_cut: { status: 500, text: '앞 편 영상의 끝부분을 잘라 내지 못했어요. 잠시 뒤 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  prev_unsupported: { status: 503, text: '이 서버는 아직 앞 편 영상을 이어 받을 수 없어요. 관리자에게 알려 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
   internal: { status: 500, text: '서버에서 오류가 났어요. 잠시 뒤 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요.' },
 });
 
@@ -83,6 +88,12 @@ export const INPUT = Object.freeze({
   song_broken: '노래 조각 파일이 올바르지 않아요.',
   song_long: '노래 조각이 영상 길이보다 길어요.',
   song_frames: 'MAGI-2는 첫 장면·끝 장면 사진과 노래를 함께 쓸 수 없어요.',
+  // 앞 편 영상 (서버에만 있는 칸 — 도우미는 받지 않는다)
+  prev_id: '앞 편 영상 번호가 올바르지 않습니다.',
+  prev_seconds: '앞 편에서 가져올 길이는 2~30초여야 합니다.',
+  prev_missing: '앞 편 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
+  prev_pending: '앞 편 영상이 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 보내 주세요.',
+  prev_frames: 'MAGI-2는 첫 장면·끝 장면 사진과 앞 편 영상을 함께 쓸 수 없어요.',
 });
 export const photoCountText = (max) => `참조 사진은 ${max}장까지예요.`;
 

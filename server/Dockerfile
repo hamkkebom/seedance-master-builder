@@ -49,29 +49,36 @@ ARG HF_CLI_VERSION
 
 # ca-certificates: Higgsfield 프로그램은 시스템 인증서로 https 상대를 확인한다 (slim 이미지에는 없다)
 # tini: 1번 프로세스가 되어 종료 신호(SIGTERM)를 node 에 전하고, 끝난 자식 프로세스를 거둔다
+# ffmpeg: 긴 노래 영상을 나눠 만들 때 앞 편 영상의 끝부분을 잘라 다음 편의 참조 영상으로 넘긴다 (prev · /health 의 prev-ref).
+#         추천 꾸러미는 넣지 않는다. 없거나 실행되지 않아도 서버는 켜진다 — 그때는 prev 만 받지 않는다
 RUN set -eux; \
     apt-get update; \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates tini; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates tini ffmpeg; \
     rm -rf /var/lib/apt/lists/*; \
     test -x /usr/bin/tini; \
+    test -x /usr/bin/ffmpeg; \
     test -s /etc/ssl/certs/ca-certificates.crt
 
 COPY --from=cli /opt/higgsfield /usr/local/bin/higgsfield
 
 # 이미지가 잘못됐으면 배포가 아니라 빌드에서 멈추게 한다:
-# 주인 · 권한(root, 0755) → 이 이미지 안에서 실제로 실행되고 버전이 맞는지 → curl 이 딸려 오지 않았는지
+# 주인 · 권한(root, 0755) → 이 이미지 안에서 실제로 실행되고 버전이 맞는지 →
+# ffmpeg 가 실행되고 앞 편 영상을 자를 인코더(libx264)가 있는지 → curl 이 딸려 오지 않았는지
 RUN set -eux; \
     test -n "${HF_CLI_VERSION}"; \
     test "$(stat -c '%u:%g %a' /usr/local/bin/higgsfield)" = '0:0 755'; \
     HOME=/tmp/hf-probe HIGGSFIELD_NO_UPDATE_CHECK=1 HIGGSFIELD_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 \
       higgsfield --version 2>&1 | tee /dev/stderr | grep -F "${HF_CLI_VERSION}"; \
     rm -rf /tmp/hf-probe; \
+    ffmpeg -hide_banner -version >/dev/null; \
+    ffmpeg -hide_banner -encoders 2>/dev/null | grep -qw libx264; \
     if command -v curl >/dev/null 2>&1; then echo 'curl must not be in the final image' >&2; exit 1; fi
 
 ENV NODE_ENV=production \
     TZ=Asia/Seoul \
     SEEDANCE_HF_CLI=/usr/local/bin/higgsfield \
-    SEEDANCE_HF_CLI_VERSION=${HF_CLI_VERSION}
+    SEEDANCE_HF_CLI_VERSION=${HF_CLI_VERSION} \
+    SEEDANCE_FFMPEG=/usr/bin/ffmpeg
 
 WORKDIR /app
 COPY package.json ./
