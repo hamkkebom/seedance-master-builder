@@ -130,6 +130,35 @@ test('대화: 두 번 다 형식이 어긋나면 그때 실패를 알리고 보�
   expect(n).toBe(2);   // 자동으로 한 번만 더 묻고 멈춤
 });
 
+/* 실사용(2026-12-05, 노래 영상 대화): DeepSeek 가 글(reply) 안에 줄바꿈을 날것으로 넣어 JSON 규칙을 어겼다 →
+   메이커가 읽지 못해 기획 카드 없이 날 JSON 이 말풍선에 떴다. 고친 뒤: 따옴표 안의 제어 문자만 고쳐 한 번 더 읽는다 */
+for (const [name, wrap] of [['줄바꿈·탭을 날것으로 넣은 답', s => s], ['```json 울타리를 두른 답', s => '```json\n' + s + '\n```']]) {
+  test(`대화: ${name}도 읽어 기획 카드를 채운다 (다시 묻지 않는다)`, async ({ page }) => {
+    await openMaker(page);
+    let n = 0;
+    const raw = JSON.stringify({ reply: '1편(0~30초)\n1컷 골목\t초입', suggestions: ['이대로 마무리할게'], plan: PLAN }).replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+    expect(() => JSON.parse(raw)).toThrow();   // 그대로는 JSON 이 아니다
+    await page.route('https://api.deepseek.com/**', route => { n++;
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: wrap(raw) } }] }) }); });
+    await page.fill('#aiApiKey', 'sk-test-live-0000');
+    await page.fill('#aiChatInput', '15초 사주 광고');
+    await page.click('#aiChatSendBtn');
+    await expect(page.locator('#aiChatPlan')).toContainText('저녁 카페');
+    await page.waitForFunction(() => !AITabs.isBusy());
+    const bubble = page.locator('#aiChatLog .ai-msg.assistant').last();
+    await expect(bubble).toContainText('1컷 골목');
+    await expect(bubble).not.toContainText('"reply"');
+    await expect(page.locator('#aiChatSuggest')).toContainText('이대로 마무리할게');
+    expect(n).toBe(1);
+    /* 따옴표 밖은 건드리지 않고, 이미 맞는 이스케이프(\" · \\)는 그대로 */
+    expect(await page.evaluate(() => [
+      parseAIJson('{"a":"x\ny","b":"q\\"r\\\\"}').value,
+      parseAIJson('{\n "a":"x\ny"\n}').value,   // 따옴표 밖 줄바꿈은 그대로, 안만 고친다
+      parseAIJson('그냥 글').value,
+    ])).toEqual([{ a: 'x\ny', b: 'q"r\\' }, { a: 'x\ny' }, null]);
+  });
+}
+
 /* 버그(실제 사용자 대화): 「아직 N가지가 정해지지 않았습니다」가 10번 넘게 되풀이되며 마무리가 막혔다.
    · 기획 도우미가 답 받은 항목을 미정 목록에서 지우지 않았고
    · "어울리게 채워서 만들어줘"를 글로 치면 강제 마무리가 아니라 대화로 갔다 */

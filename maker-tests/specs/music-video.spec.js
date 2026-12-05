@@ -98,7 +98,8 @@ test('노래 구간을 붙이면 프롬프트에 音频1·가사 시간·「인�
   expect(out.withSong).not.toContain('<脚步声>');                     // 노래 영상: 효과음 줄을 넣지 않는다
   expect(out.withSong).not.toContain('音效');
   expect(out.before).toContain('主要事件是女生在冬夜的小巷里等人。');
-  expect(out.withPart).toContain('全片故事是女生在冬夜的小巷里等人。本段是全片3段中的第2段，只拍下面镜头里的内容，人物、服装、场景、时间和天气与其他各段相同。');
+  /* 장소·시간이 바뀌는 이야기도 있다 (진짜 AI 시험 「할머니 장보기」: 아침 골목 → 시장 → 오후 부엌) — 같게 두는 건 인물과 옷만 */
+  expect(out.withPart).toContain('全片故事是女生在冬夜的小巷里等人。本段是全片3段中的第2段，只拍下面镜头里的内容，人物和服装与其他各段相同，场景、时间和天气以下面镜头的描述为准。');
   expect(out.withPart).not.toContain('主要事件是');
   expect(out.withSong).toContain('【歌曲】画面情绪、剪辑点和镜头运动跟着歌走');
   expect(out.withSong).toMatch(/\[0-\d+秒\] 노을 진 거리/);
@@ -125,7 +126,9 @@ const SONG_PLAN = {
 test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리」 한 번에 1편(30초)·2편(15초) 프롬프트를 모두 쓰고, 편마다 노래 구간이 들어간다', async ({ page }) => {
   await openMaker(page);
   const chats = [];
-  const replies = [{ reply: '노래 12초부터 45초를 2편으로 나눠 짰어요.', suggestions: [], plan: SONG_PLAN }, { reply: '좋아요, 그대로 두면 돼요.', suggestions: [] }];
+  /* 카드의 시간대(밤)·장면 분리 축 — 편마다 어떻게 넘기는지 본다 */
+  const cardPlan = Object.assign({}, SONG_PLAN, { axes: Object.assign({}, SONG_PLAN.axes, { timeweather: ['night'], cutprinciple: ['apply'], lighting: ['golden'] }) });
+  const replies = [{ reply: '노래 12초부터 45초를 2편으로 나눠 짰어요.', suggestions: [], plan: cardPlan }, { reply: '좋아요, 그대로 두면 돼요.', suggestions: [] }];
   await page.route('https://api.deepseek.com/**', route => {
     chats.push(JSON.parse(route.request().postData() || '{}'));
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(replies[Math.min(chats.length, replies.length) - 1]) } }] }) });
@@ -136,8 +139,9 @@ test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리�
     window.__composed = [];
     window.runAIComposer = async (apiKey, model, request, opts) => {
       const plan = opts.plan;
-      const n = window.__composed.push({ request, cuts: plan.cuts.length, duration: plan.duration, axesDuration: plan.axes.duration, total: plan.total });
-      const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'kdrama').full, { duration: [plan.duration], lang: ['none'] });
+      const n = window.__composed.push({ request, cuts: plan.cuts.length, duration: plan.duration, axesDuration: plan.axes.duration, total: plan.total, time: plan.axes.timeweather, cut: plan.axes.cutprinciple, light: plan.axes.lighting });
+      /* 진짜처럼 카드의 축이 이긴다 (카드 > AI 구성 — enforcePlanOnComposition) */
+      const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'kdrama').full, plan.axes, { duration: [plan.duration], lang: ['none'] });
       const content = {}; AI_CONTENT_FIELDS.forEach(f => { content[f] = ''; });
       /* 2편 AI 가 1편과 다른 이름 표기·장소·소품을 쓴다 (2026-12-05 첫 실사용 그대로) — 메이커가 1편 글로 덮어써야 한다 */
       content.subject = n === 1 ? '名叫徐妍的二十多岁女生' : '名叫书延的女生';
@@ -171,6 +175,13 @@ test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리�
   const composed = await page.evaluate(() => window.__composed);
   expect(composed).toHaveLength(2);                                   // 편마다 한 번
   expect(composed.map(c => [c.cuts, c.duration, c.axesDuration[0], c.total])).toEqual([[6, '30s', '30s', undefined], [4, '15s', '15s', undefined]]);
+  /* 카드의 시간대는 1편에만 (2편부터는 컷마다 적힌 빛 — 진짜 AI 시험에서 아침이 오후 편에 박혔다).
+     「컷마다 옷·인물이 바뀐다」 장면 분리는 편 영상에서 쓰지 않는다 (1편 외모를 고정하므로) */
+  expect(composed.map(c => [c.time, c.cut])).toEqual([[['night'], ['none']], [['none'], ['none']]]);
+  expect(composed.map(c => c.light)).toEqual([['golden'], undefined]);   // 조명도 2편부터는 그 편 AI 가 제 컷의 빛에 맞춰 (골든아워가 정오 편에 붙었다)
+  /* 편마다 바꾼 축은 카드에 다시 적지 않는다 — 적으면 대화로 고친 뒤 다시 마무리할 때 1편이 시간대 없이 뒤 편 조명으로 만들어진다 */
+  const savedAxes = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession')).plan.axes);
+  expect([savedAxes.timeweather, savedAxes.lighting, savedAxes.cutprinciple]).toEqual([['night'], ['golden'], ['apply']]);
   expect(composed[0].request).toContain('2편 중 1편(0~30초, 30초)');
   expect(composed[1].request).toContain('2편 중 2편(30~45초, 15초)');
   expect(composed[1].request).toContain('컷의 lyric은 그 컷 동안 나오는 노래 가사다');

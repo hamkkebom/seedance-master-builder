@@ -3550,7 +3550,9 @@ function buildCompositionTool(task) {
 /* strict 응답의 빈 배열·빈 문자열을 "고르지 않음"으로 되돌린다 (기존 검증 규칙과 같은 모양으로) */
 function compactComposition(content) {
   let value;
-  try { value = JSON.parse(content); } catch (error) { return content; }
+  try { value = JSON.parse(content); } catch (error) {
+    try { value = JSON.parse(repairAIJson(content)); } catch (again) { return content; }
+  }
   if (!isPlainObject(value)) return content;
   if (isPlainObject(value.axes)) Object.keys(value.axes).forEach(axisId => { if (Array.isArray(value.axes[axisId]) && !value.axes[axisId].length) delete value.axes[axisId]; });
   if (isPlainObject(value.content)) Object.keys(value.content).forEach(field => { if (value.content[field] === '') delete value.content[field]; });
@@ -3576,9 +3578,32 @@ async function callComposer(apiKey, model, messages, task) {
   return callDeepSeek(apiKey, model, messages, { effort: 'low' });
 }
 
+/* 실사용(2026-12-05, 노래 영상 대화): json_object 로 달라고 해도 DeepSeek 가 글(reply) 안에 줄바꿈을 날것으로 넣어
+   JSON.parse 가 실패했다 → 기획 카드 없이 날 JSON 이 말풍선에 그대로 떴다.
+   따옴표 안의 제어 문자(줄바꿈·탭 등)만 \n 처럼 바꾸고, 앞뒤 ```json 울타리를 벗겨 한 번 더 읽는다. 따옴표 밖은 건드리지 않는다 */
+function repairAIJson(content) {
+  let text = String(content == null ? '' : content).trim();
+  const fence = text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (fence) text = fence[1];
+  let out = '', inString = false, escaped = false;
+  for (const ch of text) {
+    if (!inString) { if (ch === '"') inString = true; out += ch; continue; }
+    if (escaped) { escaped = false; out += ch; continue; }
+    if (ch === '\\') { escaped = true; out += ch; continue; }
+    if (ch === '"') { inString = false; out += ch; continue; }
+    const code = ch.charCodeAt(0);
+    if (code >= 0x20) { out += ch; continue; }
+    out += ch === '\n' ? '\\n' : ch === '\r' ? '\\r' : ch === '\t' ? '\\t' : '\\u' + code.toString(16).padStart(4, '0');
+  }
+  return out;
+}
+
 function parseAIJson(content) {
   try {
     return { value: JSON.parse(content), errors: [] };
+  } catch (error) { /* 아래에서 한 번 고쳐 읽는다 */ }
+  try {
+    return { value: JSON.parse(repairAIJson(content)), errors: [] };
   } catch (error) {
     return { value: null, errors: [aiError('$', '응답이 올바른 JSON 객체가 아닙니다.')] };
   }
@@ -3946,6 +3971,9 @@ function enforcePlanOnComposition(aiValue, task, plan, baselineAxes) {
 async function runAIComposer(apiKey, model, userRequest, options) {
   const opts = options || {};
   const plan = opts.plan || null;
+  /* freeAxes: 카드에서 일부러 뺀 축 — AI 가 컷에 맞춰 고르게 프리셋 기준값(baselineAxes)으로도 주지 않는다 (편 영상의 2편부터 조명) */
+  const freeAxes = Array.isArray(opts.freeAxes) ? opts.freeAxes : [];
+  const baselineFor = preset => { const axes = baselineAxesOf(preset); freeAxes.forEach(axisId => { delete axes[axisId]; }); return axes; };
   let task = plan && plan.axes.task && AI_TASKS.includes(plan.axes.task[0]) ? plan.axes.task[0] : null;
   if (!task) {
     setAIStatus('loading', '1/2 작업 유형을 판정하고 있습니다...');
@@ -3971,7 +3999,7 @@ async function runAIComposer(apiKey, model, userRequest, options) {
     });
     allowedContract.fixedAxes = fixedAxes;
     if (baseline) {
-      const baselineAxes = baselineAxesOf(baseline);
+      const baselineAxes = baselineFor(baseline);
       Object.keys(fixedAxes).forEach(axisId => { delete baselineAxes[axisId]; });
       allowedContract.baselineAxes = baselineAxes;
     }
@@ -4009,7 +4037,7 @@ async function runAIComposer(apiKey, model, userRequest, options) {
   if (!validation.ok) {
     throw new Error(`복구 후에도 응답 검증에 실패했습니다. 현재 수동 설정은 변경하지 않았습니다.\n${formatValidationErrors(validation.errors)}`);
   }
-  const enforced = plan ? enforcePlanOnComposition(validation.value, task, plan, baseline ? baselineAxesOf(baseline) : null) : null;
+  const enforced = plan ? enforcePlanOnComposition(validation.value, task, plan, baseline ? baselineFor(baseline) : null) : null;
   const finalValue = enforced ? enforced.value : validation.value;
   applyAIComposition(finalValue);
   setAIStatus('success', `${AI_TASK_LABELS[task]} 결과의 축·콘텐츠·타임라인을 검증하고 적용했습니다.${plan ? '' : ' API 파라미터는 변경하지 않았습니다.'}`);
@@ -4739,7 +4767,7 @@ output_format=${p_fmt} | watermark=${p_wm} | return_last_frame=${p_ret}
     : `【声音】${(lang === 'none' || (!usedNarration && !usedSpeech)) ? '对话无，人物不开口说话' : (usedNarration && !usedSpeech) ? '旁白有 — 全部为画外音旁白，画面内人物不开口说话，无需口型对位' : (usedNarration && usedSpeech) ? '对话与旁白并存 — 人物开口的台词口型精准对位；旁白为画外音，此时画面内人物不开口' : '对话有 — 口型与台词精准对位'}。${fx ? '音效：' + fx + '。' : ''}${amb ? amb + '。' : ''}${mus ? mus + '。' : ''}结尾最后1秒环境音渐弱，随后0.5秒静音。`;
   let out = `${noMusicHead}${taskBlock}${extraBlock}
 ${triggerNote ? triggerNote + '\n' : ''}${lockNote ? lockNote + '\n' : ''}${r2vBlock ? r2vBlock + '\n' : ''}
-【生成目标】生成一段${genHead}${durPlan.seconds ? durPlan.seconds + '秒' : (durPlan.forcedAuto ? '' : '时长由模型决定的')}短视频。核心主体是<主体>，${makerPartInfo ? `全片故事是<事件概要>。本段是全片${makerPartInfo.parts}段中的第${makerPartInfo.part}段，只拍下面镜头里的内容，人物、服装、场景、时间和天气与其他各段相同` : '主要事件是<事件概要>'}。${emoText}
+【生成目标】生成一段${genHead}${durPlan.seconds ? durPlan.seconds + '秒' : (durPlan.forcedAuto ? '' : '时长由模型决定的')}短视频。核心主体是<主体>，${makerPartInfo ? `全片故事是<事件概要>。本段是全片${makerPartInfo.parts}段中的第${makerPartInfo.part}段，只拍下面镜头里的内容，人物和服装与其他各段相同，场景、时间和天气以下面镜头的描述为准` : '主要事件是<事件概要>'}。${emoText}
 ${contentInput.look ? `\n【主体设定】${contentInput.look}。全片保持这一外貌不变。\n` : ''}${naturalBlock}${songBlock ? songBlock + '\n' : ''}
 ${cutLine ? cutLine + '\n' : ''}${speakerLine ? speakerLine + '\n' : ''}${flowLine ? flowLine + '\n' : ''}${textLine ? textLine + '\n' : ''}
 ${stages}
@@ -6100,9 +6128,23 @@ function chatPartPlan(plan, part, from, count) {
   if (count > 1) {
     if (part.n > 1) copy.hook = '';
     if (part.n < count) copy.ending = '';
+    /* 진짜 대화 AI 시험(2026-12-05, 「할머니 장보기」 60초: 집 앞 골목 아침 → 시장 → 오후 부엌): 카드의 축은 영상 전체에 하나라 편마다 그대로 박혔다.
+       · 시간대 — 「清晨，薄雾散去，柔和的晨光」이 정오·오후인 2편 첫 컷 앞에 붙어, 같은 컷의 「接近正午的阳光」과 어긋났다
+         → 2편부터는 「없음」으로 두고 컷마다 적힌 빛을 따른다 (1편은 카드대로). 같은 축의 날씨(비·안개·눈·폭풍)는 모든 편에 남긴다
+       · 조명 — 「바닷가 하루」(아침 → 정오 → 노을)에서 카드의 골든아워(「黄金时刻光线（暖色低角度阳光）」)가 정오 편에도 붙었다
+         → 2편부터는 카드에서 빼고 그 편 구성 AI 가 제 컷의 빛에 맞춰 고른다 (컷에 빛이 적혀 있으면 프리셋 조명은 채우지 않는다)
+       · 장면 분리 — 「切换场景时，背景、服装…均明确改变，前一镜头的人物…不延续」가 같은 사람이 이어지는 편(1편 외모 고정)과 어긋났다
+         → 편 영상에서는 쓰지 않는다 */
+    copy.axes.cutprinciple = ['none'];
+    if (part.n > 1) {
+      if (!PART_WEATHER_KEYS.includes((copy.axes.timeweather || [])[0])) copy.axes.timeweather = ['none'];
+      PART_FREE_AXES.forEach(axisId => { delete copy.axes[axisId]; });
+    }
   }
   return copy;
 }
+const PART_WEATHER_KEYS = ['rain', 'fog', 'snow', 'storm'];   // 시간대 축 중 날씨 — 편이 바뀌어도 그대로
+const PART_FREE_AXES = ['lighting'];                          // 2편부터 카드에서 빼고 그 편 AI 가 고르는 축
 /* 편끼리 이어지게 (2026-12-05 첫 실사용: 2편 AI 가 제 컷만 보고 「雪夜的胡同」을 전체 목표로 쓰고, 가방·목도리를 새로 만들고,
    이름 표기도 徐妍/书延 으로 달랐다). 1편이 쓴 주체·외모·장면·전체 이야기·화자 글을 뒤 편에 글자 그대로 덮어쓴다 —
    AI 에게 「이어지게」라고만 하면 안 지켜진다. 컷마다의 장면(timeline)은 편마다 AI 가 쓴다 */
@@ -6139,9 +6181,9 @@ function chatPartsNote(parts, part, ctx) {
   const lines = [`이 카드는 전체 ${total}초 영상을 30초씩 나눈 ${parts.length}편 중 ${part.n}편(${part.start}~${part.start + part.seconds}초, ${part.seconds}초)이다. 카드의 cuts는 이 편의 컷만 담았다. 이 편의 처음과 끝이 앞뒤 편과 자연스럽게 이어지게 한다.`,
     `[전체 컷 요약 — 모든 편]\n${ctx.summary}`];
   if (!ctx.lock) {
-    lines.push(`content.${PART_LOCK_FIELDS.join('·')}는 메이커가 모든 편에 글자 그대로 넣는다. 그러니 이 편에서만 생기는 날씨 변화·소품은 넣지 말고, 모든 편에 공통인 인물(이름 표기 포함)·옷·장소·시간·날씨만 쓴다. content.event에는 이 편만이 아니라 전체 이야기를 한 줄로 쓴다.`);
+    lines.push(`content.${PART_LOCK_FIELDS.join('·')}는 메이커가 모든 편에 글자 그대로 넣는다. 그러니 이 편에서만 생기는 소품은 넣지 말고, 모든 편에 공통인 인물(이름 표기 포함)·옷만 쓴다. content.scene에는 이 편의 장소만이 아니라 전체 이야기의 장소·시간을 쓴다 (장소나 시간이 바뀌는 이야기면 바뀌는 차례대로). content.event에는 이 편만이 아니라 전체 이야기를 한 줄로 쓴다.`);
   } else {
-    lines.push(`[고정된 글 — 메이커가 이 편에 글자 그대로 덮어쓴다]\n${Object.entries(ctx.lock).map(([field, text]) => `content.${field}: ${text}`).join('\n')}\ntimeline 장면은 이 글과 같은 인물 이름 표기·옷·장소·시간·날씨로 쓴다. 여기 없는 옷·소품(가방·목도리 등)을 새로 만들지 않는다.`);
+    lines.push(`[고정된 글 — 메이커가 이 편에 글자 그대로 덮어쓴다]\n${Object.entries(ctx.lock).map(([field, text]) => `content.${field}: ${text}`).join('\n')}\ntimeline 장면은 이 글과 같은 인물 이름 표기·옷으로 쓴다. 장소·시간·날씨는 이 편 카드의 컷을 따르고, 앞 편에서 바로 이어지는 컷이면 앞 편 끝과 같게 둔다. 여기 없는 옷·몸에 지닌 소품(가방·목도리 등)을 새로 만들지 않는다.`);
     if (ctx.prevPrompt) lines.push(`[앞 편(${part.n - 1}편) 프롬프트 — 이어지게 참고만 하고, 그 컷을 되풀이하지 않는다]\n${ctx.prevPrompt.slice(0, 3000)}`);
   }
   if (ctx.korea) lines.push('한국 골목은 胡同이 아니라 小巷 또는 窄巷으로 쓴다.');
@@ -6835,8 +6877,9 @@ async function sendChatMessage(presetText) {
    이미 마무리한 컷 문장은 컷 수가 같으면 그대로 둔다 (대사만 바꿔도 장면이 지워지지 않게) */
 function previewPlanOnMaker(plan) {
   if (plan && plan.total) {   // 30초 넘는 기획: 1편만 바로 반영한다 (편마다의 프롬프트는 마무리에서)
-    const first = splitVideoParts(plan.total)[0];
-    const shown = previewPlanOnMaker(chatPartPlan(plan, first, 0));
+    const split = splitVideoParts(plan.total);
+    const first = split[0];
+    const shown = previewPlanOnMaker(chatPartPlan(plan, first, 0, split.length));
     if (shown && currentDurationPlan().seconds !== first.seconds) setMakerDurationSeconds(first.seconds);
     return shown;
   }
@@ -7003,7 +7046,7 @@ async function finalizeChatParts(credentials) {
     } : null;
     const note = parts.length > 1 ? chatPartsNote(parts, part, { summary, lock, prevPrompt, korea }) : '';
     try {
-      last = await runAIComposer(credentials.apiKey, credentials.model, chatFinalRequest(partPlan, note), { plan: partPlan });
+      last = await runAIComposer(credentials.apiKey, credentials.model, chatFinalRequest(partPlan, note), { plan: partPlan, freeAxes: parts.length > 1 && part.n > 1 ? PART_FREE_AXES : [] });
     } catch (error) {
       if (makerSongPart) setMakerSongPart(null);   // 중간에 실패하면 앞 편의 노래 구간을 메이커에 남기지 않는다 (보통 만들기로 노래 없이 그 글이 나가지 않게)
       if (makerPartInfo) setMakerPartInfo(null);
@@ -7017,8 +7060,13 @@ async function finalizeChatParts(credentials) {
     setMakerSongPart(song);
     setMakerPartInfo(parts.length > 1 ? { part: part.n, parts: parts.length } : null);
     if (currentDurationPlan().seconds !== part.seconds) setMakerDurationSeconds(part.seconds);   // 25초처럼 길이 축 키가 없는 초
-    /* 1편에서 정한 축을 카드에 고정한다 — 다음 편도 같은 목소리·스타일·조명으로 */
-    Object.entries(last.value.axes).forEach(([axisId, keys]) => { if (axisId !== 'duration') chatPlan.axes[axisId] = keys.slice(); });
+    /* 1편에서 정한 축을 카드에 고정한다 — 다음 편도 같은 목소리·스타일로. 1편에서만 적는다:
+       뒤 편은 편마다 바꾼 축(시간대 「없음」·그 편의 조명·장면 분리 끔 — chatPartPlan)을 쓰므로, 그걸 카드에 적으면
+       대화로 고친 뒤 다시 마무리할 때 1편이 시간대 없이 뒤 편의 조명으로 만들어진다 */
+    if (part.n === 1) Object.entries(last.value.axes).forEach(([axisId, keys]) => {
+      if (axisId === 'duration' || (parts.length > 1 && axisId === 'cutprinciple')) return;   // 장면 분리는 편 영상에서만 끈 것 — 카드의 값은 그대로
+      chatPlan.axes[axisId] = keys.slice();
+    });
     if (chatPlan.total) delete chatPlan.axes.duration;
     made.push({ n: part.n, start: part.start, seconds: part.seconds, prompt: lastPromptCn, value: last.value, song, ratio: (document.getElementById('p_ratio') || {}).value || '' });
     prevPrompt = lastPromptCn;
