@@ -20,6 +20,8 @@ export const TIMING = Object.freeze({
   refreshWindowMs: 120000, reverifyMs: 21600000, lostRecheckMs: 300000, replayTtlMs: 900000, unknownBlockMs: 120000,
   // 거절한 요청의 남은 본문을 버리며 연결을 열어 두는 시간 / 콘티 그림 한 장을 받는 데 주는 시간
   rejectLingerMs: 15000, imageFetchMs: 60000,
+  // 앞 편 영상 하나를 받는 데 주는 시간 / 그 끝부분을 잘라 내는 프로그램(ffmpeg)에 주는 시간 — 넘으면 죽인다
+  prevFetchMs: 75000, ffmpegKillMs: 60000,
   // 다시 해 보는 간격 (끝 값에서 머문다): 로그인 확인이 연결 문제로 막혔을 때 / 새 로그인 씨앗을 아직 못 가렸을 때
   verifyRetryMs: Object.freeze([30000, 60000, 120000, 300000]),
   seedRetryMs: Object.freeze([60000, 120000, 300000, 600000]),
@@ -159,6 +161,8 @@ export function loadConfig(env) {
     allowedOrigins: readOrigins(env, issues),
     authUrl: readAuthUrl(env, issues),
     cli: { command: findCli(env), prefixArgs: [], expectedVersion: given(env, 'SEEDANCE_HF_CLI_VERSION') },
+    // 앞 편 영상의 끝부분을 자르는 프로그램. 켤 때 한 번 실행해 보고, 되면 /health 의 features 에 'prev-ref' 를 넣는다
+    ffmpeg: given(env, 'SEEDANCE_FFMPEG') || 'ffmpeg',
     account,
     workspace: given(env, 'SEEDANCE_HF_WORKSPACE'),
     limits: {
@@ -209,6 +213,7 @@ export function makeConfig(overrides = {}) {
     drainSeconds: 20,
     seedSecret: '',
     configIssues: [],
+    ffmpeg: '',   // 시험은 진짜 ffmpeg 를 찾지 않는다 (앞 편 영상 시험은 가짜 실행기를 끼운다)
     ...overrides,
     dataDir: path.resolve(String(overrides.dataDir)),
     allowedOrigins: [...(overrides.allowedOrigins || [DEFAULT_ORIGIN])],

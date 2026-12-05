@@ -186,6 +186,7 @@
 | `SEEDANCE_ALLOW_EPHEMERAL` | 시험 전용이에요. 넣으면 볼륨 없이도 돌아서, 다시 켤 때마다 로그인과 한도가 사라져요 |
 | `SEEDANCE_DATA_DIR` | 기본값(볼륨 자리)이면 돼요. 볼륨 밖을 가리키면 S-1 이에요 |
 | `SEEDANCE_HF_CLI`, `SEEDANCE_HF_CLI_VERSION` | 이미지에 이미 들어 있어요. `SEEDANCE_HF_CLI` 가 없는 자리를 가리키면 S-7 이에요. 있는 파일이라도 Higgsfield 가 아닌 다른 프로그램이면 S-7 이 뜨지 않을 수 있어요. 그때는 로그에 `program is not higgsfield` 경고가 남고 `/diag` 의 `cli.version` 이 비어 있어요. `SEEDANCE_HF_CLI_VERSION` 을 잘못 넣으면 로그에 `program version differs` 경고가 남아요. (변수가 없으면 서버는 PATH 에서 `higgsfield` 라는 이름만 찾아요. `hf` 는 다른 프로그램도 쓰는 이름이라 찾지 않아요) |
+| `SEEDANCE_FFMPEG` | 이미지에 이미 들어 있어요 (`/usr/bin/ffmpeg`). 앞 편 영상 이어 받기(`prev`)에만 써요. 틀린 자리를 가리키면 로그에 `ffmpeg not usable` 경고가 남고, 서버는 그대로 켜지지만 `prev` 를 준 요청만 받지 않아요 |
 | `MAKER_AUTH_URL` | 코드에 기본값이 있어요. Supabase 프로젝트를 옮겼을 때만 넣어요 |
 | `MAKER_PASSWORD`, `DEEPSEEK_API_KEY`, 그 밖의 비밀번호와 키 | Railway 에는 넣지 않아요. Supabase 에만 있어요 |
 
@@ -531,6 +532,9 @@
 | `program is not higgsfield` | 프로그램 자리의 파일이 판 번호를 물었을 때 Higgsfield 처럼 답하지 않았어요 (`/diag` 의 `cli.version` 이 비어 있어요). 이름만 같은 다른 프로그램일 수 있어요. `SEEDANCE_HF_CLI` 를 넣었다면 지우고 Deploy 해요 |
 | `cli spawn failed` | Higgsfield 프로그램을 띄우지 못했어요. `reason` 이 `EAGAIN` · `EMFILE` · `ENOMEM` 이면 서버가 잠깐 바빴던 것이라 그 요청만 "잠시 뒤 다시"가 돼요. 자주 보이면 알려 주세요. 그 밖의 `reason` 은 S-7 이에요 |
 | `program check failed` | 켤 때 프로그램 확인(`--version`)을 잠깐 못 했어요. 서버는 그대로 켜요. 계속 보이면 서비스를 Restart 해요 |
+| `ffmpeg not usable` | 켤 때 ffmpeg 가 실행되지 않았어요. 서버는 그대로 켜지만 `/health` 의 `features` 에 `prev-ref` 가 없고, 앞 편 영상을 준 요청은 503(`prev_unsupported`)으로 거절해요. `SEEDANCE_FFMPEG` 를 넣었다면 지우고 Deploy 해요 |
+| `prev video not fetched` | 앞 편 영상을 받지 못했어요 (`reason`: `blocked` 서버 안쪽 주소 · `bad` 답이 이상함 · `too_big` 400MB 넘음 · `timeout` 75초 넘음 등). 그 요청만 502(`prev_fetch`)로 끝나고 접수되지 않아요 |
+| `prev clip not cut` | 받은 영상의 끝부분을 ffmpeg 로 잘라 내지 못했어요 (`code` · `timedOut` · `bytes`). 그 요청만 500(`prev_cut`)으로 끝나고 접수되지 않아요. 자주 보이면 개발 담당자에게 알려 주세요 |
 | `cli pipes held open` | Higgsfield 프로그램은 끝났는데 5초가 지나도 출력이 닫히지 않아, 서버가 그때까지 받은 답으로 끝냈어요. 가끔이면 괜찮아요. 자주 보이면 개발 담당자에게 알려 주세요 |
 | `state restored from backup` | 기록 파일이 깨져서 사본으로 되살렸어요. 한 번은 괜찮지만 자주 보이면 알려 주세요 |
 | `shutting down` | 꺼지라는 신호를 받았어요 (다시 배포할 때 정상이에요) |
@@ -794,14 +798,19 @@ L | grep -cE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]'              # 0 (가�
 - **Higgsfield 프로그램은 1.1.20 에 묶여 있어요.** 더 새 판이 나와 있고, Higgsfield 가 언젠가 옛 판을 막을 수도 있어요. 올리는 법은 [부록](#부록-개발-담당자-메모)에 있어요.
 - **볼륨 백업은 로그인을 되살리지 못해요.** 백업에서 되돌린 로그인 파일은 이미 지난 값이에요. 그때는 S-4 절차로 새로 만들어요. 백업으로 되살아나는 것은 오늘 만든 수와 작업 번호뿐이에요.
 - **도우미에만 있는 기능은 서버에 없어요.** 다시 로그인, 계정 더하기 · 빼기, 연결하기 같은 요청에는 "팀 서버는 …" 으로 시작하는 안내(응답 코드 501)로 답해요. 계정 고르기는 서버에 계정이 둘 이상일 때만 돼요 (하나뿐이면 501). 「대사 교체」도 아직 없어요.
-  그래서 이 이미지에는 **ffmpeg 를 넣지 않았어요.** 「대사 교체」 단계에서 함께 넣어요.
+  이미지의 ffmpeg 는 아래 「앞 편 영상 이어 받기」에만 써요. 「대사 교체」에는 아직 쓰지 않아요.
+- **앞 편 영상 이어 받기(`prev`).** 긴 노래 영상을 편으로 나눠 만들 때, `/generate` 에 `prev: { "job": "<앞 편 작업 번호>", "seconds": 15 }` 를 주면 서버가 그 앞 편 영상을 받아 끝 `seconds` 초(기본 15, 2~30 정수)를 ffmpeg 로 잘라 참조 영상(`--video-references`)으로 함께 넘겨요. 앞 편은 같은 Higgsfield 계정으로 이 서버에서 만든, 다 만들어진 영상이어야 해요.
+  - 받기는 콘티 그림과 같은 검사(https 만 · 서버 안쪽 주소 금지 · 넘기기 두 번까지)를 거치고 75초 · 400MB 까지, 자르기는 60초까지예요 (작업 확인까지 더해도 답할 기한 200초 안). 기한이 지나면 자르던 ffmpeg 도 바로 멈춰요. 그 시간만큼 접수가 늦어지고 CPU 를 써서, 한 번에 둘까지만 해요 (셋째는 `busy`).
+  - 받은 원본은 자른 즉시 지우고, 자른 영상은 요청이 끝나면 사진 · 노래와 함께 지워요. 볼륨에는 닿지 않아요.
+  - 실패는 모두 Higgsfield 에 보내기 전에 나요 → 접수되지 않고 크레딧도 쓰이지 않아요. 값을 물을 때는 `/cost?videos=1` 이에요.
+  - ffmpeg 가 켤 때 실행되지 않으면 `/health` 의 `features` 에 `prev-ref` 가 없어요. 메이커는 그것을 보고 `prev` 를 보낼지 정해요.
 - **바탕 이미지(`node:24-bookworm-slim`)와 GitHub 검사의 `@v4` 도구는 지문(digest)으로 묶지 않았어요.** 일부러 그렇게 뒀어요. 보안 고침을 저절로 받는 대신, 어느 날 바뀐 판 때문에 빌드나 검사가 깨질 수 있어요. 그러면 그 로그를 보고 고쳐요. Higgsfield 프로그램만은 지문(sha256)으로 확인해요.
 
 ### 아직 확인하지 못한 것
 
 숨기지 않고 적어요. 첫 배포 때 하나씩 확인하고 이 목록에서 지워 주세요.
 
-1. **이미지를 한 번도 빌드하지 못했어요.** 이 일을 한 PC 에 Docker 가 없었어요. `Dockerfile` 의 모든 줄(프로그램 내려받기, 지문 확인, 압축 풀기, `higgsfield --version`, tini)은 GitHub 의 첫 `server-check` 가 처음으로 증명해요. 실패하면 그 로그를 보고 고쳐야 해요.
+1. **이미지를 한 번도 빌드하지 못했어요.** 이 일을 한 PC 에 Docker 가 없었어요. `Dockerfile` 의 모든 줄(프로그램 내려받기, 지문 확인, 압축 풀기, `higgsfield --version`, tini, ffmpeg 와 그 `libx264` 인코더)은 GitHub 의 첫 `server-check` 가 처음으로 증명해요. 실패하면 그 로그를 보고 고쳐야 해요.
 2. **`server-check` 의 「이미지 켜 보기」도 진짜 Docker 로는 돌려 보지 못했어요.** 가짜 docker 로 흐름만 확인했어요.
 3. **Supabase 함수의 바뀐 코드는 배포하지도, Supabase 에서 실행해 보지도 않았어요.** 같은 논리를 Node 로 옮겨 확인한 것이 전부예요. `config.toml` 이 실제 배포에서 Verify JWT 를 꺼 두는지는 [4-1](#4-1-supabase-함수)의 확인으로 봐야 해요.
 4. **「서버용 로그인 만들기」 도구는 끝까지 돌려 본 적이 없어요.** 돌리면 진짜 로그인이 시작되기 때문에 문법과 부분 시험만 했어요. 클립보드에 담고 비우는 것, 클립보드 기록에 남지 않는 것, Higgsfield 프로그램이 임시 폴더에 로그인 파일을 만드는 것은 첫 실행에서 확인돼요.

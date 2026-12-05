@@ -136,6 +136,9 @@
 //                  주소 · 종류 · 크기 · 앞머리 검사는 그대로 서버가 한다. 안 주면 진짜 https 로 나간다 (가짜 주소 *.invalid 는 어디에도 닿지 않는다)
 //     spawnImpl    CLI 를 띄우는 spawn 을 바꿔 끼운다: (command, argv, options) => ChildProcess (예: flakySpawn({ code: 'EMFILE' }))
 //                  안 주면 진짜 spawn (가짜 CLI 가 뜬다). 서버에는 시험에서만 쓰는 이 자리 말고 띄우는 길이 바뀌지 않는다
+//     ffmpegRun    앞 편 영상을 자르는 프로그램 대신: async (command, args, { timeoutMs, signal }) => { code, signal, timedOut, spawnError? }
+//                  켤 때의 확인(args = ['-version'])에도 불린다. 설정의 ffmpeg(프로그램 자리)를 함께 줘야 부른다 — 기본값 '' 은 「없음」
+//                  (그래서 다른 시험의 /health features 에는 'prev-ref' 가 없다). 영상 받기는 위의 httpsGet 을 같이 쓴다
 //
 //   server 가 가진 것
 //     root · dataDir · paths { root, dataDir, state, stateBak, hf, home, credentials, previous, config, candidateDir, candidate, history, cliLog, scenario }
@@ -462,8 +465,8 @@ export function makeState({ day, video = {}, board = {}, jobs = {} } = {}, { now
 
 /* ---------- 서버 ---------- */
 const CONFIG_KEYS = ['limits', 'timing', 'paused', 'workspace', 'account', 'allowedOrigins', 'createConcurrency', 'readConcurrency', 'drainSeconds',
-  'seedSecret', 'problems', 'configIssues', 'allowEphemeral', 'volumeMountPath', 'authUrl', 'cli', 'port', 'extraAccounts', 'ignoredVariables'];
-const TOOL_KEYS = ['login', 'seed', 'state', 'stateBak', 'seedHistory', 'scenario', 'volume', 'dataDir', 'start', 'clock', 'issuer', 'cliEnv', 'fetchImpl', 'httpsGet', 'spawnImpl'];
+  'seedSecret', 'problems', 'configIssues', 'allowEphemeral', 'volumeMountPath', 'authUrl', 'cli', 'port', 'extraAccounts', 'ignoredVariables', 'ffmpeg'];
+const TOOL_KEYS = ['login', 'seed', 'state', 'stateBak', 'seedHistory', 'scenario', 'volume', 'dataDir', 'start', 'clock', 'issuer', 'cliEnv', 'fetchImpl', 'httpsGet', 'spawnImpl', 'ffmpegRun'];
 const RESTART_KEYS = ['seed', 'start'];
 const MERGED = ['cli', 'limits', 'timing'];   // 키별로 합치는 것 (makeConfig 도 그렇게 한다)
 
@@ -633,7 +636,7 @@ async function launch({ givenConfig, tool, clock, root, issuer, ownIssuer }) {
     app = createApp({
       config, now: clock.now, log, extraCliEnv: cliEnv,
       ...(tool.fetchImpl ? { fetchImpl: tool.fetchImpl } : {}), ...(tool.httpsGet ? { httpsGet: tool.httpsGet } : {}),
-      ...(tool.spawnImpl ? { spawnImpl: tool.spawnImpl } : {}),
+      ...(tool.spawnImpl ? { spawnImpl: tool.spawnImpl } : {}), ...(tool.ffmpegRun ? { ffmpegRun: tool.ffmpegRun } : {}),
     });
     httpServer = http.createServer(app.handler);
     // 운영(main.mjs · spec 7.1)과 같은 값으로 듣는다

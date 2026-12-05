@@ -96,8 +96,8 @@ const isVersion = (args) => args.length === 1 && args[0] === '--version';
 const isCreate = (args) => args[0] === 'generate' && args[1] === 'create';
 const needsNoWorkspace = (args) => isVersion(args) || (args[0] === 'workspace' && args[1] === 'list');
 
-const PASS_ENV = ['PATH', 'TZ', 'LANG', 'LC_ALL', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];
-const PASS_ENV_WINDOWS = ['SystemRoot', 'windir', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'HOMEDRIVE', 'HOMEPATH', 'PATHEXT', 'ComSpec'];
+export const PASS_ENV = ['PATH', 'TZ', 'LANG', 'LC_ALL', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];
+export const PASS_ENV_WINDOWS = ['SystemRoot', 'windir', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'HOMEDRIVE', 'HOMEPATH', 'PATHEXT', 'ComSpec'];
 
 function collect(stream, cap, onFull) {
   const parts = [];

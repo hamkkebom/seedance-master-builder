@@ -1,16 +1,21 @@
-// 콘티 그림 받기 (/storyboard/image) — 주소는 Higgsfield 가 준 것이지만 그대로 믿지 않는다.
+// 콘티 그림 받기 (/storyboard/image) · 앞 편 영상 받기 (/generate 의 prev) — 주소는 Higgsfield 가 준 것이지만 그대로 믿지 않는다.
 //   · https 만. 서버 안쪽 주소(사설 · 루프백 · 링크로컬 · 미지정)로는 가지 않는다 — 이름을 풀어 나온 주소까지 확인한다
 //   · 다른 주소로 넘기기(redirect)는 두 번까지, 넘어갈 때마다 같은 검사
-//   · 전체 60초, 그림 종류는 png · jpeg · webp, 10MB 를 넘는 순간 끊는다, 앞머리가 종류와 맞아야 한다
+//   · 그림: 전체 60초, 종류는 png · jpeg · webp, 10MB 를 넘는 순간 끊는다, 앞머리가 종류와 맞아야 한다
+//   · 영상: 전체 75초(app 이 config 의 prevFetchMs 로 넘긴다), 종류는 video/* 또는 application/octet-stream, 400MB 를 넘는 순간 끊는다, 메모리가 아니라 파일로 받는다
 import dns from 'node:dns';
+import { open } from 'node:fs/promises';
 import https from 'node:https';
 import net from 'node:net';
 import { looksLike, MAX_IMAGE_BYTES } from './images.mjs';
 
-// kind: 'blocked'(가면 안 되는 주소) · 'bad'(그림이 아님) · 'too_big' · 'failed'(연결 · 시간 초과)
-export class ImageFetchError extends Error {
-  constructor(kind) { super(`image fetch: ${kind}`); this.name = 'ImageFetchError'; this.kind = kind; }
+export const MAX_VIDEO_BYTES = 400 * 1024 * 1024;   // 30초 영상은 넉넉히 들어간다
+
+// kind: 'blocked'(가면 안 되는 주소) · 'bad'(그림 · 영상이 아님) · 'too_big' · 'failed'(연결 · 시간 초과)
+export class FetchError extends Error {
+  constructor(kind) { super(`fetch: ${kind}`); this.name = 'FetchError'; this.kind = kind; }
 }
+export const ImageFetchError = FetchError;   // 콘티 그림 쪽이 쓰는 이름 (같은 것)
 
 const blocked = new net.BlockList();
 for (const [prefix, bits] of [
@@ -49,9 +54,9 @@ export function guardedLookup(hostname, options, callback) {
 }
 
 // 기본 전송: https GET 한 번. → { status, headers, body(스트림) }
-function guardedGet(url, { signal } = {}) {
+function guardedGet(url, { signal, accept = 'image/png,image/jpeg,image/webp' } = {}) {
   return new Promise((resolve, reject) => {
-    const req = https.get(url, { lookup: guardedLookup, signal, agent: false, headers: { accept: 'image/png,image/jpeg,image/webp' } },
+    const req = https.get(url, { lookup: guardedLookup, signal, agent: false, headers: { accept } },
       (res) => resolve({ status: res.statusCode, headers: res.headers, body: res }));
     req.on('error', reject);
   });
@@ -59,10 +64,10 @@ function guardedGet(url, { signal } = {}) {
 
 function checkedUrl(raw) {
   let url;
-  try { url = new URL(raw); } catch { throw new ImageFetchError('blocked'); }
-  if (url.protocol !== 'https:' || url.username || url.password) throw new ImageFetchError('blocked');
+  try { url = new URL(raw); } catch { throw new FetchError('blocked'); }
+  if (url.protocol !== 'https:' || url.username || url.password) throw new FetchError('blocked');
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  if (net.isIP(host) && isBlockedAddress(host)) throw new ImageFetchError('blocked');   // 숫자 주소는 이름 풀이를 거치지 않는다
+  if (net.isIP(host) && isBlockedAddress(host)) throw new FetchError('blocked');   // 숫자 주소는 이름 풀이를 거치지 않는다
   return url;
 }
 
@@ -74,68 +79,84 @@ function header(headers, name) {
   return String(Array.isArray(value) ? value[0] : value || '');
 }
 
+const typeOf = (res) => header(res.headers, 'content-type').split(';')[0].trim().toLowerCase();
+
 async function readCapped(body, maxBytes) {
   if (typeof body === 'string') body = Buffer.from(body);
   if (body instanceof Uint8Array) {
-    if (body.length > maxBytes) throw new ImageFetchError('too_big');
+    if (body.length > maxBytes) throw new FetchError('too_big');
     return Buffer.from(body);
   }
-  if (!body || typeof body[Symbol.asyncIterator] !== 'function') throw new ImageFetchError('bad');
+  if (!body || typeof body[Symbol.asyncIterator] !== 'function') throw new FetchError('bad');
   const parts = [];
   let size = 0;
   for await (const chunk of body) {
     size += chunk.length;
-    if (size > maxBytes) throw new ImageFetchError('too_big');   // 더 받지 않는다 (부른 쪽이 연결을 끊는다)
+    if (size > maxBytes) throw new FetchError('too_big');   // 더 받지 않는다 (부른 쪽이 연결을 끊는다)
     parts.push(chunk);
   }
   return Buffer.concat(parts, size);
+}
+
+// 받는 대로 파일에 쓴다 (큰 영상을 메모리에 쌓지 않는다). 쓴 바이트 수를 돌려준다
+async function saveCapped(body, file, maxBytes) {
+  if (typeof body === 'string') body = Buffer.from(body);
+  const chunks = body instanceof Uint8Array ? [body] : body && typeof body[Symbol.asyncIterator] === 'function' ? body : null;
+  if (!chunks) throw new FetchError('bad');
+  const out = await open(file, 'wx', 0o600);   // 이미 있는 파일 · 연결은 따라가지 않는다
+  let size = 0;
+  try {
+    for await (const chunk of chunks) {
+      size += chunk.length;
+      if (size > maxBytes) throw new FetchError('too_big');
+      await out.write(chunk);
+    }
+  } finally {
+    await out.close();
+  }
+  return size;
 }
 
 function discard(body) {
   if (body && typeof body.destroy === 'function') body.destroy();
 }
 
-// httpsGet(url, { signal }) 을 바꿔 끼울 수 있다(시험). 주소 · 종류 · 크기 · 앞머리 검사는 언제나 여기서 한다
-export function createImageFetcher({ httpsGet = guardedGet, timeoutMs = 60_000, maxBytes = MAX_IMAGE_BYTES, maxRedirects = 2 } = {}) {
+// 그림 · 영상이 함께 쓰는 길: 주소 검사 · 넘기기 · 전체 시간 · 서버가 꺼질 때 끊기.
+// take(res) 가 마지막 답(2xx)을 결과로 바꾼다 — 종류 · 크기 검사는 take 의 몫이다
+function createGuardedFetch({ httpsGet, timeoutMs, maxRedirects, accept }) {
   const active = new Set();   // 진행 중인 받기 (서버가 꺼질 때 끊는다)
 
-  async function follow(startUrl, signal) {
+  async function follow(startUrl, signal, take) {
     let target = startUrl;
     for (let hop = 0; hop <= maxRedirects; hop += 1) {
       const url = checkedUrl(target);
-      const res = await httpsGet(url.href, { signal });
+      const res = await httpsGet(url.href, { signal, accept });
       const status = Number(res && (res.status ?? res.statusCode));
       if ([301, 302, 303, 307, 308].includes(status) && header(res.headers, 'location')) {
         discard(res.body);
-        try { target = new URL(header(res.headers, 'location'), url).href; } catch { throw new ImageFetchError('bad'); }
+        try { target = new URL(header(res.headers, 'location'), url).href; } catch { throw new FetchError('bad'); }
         continue;
       }
-      const type = header(res.headers, 'content-type').split(';')[0].trim().toLowerCase();
-      const kind = /^image\/(png|jpeg|webp)$/.exec(type);
-      if (!(status >= 200 && status < 300) || !kind) { discard(res.body); throw new ImageFetchError('bad'); }
-      if (Number(header(res.headers, 'content-length')) > maxBytes) { discard(res.body); throw new ImageFetchError('too_big'); }
-      let data;
-      try { data = await readCapped(res.body, maxBytes); } catch (e) { discard(res.body); throw e; }
-      if (!looksLike(kind[1], data)) throw new ImageFetchError('bad');
-      return { type, data };
+      if (!(status >= 200 && status < 300)) { discard(res.body); throw new FetchError('bad'); }
+      return take(res);
     }
-    throw new ImageFetchError('bad');   // 넘기기가 너무 많다
+    throw new FetchError('bad');   // 넘기기가 너무 많다
   }
 
-  async function fetchImage(url) {
+  async function run(url, take) {
     const ctrl = new AbortController();
-    // 전송 쪽이 끊기 신호를 무시해도 60초를 넘겨 기다리지 않는다
+    // 전송 쪽이 끊기 신호를 무시해도 기한을 넘겨 기다리지 않는다
     const cut = new Promise((_, reject) => {
-      ctrl.signal.addEventListener('abort', () => reject(new ImageFetchError('failed')), { once: true });
+      ctrl.signal.addEventListener('abort', () => reject(new FetchError('failed')), { once: true });
     });
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     timer.unref();
     active.add(ctrl);
     try {
-      return await Promise.race([follow(url, ctrl.signal), cut]);
+      return await Promise.race([follow(url, ctrl.signal, take), cut]);
     } catch (e) {
-      if (e instanceof ImageFetchError) throw e;
-      throw new ImageFetchError(e && e.code === 'EBLOCKED' ? 'blocked' : 'failed');
+      if (e instanceof FetchError) throw e;
+      throw new FetchError(e && e.code === 'EBLOCKED' ? 'blocked' : 'failed');
     } finally {
       clearTimeout(timer);
       active.delete(ctrl);
@@ -143,5 +164,36 @@ export function createImageFetcher({ httpsGet = guardedGet, timeoutMs = 60_000, 
     }
   }
 
-  return { fetchImage, stop() { for (const ctrl of active) ctrl.abort(); } };
+  return { run, stop() { for (const ctrl of active) ctrl.abort(); } };
+}
+
+// httpsGet(url, { signal, accept }) 을 바꿔 끼울 수 있다(시험). 주소 · 종류 · 크기 · 앞머리 검사는 언제나 여기서 한다
+export function createImageFetcher({ httpsGet = guardedGet, timeoutMs = 60_000, maxBytes = MAX_IMAGE_BYTES, maxRedirects = 2 } = {}) {
+  const guarded = createGuardedFetch({ httpsGet, timeoutMs, maxRedirects, accept: 'image/png,image/jpeg,image/webp' });
+  const fetchImage = (url) => guarded.run(url, async (res) => {
+    const type = typeOf(res);
+    const kind = /^image\/(png|jpeg|webp)$/.exec(type);
+    if (!kind) { discard(res.body); throw new FetchError('bad'); }
+    if (Number(header(res.headers, 'content-length')) > maxBytes) { discard(res.body); throw new FetchError('too_big'); }
+    let data;
+    try { data = await readCapped(res.body, maxBytes); } catch (e) { discard(res.body); throw e; }
+    if (!looksLike(kind[1], data)) throw new FetchError('bad');
+    return { type, data };
+  });
+  return { fetchImage, stop: guarded.stop };
+}
+
+// 앞 편 영상을 file 로 받는다 → { bytes }. 실패하면 FetchError (반쯤 쓴 파일은 부른 쪽이 폴더째 지운다)
+export function createVideoFetcher({ httpsGet = guardedGet, timeoutMs = 75_000, maxBytes = MAX_VIDEO_BYTES, maxRedirects = 2 } = {}) {
+  const guarded = createGuardedFetch({ httpsGet, timeoutMs, maxRedirects, accept: 'video/mp4,video/*;q=0.9,application/octet-stream;q=0.8' });
+  const fetchVideo = (url, file) => guarded.run(url, async (res) => {
+    const type = typeOf(res);
+    if (!/^video\/[a-z0-9.+-]+$/.test(type) && type !== 'application/octet-stream') { discard(res.body); throw new FetchError('bad'); }
+    if (Number(header(res.headers, 'content-length')) > maxBytes) { discard(res.body); throw new FetchError('too_big'); }
+    let bytes;
+    try { bytes = await saveCapped(res.body, file, maxBytes); } catch (e) { discard(res.body); throw e; }
+    if (!bytes) throw new FetchError('bad');   // 빈 답
+    return { bytes };
+  });
+  return { fetchVideo, stop: guarded.stop };
 }

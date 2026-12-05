@@ -78,14 +78,29 @@ test('노래 구간을 붙이면 프롬프트에 音频1·가사 시간·「인�
     const content = {}; AI_CONTENT_FIELDS.forEach(f => { content[f] = ''; });
     content.subject = '二十多岁的女生';
     applyAIComposition({ axes: Object.assign({}, p.full, { duration: ['30s'], lang: ['none'], negaudio: ['nobgm'] }), content,
-      timeline: [1, 2, 3, 4, 5, 6].map(i => ({ scene: `女生镜头${i}`, dialog: '', cam: '中景', narration: false, light: '', sfx: '', hands: '' })) });
+      timeline: [1, 2, 3, 4, 5, 6].map(i => ({ scene: `女生镜头${i}`, dialog: '', cam: '中景', narration: false, light: '', sfx: i === 2 ? '<脚步声>' : '', hands: '' })) });
+    content.event = '女生在冬夜的小巷里等人';
+    applyAIComposition({ axes: Object.assign({}, p.full, { duration: ['30s'], lang: ['none'], negaudio: ['nobgm'] }), content,
+      timeline: [1, 2, 3, 4, 5, 6].map(i => ({ scene: `女生镜头${i}`, dialog: '', cam: '中景', narration: false, light: '', sfx: i === 2 ? '<脚步声>' : '', hands: '' })) });
     const before = buildPrompt();
     setMakerSongPart({ seconds: 30, from: 12, to: 42, lyrics: ['노을 진 거리', '', '너를 기다려'], part: 1, parts: 2 });
     const withSong = buildPrompt();
     setMakerSongPart(null);
-    return { before, withSong, after: buildPrompt() };
+    /* 편 정보(노래가 없어도): 생성 목표가 전체 이야기 + 몇 번째 편 */
+    setMakerPartInfo({ part: 2, parts: 3 });
+    const withPart = buildPrompt();
+    setMakerPartInfo(null);
+    return { before, withSong, withPart, after: buildPrompt() };
   });
-  expect(out.withSong).toContain('【参考素材】音频1是这首歌在本段的30秒（整首歌的第12秒到第42秒），本段是全片2段中的第1段，与前后段的人物、服装、场景、光线连续。');
+  expect(out.withSong).toContain('【参考素材】音频1是这首歌在本段的30秒（整首歌的第12秒到第42秒）。');
+  expect(out.withSong).not.toContain('与前后段');                    // 영상 모델은 다른 편을 못 본다 — 몇 번째 편인지는 생성 목표에 (makerPartInfo)
+  expect(out.before).toContain('音效：<脚步声>');
+  expect(out.withSong).not.toContain('<脚步声>');                     // 노래 영상: 효과음 줄을 넣지 않는다
+  expect(out.withSong).not.toContain('音效');
+  expect(out.before).toContain('主要事件是女生在冬夜的小巷里等人。');
+  /* 장소·시간이 바뀌는 이야기도 있다 (진짜 AI 시험 「할머니 장보기」: 아침 골목 → 시장 → 오후 부엌) — 같게 두는 건 인물과 옷만 */
+  expect(out.withPart).toContain('全片故事是女生在冬夜的小巷里等人。本段是全片3段中的第2段，只拍下面镜头里的内容，人物和服装与其他各段相同，场景、时间和天气以下面镜头的描述为准。');
+  expect(out.withPart).not.toContain('主要事件是');
   expect(out.withSong).toContain('【歌曲】画面情绪、剪辑点和镜头运动跟着歌走');
   expect(out.withSong).toMatch(/\[0-\d+秒\] 노을 진 거리/);
   expect(out.withSong).toMatch(/\[\d+-\d+秒\] 너를 기다려/);
@@ -111,7 +126,9 @@ const SONG_PLAN = {
 test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리」 한 번에 1편(30초)·2편(15초) 프롬프트를 모두 쓰고, 편마다 노래 구간이 들어간다', async ({ page }) => {
   await openMaker(page);
   const chats = [];
-  const replies = [{ reply: '노래 12초부터 45초를 2편으로 나눠 짰어요.', suggestions: [], plan: SONG_PLAN }, { reply: '좋아요, 그대로 두면 돼요.', suggestions: [] }];
+  /* 카드의 시간대(밤)·장면 분리 축 — 편마다 어떻게 넘기는지 본다 */
+  const cardPlan = Object.assign({}, SONG_PLAN, { axes: Object.assign({}, SONG_PLAN.axes, { timeweather: ['night'], cutprinciple: ['apply'], lighting: ['golden'] }) });
+  const replies = [{ reply: '노래 12초부터 45초를 2편으로 나눠 짰어요.', suggestions: [], plan: cardPlan }, { reply: '좋아요, 그대로 두면 돼요.', suggestions: [] }];
   await page.route('https://api.deepseek.com/**', route => {
     chats.push(JSON.parse(route.request().postData() || '{}'));
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(replies[Math.min(chats.length, replies.length) - 1]) } }] }) });
@@ -122,11 +139,16 @@ test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리�
     window.__composed = [];
     window.runAIComposer = async (apiKey, model, request, opts) => {
       const plan = opts.plan;
-      const n = window.__composed.push({ request, cuts: plan.cuts.length, duration: plan.duration, axesDuration: plan.axes.duration, total: plan.total });
-      const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'kdrama').full, { duration: [plan.duration], lang: ['none'] });
+      const n = window.__composed.push({ request, cuts: plan.cuts.length, duration: plan.duration, axesDuration: plan.axes.duration, total: plan.total, time: plan.axes.timeweather, cut: plan.axes.cutprinciple, light: plan.axes.lighting });
+      /* 진짜처럼 카드의 축이 이긴다 (카드 > AI 구성 — enforcePlanOnComposition) */
+      const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'kdrama').full, plan.axes, { duration: [plan.duration], lang: ['none'] });
       const content = {}; AI_CONTENT_FIELDS.forEach(f => { content[f] = ''; });
-      content.subject = '二十多岁的女生';
-      const value = { axes, content, timeline: plan.cuts.map((cut, i) => ({ scene: `女生镜头${n}-${i + 1}`, dialog: '', cam: '中景', narration: false, light: '', sfx: '', hands: '' })) };
+      /* 2편 AI 가 1편과 다른 이름 표기·장소·소품을 쓴다 (2026-12-05 첫 실사용 그대로) — 메이커가 1편 글로 덮어써야 한다 */
+      content.subject = n === 1 ? '名叫徐妍的二十多岁女生' : '名叫书延的女生';
+      content.look = n === 1 ? '黑色长大衣，灰色短靴' : '黑色长大衣，灰色短靴，斜挎包，灰色围巾';
+      content.scene = n === 1 ? '冬夜的首尔窄巷，干燥的柏油路' : '雪夜的胡同，积雪的石墙';
+      content.event = n === 1 ? '徐妍在冬夜的小巷里等人，最后回头微笑' : '书延在雪夜的胡同里告别';
+      const value = { axes, content, timeline: plan.cuts.map((cut, i) => ({ scene: `女生镜头${n}-${i + 1}${n === 2 && i === 0 ? '，走进胡同' : ''}`, dialog: '', cam: '中景', narration: false, light: '', sfx: '', hands: '' })) };
       applyAIComposition(value);
       return { task: 't2v', value };
     };
@@ -153,9 +175,29 @@ test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리�
   const composed = await page.evaluate(() => window.__composed);
   expect(composed).toHaveLength(2);                                   // 편마다 한 번
   expect(composed.map(c => [c.cuts, c.duration, c.axesDuration[0], c.total])).toEqual([[6, '30s', '30s', undefined], [4, '15s', '15s', undefined]]);
+  /* 카드의 시간대는 1편에만 (2편부터는 컷마다 적힌 빛 — 진짜 AI 시험에서 아침이 오후 편에 박혔다).
+     「컷마다 옷·인물이 바뀐다」 장면 분리는 편 영상에서 쓰지 않는다 (1편 외모를 고정하므로) */
+  expect(composed.map(c => [c.time, c.cut])).toEqual([[['night'], ['none']], [['none'], ['none']]]);
+  expect(composed.map(c => c.light)).toEqual([['golden'], undefined]);   // 조명도 2편부터는 그 편 AI 가 제 컷의 빛에 맞춰 (골든아워가 정오 편에 붙었다)
+  /* 편마다 바꾼 축은 카드에 다시 적지 않는다 — 적으면 대화로 고친 뒤 다시 마무리할 때 1편이 시간대 없이 뒤 편 조명으로 만들어진다 */
+  const savedAxes = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession')).plan.axes);
+  expect([savedAxes.timeweather, savedAxes.lighting, savedAxes.cutprinciple]).toEqual([['night'], ['golden'], ['apply']]);
   expect(composed[0].request).toContain('2편 중 1편(0~30초, 30초)');
   expect(composed[1].request).toContain('2편 중 2편(30~45초, 15초)');
   expect(composed[1].request).toContain('컷의 lyric은 그 컷 동안 나오는 노래 가사다');
+  /* 편마다 AI 가 전체 컷 요약을 보고, 1편은 전체 이야기·고정 글을 정하고, 2편은 고정된 글과 1편 프롬프트를 받는다 */
+  expect(composed[0].request).toContain('[전체 컷 요약 — 모든 편]');
+  expect(composed[1].request).toContain('[전체 컷 요약 — 모든 편]');
+  expect(composed[0].request).toContain('전체 이야기를 한 줄로');
+  expect(composed[0].request).not.toContain('[고정된 글');
+  expect(composed[1].request).toContain('[고정된 글');
+  expect(composed[1].request).toContain('名叫徐妍的二十多岁女生');
+  expect(composed[1].request).toContain('[앞 편(1편) 프롬프트');
+  expect(composed[1].request).toContain('女生镜头1-1');
+  expect(composed[0].request).toContain('胡同');                        // 한국 골목은 小巷/窄巷 (胡同 금지) 안내
+  /* 끝맺음은 마지막 편에만 — 1편 카드에서는 비운다 */
+  expect(composed[0].request).toContain('"ending":""');
+  expect(composed[1].request).toContain('"ending":"뒤돌아 웃는다"');
 
   /* 영상 탭이 읽는 편 목록 — 메이커에는 1편이 떠 있다 */
   const plan = await page.evaluate(() => window.SeedanceVideoPlan());
@@ -164,10 +206,19 @@ test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리�
   expect(plan.song).toEqual({ title: '노을 산책', seconds: 95 });
   expect(plan.parts.map(p => [p.n, p.start, p.seconds, p.songFrom, p.ratio])).toEqual([[1, 0, 30, 12, '9:16'], [2, 30, 15, 42, '9:16']]);
   expect(plan.parts[0].prompt).toContain('女生镜头1-1');
-  expect(plan.parts[0].prompt).toContain('（整首歌的第12秒到第42秒），本段是全片2段中的第1段');
+  expect(plan.parts[0].prompt).toContain('（整首歌的第12秒到第42秒）。');
+  expect(plan.parts[0].prompt).toContain('全片故事是徐妍在冬夜的小巷里等人，最后回头微笑。本段是全片2段中的第1段');
   expect(plan.parts[0].prompt).toMatch(/\[0-\d+秒\] 가사 1번 줄/);
   expect(plan.parts[1].prompt).toContain('女生镜头2-1');
-  expect(plan.parts[1].prompt).toContain('（整首歌的第42秒到第57秒），本段是全片2段中的第2段');
+  expect(plan.parts[1].prompt).toContain('（整首歌的第42秒到第57秒）。');
+  expect(plan.parts[1].prompt).toContain('全片故事是徐妍在冬夜的小巷里等人，最后回头微笑。本段是全片2段中的第2段');
+  /* 2편 AI 가 다르게 쓴 이름·소품·장소는 1편 글로 덮이고, 한국 골목의 胡同 은 小巷 으로 */
+  expect(plan.parts[1].prompt).toContain('名叫徐妍的二十多岁女生');
+  expect(plan.parts[1].prompt).toContain('【主体设定】黑色长大衣，灰色短靴。');
+  for (const word of ['书延', '胡同', '斜挎包', '围巾', '雪夜']) expect(plan.parts[1].prompt).not.toContain(word);
+  expect(plan.parts[1].prompt).toContain('女生镜头2-1，走进小巷');
+  /* 장소 글(content.scene)은 이 프리셋 프롬프트에 자리가 없어도 메이커 칸에는 1편 글이 들어 있다 (다른 프리셋의 <人物/场景/初始状态>) */
+  await expect(page.locator('#ci_scene')).toHaveValue('冬夜的首尔窄巷，干燥的柏油路');
   expect(plan.parts[1].prompt).toMatch(/\[0-\d+秒\] 가사 7번 줄/);
   expect(plan.parts[1].prompt).toMatch(/\[\d+-15秒\] 가사 10번 줄/);           // 2편의 가사는 7~10번 줄 (편 안의 시간으로)
   expect(plan.parts[1].prompt).not.toContain('가사 6번 줄');
@@ -182,6 +233,8 @@ test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리�
   expect(shown.cn).toContain('女生镜头2-1');
   expect(shown).toMatchObject({ seconds: 15, part: 2, n: 2 });
   expect(shown.plan).toBe(shown.cn);
+  await expect(page.locator('#ci_scene')).toHaveValue('冬夜的首尔窄巷，干燥的柏油路');   // 2편 AI 의 「雪夜的胡同」 대신 1편 글
+  await expect(page.locator('#ci_subject')).toHaveValue('名叫徐妍的二十多岁女生');
   /* 2편을 보는 중 대화를 더 해도(카드는 그대로) 바로 반영이 2편을 1편 미리보기로 덮지 않는다 */
   await page.fill('#aiChatInput', '좋아요');
   await page.click('#aiChatSendBtn');
@@ -250,7 +303,7 @@ test('대화: 「🎬 마무리」가 2편에서 실패하면 편 목록도, 메
 /* ---------- 영상 창: 편 목록 · 노래 자르기 · 차례로 접수 (팀 영상 서버) ---------- */
 
 async function fakeServer(page, features) {
-  const st = { generate: [], costs: [], calls: [] };
+  const st = { generate: [], costs: [], calls: [], list: [] };
   await page.route(`${SRV}/**`, async route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -262,7 +315,7 @@ async function fakeServer(page, features) {
     if (!good) return ok({ error: '다시 로그인해 주세요.', code: 'pass_expired' }, 401);
     if (url.pathname === '/account') return ok({ signedIn: true, plan: 'team', credits: 4645, account: 'me***@gmail.com', locked: true, lockedAccount: 'me***@gmail.com', accountOk: true, activeAccount: 'main', accountCount: 1, workspace: '', workspaceError: '', usedToday: 3, dailyLimit: 30, secondsToday: 40, dailySeconds: 600, scope: 'team' });
     if (url.pathname === '/accounts') return ok({ items: [{ id: 'main', account: 'me***@gmail.com', credits: 4645, signedIn: true, ok: true, main: true, active: true }], active: 'main', max: 4, adding: false, addError: '' });
-    if (url.pathname === '/list') return ok({ items: [], usedToday: 3, dailyLimit: 30 });
+    if (url.pathname === '/list') return ok({ items: st.list.map(item => Object.assign({}, item)), usedToday: 3, dailyLimit: 30 });
     if (url.pathname === '/cost') {
       const q = Object.fromEntries(url.searchParams);
       st.costs.push(q);
@@ -270,9 +323,14 @@ async function fakeServer(page, features) {
     }
     if (url.pathname === '/storyboard/list') return ok({ items: [], usedToday: 0, dailyLimit: 40 });
     if (url.pathname === '/generate') {
-      st.generate.push({ body: JSON.parse(req.postData() || '{}'), rid: h['x-request-id'] || '' });
+      const body = JSON.parse(req.postData() || '{}');
+      st.generate.push({ body, rid: h['x-request-id'] || '' });
       if (st.hold && st.generate.length === 1) await st.hold;            // 시험이 풀어 줄 때까지 첫 편 접수를 붙잡는다
-      return ok({ id: `job-${st.generate.length}`, status: 'queued' });
+      const refused = st.respond && st.respond(body);                    // 시험이 정한 거절 (접수 안 됨)
+      if (refused) return ok(refused.body, refused.status);
+      const id = `job-${st.generate.length}`;
+      st.list.unshift({ id, status: 'queued', job_type: body.model, prompt: body.prompt, params: { duration: body.duration, aspect_ratio: body.aspect_ratio, resolution: body.resolution }, created_at: new Date().toISOString(), mine: true });
+      return ok({ id, status: 'queued' });
     }
     return ok({ error: '없는 경로입니다.', code: 'not_found' }, 404);
   });
@@ -301,7 +359,7 @@ async function seedParts(page, parts, extra = {}) {
     const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic });
   }, [parts, extra]);
   await page.click('#aiTabChat');
-  await page.click('#outGatePeek');
+  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');   // 두 번째부터는 이미 열려 있다
 }
 const TWO_PARTS = [
   { n: 1, start: 0, seconds: 30, ratio: '9:16', songFrom: 12, prompt: '1편 프롬프트 【参考素材】音频1' },
@@ -390,11 +448,147 @@ test('영상 창: 노래 붙이기를 모르는 (옛) 팀 영상 서버면 노�
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfSongNote')).toContainText('팀 영상 서버가 아직 노래 붙이기를 몰라요');
   await expect(page.locator('#hfSongFile')).toBeDisabled();
+  await expect(page.locator('#hfChainInfo')).toContainText('팀 영상 서버가 앞 편 이어 붙이기를 몰라 편을 한꺼번에 보내요');
+  await expect(page.locator('#hfGo')).toHaveText('🎞 2편 만들기');
   await expect(page.locator('#hfCost')).toContainText('이번에 2편 135 크레딧');
-  expect(st.costs.some(q => 'songs' in q)).toBe(false);
+  expect(st.costs.some(q => 'songs' in q || 'videos' in q)).toBe(false);
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
-  expect(st.generate.map(g => [g.body.duration, 'audio' in g.body])).toEqual([[30, false], [15, false]]);
+  expect(st.generate.map(g => [g.body.duration, 'audio' in g.body, 'prev' in g.body])).toEqual([[30, false, false], [15, false, false]]);
+});
+
+/* ---------- 편 이어 만들기 (팀 영상 서버 'prev-ref'): 앞 편이 완성되면 그 끝 15초를 붙여 다음 편을 보낸다 ---------- */
+
+const CHAIN_FEATURES = ['video', 'board', 'board-ref', 'song-ref', 'prev-ref'];
+const PREV_LINE = '视频1是第1段成片的最后15秒。本段紧接视频1的最后一个画面继续，人物、服装、发型、场景、光线和天气与视频1一致，不重复视频1里的镜头。';
+const listCalls = st => st.calls.filter(path => path === '/list').length;
+/* 기획(편 서명)마다 따로 적힌 작업 번호 — 시험마다 기획은 하나 */
+const chainJobs = page => page.evaluate(() => { const saved = JSON.parse(localStorage.getItem('seedance.partChain.v1') || 'null'); const all = Object.values((saved && saved.chains) || {}); return all.length === 1 ? all[0].jobs : all.map(one => one.jobs); });
+
+test('영상 창: 편 이어 만들기 — 1편을 보내고 창을 닫은 뒤, 1편이 완성되면 그 끝 15초를 붙여 2편을 보낸다', async ({ page }) => {
+  const st = await openServerMaker(page, CHAIN_FEATURES);
+  await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 60 } })), SONG_URL);
+  await seedParts(page, TWO_PARTS);
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfChainInfo')).toContainText('🔗 편 이어 만들기: 앞 편이 완성되면 그 끝 15초를 다음 편에 붙여 차례로 보내요');
+  await expect(page.locator('#hfChainInfo')).toContainText('2편이면 약 20~40분');
+  await expect(page.locator('#hfDraftRow')).toBeHidden();             // 이어 만들기는 초안 없이
+  await expect(page.locator('#hfGo')).toHaveText('🎞 2편 차례로 만들기');
+  await expect(page.locator('#hfCost')).toContainText('이번에 2편 135 크레딧 (1편 90 + 2편 45)');
+  /* 값: 앞 편 영상을 붙이는 2편만 videos=1 로 묻는다 */
+  const asked = new Set(st.costs.filter(q => q.songs === '1').map(q => `${q.model}:${q.duration}:${q.videos || ''}`));
+  expect(asked).toEqual(new Set(['seedance_2_5:30:', 'seedance_2_5:15:1', 'magi_2:30:', 'magi_2:15:1']));
+  expect(st.costs.some(q => q.draft === 'true')).toBe(false);
+
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
+  await expect(page.locator('#toastMsg')).toContainText('🎞 1편을 접수했어요 — 다 되면 다음 편을 이어서 보내요');
+  await expect(page.locator('#aiPanelResults')).toBeVisible();
+  await expect(page.locator('#hfChain')).toContainText('1편 만드는 중 — 다 되면 2편을 그 끝 15초에 이어 보내요');
+  await expect(page.locator('#hfChain button')).toHaveText('멈추기');
+  expect(st.generate).toHaveLength(1);
+  const one = st.generate[0].body;
+  expect(one).toMatchObject({ prompt: TWO_PARTS[0].prompt, duration: 30, draft: false });
+  expect('prev' in one).toBe(false);
+  near(readWav(one.audio).at(0.5), 0.12);
+  expect(await chainJobs(page)).toEqual({ 1: 'job-1' });
+
+  /* 1편이 만드는 중인 동안에는 2편을 보내지 않는다. 창을 다시 열면 「차례로 만드는 중」이라 누를 수 없다 */
+  const seen = listCalls(st);
+  await expect.poll(() => listCalls(st)).toBeGreaterThan(seen + 3);
+  expect(st.generate).toHaveLength(1);
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfPartsList')).toContainText('⏳ 만드는 중');
+  await expect(page.locator('#hfWarn')).toHaveText('이 편들은 지금 차례로 만드는 중이에요 — 「🎞 생성 결과」 위에서 차례를 볼 수 있어요.');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  await page.click('#hfCancel');
+  /* 그사이 다른 기획(다시 마무리한 편)으로 바뀌어도 새 이어 만들기는 시작하지 않는다 — 앞 것이 멈추기 단추 없이 뒤에서 돌지 않게 */
+  await seedParts(page, TWO_PARTS.map(part => Object.assign({}, part, { prompt: part.prompt.replace('편 프롬프트', '편 새 프롬프트') })));
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfWarn')).toHaveText('다른 편들을 아직 차례로 만드는 중이에요 — 「🎞 생성 결과」 위에서 멈추거나 다 끝난 뒤 만들어 주세요.');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  await page.click('#hfCancel');
+  await seedParts(page, TWO_PARTS);
+  expect(st.generate).toHaveLength(1);
+
+  /* 1편 완성 → 2편이 앞 편 영상(job-1의 끝 15초)과 노래의 42~57초를 붙여 나간다 */
+  st.list.find(item => item.id === 'job-1').status = 'completed';
+  await expect.poll(() => st.generate.length).toBe(2);
+  const two = st.generate[1].body;
+  expect(two).toMatchObject({ prompt: `2편 프롬프트 【参考素材】${PREV_LINE}音频1`, duration: 15, draft: false, prev: { job: 'job-1', seconds: 15 } });
+  near(readWav(two.audio).at(0.5), 0.42);
+  await expect(page.locator('#toastMsg')).toContainText('🎞 2편을 모두 보냈어요 — 마지막 편이 완성되면 알려 드릴게요');
+  await expect(page.locator('#hfChain')).toBeHidden();
+  expect(await chainJobs(page)).toEqual({ 1: 'job-1', 2: 'job-2' });
+
+  /* 다시 열면 1편은 ✅ 완성, 2편은 ⏳ — 고른 편이 없다 */
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfPartsList .hf-part').nth(0)).toContainText('✅ 완성');
+  await expect(page.locator('#hfPartsList .hf-part').nth(1)).toContainText('⏳ 만드는 중');
+  await expect(page.locator('#hfPartsList input[type=checkbox]:checked')).toHaveCount(0);
+  await expect(page.locator('#hfWarn')).toHaveText('만들 편을 하나 이상 골라 주세요.');
+});
+
+test('영상 창: 편 이어 만들기 — 1편이 실패하면 2편을 보내지 않고 멈추고, 그 편부터 다시·멈추기·남은 편 이어 만들기가 된다', async ({ page }) => {
+  const st = await openServerMaker(page, CHAIN_FEATURES);
+  /* 노래 없이 마무리한 편 — 노래 줄(音频1)이 없으면 생성 목표 다음 줄에 앞 편 영상을 알린다 */
+  const plain = TWO_PARTS.map(part => Object.assign({}, part, { songFrom: null, prompt: `【生成目标】${part.n}편 목표\n【主体设定】女生` }));
+  await seedParts(page, plain, { song: null });
+  await page.click('#hfMakeBtn');
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
+  await expect(page.locator('#hfChain')).toContainText('1편 만드는 중');
+
+  /* 1편 실패 → 멈추고 까닭을 남긴다 */
+  st.list.find(item => item.id === 'job-1').status = 'failed';
+  await expect(page.locator('#hfChain')).toContainText('1편은 접수했어요. 1편을 만들지 못했어요 (실패). 「🎞 만들기」에서 1편부터 다시 만들 수 있어요.');
+  await expect(page.locator('#hfChain button')).toHaveText('✕');
+  expect(st.generate).toHaveLength(1);
+
+  /* 다시 열면 1편은 ⚠ 실패, 두 편 모두 골라져 있다. 1편을 빼면 2편은 이어 붙일 앞 편이 없어 보낼 수 없다 */
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfPartsList .hf-part').nth(0)).toContainText('⚠ 실패 — 다시 만들 수 있어요');
+  await expect(page.locator('#hfPartsList input[type=checkbox]:checked')).toHaveCount(2);
+  await expect(page.locator('#hfGo')).toHaveText('🎞 2편 차례로 만들기');
+  await page.locator('#hfPartsList input[data-n="1"]').uncheck();
+  await expect(page.locator('#hfWarn')).toHaveText('2편은 1편 영상에 이어 만들어요 — 1편도 골라 주세요.');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  await page.locator('#hfPartsList input[data-n="1"]').check();
+  await expect(page.locator('#hfGo')).toBeEnabled();
+
+  /* 1편부터 다시 → 기다리는 중에 「멈추기」 → 2편은 보내지 않는다 */
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
+  await expect.poll(() => st.generate.length).toBe(2);
+  expect('prev' in st.generate[1].body).toBe(false);
+  await expect(page.locator('#hfChain button')).toHaveText('멈추기');
+  await page.click('#hfChain button');
+  await expect(page.locator('#hfChain')).toContainText('1편은 접수했어요. 멈췄어요 — 「🎞 만들기」에서 남은 편을 이어 만들 수 있어요.');
+  expect(await chainJobs(page)).toEqual({ 1: 'job-2' });
+  await page.click('#hfChain button');                                 // ✕ 닫기
+  await expect(page.locator('#hfChain')).toBeHidden();
+
+  /* 새 1편 완성 → 다시 열면 2편만 골라져 있고, 바로 앞 편(job-2)에 이어 보낸다.
+     서버가 그 작업을 몇 초 전 상태(만드는 중)로 기억해 409 로 한 번 거절해도 잠시 뒤 다시 보낸다 */
+  st.list.find(item => item.id === 'job-2').status = 'completed';
+  await expect(page.locator('#toastMsg')).toContainText('✅ 영상이 완성됐어요');
+  let refusedOnce = false;
+  st.respond = body => (body.prev && !refusedOnce ? (refusedOnce = true, { status: 409, body: { error: '앞 편 영상이 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 보내 주세요.', code: 'bad_input' } }) : null);
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfPartsList .hf-part').nth(0)).toContainText('✅ 완성');
+  await expect(page.locator('#hfPartsList input[type=checkbox]:checked')).toHaveCount(1);
+  await expect(page.locator('#hfPartsList input[data-n="2"]')).toBeChecked();
+  await expect(page.locator('#hfGo')).toHaveText('🎞 1편 차례로 만들기');
+  await expect(page.locator('#hfWarn')).toHaveText('');
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
+  expect(st.generate).toHaveLength(4);                                 // 거절된 한 번 + 다시 보낸 한 번
+  expect(st.generate.slice(2).map(g => g.body.prev)).toEqual([{ job: 'job-2', seconds: 15 }, { job: 'job-2', seconds: 15 }]);
+  expect(st.generate[3].body.prompt).toBe(`【生成目标】2편 목표\n【参考素材】${PREV_LINE}\n【主体设定】女生`);
+  expect('audio' in st.generate[3].body).toBe(false);
+  expect(st.generate[2].rid).not.toBe(st.generate[3].rid);
+  await expect(page.locator('#toastMsg')).toContainText('🎞 1편을 접수했어요 — 완성되면 알려 드릴게요');
+  expect(await chainJobs(page)).toEqual({ 1: 'job-2', 2: 'job-4' });
 });
 
 test('영상 창: 편 목록이 없으면(보통 기획) 예전 창 그대로 — 편·노래 칸이 없다', async ({ page }) => {

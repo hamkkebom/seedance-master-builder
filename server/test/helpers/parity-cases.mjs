@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const PARITY_LIMITS = Object.freeze({ videos: 500, seconds: 20000, boards: 500 });
-export const SERVER_ONLY_ITEM_KEYS = Object.freeze(['mine', 'song']);   // song: 노래를 붙인 영상 (도우미는 노래를 받지 않는다)
+export const SERVER_ONLY_ITEM_KEYS = Object.freeze(['mine', 'song', 'prev']);   // song: 노래를 붙인 영상 · prev: 앞 편 영상을 이어 받은 영상 (도우미는 둘 다 받지 않는다)
 
 /* ---------- 가짜 CLI(fake-cli.cjs)의 기본 자료와 같은 값 — 그쪽을 바꾸면 여기도 ---------- */
 const DRAFT_PROMPT = '图1의 인물이 图2의 골목을 걷는다.\n\n[0-4초] 뒤에서 따라가는 카메라\n[4-8초] 돌아보며 웃는다 "안녕" --resolution=1080p';
