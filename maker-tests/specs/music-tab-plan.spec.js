@@ -231,6 +231,37 @@ test('노래 영상 기획: 가사를 모르는 노래는 AI 에게 먼저 묻�
   expect(JSON.stringify(chats[1].messages)).toContain('첫 줄 가사');
 });
 
+/* 2026-12-08 두 심사(Codex 17·21점, Claude 17·25점): 가사 반복으로 컷 채우기, 훅·후렴 전환 없음, 흔한 설정, 쓸쓸한 끝 — 규칙으로 막는다 */
+test('노래 영상 기획: 이야기 규칙(한 줄 사건·엔진·훅·후렴 전환·가사 한 번씩·자기 점검)이 AI 에게 가고, 컷의 부분(section)은 다섯 가지만 카드에 남는다', async ({ page }) => {
+  const draft = {
+    reply: '초안이에요.', suggestions: [],
+    plan: Object.assign({}, PLAN45, {
+      cuts: PLAN45.cuts.map((cut, i) => Object.assign({}, cut, { section: i === 0 ? '전주' : i < 5 ? '절' : i === 5 ? '후렴' : i === 9 ? '2절' : '후렴' }))
+    })
+  };
+  const chats = await openKeyMaker(page, [CONCEPTS, draft]);
+  await openSongPlan(page, { id: 'rule-song', title: '노을 산책', lyrics: '[Verse]\n노을 진 거리\n[Chorus]\n너와 함께' });
+  await expect.poll(() => chats.length).toBe(1);
+  const system = chats[0].messages[0].content;
+  const first = chats[0].messages.at(-1).content;
+  expect(system).toContain('가사에 없는 반복(2절·후렴 반복)을 지어 붙이지 않고');
+  expect(system).toContain('후렴 첫 컷은 이야기가 한 번 바뀌는 자리다');
+  expect(system).toContain('첫 2초 안에 "누구? 왜?"');
+  expect(system).toContain('같은 가사 줄을 두 번 썼는가');
+  expect(system).toContain('"section":"노래 영상일 때만');
+  expect(first).toContain('먼저 가사를 읽고 화자');
+  expect(first).toContain('엔진: ○○');
+  expect(first).toContain('가사에 없는 슬픔·부재·이별을 덧씌우지 않는다');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.fill('#mvInput', '1번으로 짜 줘');
+  await page.locator('#mvInput').press('Enter');
+  await expect.poll(() => chats.length).toBe(2);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  const sections = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:rule-song')).plan.cuts.map(cut => cut.section || ''));
+  expect(sections).toEqual(['전주', '절', '절', '절', '절', '후렴', '후렴', '후렴', '후렴', '']);   // '2절' 같은 값은 버린다
+  await expect(page.locator('body')).toContainText('[후렴] · 🎵 "가사 6번 줄"');
+});
+
 test('노래 영상 기획: 「가사 없이 기획」은 가사를 지어내지 말라고 알리고 시작한다 · 배경음악은 가사 칸 없이 바로 시작한다', async ({ page }) => {
   const chats = await openKeyMaker(page, [CONCEPTS]);
   await openSongPlan(page, { id: 'old-song', title: '옛 노래', lyrics: '' });
