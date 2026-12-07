@@ -204,20 +204,51 @@ test('노래 영상 기획: 곡 A·곡 B·자유대화의 대화가 섞이지 �
   expect(await page.evaluate(() => !!localStorage.getItem('seedanceMV:song-b'))).toBe(true);
 });
 
-test('노래 영상 기획: 가사가 없는 곡은 가사 붙여넣기 칸이 뜨고, 붙이면 다음 대화부터 AI 가 가사를 본다', async ({ page }) => {
+/* 2026-12-07 실제 시험: 가사를 모른 채 제목만 보고 기획해 가사와 따로 노는 영상이 나왔다 — 가사부터 받는다 */
+test('노래 영상 기획: 가사를 모르는 노래는 AI 에게 먼저 묻지 않고 가사부터 받는다 — 붙이면 가사를 읽고 이야기부터 제안한다', async ({ page }) => {
   const chats = await openKeyMaker(page, [CONCEPTS, { reply: '가사에 맞춰 다시 골랐어요.', suggestions: [], plan: {} }]);
   await openSongPlan(page, { id: 'old-song', title: '옛 노래', lyrics: '' });
-  await expect(page.locator('#mvLog')).toContainText('가사를 알려 주면 컷마다 가사에 맞춰 짤 수 있어요.');
-  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#mvLog')).toContainText('「옛 노래」 (1:35)의 가사를 아직 몰라요');
   await expect(page.locator('#mvLyricsBox')).toBeVisible();
+  await expect(page.locator('#mvLyricsBox')).toHaveAttribute('open', '');
+  await expect(page.locator('#mvLyricsSum')).toHaveText('📝 가사를 먼저 붙여 주세요 — 가사를 읽고 이야기부터 짜요');
+  await expect(page.locator('#mvNoLyrics')).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(chats).toHaveLength(0);                              // 가사 없이 먼저 콘셉트를 지어내지 않는다
   await page.fill('#mvLyrics', '[Verse]\n첫 줄 가사\n둘째 줄 가사');
   await page.click('#mvLyricsGo');
-  await expect(page.locator('#mvLog')).toContainText('📝 가사를 붙였어요 (3줄). 컷마다 가사에 맞춰 짜요.');
+  await expect(page.locator('#mvLog')).toContainText('📝 가사를 붙였어요 (3줄). 가사를 읽고 이야기부터 제안할게요.');
   await expect(page.locator('#mvLyricsBox')).toBeHidden();
+  await expect.poll(() => chats.length).toBe(1);              // 붙이면 바로 첫 답을 받는다
+  const first = chats[0].messages.at(-1).content;
+  expect(first).toContain('첫 줄 가사');
+  expect(first).toContain('먼저 가사를 읽고 화자');
+  await expect(page.locator('#mvLog')).toContainText('콘셉트');
+  await page.waitForFunction(() => !AITabs.isBusy());
   await page.fill('#mvInput', '가사대로 해 줘');
   await page.locator('#mvInput').press('Enter');
   await expect(page.locator('#mvLog')).toContainText('가사에 맞춰 다시 골랐어요.');
   expect(JSON.stringify(chats[1].messages)).toContain('첫 줄 가사');
+});
+
+test('노래 영상 기획: 「가사 없이 기획」은 가사를 지어내지 말라고 알리고 시작한다 · 배경음악은 가사 칸 없이 바로 시작한다', async ({ page }) => {
+  const chats = await openKeyMaker(page, [CONCEPTS]);
+  await openSongPlan(page, { id: 'old-song', title: '옛 노래', lyrics: '' });
+  await expect(page.locator('#mvNoLyrics')).toBeVisible();
+  await page.click('#mvNoLyrics');
+  await expect.poll(() => chats.length).toBe(1);
+  const asked = chats[0].messages.at(-1).content;
+  expect(asked).toContain('가사 없이 이 노래로 뮤직비디오를 만들고 싶어');
+  expect(asked).toContain('제목만으로 가사 내용·화자·사연을 지어내거나 짐작하지 않는다');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#mvNoLyrics')).toBeHidden();
+  await expect(page.locator('#mvLyricsSum')).toHaveText('📝 가사 붙여넣기 (선택) — 컷마다 가사에 맞춰 짜요');
+  /* 배경음악 */
+  await page.click('#mvBack');
+  await openSongPlan(page, { id: 'bgm-1', title: '잔잔한 피아노', lyrics: '', instrumental: true });
+  await expect.poll(() => chats.length).toBe(2);
+  await expect(page.locator('#mvLyricsBox')).toBeHidden();
+  expect(chats[1].messages.at(-1).content).toContain('(가사 없는 배경음악)');
 });
 
 /* ---------- 기능 격리 ---------- */
@@ -376,4 +407,41 @@ test('노래 영상 만들기: 음악 탭에서 2편을 만들면 탭을 옮기�
   /* 「생성 결과 보기」는 결과 탭으로 */
   await page.click('#mvResults');
   expect(await page.evaluate(() => AITabs.active)).toBe('results');
+});
+
+/* 2026-12-07 실제 노래 한 곡으로 시험: Higgsfield 가 줄 선 편을 'waiting' 으로 돌려주는데,
+   그 상태를 모르면 「waiting」이 그대로 보이고 목록 새로 보기가 멈춰 그 편이 다 돼도 완성을 못 알아챘다 */
+test('노래 영상 만들기: 줄 선 편(waiting)은 「기다리는 중」으로 보이고, 목록을 계속 새로 봐서 다 되면 완성으로 바뀐다 · 마무리 안내는 음악 탭 단추를 가리킨다', async ({ page }) => {
+  const st = await openServerMaker(page);
+  await stubComposer(page);
+  await page.click('#aiTabMusic');
+  await openSongPlan(page);
+  await expect(page.locator('#mvLog')).toContainText('2편으로 나눠 짰어요');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.click('#mvFinalize');
+  await expect(page.locator('#mvMake')).toHaveText('🎞 영상 만들기 (2편)');
+  /* 마무리 안내: 음악 탭에는 「📄 N편 보기」 칩이 없다 — 편 카드의 「📄 프롬프트 보기」와 「🎞 영상 만들기」를 가리킨다 */
+  const finalNote = page.locator('#mvLog').getByText('2편의 프롬프트를 모두 만들었습니다', { exact: false });
+  await expect(finalNote).toContainText('「📄 프롬프트 보기」');
+  await expect(finalNote).toContainText('「🎞 영상 만들기」');
+  await expect(finalNote).not.toContainText('N편 보기');
+
+  await page.click('#mvMake');
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
+  expect(st.generate).toHaveLength(2);
+
+  /* 1편 완성 · 2편은 줄 서기 */
+  st.list.forEach(item => {
+    if (item.id === 'job-1') { item.status = 'completed'; item.video_url = 'https://cdn.video.example/job-1.mp4'; }
+    else item.status = 'waiting';
+  });
+  await expect(page.locator('#mvParts .mv-part').nth(0)).toContainText('✅ 완성', { timeout: 10000 });
+  await expect(page.locator('#mvParts .mv-part').nth(1).locator('em')).toHaveText('⏳ 기다리는 중');
+  await expect(page.locator('#aiTabResults')).toContainText('⏳1');   // 아직 만드는 중으로 센다
+  /* 그대로 두면 다 된 것을 알아챈다 (새로 고침 없이) */
+  st.list.forEach(item => { if (item.id === 'job-2') { item.status = 'completed'; item.video_url = 'https://cdn.video.example/job-2.mp4'; } });
+  await expect(page.locator('#mvDone')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#mvProgressText')).toHaveText('🎬 2편 중 2편 완성');
 });

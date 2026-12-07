@@ -309,7 +309,7 @@ test('음악 탭 영상 기획: 「🎬 마무리」가 2편에서 실패하면 
     };
   });
   await page.click('#aiTabMusic');
-  await openSongPlan(page, { seconds: 95, lyrics: '', style: '' });
+  await openSongPlan(page, { seconds: 95, style: '' });
   await expect(page.locator('#mvLog')).toContainText('2편으로 나눠 짰어요');
   await page.waitForFunction(() => !AITabs.isBusy());
   await page.click('#mvFinalize');
