@@ -1849,6 +1849,8 @@
   .mv-view > .mv-actions .btn { width: auto; }
   .mv-view > .mv-actions .btn[hidden] { display: none; }
   @media (max-width: 1000px) { .mv-view > .mv-actions { bottom: 84px; } }
+  /* 바깥 상자(#aiComposer)의 overflow:hidden 은 sticky 를 그 상자 안에 가둔다 — 모서리 자르기는 같은 clip 으로 (스크롤 상자를 만들지 않아 바닥에 붙는다) */
+  #aiComposer:has(#mvView:not([hidden])) { overflow: clip; }
   @media (max-width: 640px) {
     .mv-steps li { font-size: 11px; gap: 4px; padding: 5px 2px; }
     .mv-view > .mv-actions .mv-ready { flex-basis: 100%; }

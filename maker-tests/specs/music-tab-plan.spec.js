@@ -115,6 +115,22 @@ test('노래 영상 기획: 마무리한 뒤 구간을 바꾸면 옛 편 프롬�
   await expect(page.locator('#mvParts .mv-part')).toHaveCount(2);
   await expect(page.locator('#mvMake')).toBeVisible();
   expect(await page.evaluate(() => window.SeedanceVideoPlan().parts.length)).toBe(2);
+  /* 기획이 길어도 아래 단추 줄(마무리·영상 만들기)은 화면 바닥에 붙어 늘 보인다 — 넓은 화면 / 좁은 화면(아래 탭바 84px 위) */
+  const bar = () => page.evaluate(() => {
+    const r = document.querySelector('.mv-actions').getBoundingClientRect();
+    const view = document.getElementById('mvView').getBoundingClientRect();
+    return { bottom: Math.round(r.bottom), top: Math.round(r.top), viewBottom: Math.round(view.bottom), vh: innerHeight };
+  });
+  for (const [width, height, gap] of [[1500, 700, 0], [420, 800, 84]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator('#mvSteps').scrollIntoViewIfNeeded();
+    const b = await bar();
+    expect(b.viewBottom).toBeGreaterThan(b.vh);                  // 기획 칸이 화면보다 길고
+    expect(b.bottom).toBeLessThanOrEqual(b.vh - gap + 1);         // 단추 줄은 화면 안 바닥에
+    expect(b.top).toBeGreaterThan(b.vh - gap - 160);
+    await expect(page.locator('#mvMake')).toBeInViewport();
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:mv-range', { detail: { start: 0, end: 60 } })));
   await expect(page.locator('#mvLog')).toContainText('이미 마무리한 편은 옛 구간이라 지웠어요 — 🎬 마무리를 다시 해 주세요.');
