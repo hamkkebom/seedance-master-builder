@@ -702,8 +702,8 @@ test('음악 탭: 휴대폰 폭(375px)에서도 결과 말풍선과 목록이 �
 });
 
 /* 노래 영상 (2026-12-04 사용자 결정: 노래를 먼저 완성하고 영상을 붙인다) — 다 된 곡마다 「🎞 이 노래로 영상 기획」.
-   누르면 대화 탭이 이 노래(주소·길이·가사·스타일)에 맞춰 기획한다. 탭끼리는 이벤트로만 이야기한다 */
-test('음악 탭: 다 된 노래에 「🎞 이 노래로 영상 기획」이 생기고, 누르면 노래 주소·길이·가사를 대화 탭에 넘긴다', async ({ page }) => {
+   2026-12-07 사용자 결정: 자유대화로 보내지 않고 음악 탭 안에서 기획한다 (🎞 노래 영상 기획). 탭끼리는 이벤트로만 이야기한다 */
+test('음악 탭: 다 된 노래에 「🎞 이 노래로 영상 기획」이 생기고, 누르면 탭을 옮기지 않고 음악 탭 안에서 그 노래(주소·길이·가사)로 기획을 연다', async ({ page }) => {
   const st = await setup(page, { replies: [{ reply: '가사를 써 봤어요. 이대로 만들까요?', suggestions: [], brief: SONG, ready: true, make: false }] });
   await talkUntilCard(page, '할머니께 드리는 따뜻한 노래 만들어 줘');
   page.on('dialog', dialog => dialog.dismiss());
@@ -712,14 +712,33 @@ test('음악 탭: 다 된 노래에 「🎞 이 노래로 영상 기획」이 �
   const job = page.locator('#muChatLog .mu-job');
   await expect(job.locator('audio')).toHaveCount(2);
   await expect(job.locator('.mu-to-video')).toHaveCount(0);           // 만드는 중(미리 듣기)에는 없다
-  await page.evaluate(() => { window.__songs = []; window.addEventListener('seedance:song-for-video', event => window.__songs.push(event.detail)); });
+  await page.evaluate(() => { window.__songs = []; window.addEventListener('seedance:mv-request', event => window.__songs.push(event.detail)); });
   st.stage = 'done';
   await expect(job.locator('.mu-to-video')).toHaveCount(2);
   await expect(job.locator('.mu-to-video').first()).toHaveText('🎞 이 노래로 영상 기획');
+  st.replies.push({ reply: '콘셉트 세 가지를 골라 봤어요: 1) 할머니의 아침 2) 손녀의 편지 3) 동네 산책', suggestions: ['할머니의 아침', '손녀의 편지', '동네 산책'], plan: {} });
   await job.locator('.mu-to-video').nth(1).click();
   expect(await page.evaluate(() => window.__songs)).toEqual([{
-    from: 'music', title: '노을 산책 2', url: 'https://cdn.suno.example/task-1-2.mp3', seconds: 95.3, lyrics: `${LYRICS}\n[End]`, style: SONG_STYLE
+    id: 'task-1:task-1-t2', title: '노을 산책 2', url: 'https://cdn.suno.example/task-1-2.mp3', seconds: 95.3, lyrics: `${LYRICS}
+[End]`, style: SONG_STYLE
   }]);
-  await expect(page.locator('#aiChatInput')).toHaveValue('이 노래로 뮤직비디오를 만들고 싶어');
-  await expect(page.locator('#aiChatLog')).toContainText('🎵 노래 「노을 산책 2」 (1:35)를 붙였습니다');
+  /* 탭은 음악 그대로 — 음악 대화 자리에 영상 기획이 뜨고, AI 가 가사를 보고 콘셉트부터 제안한다 */
+  expect(await page.evaluate(() => AITabs.active)).toBe('music');
+  await expect(page.locator('#mvView')).toBeVisible();
+  await expect(page.locator('#muChatLog')).toBeHidden();
+  await expect(page.locator('#mvTitle')).toContainText('노을 산책 2');
+  await expect(page.locator('#mvLog')).toContainText('「노을 산책 2」 (1:35)로 뮤직비디오를 기획해요');
+  await expect(page.locator('#mvLog')).toContainText('콘셉트 세 가지를 골라 봤어요');
+  await expect(page.locator('#mvSuggest .ai-chip')).toHaveText(['할머니의 아침', '손녀의 편지', '동네 산책']);
+  const asked = st.chats.at(-1);
+  expect(asked.messages[0].content).toContain('[노래 영상]');
+  expect(asked.messages.at(-1).content).toContain('노래 영상 첫 답');
+  expect(asked.messages.at(-1).content).toContain('"lyrics":"[Verse]');
+  /* 자유대화에는 아무것도 붙지 않는다 */
+  expect(await page.evaluate(() => document.getElementById('aiChatLog').textContent)).not.toContain('노을 산책');
+  /* 「← 노래 대화」로 돌아가면 음악 대화가 그대로 */
+  await page.click('#mvBack');
+  await expect(page.locator('#mvView')).toBeHidden();
+  await expect(page.locator('#muChatLog')).toBeVisible();
+  await expect(page.locator('#muList')).toBeVisible();
 });
