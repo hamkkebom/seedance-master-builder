@@ -123,7 +123,13 @@ const SONG_PLAN = {
   axes: { task: ['t2v'], lang: ['none'] }
 };
 
-test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리」 한 번에 1편(30초)·2편(15초) 프롬프트를 모두 쓰고, 편마다 노래 구간이 들어간다', async ({ page }) => {
+/* 음악 탭의 곡 아래 「🎞 이 노래로 영상 기획」을 누른 것과 같다 (음악 탭이 넘기는 값 그대로) */
+async function openSongPlan(page, more = {}) {
+  await page.evaluate(detail => window.dispatchEvent(new CustomEvent('seedance:mv-request', { detail })),
+    Object.assign({ id: 'song-1', title: '노을 산책', url: SONG_URL, seconds: 95.3, lyrics: '[Verse]\n노을 진 거리', style: 'Korean ballad' }, more));
+}
+
+test('음악 탭 영상 기획: 노래로 45초 기획 → 「🎬 마무리」 한 번에 1편(30초)·2편(15초) 프롬프트를 모두 쓰고, 편마다 노래 구간이 들어간다', async ({ page }) => {
   await openMaker(page);
   const chats = [];
   /* 카드의 시간대(밤)·장면 분리 축 — 편마다 어떻게 넘기는지 본다 */
@@ -154,24 +160,26 @@ test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리�
     };
   });
 
-  /* 음악 탭의 「🎞 이 노래로 영상 기획」 → 대화 탭으로 오고, 입력칸이 채워지고, 노래가 붙었다고 알린다 */
-  await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 95.3, lyrics: '[Verse]\n노을 진 거리', style: 'Korean ballad' } })), SONG_URL);
-  await expect(page.locator('#aiChatInput')).toHaveValue('이 노래로 뮤직비디오를 만들고 싶어');
-  await expect(page.locator('#aiChatLog')).toContainText('🎵 노래 「노을 산책」 (1:35)를 붙였습니다');
-  await page.click('#aiChatSendBtn');
-  await expect(page.locator('#aiChatLog')).toContainText('2편으로 나눠 짰어요');
+  /* 음악 탭의 「🎞 이 노래로 영상 기획」 → 탭은 음악 그대로, 영상 기획이 뜨고 첫마디를 AI 에 바로 묻는다 */
+  await page.click('#aiTabMusic');
+  await openSongPlan(page);
+  await expect(page.locator('#mvLog')).toContainText('🎵 「노을 산책」 (1:35)로 뮤직비디오를 기획해요');
+  await expect(page.locator('#mvLog')).toContainText('2편으로 나눠 짰어요');
   await page.waitForFunction(() => !AITabs.isBusy());
   expect(chats[0].messages[0].content).toContain('[노래 영상]');
   expect(chats[0].messages.at(-1).content).toContain('붙일 노래: {"title":"노을 산책","seconds":95,"style":"Korean ballad","lyrics":"[Verse]\\n노을 진 거리"}');
   /* 기획 카드: 컷마다 편과 시간, 가사 */
-  const card = page.locator('#aiChatPlan');
+  const card = page.locator('#mvPlanSlot');
   await expect(card).toContainText('1편 0-');
   await expect(card).toContainText('2편 30-');
   await expect(card).toContainText('가사 7번 줄');
 
-  await page.click('#aiChatFinalizeBtn');
-  await expect(page.locator('#aiChatLog')).toContainText('2편의 프롬프트를 모두 만들었습니다: 1편 0~30초, 2편 30~45초.');
-  await expect(page.locator('#aiChatLog')).toContainText('🎵 노래 「노을 산책」의 12초부터 편마다 그 구간을 붙여 만듭니다');
+  await expect(page.locator('#mvFinalize')).toHaveText('🎬 마무리 (2편 한 번에)');
+  await page.click('#mvFinalize');
+  await expect(page.locator('#mvLog')).toContainText('2편의 프롬프트를 모두 만들었습니다: 1편 0~30초, 2편 30~45초.');
+  await expect(page.locator('#mvLog')).toContainText('🎵 노래 「노을 산책」의 12초부터 편마다 그 구간을 붙여 만듭니다');
+  await expect(page.locator('#mvParts .mv-part')).toHaveCount(2);
+  await expect(page.locator('#mvMake')).toHaveText('🎞 영상 만들기 (2편)');
   const composed = await page.evaluate(() => window.__composed);
   expect(composed).toHaveLength(2);                                   // 편마다 한 번
   expect(composed.map(c => [c.cuts, c.duration, c.axesDuration[0], c.total])).toEqual([[6, '30s', '30s', undefined], [4, '15s', '15s', undefined]]);
@@ -180,7 +188,7 @@ test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리�
   expect(composed.map(c => [c.time, c.cut])).toEqual([[['night'], ['none']], [['none'], ['none']]]);
   expect(composed.map(c => c.light)).toEqual([['golden'], undefined]);   // 조명도 2편부터는 그 편 AI 가 제 컷의 빛에 맞춰 (골든아워가 정오 편에 붙었다)
   /* 편마다 바꾼 축은 카드에 다시 적지 않는다 — 적으면 대화로 고친 뒤 다시 마무리할 때 1편이 시간대 없이 뒤 편 조명으로 만들어진다 */
-  const savedAxes = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession')).plan.axes);
+  const savedAxes = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:song-1')).plan.axes);
   expect([savedAxes.timeweather, savedAxes.lighting, savedAxes.cutprinciple]).toEqual([['night'], ['golden'], ['apply']]);
   expect(composed[0].request).toContain('2편 중 1편(0~30초, 30초)');
   expect(composed[1].request).toContain('2편 중 2편(30~45초, 15초)');
@@ -227,7 +235,7 @@ test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리�
   expect(await page.evaluate(() => [lastPromptCn === window.SeedanceVideoPlan().parts[0].prompt, currentDurationPlan().seconds])).toEqual([true, 30]);
 
   /* 「📄 2편 보기」 → 메이커에 2편이 뜬다 (구성 AI 를 다시 부르지 않는다) */
-  await page.locator('#aiChatSuggest .ai-chip', { hasText: '📄 2편 보기' }).click();
+  await page.locator('#mvSuggest .ai-chip', { hasText: '📄 2편 보기' }).click();
   const shown = await page.evaluate(() => ({ cn: lastPromptCn, seconds: currentDurationPlan().seconds, part: makerSongPart && makerSongPart.part, n: window.__composed.length, plan: window.SeedanceVideoPlan().parts[1].prompt }));
   expect(shown.cn).toContain('（整首歌的第42秒到第57秒）');
   expect(shown.cn).toContain('女生镜头2-1');
@@ -236,22 +244,31 @@ test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리�
   await expect(page.locator('#ci_scene')).toHaveValue('冬夜的首尔窄巷，干燥的柏油路');   // 2편 AI 의 「雪夜的胡同」 대신 1편 글
   await expect(page.locator('#ci_subject')).toHaveValue('名叫徐妍的二十多岁女生');
   /* 2편을 보는 중 대화를 더 해도(카드는 그대로) 바로 반영이 2편을 1편 미리보기로 덮지 않는다 */
-  await page.fill('#aiChatInput', '좋아요');
-  await page.click('#aiChatSendBtn');
-  await expect(page.locator('#aiChatLog')).toContainText('그대로 두면 돼요');
+  await page.fill('#mvInput', '좋아요');
+  await page.click('#mvSendBtn');
+  await expect(page.locator('#mvLog')).toContainText('그대로 두면 돼요');
   await page.waitForFunction(() => !AITabs.isBusy());
   expect(await page.evaluate(() => [lastPromptCn.includes('第42秒到第57秒'), currentDurationPlan().seconds, window.__composed.length, !!window.SeedanceVideoPlan()])).toEqual([true, 15, 2, true]);
   /* 「1편 보기」라고 써도 그 편이 뜬다 (AI 에 묻지 않는다) */
   const asked = chats.length;
-  await page.fill('#aiChatInput', '1편 보기');
-  await page.click('#aiChatSendBtn');
+  await page.fill('#mvInput', '1편 보기');
+  await page.click('#mvSendBtn');
   expect(await page.evaluate(() => [currentDurationPlan().seconds, makerSongPart.part])).toEqual([30, 1]);
   expect(chats.length).toBe(asked);
+
+  /* 오른쪽 프롬프트 칸은 탭마다 자기 것 — 자유대화 탭으로 가면 노래 영상 프롬프트가 사라지고, 돌아오면 그대로 */
+  await page.click('#aiTabChat');
+  expect(await page.evaluate(() => [window.SeedanceVideoPlan(), lastPromptCn.includes('音频1'), makerSongPart, document.getElementById('aiChatLog').textContent.includes('노을')])).toEqual([null, false, null, false]);
+  await page.click('#aiTabMusic');
+  expect(await page.evaluate(() => [lastPromptCn.includes('第12秒到第42秒'), currentDurationPlan().seconds, window.SeedanceVideoPlan().parts.length])).toEqual([true, 30, 2]);
 
   /* 새로고침해도 편과 떠 있던 1편(노래 구간까지)이 그대로 */
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   await passGate(page);
+  await page.click('#aiTabMusic');                                          // 열어 둔 곡의 기획이 다시 뜬다 (이 창에서)
+  await expect(page.locator('#mvView')).toBeVisible();
+  await expect(page.locator('#mvParts .mv-part')).toHaveCount(2);
   const restored = await page.evaluate(() => ({ plan: window.SeedanceVideoPlan(), cn: lastPromptCn }));
   expect(restored.plan && restored.plan.parts.map(p => p.seconds)).toEqual([30, 15]);
   expect(restored.cn).toContain('（整首歌的第12秒到第42秒）');
@@ -262,17 +279,18 @@ test('대화: 음악 탭이 넘긴 노래로 45초 기획 → 「🎬 마무리�
   expect(swapped.plan).toBeNull();
   expect(swapped.song).toBeNull();
   expect(swapped.cn).not.toContain('音频1');
-  await page.fill('#aiChatInput', '2편 보여 줘');                         // 다시 띄우면 다시 편 (칩은 마지막 답에만 있다)
-  await page.click('#aiChatSendBtn');
+  await page.fill('#mvInput', '2편 보여 줘');                         // 다시 띄우면 다시 편 (칩은 마지막 답에만 있다)
+  await page.click('#mvSendBtn');
   expect(await page.evaluate(() => window.SeedanceVideoPlan().parts[1].prompt === lastPromptCn)).toBe(true);
 
-  /* 새 대화 → 노래·편이 모두 지워지고 프롬프트에 노래가 남지 않는다 */
+  /* 「↺ 처음부터」 → 이 곡의 편이 모두 지워지고 프롬프트에 노래가 남지 않는다 */
   page.on('dialog', dialog => dialog.accept());
-  await page.click('#aiChatResetBtn');
+  await page.click('#mvReset');
+  await page.waitForFunction(() => !AITabs.isBusy());
   expect(await page.evaluate(() => [window.SeedanceVideoPlan(), makerSongPart])).toEqual([null, null]);
 });
 
-test('대화: 「🎬 마무리」가 2편에서 실패하면 편 목록도, 메이커의 노래 구간도 남기지 않는다 (보통 만들기로 노래 글이 나가지 않게)', async ({ page }) => {
+test('음악 탭 영상 기획: 「🎬 마무리」가 2편에서 실패하면 편 목록도, 메이커의 노래 구간도 남기지 않는다 (보통 만들기로 노래 글이 나가지 않게)', async ({ page }) => {
   await openMaker(page);
   await page.route('https://api.deepseek.com/**', route => route.fulfill({ status: 200, contentType: 'application/json',
     body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '2편으로 나눠 짰어요.', suggestions: [], plan: SONG_PLAN }) } }] }) }));
@@ -288,11 +306,11 @@ test('대화: 「🎬 마무리」가 2편에서 실패하면 편 목록도, 메
       return { task: 't2v', value };
     };
   });
-  await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 95 } })), SONG_URL);
-  await page.click('#aiChatSendBtn');
-  await expect(page.locator('#aiChatLog')).toContainText('2편으로 나눠 짰어요');
+  await page.click('#aiTabMusic');
+  await openSongPlan(page, { seconds: 95, lyrics: '', style: '' });
+  await expect(page.locator('#mvLog')).toContainText('2편으로 나눠 짰어요');
   await page.waitForFunction(() => !AITabs.isBusy());
-  await page.click('#aiChatFinalizeBtn');
+  await page.click('#mvFinalize');
   await expect(page.locator('#aiStatus')).toContainText('구성 시험 실패');
   const after = await page.evaluate(() => ({ plan: window.SeedanceVideoPlan(), song: makerSongPart, cn: lastPromptCn }));
   expect(after.plan).toBeNull();

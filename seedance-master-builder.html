@@ -1783,6 +1783,51 @@
   .mu-item-body { padding: 0 10px 10px; font-size: 12.5px; color: var(--muted); }
   .mu-item-body .mu-track { margin-top: 6px; }
   .mu-foot { font-size: 11.5px; color: var(--muted); line-height: 1.6; padding-top: 4px; }
+  /* ===== 🎞 노래 영상 기획 (음악 탭 안) ===== */
+  #aiPanelMusic[data-view="video"] > :not(.mv-view) { display: none !important; }
+  .mv-view { display: flex; flex-direction: column; gap: 10px; }
+  .mv-view[hidden] { display: none; }
+  .mv-view .chat-top { flex-wrap: wrap; }
+  .mv-view .chat-meta { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .mv-note { font-size: 12.5px; color: var(--accent); padding: 8px 10px; border: 1px dashed var(--border); border-radius: 10px; }
+  .mv-note[hidden] { display: none; }
+  .mv-range { border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+  .mv-range-top span { color: var(--muted); margin-left: 6px; }
+  .mv-range[data-off="1"] .mv-track { opacity: .4; pointer-events: none; }
+  .mv-track { position: relative; height: 26px; border-radius: 8px; background: var(--panel3, rgba(255,255,255,.06)); touch-action: none; cursor: pointer; }
+  .mv-sel { position: absolute; top: 0; bottom: 0; border-radius: 8px; background: rgba(var(--ac-rgb), .28); border: 1px solid var(--accent); }
+  .mv-ticks i { position: absolute; top: 3px; bottom: 3px; width: 0; border-left: 1px dashed var(--accent2); pointer-events: none; }
+  .mv-handle { position: absolute; top: -3px; width: 14px; height: 32px; margin-left: -7px; border-radius: 6px; border: 1px solid var(--accent); background: var(--panel); cursor: ew-resize; padding: 0; }
+  .mv-handle:focus-visible { outline: 2px solid var(--accent); }
+  .mv-listen { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mv-listen .ai-chip { font-size: 12px; }
+  .mv-lyrics { font-size: 12.5px; }
+  .mv-lyrics[hidden] { display: none; }
+  .mv-lyrics summary { cursor: pointer; color: var(--accent); }
+  .mv-lyrics textarea { width: 100%; margin: 6px 0; box-sizing: border-box; }
+  .mv-view .ai-chat-log { min-height: 160px; max-height: 46vh; overflow-y: auto; }
+  .mv-parts { display: flex; flex-direction: column; gap: 6px; }
+  .mv-parts[hidden], .mv-done[hidden], .mv-progress[hidden], .mv-preview[hidden] { display: none; }
+  .mv-part { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); font-size: 12.5px; }
+  .mv-part[data-shown="1"] { border-color: var(--accent); }
+  .mv-part b { flex: 0 0 auto; }
+  .mv-part span { flex: 1 1 120px; color: var(--muted); }
+  .mv-part .btn { padding: 4px 9px; font-size: 12px; }
+  .mv-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; padding: 8px 10px; border-left: 3px solid var(--accent2); background: var(--panel2); border-radius: 0; }
+  .mv-progress span { flex: 1 1 200px; }
+  .mv-done { display: flex; flex-wrap: wrap; gap: 8px; }
+  .mv-preview { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+  .mv-preview video { width: 100%; max-height: 50vh; background: #000; border-radius: 10px; }
+  .mv-preview a { color: var(--accent); }
+  .mv-ready { flex: 1 1 auto; font-size: 12px; color: var(--muted); }
+  .mv-view > .ai-actions { align-items: center; flex-wrap: wrap; }
+  .rail-music[data-mv="1"] > :not(.mv-rail) { display: none !important; }
+  .mv-rail[hidden] { display: none; }
+  .mv-rail .ai-plan { background: transparent; border: 0; padding: 0; font-size: 12.5px; line-height: 1.65; }
+  .mv-rail .ai-plan-grid { grid-template-columns: 1fr; gap: 6px; }
+  .mv-rail .ai-plan-head { font-size: 14px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  /* 음악 탭에서는 자유대화의 마무리 상자를 보이지 않는다 (노래 영상은 자기 마무리 단추) */
+  body[data-mode="music"] #aiChatReady { display: none !important; }
 
   /* ===== 🎞 생성 결과 (Higgsfield) ===== */
   .hf-helper { border: 1px solid var(--border); border-radius: 12px; background: var(--panel2); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
@@ -2001,6 +2046,11 @@
       <div class="rail-music-empty" id="muEmpty">아직 만든 음악이 없어요.<br>대화로 정한 뒤 「🎵 이대로 만들기」를 누르면 여기에 모여요.</div>
       <div class="mu-list" id="muList" aria-live="polite"></div>
       <div class="mu-foot">수노 파일은 2주쯤 지나면 사라지니 필요한 곡은 내려받아 두세요.</div>
+      <!-- 🎞 노래 영상 기획 중에는 음악 목록 대신 그 곡의 기획 카드 -->
+      <div class="mv-rail" id="mvRail" hidden>
+        <div class="rail-pane-head">🎞 기획 카드 <span id="mvRailSong"></span></div>
+        <div id="mvPlanSlot"><div class="rail-music-empty">대화로 콘셉트를 고르면 여기에 길이·편 나눔·컷 구성이 채워져요.</div></div>
+      </div>
     </div>
     <div class="rail-axes" id="railAxes">
       <div class="rail-settings">
@@ -2161,6 +2211,55 @@
             <div class="ai-actions">
               <span class="mu-go-note" id="muGoNote"></span>
               <button class="btn primary" id="muGo" type="button" disabled>🎵 이대로 만들기</button>
+            </div>
+            <!-- 🎞 노래 영상 기획 — 곡 아래 「이 노래로 영상 기획」을 누르면 이 칸이 음악 대화 자리에 뜬다 (🎞 노래 영상 기획 스크립트가 채운다) -->
+            <div class="mv-view" id="mvView" hidden>
+              <div class="chat-top">
+                <span class="chat-title">🎞 영상 기획</span>
+                <span class="chat-meta" id="mvTitle"></span>
+                <button class="btn ghost chat-new" id="mvReset" type="button" title="이 곡의 영상 기획만 처음부터 (다른 곡·자유대화는 그대로)">↺ 처음부터</button>
+                <button class="btn ghost" id="mvBack" type="button" title="음악 대화로 돌아가기 (이 곡의 기획은 저장돼 있어요)">← 노래 대화</button>
+              </div>
+              <div class="mv-note" id="mvNote" hidden></div>
+              <div class="mv-range" id="mvRange">
+                <div class="mv-range-top"><b>🎚 쓸 구간</b> <span id="mvRangeText"></span></div>
+                <div class="mv-track" id="mvTrack">
+                  <div class="mv-sel" id="mvSel"></div>
+                  <div class="mv-ticks" id="mvTicks"></div>
+                  <button class="mv-handle" id="mvHandleA" type="button" aria-label="구간 시작 (화살표로 1초씩)"></button>
+                  <button class="mv-handle" id="mvHandleB" type="button" aria-label="구간 끝 (화살표로 1초씩)"></button>
+                </div>
+                <div class="mv-listen" id="mvListen"></div>
+                <audio id="mvAudio" preload="metadata" hidden></audio>
+              </div>
+              <details class="mv-lyrics" id="mvLyricsBox" hidden>
+                <summary>📝 가사 붙여넣기 (선택) — 컷마다 가사에 맞춰 짜요</summary>
+                <textarea id="mvLyrics" rows="5" aria-label="가사" placeholder="가사를 붙여 넣어 주세요"></textarea>
+                <button class="btn ghost" id="mvLyricsGo" type="button">가사 붙이기</button>
+              </details>
+              <div class="ai-chat-log" id="mvLog" role="log" aria-live="polite" aria-label="영상 기획 대화"></div>
+              <div class="ai-suggest" id="mvSuggest" aria-label="빠른 답"></div>
+              <div class="chat-composer">
+                <div class="ai-attach-list" id="mvAttachList" aria-label="첨부할 사진"></div>
+                <div class="ai-chat-input-row">
+                  <input id="mvFile" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+                  <button class="chat-icon-btn" id="mvAttachBtn" type="button" title="주인공 사진 첨부 — 편마다 같은 얼굴로" aria-label="사진 첨부">📎</button>
+                  <textarea id="mvInput" rows="1" aria-label="메시지" aria-describedby="aiStatus" placeholder="어떤 뮤직비디오로 할지 말해 주세요"></textarea>
+                  <button class="btn primary" id="mvSendBtn" type="button" aria-label="보내기" title="보내기 (Enter) · 줄바꿈은 Shift+Enter">보내기 ↑</button>
+                </div>
+              </div>
+              <div class="mv-parts" id="mvParts" hidden></div>
+              <div class="mv-progress" id="mvProgress" hidden><span id="mvProgressText"></span><button class="btn ghost" id="mvResults" type="button">🎞 생성 결과 보기</button></div>
+              <div class="mv-done" id="mvDone" hidden>
+                <button class="btn ghost" id="mvDownload" type="button">⬇ 편 한 번에 내려받기</button>
+                <button class="btn ghost" id="mvPlay" type="button">▶ 노래 입혀 이어보기</button>
+              </div>
+              <div class="mv-preview" id="mvPreview" hidden></div>
+              <div class="ai-actions">
+                <span class="mv-ready" id="mvReady"></span>
+                <button class="btn" id="mvFinalize" type="button">🎬 마무리</button>
+                <button class="btn primary" id="mvMake" type="button">🎞 영상 만들기</button>
+              </div>
             </div>
           </div>
           <div class="ai-panel" id="aiPanelResults" data-tab-label="생성 결과" hidden>
@@ -6197,6 +6296,8 @@ function chatContextBlock() {
   const lines = ['[컨텍스트]', `현재 기획 카드: ${chatPlan ? JSON.stringify(chatPlan) : '없음'}`];
   if (chatSong) lines.push(`붙일 노래: ${JSON.stringify({ title: chatSong.title, seconds: chatSong.seconds || null, style: chatSong.style || '', lyrics: chatSong.lyrics || '(가사 모름)' })}`);
   if (chatPlan && chatPlan.total) lines.push(`편 나누기: ${chatPartsLine(chatPlan)}`);
+  /* 음악 탭의 노래 영상 첫 답 (2026-12-07 사용자 결정: AI 가 가사를 보고 콘셉트부터 제안) */
+  if (chatIsMV() && chatSong && chatMessages.filter(message => message.role === 'user').length <= 1) lines.push('노래 영상 첫 답: 가사와 스타일을 읽고 뮤직비디오 콘셉트 2~3개를 한 줄씩 제안한다(주체·장소·흐름). suggestions에는 각 콘셉트의 짧은 이름을 넣는다. 노래의 몇 초부터 몇 초까지 쓸지와 올릴 곳(화면 비율)은 콘셉트를 고른 뒤 묻는다. 사용자가 노래 구간을 이미 정했으면(현재 기획 카드의 songStart·total·duration) 그대로 따른다.');
   const maker = getMakerSnapshot();
   if (maker) lines.push(`현재 메이커 설정: ${JSON.stringify(maker)}`);
   const defaultsLine = myDefaultsContextLine();
@@ -6225,6 +6326,7 @@ let chatDefaultOverrides = new Set();
 let chatPlan = null;       // 정리된 기획 카드 (없으면 null)
 /* 노래 영상 — 음악 탭(또는 영상 창의 「＋ 노래 파일」)이 넘긴 노래. 대화가 이 노래에 맞춰 기획한다 { title, lyrics, style, seconds } */
 let chatSong = null;
+let chatSongUrl = '';   // 노래 영상 맥락: 노래 파일 주소 (영상 창이 편마다 잘라 붙인다)
 /* 마무리한 편들 (노래를 붙였거나 30초가 넘는 기획만). 영상 탭이 window.SeedanceVideoPlan 으로 읽어 편마다 만든다
    [{ n, start, seconds, prompt, value(메이커에 다시 띄울 구성), song(노래 구간), ratio }] */
 let chatParts = null;
@@ -6273,6 +6375,7 @@ function showChatPart(n) {
 /* 음악 탭의 「🎞 이 노래로 영상 기획」 · 영상 창의 「＋ 노래 파일」 */
 window.addEventListener('seedance:song-for-video', event => {
   const d = (event && event.detail) || {};
+  if (d.from === 'music') return;   // 음악 탭의 곡은 음악 탭 안에서 기획한다 (🎞 노래 영상 기획 — SeedanceMV)
   const seconds = Math.round(Number(d.seconds));
   const same = d.from === 'video' && chatSong && chatSong.seconds && Math.abs(chatSong.seconds - seconds) <= 2;   // 내려받은 같은 노래
   chatSong = {
@@ -6354,10 +6457,10 @@ function renderChatSuggestions() {
   });
 }
 
-function renderChatPlan() {
-  const card = document.getElementById('aiChatPlan');
+function renderChatPlan(into) {
+  const card = into || document.getElementById('aiChatPlan');   // 음악 탭은 자기 칸에 그려 달라고 한다 (SeedanceMV.planCard)
   card.textContent = '';
-  if (!chatPlan) { card.hidden = true; return; }
+  if (!chatPlan) { card.hidden = true; return card; }
   card.hidden = false;
   const lengthText = chatPlan.total ? `${chatPlan.total}초 — ${splitVideoParts(chatPlan.total).map(part => `${part.n}편 ${part.seconds}초`).join(' + ')}` : chatPlan.duration ? axisLabel('duration', chatPlan.duration) : '';
   const items = [['duration', '길이', lengthText], ['ratio', '화면 비율', chatPlan.ratio]]
@@ -6429,6 +6532,7 @@ function renderChatPlan() {
     line.textContent = text;
     card.appendChild(line);
   });
+  return card;
 }
 
 /* 입력창 안내 문구를 대화 상황에 맞춘다 — AI가 지금 묻는 것 / 다 됐으면 마무리 안내 */
@@ -6458,6 +6562,24 @@ function syncSendState() {
 }
 
 /* 마무리 준비도: 기획 카드가 얼마나 찼는지와 남은 것 — 마무리 버튼 바로 옆에서 늘 보이게 */
+/* 마무리 준비도 { state: empty|partial|ready, text, pct } — 자유대화의 마무리 상자와 음악 탭이 같이 쓴다 */
+function chatReadyInfo() {
+  if (!chatPlan) return { state: 'empty', pct: 0, text: chatMessages.length ? '기획 카드를 만드는 중입니다' : '원하는 영상을 말하면 기획이 시작됩니다' };
+  const fields = [chatPlan.duration || (chatPlan.total ? `${chatPlan.total}` : ''), chatPlan.ratio].concat(PLAN_TEXT_FIELDS.map(([field]) => chatPlan[field]));
+  const target = chatPlanCutTarget(chatPlan);
+  const cutsDone = target > 0 && chatPlan.cuts.filter(cut => cut.scene).length === target;
+  const total = fields.length + 1;
+  const done = fields.filter(Boolean).length + (cutsDone ? 1 : 0);
+  /* 「목소리」와 「목소리(말투·화자)」처럼 겹치는 항목은 자세한 쪽만 남긴다 */
+  const raw = chatPlanUnresolved(chatPlan);
+  const missing = raw.filter(item => !raw.some(other => other !== item && other.startsWith(item)));
+  return {
+    state: missing.length ? 'partial' : 'ready', pct: Math.round(done / total * 100),
+    text: missing.length
+      ? `기획 ${done}/${total} · 남은 것: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` 외 ${missing.length - 3}` : ''}`
+      : '기획 준비 완료 · 마무리하면 장면까지 채워 완성합니다'
+  };
+}
 function renderChatReady() {
   const text = document.getElementById('aiChatReadyText');
   const bar = document.getElementById('aiChatReadyBar');
@@ -6470,58 +6592,100 @@ function renderChatReady() {
   }
   updateChatPlaceholder();
   if (!text || !bar || !box) return;
-  if (!chatPlan) {
-    text.textContent = chatMessages.length ? '기획 카드를 만드는 중입니다' : '원하는 영상을 말하면 기획이 시작됩니다';
-    bar.style.width = '0%';
-    box.dataset.state = 'empty';
-    return;
-  }
-  const fields = [chatPlan.duration || (chatPlan.total ? `${chatPlan.total}` : ''), chatPlan.ratio].concat(PLAN_TEXT_FIELDS.map(([field]) => chatPlan[field]));
-  const target = chatPlanCutTarget(chatPlan);
-  const cutsDone = target > 0 && chatPlan.cuts.filter(cut => cut.scene).length === target;
-  const total = fields.length + 1;
-  const done = fields.filter(Boolean).length + (cutsDone ? 1 : 0);
-  /* 「목소리」와 「목소리(말투·화자)」처럼 겹치는 항목은 자세한 쪽만 남긴다 */
-  const raw = chatPlanUnresolved(chatPlan);
-  const missing = raw.filter(item => !raw.some(other => other !== item && other.startsWith(item)));
-  bar.style.width = `${Math.round(done / total * 100)}%`;
-  box.dataset.state = missing.length ? 'partial' : 'ready';
-  text.textContent = missing.length
-    ? `기획 ${done}/${total} · 남은 것: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` 외 ${missing.length - 3}` : ''}`
-    : '기획 준비 완료 · 마무리하면 장면까지 채워 완성합니다';
+  const info = chatReadyInfo();
+  bar.style.width = `${info.pct}%`;
+  box.dataset.state = info.state;
+  text.textContent = info.text;
 }
 
 /* 대화·기획 카드·메이커 상태를 이 브라우저에 저장해 새로고침해도 이어서 한다 (「＋ 새 대화」로 지움, 14일 지나면 버림) */
 const CHAT_SESSION_KEY = 'seedanceChatSession';
 const CHAT_SESSION_DAYS = 14;
+/* 🎞 노래 영상 기획(음악 탭) — 2026-12-07 사용자 결정: 자유대화와 완전히 따로, 곡마다 따로 저장.
+   대화 엔진(기획 규칙·마무리 계약·편 나눔·편 이어 만들기)은 이 한 벌을 그대로 쓰고, 대화 기록만 「맥락」으로 갈아 끼운다.
+   chatCtx = 'chat'(자유대화) 또는 'mv:곡 번호'. AI 작업은 AITabs 잠금으로 한 번에 하나라, 작업 중에는 갈아 끼우지 않는다 */
+const MV_KEY_PREFIX = 'seedanceMV:';
+const MV_INDEX_KEY = 'seedanceMVIndex';
+const MV_DAYS = 30;
+const MV_KEEP = 12;
+let chatCtx = 'chat';
+const chatIsMV = () => chatCtx !== 'chat';
+function chatStoreKey() { return chatIsMV() ? MV_KEY_PREFIX + chatCtx.slice(3) : CHAT_SESSION_KEY; }
+/* 곡별 기획은 최근 12곡만 남긴다 (저장 공간) */
+function touchMVIndex(id, drop) {
+  try {
+    let list = JSON.parse(localStorage.getItem(MV_INDEX_KEY) || '[]');
+    if (!Array.isArray(list)) list = [];
+    list = list.filter(entry => entry && entry.id !== id);
+    if (!drop) list.unshift({ id, at: Date.now() });
+    list.slice(MV_KEEP).forEach(entry => { try { localStorage.removeItem(MV_KEY_PREFIX + entry.id); } catch (e) { /* 무시 */ } });
+    localStorage.setItem(MV_INDEX_KEY, JSON.stringify(list.slice(0, MV_KEEP)));
+  } catch (error) { /* 무시 */ }
+}
 let chatSessionReady = false;   // 복원이 끝나기 전에는 저장하지 않는다 (빈 화면이 저장본을 지우지 않게)
 let chatFinalized = false;
+/* 메이커(축·장면·파라미터)의 지금 모습 — 맥락마다 따로 둔다 (오른쪽 프롬프트 칸은 탭마다 자기 것) */
+function captureChatMaker() {
+  const selection = captureSelection();
+  const content = {};
+  AI_CONTENT_FIELDS.forEach(field => { content[field] = contentInput[field] || ''; });
+  return { axes: selection.axes, params: selection.params, customDuration: selection.customDuration, content, timeline: contentInput.timeline || [], cast: contentInput.cast || [] };
+}
+function applyChatMaker(maker) {
+  if (!maker || !maker.axes) return false;
+  try {
+    const params = maker.params || {};
+    ['p_mode', 'p_model', 'p_res', 'p_ratio', 'p_audio', 'p_fmt', 'p_wm', 'p_ret'].forEach(id => {
+      if (!(id in params)) return;
+      const el = document.getElementById(id);
+      if (el) el.value = String(params[id]);
+    });
+    if (maker.customDuration != null) customDurationSeconds = clampDuration(maker.customDuration);
+    const axes = {};
+    AXES.forEach(axis => {
+      const known = new Set(axis.options.map(option => option.k));
+      axes[axis.id] = (Array.isArray(maker.axes[axis.id]) ? maker.axes[axis.id] : []).filter(key => known.has(key));
+    });
+    applyAIComposition({
+      axes, content: maker.content || {}, cast: maker.cast || [],
+      timeline: (maker.timeline || []).map(entry => Object.assign({}, entry, { narration: entry.mode === 'vo' }))
+    });
+    const shown = (chatParts || []).find(part => part.n === chatShownPart);
+    setMakerSongPart(shown && shown.song ? shown.song : null);   // 떠 있던 편의 노래 구간도 (프롬프트의 【歌曲】)
+    setMakerPartInfo(shown && chatParts.length > 1 ? { part: shown.n, parts: chatParts.length } : null);
+    if (shown) markChatPartShown(shown.n);
+    return true;
+  } catch (error) { console.warn('[자유대화] 메이커 상태를 되살리지 못했습니다:', error && error.name); return false; }
+}
 function saveChatSession() {
   if (!chatSessionReady) return;
+  const key = chatStoreKey();
   try {
-    if (!chatMessages.length) { localStorage.removeItem(CHAT_SESSION_KEY); return; }
-    const selection = captureSelection();
-    const content = {};
-    AI_CONTENT_FIELDS.forEach(field => { content[field] = contentInput[field] || ''; });
+    if (!chatMessages.length) { localStorage.removeItem(key); return; }
     const data = {
       v: 1, at: Date.now(), finalized: chatFinalized,
       messages: chatMessages.map(message => ({ role: message.role, text: message.text || '', applied: message.applied || '', suggestions: message.suggestions || [], images: message.images || [] })),
       plan: chatPlan, overrides: Array.from(chatDefaultOverrides),
       song: chatSong, parts: chatParts, shownPart: chatShowsPart() ? chatShownPart : 0,
-      maker: { axes: selection.axes, params: selection.params, customDuration: selection.customDuration, content, timeline: contentInput.timeline || [], cast: contentInput.cast || [] }
+      maker: captureChatMaker()
     };
+    if (chatIsMV()) data.mv = { url: chatSongUrl, id: chatCtx.slice(3) };
     const dropImages = () => data.messages.forEach(message => { if (message.images.length) { message.text = `${message.text}${message.text ? '\n' : ''}(사진 ${message.images.length}장)`; message.images = []; } });
     let json = JSON.stringify(data);
     if (json.length > 1000000) { dropImages(); json = JSON.stringify(data); }   // 사진이 많으면 사진은 빼고 저장 (글·기획은 그대로)
-    try { localStorage.setItem(CHAT_SESSION_KEY, json); }
-    catch (full) { localStorage.removeItem(CHAT_SESSION_KEY); dropImages(); localStorage.setItem(CHAT_SESSION_KEY, JSON.stringify(data)); }
+    try { localStorage.setItem(key, json); }
+    catch (full) { localStorage.removeItem(key); dropImages(); localStorage.setItem(key, JSON.stringify(data)); }
+    if (chatIsMV()) touchMVIndex(chatCtx.slice(3));
   } catch (error) { /* 저장 공간이 꽉 차도 대화는 계속 */ }
 }
-function restoreChatSession() {
+function restoreChatSession(options) {
+  const opts = options || {};
+  const key = chatStoreKey();
   let data = null;
-  try { data = JSON.parse(localStorage.getItem(CHAT_SESSION_KEY) || 'null'); } catch (error) { data = null; }
+  try { data = JSON.parse(localStorage.getItem(key) || 'null'); } catch (error) { data = null; }
   if (!data || data.v !== 1 || !Array.isArray(data.messages) || !data.messages.length) return false;
-  if (Date.now() - Number(data.at || 0) > CHAT_SESSION_DAYS * 86400000) { try { localStorage.removeItem(CHAT_SESSION_KEY); } catch (error) { /* 무시 */ } return false; }
+  if (Date.now() - Number(data.at || 0) > (chatIsMV() ? MV_DAYS : CHAT_SESSION_DAYS) * 86400000) { try { localStorage.removeItem(key); } catch (error) { /* 무시 */ } return false; }
+  if (data.mv && typeof data.mv.url === 'string') chatSongUrl = data.mv.url;
   data.messages.forEach(message => {
     if (!['user', 'assistant', 'note'].includes(message.role)) return;
     const restored = { role: message.role, text: String(message.text || ''), images: Array.isArray(message.images) ? message.images.filter(src => /^data:image\//.test(src)) : [] };
@@ -6535,36 +6699,15 @@ function restoreChatSession() {
   chatSong = data.song && typeof data.song === 'object' ? { title: String(data.song.title || '노래'), lyrics: String(data.song.lyrics || ''), style: String(data.song.style || ''), seconds: Number(data.song.seconds) || 0 } : null;
   chatParts = Array.isArray(data.parts) && data.parts.length ? data.parts.filter(part => part && typeof part.prompt === 'string' && Number(part.seconds) > 0) : null;
   chatShownPart = Number(data.shownPart) || 0;
-  const maker = data.maker;
-  if (maker && maker.axes) {
-    try {
-      const params = maker.params || {};
-      ['p_mode', 'p_model', 'p_res', 'p_ratio', 'p_audio', 'p_fmt', 'p_wm', 'p_ret'].forEach(id => {
-        if (!(id in params)) return;
-        const el = document.getElementById(id);
-        if (el) el.value = String(params[id]);
-      });
-      if (maker.customDuration != null) customDurationSeconds = clampDuration(maker.customDuration);
-      const axes = {};
-      AXES.forEach(axis => {
-        const known = new Set(axis.options.map(option => option.k));
-        axes[axis.id] = (Array.isArray(maker.axes[axis.id]) ? maker.axes[axis.id] : []).filter(key => known.has(key));
-      });
-      applyAIComposition({
-        axes, content: maker.content || {}, cast: maker.cast || [],
-        timeline: (maker.timeline || []).map(entry => Object.assign({}, entry, { narration: entry.mode === 'vo' }))
-      });
-      const shown = (chatParts || []).find(part => part.n === chatShownPart);
-      if (shown && shown.song) setMakerSongPart(shown.song);   // 떠 있던 편의 노래 구간도 (프롬프트의 【歌曲】)
-      if (shown) markChatPartShown(shown.n);
-    } catch (error) { console.warn('[자유대화] 메이커 상태를 되살리지 못했습니다:', error && error.name); }
-  }
+  if (!opts.skipMaker) applyChatMaker(data.maker);
   return true;
 }
-window.addEventListener('seedance:finalized', () => { chatFinalized = true; saveChatSession(); });
+window.addEventListener('seedance:finalized', () => { if (!chatIsMV()) { chatFinalized = true; saveChatSession(); } });
 
 function renderChatLog() {
   saveChatSession();
+  /* 노래 영상 맥락이면 자유대화 화면은 그대로 두고 음악 탭에 알린다 (음악 탭이 SeedanceMV.view()로 다시 그린다) */
+  if (chatIsMV()) { mvChanged(); return; }
   const log = document.getElementById('aiChatLog');
   log.textContent = '';
   renderChatSuggestions();
@@ -7151,7 +7294,8 @@ async function finalizeChatPlan(force) {
     onStart() { chatThinking = '마무리하는 중 — 장면을 중국어로 쓰고 규칙을 검증하고 있어요'; renderChatLog(); },
     onFinally() { chatThinking = ''; renderChatLog(); }
   });
-  if (applied) {
+  if (applied && chatIsMV()) { chatFinalized = true; renderChatLog(); }
+  else if (applied) {
     window.dispatchEvent(new CustomEvent('seedance:finalized'));
     const output = document.getElementById('promptOut');
     if (output && output.scrollIntoView) output.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -7314,6 +7458,7 @@ function resetChat(statusText) {
 document.getElementById('aiChatResetBtn').addEventListener('click', () => resetChat('새 대화를 시작합니다. 지난 대화와 메이커에 있던 내용을 모두 비웠어요.'));
 /* 로그아웃하면 대화·사진·기획·쓰던 글을 메모리에서도 비운다 — 저장소만 지우면 다음 화면 그리기에서 다시 저장돼 다음 사람에게 보인다 */
 window.addEventListener('seedance:logout', () => {
+  mvForgetAll();   // 음악 탭의 곡별 노래 영상 기획도 (다음 사람에게 보이지 않게)
   resetChat('로그아웃했습니다. 대화를 비웠습니다.');
   try { localStorage.removeItem(CHAT_DRAFT_KEY); } catch (error) { /* 무시 */ }
 });
@@ -7340,6 +7485,176 @@ document.getElementById('chatOpenBtn').addEventListener('click', () => {
     if (chatFinalized) window.dispatchEvent(new CustomEvent('seedance:finalized'));
   }, 0);
 })();
+
+
+/* ---------- 🎞 노래 영상 기획 창구 — 음악 탭(🎞 노래 영상 기획 스크립트)이 쓴다 ----------
+   명령은 이벤트로(seedance:mv-open · mv-close · mv-send · mv-finalize · mv-range · mv-lyrics · mv-part · mv-reset),
+   읽기는 window.SeedanceMV.view() / planCard() 로만. 바뀌면 seedance:mv-changed 를 알린다.
+   맥락은 「음악 탭이 열려 있고 곡을 열어 둔 동안」만 곡의 것이다 — 다른 탭으로 가면 자유대화 것으로 돌아간다 (메이커도) */
+let mvWanted = '';          // 음악 탭에서 열어 둔 곡 번호 ('' = 없음)
+let mvSongInfo = null;      // 그 곡 { id, title, url, seconds, lyrics, style }
+const makerShelf = {};      // 맥락마다 마지막 메이커 모습 (이 페이지에서만)
+let mvSyncTimer = 0;
+function mvChanged() { try { window.dispatchEvent(new CustomEvent('seedance:mv-changed')); } catch (error) { /* 무시 */ } }
+function clearChatMemory() {
+  chatDefaultOverrides = new Set();
+  chatMessages.length = 0;
+  chatPendingImages = [];
+  chatPlan = null;
+  chatFailedText = null;
+  chatFinalized = false;
+  chatUnresolvedShown = '';
+  chatSong = null;
+  chatSongUrl = '';
+  chatParts = null;
+  chatShownPart = 0;
+  chatThinking = '';
+}
+function mvWantedCtx() { return mvWanted && AITabs.active === 'music' ? `mv:${mvWanted}` : 'chat'; }
+function mvScheduleSync() {
+  if (mvSyncTimer) return;
+  mvSyncTimer = setTimeout(() => { mvSyncTimer = 0; mvSyncCtx(); }, 400);
+}
+/* 대화 기록·메이커를 맥락에 맞게 갈아 끼운다. AI 작업 중이면 끝난 뒤에 */
+function mvSyncCtx() {
+  const target = mvWantedCtx();
+  if (target === chatCtx) return true;
+  if (AITabs.isBusy()) { mvScheduleSync(); return false; }
+  saveChatSession();
+  makerShelf[chatCtx] = captureChatMaker();
+  clearChatMemory();
+  chatCtx = target;
+  let restored = false;
+  try { restored = restoreChatSession({ skipMaker: !!makerShelf[target] }); } catch (error) { restored = false; }
+  if (makerShelf[target]) applyChatMaker(makerShelf[target]);
+  else if (!restored) clearMakerForNewChat();   // 처음 여는 곡: 빈 메이커 (자유대화의 프롬프트가 섞이지 않게)
+  if (chatIsMV()) {
+    if (mvSongInfo && mvSongInfo.url) chatSongUrl = mvSongInfo.url;   // 수노 주소는 바뀔 수 있다 — 방금 넘겨받은 주소로
+    if (!chatSong && mvSongInfo) mvAdoptSong();
+    mvChanged();
+  } else renderChatLog();
+  return true;
+}
+function mvAdoptSong() {
+  const info = mvSongInfo;
+  chatSong = { title: info.title, lyrics: info.lyrics, style: info.style, seconds: info.seconds };
+  chatSongUrl = info.url;
+  chatMessages.push({ role: 'note', images: [], text: `🎵 「${info.title}」${info.seconds ? ` (${Math.floor(info.seconds / 60)}:${String(info.seconds % 60).padStart(2, '0')})` : ''}로 뮤직비디오를 기획해요. 쓸 구간은 왼쪽 막대에서 끌어 정해도 되고, 대화로 말해도 돼요.${info.lyrics ? '' : ' 가사를 알려 주면 컷마다 가사에 맞춰 짤 수 있어요.'}` });
+  saveChatSession();
+  /* 첫마디는 AI 가 가사를 보고 콘셉트부터 제안한다 (키가 없으면 보내지 않고 기다린다) */
+  setTimeout(() => { if (chatIsMV() && !chatMessages.some(message => message.role === 'user')) sendChatMessage('이 노래로 뮤직비디오를 만들고 싶어'); }, 0);
+}
+function mvForgetAll() {
+  try {
+    const list = JSON.parse(localStorage.getItem(MV_INDEX_KEY) || '[]');
+    (Array.isArray(list) ? list : []).forEach(entry => { if (entry && entry.id) localStorage.removeItem(MV_KEY_PREFIX + entry.id); });
+    localStorage.removeItem(MV_INDEX_KEY);
+  } catch (error) { /* 무시 */ }
+  mvWanted = ''; mvSongInfo = null;
+  Object.keys(makerShelf).forEach(key => { if (key !== 'chat') delete makerShelf[key]; });
+  if (chatIsMV()) { clearChatMemory(); chatCtx = 'chat'; mvChanged(); }
+}
+const mvClean = (value, max) => String(value == null ? '' : value).slice(0, max);
+window.addEventListener('seedance:mv-open', event => {
+  const d = (event && event.detail) || {};
+  const id = mvClean(d.id, 120).replace(/[^\w.:-]/g, '');
+  if (!id) return;
+  mvSongInfo = { id, title: mvClean(d.title || '노래', 80), url: /^https:\/\//i.test(String(d.url || '')) ? String(d.url) : '', seconds: Math.max(0, Math.round(Number(d.seconds) || 0)), lyrics: mvClean(d.lyrics, 4000), style: mvClean(d.style, 300) };
+  mvWanted = id;
+  mvSyncCtx();
+  mvChanged();
+});
+window.addEventListener('seedance:mv-close', () => { mvWanted = ''; mvSyncCtx(); mvChanged(); });
+/* 탭을 옮기면 맥락도 옮긴다 (음악 탭 ↔ 다른 탭) */
+(() => {
+  const bar = document.getElementById('aiTabs');
+  if (bar) new MutationObserver(() => mvSyncCtx()).observe(bar, { subtree: true, attributes: true, attributeFilter: ['aria-selected'] });
+})();
+const mvHere = () => chatIsMV() && chatCtx === `mv:${mvWanted}` && !AITabs.isBusy();
+window.addEventListener('seedance:mv-send', event => {
+  const d = (event && event.detail) || {};
+  if (!mvHere()) return;
+  const text = mvClean(d.text, 4000).trim();
+  if (text === CHAT_FORCE_FINALIZE) { finalizeChatPlan(true); return; }
+  const images = Array.isArray(d.images) ? d.images.filter(src => /^data:image\//.test(String(src))).slice(0, CHAT_MAX_IMAGES_PER_MSG) : [];
+  if (chatImageCount() + images.length > CHAT_MAX_IMAGES_TOTAL) { setAIStatus('error', `사진은 대화 전체에 ${CHAT_MAX_IMAGES_TOTAL}장까지예요.`); return; }
+  if (!text && !images.length) return;
+  chatPendingImages = images;
+  sendChatMessage(text || '첨부한 사진을 봐줘.');
+});
+window.addEventListener('seedance:mv-finalize', () => { if (mvHere()) finalizeChatPlan(); });
+window.addEventListener('seedance:mv-part', event => {
+  const n = Number(event && event.detail && event.detail.n);
+  if (chatIsMV() && !AITabs.isBusy() && showChatPart(n)) { showToast(`📄 ${n}편 프롬프트를 오른쪽에 띄웠습니다`); mvChanged(); }
+});
+/* 노래 구간 막대 — 시작 초·끝 초. 30초 넘으면 total(편 나눔), 아니면 길이 축 키 */
+window.addEventListener('seedance:mv-range', event => {
+  const d = (event && event.detail) || {};
+  if (!mvHere()) return;
+  const start = Math.max(0, Math.round(Number(d.start) || 0));
+  const length = Math.round(Number(d.end) - start);
+  if (!(length >= 10)) return;
+  if (!chatPlan) chatPlan = normalizePlanCard({}, null);
+  const key = length > DURATION_MAX ? '' : ['10s', '15s', '20s', '30s'].reduce((best, k) => Math.abs(durationKeySeconds(k) - length) < Math.abs(durationKeySeconds(best) - length) ? k : best, '10s');
+  const seconds = key ? durationKeySeconds(key) : Math.min(length, VIDEO_TOTAL_MAX);
+  const before = JSON.stringify([chatPlan.songStart || 0, chatPlan.total || 0, chatPlan.duration || '']);
+  chatPlan.songStart = start;
+  if (key) { delete chatPlan.total; chatPlan.duration = key; chatPlan.axes.duration = [key]; }
+  else { chatPlan.total = seconds; chatPlan.duration = ''; delete chatPlan.axes.duration; }
+  if (before === JSON.stringify([chatPlan.songStart || 0, chatPlan.total || 0, chatPlan.duration || ''])) return;
+  const fmt = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  const parts = splitVideoParts(seconds);
+  let text = `🎚 노래 구간을 ${fmt(start)}~${fmt(start + seconds)}(${seconds}초)로 정했어요${parts.length > 1 ? ` — ${parts.map(part => `${part.n}편 ${part.seconds}초`).join(' + ')}` : ''}. 컷 구성은 다음 대화에서 이 길이에 맞춰요.`;
+  if (chatParts) {   // 마무리한 편은 옛 구간이다 — 만들기로 지난 구간이 나가지 않게 비운다
+    chatParts = null; chatShownPart = 0; chatFinalized = false;
+    if (makerSongPart) setMakerSongPart(null);
+    if (makerPartInfo) setMakerPartInfo(null);
+    text += ' 이미 마무리한 편은 옛 구간이라 지웠어요 — 🎬 마무리를 다시 해 주세요.';
+  }
+  chatMessages.push({ role: 'note', images: [], text });
+  renderChatLog();
+});
+window.addEventListener('seedance:mv-lyrics', event => {
+  const lyrics = mvClean(event && event.detail && event.detail.lyrics, 4000).trim();
+  if (!chatIsMV() || !chatSong || !lyrics) return;
+  chatSong.lyrics = lyrics;
+  if (mvSongInfo) mvSongInfo.lyrics = lyrics;
+  chatMessages.push({ role: 'note', images: [], text: `📝 가사를 붙였어요 (${lyrics.split('\n').filter(Boolean).length}줄). 컷마다 가사에 맞춰 짜요.` });
+  renderChatLog();
+});
+/* 이 곡의 기획만 처음부터 (다른 곡·자유대화는 그대로) */
+window.addEventListener('seedance:mv-reset', () => {
+  if (!mvHere()) return;
+  const id = chatCtx.slice(3);
+  try { localStorage.removeItem(MV_KEY_PREFIX + id); } catch (error) { /* 무시 */ }
+  touchMVIndex(id, true);
+  delete makerShelf[chatCtx];
+  clearChatMemory();
+  clearMakerForNewChat();
+  if (mvSongInfo) mvAdoptSong();
+  mvChanged();
+});
+window.SeedanceMV = {
+  view() {
+    if (!chatIsMV()) return { open: false, wanted: mvWanted };
+    const last = chatMessages.length ? chatMessages[chatMessages.length - 1] : null;
+    return {
+      open: true, id: chatCtx.slice(3), wanted: mvWanted, busy: AITabs.isBusy(),
+      song: chatSong ? Object.assign({}, chatSong) : null, url: chatSongUrl,
+      messages: chatMessages.map(message => ({ role: message.role, text: message.text || '', images: (message.images || []).slice(), applied: message.applied || '' })),
+      suggestions: last && last.role === 'assistant' && last.suggestions ? last.suggestions.slice() : [],
+      thinking: chatThinking, failed: chatFailedText,
+      ready: chatReadyInfo(),
+      plan: chatPlan ? { total: chatPlan.total || 0, duration: chatPlan.duration || '', seconds: chatPlan.total || durationKeySeconds(chatPlan.duration || '') || 0, songStart: chatPlan.songStart || 0, ratio: chatPlan.ratio || '', cuts: chatPlan.cuts.length } : null,
+      parts: chatParts ? chatParts.map(part => ({ n: part.n, start: part.start, seconds: part.seconds })) : null,
+      shownPart: chatShowsPart() ? chatShownPart : 0,
+      finalized: chatFinalized && !!chatParts,
+      canMake: !!(window.SeedanceHF && window.SeedanceHF.connected),
+      chips: { force: CHAT_FORCE_FINALIZE, make: CHAT_ACTION_MAKE, copy: CHAT_ACTION_COPY, ko: CHAT_ACTION_KO }
+    };
+  },
+  planCard() { if (!chatIsMV()) return null; const card = document.createElement('div'); card.className = 'ai-plan mv-plan-card'; return renderChatPlan(card); }
+};
 
 AITabs.register({
   key: 'chat', label: '💬 자유대화로 기획하기', panelId: 'aiPanelChat', buttonId: 'aiTabChat', order: 20,
@@ -9436,10 +9751,15 @@ function muTrack(scope, track, index, done) {
       const job = muJobs.get(String(scope).split('|').slice(1).join('|')) || {};
       const plan = muEl('button', 'btn ghost mu-to-video', '🎞 이 노래로 영상 기획');
       plan.type = 'button';
-      plan.title = '대화 탭에서 이 노래에 맞춰 뮤직비디오를 기획해요. 30초가 넘으면 30초씩 편으로 나눠 만들어요.';
-      plan.addEventListener('click', () => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: {
-        from: 'music', title: track.title || job.title || '노래', url: track.audioUrl, seconds: track.duration || 0, lyrics: job.lyrics || '', style: job.style || ''
-      } })));
+      plan.title = '이 탭 안에서 이 노래에 맞춰 뮤직비디오를 기획하고 만들어요. 30초가 넘으면 30초씩 편으로 나눠요.';
+      /* 2026-12-07 사용자 결정: 자유대화로 보내지 않고 음악 탭 안에서 기획한다 (🎞 노래 영상 기획 스크립트 — 고장 나면 알리기만) */
+      const taskId = String(scope).split('|').slice(1).join('|');
+      plan.addEventListener('click', () => {
+        if (!window.SeedanceMVReady) { showToast('영상 기획을 불러오지 못했어요. 페이지를 새로 고쳐 주세요 — 노래는 그대로 쓸 수 있어요.', true); return; }
+        window.dispatchEvent(new CustomEvent('seedance:mv-request', { detail: {
+          id: `${taskId}:${track.id}`, title: track.title || job.title || '노래', url: track.audioUrl, seconds: track.duration || 0, lyrics: job.lyrics || '', style: job.style || ''
+        } }));
+      });
       wrap.appendChild(plan);
     }
   } else {
@@ -9996,6 +10316,471 @@ AITabs.register({
     muRenderTalk(locked);
   }
 });
+})();
+</script>
+
+<!-- ===== 🎞 노래 영상 기획 (음악 탭 안) — 독립 스크립트 (여기서 오류가 나도 음악 탭·자유대화·메이커는 동작) ===== -->
+<script>
+(() => {
+/* ================================================================
+   🎞 노래 영상 기획 — 2026-12-07 사용자 결정 (인터뷰)
+   노래를 만든 뒤 자유대화로 보내지 않고 음악 탭 안에서 기획 → 🎬 마무리(30초씩 모든 편 한 번에) → 🎞 영상 만들기까지.
+   · 대화는 음악 탭 전용, 곡마다 따로 저장 (자유대화와 섞이지 않음)
+   · 기획 규칙·마무리 계약·편 나눔·편 이어 만들기는 자유대화 엔진 한 벌을 그대로 쓴다 — 이 스크립트는 화면만.
+     엔진에는 이벤트로만 부탁하고(seedance:mv-*), 읽기는 window.SeedanceMV.view() 로만 한다.
+   · 영상은 영상 창(🎞 생성 결과 스크립트)이 만든다 — seedance:make-video { stay, parts }
+   ================================================================ */
+const $ = id => document.getElementById(id);
+const panel = $('aiPanelMusic'), view = $('mvView'), rail = $('railMusic');
+if (!panel || !view || !rail) return;
+const OPEN_KEY = 'seedanceMVOpen';
+let song = null;            // 열어 둔 곡 { id, title, url, seconds, lyrics, style }
+let pending = [];           // 보낼 사진 (data URL)
+let range = null;           // 막대에서 끄는 중인 구간 { start, end } (손을 떼면 엔진에 알린다)
+let progress = '';          // 영상 창이 알려 준 차례 한 줄
+let previewing = null;      // 이어보기 { parts, at }
+const fmt = sec => `${Math.floor(sec / 60)}:${String(Math.round(sec) % 60).padStart(2, '0')}`;
+const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text != null) node.textContent = text; return node; };
+const send = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
+function engine() { try { return window.SeedanceMV ? window.SeedanceMV.view() : null; } catch (error) { console.warn('[노래 영상] 엔진을 읽지 못했어요:', error && error.name); return null; } }
+function songSeconds() { const audio = $('mvAudio'); return (song && song.seconds) || (audio && Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0); }
+
+/* ---------- 열기·닫기 ---------- */
+function openSong(info) {
+  song = info;
+  pending = []; range = null; progress = ''; stopPreview();
+  try { sessionStorage.setItem(OPEN_KEY, JSON.stringify(info)); } catch (error) { /* 무시 */ }
+  panel.dataset.view = 'video';
+  view.hidden = false;
+  rail.dataset.mv = '1';
+  $('mvRail').hidden = false;
+  const audio = $('mvAudio');
+  if (audio.dataset.src !== info.url) { audio.dataset.src = info.url || ''; if (info.url) audio.src = info.url; else audio.removeAttribute('src'); }
+  if (!window.SeedanceMV) { render(); return; }
+  send('seedance:mv-open', info);
+  render();
+  setTimeout(() => $('mvInput').focus({ preventScroll: true }), 0);
+}
+function closeSong() {
+  stopListen(); stopPreview();
+  song = null;
+  try { sessionStorage.removeItem(OPEN_KEY); } catch (error) { /* 무시 */ }
+  delete panel.dataset.view;
+  view.hidden = true;
+  delete rail.dataset.mv;
+  $('mvRail').hidden = true;
+  send('seedance:mv-close');
+}
+window.addEventListener('seedance:mv-request', event => {
+  const d = (event && event.detail) || {};
+  if (!d.id) return;
+  openSong({ id: String(d.id), title: String(d.title || '노래'), url: /^https:\/\//i.test(String(d.url || '')) ? String(d.url) : '', seconds: Math.round(Number(d.seconds)) || 0, lyrics: String(d.lyrics || ''), style: String(d.style || '') });
+});
+$('mvBack').addEventListener('click', closeSong);
+$('mvReset').addEventListener('click', () => {
+  const v = engine();
+  if (!v || !v.open || v.busy) return;
+  if (!confirm('이 곡의 영상 기획(대화·기획 카드·편 프롬프트)을 지우고 처음부터 할까요? 다른 곡과 자유대화는 그대로예요.')) return;
+  send('seedance:mv-reset');
+});
+window.addEventListener('seedance:logout', () => { if (song) closeSong(); });
+
+/* ---------- 그리기 ---------- */
+function render() {
+  if (!song || view.hidden) return;
+  const v = engine();
+  const note = $('mvNote');
+  $('mvTitle').textContent = `「${song.title}」${songSeconds() ? ` ${fmt(songSeconds())}` : ''}`;
+  $('mvRailSong').textContent = song.title;
+  if (!window.SeedanceMV) {
+    note.hidden = false;
+    note.textContent = '⚠ 영상 기획 엔진(자유대화 기능)을 불러오지 못했어요. 페이지를 새로 고쳐 주세요 — 노래는 그대로 쓸 수 있어요.';
+    ['mvSendBtn', 'mvFinalize', 'mvMake'].forEach(id => { $(id).disabled = true; });
+    return;
+  }
+  if (!v || !v.open) {
+    note.hidden = false;
+    note.textContent = v && v.wanted ? '다른 AI 작업이 끝나면 이 곡의 기획을 열어요…' : '';
+    note.hidden = !note.textContent;
+    return;
+  }
+  note.hidden = true;
+  const busy = !!v.busy;
+  renderRange(v);
+  renderLyricsBox(v);
+  renderLog(v);
+  renderSuggest(v, busy);
+  renderAttach();
+  renderPlan();
+  renderParts(v, busy);
+  $('mvReady').textContent = v.finalized ? `${v.parts.length}편 프롬프트 완성 · 고칠 게 있으면 말해 주세요` : v.ready.text;
+  const fin = $('mvFinalize');
+  fin.textContent = v.finalized ? '🎬 다시 마무리' : v.plan && v.plan.total ? `🎬 마무리 (${(v.parts || []).length || partCount(v.plan.total)}편 한 번에)` : '🎬 마무리';
+  fin.disabled = busy || !v.messages.some(m => m.role === 'user');
+  const make = $('mvMake');
+  make.hidden = !v.finalized;
+  make.textContent = v.parts && v.parts.length > 1 ? `🎞 영상 만들기 (${v.parts.length}편)` : '🎞 영상 만들기';
+  make.disabled = busy;
+  ['mvInput', 'mvSendBtn', 'mvAttachBtn', 'mvReset', 'mvLyricsGo'].forEach(id => { $(id).disabled = busy; });
+}
+function partCount(total) { try { return splitVideoParts(total).length; } catch (error) { return Math.ceil(total / 30); } }
+function renderLog(v) {
+  const log = $('mvLog');
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  log.textContent = '';
+  let photo = 0;
+  v.messages.forEach(message => {
+    const bubble = el('div', `ai-msg ${message.role}`);
+    if (message.images.length) {
+      const imgs = el('div', 'ai-msg-imgs');
+      message.images.forEach(src => { const wrap = el('div', 'ai-thumb'); const img = document.createElement('img'); img.src = src; img.alt = `사진${++photo}`; wrap.appendChild(img); wrap.appendChild(el('span', 'ai-thumb-num', String(photo))); imgs.appendChild(wrap); });
+      bubble.appendChild(imgs);
+    }
+    if (message.text) bubble.appendChild(document.createTextNode(message.text));
+    log.appendChild(bubble);
+    if (message.applied) log.appendChild(el('div', 'ai-msg-applied', `↳ 프롬프트 반영 · ${message.applied}`));
+  });
+  if (v.failed !== null && v.failed !== undefined && !v.thinking) {
+    const failed = el('div', 'ai-msg note chat-failed', '⚠ 보내지 못했습니다. ');
+    const retry = el('button', 'ai-chip', '다시 보내기'); retry.type = 'button';
+    retry.addEventListener('click', () => send('seedance:mv-send', { text: v.failed }));
+    failed.appendChild(retry);
+    log.appendChild(failed);
+  }
+  if (v.thinking) {
+    const typing = el('div', 'ai-msg assistant typing');
+    typing.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+    typing.appendChild(document.createTextNode(v.thinking));
+    log.appendChild(typing);
+  }
+  if (atBottom || v.thinking) log.scrollTop = log.scrollHeight;
+}
+function renderSuggest(v, busy) {
+  const box = $('mvSuggest');
+  box.textContent = '';
+  v.suggestions.forEach(text => {
+    const chip = el('button', 'ai-chip', text); chip.type = 'button'; chip.disabled = busy;
+    const part = /^📄 (\d+)편 보기$/.exec(text);
+    if (part || text === v.chips.make || text === v.chips.copy || text === v.chips.ko) chip.classList.add('action');
+    chip.addEventListener('click', () => {
+      if (text === v.chips.make) return makeVideo();
+      if (text === v.chips.copy) { const b = $('copyBtn'); if (b) b.click(); return; }
+      if (text === v.chips.ko) { const b = $('langToggleBtn'); if (b) b.click(); return; }
+      if (part) return send('seedance:mv-part', { n: Number(part[1]) });
+      send('seedance:mv-send', { text });
+    });
+    box.appendChild(chip);
+  });
+}
+function renderPlan() {
+  const slot = $('mvPlanSlot');
+  let card = null;
+  try { card = window.SeedanceMV.planCard(); } catch (error) { card = null; }
+  slot.textContent = '';
+  if (card && !card.hidden) slot.appendChild(card);
+  else slot.appendChild(el('div', 'rail-music-empty', '대화로 콘셉트를 고르면 여기에 길이·편 나눔·컷 구성이 채워져요.'));
+}
+function renderLyricsBox(v) {
+  const box = $('mvLyricsBox');
+  const hide = !!(v.song && v.song.lyrics);
+  if (box.hidden && !hide) box.open = true;   // 가사가 없는 곡: 처음 뜰 때 펼쳐 둔다 (접어도 다시 펴지 않는다)
+  box.hidden = hide;
+}
+$('mvLyricsGo').addEventListener('click', () => {
+  const text = $('mvLyrics').value.trim();
+  if (!text) { $('mvLyrics').focus(); return; }
+  send('seedance:mv-lyrics', { lyrics: text });
+  $('mvLyrics').value = '';
+});
+
+/* ---------- 노래 구간 막대 (끌어서 시작~끝, 편 경계 표시, 구간·편마다 듣기) ---------- */
+function currentRange(v) {
+  const total = songSeconds();
+  if (range) return range;
+  const plan = v && v.plan;
+  if (plan && plan.seconds) return { start: plan.songStart || 0, end: Math.min(total || Infinity, (plan.songStart || 0) + plan.seconds) };
+  return { start: 0, end: total ? Math.min(total, 30) : 30 };
+}
+function snapLength(length, total) {
+  if (length <= 30) return [10, 15, 20, 30].reduce((best, k) => Math.abs(k - length) < Math.abs(best - length) ? k : best, 10);
+  return Math.min(Math.round(length), total || 360, 360);
+}
+function renderRange(v) {
+  const total = songSeconds();
+  const box = $('mvRange');
+  box.dataset.off = total ? '' : '1';
+  const r = currentRange(v);
+  const length = Math.round(r.end - r.start);
+  let parts = [];
+  try { parts = length > 30 ? splitVideoParts(length) : [{ n: 1, start: 0, seconds: length }]; } catch (error) { parts = []; }
+  $('mvRangeText').textContent = total
+    ? `${fmt(r.start)} ~ ${fmt(r.end)} · ${length}초${parts.length > 1 ? ` — ${parts.map(p => `${p.n}편 ${p.seconds}초`).join(' + ')}` : ''}${v && v.plan && v.plan.seconds ? '' : ' (아직 안 정함)'}`
+    : '노래 길이를 몰라 막대를 쓸 수 없어요 — 대화로 "후렴부터 1분"처럼 말해 주세요';
+  if (!total) return;
+  const pct = sec => `${Math.max(0, Math.min(100, sec / total * 100))}%`;
+  $('mvSel').style.left = pct(r.start);
+  $('mvSel').style.width = `calc(${pct(r.end)} - ${pct(r.start)})`;
+  $('mvHandleA').style.left = pct(r.start);
+  $('mvHandleB').style.left = pct(r.end);
+  $('mvHandleA').setAttribute('aria-valuetext', fmt(r.start));
+  $('mvHandleB').setAttribute('aria-valuetext', fmt(r.end));
+  const ticks = $('mvTicks'); ticks.textContent = '';
+  parts.slice(1).forEach(p => { const tick = el('i'); tick.style.left = pct(r.start + p.start); ticks.appendChild(tick); });
+  const listen = $('mvListen'); listen.textContent = '';
+  if (song.url) {
+    const all = el('button', 'ai-chip', '▶ 구간 듣기'); all.type = 'button';
+    all.addEventListener('click', () => listenRange(r.start, r.end));
+    listen.appendChild(all);
+    if (parts.length > 1) parts.forEach(p => {
+      const chip = el('button', 'ai-chip', `▶ ${p.n}편`); chip.type = 'button';
+      chip.addEventListener('click', () => listenRange(r.start + p.start, r.start + p.start + p.seconds));
+      listen.appendChild(chip);
+    });
+    const stop = el('button', 'ai-chip', '■ 멈춤'); stop.type = 'button';
+    stop.addEventListener('click', stopListen);
+    listen.appendChild(stop);
+  }
+}
+let listenEnd = 0;
+function listenRange(from, to) {
+  const audio = $('mvAudio');
+  if (!audio.src) return;
+  stopPreview();
+  listenEnd = to;
+  try { audio.currentTime = from; } catch (error) { /* 아직 못 읽음 */ }
+  audio.play().catch(() => showToast('노래를 재생하지 못했어요 (파일 주소가 만료됐을 수 있어요)', true));
+}
+function stopListen() { const audio = $('mvAudio'); if (audio) audio.pause(); listenEnd = 0; }
+$('mvAudio').addEventListener('timeupdate', () => { const audio = $('mvAudio'); if (listenEnd && audio.currentTime >= listenEnd) stopListen(); });
+$('mvAudio').addEventListener('loadedmetadata', () => render());
+function commitRange() {
+  if (!range) return;
+  const total = songSeconds();
+  const start = Math.max(0, Math.round(range.start));
+  let length = snapLength(range.end - range.start, total ? total - start : 0);
+  if (total && start + length > total) length = Math.max(10, total - start);
+  range = null;
+  send('seedance:mv-range', { start, end: start + length });
+  render();
+}
+(() => {
+  const track = $('mvTrack');
+  let drag = '';
+  const secAt = clientX => { const box = track.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(1, (clientX - box.left) / box.width)) * songSeconds()); };
+  const move = clientX => {
+    const v = engine();
+    const r = Object.assign({}, currentRange(v));
+    const sec = secAt(clientX);
+    if (drag === 'a') r.start = Math.min(sec, r.end - 10);
+    else r.end = Math.max(sec, r.start + 10);
+    range = r;
+    renderRange(v);
+  };
+  track.addEventListener('pointerdown', event => {
+    if (!songSeconds() || (engine() || {}).busy) return;
+    const v = engine();
+    const r = currentRange(v);
+    const sec = secAt(event.clientX);
+    drag = event.target === $('mvHandleA') ? 'a' : event.target === $('mvHandleB') ? 'b' : Math.abs(sec - r.start) < Math.abs(sec - r.end) ? 'a' : 'b';
+    track.setPointerCapture(event.pointerId);
+    move(event.clientX);
+  });
+  track.addEventListener('pointermove', event => { if (drag) move(event.clientX); });
+  const end = () => { if (!drag) return; drag = ''; commitRange(); };
+  track.addEventListener('pointerup', end);
+  track.addEventListener('pointercancel', end);
+  [['mvHandleA', 'a'], ['mvHandleB', 'b']].forEach(([id, which]) => $(id).addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || !songSeconds()) return;
+    event.preventDefault();
+    const v = engine();
+    const r = Object.assign({}, currentRange(v));
+    const step = event.key === 'ArrowRight' ? (event.shiftKey ? 5 : 1) : (event.shiftKey ? -5 : -1);
+    if (which === 'a') r.start = Math.max(0, Math.min(r.start + step, r.end - 10));
+    else r.end = Math.min(songSeconds(), Math.max(r.end + step, r.start + 10));
+    range = r;
+    renderRange(v);
+    clearTimeout($(id)._t);
+    $(id)._t = setTimeout(commitRange, 700);   // 화살표를 멈추면 정한다
+  }));
+})();
+
+/* ---------- 보내기 (사진 포함) ---------- */
+function renderAttach() {
+  const list = $('mvAttachList');
+  list.textContent = '';
+  pending.forEach((src, index) => {
+    const wrap = el('div', 'ai-thumb');
+    const img = document.createElement('img'); img.src = src; img.alt = `첨부 ${index + 1}`;
+    wrap.appendChild(img);
+    const del = el('button', 'ai-thumb-del', '✕'); del.type = 'button'; del.setAttribute('aria-label', `첨부 ${index + 1} 취소`);
+    del.addEventListener('click', () => { pending.splice(index, 1); renderAttach(); });
+    wrap.appendChild(del);
+    list.appendChild(wrap);
+  });
+}
+function shrink(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('image'));
+      img.onload = () => {
+        const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.88));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+$('mvAttachBtn').addEventListener('click', () => $('mvFile').click());
+$('mvFile').addEventListener('change', async event => {
+  const files = Array.from(event.target.files || []).filter(file => /^image\//.test(file.type)).slice(0, 6 - pending.length);
+  event.target.value = '';
+  for (const file of files) { try { pending.push(await shrink(file)); } catch (error) { showToast('사진을 읽지 못했어요', true); } }
+  renderAttach();
+});
+function sendNow() {
+  const input = $('mvInput');
+  const text = input.value.trim();
+  const v = engine();
+  if (!v || !v.open || v.busy || (!text && !pending.length)) return;
+  send('seedance:mv-send', { text, images: pending.slice() });
+  input.value = '';
+  pending = [];
+  renderAttach();
+}
+$('mvSendBtn').addEventListener('click', sendNow);
+$('mvInput').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); event.stopPropagation(); sendNow(); }
+});
+$('mvFinalize').addEventListener('click', () => send('seedance:mv-finalize'));
+
+/* ---------- 영상 만들기 · 편 목록 · 한 편 다시 ---------- */
+function makeVideo(parts) {
+  const v = engine();
+  if (!v || !v.open || !v.finalized) return;
+  stopListen();
+  /* 영상 창이 편마다 노래를 자를 수 있게 이 곡의 주소를 먼저 넘긴다 (탭끼리는 이벤트로만) */
+  if (v.url) send('seedance:song-for-video', { from: 'music', title: (v.song && v.song.title) || song.title, url: v.url, seconds: (v.song && v.song.seconds) || songSeconds() });
+  send('seedance:make-video', { stay: true, parts: parts || null });
+}
+$('mvMake').addEventListener('click', () => makeVideo());
+$('mvResults').addEventListener('click', () => { try { AITabs.select('results'); } catch (error) { /* 탭 없음 */ } });
+function partVideos() { try { return window.SeedancePartVideos ? window.SeedancePartVideos() : []; } catch (error) { return []; } }
+const STATE_KO = { completed: '✅ 완성', queued: '⏳ 접수함', in_progress: '⏳ 만드는 중', processing: '⏳ 만드는 중', pending: '⏳ 기다리는 중', failed: '⚠ 실패', nsfw: '⚠ 거절됨', canceled: '⚠ 취소됨', cancelled: '⚠ 취소됨' };
+function renderParts(v, busy) {
+  const box = $('mvParts');
+  box.textContent = '';
+  const show = !!(v.finalized && v.parts && v.parts.length);
+  box.hidden = !show;
+  const videos = show ? partVideos() : [];
+  if (show) v.parts.forEach(part => {
+    const made = videos.find(item => item.n === part.n) || {};
+    const row = el('div', 'mv-part');
+    row.dataset.shown = v.shownPart === part.n ? '1' : '';
+    row.appendChild(el('b', '', `${part.n}편`));
+    row.appendChild(el('span', '', `노래 ${fmt((v.plan ? v.plan.songStart : 0) + part.start)}~${fmt((v.plan ? v.plan.songStart : 0) + part.start + part.seconds)} · ${part.seconds}초${made.status ? ` · ${STATE_KO[made.status] || made.status}` : ''}`));
+    const look = el('button', 'btn ghost', v.shownPart === part.n ? '📄 오른쪽에 보는 중' : '📄 보기'); look.type = 'button'; look.disabled = busy;
+    look.addEventListener('click', () => send('seedance:mv-part', { n: part.n }));
+    row.appendChild(look);
+    if (made.job) {
+      const again = el('button', 'btn ghost', '↻ 이 편만 다시 만들기'); again.type = 'button'; again.disabled = busy;
+      again.title = '같은 프롬프트로 이 편만 다시 만들어요 (크레딧은 이 편만큼)';
+      again.addEventListener('click', () => makeVideo([part.n]));
+      row.appendChild(again);
+    }
+    box.appendChild(row);
+  });
+  /* 차례 한 줄 — 편 이어 만들기면 영상 창이 알려 준 줄, 아니면 접수한 편의 완성 수 */
+  const sent = videos.filter(item => item.job);
+  const done = sent.filter(item => item.status === 'completed').length;
+  const line = progress || (sent.length ? `${v.parts.length}편 중 ${done}편 완성${done < sent.length ? ' — 만드는 중이에요 (편마다 몇 분~수십 분)' : ''}` : '');
+  $('mvProgress').hidden = !line;
+  $('mvProgressText').textContent = line ? `🎬 ${line}` : '';
+  const ready = show && videos.length && videos.every(item => item.url && item.status === 'completed');
+  $('mvDone').hidden = !ready;
+  if (!ready && !previewing) $('mvPreview').hidden = true;
+}
+window.addEventListener('seedance:parts-progress', event => { progress = String((event.detail && event.detail.text) || ''); render(); });
+window.addEventListener('seedance:video-list', () => render());
+
+/* 편 한 번에 내려받기 — 「곡제목_01편.mp4」 순서 이름. 브라우저가 바로 못 받는 주소면 새 탭 링크로 */
+$('mvDownload').addEventListener('click', async () => {
+  const videos = partVideos().filter(item => item.url);
+  if (!videos.length) return;
+  const base = (song.title || 'song').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'song';
+  const fails = [];
+  for (const item of videos) {
+    const name = `${base}_${String(item.n).padStart(2, '0')}편.mp4`;
+    try {
+      const res = await fetch(item.url);
+      if (!res.ok) throw new Error(String(res.status));
+      const url = URL.createObjectURL(await res.blob());
+      const a = el('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (error) { fails.push({ item, name }); }
+  }
+  if (!fails.length) { showToast(`⬇ ${videos.length}편을 내려받았어요`); return; }
+  const box = $('mvPreview');
+  stopPreview();
+  box.hidden = false; box.textContent = '';
+  box.appendChild(el('div', '', `브라우저가 바로 저장하지 못한 편이 있어요 — 눌러서 새 탭에서 저장해 주세요 (이름: ${fails.map(f => f.name).join(', ')})`));
+  fails.forEach(({ item, name }) => { const a = el('a', '', `⬇ ${name}`); a.href = item.url; a.target = '_blank'; a.rel = 'noopener'; a.download = name; box.appendChild(a); });
+});
+/* 노래 입혀 이어보기 — 편들을 차례로 틀고 노래를 그 구간에 맞춰 같이 튼다 (파일은 만들지 않는다) */
+function stopPreview() {
+  if (!previewing) return;
+  previewing = null;
+  const audio = $('mvAudio'); if (audio) audio.pause();
+  const box = $('mvPreview'); if (box) { box.textContent = ''; box.hidden = true; }
+}
+$('mvPlay').addEventListener('click', () => {
+  const v = engine();
+  const videos = partVideos().filter(item => item.url);
+  if (!v || !videos.length) return;
+  stopListen(); stopPreview();
+  const songStart = v.plan ? v.plan.songStart || 0 : 0;
+  const box = $('mvPreview');
+  box.hidden = false; box.textContent = '';
+  const label = el('div', '');
+  const video = document.createElement('video');
+  video.muted = true; video.playsInline = true; video.controls = true;
+  const close = el('button', 'btn ghost', '✕ 이어보기 닫기'); close.type = 'button';
+  close.addEventListener('click', stopPreview);
+  box.appendChild(label); box.appendChild(video); box.appendChild(close);
+  previewing = { parts: videos, at: 0 };
+  const audio = $('mvAudio');
+  const playAt = index => {
+    if (!previewing) return;
+    const item = previewing.parts[index];
+    if (!item) { audio.pause(); label.textContent = '끝까지 봤어요'; return; }
+    previewing.at = index;
+    label.textContent = `▶ ${item.n}편 / ${previewing.parts.length}편 — 노래 ${fmt(songStart + item.start)}부터`;
+    video.src = item.url;
+    try { audio.currentTime = songStart + item.start; } catch (error) { /* 무시 */ }
+    video.play().then(() => { if (audio.src) audio.play().catch(() => {}); }).catch(() => {});
+  };
+  video.addEventListener('ended', () => playAt(previewing ? previewing.at + 1 : 0));
+  video.addEventListener('pause', () => { if (!video.ended) audio.pause(); });
+  video.addEventListener('play', () => { if (audio.src && previewing) { const item = previewing.parts[previewing.at]; const want = songStart + item.start + video.currentTime; if (Math.abs(audio.currentTime - want) > 0.3) { try { audio.currentTime = want; } catch (e) { /* 무시 */ } } audio.play().catch(() => {}); } });
+  playAt(0);
+});
+
+/* ---------- 엔진·잠금이 바뀌면 다시 그린다 ---------- */
+window.addEventListener('seedance:mv-changed', render);
+(() => { const composer = $('aiComposer'); if (composer) new MutationObserver(render).observe(composer, { attributes: true, attributeFilter: ['aria-busy'] }); })();
+/* 새로 고침해도 열어 둔 곡의 기획으로 돌아온다 (이 창에서만) */
+(() => {
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(OPEN_KEY) || 'null'); } catch (error) { saved = null; }
+  if (saved && saved.id) setTimeout(() => openSong(saved), 0);
+})();
+window.SeedanceMVReady = true;
 })();
 </script>
 
@@ -10580,6 +11365,7 @@ async function load(force) {
   render();
   updateBadge();
   schedulePoll();
+  try { window.dispatchEvent(new CustomEvent('seedance:video-list')); } catch (e) { /* 무시 */ }   // 음악 탭이 편마다 완성 여부를 다시 본다
   if (loadAgain) { loadAgain = false; load(); }
 }
 function schedulePoll() {
@@ -10782,6 +11568,7 @@ function renderChain() {
   box.textContent = '';
   const running = !!chainRun && chainRun.session === session;
   const text = running ? chainRun.text : chainError;
+  try { window.dispatchEvent(new CustomEvent('seedance:parts-progress', { detail: { text: text || '', running } })); } catch (e) { /* 무시 */ }   // 음악 탭에 남아 있을 때 그 자리에 한 줄로
   box.hidden = !text;
   if (!text) return;
   box.appendChild(el('span', '', `🎬 ${text}`));
@@ -10848,6 +11635,7 @@ function openParts() {
   $('hfSongStart').value = String(partsPlan.songStart || 0);
   $('hfPartsList').textContent = '';   // 지난번 창의 체크를 끌고 오지 않는다
   renderParts();
+  if (pickOnly) document.querySelectorAll('#hfPartsList input[type=checkbox]').forEach(box => { box.checked = pickOnly.includes(Number(box.dataset.n)); });
   renderSong();
 }
 function renderParts() {
@@ -10960,6 +11748,7 @@ async function generateParts() {
   };
   const server = routeMode() === 'server';
   const chain = chained ? loadChain(chainKey(partsPlan)) : null;
+  const record = chain || loadChain(chainKey(partsPlan));   // 편마다 어느 작업인지 늘 적어 둔다 (음악 탭의 편 한 번에 내려받기·이어보기)
   const run = { key: chain ? chain.key : '', session, stop: false, text: '', wake: null };
   if (chained) { chainRun = run; chainError = ''; }
   const mine = creating = { session };
@@ -10972,7 +11761,7 @@ async function generateParts() {
     left = true;
     if (creating === mine) creating = null;   // 기다리는 동안 다른 영상은 만들 수 있다
     dlg.hidden = true;
-    try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ }
+    if (!stayHere) { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } }
   };
   go.disabled = true;
   $('hfWarn').textContent = '';
@@ -11019,7 +11808,7 @@ async function generateParts() {
         if (run.stop) throw Object.assign(new Error('멈췄어요.'), { stopped: true });
         if (left) status(label); else go.textContent = label;
       }
-      if (chain) { chain.jobs[part.n] = String(made.id || ''); saveChain(chain); }   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)
+      record.jobs[part.n] = String(made.id || ''); saveChain(record);   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)
       if (mine.session !== session) return;
       madeParts.add(partSig(part));
       done += 1;
@@ -11035,7 +11824,7 @@ async function generateParts() {
     }
     if (!left) dlg.hidden = true;
     showToast(chained && left ? `🎞 ${done}편을 모두 보냈어요 — 마지막 편이 완성되면 알려 드릴게요` : `🎞 ${done}편을 접수했어요 — 완성되면 알려 드릴게요`);
-    try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ }
+    if (!stayHere) { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } }
     load();
   } catch (error) {
     if (mine.session !== session) return;
@@ -11284,18 +12073,41 @@ let creating = null;        // 지금 접수하는 중인 만들기 { session } 
 function createBusy() { return !!creating && creating.session === session; }
 // 대화의 「🎞 바로 영상 만들기」 칩, 콘티 탭의 「🎞 이 콘티로 영상 만들기」 (탭끼리는 이벤트로만 이야기)
 // 콘티 그림은 붙이지 않는다 — 위 addBoardRef 설명
-window.addEventListener('seedance:make-video', () => {
-  if (!canUse()) { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } return; }
+/* 음악 탭의 노래 영상: { stay: true } 이면 접수 뒤에도 그 탭에 남는다, { parts: [n] } 이면 그 편만 골라 연다 (한 편 다시 만들기) */
+let stayHere = false;
+let pickOnly = null;
+window.addEventListener('seedance:make-video', event => {
+  const d = (event && event.detail) || {};
+  if (!canUse()) { if (d.stay) showToast('영상 서버에 연결되지 않았어요 — 「🎞 생성 결과」에서 연결을 확인해 주세요', true); else { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } } return; }
+  stayHere = !!d.stay;
+  pickOnly = Array.isArray(d.parts) && d.parts.length ? d.parts.map(Number) : null;
   openConfirm();
+  pickOnly = null;
 });
+/* 음악 탭이 편 완성 여부를 다시 보고 싶을 때 */
+window.addEventListener('seedance:video-refresh', () => { if (canUse()) load(); });
+/* 지금 편 목록(SeedanceVideoPlan)의 편마다 만든 영상 { n, status, url } — 음악 탭의 편 한 번에 내려받기·노래 입힌 이어보기 */
+window.SeedancePartVideos = () => {
+  let plan = null;
+  try { plan = window.SeedanceVideoPlan ? window.SeedanceVideoPlan() : null; } catch (e) { plan = null; }
+  if (!plan || !Array.isArray(plan.parts) || !plan.parts.length) return [];
+  const jobs = loadChain(chainKey(plan)).jobs;
+  return plan.parts.map(part => {
+    const id = jobs[part.n] || '';
+    const item = id ? items.find(i => String(i.id) === String(id)) : null;
+    const url = item && /^https:\/\//i.test(item.video_url || '') ? item.video_url : '';
+    return { n: part.n, start: part.start, seconds: part.seconds, job: id, status: item ? String(item.status || '') : (id ? 'queued' : ''), url };
+  });
+};
 
 const copy = $('copyBtn');
-if (copy) copy.addEventListener('click', () => { if (canUse()) setTimeout(openConfirm, 350); });
+if (copy) copy.addEventListener('click', () => { if (canUse()) setTimeout(() => { stayHere = AITabs.active === 'music'; openConfirm(); }, 350); });
 $('hfGo').addEventListener('click', confirmGenerate);
 $('hfCancel').addEventListener('click', () => { $('hfConfirm').hidden = true; });
 $('hfConfirm').addEventListener('keydown', event => { if (event.key === 'Escape') $('hfConfirm').hidden = true; });
 $('hfRefresh').addEventListener('click', () => load(true));   // 직접 누른 때는 허용 전이어도 한 번 접속해 본다
 $('hfMakeBtn').addEventListener('click', async () => {
+  stayHere = AITabs.active === 'music';   // 음악 탭에서 누르면 그 탭에 남는다
   if (canUse()) return openConfirm();
   await probe(true);   // 그 사이 켜졌을 수 있다 (직접 누른 때라 허용 전이어도 접속해 본다)
   if (canUse()) return openConfirm();

@@ -1,0 +1,353 @@
+import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { blockNetwork, collectErrors, openMaker, passGate, writeVariant, MAKER_FILE } from './helpers.js';
+
+/* 🎞 노래 영상 기획 (음악 탭 안) — 2026-12-07 사용자 결정 (인터뷰):
+   자유대화와 완전히 따로 · 곡마다 따로 저장 · 노래 구간 막대 · 가사 붙여넣기 · 음악 탭에 남아 만들기 · 이 편만 다시 · 다 되면 내려받기/이어보기.
+   진짜 서버·DeepSeek·수노·Higgsfield는 부르지 않는다 (가짜 응답) */
+const SRV = 'https://video-server-production-48af057e.up.railway.app';
+const PROXY = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
+const WEB = 'http://localhost:5500/seedance-master-builder.html';
+const TOKEN = 'mk1.9999999999999.' + 'c'.repeat(64);
+const SONG_URL = 'https://cdn.suno.example/song-1.wav';
+
+function makeWav(seconds, rate = 8000) {
+  const n = seconds * rate;
+  const buf = Buffer.alloc(44 + n * 2);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVE', 8);
+  buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(rate, 24); buf.writeUInt32LE(rate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
+  buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
+  return buf;
+}
+
+const lyricCut = i => ({ scene: `${i}번 장면`, dialog: '', narration: false, camera: '', light: '', sound: '', lyric: `가사 ${i}번 줄` });
+const PLAN45 = {
+  kind: '뮤직비디오', goal: '유튜브 쇼츠', ratio: '9:16', total: 45, songStart: 12,
+  subject: '20대 여성', event: '노을 진 거리를 걷는다', scene: '도시 골목', dialog: '', tone: '아련함', hook: '', cta: '', ending: '뒤돌아 웃는다',
+  cuts: Array.from({ length: 10 }, (_, i) => lyricCut(i + 1)), cast: [], photos: [], open: [], overrides: [],
+  axes: { task: ['t2v'], lang: ['none'] }
+};
+const CONCEPTS = { reply: '가사를 보고 콘셉트 세 가지를 골라 봤어요: 1) 노을 산책 2) 옛 친구 3) 혼자 여행', suggestions: ['노을 산책', '옛 친구', '혼자 여행'], plan: {} };
+
+/* 음악 탭의 곡 아래 「🎞 이 노래로 영상 기획」을 누른 것과 같다 */
+async function openSongPlan(page, more = {}) {
+  await page.evaluate(detail => window.dispatchEvent(new CustomEvent('seedance:mv-request', { detail })),
+    Object.assign({ id: 'song-1', title: '노을 산책', url: SONG_URL, seconds: 95.3, lyrics: '[Verse]\n노을 진 거리', style: 'Korean ballad' }, more));
+}
+/* DeepSeek 가짜 — 받은 요청을 적고 replies 를 차례로 돌려준다 (마지막 것을 되풀이) */
+function fakeAnswers(chats, replies) {
+  return route => {
+    chats.push(JSON.parse(route.request().postData() || '{}'));
+    const reply = replies[Math.min(chats.length, replies.length) - 1];
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(reply) } }] }) });
+  };
+}
+/* 장면 채우기(메이커 구성)는 가짜로 — 편의 카드대로 메이커에 넣는다 */
+async function stubComposer(page) {
+  await page.evaluate(() => {
+    window.runAIComposer = async (apiKey, model, request, opts) => {
+      const plan = opts.plan;
+      const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'kdrama').full, plan.axes, { duration: [plan.duration], lang: ['none'] });
+      const content = {}; AI_CONTENT_FIELDS.forEach(f => { content[f] = ''; });
+      content.subject = '名叫徐妍的二十多岁女生';
+      content.scene = '冬夜的首尔窄巷';
+      const value = { axes, content, timeline: plan.cuts.map((cut, i) => ({ scene: `女生镜头${i + 1}`, dialog: '', cam: '中景', narration: false, light: '', sfx: '', hands: '' })) };
+      applyAIComposition(value);
+      return { task: 't2v', value };
+    };
+  });
+}
+async function openKeyMaker(page, replies) {
+  await openMaker(page);
+  const chats = [];
+  await page.route('https://api.deepseek.com/**', fakeAnswers(chats, replies));
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.click('#aiTabMusic');
+  return chats;
+}
+const mvView = page => page.evaluate(() => window.SeedanceMV.view());
+
+/* ---------- 노래 구간 막대 ---------- */
+
+test('노래 영상 기획: 구간 막대 — 30초가 넘으면 편으로 나누고(total), 30초 이하는 10·15·20·30초 길이로 맞추고, 화살표로도 끈다', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openKeyMaker(page, [CONCEPTS]);
+  await openSongPlan(page);
+  await expect(page.locator('#mvLog')).toContainText('콘셉트 세 가지');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#mvRange')).toBeVisible();
+  await expect(page.locator('#mvRangeText')).toHaveText('0:00 ~ 0:20 · 20초');   // 빈 기획 카드의 기본 길이
+
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:mv-range', { detail: { start: 12, end: 72 } })));
+  await expect(page.locator('#mvLog')).toContainText('🎚 노래 구간을 0:12~1:12(60초)로 정했어요 — 1편 30초 + 2편 30초.');
+  await expect(page.locator('#mvRangeText')).toHaveText('0:12 ~ 1:12 · 60초 — 1편 30초 + 2편 30초');
+  await expect(page.locator('#mvTicks i')).toHaveCount(1);                       // 편 경계 한 곳
+  await expect(page.locator('#mvListen .ai-chip')).toHaveText(['▶ 구간 듣기', '▶ 1편', '▶ 2편', '■ 멈춤']);
+  expect((await mvView(page)).plan).toMatchObject({ total: 60, duration: '', seconds: 60, songStart: 12 });
+  await expect(page.locator('#mvFinalize')).toHaveText('🎬 마무리 (2편 한 번에)');
+
+  /* 22초 → 가장 가까운 20초 길이 축 (편 나눔 없음) */
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:mv-range', { detail: { start: 0, end: 22 } })));
+  await expect(page.locator('#mvRangeText')).toHaveText('0:00 ~ 0:20 · 20초');
+  expect((await mvView(page)).plan).toMatchObject({ total: 0, duration: '20s', seconds: 20, songStart: 0 });
+  await expect(page.locator('#mvTicks i')).toHaveCount(0);
+
+  /* 끝 손잡이를 → 로 10번 → 손을 멈추면 30초로 정한다 */
+  await page.locator('#mvHandleB').focus();
+  await page.keyboard.press('ArrowRight', { delay: 10 });
+  for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await mvView(page)).plan.duration).toBe('30s');
+  await expect(page.locator('#mvRangeText')).toHaveText('0:00 ~ 0:30 · 30초');
+  /* 10초보다 짧은 구간은 받지 않는다 */
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:mv-range', { detail: { start: 5, end: 9 } })));
+  expect((await mvView(page)).plan).toMatchObject({ duration: '30s', songStart: 0 });
+  expect(errors).toEqual([]);
+});
+
+test('노래 영상 기획: 마무리한 뒤 구간을 바꾸면 옛 편 프롬프트를 지우고 알린다 (만들기로 지난 구간이 나가지 않게)', async ({ page }) => {
+  await openKeyMaker(page, [{ reply: '노래 12초부터 45초를 2편으로 나눠 짰어요.', suggestions: [], plan: PLAN45 }]);
+  await stubComposer(page);
+  await openSongPlan(page);
+  await expect(page.locator('#mvLog')).toContainText('2편으로 나눠 짰어요');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.click('#mvFinalize');
+  await expect(page.locator('#mvParts .mv-part')).toHaveCount(2);
+  await expect(page.locator('#mvMake')).toBeVisible();
+  expect(await page.evaluate(() => window.SeedanceVideoPlan().parts.length)).toBe(2);
+
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:mv-range', { detail: { start: 0, end: 60 } })));
+  await expect(page.locator('#mvLog')).toContainText('이미 마무리한 편은 옛 구간이라 지웠어요 — 🎬 마무리를 다시 해 주세요.');
+  await expect(page.locator('#mvParts')).toBeHidden();
+  await expect(page.locator('#mvMake')).toBeHidden();
+  await expect(page.locator('#mvFinalize')).toHaveText('🎬 마무리 (2편 한 번에)');
+  expect(await page.evaluate(() => window.SeedanceVideoPlan())).toBeNull();
+  /* 같은 구간을 다시 보내면 아무 일도 없다 (알림이 쌓이지 않게) */
+  const notes = await page.locator('#mvLog .ai-msg.note').count();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:mv-range', { detail: { start: 0, end: 60 } })));
+  await expect(page.locator('#mvLog .ai-msg.note')).toHaveCount(notes);
+});
+
+/* ---------- 곡마다 따로 · 자유대화와 따로 ---------- */
+
+test('노래 영상 기획: 곡 A·곡 B·자유대화의 대화가 섞이지 않고, 곡 A를 다시 열면 A의 기획이 그대로 있다', async ({ page }) => {
+  const chats = await openKeyMaker(page, [
+    { reply: 'A곡 콘셉트: 바닷가 산책', suggestions: ['바닷가'], plan: {} },
+    { reply: 'B곡 콘셉트: 겨울 기차', suggestions: ['기차'], plan: {} },
+    { reply: '자유대화 답: 커피 광고', suggestions: [] }
+  ]);
+  await openSongPlan(page, { id: 'song-a', title: '바다 노래', lyrics: 'A 가사' });
+  await expect(page.locator('#mvLog')).toContainText('A곡 콘셉트');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#mvTitle')).toContainText('「바다 노래」');
+  await expect(page.locator('#mvRailSong')).toHaveText('바다 노래');
+
+  /* ← 노래 대화 → 곡 B */
+  await page.click('#mvBack');
+  await expect(page.locator('#mvView')).toBeHidden();
+  await openSongPlan(page, { id: 'song-b', title: '겨울 노래', lyrics: 'B 가사' });
+  await expect(page.locator('#mvLog')).toContainText('B곡 콘셉트');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#mvLog')).not.toContainText('A곡');
+  expect(chats[1].messages.at(-1).content).toContain('겨울 노래');
+  expect(JSON.stringify(chats[1].messages)).not.toContain('A곡 콘셉트');   // B곡 AI 는 A곡 대화를 모른다
+
+  /* 자유대화 탭 — 두 곡의 대화가 보이지 않는다 */
+  await page.click('#aiTabChat');
+  await expect(page.locator('#aiChatLog')).not.toContainText('A곡');
+  await expect(page.locator('#aiChatLog')).not.toContainText('B곡');
+  await page.fill('#aiChatInput', '커피 광고 만들어 줘');
+  await page.click('#aiChatSendBtn');
+  await expect(page.locator('#aiChatLog')).toContainText('자유대화 답: 커피 광고');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  expect(JSON.stringify(chats[2].messages)).not.toContain('B곡 콘셉트');
+
+  /* 음악 탭으로 돌아오면 곡 B, 곡 A를 다시 열면 A의 대화 (새로 묻지 않는다) */
+  await page.click('#aiTabMusic');
+  await expect(page.locator('#mvLog')).toContainText('B곡 콘셉트');
+  await expect(page.locator('#mvLog')).not.toContainText('자유대화 답');
+  await page.click('#mvBack');
+  await openSongPlan(page, { id: 'song-a', title: '바다 노래', lyrics: 'A 가사' });
+  await expect(page.locator('#mvLog')).toContainText('A곡 콘셉트');
+  await expect(page.locator('#mvLog')).not.toContainText('B곡');
+  expect(chats).toHaveLength(3);
+  const saved = await page.evaluate(() => ({
+    a: JSON.parse(localStorage.getItem('seedanceMV:song-a')).messages.map(m => m.text).join('|'),
+    b: JSON.parse(localStorage.getItem('seedanceMV:song-b')).messages.map(m => m.text).join('|'),
+    index: JSON.parse(localStorage.getItem('seedanceMVIndex')).map(entry => entry.id).sort()
+  }));
+  expect(saved.a).toContain('A곡 콘셉트'); expect(saved.a).not.toContain('B곡');
+  expect(saved.b).toContain('B곡 콘셉트'); expect(saved.b).not.toContain('A곡');
+  expect(saved.index).toEqual(['song-a', 'song-b']);
+
+  /* ↺ 처음부터 — 이 곡(A)만 지우고 새로 시작한다 (B는 그대로) */
+  page.on('dialog', dialog => dialog.accept());
+  await page.click('#mvReset');
+  await expect(page.locator('#mvLog')).not.toContainText('A곡 콘셉트');
+  await expect.poll(() => chats.length).toBe(4);
+  expect(await page.evaluate(() => !!localStorage.getItem('seedanceMV:song-b'))).toBe(true);
+});
+
+test('노래 영상 기획: 가사가 없는 곡은 가사 붙여넣기 칸이 뜨고, 붙이면 다음 대화부터 AI 가 가사를 본다', async ({ page }) => {
+  const chats = await openKeyMaker(page, [CONCEPTS, { reply: '가사에 맞춰 다시 골랐어요.', suggestions: [], plan: {} }]);
+  await openSongPlan(page, { id: 'old-song', title: '옛 노래', lyrics: '' });
+  await expect(page.locator('#mvLog')).toContainText('가사를 알려 주면 컷마다 가사에 맞춰 짤 수 있어요.');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#mvLyricsBox')).toBeVisible();
+  await page.fill('#mvLyrics', '[Verse]\n첫 줄 가사\n둘째 줄 가사');
+  await page.click('#mvLyricsGo');
+  await expect(page.locator('#mvLog')).toContainText('📝 가사를 붙였어요 (3줄). 컷마다 가사에 맞춰 짜요.');
+  await expect(page.locator('#mvLyricsBox')).toBeHidden();
+  await page.fill('#mvInput', '가사대로 해 줘');
+  await page.locator('#mvInput').press('Enter');
+  await expect(page.locator('#mvLog')).toContainText('가사에 맞춰 다시 골랐어요.');
+  expect(JSON.stringify(chats[1].messages)).toContain('첫 줄 가사');
+});
+
+/* ---------- 기능 격리 ---------- */
+
+async function openVariant(page, url) {
+  await blockNetwork(page);
+  await page.goto(url);
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await passGate(page);
+}
+
+test('격리: 영상 기획 엔진(자유대화)이 없으면 음악 탭 기획 칸이 알리기만 하고, 음악 탭은 그대로 쓴다', async ({ page }, testInfo) => {
+  const url = writeVariant(testInfo, 'no-mv-engine', html => html.replace('window.SeedanceMV = {', 'window.__brokenSeedanceMV = {'));
+  await openVariant(page, url);
+  await page.click('#aiTabMusic');
+  await openSongPlan(page);
+  await expect(page.locator('#mvView')).toBeVisible();
+  await expect(page.locator('#mvNote')).toContainText('영상 기획 엔진(자유대화 기능)을 불러오지 못했어요');
+  await expect(page.locator('#mvSendBtn')).toBeDisabled();
+  await expect(page.locator('#mvFinalize')).toBeDisabled();
+  await page.click('#mvBack');
+  await expect(page.locator('#mvView')).toBeHidden();
+  await expect(page.locator('#muChatInput')).toBeVisible();
+  await expect(page.locator('#muChatInput')).toBeEnabled();
+});
+
+test('격리: 노래 영상 기획 스크립트가 고장 나도 음악 탭·자유대화·메이커는 동작하고, 기획 칸은 뜨지 않는다', async ({ page }, testInfo) => {
+  const url = writeVariant(testInfo, 'broken-mv-script', html => html.replace("const OPEN_KEY = 'seedanceMVOpen';", "throw new Error('test: 노래 영상 기획 고장'); const OPEN_KEY = 'seedanceMVOpen';"));
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await openVariant(page, url);
+  expect(errors.some(text => text.includes('노래 영상 기획 고장'))).toBe(true);
+  expect(await page.evaluate(() => ({ ready: !!window.SeedanceMVReady, engine: !!window.SeedanceMV }))).toEqual({ ready: false, engine: true });
+  await page.click('#aiTabMusic');
+  await openSongPlan(page);
+  await expect(page.locator('#mvView')).toBeHidden();
+  await expect(page.locator('#muChatInput')).toBeVisible();
+  await page.click('#aiTabChat');
+  await expect(page.locator('#aiChatInput')).toBeEnabled();
+  expect(await page.evaluate(() => document.querySelectorAll('#slots > *').length)).toBeGreaterThan(0);
+});
+
+/* ---------- 영상 만들기: 음악 탭에 남는다 · 차례 한 줄 · 이 편만 다시 · 다 되면 내려받기/이어보기 ---------- */
+
+async function openServerMaker(page) {
+  await blockNetwork(page);
+  const st = { generate: [], list: [] };
+  await page.route(`${SRV}/**`, async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const ok = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    const good = req.headers()['x-helper-token'] === TOKEN;
+    if (url.pathname === '/health') return ok({ ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: ['video', 'board', 'board-ref', 'song-ref'], cli: true, ready: true, notice: '', problems: [], paired: good, auth: good ? 'ok' : 'none', serverTime: Date.now() });
+    if (!good) return ok({ error: '다시 로그인해 주세요.', code: 'pass_expired' }, 401);
+    if (url.pathname === '/account') return ok({ signedIn: true, plan: 'team', credits: 4645, account: 'me***@gmail.com', locked: true, lockedAccount: 'me***@gmail.com', accountOk: true, activeAccount: 'main', accountCount: 1, workspace: '', workspaceError: '', usedToday: 3, dailyLimit: 30, secondsToday: 40, dailySeconds: 600, scope: 'team' });
+    if (url.pathname === '/accounts') return ok({ items: [{ id: 'main', account: 'me***@gmail.com', credits: 4645, signedIn: true, ok: true, main: true, active: true }], active: 'main', max: 4, adding: false, addError: '' });
+    if (url.pathname === '/list') return ok({ items: st.list.map(item => Object.assign({}, item)), usedToday: 3, dailyLimit: 30 });
+    if (url.pathname === '/cost') return ok({ credits: Number(url.searchParams.get('duration')) * 3 });
+    if (url.pathname === '/storyboard/list') return ok({ items: [], usedToday: 0, dailyLimit: 40 });
+    if (url.pathname === '/generate') {
+      const body = JSON.parse(req.postData() || '{}');
+      st.generate.push(body);
+      const id = `job-${st.generate.length}`;
+      st.list.unshift({ id, status: 'queued', job_type: body.model, prompt: body.prompt, params: { duration: body.duration, aspect_ratio: body.aspect_ratio }, created_at: new Date().toISOString(), mine: true });
+      return ok({ id, status: 'queued' });
+    }
+    return ok({ error: '없는 경로입니다.', code: 'not_found' }, 404);
+  });
+  await page.route(SONG_URL, route => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'audio/wav' }, body: makeWav(60) }));
+  st.chats = [];
+  await page.route(`${PROXY}/deepseek/**`, fakeAnswers(st.chats, [{ reply: '노래 12초부터 45초를 2편으로 나눠 짰어요.', suggestions: [], plan: PLAN45 }]));
+  await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: TOKEN, expiresAt: Date.now() + 3600000, gemini: true }) }));
+  const html = readFileSync(MAKER_FILE, 'utf8');
+  await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
+  await page.addInitScript(() => { window.SeedanceHelperGateTest = true; window.SeedanceTestPollMs = 300; window.SeedanceTestLocalAccess = () => 'prompt'; });
+  await page.goto(WEB);
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await page.fill('#gatePw', '0000');
+  await page.click('#gateGo');
+  await expect(page.locator('#keyGate')).toBeHidden();
+  await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
+  return st;
+}
+
+test('노래 영상 만들기: 음악 탭에서 2편을 만들면 탭을 옮기지 않고 완성 수 한 줄을 보이고, 「이 편만 다시」는 그 편만 고르고, 다 되면 내려받기·이어보기가 뜬다', async ({ page }) => {
+  const st = await openServerMaker(page);
+  await stubComposer(page);
+  await page.click('#aiTabMusic');
+  await openSongPlan(page);
+  await expect(page.locator('#mvLog')).toContainText('2편으로 나눠 짰어요');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.click('#mvFinalize');
+  await expect(page.locator('#mvMake')).toHaveText('🎞 영상 만들기 (2편)');
+  await expect(page.locator('#mvDone')).toBeHidden();
+
+  /* 확인 창 하나 (모델·값) → 접수 — 음악 탭 그대로 */
+  await page.click('#mvMake');
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+  await expect(page.locator('#hfPartsList input[type=checkbox]:checked')).toHaveCount(2);
+  await expect(page.locator('#hfSongNote')).toContainText('「노을 산책」');
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
+  expect(st.generate).toHaveLength(2);
+  expect(st.generate.map(body => body.duration)).toEqual([30, 15]);
+  expect(st.generate.every(body => /^data:audio\/wav;base64,/.test(body.audio))).toBe(true);   // 편마다 노래 구간
+  expect(await page.evaluate(() => AITabs.active)).toBe('music');
+  await expect(page.locator('#mvView')).toBeVisible();
+  await expect(page.locator('#mvParts .mv-part').nth(0)).toContainText('⏳');
+  await expect(page.locator('#mvParts .mv-part').nth(1)).toContainText('⏳');
+  await expect(page.locator('#mvParts .mv-part').nth(0)).toContainText('노래 0:12~0:42 · 30초');
+  expect((await page.evaluate(() => window.SeedancePartVideos())).map(item => [item.n, item.job])).toEqual([[1, 'job-1'], [2, 'job-2']]);
+
+  await expect(page.locator('#mvProgressText')).toHaveText('🎬 2편 중 0편 완성 — 만드는 중이에요 (편마다 몇 분~수십 분)');
+  await expect(page.locator('#mvResults')).toBeVisible();
+
+  /* 2편만 다시 — 확인 창에서 2편만 골라져 있다 */
+  await page.locator('#mvParts .mv-part').nth(1).getByRole('button', { name: '↻ 이 편만 다시 만들기' }).click();
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+  await expect(page.locator('#hfPartsList input[type=checkbox]:checked')).toHaveCount(1);
+  await expect(page.locator('#hfPartsList input[data-n="2"]')).toBeChecked();
+  await page.click('#hfCancel');
+  expect(st.generate).toHaveLength(2);
+
+  /* 두 편이 다 되면 「⬇ 편 한 번에 내려받기」「▶ 노래 입혀 이어보기」 */
+  st.list.forEach(item => { item.status = 'completed'; item.video_url = `https://cdn.video.example/${item.id}.mp4`; });
+  await expect(page.locator('#mvDone')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#mvParts .mv-part').nth(0)).toContainText('✅ 완성');
+  await expect(page.locator('#mvProgressText')).toHaveText('🎬 2편 중 2편 완성');
+  await expect(page.locator('#mvDownload')).toHaveText(/편 한 번에 내려받기/);
+  await expect(page.locator('#mvPlay')).toHaveText(/노래 입혀 이어보기/);
+
+  /* 내려받기 — 곡제목_01편.mp4 순서 이름 */
+  await page.route('https://cdn.video.example/**', route => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'video/mp4' }, body: Buffer.from('fake-mp4') }));
+  const names = [];
+  page.on('download', download => names.push(download.suggestedFilename()));
+  await page.click('#mvDownload');
+  await expect.poll(() => names.slice().sort()).toEqual(['노을 산책_01편.mp4', '노을 산책_02편.mp4']);
+
+  /* 이어보기 — 1편부터, 노래 12초부터 */
+  await page.click('#mvPlay');
+  await expect(page.locator('#mvPreview')).toBeVisible();
+  await expect(page.locator('#mvPreview')).toContainText('▶ 1편 / 2편 — 노래 0:12부터');
+  await expect(page.locator('#mvPreview video')).toHaveAttribute('src', 'https://cdn.video.example/job-1.mp4');
+  await page.getByRole('button', { name: '✕ 이어보기 닫기' }).click();
+  await expect(page.locator('#mvPreview')).toBeHidden();
+  /* 「생성 결과 보기」는 결과 탭으로 */
+  await page.click('#mvResults');
+  expect(await page.evaluate(() => AITabs.active)).toBe('results');
+});
