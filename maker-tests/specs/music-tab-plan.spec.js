@@ -377,3 +377,40 @@ test('노래 영상 만들기: 음악 탭에서 2편을 만들면 탭을 옮기�
   await page.click('#mvResults');
   expect(await page.evaluate(() => AITabs.active)).toBe('results');
 });
+
+/* 2026-12-07 실제 노래 한 곡으로 시험: Higgsfield 가 줄 선 편을 'waiting' 으로 돌려주는데,
+   그 상태를 모르면 「waiting」이 그대로 보이고 목록 새로 보기가 멈춰 그 편이 다 돼도 완성을 못 알아챘다 */
+test('노래 영상 만들기: 줄 선 편(waiting)은 「기다리는 중」으로 보이고, 목록을 계속 새로 봐서 다 되면 완성으로 바뀐다 · 마무리 안내는 음악 탭 단추를 가리킨다', async ({ page }) => {
+  const st = await openServerMaker(page);
+  await stubComposer(page);
+  await page.click('#aiTabMusic');
+  await openSongPlan(page);
+  await expect(page.locator('#mvLog')).toContainText('2편으로 나눠 짰어요');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.click('#mvFinalize');
+  await expect(page.locator('#mvMake')).toHaveText('🎞 영상 만들기 (2편)');
+  /* 마무리 안내: 음악 탭에는 「📄 N편 보기」 칩이 없다 — 편 카드의 「📄 프롬프트 보기」와 「🎞 영상 만들기」를 가리킨다 */
+  const finalNote = page.locator('#mvLog').getByText('2편의 프롬프트를 모두 만들었습니다', { exact: false });
+  await expect(finalNote).toContainText('「📄 프롬프트 보기」');
+  await expect(finalNote).toContainText('「🎞 영상 만들기」');
+  await expect(finalNote).not.toContainText('N편 보기');
+
+  await page.click('#mvMake');
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
+  expect(st.generate).toHaveLength(2);
+
+  /* 1편 완성 · 2편은 줄 서기 */
+  st.list.forEach(item => {
+    if (item.id === 'job-1') { item.status = 'completed'; item.video_url = 'https://cdn.video.example/job-1.mp4'; }
+    else item.status = 'waiting';
+  });
+  await expect(page.locator('#mvParts .mv-part').nth(0)).toContainText('✅ 완성', { timeout: 10000 });
+  await expect(page.locator('#mvParts .mv-part').nth(1).locator('em')).toHaveText('⏳ 기다리는 중');
+  await expect(page.locator('#aiTabResults')).toContainText('⏳1');   // 아직 만드는 중으로 센다
+  /* 그대로 두면 다 된 것을 알아챈다 (새로 고침 없이) */
+  st.list.forEach(item => { if (item.id === 'job-2') { item.status = 'completed'; item.video_url = 'https://cdn.video.example/job-2.mp4'; } });
+  await expect(page.locator('#mvDone')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#mvProgressText')).toHaveText('🎬 2편 중 2편 완성');
+});
