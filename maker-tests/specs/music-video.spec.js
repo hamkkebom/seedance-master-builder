@@ -234,8 +234,10 @@ test('음악 탭 영상 기획: 노래로 45초 기획 → 「🎬 마무리」 
   expect(plan.parts[1].prompt).toContain('生成一段');
   expect(await page.evaluate(() => [lastPromptCn === window.SeedanceVideoPlan().parts[0].prompt, currentDurationPlan().seconds])).toEqual([true, 30]);
 
-  /* 「📄 2편 보기」 → 메이커에 2편이 뜬다 (구성 AI 를 다시 부르지 않는다) */
-  await page.locator('#mvSuggest .ai-chip', { hasText: '📄 2편 보기' }).click();
+  /* 마무리한 뒤 빠른 답에는 「편 보기·바로 만들기·복사」가 없다 (편 칸·아래 단추와 겹치지 않게) */
+  await expect(page.locator('#mvSuggest .ai-chip', { hasText: '편 보기' })).toHaveCount(0);
+  /* 편 칸의 2편 「📄 프롬프트 보기」 → 메이커에 2편이 뜬다 (구성 AI 를 다시 부르지 않는다) */
+  await page.locator('#mvParts .mv-part').nth(1).getByRole('button', { name: '📄 프롬프트 보기' }).click();
   const shown = await page.evaluate(() => ({ cn: lastPromptCn, seconds: currentDurationPlan().seconds, part: makerSongPart && makerSongPart.part, n: window.__composed.length, plan: window.SeedanceVideoPlan().parts[1].prompt }));
   expect(shown.cn).toContain('（整首歌的第42秒到第57秒）');
   expect(shown.cn).toContain('女生镜头2-1');
