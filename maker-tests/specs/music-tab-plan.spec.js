@@ -296,6 +296,12 @@ test('노래 영상 만들기: 음악 탭에서 2편을 만들면 탭을 옮기�
   await page.click('#mvFinalize');
   await expect(page.locator('#mvMake')).toHaveText('🎞 영상 만들기 (2편)');
   await expect(page.locator('#mvDone')).toBeHidden();
+  /* 단계: 기획 대화·마무리 ✓, 지금은 영상 만들기 */
+  expect(await page.locator('#mvSteps li').evaluateAll(list => list.map(li => li.dataset.state))).toEqual(['done', 'done', 'now', '']);
+  await expect(page.locator('#mvProgressText')).toHaveText('2편 프롬프트 완성 — 한 번에 모든 편을 보내요');
+  await expect(page.locator('#mvResults')).toBeHidden();
+  await expect(page.locator('#mvBoardMake')).toHaveText('🎞 영상 만들기 (2편)');   // 편 칸 위에도 (아래 단추 줄이 화면 밖일 때)
+  await expect(page.locator('#mvParts .mv-part em')).toHaveText(['만들기 전', '만들기 전']);
 
   /* 확인 창 하나 (모델·값) → 접수 — 음악 탭 그대로 */
   await page.click('#mvMake');
@@ -316,6 +322,9 @@ test('노래 영상 만들기: 음악 탭에서 2편을 만들면 탭을 옮기�
 
   await expect(page.locator('#mvProgressText')).toHaveText('🎬 2편 중 0편 완성 — 만드는 중이에요 (편마다 몇 분~수십 분)');
   await expect(page.locator('#mvResults')).toBeVisible();
+  await expect(page.locator('#mvMake')).toHaveText('🎞 편 골라 다시 만들기');
+  await expect(page.locator('#mvBoardMake')).toBeHidden();
+  await expect(page.locator('#mvSteps li[data-step="3"]')).toHaveText('3만드는 중');
 
   /* 2편만 다시 — 확인 창에서 2편만 골라져 있다 */
   await page.locator('#mvParts .mv-part').nth(1).getByRole('button', { name: '↻ 이 편만 다시 만들기' }).click();
@@ -330,6 +339,7 @@ test('노래 영상 만들기: 음악 탭에서 2편을 만들면 탭을 옮기�
   await expect(page.locator('#mvDone')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('#mvParts .mv-part').nth(0)).toContainText('✅ 완성');
   await expect(page.locator('#mvProgressText')).toHaveText('🎬 2편 중 2편 완성');
+  expect(await page.locator('#mvSteps li').evaluateAll(list => list.map(li => li.dataset.state))).toEqual(['done', 'done', 'done', 'done']);
   await expect(page.locator('#mvDownload')).toHaveText(/편 한 번에 내려받기/);
   await expect(page.locator('#mvPlay')).toHaveText(/노래 입혀 이어보기/);
 

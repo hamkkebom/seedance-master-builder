@@ -1791,41 +1791,77 @@
   .mv-view .chat-meta { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   .mv-note { font-size: 12.5px; color: var(--accent); padding: 8px 10px; border: 1px dashed var(--border); border-radius: 10px; }
   .mv-note[hidden] { display: none; }
-  .mv-range { border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
-  .mv-range-top span { color: var(--muted); margin-left: 6px; }
+  /* 단계 — 지난 단계는 초록 ✓, 지금 단계는 강조 */
+  .mv-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; counter-reset: none; }
+  .mv-steps li { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 4px; border-radius: 99px; font-size: 12px; color: var(--muted); background: var(--panel2); border: 1px solid var(--border); white-space: nowrap; }
+  .mv-steps i { font-style: normal; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 800; background: var(--border); color: var(--text); }
+  .mv-steps li[data-state="done"] { color: var(--accent2); border-color: rgba(60, 207, 145, .35); }
+  .mv-steps li[data-state="done"] i { background: var(--accent2); color: #08130e; font-size: 0; }
+  .mv-steps li[data-state="done"] i::after { content: '✓'; font-size: 11px; }
+  .mv-steps li[data-state="now"] { color: var(--text); font-weight: 700; border-color: var(--accent); background: rgba(var(--ac-rgb), .12); }
+  .mv-steps li[data-state="now"] i { background: var(--accent); color: var(--on-accent); }
+  /* 쓸 구간 — 한 줄 머리 + 막대 + 눈금 + 듣기 */
+  .mv-range { border: 1px solid var(--border); border-radius: 12px; background: var(--panel2); padding: 10px 12px 9px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+  .mv-range-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .mv-range-top span { color: var(--muted); font-variant-numeric: tabular-nums; }
   .mv-range[data-off="1"] .mv-track { opacity: .4; pointer-events: none; }
-  .mv-track { position: relative; height: 26px; border-radius: 8px; background: var(--panel3, rgba(255,255,255,.06)); touch-action: none; cursor: pointer; }
-  .mv-sel { position: absolute; top: 0; bottom: 0; border-radius: 8px; background: rgba(var(--ac-rgb), .28); border: 1px solid var(--accent); }
-  .mv-ticks i { position: absolute; top: 3px; bottom: 3px; width: 0; border-left: 1px dashed var(--accent2); pointer-events: none; }
-  .mv-handle { position: absolute; top: -3px; width: 14px; height: 32px; margin-left: -7px; border-radius: 6px; border: 1px solid var(--accent); background: var(--panel); cursor: ew-resize; padding: 0; }
-  .mv-handle:focus-visible { outline: 2px solid var(--accent); }
-  .mv-listen { display: flex; flex-wrap: wrap; gap: 6px; }
-  .mv-listen .ai-chip { font-size: 12px; }
-  .mv-lyrics { font-size: 12.5px; }
+  .mv-track { position: relative; height: 22px; margin: 4px 7px 0; border-radius: 6px; background: var(--panel3, rgba(255,255,255,.06)); touch-action: none; cursor: pointer; }
+  .mv-sel { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: rgba(var(--ac-rgb), .26); box-shadow: inset 0 0 0 1px var(--accent); }
+  .mv-ticks i { position: absolute; top: 3px; bottom: 3px; width: 0; border-left: 2px dotted var(--accent2); margin-left: -1px; pointer-events: none; }
+  .mv-handle { position: absolute; top: -4px; width: 12px; height: 30px; margin-left: -6px; border-radius: 5px; border: 2px solid var(--accent); background: var(--panel); cursor: ew-resize; padding: 0; }
+  .mv-handle:hover { background: var(--accent); }
+  .mv-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .mv-scale { display: flex; justify-content: space-between; margin: 0 7px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mv-listen { display: flex; flex-wrap: wrap; gap: 5px; }
+  .mv-listen:empty { display: none; }
+  .mv-view .mv-listen .ai-chip { font-size: 11.5px; padding: 4px 10px; border-radius: 99px; }
+  .mv-lyrics { font-size: 12.5px; border: 1px dashed var(--border); border-radius: 12px; padding: 8px 12px; }
   .mv-lyrics[hidden] { display: none; }
   .mv-lyrics summary { cursor: pointer; color: var(--accent); }
-  .mv-lyrics textarea { width: 100%; margin: 6px 0; box-sizing: border-box; }
-  .mv-view .ai-chat-log { min-height: 160px; max-height: 46vh; overflow-y: auto; }
-  .mv-parts { display: flex; flex-direction: column; gap: 6px; }
-  .mv-parts[hidden], .mv-done[hidden], .mv-progress[hidden], .mv-preview[hidden] { display: none; }
-  .mv-part { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); font-size: 12.5px; }
-  .mv-part[data-shown="1"] { border-color: var(--accent); }
-  .mv-part b { flex: 0 0 auto; }
-  .mv-part span { flex: 1 1 120px; color: var(--muted); }
-  .mv-part .btn { padding: 4px 9px; font-size: 12px; }
-  .mv-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; padding: 8px 10px; border-left: 3px solid var(--accent2); background: var(--panel2); border-radius: 0; }
+  .mv-lyrics textarea { width: 100%; margin: 8px 0 6px; box-sizing: border-box; }
+  .mv-view .ai-chat-log { min-height: 200px; max-height: 46vh; overflow-y: auto; }
+  /* 편 — 상태 한 줄 + 편 카드 + 완성 단추 */
+  .mv-board { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--accent2); border-radius: 12px; background: var(--panel2); }
+  .mv-board[hidden], .mv-done[hidden], .mv-progress[hidden], .mv-preview[hidden] { display: none; }
+  .mv-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12.5px; font-weight: 600; }
   .mv-progress span { flex: 1 1 200px; }
-  .mv-done { display: flex; flex-wrap: wrap; gap: 8px; }
+  .mv-progress .btn { padding: 4px 10px; font-size: 12px; }
+  .mv-progress .btn[hidden] { display: none; }
+  .mv-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  .mv-part { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font-size: 12.5px; }
+  .mv-part[data-shown="1"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .mv-part b { flex: 0 0 auto; font-size: 13px; }
+  .mv-part > span { flex: 1 1 auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mv-part em { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--panel2); color: var(--muted); border: 1px solid var(--border); }
+  .mv-part em[data-tone="ok"] { color: var(--accent2); border-color: rgba(60, 207, 145, .4); background: rgba(60, 207, 145, .1); }
+  .mv-part em[data-tone="wait"] { color: var(--accent); border-color: rgba(var(--ac-rgb), .4); background: rgba(var(--ac-rgb), .1); }
+  .mv-part em[data-tone="bad"] { color: #ff7b72; border-color: rgba(255, 123, 114, .4); background: rgba(255, 123, 114, .08); }
+  .mv-part .mv-part-btns { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+  .mv-part .btn { padding: 4px 9px; font-size: 12px; }
+  .mv-done { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
+  .mv-done-msg { flex: 1 1 160px; font-size: 13px; font-weight: 700; color: var(--accent2); }
   .mv-preview { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
   .mv-preview video { width: 100%; max-height: 50vh; background: #000; border-radius: 10px; }
   .mv-preview a { color: var(--accent); }
-  .mv-ready { flex: 1 1 auto; font-size: 12px; color: var(--muted); }
-  .mv-view > .ai-actions { align-items: center; flex-wrap: wrap; }
+  /* 아래 단추 줄 — 늘 보이게 바닥에 붙인다 */
+  .mv-ready { flex: 1 1 180px; font-size: 12px; color: var(--muted); }
+  .mv-view > .mv-actions { position: sticky; bottom: 0; z-index: 4; align-items: center; flex-wrap: wrap; flex-direction: row; gap: 8px; padding: 10px 0 2px; background: linear-gradient(to bottom, transparent, var(--panel) 12px); }
+  .mv-view > .mv-actions .btn { width: auto; }
+  .mv-view > .mv-actions .btn[hidden] { display: none; }
+  @media (max-width: 1000px) { .mv-view > .mv-actions { bottom: 84px; } }
+  @media (max-width: 640px) {
+    .mv-steps li { font-size: 11px; gap: 4px; padding: 5px 2px; }
+    .mv-view > .mv-actions .mv-ready { flex-basis: 100%; }
+    .mv-view > .mv-actions .btn { flex: 1 1 auto; }
+  }
   .rail-music[data-mv="1"] > :not(.mv-rail) { display: none !important; }
   .mv-rail[hidden] { display: none; }
   .mv-rail .ai-plan { background: transparent; border: 0; padding: 0; font-size: 12.5px; line-height: 1.65; }
   .mv-rail .ai-plan-grid { grid-template-columns: 1fr; gap: 6px; }
   .mv-rail .ai-plan-head { font-size: 14px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .mv-rail-head { display: flex; align-items: baseline; gap: 6px; }
+  .mv-rail-head span { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .mv-rail-head small { color: var(--muted); font-weight: 500; flex: 0 0 auto; }
   /* 음악 탭에서는 자유대화의 마무리 상자를 보이지 않는다 (노래 영상은 자기 마무리 단추) */
   body[data-mode="music"] #aiChatReady { display: none !important; }
 
@@ -2048,7 +2084,7 @@
       <div class="mu-foot">수노 파일은 2주쯤 지나면 사라지니 필요한 곡은 내려받아 두세요.</div>
       <!-- 🎞 노래 영상 기획 중에는 음악 목록 대신 그 곡의 기획 카드 -->
       <div class="mv-rail" id="mvRail" hidden>
-        <div class="rail-pane-head">🎞 기획 카드 <span id="mvRailSong"></span></div>
+        <div class="rail-pane-head mv-rail-head">🎞 <span id="mvRailSong"></span><small>영상 기획</small></div>
         <div id="mvPlanSlot"><div class="rail-music-empty">대화로 콘셉트를 고르면 여기에 길이·편 나눔·컷 구성이 채워져요.</div></div>
       </div>
     </div>
@@ -2220,18 +2256,37 @@
                 <button class="btn ghost chat-new" id="mvReset" type="button" title="이 곡의 영상 기획만 처음부터 (다른 곡·자유대화는 그대로)">↺ 처음부터</button>
                 <button class="btn ghost" id="mvBack" type="button" title="음악 대화로 돌아가기 (이 곡의 기획은 저장돼 있어요)">← 노래 대화</button>
               </div>
+              <!-- 지금 어디쯤인지 — 기획 대화 → 마무리 → 영상 만들기 → 완성 -->
+              <ol class="mv-steps" id="mvSteps" aria-label="진행 단계">
+                <li data-step="1"><i>1</i>기획 대화</li>
+                <li data-step="2"><i>2</i>마무리</li>
+                <li data-step="3"><i>3</i>영상 만들기</li>
+                <li data-step="4"><i>4</i>완성</li>
+              </ol>
               <div class="mv-note" id="mvNote" hidden></div>
               <div class="mv-range" id="mvRange">
-                <div class="mv-range-top"><b>🎚 쓸 구간</b> <span id="mvRangeText"></span></div>
+                <div class="mv-range-top"><b>🎚 쓸 구간</b><span id="mvRangeText"></span></div>
                 <div class="mv-track" id="mvTrack">
                   <div class="mv-sel" id="mvSel"></div>
                   <div class="mv-ticks" id="mvTicks"></div>
                   <button class="mv-handle" id="mvHandleA" type="button" aria-label="구간 시작 (화살표로 1초씩)"></button>
                   <button class="mv-handle" id="mvHandleB" type="button" aria-label="구간 끝 (화살표로 1초씩)"></button>
                 </div>
+                <div class="mv-scale" aria-hidden="true"><span>0:00</span><span id="mvScaleEnd"></span></div>
                 <div class="mv-listen" id="mvListen"></div>
                 <audio id="mvAudio" preload="metadata" hidden></audio>
               </div>
+              <!-- 마무리한 편 — 편마다 상태·보기·다시 만들기, 다 되면 내려받기·이어보기 (대화 위에 두어 늘 보이게) -->
+              <section class="mv-board" id="mvBoard" aria-label="편" hidden>
+                <div class="mv-progress" id="mvProgress"><span id="mvProgressText"></span><button class="btn primary" id="mvBoardMake" type="button">🎞 영상 만들기</button><button class="btn ghost" id="mvResults" type="button">🎞 생성 결과 보기</button></div>
+                <div class="mv-parts" id="mvParts"></div>
+                <div class="mv-done" id="mvDone" hidden>
+                  <span class="mv-done-msg">🎉 모든 편이 완성됐어요</span>
+                  <button class="btn primary" id="mvDownload" type="button">⬇ 편 한 번에 내려받기</button>
+                  <button class="btn" id="mvPlay" type="button">▶ 노래 입혀 이어보기</button>
+                </div>
+                <div class="mv-preview" id="mvPreview" hidden></div>
+              </section>
               <details class="mv-lyrics" id="mvLyricsBox" hidden>
                 <summary>📝 가사 붙여넣기 (선택) — 컷마다 가사에 맞춰 짜요</summary>
                 <textarea id="mvLyrics" rows="5" aria-label="가사" placeholder="가사를 붙여 넣어 주세요"></textarea>
@@ -2248,14 +2303,7 @@
                   <button class="btn primary" id="mvSendBtn" type="button" aria-label="보내기" title="보내기 (Enter) · 줄바꿈은 Shift+Enter">보내기 ↑</button>
                 </div>
               </div>
-              <div class="mv-parts" id="mvParts" hidden></div>
-              <div class="mv-progress" id="mvProgress" hidden><span id="mvProgressText"></span><button class="btn ghost" id="mvResults" type="button">🎞 생성 결과 보기</button></div>
-              <div class="mv-done" id="mvDone" hidden>
-                <button class="btn ghost" id="mvDownload" type="button">⬇ 편 한 번에 내려받기</button>
-                <button class="btn ghost" id="mvPlay" type="button">▶ 노래 입혀 이어보기</button>
-              </div>
-              <div class="mv-preview" id="mvPreview" hidden></div>
-              <div class="ai-actions">
+              <div class="ai-actions mv-actions">
                 <span class="mv-ready" id="mvReady"></span>
                 <button class="btn" id="mvFinalize" type="button">🎬 마무리</button>
                 <button class="btn primary" id="mvMake" type="button">🎞 영상 만들기</button>
@@ -10406,22 +10454,40 @@ function render() {
   }
   note.hidden = true;
   const busy = !!v.busy;
+  const videos = v.finalized && v.parts && v.parts.length ? partVideos() : [];
+  const sent = videos.some(item => item.job);
+  const allDone = videos.length > 0 && videos.every(item => item.url && item.status === 'completed');
+  renderSteps(v, sent, allDone);
   renderRange(v);
   renderLyricsBox(v);
   renderLog(v);
   renderSuggest(v, busy);
   renderAttach();
   renderPlan();
-  renderParts(v, busy);
-  $('mvReady').textContent = v.finalized ? `${v.parts.length}편 프롬프트 완성 · 고칠 게 있으면 말해 주세요` : v.ready.text;
+  renderParts(v, busy, videos, allDone);
+  $('mvReady').textContent = v.finalized
+    ? (allDone ? '다 됐어요 · 고칠 편은 「↻ 이 편만 다시 만들기」' : sent ? '만드는 중이에요 · 이 창을 닫아도 계속 만들어요' : `${v.parts.length}편 프롬프트 완성 · 고칠 게 있으면 말해 주세요`)
+    : v.ready.text;
   const fin = $('mvFinalize');
   fin.textContent = v.finalized ? '🎬 다시 마무리' : v.plan && v.plan.total ? `🎬 마무리 (${(v.parts || []).length || partCount(v.plan.total)}편 한 번에)` : '🎬 마무리';
   fin.disabled = busy || !v.messages.some(m => m.role === 'user');
+  fin.classList.toggle('primary', !v.finalized && v.ready && v.ready.state === 'ready');
   const make = $('mvMake');
   make.hidden = !v.finalized;
-  make.textContent = v.parts && v.parts.length > 1 ? `🎞 영상 만들기 (${v.parts.length}편)` : '🎞 영상 만들기';
+  make.textContent = sent ? '🎞 편 골라 다시 만들기' : v.parts && v.parts.length > 1 ? `🎞 영상 만들기 (${v.parts.length}편)` : '🎞 영상 만들기';
+  make.classList.toggle('primary', !sent);
   make.disabled = busy;
+  $('mvBoardMake').textContent = make.textContent;
   ['mvInput', 'mvSendBtn', 'mvAttachBtn', 'mvReset', 'mvLyricsGo'].forEach(id => { $(id).disabled = busy; });
+}
+/* 단계 — 1 기획 대화 · 2 마무리 · 3 영상 만들기 · 4 완성 */
+function renderSteps(v, sent, allDone) {
+  const now = allDone ? 5 : v.finalized ? 3 : v.ready && v.ready.state === 'ready' ? 2 : 1;
+  $('mvSteps').querySelectorAll('li').forEach(li => {
+    const n = Number(li.dataset.step);
+    li.dataset.state = n < now ? 'done' : n === now ? 'now' : '';
+    if (n === 3) li.lastChild.textContent = sent && !allDone ? '만드는 중' : '영상 만들기';
+  });
 }
 function partCount(total) { try { return splitVideoParts(total).length; } catch (error) { return Math.ceil(total / 30); } }
 function renderLog(v) {
@@ -10459,8 +10525,10 @@ function renderSuggest(v, busy) {
   const box = $('mvSuggest');
   box.textContent = '';
   v.suggestions.forEach(text => {
-    const chip = el('button', 'ai-chip', text); chip.type = 'button'; chip.disabled = busy;
     const part = /^📄 (\d+)편 보기$/.exec(text);
+    /* 마무리한 뒤의 「바로 만들기·편 보기·복사」는 편 칸과 아래 단추에 이미 있다 — 겹치지 않게 뺀다 */
+    if (v.finalized && (part || text === v.chips.make || text === v.chips.copy || text === v.chips.ko)) return;
+    const chip = el('button', 'ai-chip', text); chip.type = 'button'; chip.disabled = busy;
     if (part || text === v.chips.make || text === v.chips.copy || text === v.chips.ko) chip.classList.add('action');
     chip.addEventListener('click', () => {
       if (text === v.chips.make) return makeVideo();
@@ -10516,6 +10584,7 @@ function renderRange(v) {
   $('mvRangeText').textContent = total
     ? `${fmt(r.start)} ~ ${fmt(r.end)} · ${length}초${parts.length > 1 ? ` — ${parts.map(p => `${p.n}편 ${p.seconds}초`).join(' + ')}` : ''}${v && v.plan && v.plan.seconds ? '' : ' (아직 안 정함)'}`
     : '노래 길이를 몰라 막대를 쓸 수 없어요 — 대화로 "후렴부터 1분"처럼 말해 주세요';
+  $('mvScaleEnd').textContent = total ? fmt(total) : '';
   if (!total) return;
   const pct = sec => `${Math.max(0, Math.min(100, sec / total * 100))}%`;
   $('mvSel').style.left = pct(r.start);
@@ -10670,41 +10739,49 @@ function makeVideo(parts) {
   send('seedance:make-video', { stay: true, parts: parts || null });
 }
 $('mvMake').addEventListener('click', () => makeVideo());
+$('mvBoardMake').addEventListener('click', () => makeVideo());
 $('mvResults').addEventListener('click', () => { try { AITabs.select('results'); } catch (error) { /* 탭 없음 */ } });
 function partVideos() { try { return window.SeedancePartVideos ? window.SeedancePartVideos() : []; } catch (error) { return []; } }
 const STATE_KO = { completed: '✅ 완성', queued: '⏳ 접수함', in_progress: '⏳ 만드는 중', processing: '⏳ 만드는 중', pending: '⏳ 기다리는 중', failed: '⚠ 실패', nsfw: '⚠ 거절됨', canceled: '⚠ 취소됨', cancelled: '⚠ 취소됨' };
-function renderParts(v, busy) {
+const STATE_TONE = { completed: 'ok', failed: 'bad', nsfw: 'bad', canceled: 'bad', cancelled: 'bad' };
+function renderParts(v, busy, videos, allDone) {
   const box = $('mvParts');
   box.textContent = '';
   const show = !!(v.finalized && v.parts && v.parts.length);
-  box.hidden = !show;
-  const videos = show ? partVideos() : [];
+  $('mvBoard').hidden = !show;
   if (show) v.parts.forEach(part => {
     const made = videos.find(item => item.n === part.n) || {};
     const row = el('div', 'mv-part');
     row.dataset.shown = v.shownPart === part.n ? '1' : '';
     row.appendChild(el('b', '', `${part.n}편`));
-    row.appendChild(el('span', '', `노래 ${fmt((v.plan ? v.plan.songStart : 0) + part.start)}~${fmt((v.plan ? v.plan.songStart : 0) + part.start + part.seconds)} · ${part.seconds}초${made.status ? ` · ${STATE_KO[made.status] || made.status}` : ''}`));
-    const look = el('button', 'btn ghost', v.shownPart === part.n ? '📄 오른쪽에 보는 중' : '📄 보기'); look.type = 'button'; look.disabled = busy;
+    row.appendChild(el('span', '', `노래 ${fmt((v.plan ? v.plan.songStart : 0) + part.start)}~${fmt((v.plan ? v.plan.songStart : 0) + part.start + part.seconds)} · ${part.seconds}초`));
+    const badge = el('em', '', made.status ? (STATE_KO[made.status] || made.status) : '만들기 전');
+    badge.dataset.tone = made.status ? (STATE_TONE[made.status] || 'wait') : '';
+    row.appendChild(badge);
+    const btns = el('div', 'mv-part-btns');
+    const look = el('button', 'btn ghost', v.shownPart === part.n ? '📄 오른쪽에 보는 중' : '📄 프롬프트 보기'); look.type = 'button'; look.disabled = busy;
     look.addEventListener('click', () => send('seedance:mv-part', { n: part.n }));
-    row.appendChild(look);
+    btns.appendChild(look);
     if (made.job) {
       const again = el('button', 'btn ghost', '↻ 이 편만 다시 만들기'); again.type = 'button'; again.disabled = busy;
       again.title = '같은 프롬프트로 이 편만 다시 만들어요 (크레딧은 이 편만큼)';
       again.addEventListener('click', () => makeVideo([part.n]));
-      row.appendChild(again);
+      btns.appendChild(again);
     }
+    row.appendChild(btns);
     box.appendChild(row);
   });
   /* 차례 한 줄 — 편 이어 만들기면 영상 창이 알려 준 줄, 아니면 접수한 편의 완성 수 */
   const sent = videos.filter(item => item.job);
   const done = sent.filter(item => item.status === 'completed').length;
   const line = progress || (sent.length ? `${v.parts.length}편 중 ${done}편 완성${done < sent.length ? ' — 만드는 중이에요 (편마다 몇 분~수십 분)' : ''}` : '');
-  $('mvProgress').hidden = !line;
-  $('mvProgressText').textContent = line ? `🎬 ${line}` : '';
-  const ready = show && videos.length && videos.every(item => item.url && item.status === 'completed');
-  $('mvDone').hidden = !ready;
-  if (!ready && !previewing) $('mvPreview').hidden = true;
+  $('mvProgressText').textContent = line ? `🎬 ${line}` : show ? `${v.parts.length}편 프롬프트 완성 — 한 번에 모든 편을 보내요` : '';
+  $('mvResults').hidden = !line;
+  const top = $('mvBoardMake');   // 마무리 직후 — 아래 단추 줄이 화면 밖이어도 여기서 바로 만든다
+  top.hidden = !show || sent.length > 0;
+  top.disabled = busy;
+  $('mvDone').hidden = !(show && allDone);
+  if (!(show && allDone) && !previewing) $('mvPreview').hidden = true;
 }
 window.addEventListener('seedance:parts-progress', event => { progress = String((event.detail && event.detail.text) || ''); render(); });
 window.addEventListener('seedance:video-list', () => render());
