@@ -19,7 +19,7 @@
 //   GET  /suno/status                (Authorization: Bearer <통행증>) → { configured, credits, usedToday, dailyLimit }
 //   POST /suno/generate              { kind, title, style, lyrics?, duration, vocalGender?, negativeTags?,
 //                                      model?(V6·V6_WILD·V6_MINI, 기본 V6), variety?(0~4), styleWeight?(0~1), weirdnessConstraint?(0~1) } → { taskId, usedToday, dailyLimit }
-//   GET  /suno/task?id=<taskId>      → { status, done, failed, error, tracks[] }
+//   GET  /suno/task?id=<taskId>      → { status, done, failed, error, tracks[{ id, title, audioUrl, streamUrl, imageUrl, duration, tags, lyrics }] }
 //   GET  /suno/list                  → { items: [{ taskId, kind, title, at }] } (팀 전체, 14일)
 //   POST /suno/callback?seat=&sig=   수노가 완성 알림을 보내는 곳 — 서명이 맞으면 그 자리에 작업 번호만 채운다 (만들기 답을 못 받았을 때 대비).
 //                                    곡 상태는 메이커가 /suno/task 로 직접 본다
@@ -368,7 +368,9 @@ async function sunoTask(req: Request, url: URL) {
     streamUrl: str(t.stream_audio_url) || str(t.streamAudioUrl),
     imageUrl: str(t.image_url) || str(t.imageUrl),
     duration: Number(t.duration) || 0,
-    tags: str(t.tags),
+    tags: str(t.tags).slice(0, 1000),
+    // 가사 — 수노는 만들 때 받은 가사를 prompt 로 돌려준다 (배경음악은 없음). 메이커가 지난 곡으로 영상을 기획할 때 쓴다 (2026-12-07)
+    lyrics: str(t.prompt).slice(0, 5000),
   }));
   const ready = tracks.length > 0 && tracks.every((t) => t.audioUrl);
   const done = status === 'SUCCESS' || (status === 'CALLBACK_EXCEPTION' && ready);

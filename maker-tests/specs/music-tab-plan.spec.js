@@ -204,20 +204,51 @@ test('노래 영상 기획: 곡 A·곡 B·자유대화의 대화가 섞이지 �
   expect(await page.evaluate(() => !!localStorage.getItem('seedanceMV:song-b'))).toBe(true);
 });
 
-test('노래 영상 기획: 가사가 없는 곡은 가사 붙여넣기 칸이 뜨고, 붙이면 다음 대화부터 AI 가 가사를 본다', async ({ page }) => {
+/* 2026-12-07 실제 시험: 가사를 모른 채 제목만 보고 기획해 가사와 따로 노는 영상이 나왔다 — 가사부터 받는다 */
+test('노래 영상 기획: 가사를 모르는 노래는 AI 에게 먼저 묻지 않고 가사부터 받는다 — 붙이면 가사를 읽고 이야기부터 제안한다', async ({ page }) => {
   const chats = await openKeyMaker(page, [CONCEPTS, { reply: '가사에 맞춰 다시 골랐어요.', suggestions: [], plan: {} }]);
   await openSongPlan(page, { id: 'old-song', title: '옛 노래', lyrics: '' });
-  await expect(page.locator('#mvLog')).toContainText('가사를 알려 주면 컷마다 가사에 맞춰 짤 수 있어요.');
-  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#mvLog')).toContainText('「옛 노래」 (1:35)의 가사를 아직 몰라요');
   await expect(page.locator('#mvLyricsBox')).toBeVisible();
+  await expect(page.locator('#mvLyricsBox')).toHaveAttribute('open', '');
+  await expect(page.locator('#mvLyricsSum')).toHaveText('📝 가사를 먼저 붙여 주세요 — 가사를 읽고 이야기부터 짜요');
+  await expect(page.locator('#mvNoLyrics')).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(chats).toHaveLength(0);                              // 가사 없이 먼저 콘셉트를 지어내지 않는다
   await page.fill('#mvLyrics', '[Verse]\n첫 줄 가사\n둘째 줄 가사');
   await page.click('#mvLyricsGo');
-  await expect(page.locator('#mvLog')).toContainText('📝 가사를 붙였어요 (3줄). 컷마다 가사에 맞춰 짜요.');
+  await expect(page.locator('#mvLog')).toContainText('📝 가사를 붙였어요 (3줄). 가사를 읽고 이야기부터 제안할게요.');
   await expect(page.locator('#mvLyricsBox')).toBeHidden();
+  await expect.poll(() => chats.length).toBe(1);              // 붙이면 바로 첫 답을 받는다
+  const first = chats[0].messages.at(-1).content;
+  expect(first).toContain('첫 줄 가사');
+  expect(first).toContain('먼저 가사를 읽고 화자');
+  await expect(page.locator('#mvLog')).toContainText('콘셉트');
+  await page.waitForFunction(() => !AITabs.isBusy());
   await page.fill('#mvInput', '가사대로 해 줘');
   await page.locator('#mvInput').press('Enter');
   await expect(page.locator('#mvLog')).toContainText('가사에 맞춰 다시 골랐어요.');
   expect(JSON.stringify(chats[1].messages)).toContain('첫 줄 가사');
+});
+
+test('노래 영상 기획: 「가사 없이 기획」은 가사를 지어내지 말라고 알리고 시작한다 · 배경음악은 가사 칸 없이 바로 시작한다', async ({ page }) => {
+  const chats = await openKeyMaker(page, [CONCEPTS]);
+  await openSongPlan(page, { id: 'old-song', title: '옛 노래', lyrics: '' });
+  await expect(page.locator('#mvNoLyrics')).toBeVisible();
+  await page.click('#mvNoLyrics');
+  await expect.poll(() => chats.length).toBe(1);
+  const asked = chats[0].messages.at(-1).content;
+  expect(asked).toContain('가사 없이 이 노래로 뮤직비디오를 만들고 싶어');
+  expect(asked).toContain('제목만으로 가사 내용·화자·사연을 지어내거나 짐작하지 않는다');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#mvNoLyrics')).toBeHidden();
+  await expect(page.locator('#mvLyricsSum')).toHaveText('📝 가사 붙여넣기 (선택) — 컷마다 가사에 맞춰 짜요');
+  /* 배경음악 */
+  await page.click('#mvBack');
+  await openSongPlan(page, { id: 'bgm-1', title: '잔잔한 피아노', lyrics: '', instrumental: true });
+  await expect.poll(() => chats.length).toBe(2);
+  await expect(page.locator('#mvLyricsBox')).toBeHidden();
+  expect(chats[1].messages.at(-1).content).toContain('(가사 없는 배경음악)');
 });
 
 /* ---------- 기능 격리 ---------- */

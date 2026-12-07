@@ -59,7 +59,7 @@ async function fakeRelay(page, opts = {}) {
       const done = st.stage === 'done';
       return json({
         status: done ? 'SUCCESS' : 'FIRST_SUCCESS', done, failed: false, error: '',
-        tracks: [1, 2].map(n => ({ id: `${id}-t${n}`, title: `노을 산책 ${n}`, audioUrl: done ? `https://cdn.suno.example/${id}-${n}.mp3` : '', streamUrl: `https://stream.suno.example/${id}-${n}`, imageUrl: '', duration: done ? 95.3 : 0, tags: 'lofi' }))
+        tracks: [1, 2].map(n => ({ id: `${id}-t${n}`, title: `노을 산책 ${n}`, audioUrl: done ? `https://cdn.suno.example/${id}-${n}.mp3` : '', streamUrl: `https://stream.suno.example/${id}-${n}`, imageUrl: '', duration: done ? 95.3 : 0, tags: 'lofi', lyrics: st.trackLyrics || '' }))
       });
     }
     if (path === '/suno/list') {
@@ -720,7 +720,7 @@ test('음악 탭: 다 된 노래에 「🎞 이 노래로 영상 기획」이 �
   await job.locator('.mu-to-video').nth(1).click();
   expect(await page.evaluate(() => window.__songs)).toEqual([{
     id: 'task-1:task-1-t2', title: '노을 산책 2', url: 'https://cdn.suno.example/task-1-2.mp3', seconds: 95.3, lyrics: `${LYRICS}
-[End]`, style: SONG_STYLE
+[End]`, style: SONG_STYLE, instrumental: false
   }]);
   /* 탭은 음악 그대로 — 음악 대화 자리에 영상 기획이 뜨고, AI 가 가사를 보고 콘셉트부터 제안한다 */
   expect(await page.evaluate(() => AITabs.active)).toBe('music');
@@ -734,6 +734,7 @@ test('음악 탭: 다 된 노래에 「🎞 이 노래로 영상 기획」이 �
   expect(asked.messages[0].content).toContain('[노래 영상]');
   expect(asked.messages.at(-1).content).toContain('노래 영상 첫 답');
   expect(asked.messages.at(-1).content).toContain('"lyrics":"[Verse]');
+  expect(asked.messages.at(-1).content).toContain('먼저 가사를 읽고 화자');   // 가사에서 이야기부터 (제목만으로 짐작하지 않게)
   /* 자유대화에는 아무것도 붙지 않는다 */
   expect(await page.evaluate(() => document.getElementById('aiChatLog').textContent)).not.toContain('노을 산책');
   /* 「← 노래 대화」로 돌아가면 음악 대화가 그대로 */
@@ -741,4 +742,42 @@ test('음악 탭: 다 된 노래에 「🎞 이 노래로 영상 기획」이 �
   await expect(page.locator('#mvView')).toBeHidden();
   await expect(page.locator('#muChatLog')).toBeVisible();
   await expect(page.locator('#muList')).toBeVisible();
+});
+
+
+/* 2026-12-07 실제 시험: 목록에서 연 지난 곡은 제목·길이만 넘어가 AI 가 가사 없이(제목만 보고) 기획했다 */
+test('음악 탭: 지난 곡을 목록에서 열어도 가사를 넘긴다 — 이 브라우저에 적어 둔 가사, 없으면 수노가 돌려준 가사 · 배경음악은 가사 없음으로', async ({ page }) => {
+  const st = await setup(page, { replies: [{ reply: '가사를 써 봤어요. 이대로 만들까요?', suggestions: [], brief: SONG, ready: true, make: false }] });
+  await talkUntilCard(page, '할머니께 드리는 따뜻한 노래 만들어 줘');
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' }).click();
+  await expect.poll(() => st.generate.length).toBe(1);
+  st.stage = 'done';
+  await page.waitForFunction(() => !!localStorage.getItem('seedanceMusicLyrics'));
+  /* 새로 고치면 이 탭의 곡 기억(muJobs)은 사라진다 — 목록에서 다시 연다 */
+  await page.reload();
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  if (await page.locator('#keyGate').isVisible()) { await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
+  await page.click('#aiTabMusic');
+  const openFromList = async () => {
+    await page.evaluate(() => { window.__songs = []; window.addEventListener('seedance:mv-request', event => window.__songs.push(event.detail)); });
+    await page.locator('#muList .mu-item-btn').first().click();
+    await page.locator('#muList .mu-to-video').first().click();
+    await expect.poll(() => page.evaluate(() => window.__songs.length)).toBe(1);
+    return page.evaluate(() => window.__songs[0]);
+  };
+  let song = await openFromList();
+  expect(song.lyrics).toContain('[Verse]');             // 이 브라우저에 적어 둔 가사
+  expect(song.instrumental).toBe(false);
+  await page.click('#mvBack');
+  /* 다른 컴퓨터(적어 둔 가사 없음): 수노가 곡 정보로 돌려준 가사를 쓴다 */
+  st.trackLyrics = '[Verse]\n수노에 남아 있던 가사';
+  await page.evaluate(() => localStorage.removeItem('seedanceMusicLyrics'));
+  await page.reload();
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  if (await page.locator('#keyGate').isVisible()) { await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
+  await page.click('#aiTabMusic');
+  song = await openFromList();
+  expect(song.lyrics).toBe('[Verse]\n수노에 남아 있던 가사');
+  expect(song.style).toBe('lofi');
 });
