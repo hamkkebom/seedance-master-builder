@@ -21,6 +21,7 @@
 //                                      model?(V6·V6_WILD·V6_MINI, 기본 V6), variety?(0~4), styleWeight?(0~1), weirdnessConstraint?(0~1) } → { taskId, usedToday, dailyLimit }
 //   GET  /suno/task?id=<taskId>      → { status, done, failed, error, tracks[{ id, title, audioUrl, streamUrl, imageUrl, duration, tags, lyrics }] }
 //   GET  /suno/list                  → { items: [{ taskId, kind, title, at }] } (팀 전체, 14일)
+//   GET  /suno/lyrics-time?id=<taskId>&audio=<곡 id> → { words: [{ w, s, e }], cer } (수노 가사 시간 — 노래 영상 컷 맞추기)
 //   POST /suno/callback?seat=&sig=   수노가 완성 알림을 보내는 곳 — 서명이 맞으면 그 자리에 작업 번호만 채운다 (만들기 답을 못 받았을 때 대비).
 //                                    곡 상태는 메이커가 /suno/task 로 직접 본다
 import postgres from 'https://deno.land/x/postgresjs@v3.4.5/mod.js';
@@ -381,6 +382,32 @@ async function sunoTask(req: Request, url: URL) {
   return json(req, 200, { status, done, failed, error, tracks }, { 'Cache-Control': 'no-store' });
 }
 
+// 가사 시간 — 수노가 노래에 맞춘 단어별 시간(timestamped lyrics). 메이커가 노래 영상의 컷·편 경계를 실제 가사에 맞춘다 (2026-12-08).
+// 이 서버로 만든 곡만 · 단어 글자·시작·끝 초만 돌려준다 (파형은 빼고)
+const SUNO_AUDIO_ID = /^[A-Za-z0-9_-]{6,80}$/;
+async function sunoLyricsTime(req: Request, url: URL) {
+  if (!env('SUNO_API_KEY')) return sunoError(req, 503, '서버에 수노 키가 아직 없어요.');
+  const id = url.searchParams.get('id') || '';
+  const audio = url.searchParams.get('audio') || '';
+  if (!SUNO_TASK_ID.test(id) || !SUNO_AUDIO_ID.test(audio)) return sunoError(req, 400, '작업 번호나 곡 번호가 맞지 않아요.');
+  const [row] = await db()`select 1 from maker.suno_jobs where task_id = ${id}`;
+  if (!row) return sunoError(req, 404, '이 서버로 만든 곡이 아니에요.');
+  const out = await sunoCall('/api/v1/generate/get-timestamped-lyrics', { method: 'POST', body: JSON.stringify({ taskId: id, audioId: audio }) });
+  if (out.code !== 200) {
+    if (out.code === 401 || out.code === 403) return sunoError(req, 502, '서버의 수노 키가 맞지 않아요.');
+    if (out.code === 405 || out.code === 430) return sunoError(req, 429, '수노에 요청이 너무 잦아요. 잠시 뒤 다시 해 주세요.');
+    return sunoError(req, 502, '가사 시간을 받지 못했어요.');
+  }
+  const d = (out.data && typeof out.data === 'object' ? out.data : {}) as Record<string, unknown>;
+  const list = Array.isArray(d.alignedWords) ? d.alignedWords : [];
+  const words = list.filter((w) => w && typeof w === 'object').slice(0, 3000).map((w: Record<string, unknown>) => ({
+    w: typeof w.word === 'string' ? w.word.slice(0, 200) : '',
+    s: Number(w.startS),
+    e: Number(w.endS),
+  })).filter((w) => w.w && Number.isFinite(w.s) && Number.isFinite(w.e));
+  return json(req, 200, { words, cer: Number(d.hootCer) || 0 }, { 'Cache-Control': 'no-store' });
+}
+
 async function sunoList(req: Request) {
   const rows = await db()`
     select task_id, kind, title, at from maker.suno_jobs
@@ -447,6 +474,7 @@ Deno.serve(async (req) => {
       if (rest === 'generate' && req.method === 'POST') return await sunoGenerate(req);
       if (rest === 'task' && req.method === 'GET') return await sunoTask(req, url);
       if (rest === 'list' && req.method === 'GET') return await sunoList(req);
+      if (rest === 'lyrics-time' && req.method === 'GET') return await sunoLyricsTime(req, url);
       return json(req, 404, { error: { message: '허용되지 않은 수노 경로입니다.' } });
     }
     return json(req, 404, { error: '없는 경로입니다.' });

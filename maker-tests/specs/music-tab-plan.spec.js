@@ -36,9 +36,19 @@ async function openSongPlan(page, more = {}) {
     Object.assign({ id: 'song-1', title: '노을 산책', url: SONG_URL, seconds: 95.3, lyrics: '[Verse]\n노을 진 거리', style: 'Korean ballad' }, more));
 }
 /* DeepSeek 가짜 — 받은 요청을 적고 replies 를 차례로 돌려준다 (마지막 것을 되풀이) */
+/* 비평 AI 요청(시스템 글이 [비평 AI]로 시작)은 chats.critic 에 따로 적고 replies.critics 를 돌려준다 (없으면 빈 답 → 채점 건너뜀) */
 function fakeAnswers(chats, replies) {
   return route => {
-    chats.push(JSON.parse(route.request().postData() || '{}'));
+    const body = JSON.parse(route.request().postData() || '{}');
+    const system = String(((body.messages || [])[0] || {}).content || '');
+    if (system.startsWith('[비평 AI]')) {
+      chats.critic = chats.critic || [];
+      chats.critic.push(body);
+      const list = replies.critics || [{}];
+      const answer = list[Math.min(chats.critic.length, list.length) - 1];
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(answer) } }] }) });
+    }
+    chats.push(body);
     const reply = replies[Math.min(chats.length, replies.length) - 1];
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(reply) } }] }) });
   };
@@ -278,7 +288,7 @@ test('노래 영상 기획: 메이커 점검 — 같은 가사 두 번·가사 �
     plan: Object.assign({}, PLAN45, { turn: '6컷 — 그림 속 연필선과 실제 사람이 한 화면에서 겹친다', cuts: [
       plain(1, { section: '전주', lyric: '' }), plain(2), plain(3), plain(4), plain(5), plain(6, { section: '후렴' }),
       plain(7, { section: '후렴' }), plain(8, { section: '후렴' }), plain(9, { section: '후렴' }), plain(10, { section: '후주', lyric: '' })
-    ] })
+    ].map((cut, i) => Object.assign(cut, { act: ['도입', '도입', '전개', '전개', '갈등', '절정', '절정', '해소', '해소', '해소'][i], start: `${i + 1}컷 처음`, end: `${i + 1}컷 끝` })) })   // 3차: 5막·시작/끝 화면까지 갖춘 기획
   };
   const chats = await openKeyMaker(page, [CONCEPTS, bad, good]);
   await openSongPlan(page, { id: 'check-song', title: '노을 산책', lyrics: '[Verse]\n노을 진 거리\n[Chorus]\n너와 함께' });
@@ -308,6 +318,98 @@ test('노래 영상 기획: 메이커 점검 — 같은 가사 두 번·가사 �
   await expect(body).not.toContainText('⚠ 점검');
   await expect(body).toContainText('🔀 전환 컷: 6컷 — 그림 속 연필선과 실제 사람이 한 화면에서 겹친다');
   expect((await mvView(page)).suggestions).toEqual(['좋아요']);
+});
+
+/* 2026-12-08 공개 프로젝트 비교 → 사용자 승인: 5막 뼈대 · 컷의 시작/끝 화면 · 비평 AI 따로 채점 → 미달이면 고쳐 쓰기(두 번까지) */
+const ACTS10 = ['도입', '도입', '전개', '전개', '갈등', '갈등', '절정', '절정', '해소', '해소'];   // 45초 = 30초 6컷 + 15초 4컷
+const fullCut = (i, more) => Object.assign(lyricCut(i), { section: i <= 6 ? '절' : '후렴', act: ACTS10[i - 1], start: `${i}컷 처음`, end: `${i}컷 끝` }, more);
+const PLAN45_FULL = cuts => Object.assign({}, PLAN45, { turn: '7컷 — 연필선이 문가의 남자와 겹친다', cuts });
+const critic = (scores, fixes = []) => ({ scores, fixes });
+
+test('노래 영상 기획: 5막·시작/끝 화면 규칙이 AI 에게 가고, 컷을 다 짜면 비평 AI 가 따로 채점해 미달이면 지적을 붙여 고쳐 쓰게 한다', async ({ page }) => {
+  const cuts = Array.from({ length: 10 }, (_, i) => fullCut(i + 1));
+  cuts[6] = fullCut(7, { start: '연필선이 멈춰 있다', end: '연필선이 문가의 남자와 겹친다' });
+  const noConflict = cuts.map((cut, i) => Object.assign({}, cut, { act: cut.act === '갈등' ? '전개' : cut.act }));
+  const draft = { reply: '초안이에요.', suggestions: ['좋아요'], plan: PLAN45_FULL(noConflict) };
+  const fixed = { reply: '첫 컷을 찻잔 클로즈업으로 바꿨어요.', suggestions: ['좋아요'], plan: PLAN45_FULL(cuts) };
+  const chats = await openKeyMaker(page, Object.assign([CONCEPTS, draft, fixed], { critics: [critic({ hook: 2, turn: 4, ending: 4, repeat: 4, tail: 5 }, ['1컷: 넓은 골목 대신 찻잔 두 개 클로즈업']), critic({ hook: 5, turn: 5, ending: 4, repeat: 4, tail: 5 })] }));
+  await openSongPlan(page, { id: 'act-song', title: '노을 산책', lyrics: '[Verse]\n노을 진 거리\n[Chorus]\n너와 함께' });
+  await expect.poll(() => chats.length).toBe(1);
+  const system = chats[0].messages[0].content;
+  expect(system).toContain('이야기 뼈대는 5막이다: 도입 → 전개 → 갈등 → 절정 → 해소');
+  expect(system).toContain('컷마다 cuts[].start(그 컷의 시작 화면)와 cuts[].end(끝 화면)');
+  expect(system).toContain('"act":"노래 영상일 때만');
+  expect(system).toContain('"start":"노래 영상일 때만');
+  expect(system).toContain('얼굴 클로즈업은 쓰지 않는다');
+  expect(system).not.toContain('얼굴·손·소품처럼');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.fill('#mvInput', '1번으로 짜 줘');
+  await page.locator('#mvInput').press('Enter');
+  await expect.poll(() => (chats.critic || []).length).toBe(2);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  expect(chats.length).toBe(3);
+  expect(chats.critic[0].messages[0].content).toContain('얼굴 클로즈업·입 움직임·노래 부르기·립싱크는 고칠 방법으로 내지 않는다');
+  expect(chats.critic[0].messages[1].content).toContain('"act":"도입"');
+  const ask = chats[2].messages.at(-1).content;
+  expect(ask).toContain('[비평 AI 채점 — 고쳐 쓰기 1/2]');
+  expect(ask).toContain('1컷: 넓은 골목 대신 찻잔 두 개 클로즈업');
+  expect(ask).toContain('5막 중 빠진 막: 갈등');
+  const body = page.locator('body');
+  await expect(body).toContainText('🧐 비평 AI: 훅 5 · 전환 5 · 결말 4 · 반복 4 · 끝 여운 5 (25점 중 23점, 통과 · 고쳐 쓰기 1번)');
+  await expect(body).toContainText('【절정】 컷 7');
+  await expect(body).toContainText('▶ 연필선이 멈춰 있다 → 연필선이 문가의 남자와 겹친다');
+  await expect(body).not.toContainText('⚠ 점검');
+  const v = await mvView(page);
+  expect(v.messages.at(-1).text).toContain('초안이에요.');   // 처음 답은 그대로
+  expect(v.messages.at(-1).text).toContain('✏ 고쳐 쓴 곳: 첫 컷을 찻잔 클로즈업으로 바꿨어요.');
+  expect(v.messages.at(-1).text).toContain('🧐 비평 AI 채점: 훅 5');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:act-song')));
+  expect(saved.review.pass).toBe(true);
+  expect(saved.plan.cuts[6]).toMatchObject({ act: '절정', start: '연필선이 멈춰 있다', end: '연필선이 문가의 남자와 겹친다' });
+});
+
+test('노래 영상 기획: 수노 가사 시간을 받으면 편 경계를 가사 줄 사이(후렴 시작)에 두고, 컷별 가사 표를 AI 에게 주고, 어긋난 컷을 점검한다', async ({ page }) => {
+  const word = (w, s, e) => ({ w, s, e });
+  const words = [word('[Verse]\n노을 ', 2, 3), word('진 거리', 3.1, 5), word('\n너의 이름', 6, 9), word('\n부르던 밤', 12, 15), word('\n[Chorus]\n너와 ', 27.4, 29), word('함께', 29.1, 31), word('\n별을 세던', 33, 36)];
+  const asked = [];
+  const cuts = Array.from({ length: 11 }, (_, i) => fullCut(i + 1, { lyric: i === 0 ? '노을 진 거리' : '', act: ['도입', '도입', '전개', '전개', '갈등', '갈등', '절정', '절정', '해소', '해소', '해소'][i] }));
+  const draft = { reply: '초안이에요.', suggestions: [], plan: Object.assign({}, PLAN45_FULL(cuts), { songStart: 0 }) };
+  const pass = critic({ hook: 5, turn: 5, ending: 5, repeat: 5, tail: 5 });
+  await openKeyMaker(page, []);
+  const chats = [];
+  const replies = Object.assign([CONCEPTS, draft, draft, draft], { critics: [pass] });
+  await page.evaluate(proxy => { window.SeedanceRoute = { proxy, via: 'server' }; }, PROXY);
+  await page.route(`${PROXY}/deepseek/**`, fakeAnswers(chats, replies));
+  await page.route(`${PROXY}/suno/lyrics-time**`, route => {
+    asked.push({ url: route.request().url(), auth: route.request().headers().authorization });
+    route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ words, cer: 0.3 }) });
+  });
+  await openSongPlan(page, { id: 'task123456:audio-abcdef', title: '노을 산책', lyrics: '[Verse]\n노을 진 거리\n너의 이름\n부르던 밤\n[Chorus]\n너와 함께\n별을 세던' });
+  await expect(page.locator('body')).toContainText('⏱ 수노에서 가사 시간(5줄)을 받았어요');
+  expect(asked[0].url).toContain('/suno/lyrics-time?id=task123456&audio=audio-abcdef');
+  expect(asked[0].auth).toBe('Bearer sk-test-live-0000');
+  await expect.poll(() => chats.length).toBe(1);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.fill('#mvInput', '1번으로 짜 줘');
+  await page.locator('#mvInput').press('Enter');
+  await expect.poll(() => (chats.critic || []).length).toBe(3);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  const body = page.locator('body');
+  await expect(body).toContainText('45초 — 1편 27초 + 2편 18초');   // 30초가 아니라 후렴이 시작하는 27초에서 나눈다
+  await expect(body).toContainText('⏱ 가사 시간: 수노에서 받음 (5줄)');
+  await expect(body).toContainText('⚠ 점검: 실제 노래 시간과 가사가 어긋난 컷: 2·3·4·7·8컷');
+  await expect(body).not.toContainText('가사 없는 컷이');   // 가사 없는 컷 개수는 실제 노래가 정한다
+  expect(chats.length).toBe(4);
+  const rewrite = chats[2].messages.at(-1).content;
+  expect(rewrite).toContain('컷별 가사(실제 시간');
+  expect(rewrite).toContain('1컷 1편 0-4초: 「노을 진 거리」 [절]');
+  expect(rewrite).toContain('7컷 2편 27-30초: 「너와 함께」 [후렴]');
+  expect(rewrite).toContain('(점수는 통과 — 메이커 점검에 걸린 곳만 고친다)');
+  expect(rewrite).toContain('편 나누기: 1편 0~27초 6컷, 2편 27~45초 5컷');
+  await expect(body).toContainText('고쳐 쓰기 2번');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:task123456:audio-abcdef')));
+  expect(saved.song.times.map(line => line.t)).toEqual(['노을 진 거리', '너의 이름', '부르던 밤', '너와 함께', '별을 세던']);
+  expect(saved.plan.breaks).toEqual([27, 18]);
 });
 
 test('노래 영상 기획: 「가사 없이 기획」은 가사를 지어내지 말라고 알리고 시작한다 · 배경음악은 가사 칸 없이 바로 시작한다', async ({ page }) => {
