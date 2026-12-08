@@ -4004,7 +4004,11 @@ function setAIComposerBusy(busy) {
   if (composer) composer.setAttribute('aria-busy', busy ? 'true' : 'false');
 }
 
+/* 지금 메이커 내용에 붙일 참조: null = 대화 탭 사진(기본), { refs: [...] } = 이것만, { block: '안내' } = 만들기 창으로 만들 수 없다.
+   메이커를 AI 구성으로 새로 채우면 지운다 — 채운 탭이 바로 뒤에 다시 알린다 */
+window.SeedanceMakerRefs = null;
 function applyAIComposition(candidate) {
+  window.SeedanceMakerRefs = null;
   makerSceneSeq += 1;
   makerSongPart = null;   // 노래 구간은 부른 쪽이 적용한 뒤 다시 붙인다 (setMakerSongPart)
   makerPartInfo = null;   // 편 정보도 (setMakerPartInfo)
@@ -4221,6 +4225,8 @@ async function composeWithAI(apiKey, model, userRequest, opts, plan) {
   }
   const enforced = plan ? enforcePlanOnComposition(validation.value, task, plan, baseline ? baselineFor(baseline) : null) : null;
   const finalValue = enforced ? enforced.value : validation.value;
+  /* shouldApply: 기다리는 사이 화면이 바뀌었으면(로그아웃·비우기) 메이커를 건드리지 않고 null 을 돌려준다 */
+  if (typeof opts.shouldApply === 'function' && !opts.shouldApply()) return null;
   applyAIComposition(finalValue);
   setAIStatus('success', `${AI_TASK_LABELS[task]} 결과의 축·콘텐츠·타임라인을 검증하고 적용했습니다.${plan ? '' : ' API 파라미터는 변경하지 않았습니다.'}`);
   return { task, value: finalValue, enforced, baseline };
@@ -8593,7 +8599,7 @@ function upNormalizeBrief(raw, previous) {
   if (!isPlainObject(raw)) return brief;
   if (typeof raw.feedback === 'string') brief.feedback = raw.feedback.trim().slice(0, 4000);
   if (typeof raw.keep === 'string') brief.keep = raw.keep.trim().slice(0, 1500);
-  if (raw.seconds === null) brief.seconds = null;
+  if (raw.seconds === null) { brief.seconds = null; delete brief.asked; }   // A 길이대로 — 지난번에 말한 길이는 잊는다
   else if (raw.seconds !== undefined) {
     const seconds = Math.round(Number(raw.seconds));
     if (Number.isFinite(seconds) && seconds > 0) {
@@ -8937,8 +8943,10 @@ async function upBuild() {
     upState.result = Object.assign({}, payload, { seconds, plan: planCard, keepVoice, usePhoto });
     upRenderResult(upState.result, false);
     upStatus('loading', '2/2 DeepSeek가 B 기획을 메이커 44축·컷 대본으로 구성하고 있습니다...');
-    await runAIComposer(credentials.apiKey, credentials.model, upComposerRequest(planCard, analysisText, feedback, keep, payload.voiceNote, payload.musicNote, keepVoice, usePhoto), { plan: planCard });
-    if (gen !== upGen) return;   // 기다리는 사이 비웠다(로그아웃·새로 시작) — 길이·비율·소리는 건드리지 않는다
+    await runAIComposer(credentials.apiKey, credentials.model, upComposerRequest(planCard, analysisText, feedback, keep, payload.voiceNote, payload.musicNote, keepVoice, usePhoto), { plan: planCard, shouldApply: () => gen === upGen });
+    if (gen !== upGen) return;
+    /* A 목소리·사진을 쓰는 B 는 만들기 창(음성 참조 없음)으로 만들 수 없다 — 복사 단추 등 다른 입구도 막는다 */
+    window.SeedanceMakerRefs = upNeedsRefs(upState.result) ? { block: upRefsNote(upState.result) } : { refs: [] };   // 기다리는 사이 비웠다(로그아웃·새로 시작) — 길이·비율·소리는 건드리지 않는다
     /* 길이·비율은 A(또는 입력한 길이)에 맞춘다. 컷 수는 구성할 때와 같다. 소리 생성은 켠다 (광고 B는 대사·노래가 있다) */
     setMakerDurationSeconds(seconds);
     setMakerRatio(ratio);
@@ -8949,7 +8957,9 @@ async function upBuild() {
     const changed = (payload.changes || []).filter(item => isPlainObject(item) && item.change).slice(0, 6).map(item => `· ${planText(item.change, 200)}`);
     /* 사용자가 원한 길이(또는 A 길이)를 10~30초에 맞춰 바꿨으면 알린다 */
     const asked = upBrief.asked || (upBrief.seconds ? 0 : Math.round(upState.seconds || Number(upState.analysis && upState.analysis.seconds) || 0));
-    const trimmed = asked && asked !== seconds ? [`⚠ ${asked}초는 한 번에 만들 수 없어 ${seconds}초로 만들었어요 (B는 10~30초).`] : [];
+    const trimmed = !asked || asked === seconds ? []
+      : asked > seconds ? [`⚠ ${asked}초는 한 번에 만들 수 없어 ${seconds}초로 줄였어요 (B는 10~30초).`]
+        : [`⚠ ${asked}초는 너무 짧아 ${seconds}초로 늘렸어요 (B는 10~30초).`];
     upChat.push({
       role: 'assistant',
       text: [`영상 B 프롬프트를 메이커에 적용했어요 — ${seconds}초 · ${ratio} · 컷 ${planCard.cuts.length}개${refs}.`]
@@ -9090,7 +9100,7 @@ const FILE_MODE = location.protocol === 'file:';
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 let ready = false, boards = [], pollTimer = null, busy = false, costSeq = 0;
-let listOk = false, listedAt = 0;   // 콘티 목록을 마지막으로 제대로 받았나 · 그때
+let listOk = false, listedAt = 0, listFailed = false, listSeq = 0;   // listFailed: 마지막 불러오기가 실패했다 · listSeq: 늦게 온 옛 목록은 버린다   // 콘티 목록을 마지막으로 제대로 받았나 · 그때
 /* 대화: 말풍선 { role, text, suggestions, board: { id, style, count } } · 기획 카드 · 마지막으로 장면을 채운 카드 */
 let talk = [], plan = null, composedSig = '', drawnSig = '', thinking = '', failedText = null, boardStyle = 'photo';
 /* 장면을 채운 그때의 메이커 서명 · 구성이 고른 축(다시 그려도 흔들리지 않게 — 기획 카드에는 넣지 않는다) · 대화 세대 */
@@ -9237,7 +9247,7 @@ function passLost(error) {
   return true;
 }
 /* 대화 기획 카드의 컷이 다 정해졌는지 (장면 문장은 그릴 때 메이커 구성으로 채운다) */
-const LONG_PLAN_TEXT = '콘티는 한 장에 30초(6컷)까지 그려요. 길이를 30초 이하로 줄여 달라고 말해 주세요. 긴 영상은 「💬 자유대화」·「🎵 음악」 탭에서 편으로 나눠 마무리한 뒤, 여기서 「🎨 콘티 그리기」를 누르면 메이커에 떠 있는 편을 그려요.';
+const LONG_PLAN_TEXT = '이 탭의 기획은 한 장에 30초(6컷)까지 그려요. 길이를 30초 이하로 줄여 달라고 말해 주세요. 긴 영상(노래 영상 등)은 「💬 자유대화」·「🎵 음악」 탭에서 편으로 나눠 마무리한 뒤, 여기서 「🎨 콘티 그리기」를 누르면 메이커에 떠 있는 편 하나(노래 영상 편은 45초까지)를 그려요.';
 function planComplete(card) {
   if (!card || !card.duration) return false;
   let target = 0;
@@ -9316,7 +9326,8 @@ function makeVideo(info) {
   const item = boards.find(board => board.id === info.id);
   if (!item || item.status !== 'completed' || !item.image_url) { setAIStatus('error', '콘티를 아직 그리는 중이에요. 다 그려지면 눌러 주세요.'); return; }
   /* 영상은 늘 지금 메이커의 프롬프트로 만든다 — 그린 때의 메이커 서명(표에 남김)과 다르면 묻는다 (목록의 지난 콘티도) */
-  const drawnFrom = (tables()[info.id] || {}).sig || '';
+  const table = tables()[info.id] || {};
+  const drawnFrom = table.sig || '';
   const ask = !drawnFrom
     ? '이 콘티는 지금 메이커 내용으로 그렸는지 확인할 수 없어요 — 지금 만들면 이 콘티와 다른 영상이 나올 수 있어요. 그래도 지금 메이커 내용으로 만들까요?'
     : drawnFrom !== makerSig()
@@ -9328,7 +9339,9 @@ function makeVideo(info) {
   /* 노래 영상의 한 편을 그렸으면 그 편만 고른 창으로 (모든 편이 체크되면 값이 몇 배로 나온다) */
   let parts = null;
   try { const vp = window.SeedanceVideoPlan ? window.SeedanceVideoPlan() : null; if (vp && vp.shown > 0) parts = [vp.shown]; } catch (e) { parts = null; }
-  window.dispatchEvent(new CustomEvent('seedance:make-video', { detail: Object.assign({ refs: refsFor() }, parts ? { parts } : {}) }));
+  /* 참조는 그린 때를 따른다 (그 뒤 새 기획 대화를 시작해도) — 예전 표에는 기록이 없어 지금 기준 */
+  const refs = typeof table.photos === 'number' ? (table.photos ? photoRefs() : []) : refsFor();
+  window.dispatchEvent(new CustomEvent('seedance:make-video', { detail: Object.assign({ refs }, parts ? { parts } : {}) }));
 }
 function renderList() {
   const list = $('sbList');
@@ -9364,9 +9377,9 @@ function renderList() {
 async function load() {
   clearTimeout(pollTimer);
   if (!ready) return;
-  const gen = session;
-  try { const r = await call('/storyboard/list'); if (gen !== session) return; boards = Array.isArray(r.items) ? r.items : []; listOk = true; listedAt = Date.now(); renderList(); renderTalk(); }
-  catch (e) { if (gen === session) { listOk = false; renderTalk(); if (!passLost(e)) setState(String(e.message || e), true); } return; }
+  const gen = session, seq = ++listSeq;
+  try { const r = await call('/storyboard/list'); if (gen !== session || seq !== listSeq) return; boards = Array.isArray(r.items) ? r.items : []; listOk = true; listFailed = false; listedAt = Date.now(); renderList(); renderTalk(); }
+  catch (e) { if (gen === session && seq === listSeq) { listOk = false; listFailed = true; renderTalk(); if (!passLost(e)) setState(String(e.message || e), true); } return; }
   const fresh = talk.some(message => message.board && !boards.some(item => item.id === message.board.id) && Date.now() - (message.board.at || 0) < 180000);   // 막 부탁해 아직 목록에 없다
   if (fresh || boards.some(item => ACTIVE.includes(item.status))) pollTimer = setTimeout(load, window.SeedanceTestPollMs || 6000);
 }
@@ -9401,8 +9414,7 @@ async function refresh() {
 }
 let pending = null;   // 서버에서 접수됐는지 모르는 콘티 { sig, id } — 같은 내용으로 다시 누르면 같은 번호로 보내 서버가 두 번 만들지 않는다
 /* 콘티 한 장 부탁하기 → 작업 번호 (기다리는 동안 로그아웃·다시 로그인했으면 null). 실패하면 알아들을 말로 던진다 */
-async function submit(style, cuts, layout, ratio, images) {
-  const sig = makerSig();   // 그린 때의 메이커 — 「이 콘티로 영상 만들기」가 지금과 같은지 본다
+async function submit(style, cuts, layout, ratio, images, sig) {   // sig: 컷을 읽은 때의 메이커 — 「이 콘티로 영상 만들기」가 지금과 같은지 본다
   const body = JSON.stringify({ prompt: boardPrompt(style, cuts, layout, ratio, images.length), aspect_ratio: layout.sheet, images });
   const server = viaServer();
   const gen = session;
@@ -9413,7 +9425,7 @@ async function submit(style, cuts, layout, ratio, images) {
     const r = await call('/storyboard', { method: 'POST', body }, { long: true, requestId });
     if (gen !== session) return null;
     pending = null;
-    saveTable(r.id, { at: Date.now(), style, ratio, sig, rows: cuts.map(cut => ({ time: cut.time, cam: cut.cam, scene: cut.scene, dialog: cut.dialog })) });
+    saveTable(r.id, { at: Date.now(), style, ratio, sig, photos: images.length, rows: cuts.map(cut => ({ time: cut.time, cam: cut.cam, scene: cut.scene, dialog: cut.dialog })) });
     /* 같은 번호로 다시 보냈더니 목록에 이미 있던 콘티 번호가 왔다 = 앞서 누른 것이 접수돼 있었다.
        목록에 없던 번호면 서버가 이번에 새로 그린 것이다 → 보통 안내. 번호는 이제 버렸으니 다음 누르기는 새 요청이다 */
     const already = reused && !!r && listed.has(r.id);
@@ -9456,8 +9468,9 @@ async function draw() {
       const shape = `${plan.duration}|${plan.ratio}`;
       if (shape !== pinnedFor) { pinnedAxes = {}; pinnedFor = shape; }
       const card = Object.assign({}, plan, { axes: Object.assign({}, pinnedAxes, plan.axes) });
-      const result = await runAIComposer(credentials.apiKey, credentials.model, composeRequest(card), { plan: card });
-      if (gen !== session) return;
+      const result = await runAIComposer(credentials.apiKey, credentials.model, composeRequest(card), { plan: card, shouldApply: () => gen === session && myTalk === talkGen });
+      if (!result || gen !== session || myTalk !== talkGen) return;
+      window.SeedanceMakerRefs = { refs: [] };   // 기획으로 채운 메이커 — 대화 탭 사진을 붙이지 않는다 (refsFor 와 같다)
       if (plan.ratio && (result.task === 't2v' || result.task === 'r2v')) setMakerRatio(plan.ratio);
       pinnedAxes = {};
       Object.entries(result.value.axes).forEach(([axisId, keys]) => { pinnedAxes[axisId] = keys.slice(); });
@@ -9465,6 +9478,7 @@ async function draw() {
       composedMaker = makerSig();
     }
     const cuts = readCuts();
+    const sig = makerSig();   // 컷을 읽은 지금 — 확인 창을 기다리는 사이 메이커가 바뀌어도 이 컷으로 그렸다고 남긴다
     if (!cuts.some(cut => cut.scene)) throw new Error('컷 장면이 비어 있어 그릴 수 없어요. 다시 해 주세요.');
     const ratio = videoRatio();
     const layout = sheetLayout(cuts.length, ratio);
@@ -9473,7 +9487,7 @@ async function draw() {
     renderTalk(true);
     let cost = '';
     try { cost = await costOf(layout.sheet, images.length); } catch (e) { if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none)); }
-    if (gen !== session) { setAIStatus('default', '로그인 상태가 바뀌어 콘티 그리기를 멈췄어요.'); return; }
+    if (gen !== session || myTalk !== talkGen) { setAIStatus('default', '로그인 상태가 바뀌어 콘티 그리기를 멈췄어요.'); return; }
     $('sbCost').textContent = cost;
     thinking = '';
     renderTalk(true);
@@ -9481,7 +9495,7 @@ async function draw() {
     thinking = '콘티 그리기를 부탁하고 있어요';
     renderTalk(true);
     setAIStatus('loading', '콘티 그리기를 부탁하고 있습니다...');
-    const id = await submit(boardStyle, cuts, layout, ratio, images);
+    const id = await submit(boardStyle, cuts, layout, ratio, images, sig);
     if (!id) { setAIStatus('default', '로그인 상태가 바뀌어 콘티 그리기를 멈췄어요.'); return; }
     if (myTalk !== talkGen) return;   // 그리는 사이 대화를 비웠으면(로그아웃) 새 대화에 끼워 넣지 않는다
     drawnSig = composedSig;
@@ -9510,7 +9524,7 @@ const BOARD_RULES = [
   'draw: 사용자가 콘티를 그리라고(다시 그리라고) 분명히 말했을 때만 true(예: "그려 줘", "콘티 보여 줘", "다시 그려", "알아서 채워서 그려 줘"). 그 밖에는 false. 사용자가 맡기면 빈 칸을 네가 채우고 draw를 true로 한다.',
   'boardStyle: 기본 "photo"(실사 스틸 — 영상과 같은 느낌). 사용자가 연필·스케치 콘티를 원하면 "pencil".',
   '[컨텍스트]의 "콘티" 줄이 지금 콘티 상태다. 콘티를 그린 뒤 사용자가 "3번 컷 더 가까이"처럼 고치면 plan.cuts의 그 컷만 고치고, reply에서 무엇을 바꿨는지 말한 뒤 다시 그릴지 묻는다. 그림이 마음에 든다고 하면 「🎞 이 콘티로 영상 만들기」를 누르면 된다고 알려 준다. 영상은 콘티 그림을 붙이지 않고 이 콘티를 그린 프롬프트로 만든다 — 그림을 붙이면 빛·질감이 그림 수준으로 눌린다. "그림대로 똑같이 나오느냐"고 물으면 컷 구성은 같지만 화면은 새로 만들어진다고 말한다.',
-  '콘티 한 장은 30초(6컷)까지다. plan.total은 쓰지 않고 duration은 30s 이하로 둔다. 사용자가 30초보다 긴 영상을 원하면 이 탭에서는 30초 이하로 줄여 짜자고 제안하고, 긴 영상(노래 영상 등)은 「💬 자유대화」·「🎵 음악」 탭에서 편으로 나눠 마무리한 뒤 이 탭의 「🎨 콘티 그리기」를 누르면 메이커에 떠 있는 편을 그린다고 알린다.',
+  '이 탭의 기획으로 그리는 콘티 한 장은 30초(6컷)까지다. plan.total은 쓰지 않고 duration은 30s 이하로 둔다. 사용자가 30초보다 긴 영상을 원하면 이 탭에서는 30초 이하로 줄여 짜자고 제안하고, 긴 영상(노래 영상 등)은 「💬 자유대화」·「🎵 음악」 탭에서 편으로 나눠 마무리한 뒤 이 탭의 「🎨 콘티 그리기」를 누르면 메이커에 떠 있는 편을 그린다고 알린다.',
   '출력 json의 맨 바깥에 "draw":false,"boardStyle":"photo"를 함께 넣는다.'
 ].join('\n');
 function rulesText() {
@@ -9571,9 +9585,9 @@ function boardBubble(info, locked) {
     video.addEventListener('click', () => makeVideo(info));
     actions.appendChild(video);
     bubble.appendChild(actions);
-  } else if (!item && !listOk) {
+  } else if (!item && listFailed) {
     bubble.textContent = `콘티 목록을 불러오지 못해 이 콘티(${label})를 확인할 수 없어요 — 연결을 확인하고 「↻ 새로고침」을 눌러 주세요.`;
-  } else if (!item && listedAt - (info.at || 0) >= 180000) {
+  } else if (!item && listOk && listedAt - (info.at || 0) >= 180000) {
     /* 목록에 없는 콘티: 부탁하고 3분 뒤에 받은 목록에도 없으면 계속 돌지 않고 알린다 (계정이 바뀌었거나 지워짐) */
     bubble.textContent = `이 콘티(${label})를 목록에서 찾지 못했어요 — 계정이 바뀌었거나 지워졌을 수 있어요.`;
   } else if (!item || ACTIVE.includes(item.status)) {
@@ -9742,11 +9756,13 @@ window.addEventListener('seedance:logout', () => {
   clearTalk();
   if (!SERVER) { renderTalk(); renderGo(); return; }
   session++; clearTimeout(pollTimer); ready = false; boards = []; pending = null; busy = false;
+  listOk = false; listFailed = false; listedAt = 0;
   renderList(); setState('로그인하면 콘티를 만들 수 있어요.', true); renderGo(); renderTalk();
 });
 window.addEventListener('seedance:login', () => {
   if (!SERVER) return;
   session++; clearTimeout(pollTimer); boards = []; pending = null; busy = false;
+  listOk = false; listFailed = false; listedAt = 0;
   renderList(); if (boardShown()) refresh();
 });
 // 시험·다른 스크립트에서 콘티 프롬프트를 볼 수 있게 (만들지는 않음)
@@ -11365,7 +11381,7 @@ function waitForHelper(untilReady = false) {
     if (untilReady ? canUse() : helper.found) {
       clearInterval(waitTimer); load(); closeSetup();
       if (canUse()) showToast('🎞 Higgsfield 도우미와 연결했어요');
-      if (canUse() && makeWhenReady) { makeWhenReady = false; openConfirm(); }
+      if (canUse() && makeWhenReady) { makeWhenReady = false; openAsked(); }
     }
   }, window.SeedanceTestPollMs || 3000);
 }
@@ -12097,12 +12113,16 @@ async function refreshBalance() {
 function openConfirm() {
   const dlg = $('hfConfirm');
   if (!dlg || !canUse()) return;
+  /* 음성 참조가 꼭 필요한 메이커 내용(영상 업그레이드의 r2v B)은 이 창으로 만들 수 없다 */
+  const blocked = !refsGiven && window.SeedanceMakerRefs && window.SeedanceMakerRefs.block;
+  if (blocked) { showToast(blocked, true); return; }
   dlg.dataset.mode = 'new';
   dlg.classList.remove('finalize');
   $('hfConfirmTitle').textContent = '🎞 영상을 만들까요?';
   $('hfGo').textContent = '🎞 만들기';
-  // 대화에 넣은 사진을 참조 사진으로 그대로 (메이커 프롬프트의 图1·图2… 순서)
-  try { refs = (refsGiven || (window.SeedanceChatPhotos ? window.SeedanceChatPhotos() : [])).filter(src => /^data:image\/(png|jpeg|webp);base64,/.test(src)).slice(0, MAX_REFS); } catch (e) { refs = []; }
+  // 대화에 넣은 사진을 참조 사진으로 그대로 (메이커 프롬프트의 图1·图2… 순서) — 메이커를 채운 탭이 정해 두었으면 그것
+  const makerRefs = refsGiven ? null : window.SeedanceMakerRefs;
+  try { refs = (refsGiven || (makerRefs && Array.isArray(makerRefs.refs) ? makerRefs.refs : null) || (window.SeedanceChatPhotos ? window.SeedanceChatPhotos() : [])).filter(src => /^data:image\/(png|jpeg|webp);base64,/.test(src)).slice(0, MAX_REFS); } catch (e) { refs = []; }
   renderRefs();
   $('hfBoardPick').hidden = true;
   const text = (typeof lastPromptCn === 'string' && lastPromptCn) ? lastPromptCn : (($('promptOut') || {}).textContent || '');
@@ -12703,15 +12723,27 @@ function createBusy() { return !!creating && creating.session === session; }
 let stayHere = false;
 let pickOnly = null;
 let refsGiven = null;   // { refs: [...] } 로 연 창 — 대화 탭의 사진 대신 이것을 붙인다
-window.addEventListener('seedance:make-video', event => {
-  const d = (event && event.detail) || {};
-  if (!canUse()) { if (d.stay) showToast('영상 서버에 연결되지 않았어요 — 「🎞 생성 결과」에서 연결을 확인해 주세요', true); else { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } } return; }
-  stayHere = !!d.stay;
+let askedWhileOff = null;   // 연결이 안 된 채 부탁받은 { parts, refs, at } — 연결 뒤 「영상 만들기」로 열 때 쓴다
+function openWith(d) {
   pickOnly = Array.isArray(d.parts) && d.parts.length ? d.parts.map(Number) : null;
   refsGiven = Array.isArray(d.refs) ? d.refs : null;
-  openConfirm();
-  pickOnly = null;
-  refsGiven = null;
+  try { openConfirm(); } finally { pickOnly = null; refsGiven = null; }
+}
+function openAsked() {
+  const d = askedWhileOff && Date.now() - askedWhileOff.at < 10 * 60 * 1000 ? askedWhileOff : {};
+  askedWhileOff = null;
+  openWith(d);
+}
+window.addEventListener('seedance:make-video', event => {
+  const d = (event && event.detail) || {};
+  if (!canUse()) {
+    askedWhileOff = { parts: d.parts, refs: d.refs, at: Date.now() };
+    if (d.stay) showToast('영상 서버에 연결되지 않았어요 — 「🎞 생성 결과」에서 연결을 확인해 주세요', true); else { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } }
+    return;
+  }
+  askedWhileOff = null;
+  stayHere = !!d.stay;
+  openWith(d);
 });
 /* 음악 탭이 편 완성 여부를 다시 보고 싶을 때 */
 window.addEventListener('seedance:video-refresh', () => { if (canUse()) load(); });
@@ -12737,9 +12769,9 @@ $('hfConfirm').addEventListener('keydown', event => { if (event.key === 'Escape'
 $('hfRefresh').addEventListener('click', () => load(true));   // 직접 누른 때는 허용 전이어도 한 번 접속해 본다
 $('hfMakeBtn').addEventListener('click', async () => {
   stayHere = AITabs.active === 'music';   // 음악 탭에서 누르면 그 탭에 남는다
-  if (canUse()) return openConfirm();
+  if (canUse()) return openAsked();
   await probe(true);   // 그 사이 켜졌을 수 있다 (직접 누른 때라 허용 전이어도 접속해 본다)
-  if (canUse()) return openConfirm();
+  if (canUse()) return openAsked();
   if (helper.found || routeMode() !== 'helper') { AITabs.select('results'); return; }   // 연결·로그인 문제(팀 서버 포함) → 결과 탭의 안내를 보인다
   makeWhenReady = true;
   showToast('도우미가 꺼져 있어 다시 켜고 있어요… 「열기」를 묻는 창이 뜨면 허용해 주세요');
@@ -12793,7 +12825,7 @@ window.addEventListener('seedance:helper-ready', () => { if (!canUse() && routeM
 window.addEventListener('seedance:logout', () => {
   if (!SERVER) return;   // 서버 주소가 없으면 예전 그대로 (도우미 연결을 유지)
   session++; clearTimeout(pollTimer); clearInterval(waitTimer); clearInterval(accountPoll);
-  makeWhenReady = false; pendingCreate = null;
+  makeWhenReady = false; pendingCreate = null; askedWhileOff = null;
   items = []; lastStatus = null; unseen = 0;
   helper = { found: false, paired: false, cli: false, account: null, checked: true };
   window.SeedanceHF = { connected: false };

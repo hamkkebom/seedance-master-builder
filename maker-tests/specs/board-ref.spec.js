@@ -108,6 +108,24 @@ test('만들기 창은 refs 를 주면 그것만 붙이고, 콘티 탭의 「이
   await expect.poll(() => page.evaluate(() => window.__got())).toEqual({ refs: await page.evaluate(() => window.SeedanceChatPhotos()), parts: [2] });
 });
 
+test('메이커를 채운 탭이 막아 둔 내용(r2v B)은 어느 입구로도 만들기 창을 열지 않고, 정해 둔 참조가 있으면 그것을 쓴다', async ({ page }) => {
+  await openWebMaker(page);
+  await page.evaluate(photo => {
+    window.SeedanceChatPhotos = () => [photo];
+    window.SeedanceMakerRefs = { block: '이 B는 참조(r2v) — 프롬프트를 복사해 Seedance에 직접 올려 주세요.' };
+  }, 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:make-video')));
+  await expect(page.locator('#toastMsg')).toContainText('Seedance에 직접 올려 주세요');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  await page.evaluate(() => document.getElementById('hfMakeBtn').click());   // 「영상 만들기」 단추도
+  await page.waitForTimeout(300);
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  /* 메이커를 기획으로 채운 탭이 「사진 없음」으로 정해 두면 대화 탭 사진을 붙이지 않는다 */
+  await page.evaluate(() => { window.SeedanceMakerRefs = { refs: [] }; window.dispatchEvent(new CustomEvent('seedance:make-video')); });
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+  await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(0);
+});
+
 test('예전 판 도우미(v5)면 콘티를 가져오지 않고 새 판 설치를 안내한다', async ({ page }) => {
   const sent = await openWebMaker(page, { version: 5 });
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:make-video')));
