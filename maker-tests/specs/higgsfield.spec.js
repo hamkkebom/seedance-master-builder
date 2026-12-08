@@ -370,7 +370,7 @@ test('영상 만들기: Happy Wan — 아는 도우미(8판)에서만 고르고,
   await expect(page.locator('#hfDur')).toHaveValue('30');
 });
 
-test('영상 만들기: Happy Wan 으로 보낼 때만 첨부를 「图片1」로 부르고, 노래 영상의 얼굴·입 금지를 맨 앞과 컷마다 쓴다 (공식 문서 — 네거티브 칸 없음)', async ({ page }) => {
+test('영상 만들기: Happy Wan 으로 보낼 때만 첨부를 「图片1」로 부르고, 얼굴·입 금지는 보낼 때 덧붙이지 않는다 (기획의 선택대로 메이커가 쓴다 — 모든 모델 공통)', async ({ page }) => {
   let sent;
   await openWebMaker(page, '', async () => { sent = await fakeHelper(page, { version: 8 }); });
   await pair(page);
@@ -389,9 +389,7 @@ test('영상 만들기: Happy Wan 으로 보낼 때만 첨부를 「图片1」�
   const wan = await send('happy_wan');
   expect(wan).toContain('图片1是女孩');
   expect(wan).not.toContain('图 1');
-  expect(wan.split('\n')[1]).toMatch(/^【禁止】全片不出现人物面部特写/);
-  expect(wan).toContain('镜头 1(0-5秒)：女孩走在雨中（不拍面部特写，人物不张嘴、不唱歌）。');
-  expect(wan).toContain('镜头 2：手拿伞（不拍面部特写，人物不张嘴、不唱歌）。');
+  expect(wan).toBe(song.replace('图 1', '图片1'));   // 얼굴 허용(nolip·sing) 기획에 Happy Wan 만 금지를 덧붙이지 않는다
   /* Seedance 는 화면의 프롬프트 그대로 */
   await page.click('#aiTabChat');
   expect(await send('seedance_2_5')).toBe(song);

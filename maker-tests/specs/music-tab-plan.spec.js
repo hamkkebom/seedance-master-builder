@@ -349,7 +349,8 @@ test('노래 영상 기획: 5막·시작/끝 화면 규칙이 AI 에게 가고, 
   await expect.poll(() => (chats.critic || []).length).toBe(2);
   await page.waitForFunction(() => !AITabs.isBusy());
   expect(chats.length).toBe(3);
-  expect(chats.critic[0].messages[0].content).toContain('얼굴 클로즈업·입 움직임·노래 부르기·립싱크는 고칠 방법으로 내지 않는다');
+  expect(chats.critic[0].messages[0].content).toContain('얼굴·입은 기획 카드의 face를 따른다');   // 얼굴·입은 기획마다 — 정하지 않은 카드는 hide
+  expect(chats.critic[0].messages[1].content).toContain('"face":"hide"');
   expect(chats.critic[0].messages[1].content).toContain('"act":"도입"');
   const ask = chats[2].messages.at(-1).content;
   expect(ask).toContain('[비평 AI 채점 — 고쳐 쓰기 1/2]');
