@@ -789,3 +789,77 @@ test('음악 탭: 지난 곡을 목록에서 열어도 가사를 넘긴다 — �
   expect(song.lyrics).toBe('[Verse]\n수노에 남아 있던 가사');
   expect(song.style).toBe('lofi');
 });
+
+/* ================= 음악감독 (feat/music-director) ================= */
+const callTest = (page, name, ...args) => page.evaluate(([n, a]) => window.__muTest[n](...a), [name, args]);
+
+test('음악감독 M3: 작사 규칙에 감독 기준·발음·괄호 코러스 규칙이 있고, 받침 규칙은 없다', async ({ page }) => {
+  const st = await setup(page);
+  await talkUntilCard(page);
+  const system = st.chats[0].messages[0].content;
+  expect(system).toContain('[작사 — 감독 기준]');
+  expect(system).toContain('부르는 소리대로 한글로');
+  expect(system).toContain('후렴에만, 한 후렴에 한두 번까지');
+  expect(system).not.toContain('받침');
+});
+
+test('음악감독 M3: 이모지·♡·ㅋㅋ는 메이커가 지우고(사랑해는 남김) 답에 한 줄로 알린다', async ({ page }) => {
+  const dirty = Object.assign({}, SONG, { lyrics: LYRICS.replace('따뜻한 차 한 잔을 마셔요', '사랑해 ♡ ㅋㅋ') });
+  const st = await setup(page, { replies: [{ reply: '가사를 써 봤어요.', suggestions: [], brief: dirty, ready: true, make: false }] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  const card = page.locator('#muChatLog .mu-card');
+  await card.locator('summary').click();
+  const shown = await card.locator('.mu-lyrics div').textContent();
+  expect(shown).toContain('사랑해');
+  expect(shown).not.toContain('♡');
+  expect(shown).not.toContain('ㅋㅋ');
+  await expect(page.locator('#muChatLog')).toContainText('🛠 ♡·ㅋㅋ 같은 기호는');
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.click('#muGo');
+  await expect.poll(() => st.generate.length).toBe(1);
+  expect(st.generate[0].lyrics).toContain('사랑해');
+  expect(st.generate[0].lyrics).not.toMatch(/♡|ㅋㅋ/);
+});
+
+test('음악감독 M3·M4: 순수 도우미 — 장식 기호 지우기·빈 후렴 채우기·꼬리표 이름만 보고 세기', async ({ page }) => {
+  await setup(page);
+  expect(await callTest(page, 'muStripDeco', '천천히 걸어가요 (걸어가요)\n[Chorus: full band]')).toBe('천천히 걸어가요 (걸어가요)\n[Chorus: full band]');
+  expect(await callTest(page, 'muStripDeco', '사랑해 ♡ ㅋㅋ\n좋아요 🎵')).toBe('사랑해\n좋아요');
+  /* 빈 [Pre-Chorus]는 채우지 않는다 */
+  const pre = '[Pre-Chorus]\nA\n[Verse]\nB\n[Pre-Chorus]';
+  expect(await callTest(page, 'muFillRepeats', pre)).toBe(pre);
+  /* 빈 [Final Chorus: bigger]는 [Chorus]로 채우고 꼬리표 글은 그대로 */
+  expect(await callTest(page, 'muFillRepeats', '[Verse]\nA\n[Chorus]\nC\nD\n[Final Chorus: bigger]')).toBe('[Verse]\nA\n[Chorus]\nC\nD\n[Final Chorus: bigger]\nC\nD');
+  /* [Verse 2: soft intro feel] + 2줄 = 부르는 2줄 (전주 4마디가 아니다) */
+  expect(await callTest(page, 'muSongBars', '[Verse 2: soft intro feel]\nA\nB')).toEqual({ lines: 2, other: 0 });
+  /* 한글 연주 꼬리표도 연주 마디(각 4마디)로 센다 */
+  expect(await callTest(page, 'muSongBars', '[가벼운 기타 리프]\n[Bridge: stripped back]')).toEqual({ lines: 0, other: 8 });
+});
+
+test('음악감독 M4: 후렴 꼬리표만 적으면 앞 후렴 가사를 채워 카드·수노·길이 셈이 같은 줄을 본다', async ({ page }) => {
+  const bare = Object.assign({}, withAxes(SONG, { length: ['auto'] }), { lyrics: '[Verse]\nA\nB\n[Chorus]\nC\nD\n[Verse 2]\nE\nF\n[Chorus]' });
+  const st = await setup(page, { replies: [{ reply: '가사를 써 봤어요.', suggestions: [], brief: bare, ready: true, make: false }] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  const card = page.locator('#muChatLog .mu-card');
+  await expect(card.locator('summary')).toHaveText('가사 보기 (8줄 · 이대로 보내요)');
+  await card.locator('summary').click();
+  await expect(card.locator('.mu-lyrics div')).toHaveText('[Verse]\nA\nB\n[Chorus]\nC\nD\n[Verse 2]\nE\nF\n[Chorus]\nC\nD\n[End]');
+  await expect(card).toContainText('1분 (자동 — 가사 8줄 · 72 BPM + 여유 5초)');
+  await expect(page.locator('#muChatLog')).toContainText('🛠 빈 후렴 꼬리표에 앞 후렴 가사를 채웠어요');
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.click('#muGo');
+  await expect.poll(() => st.generate.length).toBe(1);
+  expect(st.generate[0].lyrics.split('\nC\n').length - 1).toBe(2);
+  expect(st.generate[0].duration).toBe(60);
+});
+
+test('음악감독 M4: 정한 길이(1분·72 BPM)에서 빈 후렴을 채우면 12줄이 되어 「가사 줄이기」로 막힌다', async ({ page }) => {
+  const four = '[Verse]\n가나다 하나\n라마바 둘\n사아자 셋\n차카타 넷\n[Chorus]\n파하 하나\n파하 둘\n파하 셋\n파하 넷\n[Chorus]';
+  const minute = Object.assign({}, withAxes(SONG, { length: ['60'] }), { lyrics: four });
+  await setup(page, { replies: [{ reply: '가사를 써 봤어요.', suggestions: [], brief: minute, ready: true, make: false }] });
+  await talkUntilCard(page, '1분 노래');
+  const card = page.locator('#muChatLog .mu-card');
+  await expect(card).toContainText('가사 12줄이면');
+  await expect(card.locator('dd').last()).toContainText('가사 줄이기');
+  await expect(page.locator('#muGo')).toBeDisabled();
+});
