@@ -10030,10 +10030,32 @@ const muBgmClean = text => String(text || '').split(',').map(item => item.trim()
 function muCleanSlots(raw, kind) {
   const src = isPlainObject(raw) ? raw : {};
   const slots = {};
+  /* 칸 속 "no drums"·"without X"는 스타일에 말 그대로 들어가면 오히려 그 소리로 읽힐 수 있다 — 빼는 소리 칸으로 옮긴다 (종류 앞의 「instrumental, no vocals」는 축 글이라 그대로) */
+  const moved = [];
+  const clean = {};
+  MU_SLOTS.forEach(slot => {
+    if (!muFits(slot, kind) || slot.id === 'exclude') return;
+    clean[slot.id] = muSlotText(src[slot.id], slot.id).split(',').map(item => item.trim()).filter(item => {
+      const hit = item.match(/^(?:no|without)\s+(.+)$/i);
+      if (hit) moved.push(hit[1].trim());
+      return !hit;
+    }).join(', ');
+  });
   MU_SLOTS.forEach(slot => {
     if (!muFits(slot, kind)) return;
-    let text = muSlotText(src[slot.id], slot.id);
-    if (kind === 'bgm' && slot.id !== 'exclude') text = muBgmClean(text);
+    let text;
+    if (slot.id === 'exclude') {
+      const seen = new Set();
+      text = muCutList(muSlotText(src.exclude, 'exclude').split(',').concat(moved).map(item => item.trim()).filter(item => {
+        const low = item.toLowerCase();
+        if (!low || seen.has(low)) return false;
+        seen.add(low);
+        return true;
+      }).join(', '), MU_EXCLUDE_MAX);
+    } else {
+      text = clean[slot.id];
+      if (kind === 'bgm') text = muBgmClean(text);
+    }
     text = text || MU_SLOT_DEFAULTS[slot.id] || '';
     if (text) slots[slot.id] = text;
   });
@@ -10762,7 +10784,7 @@ const MU_RULES = [
   '꼭 채울 칸(required): genre·mood·tempo·inst, 노래면 lang도 — 그리고 노래면 목소리(vocal 축)를 꼭 고른다. tempo 칸에는 "NN BPM" 숫자(40~220 사이 숫자 하나)를 꼭 넣는다(예: "relaxed, 85 BPM") — 메이커가 그 숫자로 노래 길이를 계산한다. lang 칸을 비우면 기본값(Korean lyrics)으로 돌아간다. 나머지 칸(시대 느낌·조성·음색·부르는 방식·짜임·흐름·끝맺음·소리 질감·쓰임·빼는 소리)은 귀로 들리는 차이를 하나 더할 때만 채운다. 다른 칸과 같은 뜻을 되풀이하는 말(분위기에 calm을 썼는데 쓰임에 relaxing background)이나 귀에 안 들리는 쓰임새(for a cafe ad, for Instagram)는 쓰지 않는다. 쓰임은 소리로 바꿔 쓴다(나레이션 밑 → sparse, soft dynamics · 광고 첫머리 → punchy opening hook). 서로 부딪히는 말(slow인데 110 BPM 넘음, upbeat인데 90 BPM 밑, lo-fi와 polished studio, 1980s와 modern 2020s)은 하나만 남긴다. 수노 변주가 exact면 수노는 스타일 글을 고치지 않고 그대로 쓴다. 그러니 [컨텍스트]의 "수노에 보낼 스타일"은 쉼표 항목 15개·450자 안쪽을 목표로 하고(경험상 목표 — 공식 상한은 1000자), 앞쪽 세 항목(장르·시대·분위기)에 이 음악의 정체를 담는다. 노래의 짜임(form) 칸은 짧게 쓴다 — 실제 짜임은 가사 꼬리표가 정한다.',
   /* 듀엣 꼬리표 배역은 커뮤니티 경험 — 되면 좋고, 안 될 수 있다 */
   '목소리: 노래면 concept의 화자에 맞춰 vocal 축을 고른다. timbre 칸에는 나이·질감·거리감 같은 목소리 결 형용사만 쓰고 남녀 말은 쓰지 않는다(예: "warm mature, intimate") — 메이커가 vocal 축과 이어 한 구절로 만든다. delivery 칸은 랩·낭독·주고받기나 부분별 창법(예: "gentle verses, belted chorus")처럼 보통 노래와 다를 때만 쓴다. 듀엣이면 꼬리표에 부를 사람을 적는다(예: [Verse 1: male] [Verse 2: female] [Chorus: both]). 떼창(group)은 delivery에 "solo verses, group chorus"처럼 쓴다.',
-  '빼는 소리(exclude 칸): 수노가 넣지 말아야 할 소리를 쉼표로 나눈 영어 낱말로, 200자 안쪽(스타일 문장이 아니라 따로 가서 다른 칸보다 길게 써도 된다). 다른 칸에 쓴 소리를 빼라고 하지 않는다(서로 부딪히면 메이커가 그 말을 버린다 — 실제로 보내는 값은 [컨텍스트]의 "수노에 보낼 빼는 소리" 줄). detail: 칸으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로, 200자 안쪽, 없으면 "".',
+  '빼는 소리(exclude 칸): 수노가 넣지 말아야 할 소리를 쉼표로 나눈 영어 낱말로, 200자 안쪽(스타일 문장이 아니라 따로 가서 다른 칸보다 길게 써도 된다). 다른 칸에 쓴 소리를 빼라고 하지 않는다(서로 부딪히면 메이커가 그 말을 버린다 — 실제로 보내는 값은 [컨텍스트]의 "수노에 보낼 빼는 소리" 줄). "no drums"·"without vocals"처럼 아니라는 말은 스타일 칸에 쓰지 않고 빼는 소리 칸에 낱말로만 넣는다(메이커도 칸 글의 no·without 구절을 빼는 소리로 옮긴다). detail: 칸으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로, 200자 안쪽, 없으면 "".',
   '모델(model 축): 기본은 v6(최신). 사용자가 더 과감하고 개성 있게를 원하면 v6wild, 빠른 시안이면 v6mini.',
   '길이(length 축): 기본은 auto(자동) — 배경음악은 메이커 영상 길이 + 5초, 노래는 가사 줄 수와 tempo 칸의 BPM으로 메이커가 계산한다. 사용자가 길이를 말하면 맞는 보기를 고르고, 딱 맞는 보기가 없으면 custom과 durationSec(10~360 사이의 정수 초).',
   '수노 변주(variety 축): 기본은 exact(프롬프트 그대로 — 수노가 스타일 문장을 고쳐 쓰지 않는다). 사용자가 수노에게 맡기고 싶어 할 때만 바꾼다. 스타일 세기(weight)·실험성(weird)은 사용자가 원할 때만 정한다.',

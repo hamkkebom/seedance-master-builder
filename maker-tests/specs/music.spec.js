@@ -523,19 +523,19 @@ test('음악 탭: 계약에 없는 축·칸은 버리고 칸 글은 다듬는다
   expect(st.generate[0]).toEqual({ kind: 'bgm', model: 'V6', title: '시험 음악', style: DONE_STYLE, duration: 30, variety: 0, negativeTags: 'sirens' });
 });
 
-test('음악 탭: 칸 글 다듬기 — 긴 템포도 BPM은 지키고, 낱말 가운데서 자르지 않고, "no drums"·"no fade-out" 같은 아니라는 말은 넣는 소리로 보지 않는다', async ({ page }) => {
+test('음악 탭: 칸 글 다듬기 — 긴 템포도 BPM은 지키고, 낱말 가운데서 자르지 않고, "no drums"·"no fade-out" 같은 아니라는 말은 빼는 소리 칸으로 옮긴다', async ({ page }) => {
   const tricky = withSlots(SONG, {
     genre: ['Korean ballad', '  ', 'acoustic'],                                          // 배열 · 빈 글은 버린다
     mood: 'a warm and gently swaying ocean breeze sunset atmosphere with soft lights',     // 쉼표가 없으면 낱말 사이에서 자른다
     tempo: 'relaxed, swaying like a slow beach walk, unhurried feel, 85 BPM',             // 63자 — 끝의 BPM이 잘려 나가지 않게
     inst: 'warm piano, soft strings',
-    ending: 'clean ending, no fade-out',                                                  // 아니라고 했다 → [End] 를 붙인다
-    prod: 'sparse mix, no drums',                                                         // 「no drums」는 넣는 소리가 아니다
+    ending: 'clean ending, no fade-out',                                                  // 아니라고 했다 → [End] 를 붙이고, fade-out 은 빼는 소리로
+    prod: 'sparse mix, no drums',                                                         // 「no drums」는 스타일에서 빠지고 빼는 소리로
     exclude: 'drums, vocal harmonies, string, nursery-rhyme feel, childish sing-song, screaming'   // drums 는 남고, string 은 악기 칸의 strings 와 부딪혀 버린다 · 81자 — 다른 칸(60자)과 달리 200자까지라 뒤쪽도 남는다
   });
-  const STYLE = 'Korean ballad, acoustic, a warm and gently swaying ocean breeze sunset atmosphere, relaxed, swaying like a slow beach walk, 85 BPM, warm piano, soft strings, soft warm female vocals, Korean lyrics, short verse-chorus song, clean ending, no fade-out, sparse mix, no drums';
+  const STYLE = 'Korean ballad, acoustic, a warm and gently swaying ocean breeze sunset atmosphere, relaxed, swaying like a slow beach walk, 85 BPM, warm piano, soft strings, soft warm female vocals, Korean lyrics, short verse-chorus song, clean ending, sparse mix';
   const STYLE2 = STYLE.replace('relaxed, swaying like a slow beach walk, 85 BPM', '96 BPM');
-  const NEG = 'drums, vocal harmonies, nursery-rhyme feel, childish sing-song, screaming';
+  const NEG = 'drums, vocal harmonies, nursery-rhyme feel, childish sing-song, screaming, fade-out';   // 칸 속 「no fade-out」은 여기로 옮겨 오고, 「no drums」는 이미 있는 drums 와 하나로
   const st = await setup(page, { replies: [
     { reply: '정했어요.', suggestions: [], brief: tricky, ready: true, make: false },
     /* 템포를 숫자 하나로 · 분위기에 글이 아닌 값 → 분위기는 지난 값 그대로 */
@@ -1532,4 +1532,21 @@ test('음악감독 S1: 목소리 규칙과 음색·부르는 방식 칸 안내�
   expect(system).toContain('목소리 결 형용사만 1~3개 — 남녀 말은 쓰지 않는다');
   expect(system).toContain('"gentle verses, belted chorus"');
   expect(system).toContain('[Verse 1: male] [Verse 2: female] [Chorus: both]');
+});
+
+/* ---- 아니라는 말은 빼는 소리로 (S2) ---- */
+test('음악감독 S2: 배경음악 칸의 「no vocals」는 스타일에서 빠지고(앞의 instrumental, no vocals만 남음) 빼는 소리로 간다', async ({ page }) => {
+  const st = await setup(page, { replies: [{ reply: '초안이에요.', suggestions: [], brief: withSlots(BGM, { prod: 'sparse mix, no vocals' }), ready: true, make: false }] });
+  await talkUntilCard(page);
+  const card = page.locator('#muChatLog .mu-card');
+  const style = await card.locator('pre.mu-style').textContent();
+  expect(style.match(/no vocals/g)).toHaveLength(1);                      // 종류 앞의 것 하나뿐
+  expect(style).toContain('sparse mix');
+  expect(await card.locator('pre.mu-negative').textContent()).toContain('vocals');
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.click('#muGo');
+  await expect.poll(() => st.generate.length).toBe(1);
+  expect(st.generate[0].negativeTags).toContain('vocals');
+  const system = st.chats[0].messages[0].content;
+  expect(system).toContain('"no drums"·"without vocals"처럼 아니라는 말은 스타일 칸에 쓰지 않고');
 });
