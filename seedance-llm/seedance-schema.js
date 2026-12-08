@@ -9,10 +9,10 @@ const registry = JSON.parse(fs.readFileSync(path.join(__dirname, 'axes.json'), '
 const AXES = registry.axes;
 
 /** single 축 → {type:'string', enum}, multi 축 → {type:'array', uniqueItems:true, items:{enum}}
- *  LLM이 고를 수 있는 키만: 사람 전용 값(manualOnly, 예: 길이 직접 입력)과 이 task에 쓸 수 없는 옵션은 뺀다 */
+ *  LLM이 고를 수 있는 키만: 사람 전용 값(manualOnly, 예: 길이 직접 입력)·노래 영상 편 전용 길이(partOnly, 35~45초)와 이 task에 쓸 수 없는 옵션은 뺀다 */
 function axisSchema(axis, task) {
   const keys = axis.options
-    .filter(o => !o.manualOnly && (!o.requires || !o.requires.length || !task || o.requires.includes(task)))
+    .filter(o => !o.manualOnly && !o.partOnly && (!o.requires || !o.requires.length || !task || o.requires.includes(task)))
     .map(o => o.key);
   const base = { description: `${axis.title} (${axis.group})` };
   if (axis.type === 'multi') {

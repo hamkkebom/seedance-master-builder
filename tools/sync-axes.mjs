@@ -60,6 +60,7 @@ export function buildRegistry({ AXES, BUILTIN_PRESETS }) {
         if (option.requires && option.requires.length) out.requires = option.requires;
         /* 사람이 직접 고를 때만 쓰는 값(예: 길이 직접 입력). LLM 스키마에서는 빠지고, 검증기는 유효로 본다 */
         if (option.manualOnly) out.manualOnly = true;
+        if (option.partOnly) out.partOnly = true;
         return out;
       })
     })),

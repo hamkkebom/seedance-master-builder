@@ -22,10 +22,10 @@ function makeWav(seconds, rate = 8000) {
 }
 
 const lyricCut = i => ({ scene: `${i}번 장면`, dialog: '', narration: false, camera: '', light: '', sound: '', lyric: `가사 ${i}번 줄` });
-const PLAN45 = {
-  kind: '뮤직비디오', goal: '유튜브 쇼츠', ratio: '9:16', total: 45, songStart: 12,
+const PLAN60 = {
+  kind: '뮤직비디오', goal: '유튜브 쇼츠', ratio: '9:16', total: 60, songStart: 12,   // 노래 영상은 45초씩 — 1편 45초 9컷 + 2편 15초 4컷
   subject: '20대 여성', event: '노을 진 거리를 걷는다', scene: '도시 골목', dialog: '', tone: '아련함', hook: '', cta: '', ending: '뒤돌아 웃는다',
-  cuts: Array.from({ length: 10 }, (_, i) => lyricCut(i + 1)), cast: [], photos: [], open: [], overrides: [],
+  cuts: Array.from({ length: 13 }, (_, i) => lyricCut(i + 1)), cast: [], photos: [], open: [], overrides: [],
   axes: { task: ['t2v'], lang: ['none'] }
 };
 const CONCEPTS = { reply: '가사를 보고 콘셉트 세 가지를 골라 봤어요: 1) 노을 산책 2) 옛 친구 3) 혼자 여행', suggestions: ['노을 산책', '옛 친구', '혼자 여행'], plan: {} };
@@ -80,7 +80,7 @@ const mvView = page => page.evaluate(() => window.SeedanceMV.view());
 
 /* ---------- 노래 구간 막대 ---------- */
 
-test('노래 영상 기획: 구간 막대 — 30초가 넘으면 편으로 나누고(total), 30초 이하는 10·15·20·30초 길이로 맞추고, 화살표로도 끈다', async ({ page }) => {
+test('노래 영상 기획: 구간 막대 — 30초가 넘으면 45초씩 편으로 나누고(total), 30초 이하는 10·15·20·30초 길이로 맞추고, 화살표로도 끈다', async ({ page }) => {
   const errors = collectErrors(page);
   await openKeyMaker(page, [CONCEPTS]);
   await openSongPlan(page);
@@ -90,8 +90,8 @@ test('노래 영상 기획: 구간 막대 — 30초가 넘으면 편으로 나�
   await expect(page.locator('#mvRangeText')).toHaveText('0:00 ~ 0:20 · 20초');   // 빈 기획 카드의 기본 길이
 
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:mv-range', { detail: { start: 12, end: 72 } })));
-  await expect(page.locator('#mvLog')).toContainText('🎚 노래 구간을 0:12~1:12(60초)로 정했어요 — 1편 30초 + 2편 30초.');
-  await expect(page.locator('#mvRangeText')).toHaveText('0:12 ~ 1:12 · 60초 — 1편 30초 + 2편 30초');
+  await expect(page.locator('#mvLog')).toContainText('🎚 노래 구간을 0:12~1:12(60초)로 정했어요 — 1편 45초 + 2편 15초.');
+  await expect(page.locator('#mvRangeText')).toHaveText('0:12 ~ 1:12 · 60초 — 1편 45초 + 2편 15초');
   await expect(page.locator('#mvTicks i')).toHaveCount(1);                       // 편 경계 한 곳
   await expect(page.locator('#mvListen .ai-chip')).toHaveText(['▶ 구간 듣기', '▶ 1편', '▶ 2편', '■ 멈춤']);
   expect((await mvView(page)).plan).toMatchObject({ total: 60, duration: '', seconds: 60, songStart: 12 });
@@ -116,7 +116,7 @@ test('노래 영상 기획: 구간 막대 — 30초가 넘으면 편으로 나�
 });
 
 test('노래 영상 기획: 마무리한 뒤 구간을 바꾸면 옛 편 프롬프트를 지우고 알린다 (만들기로 지난 구간이 나가지 않게)', async ({ page }) => {
-  await openKeyMaker(page, [{ reply: '노래 12초부터 45초를 2편으로 나눠 짰어요.', suggestions: [], plan: PLAN45 }]);
+  await openKeyMaker(page, [{ reply: '노래 12초부터 60초를 2편으로 나눠 짰어요.', suggestions: [], plan: PLAN60 }]);
   await stubComposer(page);
   await openSongPlan(page);
   await expect(page.locator('#mvLog')).toContainText('2편으로 나눠 짰어요');
@@ -245,8 +245,8 @@ test('노래 영상 기획: 가사를 모르는 노래는 AI 에게 먼저 묻�
 test('노래 영상 기획: 이야기 규칙(한 줄 사건·엔진·훅·후렴 전환·가사 한 번씩·자기 점검)이 AI 에게 가고, 컷의 부분(section)은 다섯 가지만 카드에 남는다', async ({ page }) => {
   const draft = {
     reply: '초안이에요.', suggestions: [],
-    plan: Object.assign({}, PLAN45, {
-      cuts: PLAN45.cuts.map((cut, i) => Object.assign({}, cut, { section: i === 0 ? '전주' : i < 5 ? '절' : i === 5 ? '후렴' : i === 9 ? '2절' : '후렴' }))
+    plan: Object.assign({}, PLAN60, {
+      cuts: PLAN60.cuts.map((cut, i) => Object.assign({}, cut, { section: i === 0 ? '전주' : i < 5 ? '절' : i === 5 ? '후렴' : i === 9 ? '2절' : '후렴' }))
     })
   };
   const chats = await openKeyMaker(page, [CONCEPTS, draft]);
@@ -268,7 +268,7 @@ test('노래 영상 기획: 이야기 규칙(한 줄 사건·엔진·훅·후렴
   await expect.poll(() => chats.length).toBe(2);
   await page.waitForFunction(() => !AITabs.isBusy());
   const sections = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:rule-song')).plan.cuts.map(cut => cut.section || ''));
-  expect(sections).toEqual(['전주', '절', '절', '절', '절', '후렴', '후렴', '후렴', '후렴', '']);   // '2절' 같은 값은 버린다
+  expect(sections).toEqual(['전주', '절', '절', '절', '절', '후렴', '후렴', '후렴', '후렴', '', '후렴', '후렴', '후렴']);   // '2절' 같은 값은 버린다
   await expect(page.locator('body')).toContainText('[후렴] · 🎵 "가사 6번 줄"');
 });
 
@@ -277,18 +277,19 @@ test('노래 영상 기획: 메이커 점검 — 같은 가사 두 번·가사 �
   const plain = (i, more) => Object.assign(lyricCut(i), { section: '절' }, more);
   const bad = {
     reply: '초안이에요.', suggestions: ['좋아요'],
-    plan: Object.assign({}, PLAN45, { cuts: [
+    plan: Object.assign({}, PLAN60, { cuts: [
       plain(1, { section: '전주', lyric: '' }), plain(2), plain(3), plain(4), plain(5, { section: '후렴' }),
-      plain(6, { section: '후렴', lyric: '가사 2번 줄' }), plain(7, { section: '후렴' }),
-      plain(8, { section: '후주', lyric: '' }), plain(9, { section: '후주', lyric: '' }), plain(10, { section: '후주', lyric: '' })
+      plain(6, { section: '후렴', lyric: '가사 2번 줄' }), plain(7, { section: '후렴' }), plain(8, { section: '후렴' }), plain(9, { section: '후렴' }), plain(10, { section: '후렴' }),
+      plain(11, { section: '후주', lyric: '' }), plain(12, { section: '후주', lyric: '' }), plain(13, { section: '후주', lyric: '' })
     ] })
   };
   const good = {
     reply: '고쳤어요.', suggestions: ['좋아요'],
-    plan: Object.assign({}, PLAN45, { turn: '6컷 — 그림 속 연필선과 실제 사람이 한 화면에서 겹친다', cuts: [
+    plan: Object.assign({}, PLAN60, { turn: '6컷 — 그림 속 연필선과 실제 사람이 한 화면에서 겹친다', cuts: [
       plain(1, { section: '전주', lyric: '' }), plain(2), plain(3), plain(4), plain(5), plain(6, { section: '후렴' }),
-      plain(7, { section: '후렴' }), plain(8, { section: '후렴' }), plain(9, { section: '후렴' }), plain(10, { section: '후주', lyric: '' })
-    ].map((cut, i) => Object.assign(cut, { act: ['도입', '도입', '전개', '전개', '갈등', '절정', '절정', '해소', '해소', '해소'][i], start: `${i + 1}컷 처음`, end: `${i + 1}컷 끝` })) })   // 3차: 5막·시작/끝 화면까지 갖춘 기획
+      plain(7, { section: '후렴' }), plain(8, { section: '후렴' }), plain(9, { section: '후렴' }), plain(10, { section: '후렴' }), plain(11, { section: '후렴' }),
+      plain(12, { section: '후렴' }), plain(13, { section: '후주', lyric: '' })
+    ].map((cut, i) => Object.assign(cut, { act: ['도입', '도입', '전개', '전개', '갈등', '갈등', '절정', '절정', '절정', '해소', '해소', '해소', '해소'][i], start: `${i + 1}컷 처음`, end: `${i + 1}컷 끝` })) })   // 3차: 5막·시작/끝 화면까지 갖춘 기획
   };
   const chats = await openKeyMaker(page, [CONCEPTS, bad, good]);
   await openSongPlan(page, { id: 'check-song', title: '노을 산책', lyrics: '[Verse]\n노을 진 거리\n[Chorus]\n너와 함께' });
@@ -321,17 +322,17 @@ test('노래 영상 기획: 메이커 점검 — 같은 가사 두 번·가사 �
 });
 
 /* 2026-12-08 공개 프로젝트 비교 → 사용자 승인: 5막 뼈대 · 컷의 시작/끝 화면 · 비평 AI 따로 채점 → 미달이면 고쳐 쓰기(두 번까지) */
-const ACTS10 = ['도입', '도입', '전개', '전개', '갈등', '갈등', '절정', '절정', '해소', '해소'];   // 45초 = 30초 6컷 + 15초 4컷
-const fullCut = (i, more) => Object.assign(lyricCut(i), { section: i <= 6 ? '절' : '후렴', act: ACTS10[i - 1], start: `${i}컷 처음`, end: `${i}컷 끝` }, more);
-const PLAN45_FULL = cuts => Object.assign({}, PLAN45, { turn: '7컷 — 연필선이 문가의 남자와 겹친다', cuts });
+const ACTS13 = ['도입', '도입', '전개', '전개', '갈등', '갈등', '절정', '절정', '절정', '해소', '해소', '해소', '해소'];   // 60초 = 45초 9컷 + 15초 4컷
+const fullCut = (i, more) => Object.assign(lyricCut(i), { section: i <= 6 ? '절' : '후렴', act: ACTS13[i - 1], start: `${i}컷 처음`, end: `${i}컷 끝` }, more);
+const PLAN60_FULL = cuts => Object.assign({}, PLAN60, { turn: '7컷 — 연필선이 문가의 남자와 겹친다', cuts });
 const critic = (scores, fixes = []) => ({ scores, fixes });
 
 test('노래 영상 기획: 5막·시작/끝 화면 규칙이 AI 에게 가고, 컷을 다 짜면 비평 AI 가 따로 채점해 미달이면 지적을 붙여 고쳐 쓰게 한다', async ({ page }) => {
-  const cuts = Array.from({ length: 10 }, (_, i) => fullCut(i + 1));
+  const cuts = Array.from({ length: 13 }, (_, i) => fullCut(i + 1));
   cuts[6] = fullCut(7, { start: '연필선이 멈춰 있다', end: '연필선이 문가의 남자와 겹친다' });
   const noConflict = cuts.map((cut, i) => Object.assign({}, cut, { act: cut.act === '갈등' ? '전개' : cut.act }));
-  const draft = { reply: '초안이에요.', suggestions: ['좋아요'], plan: PLAN45_FULL(noConflict) };
-  const fixed = { reply: '첫 컷을 찻잔 클로즈업으로 바꿨어요.', suggestions: ['좋아요'], plan: PLAN45_FULL(cuts) };
+  const draft = { reply: '초안이에요.', suggestions: ['좋아요'], plan: PLAN60_FULL(noConflict) };
+  const fixed = { reply: '첫 컷을 찻잔 클로즈업으로 바꿨어요.', suggestions: ['좋아요'], plan: PLAN60_FULL(cuts) };
   const chats = await openKeyMaker(page, Object.assign([CONCEPTS, draft, fixed], { critics: [critic({ hook: 2, turn: 4, ending: 4, repeat: 4, tail: 5 }, ['1컷: 넓은 골목 대신 찻잔 두 개 클로즈업']), critic({ hook: 5, turn: 5, ending: 4, repeat: 4, tail: 5 })] }));
   await openSongPlan(page, { id: 'act-song', title: '노을 산책', lyrics: '[Verse]\n노을 진 거리\n[Chorus]\n너와 함께' });
   await expect.poll(() => chats.length).toBe(1);
@@ -372,8 +373,8 @@ test('노래 영상 기획: 수노 가사 시간을 받으면 편 경계를 가�
   const word = (w, s, e) => ({ w, s, e });
   const words = [word('[Verse]\n노을 ', 2, 3), word('진 거리', 3.1, 5), word('\n너의 이름', 6, 9), word('\n부르던 밤', 12, 15), word('\n[Chorus]\n너와 ', 27.4, 29), word('함께', 29.1, 31), word('\n별을 세던', 33, 36)];
   const asked = [];
-  const cuts = Array.from({ length: 11 }, (_, i) => fullCut(i + 1, { lyric: i === 0 ? '노을 진 거리' : '', act: ['도입', '도입', '전개', '전개', '갈등', '갈등', '절정', '절정', '해소', '해소', '해소'][i] }));
-  const draft = { reply: '초안이에요.', suggestions: [], plan: Object.assign({}, PLAN45_FULL(cuts), { songStart: 0 }) };
+  const cuts = Array.from({ length: 13 }, (_, i) => fullCut(i + 1, { lyric: i === 0 ? '노을 진 거리' : '', act: ACTS13[i] }));   // 1편 27초 6컷 + 2편 33초 7컷
+  const draft = { reply: '초안이에요.', suggestions: [], plan: Object.assign({}, PLAN60_FULL(cuts), { songStart: 0 }) };
   const pass = critic({ hook: 5, turn: 5, ending: 5, repeat: 5, tail: 5 });
   await openKeyMaker(page, []);
   const chats = [];
@@ -395,7 +396,7 @@ test('노래 영상 기획: 수노 가사 시간을 받으면 편 경계를 가�
   await expect.poll(() => (chats.critic || []).length).toBe(3);
   await page.waitForFunction(() => !AITabs.isBusy());
   const body = page.locator('body');
-  await expect(body).toContainText('45초 — 1편 27초 + 2편 18초');   // 30초가 아니라 후렴이 시작하는 27초에서 나눈다
+  await expect(body).toContainText('60초 — 1편 27초 + 2편 33초');   // 45초가 아니라 후렴이 시작하는 27초에서 나눈다
   await expect(body).toContainText('⏱ 가사 시간: 수노에서 받음 (5줄)');
   await expect(body).toContainText('⚠ 점검: 실제 노래 시간과 가사가 어긋난 컷: 2·3·4·7·8컷');
   await expect(body).not.toContainText('가사 없는 컷이');   // 가사 없는 컷 개수는 실제 노래가 정한다
@@ -403,13 +404,13 @@ test('노래 영상 기획: 수노 가사 시간을 받으면 편 경계를 가�
   const rewrite = chats[2].messages.at(-1).content;
   expect(rewrite).toContain('컷별 가사(실제 시간');
   expect(rewrite).toContain('1컷 1편 0-4초: 「노을 진 거리」 [절]');
-  expect(rewrite).toContain('7컷 2편 27-30초: 「너와 함께」 [후렴]');
+  expect(rewrite).toContain('7컷 2편 27-31초: 「너와 함께」 [후렴]');
   expect(rewrite).toContain('(점수는 통과 — 메이커 점검에 걸린 곳만 고친다)');
-  expect(rewrite).toContain('편 나누기: 1편 0~27초 6컷, 2편 27~45초 5컷');
+  expect(rewrite).toContain('편 나누기: 1편 0~27초 6컷, 2편 27~60초 7컷');
   await expect(body).toContainText('고쳐 쓰기 2번');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:task123456:audio-abcdef')));
   expect(saved.song.times.map(line => line.t)).toEqual(['노을 진 거리', '너의 이름', '부르던 밤', '너와 함께', '별을 세던']);
-  expect(saved.plan.breaks).toEqual([27, 18]);
+  expect(saved.plan.breaks).toEqual([27, 33]);
 });
 
 test('노래 영상 기획: 「가사 없이 기획」은 가사를 지어내지 말라고 알리고 시작한다 · 배경음악은 가사 칸 없이 바로 시작한다', async ({ page }) => {
@@ -482,7 +483,7 @@ async function openServerMaker(page) {
     const url = new URL(req.url());
     const ok = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     const good = req.headers()['x-helper-token'] === TOKEN;
-    if (url.pathname === '/health') return ok({ ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: ['video', 'board', 'board-ref', 'song-ref'], cli: true, ready: true, notice: '', problems: [], paired: good, auth: good ? 'ok' : 'none', serverTime: Date.now() });
+    if (url.pathname === '/health') return ok({ ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: ['video', 'board', 'board-ref', 'song-ref', 'happy-wan'], cli: true, ready: true, notice: '', problems: [], paired: good, auth: good ? 'ok' : 'none', serverTime: Date.now() });
     if (!good) return ok({ error: '다시 로그인해 주세요.', code: 'pass_expired' }, 401);
     if (url.pathname === '/account') return ok({ signedIn: true, plan: 'team', credits: 4645, account: 'me***@gmail.com', locked: true, lockedAccount: 'me***@gmail.com', accountOk: true, activeAccount: 'main', accountCount: 1, workspace: '', workspaceError: '', usedToday: 3, dailyLimit: 30, secondsToday: 40, dailySeconds: 600, scope: 'team' });
     if (url.pathname === '/accounts') return ok({ items: [{ id: 'main', account: 'me***@gmail.com', credits: 4645, signedIn: true, ok: true, main: true, active: true }], active: 'main', max: 4, adding: false, addError: '' });
@@ -498,9 +499,9 @@ async function openServerMaker(page) {
     }
     return ok({ error: '없는 경로입니다.', code: 'not_found' }, 404);
   });
-  await page.route(SONG_URL, route => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'audio/wav' }, body: makeWav(60) }));
+  await page.route(SONG_URL, route => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'audio/wav' }, body: makeWav(80) }));   // 노래 12초부터 60초 (1편 45초 + 2편 15초)
   st.chats = [];
-  await page.route(`${PROXY}/deepseek/**`, fakeAnswers(st.chats, [{ reply: '노래 12초부터 45초를 2편으로 나눠 짰어요.', suggestions: [], plan: PLAN45 }]));
+  await page.route(`${PROXY}/deepseek/**`, fakeAnswers(st.chats, [{ reply: '노래 12초부터 60초를 2편으로 나눠 짰어요.', suggestions: [], plan: PLAN60 }]));
   await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: TOKEN, expiresAt: Date.now() + 3600000, gemini: true }) }));
   const html = readFileSync(MAKER_FILE, 'utf8');
   await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
@@ -539,13 +540,13 @@ test('노래 영상 만들기: 음악 탭에서 2편을 만들면 탭을 옮기�
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
   expect(st.generate).toHaveLength(2);
-  expect(st.generate.map(body => body.duration)).toEqual([30, 15]);
+  expect(st.generate.map(body => [body.model, body.duration])).toEqual([['happy_wan', 45], ['happy_wan', 15]]);   // 노래 영상의 기본 모델
   expect(st.generate.every(body => /^data:audio\/wav;base64,/.test(body.audio))).toBe(true);   // 편마다 노래 구간
   expect(await page.evaluate(() => AITabs.active)).toBe('music');
   await expect(page.locator('#mvView')).toBeVisible();
   await expect(page.locator('#mvParts .mv-part').nth(0)).toContainText('⏳');
   await expect(page.locator('#mvParts .mv-part').nth(1)).toContainText('⏳');
-  await expect(page.locator('#mvParts .mv-part').nth(0)).toContainText('노래 0:12~0:42 · 30초');
+  await expect(page.locator('#mvParts .mv-part').nth(0)).toContainText('노래 0:12~0:57 · 45초');
   expect((await page.evaluate(() => window.SeedancePartVideos())).map(item => [item.n, item.job])).toEqual([[1, 'job-1'], [2, 'job-2']]);
 
   await expect(page.locator('#mvProgressText')).toHaveText('🎬 2편 중 0편 완성 — 만드는 중이에요 (편마다 몇 분~수십 분)');

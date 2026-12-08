@@ -186,6 +186,21 @@
           "manualOnly": true
         },
         {
+          "key": "35s",
+          "label": "35초 / 7단계 (노래 영상 편)",
+          "partOnly": true
+        },
+        {
+          "key": "40s",
+          "label": "40초 / 8단계 (노래 영상 편)",
+          "partOnly": true
+        },
+        {
+          "key": "45s",
+          "label": "45초 / 9단계 (노래 영상 편)",
+          "partOnly": true
+        },
+        {
           "key": "auto",
           "label": "-1 자동 (모델이 길이 선택 — 초 구간 없이 단계 순서만)"
         }
