@@ -6451,7 +6451,7 @@ function chatPartsLine(plan) {
 }
 function chatContextBlock() {
   const lines = ['[컨텍스트]', `현재 기획 카드: ${chatPlan ? JSON.stringify(chatPlan) : '없음'}`];
-  if (chatSong) lines.push(`붙일 노래: ${JSON.stringify({ title: chatSong.title, seconds: chatSong.seconds || null, style: chatSong.style || '', lyrics: chatSong.lyrics || (chatSong.instrumental ? '(가사 없는 배경음악)' : '(가사 모름)') })}`);
+  if (chatSong) lines.push(`붙일 노래: ${JSON.stringify({ title: chatSong.title, seconds: chatSong.seconds || null, style: chatSong.style || '', lyrics: chatSong.lyrics || (chatSong.instrumental ? '(가사 없는 배경음악)' : '(가사 모름)'), ...(chatSong.concept ? { concept: chatSong.concept } : {}) })}`);
   /* 가사를 모르는 노래: 제목으로 가사를 지어내지 않는다 (2026-12-07 실제 시험: 「너를 그리는 밤」을 제목만 보고 이별 산책으로 짐작했다) */
   if (chatIsMV() && chatSong && !chatSong.lyrics && !chatSong.instrumental) lines.push('이 노래의 가사를 모른다. 제목만으로 가사 내용·화자·사연을 지어내거나 짐작하지 않는다. 노래 스타일과 사용자가 말한 것에서만 이야기를 세우고, 가사를 위 「📝 가사」 칸에 붙여 주면 컷을 가사에 맞출 수 있다고 한 번만 알린다.');
   if (chatPlan && chatPlan.total) lines.push(`편 나누기: ${chatPartsLine(chatPlan)}`);
@@ -6460,7 +6460,7 @@ function chatContextBlock() {
   /* 음악 탭의 노래 영상 첫 답 (2026-12-07 사용자 결정: AI 가 가사를 보고 콘셉트부터 제안) */
   if (chatIsMV() && chatSong && chatMessages.filter(message => message.role === 'user').length <= 1) lines.push(`노래 영상 첫 답: ${chatSong.lyrics
     ? '먼저 가사를 읽고 화자(누가 누구에게)·사연·가사의 핵심 이미지(가사에 실제로 나오는 말)를 정리해 보여 준다. 이때 네 가지를 짧게 짚는다: 관계(서로 좋아함·짝사랑·이별), 시제와 정서(지금의 설렘인지 지나간 그리움인지), 제목이나 후렴의 두 뜻·말장난, 형식 장치(줄마다 반복되는 말, 의성어·의태어, 숫자·색 같은 반복). 가사에 없는 슬픔·부재·이별을 덧씌우지 않는다. 그다음 그 이야기를 영상으로 옮기는 콘셉트 2~3개를 제안한다. 콘셉트마다 한 줄 사건(누가 무엇을 하다가 후렴에서 무엇이 드러나거나 바뀌는지)과 "엔진: ○○"(제목의 두 뜻이나 형식 장치 중 무엇을 이야기 장치로 쓰는지)을 붙인다. 흔한 장면(골목 산책, 눈·비 맞으며 걷기, 비 갠 거리, 창가 회상, 연인 데이트)은 엔진이 될 수 없다. 가사 한 줄마다 장면을 따로 그리지 말고 하나의 사건으로 잇고, 가사 줄은 그 사건 속 움직임으로 보이게 한다.'
-    : '노래 스타일에서 받은 분위기로 콘셉트 2~3개를 한 줄씩 제안한다(주체·장소·흐름).'} suggestions에는 각 콘셉트의 짧은 이름을 넣는다. 노래의 몇 초부터 몇 초까지 쓸지와 올릴 곳(화면 비율)은 콘셉트를 고른 뒤 묻는다. 사용자가 노래 구간을 이미 정했으면(현재 기획 카드의 songStart·total·duration) 그대로 따른다.`);
+    : '노래 스타일에서 받은 분위기로 콘셉트 2~3개를 한 줄씩 제안한다(주체·장소·흐름).'} suggestions에는 각 콘셉트의 짧은 이름을 넣는다. 노래의 몇 초부터 몇 초까지 쓸지와 올릴 곳(화면 비율)은 콘셉트를 고른 뒤 묻는다. 사용자가 노래 구간을 이미 정했으면(현재 기획 카드의 songStart·total·duration) 그대로 따른다. 붙일 노래에 concept(노래를 만든 쪽의 기획 한 줄·훅)가 있으면 화자·핵심 감정·쓰임·훅 줄을 거기서 먼저 확인하고(가사와 다르면 가사를 따른다), 콘셉트를 낼 때 그 훅 줄을 엔진 후보로 먼저 살핀다 — 가사에 없는 사연을 덧붙이지는 않는다.`);
   const maker = getMakerSnapshot();
   if (maker) lines.push(`현재 메이커 설정: ${JSON.stringify(maker)}`);
   const defaultsLine = myDefaultsContextLine();
@@ -6886,7 +6886,7 @@ function restoreChatSession(options) {
     chatMessages.push(restored);
   });
   /* 노래 먼저 (기획 카드의 편 경계가 노래의 가사 시간을 본다) */
-  chatSong = data.song && typeof data.song === 'object' ? { title: String(data.song.title || '노래'), lyrics: String(data.song.lyrics || ''), style: String(data.song.style || ''), seconds: Number(data.song.seconds) || 0, ...(data.song.instrumental === true ? { instrumental: true } : {}), ...(mvCleanTimes(data.song.times) ? { times: mvCleanTimes(data.song.times) } : {}) } : null;
+  chatSong = data.song && typeof data.song === 'object' ? { title: String(data.song.title || '노래'), lyrics: String(data.song.lyrics || ''), style: String(data.song.style || ''), seconds: Number(data.song.seconds) || 0, ...(data.song.instrumental === true ? { instrumental: true } : {}), ...(data.song.concept ? { concept: String(data.song.concept).slice(0, 300) } : {}), ...(mvCleanTimes(data.song.times) ? { times: mvCleanTimes(data.song.times) } : {}) } : null;
   if (data.plan) { try { chatPlan = normalizePlanCard(data.plan, null); } catch (error) { chatPlan = null; } }
   chatDefaultOverrides = new Set(Array.isArray(data.overrides) ? data.overrides : []);
   chatFinalized = !!data.finalized;
@@ -7963,7 +7963,7 @@ function mvStartTalk(text) {
 const mvNeedsLyrics = () => !!(chatSong && !chatSong.lyrics && !chatSong.instrumental);
 function mvAdoptSong() {
   const info = mvSongInfo;
-  chatSong = { title: info.title, lyrics: info.lyrics, style: info.style, seconds: info.seconds, ...(info.instrumental ? { instrumental: true } : {}) };
+  chatSong = { title: info.title, lyrics: info.lyrics, style: info.style, seconds: info.seconds, ...(info.instrumental ? { instrumental: true } : {}), ...(info.concept ? { concept: info.concept } : {}) };
   chatSongUrl = info.url;
   const length = info.seconds ? ` (${Math.floor(info.seconds / 60)}:${String(info.seconds % 60).padStart(2, '0')})` : '';
   const ask = mvNeedsLyrics();
@@ -7988,7 +7988,7 @@ window.addEventListener('seedance:mv-open', event => {
   const d = (event && event.detail) || {};
   const id = mvClean(d.id, 120).replace(/[^\w.:-]/g, '');
   if (!id) return;
-  mvSongInfo = { id, title: mvClean(d.title || '노래', 80), url: /^https:\/\//i.test(String(d.url || '')) ? String(d.url) : '', seconds: Math.max(0, Math.round(Number(d.seconds) || 0)), lyrics: mvClean(d.lyrics, 4000), style: mvClean(d.style, 300), instrumental: d.instrumental === true };
+  mvSongInfo = { id, title: mvClean(d.title || '노래', 80), url: /^https:\/\//i.test(String(d.url || '')) ? String(d.url) : '', seconds: Math.max(0, Math.round(Number(d.seconds) || 0)), lyrics: mvClean(d.lyrics, 4000), style: mvClean(d.style, 300), instrumental: d.instrumental === true, ...(d.concept ? { concept: mvClean(d.concept, 300) } : {}) };
   mvWanted = id;
   mvSyncCtx();
   /* 예전에 가사 없이 열었던 곡: 이제 가사를 알면 채운다 */
@@ -9932,16 +9932,16 @@ function muText(value, limit) { return typeof value === 'string' ? value.trim().
 /* 이 브라우저에서 만든 곡의 가사·스타일 — 새로 고침하거나 목록에서 다시 열어도 영상 기획이 가사를 보게 (2026-12-07 실제 시험: 지난 곡은 제목만 넘어가 가사 없이 기획됐다) */
 const MU_LYRICS_KEY = 'seedanceMusicLyrics';
 function muSavedLyrics(taskId) {
-  try { const all = JSON.parse(localStorage.getItem(MU_LYRICS_KEY) || '{}'); const hit = isPlainObject(all) ? all[taskId] : null; return isPlainObject(hit) ? { lyrics: muText(hit.lyrics, MU_LIMITS.lyrics), style: muText(hit.style, MU_LIMITS.style) } : null; }
+  try { const all = JSON.parse(localStorage.getItem(MU_LYRICS_KEY) || '{}'); const hit = isPlainObject(all) ? all[taskId] : null; return isPlainObject(hit) ? { lyrics: muText(hit.lyrics, MU_LIMITS.lyrics), style: muText(hit.style, MU_LIMITS.style), concept: muText(hit.concept, 300) } : null; }
   catch (error) { return null; }
 }
-function muSaveLyrics(taskId, lyrics, style) {
-  if (!taskId || !lyrics) return;
+function muSaveLyrics(taskId, lyrics, style, concept) {
+  if (!taskId || (!lyrics && !concept)) return;
   try {
     const raw = JSON.parse(localStorage.getItem(MU_LYRICS_KEY) || '{}');
     const all = isPlainObject(raw) ? raw : {};
     delete all[taskId];
-    all[taskId] = { lyrics: String(lyrics).slice(0, MU_LIMITS.lyrics), style: String(style || '').slice(0, MU_LIMITS.style), at: Date.now() };
+    all[taskId] = { lyrics: String(lyrics || '').slice(0, MU_LIMITS.lyrics), style: String(style || '').slice(0, MU_LIMITS.style), ...(concept ? { concept: String(concept).slice(0, 300) } : {}), at: Date.now() };
     const keys = Object.keys(all);
     keys.slice(0, Math.max(0, keys.length - 30)).forEach(key => delete all[key]);   // 최근 30곡만
     localStorage.setItem(MU_LYRICS_KEY, JSON.stringify(all));
@@ -10513,7 +10513,8 @@ function muTrack(scope, track, index, done) {
         window.dispatchEvent(new CustomEvent('seedance:mv-request', { detail: {
           id: `${taskId}:${track.id}`, title: track.title || job.title || '노래', url: track.audioUrl, seconds: track.duration || 0,
           /* 가사: 이 탭에서 만든 곡 → 이 브라우저에 적어 둔 것 → 수노가 돌려준 것 (배경음악은 가사 없음) */
-          lyrics: kind === 'bgm' ? '' : job.lyrics || saved.lyrics || track.lyrics || '', style: job.style || saved.style || track.tags || '', instrumental: kind === 'bgm'
+          lyrics: kind === 'bgm' ? '' : job.lyrics || saved.lyrics || track.lyrics || '', style: job.style || saved.style || track.tags || '', instrumental: kind === 'bgm',
+          ...(job.concept || saved.concept ? { concept: job.concept || saved.concept } : {})
         } }));
       });
       wrap.appendChild(plan);
@@ -10698,8 +10699,9 @@ async function muMake(again) {   // again: 지난 곡의 「다시 만들기」 
     if (myGen !== muTalkGen) return;   // 기다리는 사이 대화를 비웠으면(로그아웃) 새 대화에 끼워 넣지 않는다 — 곡은 왼쪽 목록에 나온다
     const taskId = muText(String(r.taskId == null ? '' : r.taskId), 120);
     if (!taskId) throw muError('서버가 작업 번호를 주지 않았어요. 잠시 뒤 왼쪽 「🎵 음악」 목록을 확인해 주세요.');
-    muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title, duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: brief.lyrics || '', style: brief.style || '', brief: Object.assign({}, brief), errs: 0, warn: '' });
-    if (brief.kind === 'song') muSaveLyrics(taskId, brief.lyrics, brief.style);
+    const conceptNote = `${brief.concept || ''}${brief.hook ? ` · 훅 「${brief.hook}」` : ''}`.replace(/^ · /, '').slice(0, 300);   // 노래 영상 기획 AI에게 이벤트로만 넘긴다
+    muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title, duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: brief.lyrics || '', style: brief.style || '', brief: Object.assign({}, brief), errs: 0, warn: '', concept: conceptNote });
+    if (brief.kind === 'song') muSaveLyrics(taskId, brief.lyrics, brief.style, conceptNote);
     muTalk.push({ role: 'assistant', job: taskId });
     const usage = Number(r.dailyLimit) > 0 ? ` 오늘 팀 ${Number(r.usedToday) || 0}/${Number(r.dailyLimit)}` : '';
     setAIStatus('success', `음악을 만들기 시작했어요 — 보통 1~3분 걸려요.${usage}${credits ? ` · 만들기 전 수노 크레딧 ${credits}` : ''}`);
@@ -11385,7 +11387,7 @@ function closeSong() {
 window.addEventListener('seedance:mv-request', event => {
   const d = (event && event.detail) || {};
   if (!d.id) return;
-  openSong({ id: String(d.id), title: String(d.title || '노래'), url: /^https:\/\//i.test(String(d.url || '')) ? String(d.url) : '', seconds: Math.round(Number(d.seconds)) || 0, lyrics: String(d.lyrics || ''), style: String(d.style || ''), instrumental: d.instrumental === true });
+  openSong({ id: String(d.id), title: String(d.title || '노래'), url: /^https:\/\//i.test(String(d.url || '')) ? String(d.url) : '', seconds: Math.round(Number(d.seconds)) || 0, lyrics: String(d.lyrics || ''), style: String(d.style || ''), instrumental: d.instrumental === true, ...(d.concept ? { concept: String(d.concept).slice(0, 300) } : {}) });
 });
 $('mvBack').addEventListener('click', closeSong);
 $('mvReset').addEventListener('click', () => {

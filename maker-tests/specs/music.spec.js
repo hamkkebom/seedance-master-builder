@@ -1448,3 +1448,49 @@ test('음악감독 S6: 컷이 없으면 메이커 영상 요약 줄은 없다', 
   await talkUntilCard(page);
   expect(st.chats[0].messages.at(-1).content).not.toContain('메이커 영상 요약');
 });
+
+/* ---- 기획 한 줄·훅을 노래 영상 기획으로 (S3) ---- */
+const CONCEPT_SONG = Object.assign({}, SONG, { concept: '할머니께 드리는 고마움 노래', hook: '천천히 걸어가요' });
+const CONCEPT_NOTE = '할머니께 드리는 고마움 노래 · 훅 「천천히 걸어가요」';
+
+test('음악감독 S3: 기획 한 줄·훅이 🎞 요청 이벤트와 노래 영상 기획 AI의 첫 컨텍스트로 간다 — 이벤트로만', async ({ page }) => {
+  const st = await setup(page, { replies: [{ reply: '초안이에요.', suggestions: [], brief: CONCEPT_SONG, ready: true, make: false }] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' }).click();
+  await expect.poll(() => st.generate.length).toBe(1);
+  expect(Object.keys(st.generate[0]).sort()).not.toContain('concept');               // 수노에는 보내지 않는다
+  const job = page.locator('#muChatLog .mu-job');
+  await expect(job.locator('audio')).toHaveCount(2);
+  await page.evaluate(() => { window.__songs = []; window.addEventListener('seedance:mv-request', event => window.__songs.push(event.detail)); });
+  st.stage = 'done';
+  await expect(job.locator('.mu-to-video')).toHaveCount(2);
+  st.replies.push({ reply: '콘셉트 세 가지예요.', suggestions: ['가', '나', '다'], plan: {} });
+  await job.locator('.mu-to-video').first().click();
+  const detail = (await page.evaluate(() => window.__songs))[0];
+  expect(detail.concept).toBe(CONCEPT_NOTE);
+  await expect.poll(() => st.chats.length).toBeGreaterThan(1);
+  const asked = st.chats.at(-1).messages.at(-1).content;
+  expect(asked).toContain('붙일 노래:');
+  expect(asked).toContain(`"concept":"${CONCEPT_NOTE}"`);
+  expect(asked).toContain('concept(노래를 만든 쪽의 기획 한 줄·훅)');   // 첫 답 규칙은 컨텍스트에 붙는다
+});
+
+test('음악감독 S3: 새로 고친 뒤 목록에서 다시 열어도 적어 둔 기획 한 줄이 함께 간다', async ({ page }) => {
+  const st = await setup(page, { replies: [{ reply: '초안이에요.', suggestions: [], brief: CONCEPT_SONG, ready: true, make: false }] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' }).click();
+  await expect.poll(() => st.generate.length).toBe(1);
+  st.stage = 'done';
+  await page.waitForFunction(() => { try { return Object.values(JSON.parse(localStorage.getItem('seedanceMusicLyrics') || '{}')).some(v => v.concept); } catch (e) { return false; } });
+  await page.reload();
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  if (await page.locator('#keyGate').isVisible()) { await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
+  await page.click('#aiTabMusic');
+  await page.evaluate(() => { window.__songs = []; window.addEventListener('seedance:mv-request', event => window.__songs.push(event.detail)); });
+  await page.locator('#muList .mu-item-btn').first().click();
+  await page.locator('#muList .mu-to-video').first().click();
+  await expect.poll(() => page.evaluate(() => window.__songs.length)).toBe(1);
+  expect((await page.evaluate(() => window.__songs[0])).concept).toBe(CONCEPT_NOTE);
+});
