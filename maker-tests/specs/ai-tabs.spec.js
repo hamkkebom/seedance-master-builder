@@ -119,6 +119,97 @@ test('영상 업그레이드: 파일을 넣으면 바로 분석하고, 대화로
   await expect(page.locator('#upResult')).toContainText('사주천궁이 오케이면, 나도 오케이!');
   await expect(page.locator('#aiStatus')).not.toContainText(FAKE_DS_KEY);
   await expectUnlocked(page);
+  /* 실패는 대화에도 남고(키는 가린다), 「🎬 B 만들기」로 다시 한다 — 이 말풍선은 대화 AI 에게 보내지 않는다 */
+  await expect(page.locator('#upChatLog')).toContainText('⚠ 영상 B를 만들지 못했어요');
+  await expect(page.locator('#upChatLog')).not.toContainText(FAKE_DS_KEY);
+  await expect(page.locator('#upChatSuggest .ai-chip', { hasText: '🎬 B 만들기' })).toBeVisible();
+  await page.fill('#upChatInput', '좋아요');
+  await page.locator('#upChatInput').press('Enter');
+  await expect.poll(() => chatBodies.length).toBe(2);
+  expect(JSON.stringify(chatBodies[1].messages)).not.toContain('영상 B를 만들지 못했어요');
+});
+
+/* B 구성(메이커 적용)을 가짜로 성공시킨다 — 기획 카드의 컷대로 메이커에 넣는다 */
+async function fakeComposer(page) {
+  await page.evaluate(() => {
+    window.__made = [];
+    window.addEventListener('seedance:make-video', event => window.__made.push(event.detail || null));
+    window.runAIComposer = async (apiKey, model, request, opts) => {
+      const plan = opts.plan;
+      const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'drama').basic, plan.axes);
+      const content = {}; AI_CONTENT_FIELDS.forEach(f => { content[f] = ''; });
+      content.subject = '韩国家庭';
+      const value = { axes, content, timeline: plan.cuts.map((cut, i) => ({ scene: `家人镜头${i + 1}`, dialog: cut.dialog || '', cam: '中景', narration: false, light: '', sfx: '' })) };
+      applyAIComposition(value);
+      return { task: plan.axes.task ? plan.axes.task[0] : 't2v', value };
+    };
+  });
+}
+
+test('영상 업그레이드: B 적용이 성공하면 — 30초 넘는 A는 30초로 줄였다고 알리고, 소리 생성을 켜고, 「바로 영상 만들기」는 대화 탭 사진 없이 연다 · 로그아웃하면 결과도 비운다', async ({ page }) => {
+  await openMaker(page);
+  await page.route('https://generativelanguage.googleapis.com/**', async route => {
+    const isPlan = (route.request().postData() || '').includes('광고주 피드백');
+    await route.fulfill(isPlan
+      ? geminiReply({ changes: [{ feedback: '더 밝게', change: '컷 1 조명을 밝게' }], plan: { subject: '한국 가족', cuts: Array.from({ length: 6 }, (_, i) => ({ scene: `장면 ${i + 1}`, dialog: '', narration: false })) }, voiceNote: '', musicNote: '', editNotes: [] })
+      : geminiReply({ seconds: 45, format: 'dialog', summary: '가족 광고', cuts: [{ start: 0, end: 45, scene: '거실', camera: '풀샷', speech: '안녕', speaker: '아빠', sound: '' }] }));
+  });
+  const chatBodies = [];
+  await page.route('https://api.deepseek.com/**', async route => {
+    chatBodies.push(route.request().postData() || '');
+    await route.fulfill(deepSeekReply({ reply: '더 밝게 바꿀게요. 바로 만들게요.', suggestions: [], brief: { feedback: '- 더 밝게', keep: '', seconds: null, format: 'dialog', keepVoice: false, usePhoto: false }, ready: true }));
+  });
+  await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);
+  await page.fill('#aiApiKey', FAKE_DS_KEY);
+  await fakeComposer(page);
+  await page.evaluate(() => { document.getElementById('p_audio').value = 'false'; window.SeedanceChatPhotos = () => ['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='];
+  });
+  await page.click('#aiTabUpgrade');
+  await page.setInputFiles('#upFile', { name: 'a.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not really a video') });
+  await expect(page.locator('#upAnalysis')).toHaveValue(/가족 광고|안녕/);
+  await page.fill('#upChatInput', '더 밝게, 바로 만들어 줘');
+  await page.click('#upChatSendBtn');
+  await expect(page.locator('#upChatLog')).toContainText('영상 B 프롬프트를 메이커에 적용했어요 — 30초');
+  await expect(page.locator('#upChatLog')).toContainText('⚠ 45초는 한 번에 만들 수 없어 30초로 만들었어요');
+  expect(chatBodies[0]).toContain('B는 한 번에 30초까지만 만들 수 있다');
+  expect(await page.evaluate(() => document.getElementById('p_audio').value)).toBe('true');   // 결과 안내의 「소리 생성 켬」 그대로
+  await expect(page.locator('#upResult')).toContainText('소리 생성 켬');
+  /* 바로 영상 만들기 — 대화 탭의 사진을 B의 참조로 붙이지 않는다 */
+  await page.locator('#upChatSuggest .ai-chip', { hasText: '🎞 바로 영상 만들기' }).click();
+  await expect.poll(() => page.evaluate(() => window.__made.length)).toBe(1);
+  expect(await page.evaluate(() => window.__made[0])).toEqual({ refs: [] });
+  /* 로그아웃하면 결과 내용도 지운다 (숨기기만 하지 않는다) */
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:logout')));
+  expect(await page.evaluate(() => document.getElementById('upResult').textContent)).toBe('');
+});
+
+test('영상 업그레이드: A 목소리를 쓰는 B는 「바로 영상 만들기」를 내지 않고 Seedance에 직접 올리라고 알린다 (만들기 창은 음성 참조를 받지 않는다)', async ({ page }) => {
+  await openMaker(page);
+  await page.route('https://generativelanguage.googleapis.com/**', async route => {
+    const isPlan = (route.request().postData() || '').includes('광고주 피드백');
+    await route.fulfill(isPlan
+      ? geminiReply({ changes: [], plan: { subject: '상담사', cuts: Array.from({ length: 3 }, (_, i) => ({ scene: `장면 ${i + 1}`, dialog: i === 0 ? '안녕하세요' : '', narration: false })) }, voiceNote: '음성 1 그대로', musicNote: '', editNotes: [] })
+      : geminiReply({ seconds: 2, format: 'dialog', summary: '상담사 소개', cuts: [{ start: 0, end: 2, scene: '상담사', camera: '고정', speech: '안녕하세요', speaker: '상담사', sound: '' }] }));
+  });
+  await page.route('https://api.deepseek.com/**', route => route.fulfill(deepSeekReply({ reply: '목소리 그대로 만들게요.', suggestions: [], brief: { feedback: '', keep: '', seconds: null, format: 'dialog', keepVoice: true, usePhoto: false }, ready: true })));
+  await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);
+  await page.fill('#aiApiKey', FAKE_DS_KEY);
+  await fakeComposer(page);
+  await page.click('#aiTabUpgrade');
+  await page.setInputFiles('#upFile', { name: 'voice-sample.webm', mimeType: 'video/webm', buffer: readFileSync(VOICE_FIXTURE) });
+  await expect(page.locator('#upAnalysis')).toHaveValue(/안녕하세요/);
+  await page.fill('#upChatInput', '목소리 그대로 바로 만들어 줘');
+  await page.click('#upChatSendBtn');
+  await expect(page.locator('#upChatLog')).toContainText('영상 B 프롬프트를 메이커에 적용했어요');
+  await expect(page.locator('#upChatLog')).toContainText('「🎞 바로 영상 만들기」로는 만들 수 없어요');
+  await expect(page.locator('#upChatSuggest .ai-chip', { hasText: '📋 작업 기록 복사' })).toBeVisible();
+  await expect(page.locator('#upChatSuggest .ai-chip', { hasText: '🎞 바로 영상 만들기' })).toHaveCount(0);
+  await expect(page.locator('#upResult')).toContainText('이미지 참조는 넣지 않습니다');
+  /* 손으로 쳐도 열지 않는다 */
+  await page.fill('#upChatInput', '🎞 바로 영상 만들기');
+  await page.click('#upChatSendBtn');
+  await expect(page.locator('#aiStatus')).toContainText('Seedance에 직접 올려 주세요');
+  expect(await page.evaluate(() => window.__made.length)).toBe(0);
 });
 
 test('영상 업그레이드: 유튜브 링크는 Gemini가 직접 보고(파일을 올리지 않음), 길이·비율은 분석 결과로 채운다', async ({ page }) => {
