@@ -6501,6 +6501,7 @@ window.SeedanceVideoPlan = () => {
     && currentDurationPlan().seconds === part.seconds && (!part.song || (makerSongPart && makerSongPart.part === part.song.part));
   return {
     mv: chatIsMV(),   // 노래 영상(음악 탭) — 영상 탭이 기본 모델을 Happy Wan 으로 고른다
+    shown: chatShownPart,   // 지금 메이커에 떠 있는 편 (콘티 탭이 그 편만 골라 연다)
     total: chatParts.reduce((sum, part) => sum + part.seconds, 0),
     song: chatSong ? { title: chatSong.title, seconds: chatSong.seconds || 0 } : null,
     songStart: (chatPlan && chatPlan.songStart) || 0,
@@ -8292,9 +8293,11 @@ async function upExtractVoice(file) {
   if (peak > 0) for (let i = 0; i < clip.length; i++) clip[i] *= 0.9 / peak;
   return { blob: upEncodeWav(clip, decoded.sampleRate), seconds: Math.round(clip.length / decoded.sampleRate * 10) / 10, from: Math.round(start / decoded.sampleRate * 10) / 10 };
 }
+const UP_VOICE_FILE_MAX = 150 * 1024 * 1024;   // 이보다 큰 파일은 소리를 다 풀다가 탭이 멈출 수 있다
 async function upPrepareVoice() {
   if (upState.voice) return upState.voice;
   if (!upState.file) throw new Error('먼저 영상 A를 고르세요. 목소리는 영상 A에서 뽑습니다.');
+  if (upState.file.size > UP_VOICE_FILE_MAX) throw new Error(`영상 A가 커서(${Math.round(upState.file.size / 1048576)}MB) 목소리를 뽑지 못해요 — 150MB 이하로 줄인 영상을 넣거나, "A 목소리 그대로"를 빼고 만들어 주세요.`);
   upStatus('loading', '영상 A에서 목소리를 뽑고 있습니다...');
   const voice = await upExtractVoice(upState.file);
   upState.voice = Object.assign(voice, { url: URL.createObjectURL(voice.blob), name: '음성1_A목소리.wav' });
@@ -8427,6 +8430,7 @@ function upClearSource() {
   upEl('upAnalysis').value = '';
   upEl('upAnalysisWrap').hidden = true;
   upEl('upResult').hidden = true;
+  upEl('upResult').textContent = '';   // 숨기기만 하면 다음 사람이 개발자 도구로 볼 수 있다
   upEl('upBuildBtn').disabled = true;
   upChat = [];
   upBrief = Object.assign({}, UP_BRIEF_EMPTY);
@@ -8592,7 +8596,10 @@ function upNormalizeBrief(raw, previous) {
   if (raw.seconds === null) brief.seconds = null;
   else if (raw.seconds !== undefined) {
     const seconds = Math.round(Number(raw.seconds));
-    if (Number.isFinite(seconds) && seconds > 0) brief.seconds = Math.min(30, Math.max(10, seconds));
+    if (Number.isFinite(seconds) && seconds > 0) {
+      brief.seconds = Math.min(30, Math.max(10, seconds));
+      brief.asked = seconds;   // 사용자가 말한 길이 — 10~30초 밖이면 B를 만들 때 줄였다고 알린다
+    }
   }
   if (raw.format === 'song' || raw.format === 'dialog') brief.format = raw.format;
   /* A 목소리는 파일에서만 뽑을 수 있다 (유튜브 링크는 소리를 받지 않는다) */
@@ -8609,7 +8616,7 @@ function upChatSystem() {
     '1. 짧고 친근한 존댓말. 한 번에 한두 가지만 묻고, 사용자가 이미 말한 것은 다시 묻지 않는다.',
     '2. brief.feedback: 사용자가 말한 바꿀 점을 빠짐없이 모은다. 줄마다 "- "로 시작한다. 사용자가 적어 준 문장·멘트·가사는 글자 그대로 큰따옴표 안에 넣는다. 어느 컷인지 알면 "컷 2:"처럼 앞에 적는다. 앞 차례의 brief를 이어 쓰고, 사용자가 취소하거나 바꾼 것만 고친다.',
     '3. brief.keep: 바꾸지 말라고 한 것(인물·노래·장면·대사 등)을 모은다.',
-    '4. brief.seconds: 사용자가 B 길이를 정하면 10~30 사이 정수. 정하지 않았으면 null(A 길이를 따른다).',
+    '4. brief.seconds: 사용자가 B 길이를 정하면 10~30 사이 정수. 정하지 않았으면 null(A 길이를 따른다). B는 한 번에 30초까지만 만들 수 있다 — 30초가 넘게 원하거나 A가 30초보다 길면 30초로 만든다고 reply에서 먼저 알린다.',
     '5. brief.format: "dialog"(대사 광고) 또는 "song"(CM송). 사용자가 바꾸자고 하지 않았으면 A 분석의 형식 그대로.',
     upState.source === 'file'
       ? '6. brief.keepVoice: 사용자가 A 목소리(음색)를 그대로 쓰자고 하면 true. 이때 말하는 사람은 A의 화자 한 명이 된다.'
@@ -8628,7 +8635,7 @@ function upChatSystem() {
 function upApiMessages() {
   /* 같은 역할이 이어지면 하나로 합친다 (B를 만든 뒤 안내가 이어 붙는다) */
   const turns = [];
-  upChat.filter(message => message.role === 'user' || message.role === 'assistant').forEach(message => {
+  upChat.filter(message => (message.role === 'user' || message.role === 'assistant') && !message.fail).forEach(message => {
     const prev = turns[turns.length - 1];
     if (prev && prev.role === message.role) prev.text += `\n\n${message.text}`;
     else turns.push({ role: message.role, text: message.text });
@@ -8650,7 +8657,12 @@ async function upSend(presetText) {
   const fromChip = typeof presetText === 'string';
   const text = (fromChip ? presetText : input.value).trim();
   if (text === UP_ACTION_BUILD) return upBuild();
-  if (text === UP_ACTION_MAKE) { window.dispatchEvent(new CustomEvent('seedance:make-video')); return; }
+  if (text === UP_ACTION_MAKE) {
+    if (upNeedsRefs(upState.result)) { upStatus('error', upRefsNote(upState.result)); return; }
+    /* 대화 탭의 사진을 B의 참조로 붙이지 않는다 (B는 사진 없이 글로 만든다) */
+    window.dispatchEvent(new CustomEvent('seedance:make-video', { detail: { refs: [] } }));
+    return;
+  }
   if (text === UP_ACTION_COPY) return upCopyRecord();
   if (!text) { upStatus('error', '메시지를 입력하세요.'); input.focus(); return; }
   /* 영상 A를 아직 분석하지 않았으면: 유튜브 링크를 보냈으면 그 영상으로 시작하고, 아니면 먼저 넣어 달라고 한다 */
@@ -8825,7 +8837,7 @@ function upRenderResult(payload, applied) {
   if (payload.keepVoice && upState.voice) {
     const box = upNode('div', 'up-voice');
     box.append(upNode('h4', '', '🎙 음성 참조 준비물 — Seedance에 같이 올리세요'));
-    box.append(upNode('div', 'up-help', `작업 유형은 「참조(r2v)」, 이 파일을 음성 1로 올립니다(A의 ${upState.voice.from}초 지점부터 ${upState.voice.seconds}초 길이). 배경음악이 섞여 있으면 목소리만 분리한 파일이 더 좋습니다. 이미지 참조는 넣지 않습니다.`));
+    box.append(upNode('div', 'up-help', `작업 유형은 「참조(r2v)」, 이 파일을 음성 1로 올립니다(A의 ${upState.voice.from}초 지점부터 ${upState.voice.seconds}초 길이). 배경음악이 섞여 있으면 목소리만 분리한 파일이 더 좋습니다. ${payload.usePhoto ? '이미지 1에는 주인공 프로필 사진을 올립니다(얼굴만).' : '이미지 참조는 넣지 않습니다.'}`));
     const player = upNode('audio');
     player.controls = true;
     player.src = upState.voice.url;
@@ -8848,9 +8860,15 @@ function upRenderResult(payload, applied) {
   actions.append(copy);
   wrap.append(actions);
   wrap.append(upNode('div', 'up-help', applied
-    ? '✅ B 프롬프트를 메이커에 적용했습니다. 아래 프롬프트를 확인한 뒤 복사하세요. 생성 설정: 위 길이·비율 그대로, 소리 생성 켬.'
+    ? `✅ B 프롬프트를 메이커에 적용했습니다. 아래 프롬프트를 확인한 뒤 복사하세요. 생성 설정: 위 길이·비율 그대로, 소리 생성 켬.${upNeedsRefs(payload) ? ` ${upRefsNote(payload)}` : ''}`
     : '⚠️ 메이커 적용은 실패했습니다. 상태 메시지를 확인한 뒤 「🎬 B 만들기」를 다시 누르세요.'));
   wrap.hidden = false;
+}
+/* 참조 재료(프로필 사진·A 목소리)를 쓰는 B는 「🎞 바로 영상 만들기」로 만들 수 없다 — 만들기 창은 그 재료를 받지 않는다 */
+function upNeedsRefs(result) { return !!(result && (result.keepVoice || result.usePhoto)); }
+function upRefsNote(result) {
+  const items = [result.usePhoto ? '이미지 1 = 주인공 프로필 사진' : '', result.keepVoice ? '음성 1 = A 목소리 파일(아래 「⬇ 내려받기」)' : ''].filter(Boolean).join(', ');
+  return `이 B는 참조(r2v) — ${items}을(를) 함께 올려야 해서 메이커의 「🎞 바로 영상 만들기」로는 만들 수 없어요. 프롬프트를 복사해 Seedance에 직접 올려 주세요.`;
 }
 function upRecordText() {
   const result = upState.result;
@@ -8920,25 +8938,38 @@ async function upBuild() {
     upRenderResult(upState.result, false);
     upStatus('loading', '2/2 DeepSeek가 B 기획을 메이커 44축·컷 대본으로 구성하고 있습니다...');
     await runAIComposer(credentials.apiKey, credentials.model, upComposerRequest(planCard, analysisText, feedback, keep, payload.voiceNote, payload.musicNote, keepVoice, usePhoto), { plan: planCard });
-    /* 길이·비율은 A(또는 입력한 길이)에 맞춘다. 컷 수는 구성할 때와 같다 */
+    if (gen !== upGen) return;   // 기다리는 사이 비웠다(로그아웃·새로 시작) — 길이·비율·소리는 건드리지 않는다
+    /* 길이·비율은 A(또는 입력한 길이)에 맞춘다. 컷 수는 구성할 때와 같다. 소리 생성은 켠다 (광고 B는 대사·노래가 있다) */
     setMakerDurationSeconds(seconds);
     setMakerRatio(ratio);
-    if (gen !== upGen) return;
+    const audio = upEl('p_audio');
+    if (audio && audio.value !== 'true') { audio.value = 'true'; try { renderPrompt(); } catch (error) { /* 프롬프트는 다음 그리기 때 */ } }
     upRenderResult(upState.result, true);
     const refs = `${usePhoto ? ' · 이미지 1 = 프로필 사진(얼굴만)' : ''}${keepVoice ? ' · 음성 1 = A 목소리' : ''}`;
     const changed = (payload.changes || []).filter(item => isPlainObject(item) && item.change).slice(0, 6).map(item => `· ${planText(item.change, 200)}`);
+    /* 사용자가 원한 길이(또는 A 길이)를 10~30초에 맞춰 바꿨으면 알린다 */
+    const asked = upBrief.asked || (upBrief.seconds ? 0 : Math.round(upState.seconds || Number(upState.analysis && upState.analysis.seconds) || 0));
+    const trimmed = asked && asked !== seconds ? [`⚠ ${asked}초는 한 번에 만들 수 없어 ${seconds}초로 만들었어요 (B는 10~30초).`] : [];
     upChat.push({
       role: 'assistant',
       text: [`영상 B 프롬프트를 메이커에 적용했어요 — ${seconds}초 · ${ratio} · 컷 ${planCard.cuts.length}개${refs}.`]
-        .concat(changed.length ? changed : ['· 바꿀 점이 없어 A를 같은 내용으로 다듬었어요.'],
+        .concat(trimmed, changed.length ? changed : ['· 바꿀 점이 없어 A를 같은 내용으로 다듬었어요.'],
+          upNeedsRefs(upState.result) ? ['', upRefsNote(upState.result)] : [],
           ['', '더 고칠 게 있으면 말씀해 주세요. 정리한 뒤 「🎬 B 만들기」를 다시 누르면 새로 반영해요. 대조표·체크리스트는 대화 아래에 있어요.'])
         .join('\n'),
-      suggestions: [UP_ACTION_MAKE, UP_ACTION_COPY]
+      suggestions: upNeedsRefs(upState.result) ? [UP_ACTION_COPY] : [UP_ACTION_MAKE, UP_ACTION_COPY]
     });
     upStatus('success', `영상 B 프롬프트를 메이커에 적용했습니다 — ${seconds}초 · ${ratio} · 컷 ${planCard.cuts.length}개${refs}.`);
     showToast('🔁 영상 B 프롬프트를 적용했습니다');
   }, [geminiKey, credentials.apiKey], {
     onStart() { upThinking = `영상 B를 만드는 중 — ${seconds}초 기획을 짜고 메이커에 적용하고 있어요`; upRenderChat(); },
+    /* 실패하면 대화에도 남긴다 (상태줄은 금방 다른 글로 바뀐다) — 이 말풍선은 대화 AI 에게 보내지 않는다 */
+    onError(error) {
+      if (gen !== upGen) return;
+      let message = error && error.message ? error.message : '알 수 없는 오류가 발생했어요.';
+      [geminiKey, credentials.apiKey].forEach(secret => { if (secret) message = redactSecret(message, secret); });
+      upChat.push({ role: 'assistant', fail: true, text: `⚠ 영상 B를 만들지 못했어요: ${message}`, suggestions: [UP_ACTION_BUILD] });
+    },
     onFinally() { upThinking = ''; upRenderChat(); }
   });
   if (applied) {
@@ -9059,6 +9090,7 @@ const FILE_MODE = location.protocol === 'file:';
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 let ready = false, boards = [], pollTimer = null, busy = false, costSeq = 0;
+let listOk = false, listedAt = 0;   // 콘티 목록을 마지막으로 제대로 받았나 · 그때
 /* 대화: 말풍선 { role, text, suggestions, board: { id, style, count } } · 기획 카드 · 마지막으로 장면을 채운 카드 */
 let talk = [], plan = null, composedSig = '', drawnSig = '', thinking = '', failedText = null, boardStyle = 'photo';
 /* 장면을 채운 그때의 메이커 서명 · 구성이 고른 축(다시 그려도 흔들리지 않게 — 기획 카드에는 넣지 않는다) · 대화 세대 */
@@ -9205,6 +9237,7 @@ function passLost(error) {
   return true;
 }
 /* 대화 기획 카드의 컷이 다 정해졌는지 (장면 문장은 그릴 때 메이커 구성으로 채운다) */
+const LONG_PLAN_TEXT = '콘티는 한 장에 30초(6컷)까지 그려요. 길이를 30초 이하로 줄여 달라고 말해 주세요. 긴 영상은 「💬 자유대화」·「🎵 음악」 탭에서 편으로 나눠 마무리한 뒤, 여기서 「🎨 콘티 그리기」를 누르면 메이커에 떠 있는 편을 그려요.';
 function planComplete(card) {
   if (!card || !card.duration) return false;
   let target = 0;
@@ -9282,9 +9315,20 @@ function makeVideo(info) {
   if (!info) { setAIStatus('error', '먼저 콘티를 그려 주세요.'); return; }
   const item = boards.find(board => board.id === info.id);
   if (!item || item.status !== 'completed' || !item.image_url) { setAIStatus('error', '콘티를 아직 그리는 중이에요. 다 그려지면 눌러 주세요.'); return; }
-  if (needsCompose() && talk.some(message => message.board && message.board.id === info.id)
-    && !confirm('콘티를 그린 뒤 기획이나 메이커 내용이 바뀌어서, 지금 프롬프트는 이 콘티와 달라요 (「🎨 다시 그리기」를 누르면 맞춰져요). 그래도 지금 콘티로 만들까요?')) return;
-  window.dispatchEvent(new CustomEvent('seedance:make-video'));
+  /* 영상은 늘 지금 메이커의 프롬프트로 만든다 — 그린 때의 메이커 서명(표에 남김)과 다르면 묻는다 (목록의 지난 콘티도) */
+  const drawnFrom = (tables()[info.id] || {}).sig || '';
+  const ask = !drawnFrom
+    ? '이 콘티는 지금 메이커 내용으로 그렸는지 확인할 수 없어요 — 지금 만들면 이 콘티와 다른 영상이 나올 수 있어요. 그래도 지금 메이커 내용으로 만들까요?'
+    : drawnFrom !== makerSig()
+      ? '이 콘티를 그린 뒤 메이커 내용이 바뀌어서, 지금 만들면 이 콘티와 다른 영상이 나와요 (「🎨 다시 그리기」를 누르면 맞춰져요). 그래도 지금 메이커 내용으로 만들까요?'
+      : needsCompose() && talk.some(message => message.board && message.board.id === info.id)
+        ? '콘티를 그린 뒤 기획이 바뀌었어요 — 지금 만들면 바뀌기 전(이 콘티) 내용으로 만들어요 (「🎨 다시 그리기」를 누르면 새 기획으로 맞춰져요). 그래도 지금 만들까요?'
+        : '';
+  if (ask && !confirm(ask)) return;
+  /* 노래 영상의 한 편을 그렸으면 그 편만 고른 창으로 (모든 편이 체크되면 값이 몇 배로 나온다) */
+  let parts = null;
+  try { const vp = window.SeedanceVideoPlan ? window.SeedanceVideoPlan() : null; if (vp && vp.shown > 0) parts = [vp.shown]; } catch (e) { parts = null; }
+  window.dispatchEvent(new CustomEvent('seedance:make-video', { detail: Object.assign({ refs: refsFor() }, parts ? { parts } : {}) }));
 }
 function renderList() {
   const list = $('sbList');
@@ -9321,9 +9365,10 @@ async function load() {
   clearTimeout(pollTimer);
   if (!ready) return;
   const gen = session;
-  try { const r = await call('/storyboard/list'); if (gen !== session) return; boards = Array.isArray(r.items) ? r.items : []; renderList(); renderTalk(); }
-  catch (e) { if (gen === session && !passLost(e)) setState(String(e.message || e), true); return; }
-  if (boards.some(item => ACTIVE.includes(item.status))) pollTimer = setTimeout(load, window.SeedanceTestPollMs || 6000);
+  try { const r = await call('/storyboard/list'); if (gen !== session) return; boards = Array.isArray(r.items) ? r.items : []; listOk = true; listedAt = Date.now(); renderList(); renderTalk(); }
+  catch (e) { if (gen === session) { listOk = false; renderTalk(); if (!passLost(e)) setState(String(e.message || e), true); } return; }
+  const fresh = talk.some(message => message.board && !boards.some(item => item.id === message.board.id) && Date.now() - (message.board.at || 0) < 180000);   // 막 부탁해 아직 목록에 없다
+  if (fresh || boards.some(item => ACTIVE.includes(item.status))) pollTimer = setTimeout(load, window.SeedanceTestPollMs || 6000);
 }
 const INTRO = '영상을 만들기 전에 컷 구성·구도·카메라를 한 장으로 미리 봐요. 영상보다 훨씬 싸요.';
 let session = 0;   // 로그아웃·로그인마다 올린다 — 그 전에 보낸 요청의 답은 버린다
@@ -9357,6 +9402,7 @@ async function refresh() {
 let pending = null;   // 서버에서 접수됐는지 모르는 콘티 { sig, id } — 같은 내용으로 다시 누르면 같은 번호로 보내 서버가 두 번 만들지 않는다
 /* 콘티 한 장 부탁하기 → 작업 번호 (기다리는 동안 로그아웃·다시 로그인했으면 null). 실패하면 알아들을 말로 던진다 */
 async function submit(style, cuts, layout, ratio, images) {
+  const sig = makerSig();   // 그린 때의 메이커 — 「이 콘티로 영상 만들기」가 지금과 같은지 본다
   const body = JSON.stringify({ prompt: boardPrompt(style, cuts, layout, ratio, images.length), aspect_ratio: layout.sheet, images });
   const server = viaServer();
   const gen = session;
@@ -9367,7 +9413,7 @@ async function submit(style, cuts, layout, ratio, images) {
     const r = await call('/storyboard', { method: 'POST', body }, { long: true, requestId });
     if (gen !== session) return null;
     pending = null;
-    saveTable(r.id, { at: Date.now(), style, ratio, rows: cuts.map(cut => ({ time: cut.time, cam: cut.cam, scene: cut.scene, dialog: cut.dialog })) });
+    saveTable(r.id, { at: Date.now(), style, ratio, sig, rows: cuts.map(cut => ({ time: cut.time, cam: cut.cam, scene: cut.scene, dialog: cut.dialog })) });
     /* 같은 번호로 다시 보냈더니 목록에 이미 있던 콘티 번호가 왔다 = 앞서 누른 것이 접수돼 있었다.
        목록에 없던 번호면 서버가 이번에 새로 그린 것이다 → 보통 안내. 번호는 이제 버렸으니 다음 누르기는 새 요청이다 */
     const already = reused && !!r && listed.has(r.id);
@@ -9391,6 +9437,7 @@ async function draw() {
   if (busy || AITabs.isBusy()) return;
   if (!ready) { setAIStatus('error', $('sbState').textContent || '콘티를 그릴 준비가 아직 안 됐어요.'); return; }
   const compose = needsCompose();
+  if (compose && plan.total) { setAIStatus('error', LONG_PLAN_TEXT); $('sbChatInput').focus(); return; }
   if (compose && !planComplete(plan)) { setAIStatus('error', '컷이 아직 다 정해지지 않았어요. 대화로 마저 정하거나 "알아서 채워서 그려 줘"라고 말해 주세요.'); $('sbChatInput').focus(); return; }
   if (!compose && !readCuts().some(cut => cut.scene)) { setAIStatus('error', '아직 그릴 컷이 없어요. 만들 영상을 말해 주세요 — 컷을 같이 짜서 바로 그려 드려요.'); $('sbChatInput').focus(); return; }
   const credentials = compose ? readDeepSeekCredentials() : null;   // 장면을 채울 때만 DeepSeek를 부른다
@@ -9430,7 +9477,7 @@ async function draw() {
     $('sbCost').textContent = cost;
     thinking = '';
     renderTalk(true);
-    if (!window.confirm(`콘티 한 장을 그릴까요?\n${cuts.length}컷 · ${STYLE_KO[boardStyle]}${images.length ? ` · 참조 사진 ${images.length}장` : ''}${cost ? `\n${cost}` : ''}`)) { declined = true; return; }
+    if (!window.confirm(`콘티 한 장을 그릴까요?\n${cuts.length}컷 · ${STYLE_KO[boardStyle]}${images.length ? ` · 참조 사진 ${images.length}장` : ''}\n${cost || '비용을 확인하지 못했어요 (보통 약 2크레딧)'}`)) { declined = true; return; }
     thinking = '콘티 그리기를 부탁하고 있어요';
     renderTalk(true);
     setAIStatus('loading', '콘티 그리기를 부탁하고 있습니다...');
@@ -9463,6 +9510,7 @@ const BOARD_RULES = [
   'draw: 사용자가 콘티를 그리라고(다시 그리라고) 분명히 말했을 때만 true(예: "그려 줘", "콘티 보여 줘", "다시 그려", "알아서 채워서 그려 줘"). 그 밖에는 false. 사용자가 맡기면 빈 칸을 네가 채우고 draw를 true로 한다.',
   'boardStyle: 기본 "photo"(실사 스틸 — 영상과 같은 느낌). 사용자가 연필·스케치 콘티를 원하면 "pencil".',
   '[컨텍스트]의 "콘티" 줄이 지금 콘티 상태다. 콘티를 그린 뒤 사용자가 "3번 컷 더 가까이"처럼 고치면 plan.cuts의 그 컷만 고치고, reply에서 무엇을 바꿨는지 말한 뒤 다시 그릴지 묻는다. 그림이 마음에 든다고 하면 「🎞 이 콘티로 영상 만들기」를 누르면 된다고 알려 준다. 영상은 콘티 그림을 붙이지 않고 이 콘티를 그린 프롬프트로 만든다 — 그림을 붙이면 빛·질감이 그림 수준으로 눌린다. "그림대로 똑같이 나오느냐"고 물으면 컷 구성은 같지만 화면은 새로 만들어진다고 말한다.',
+  '콘티 한 장은 30초(6컷)까지다. plan.total은 쓰지 않고 duration은 30s 이하로 둔다. 사용자가 30초보다 긴 영상을 원하면 이 탭에서는 30초 이하로 줄여 짜자고 제안하고, 긴 영상(노래 영상 등)은 「💬 자유대화」·「🎵 음악」 탭에서 편으로 나눠 마무리한 뒤 이 탭의 「🎨 콘티 그리기」를 누르면 메이커에 떠 있는 편을 그린다고 알린다.',
   '출력 json의 맨 바깥에 "draw":false,"boardStyle":"photo"를 함께 넣는다.'
 ].join('\n');
 function rulesText() {
@@ -9523,8 +9571,10 @@ function boardBubble(info, locked) {
     video.addEventListener('click', () => makeVideo(info));
     actions.appendChild(video);
     bubble.appendChild(actions);
-  } else if (!item && !(Date.now() - (info.at || 0) < 180000)) {
-    /* 목록에 없는 콘티: 막 부탁한 게 아니면 계속 돌지 않고 알린다 (계정이 바뀌었거나 지워짐) */
+  } else if (!item && !listOk) {
+    bubble.textContent = `콘티 목록을 불러오지 못해 이 콘티(${label})를 확인할 수 없어요 — 연결을 확인하고 「↻ 새로고침」을 눌러 주세요.`;
+  } else if (!item && listedAt - (info.at || 0) >= 180000) {
+    /* 목록에 없는 콘티: 부탁하고 3분 뒤에 받은 목록에도 없으면 계속 돌지 않고 알린다 (계정이 바뀌었거나 지워짐) */
     bubble.textContent = `이 콘티(${label})를 목록에서 찾지 못했어요 — 계정이 바뀌었거나 지워졌을 수 있어요.`;
   } else if (!item || ACTIVE.includes(item.status)) {
     bubble.classList.add('typing');
@@ -9648,7 +9698,8 @@ async function send(presetText) {
     const drawable = planComplete(plan);
     const drawChip = talk.some(message => message.board) ? ACT_REDRAW : ACT_DRAW;
     if (drawable && !wantDraw && !suggestions.includes(drawChip)) suggestions.push(drawChip);
-    talk.push({ role: 'assistant', text: reply, suggestions });
+    talk.push({ role: 'assistant', text: plan && plan.total && !reply.includes('30초') ? `${reply}\n\n⚠ ${LONG_PLAN_TEXT}` : reply, suggestions });
+    if (plan && plan.total) { setAIStatus('error', LONG_PLAN_TEXT); return; }
     setAIStatus('default', wantDraw && drawable ? '콘티를 그릴 준비를 합니다...'
       : drawable ? '컷이 다 정해졌어요. 「🎨 콘티 그리기」로 한 장에 그려 볼 수 있어요.' : '컷이 다 정해지면 콘티로 그려 볼 수 있어요.');
   }, [credentials.apiKey], {
@@ -12051,7 +12102,7 @@ function openConfirm() {
   $('hfConfirmTitle').textContent = '🎞 영상을 만들까요?';
   $('hfGo').textContent = '🎞 만들기';
   // 대화에 넣은 사진을 참조 사진으로 그대로 (메이커 프롬프트의 图1·图2… 순서)
-  try { refs = (window.SeedanceChatPhotos ? window.SeedanceChatPhotos() : []).filter(src => /^data:image\/(png|jpeg|webp);base64,/.test(src)).slice(0, MAX_REFS); } catch (e) { refs = []; }
+  try { refs = (refsGiven || (window.SeedanceChatPhotos ? window.SeedanceChatPhotos() : [])).filter(src => /^data:image\/(png|jpeg|webp);base64,/.test(src)).slice(0, MAX_REFS); } catch (e) { refs = []; }
   renderRefs();
   $('hfBoardPick').hidden = true;
   const text = (typeof lastPromptCn === 'string' && lastPromptCn) ? lastPromptCn : (($('promptOut') || {}).textContent || '');
@@ -12651,13 +12702,16 @@ function createBusy() { return !!creating && creating.session === session; }
 /* 음악 탭의 노래 영상: { stay: true } 이면 접수 뒤에도 그 탭에 남는다, { parts: [n] } 이면 그 편만 골라 연다 (한 편 다시 만들기) */
 let stayHere = false;
 let pickOnly = null;
+let refsGiven = null;   // { refs: [...] } 로 연 창 — 대화 탭의 사진 대신 이것을 붙인다
 window.addEventListener('seedance:make-video', event => {
   const d = (event && event.detail) || {};
   if (!canUse()) { if (d.stay) showToast('영상 서버에 연결되지 않았어요 — 「🎞 생성 결과」에서 연결을 확인해 주세요', true); else { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } } return; }
   stayHere = !!d.stay;
   pickOnly = Array.isArray(d.parts) && d.parts.length ? d.parts.map(Number) : null;
+  refsGiven = Array.isArray(d.refs) ? d.refs : null;
   openConfirm();
   pickOnly = null;
+  refsGiven = null;
 });
 /* 음악 탭이 편 완성 여부를 다시 보고 싶을 때 */
 window.addEventListener('seedance:video-refresh', () => { if (canUse()) load(); });

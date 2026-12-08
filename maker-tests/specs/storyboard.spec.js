@@ -203,7 +203,7 @@ test('콘티 탭: 대화로 기획 → 콘티 그리기 → 대화로 컷 고치
   await page.locator('#sbChatLog .sb-msg-board').last().locator('.ai-chip', { hasText: '이 콘티로 영상 만들기' }).click();
   await expect.poll(() => page.evaluate(() => window.__made.length)).toBe(1);
   expect(asked.slice(askedBefore)).toHaveLength(0);
-  expect(await page.evaluate(() => window.__made[0])).toBeNull();
+  expect(await page.evaluate(() => window.__made[0])).toEqual({ refs: [] });   // 대화 탭 사진도 붙이지 않는다
   expect(await page.evaluate(() => window.__composed.length)).toBe(2);
 
   /* 다른 탭(자유대화 등)이 메이커를 바꾸면 알아챈다 — 다시 그리면 이 기획으로 장면을 다시 채운다 */
@@ -227,6 +227,79 @@ test('콘티 탭: 대화로 기획 → 콘티 그리기 → 대화로 컷 고치
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:logout')));
   await expect(page.locator('#sbChatLog')).not.toContainText('콘티가 나왔어요');
   await expect(page.locator('#sbChatLog')).toContainText('어떤 영상을 만들고 싶으세요?');
+});
+
+test('콘티 탭: 30초 넘는 기획은 그리지 않고 30초로 줄이거나 편으로 나눠 그리라고 안내한다', async ({ page }) => {
+  await openWebMaker(page);
+  const sent = await fakeHelper(page);
+  const cuts = Array.from({ length: 12 }, (_, i) => ({ scene: `장면 ${i + 1}`, dialog: '', camera: '미디엄' }));
+  await page.route('https://api.deepseek.com/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify({
+    reply: '1분짜리로 짰어요.', suggestions: [], draw: true, boardStyle: 'photo',
+    plan: { kind: '노래 영상', goal: '쇼츠', ratio: '9:16', total: 60, subject: '가수', event: '노래', scene: '무대', dialog: '', tone: '밝음', hook: '첫 소절', cta: '', ending: '인사', cast: [], cuts, open: [], overrides: [], axes: {} }
+  }) } }] }) }));
+  let drawAsked = false;
+  page.on('dialog', dialog => { drawAsked = true; dialog.dismiss(); });
+  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
+  await page.click('#aiTabBoard');
+  await page.fill('#sbChatInput', '1분짜리 노래 영상 콘티');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('1분짜리로 짰어요.');
+  await expect(page.locator('#sbChatLog')).toContainText('콘티는 한 장에 30초(6컷)까지 그려요');
+  await expect(page.locator('#aiStatus')).toContainText('30초 이하로 줄여');
+  await expect(page.locator('#sbChatSuggest .ai-chip', { hasText: '🎨 콘티 그리기' })).toHaveCount(0);
+  expect(drawAsked).toBe(false);
+  expect(sent.board).toBeNull();
+});
+
+test('콘티 탭: 그린 뒤 메이커가 바뀌면 「이 콘티로 영상 만들기」 전에 묻는다 · 값을 못 받아도 확인 창에 비용 안내가 있다', async ({ page }) => {
+  await openWebMaker(page);
+  const sent = await fakeHelper(page);
+  await page.route(`${HELPER}/storyboard/cost**`, route => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"잠시 후 다시"}' }));
+  await page.evaluate(() => { window.__made = []; window.addEventListener('seedance:make-video', event => window.__made.push(event.detail)); });
+  await page.click('#aiTabBoard');
+  await seedCuts(page);
+  await page.click('#sbRefresh');
+  await expect(page.locator('#sbGo')).toBeEnabled();
+  const asked = [];
+  page.once('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  await page.click('#sbGo');
+  await expect.poll(() => sent.boards.length).toBe(1);
+  expect(asked[0]).toContain('비용을 확인하지 못했어요');
+  await expect(page.locator('#sbChatLog img.ai-msg-board')).toHaveAttribute('src', 'https://cdn.example/board-1.png');
+
+  /* 그대로면 묻지 않고 연다 */
+  const makeChip = () => page.locator('#sbChatLog .sb-msg-board').last().locator('.ai-chip', { hasText: '이 콘티로 영상 만들기' });
+  await makeChip().click();
+  await expect.poll(() => page.evaluate(() => window.__made.length)).toBe(1);
+  expect(asked).toHaveLength(1);
+
+  /* 다른 탭이 메이커를 바꾸면 → 묻고, [취소]면 열지 않는다 */
+  await page.evaluate(() => {
+    const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'drama').basic, { duration: ['15s'] });
+    const content = {}; AI_CONTENT_FIELDS.forEach(field => { content[field] = ''; });
+    applyAIComposition({ axes, content, timeline: [1, 2, 3, 4].map(n => ({ scene: `别的视频${n}`, dialog: '', cam: '中景', narration: false, light: '', sfx: '' })) });
+  });
+  await page.click('#aiTabBoard');
+  page.once('dialog', dialog => { asked.push(dialog.message()); dialog.dismiss(); });
+  await makeChip().click();
+  await expect.poll(() => asked.length).toBe(2);
+  expect(asked[1]).toContain('메이커 내용이 바뀌어서');
+  expect(await page.evaluate(() => window.__made.length)).toBe(1);
+});
+
+test('콘티 탭: 콘티 목록을 못 불러오면 "찾을 수 없다" 대신 연결을 확인하라고 한다', async ({ page }) => {
+  await openWebMaker(page);
+  const sent = await fakeHelper(page);
+  await page.route(`${HELPER}/storyboard/list**`, route => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"목록 오류"}' }));
+  await page.click('#aiTabBoard');
+  await seedCuts(page);
+  await page.click('#sbRefresh');
+  await expect(page.locator('#sbGo')).toBeEnabled();
+  page.once('dialog', dialog => dialog.accept());
+  await page.click('#sbGo');
+  await expect.poll(() => sent.boards.length).toBe(1);
+  await expect(page.locator('#sbChatLog')).toContainText('콘티 목록을 불러오지 못해');
+  await expect(page.locator('#sbChatLog')).not.toContainText('찾을 수 없');
 });
 
 test('콘티 탭: 칸 배치는 영상 비율에 맞는 종이 비율을 고른다', async ({ page }) => {
