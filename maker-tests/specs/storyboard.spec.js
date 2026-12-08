@@ -244,7 +244,8 @@ test('콘티 탭: 30초 넘는 기획은 그리지 않고 30초로 줄이거나 
   await page.fill('#sbChatInput', '1분짜리 노래 영상 콘티');
   await page.locator('#sbChatInput').press('Enter');
   await expect(page.locator('#sbChatLog')).toContainText('1분짜리로 짰어요.');
-  await expect(page.locator('#sbChatLog')).toContainText('콘티는 한 장에 30초(6컷)까지 그려요');
+  await expect(page.locator('#sbChatLog')).toContainText('이 탭의 기획은 한 장에 30초(6컷)까지 그려요');
+  await expect(page.locator('#sbChatLog')).toContainText('노래 영상 편은 45초까지');
   await expect(page.locator('#aiStatus')).toContainText('30초 이하로 줄여');
   await expect(page.locator('#sbChatSuggest .ai-chip', { hasText: '🎨 콘티 그리기' })).toHaveCount(0);
   expect(drawAsked).toBe(false);
@@ -255,7 +256,10 @@ test('콘티 탭: 그린 뒤 메이커가 바뀌면 「이 콘티로 영상 만�
   await openWebMaker(page);
   const sent = await fakeHelper(page);
   await page.route(`${HELPER}/storyboard/cost**`, route => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"잠시 후 다시"}' }));
-  await page.evaluate(() => { window.__made = []; window.addEventListener('seedance:make-video', event => window.__made.push(event.detail)); });
+  await page.evaluate(photo => {
+    window.__made = []; window.addEventListener('seedance:make-video', event => window.__made.push(event.detail));
+    window.SeedanceChatPhotos = () => [photo];   // 대화 탭에 얼굴 사진 — 콘티도 이 사진을 참조로 그린다
+  }, 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==');
   await page.click('#aiTabBoard');
   await seedCuts(page);
   await page.click('#sbRefresh');
@@ -265,6 +269,7 @@ test('콘티 탭: 그린 뒤 메이커가 바뀌면 「이 콘티로 영상 만�
   await page.click('#sbGo');
   await expect.poll(() => sent.boards.length).toBe(1);
   expect(asked[0]).toContain('비용을 확인하지 못했어요');
+  expect(asked[0]).toContain('참조 사진 1장');
   await expect(page.locator('#sbChatLog img.ai-msg-board')).toHaveAttribute('src', 'https://cdn.example/board-1.png');
 
   /* 그대로면 묻지 않고 연다 */
@@ -272,6 +277,9 @@ test('콘티 탭: 그린 뒤 메이커가 바뀌면 「이 콘티로 영상 만�
   await makeChip().click();
   await expect.poll(() => page.evaluate(() => window.__made.length)).toBe(1);
   expect(asked).toHaveLength(1);
+  /* 참조는 그린 때를 따른다 — 사진으로 그렸으니 그 사진을 붙이고, 그 기록은 표에 남는다 */
+  expect(await page.evaluate(() => window.__made[0].refs)).toEqual(['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==']);
+  expect(await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('seedanceBoards') || '{}')).map(t => t.photos))).toEqual([1]);
 
   /* 다른 탭이 메이커를 바꾸면 → 묻고, [취소]면 열지 않는다 */
   await page.evaluate(() => {

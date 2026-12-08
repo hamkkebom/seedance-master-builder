@@ -170,7 +170,7 @@ test('영상 업그레이드: B 적용이 성공하면 — 30초 넘는 A는 30�
   await page.fill('#upChatInput', '더 밝게, 바로 만들어 줘');
   await page.click('#upChatSendBtn');
   await expect(page.locator('#upChatLog')).toContainText('영상 B 프롬프트를 메이커에 적용했어요 — 30초');
-  await expect(page.locator('#upChatLog')).toContainText('⚠ 45초는 한 번에 만들 수 없어 30초로 만들었어요');
+  await expect(page.locator('#upChatLog')).toContainText('⚠ 45초는 한 번에 만들 수 없어 30초로 줄였어요');
   expect(chatBodies[0]).toContain('B는 한 번에 30초까지만 만들 수 있다');
   expect(await page.evaluate(() => document.getElementById('p_audio').value)).toBe('true');   // 결과 안내의 「소리 생성 켬」 그대로
   await expect(page.locator('#upResult')).toContainText('소리 생성 켬');
@@ -178,6 +178,7 @@ test('영상 업그레이드: B 적용이 성공하면 — 30초 넘는 A는 30�
   await page.locator('#upChatSuggest .ai-chip', { hasText: '🎞 바로 영상 만들기' }).click();
   await expect.poll(() => page.evaluate(() => window.__made.length)).toBe(1);
   expect(await page.evaluate(() => window.__made[0])).toEqual({ refs: [] });
+  expect(await page.evaluate(() => window.SeedanceMakerRefs)).toEqual({ refs: [] });   // 다른 입구로 열어도 사진을 붙이지 않는다
   /* 로그아웃하면 결과 내용도 지운다 (숨기기만 하지 않는다) */
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:logout')));
   expect(await page.evaluate(() => document.getElementById('upResult').textContent)).toBe('');
@@ -210,6 +211,38 @@ test('영상 업그레이드: A 목소리를 쓰는 B는 「바로 영상 만들
   await page.click('#upChatSendBtn');
   await expect(page.locator('#aiStatus')).toContainText('Seedance에 직접 올려 주세요');
   expect(await page.evaluate(() => window.__made.length)).toBe(0);
+  /* 복사 단추·「영상 만들기」 같은 다른 입구도 막는다 (만들기 창이 이것을 본다) */
+  expect(await page.evaluate(() => window.SeedanceMakerRefs && window.SeedanceMakerRefs.block)).toContain('Seedance에 직접 올려 주세요');
+});
+
+test('영상 업그레이드: 길이를 말했다가 "A 길이대로"로 바꾸면 지난번 길이로 "줄였어요"라고 하지 않는다', async ({ page }) => {
+  await openMaker(page);
+  await page.route('https://generativelanguage.googleapis.com/**', async route => {
+    const isPlan = (route.request().postData() || '').includes('광고주 피드백');
+    await route.fulfill(isPlan
+      ? geminiReply({ changes: [], plan: { subject: '한국 가족', cuts: Array.from({ length: 4 }, (_, i) => ({ scene: `장면 ${i + 1}`, dialog: '', narration: false })) }, voiceNote: '', musicNote: '', editNotes: [] })
+      : geminiReply({ seconds: 20, format: 'dialog', summary: '가족 광고', cuts: [{ start: 0, end: 20, scene: '거실', camera: '풀샷', speech: '안녕', speaker: '아빠', sound: '' }] }));
+  });
+  const briefs = [{ seconds: 45 }, { seconds: null }];
+  let turn = 0;
+  await page.route('https://api.deepseek.com/**', async route => {
+    const brief = Object.assign({ feedback: '- 더 밝게', keep: '', format: 'dialog', keepVoice: false, usePhoto: false }, briefs[Math.min(turn++, 1)]);
+    await route.fulfill(deepSeekReply({ reply: '바로 만들게요.', suggestions: [], brief, ready: true }));
+  });
+  await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);
+  await page.fill('#aiApiKey', FAKE_DS_KEY);
+  await fakeComposer(page);
+  await page.click('#aiTabUpgrade');
+  await page.setInputFiles('#upFile', { name: 'a.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not really a video') });
+  await expect(page.locator('#upAnalysis')).toHaveValue(/가족 광고|안녕/);
+  await page.fill('#upChatInput', '45초로 바로 만들어 줘');
+  await page.click('#upChatSendBtn');
+  await expect(page.locator('#upChatLog')).toContainText('⚠ 45초는 한 번에 만들 수 없어 30초로 줄였어요');
+  await page.fill('#upChatInput', '아니 A 길이대로 해 줘');
+  await page.click('#upChatSendBtn');
+  await expect(page.locator('#upChatLog')).toContainText('영상 B 프롬프트를 메이커에 적용했어요 — 20초');
+  const log = await page.locator('#upChatLog').textContent();
+  expect(log.split('줄였어요').length - 1).toBe(1);   // 첫 번째 B 에만
 });
 
 test('영상 업그레이드: 유튜브 링크는 Gemini가 직접 보고(파일을 올리지 않음), 길이·비율은 분석 결과로 채운다', async ({ page }) => {
