@@ -978,3 +978,100 @@ test('음악감독 M6: 배경음악 칸·덧붙임의 목소리 말은 메이커
   await expect(page.locator('#muChatLog .mu-card pre.mu-negative')).toHaveText('vocals, humming');
   void st;
 });
+
+const chipTexts = page => page.locator('#muChatSuggest .ai-chip').allTextContents();
+const DIRECTOR = '🎧 감독 지적대로 고쳐 줘';
+const BAD_LYRICS = LYRICS.replace('따뜻한 차 한 잔을 마셔요', '3시에 만나요').replace('창가에 앉아', 'happy day');
+
+test('음악감독 M7: 컨텍스트에 음절 수·훅 횟수를 넣고, 고칠 것이 없으면 카드 ⚠도 🎧 칩도 없다', async ({ page }) => {
+  const st = await setup(page, { replies: [
+    { reply: '초안이에요.', suggestions: ['조금 더 밝게'], brief: withPlan(SONG), ready: true, make: false },
+    { reply: '네.', suggestions: [], brief: {}, ready: true, make: false }
+  ] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  await expect(page.locator('#muChatLog .mu-lint')).toHaveCount(0);
+  expect(await chipTexts(page)).toEqual(['조금 더 밝게', '🎵 이대로 만들기']);
+  await say(page, st, '다음', 2);
+  const ctx = st.chats[1].messages.at(-1).content;
+  expect(ctx).toContain('가사 음절 수(괄호 빼고): [Verse] 9·10 / [Chorus] 7·7');
+  expect(ctx).toContain('훅 「천천히 걸어가요」: 가사에 1번 · 후렴에 1번');
+  expect(ctx).not.toContain('고칠 것');
+});
+
+test('음악감독 M7: AI 가사의 숫자·영어는 카드 ⚠ 한 줄과 🎧 칩으로 알리고 막지 않는다', async ({ page }) => {
+  const bad = Object.assign({}, SONG, { lyrics: BAD_LYRICS });
+  await setup(page, { replies: [{ reply: '초안이에요.', suggestions: ['A', 'B', 'C'], brief: bad, ready: true, make: false }] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  const lint = page.locator('#muChatLog .mu-card .mu-lint');
+  await expect(lint).toHaveCount(1);
+  await expect(lint).toContainText('숫자는 부르는 소리대로 한글로');
+  await expect(lint).toContainText('영어는 한글로');
+  expect(await chipTexts(page)).toEqual([DIRECTOR, 'A', 'B', '🎵 이대로 만들기']);   // 최대 4개 · 만들기는 늘 맨 뒤
+  await expect(page.locator('#muGo')).toBeEnabled();
+});
+
+test('음악감독 M7: 사용자가 직접 쓴 줄은 잔소리하지 않는다 (카드 ⚠·🎧 칩 없이 컨텍스트 메모만)', async ({ page }) => {
+  const mine = Object.assign({}, SONG, { lyrics: LYRICS.replace('따뜻한 차 한 잔을 마셔요', '3시에 만나요') });
+  const st = await setup(page, { replies: [
+    { reply: '넣었어요.', suggestions: [], brief: mine, ready: true, make: false },
+    { reply: '네.', suggestions: [], brief: {}, ready: true, make: false }
+  ] });
+  await talkUntilCard(page, '가사에 "3시에 만나요" 넣어 줘');
+  await expect(page.locator('#muChatLog .mu-lint')).toHaveCount(0);
+  expect(await chipTexts(page)).not.toContain(DIRECTOR);
+  await say(page, st, '다음', 2);
+  expect(st.chats[1].messages.at(-1).content).toContain('사용자가 쓴 줄 — 그대로 둠');
+  expect(st.chats[1].messages.at(-1).content).not.toContain('고칠 것');
+});
+
+test('음악감독 M7: 괄호 줄 같은 취향 문제는 다듬을 것으로만 알린다', async ({ page }) => {
+  const cued = Object.assign({}, SONG, { lyrics: `[Intro]\n(가벼운 기타 리프)\n${LYRICS}\n(파도 소리)\n(너의 목소리)\n(전주에서 만나요)\n[Outro]\n(Soft piano outro)\n（간주）\n라라라 (라라라)` });
+  const st = await setup(page, { replies: [
+    { reply: '초안이에요.', suggestions: [], brief: cued, ready: true, make: false },
+    { reply: '네.', suggestions: [], brief: {}, ready: true, make: false }
+  ] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  await expect(page.locator('#muChatLog .mu-lint')).toHaveCount(0);
+  await say(page, st, '다음', 2);
+  expect(st.chats[1].messages.at(-1).content).toContain('다듬을 것 괄호');
+});
+
+test('음악감독 M7: 추임새·꼬리표 지시·랩 긴 줄은 고칠 것이 아니다', async ({ page }) => {
+  await setup(page);
+  const brief = (lyrics, slots = {}) => ({ kind: 'song', lyrics, title: '제목', hook: '', hookAt: -1, hookLimit: 30, hookLate: false, slots: Object.assign({ lang: 'Korean lyrics' }, slots), axes: { vocal: ['female'] } });
+  const clean = '[Verse 1: male]\noh yeah la\n아침 햇살 창가에 앉아\n[Chorus: full band, harmonies]\n괜찮아요 오늘도\n천천히 걸어가요\n[Final Chorus: bigger]\n괜찮아요 오늘도\n천천히 걸어가요';
+  expect(await page.evaluate(([b]) => window.__muTest.muSongChecks(b).fixes, [brief(clean)])).toEqual([]);
+  const long = '[Verse]\n아침 햇살이 창가에 앉아서 따뜻한 차를 한 잔 마시며 오늘도 하루를 시작해요\n[Chorus]\n괜찮아요 오늘도\n천천히 걸어가요';
+  expect(await page.evaluate(([b]) => window.__muTest.muSongChecks(b).fixes, [brief(long, { delivery: 'sung hooks with rap verses' })])).toEqual([]);
+  expect((await page.evaluate(([b]) => window.__muTest.muSongChecks(b).fixes, [brief(long)])).length).toBe(1);   // 랩이 아니면 너무 긴 줄
+});
+
+test('음악감독 M7: 빠른 답 순서 — 가사 줄이기 → 감독 지적 → AI 답 → 만들기, 최대 4개', async ({ page }) => {
+  const bad = Object.assign({}, SONG, { lyrics: BAD_LYRICS });
+  const LONG = '[Intro]\n[Verse]\n3시에 만나요\n따뜻한 차 한 잔을 마셔요\n창밖에 새가 노래해\n오늘도 하루가 열려요\n[Chorus]\n괜찮아요 오늘도\n천천히 걸어가요\n손을 잡고 함께\n천천히 걸어가요\n[Verse 2]\n저녁 노을 물들면\n전화 한 통 걸어요\n보고 싶은 그 목소리\n오늘도 고마워요';
+  await setup(page, { replies: [
+    { reply: '초안이에요.', suggestions: ['A', 'B', 'C'], brief: withAxes(bad, { length: ['60'] }, { lyrics: LONG }), ready: true, make: false }
+  ] });
+  await talkUntilCard(page, '1분 노래');
+  expect(await chipTexts(page)).toEqual(['가사를 6줄로 줄여 줘', DIRECTOR, 'A']);
+});
+
+test('음악감독 M1: 감독처럼 이끄는 규칙 문장 · AI가 쓴 만들기 칩은 버리고 메이커가 붙인다 · 다른 방향 칩은 말로 전해진다', async ({ page }) => {
+  const ALT = ['어쿠스틱 포크로 바꿔 줘', '🎵 이대로 만들기', '신나는 시티팝으로 바꿔 줘'];
+  const st = await setup(page, { replies: [
+    { reply: '초안이에요.', suggestions: ALT, brief: SONG, ready: false, make: false },
+    { reply: '다시 짰어요.', suggestions: ALT, brief: SONG, ready: true, make: false },
+    { reply: '포크로 바꿨어요.', suggestions: [], brief: withSlots(SONG, { genre: 'acoustic folk' }), ready: true, make: false }
+  ] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  const system = st.chats[0].messages[0].content;
+  for (const text of ['[감독처럼 이끌기]', '질문은 한 번에 하나만', '(노래가 먼저)', 'reply는 세 줄 안쪽', '확실히 다른 방향 2개', '30초로 잡았어요', '음악감독이다']) expect(system).toContain(text);
+  expect(system).not.toContain('V4');
+  expect(await chipTexts(page)).toEqual(['어쿠스틱 포크로 바꿔 줘', '신나는 시티팝으로 바꿔 줘']);   // 준비가 안 됐으면 AI가 쓴 만들기 칩도 없다
+  await say(page, st, '다시', 2);
+  expect(await chipTexts(page)).toEqual(['어쿠스틱 포크로 바꿔 줘', '신나는 시티팝으로 바꿔 줘', '🎵 이대로 만들기']);   // 만들기 칩은 하나, 맨 뒤
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '어쿠스틱 포크로 바꿔 줘' }).click();
+  await expect.poll(() => st.chats.length).toBe(3);
+  expect(st.chats[2].messages.at(-1).content).toContain('어쿠스틱 포크로 바꿔 줘');
+  expect(st.generate).toHaveLength(0);
+});
