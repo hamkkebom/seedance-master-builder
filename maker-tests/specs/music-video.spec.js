@@ -85,7 +85,7 @@ test('기획 카드: 30초가 넘으면 total(전체 초)로 받고 길이 축�
   expect('lyric' in short.cuts[0]).toBe(false);
 });
 
-test('노래 구간을 붙이면 프롬프트에 音频1·가사 시간·「인물은 노래하지 않는다」가 들어가고, 떼면 예전 프롬프트와 한 글자도 같다', async ({ page }) => {
+test('노래 구간을 붙이면 프롬프트에 音频1·가사 시간이 들어가고(얼굴·입·노래 금지는 넣지 않는다), 떼면 예전 프롬프트와 한 글자도 같다', async ({ page }) => {
   await openMaker(page);
   const out = await page.evaluate(() => {
     const p = BUILTIN_PRESETS.find(item => item.id === 'kdrama');
@@ -118,8 +118,9 @@ test('노래 구간을 붙이면 프롬프트에 音频1·가사 시간·「인�
   expect(out.withSong).toContain('【歌曲】画面情绪、剪辑点和镜头运动跟着歌走');
   expect(out.withSong).toMatch(/\[0-\d+秒\] 노을 진 거리/);
   expect(out.withSong).toMatch(/\[\d+-\d+秒\] 너를 기다려/);
-  expect(out.withSong).toContain('【声音】背景音乐就是音频1这首歌，不另加其他音乐。画面里的人物不唱歌、不对口型，不开口说话。');
-  expect(out.withSong).toContain('画面里的人物不唱歌、不对口型。');   // 부정 지시에도
+  expect(out.withSong).toContain('【声音】背景音乐就是音频1这首歌，不另加其他音乐。\n');
+  /* 얼굴·입·노래·립싱크 금지는 넣지 않는다 (2026-12-08 사용자: "아예 넣지를 마 삭제해") */
+  for (const ban of ['不唱歌', '不对口型', '不开口说话', '面部特写', '不张嘴', '【禁止】']) expect(out.withSong).not.toContain(ban);
   expect(out.withSong).not.toContain('环境音渐弱');                  // 노래가 끝까지 흐른다 (편 사이 페이드 아웃 없음)
   expect(out.before).not.toContain('音频1');
   expect(out.before).toContain('不要生成任何音乐、背景音乐');            // 내 기본값 「배경음악 빼기」
