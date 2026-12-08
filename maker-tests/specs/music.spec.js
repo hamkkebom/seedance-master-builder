@@ -306,7 +306,7 @@ test('음악 탭: 카드를 본 뒤라도 이번 답에서 종류·가사가 바
   await page.fill('#muChatInput', '아니 가사 있는 노래로 만들어 줘');
   await page.locator('#muChatInput').press('Enter');
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
-  await expect(page.locator('#muChatLog .mu-note')).toContainText('종류나 가사가 바뀌어서 새 카드부터 보여 드려요');
+  await expect(page.locator('#muChatLog .mu-note')).toContainText('정한 내용이 바뀌어서 새 카드부터 보여 드려요');
   await expect(page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' })).toBeVisible();
   await page.waitForTimeout(300);
   expect(sunoPaths(st)).not.toContain('/suno/status');
@@ -339,6 +339,10 @@ test('음악 탭: 노래 자동 길이는 가사 줄 수·템포 칸의 BPM으�
   page.on('dialog', dialog => { asked.push(dialog.message()); dialog.dismiss(); });
   await page.fill('#muChatInput', '끝은 페이드 아웃으로 하고 만들어 줘');
   await page.locator('#muChatInput').press('Enter');
+  /* 끝맺음(스타일)이 바뀐 카드는 본 적이 없다 — 만들라고 해도 카드부터 보인다. 눌러야 만든다 */
+  await expect(page.locator('#muChatLog .mu-note')).toContainText('정한 내용이 바뀌어서 새 카드부터 보여 드려요');
+  expect(st.generate).toHaveLength(0);
+  await page.click('#muGo');
   await expect.poll(() => st.generate.length).toBe(1);
   /* 두 번째 물음의 [컨텍스트]: 지금 정한 음악(가사는 [End] 빼고) · 수노에 보낼 스타일 · 길이 · 아직 정할 것 */
   const context = st.chats[1].messages.at(-1).content;
@@ -435,10 +439,14 @@ test('음악 탭: 카드를 낸 뒤 메이커 영상 길이를 바꾸면, 만들
   await seedMaker(page, '30s');                                        // 메이커에서 영상을 30초로 바꿨다
   const asked = [];
   page.on('dialog', dialog => { asked.push(dialog.message()); dialog.dismiss(); });
+  /* 처음 누르면 다시 계산한 새 카드만 보이고 멈춘다 (본 카드와 다른 값을 보내지 않게) — 다시 누르면 그 값으로 만든다 */
   await page.click('#muGo');
-  await expect.poll(() => st.generate.length).toBe(1);
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
   await expect(page.locator('#muChatLog .mu-card').nth(1)).toContainText('35초 (자동 — 영상 30초 + 여유 5초)');
+  await expect(page.locator('#muChatLog')).toContainText('새 카드를 보고');
+  expect(st.generate).toHaveLength(0);
+  await page.click('#muGo');
+  await expect.poll(() => st.generate.length).toBe(1);
   expect(asked).toEqual([]);
   expect(st.generate[0]).toEqual({ kind: 'bgm', model: 'V6', title: '노을 산책', style: BGM_STYLE, duration: 35, variety: 0, negativeTags: 'vocals, humming' });
 });

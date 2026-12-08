@@ -441,9 +441,9 @@ test('영상 창: 45초 기획은 편 목록으로 보이고, 한 번 누르면 
   near(a.at(0.5), 0.12); near(a.at(15.5), 0.27); near(a.at(29.5), 0.41);   // 노래의 12~42초
   near(b.at(0.5), 0.42); near(b.at(14.5), 0.56);                           // 노래의 42~57초
 
-  /* 다시 열면 접수한 편은 ✅ 이고 골라져 있지 않다. 2편만 MAGI-2로 다시 만들 수 있다 */
+  /* 다시 열면 접수한 편은 그 작업 상태(만드는 중)로 보이고 골라져 있지 않다. 2편만 MAGI-2로 다시 만들 수 있다 */
   await page.click('#hfMakeBtn');
-  await expect(page.locator('#hfPartsList')).toContainText('✅ 접수함');
+  await expect(page.locator('#hfPartsList')).toContainText('⏳ 만드는 중');
   await expect(page.locator('#hfPartsList input[type=checkbox]:checked')).toHaveCount(0);
   await expect(page.locator('#hfGo')).toBeDisabled();
   await expect(page.locator('#hfWarn')).toHaveText('만들 편을 하나 이상 골라 주세요.');
