@@ -9827,8 +9827,13 @@ const MU_GIVE_UP_MS = 8 * 60000;          // 이만큼 기다려도 안 끝나�
 const MU_LIMITS = Object.freeze({ title: 80, style: 1000, lyrics: 5000, negativeTags: 1000, minSec: 10, maxSec: 360 });   // 서버가 받는 한도
 const MU_KIND_KO = Object.freeze({ bgm: '배경음악', song: '노래' });
 const ACT_MAKE = '🎵 이대로 만들기';
-const ACT_AGAIN = '다시 만들기';
-const ACT_TWEAK = '이 느낌으로 조금 바꾸기';
+const ACT_AGAIN = '🔁 같은 설정으로 다시 만들기';
+/* 곡이 나온 뒤 고칠 점 칩 — 누르면 말로 보내져 카드까지만 가고, 만들기는 사용자가 따로 누른다 */
+const MU_TWEAKS = Object.freeze({ song: ['후렴 더 힘 있게', '목소리 더 부드럽게', '전주 짧게'], bgm: ['더 잔잔하게', '더 밝고 경쾌하게', '나레이션 밑에 깔리게'] });
+const MU_LISTEN = Object.freeze({
+  song: '들어 볼 것: 전주가 길지 않은지 · 후렴이 귀에 남는지 · 발음 · 끝맺음. 아쉬운 점을 누르거나 말해 주세요.',
+  bgm: '들어 볼 것: 영상 분위기와 맞는지 · 너무 튀지 않는지 · 끝맺음. 아쉬운 점을 누르거나 말해 주세요.'
+});
 const ACT_LOGIN = '🔑 비밀번호로 로그인';
 const ACT_RELOGIN = '🔑 다시 로그인';
 const MU_ACT_DIRECTOR = '🎧 감독 지적대로 고쳐 줘';   // 메이커 가사 점검·감독 검수에 고칠 점이 남았을 때만 붙는 빠른 답 (일반 말처럼 AI에게 간다)
@@ -10754,7 +10759,8 @@ const MU_RULES = [
   '실제 가수·밴드·작곡가 이름, 실제 곡 제목, 상표, 남의 가사를 칸·title·lyrics·detail에 절대 쓰지 않는다(수노가 거부한다). 사용자가 "OOO 느낌"이라고 하면 그 소리의 특징(장르·악기·템포·목소리 느낌)을 칸에 풀어 쓰고, 이름은 넣지 않았다고 짧게 알려 준다.',
   'title은 짧게(한국어 가능, 30자 안쪽) — 노래면 [기획 한 줄]대로 훅에서 짓는다. 한도: title 80자, lyrics 4900자.',
   'reply에서 무엇을 바꿨다고 말하면(예: "악기를 마림바로 바꿨어요", "후렴에 한 줄 넣었어요") 그 값이 이번 brief에 꼭 들어 있어야 한다 — 말과 brief가 다르면 사용자는 카드에서 바뀌지 않은 것을 본다. 가사를 안 바꿨다고 말했으면 lyrics도 한 글자도 바꾸지 않는다. 답을 내기 전에 reply와 brief를 맞춰 본다.',
-  'brief는 누적이다 — 바뀐 것만 고쳐 매번 전체(axes 전체·slots 전체·concept·hook·title·lyrics·detail·durationSec)를 낸다. 빠뜨린 축·칸은 지난 값이 그대로 남으니, 칸을 비우려면 ""를, 축을 비우려면 빈 배열([])을 낸다. 만든 음악을 "이 느낌으로 조금 바꾸고" 싶어 하면 무엇을 바꿀지 묻거나 제안하고, 그 칸·축·부분만 고친다.',
+  'brief는 누적이다 — 바뀐 것만 고쳐 매번 전체(axes 전체·slots 전체·concept·hook·title·lyrics·detail·durationSec)를 낸다. 빠뜨린 축·칸은 지난 값이 그대로 남으니, 칸을 비우려면 ""를, 축을 비우려면 빈 배열([])을 낸다. 만든 음악을 고치자고 하면 [들은 뒤 고치기]대로 그 칸·축·부분만 고친다.',
+  '[들은 뒤 고치기] 너는 만든 곡을 들을 수 없다. "잘 나왔어요"처럼 들은 척하지 않고, 사용자가 들은 느낌을 칸·가사의 바뀜으로 옮긴다. 1번·2번은 같은 카드로 나온 두 연주라 한쪽을 그대로 옮길 수 없다 — "2번이 좋아요"라고 하면 어디가 좋았는지(낮은 목소리, 짧은 전주 등) 하나만 물어 칸에 적는다. 무엇이 아쉬운지 모르면 한 가지만 묻는다(후렴의 힘·목소리·빠르기·악기·길이 중). 한 번에 한두 가지만 바꾸고 나머지 칸·가사는 그대로 둔다(전에 만든 곡과 견줘 들을 수 있게). 바꾼 것은 reply에 "무엇 → 무엇"으로 적는다.\n자주 오는 부탁:\n- "후렴 더 힘 있게" → flow 칸에 후렴으로 크게 올라가는 말, 후렴 첫 줄을 훅으로, 가사 줄 한도 안에서 [Pre-Chorus] 1~2줄.\n- "목소리 더 부드럽게" → timbre 칸, 빼는 소리에 "belting".\n- "전주 짧게" → 가사 맨 앞 [Intro]를 빼고 form 칸에 "short intro, vocals enter early".\n[컨텍스트]의 실제 길이가 보낸 길이보다 많이 길면 가사가 길어서다 — 가사를 줄이자고 제안한다. suggestions에는 다음에 고칠 거리 2~3개를 넣는다.',
   'ready: [컨텍스트]의 "아직 정할 것"이 없어지면 true. reply는 세 줄 안쪽이다. 첫 줄에는 무엇을 어떤 느낌으로 짰는지 쓴다. 둘째 줄에는 가장 중요한 선택 한두 개와 그 까닭을 쉬운 말로 쓴다(예: "후렴 첫 줄을 제목으로 해서 한 번만 들어도 기억나게 했어요", "나레이션이 묻히지 않게 드럼을 뺐어요"). 셋째 줄에는 물을 것 하나를 쓰고, 물을 것이 없고 다 정해졌으면 "이대로 만들까요? 한 번에 2곡이 나와요"라고 쓴다. 칸의 영어 구절·BPM 숫자·악기 목록·가사는 reply에 늘어놓지 않는다(카드에 다 보인다). 음악 말은 쉬운 우리말로 쓴다(후렴·전주·빠르기). 만들기 버튼 이름은 「🎵 이대로 만들기」다.',
   'make: 사용자가 이미 본 정한 음악 카드를 지금 만들라고 분명히 말했을 때만 true(예: "이대로 만들어", "좋아요, 만들어 줘", "다시 만들어 줘"). 그 밖에는 false. [컨텍스트]의 "정한 음악 카드" 줄이 "아직 안 보여 줬다"이면(첫 카드 전) 사용자가 "노래 만들어 줘"라고 해도 그건 음악을 지어 달라는 뜻이다 — make는 false로 두고 초안을 brief로 내고 "이대로 만들까요?"라고 묻는다. 이번 답에서 종류(bgm↔song)나 가사를 바꾸면 그것도 사용자가 아직 못 본 것이니 make는 false. (메이커도 이런 때는 만들지 않고 카드부터 보인다.) 음악은 비밀번호로 로그인했을 때만 만들 수 있다 — [컨텍스트]의 "음악 만들기" 줄을 본다.',
   'suggestions: 누르면 그 글이 그대로 사용자 말로 너에게 오는 짧은 부탁 0~3개다(한 개 16자 안쪽, "~로 바꿔 줘"처럼). 질문을 했으면 그 답 보기를 먼저 넣는다. 첫 초안이거나 방향을 크게 바꿨으면, 남는 자리에 이 초안과 확실히 다른 방향 2개를 넣는다 — 장르·편성·에너지가 분명히 달라야 한다(예: 잔잔한 발라드 초안이면 "어쿠스틱 포크로 바꿔 줘", "신나는 시티팝으로 바꿔 줘"). 그런 부탁이 오면 제목·가사는 그대로 두고 소리 칸만 바꾼다. 가사도 바꿔야 어울리면 바꾸고 reply에 말한다. 「🎵 이대로 만들기」는 메이커가 붙이니 넣지 않는다.',
@@ -10812,7 +10818,7 @@ function muContextBlock() {
     lines.push('정한 음악 카드: 아직 안 보여 줬다 (첫 카드 전 — make는 false)');
   }
   const made = muTalk.filter(m => m.job).map(m => muJobs.get(m.job)).filter(Boolean);
-  lines.push(`이 대화에서 만든 음악: ${made.length ? made.map(job => `「${job.title}」(${MU_KIND_KO[job.kind]}, ${muLen(job.duration)}, ${job.failed ? '실패' : job.done ? '다 만들어짐' : '만드는 중'})`).join(', ') : '아직 없다'}`);
+  lines.push(`이 대화에서 만든 음악: ${made.length ? made.map(job => `「${job.title}」(${MU_KIND_KO[job.kind]}, 보낸 길이 ${muLen(job.duration)}${job.tracks.some(t => t.duration) ? ` · 실제 ${job.tracks.filter(t => t.duration).map(t => muLen(t.duration)).join('·')}` : ''}, ${job.failed ? '실패' : job.done ? '다 만들어짐' : '만드는 중'})`).join(', ') : '아직 없다'}`);
   const sec = muVideoSeconds();
   lines.push(`메이커 영상 길이: ${sec ? `${sec}초` : '모름'}`);
   try { const maker = getMakerSnapshot(); if (maker) lines.push(`메이커 기획·컷: ${JSON.stringify(maker).slice(0, 4000)}`); } catch (e) { /* 메이커 설정 없이 */ }
@@ -11030,7 +11036,7 @@ function muJobBubble(taskId, locked) {
     box.appendChild(actions);
   };
   if (job.failed) {
-    box.textContent = `음악을 만들지 못했어요 — ${label}.${job.error ? ` 까닭: ${job.error}.` : ''} 정한 내용은 그대로 있어요. 고칠 점을 말하거나 「${ACT_AGAIN}」로 다시 해 보세요.`;
+    box.textContent = `음악을 만들지 못했어요 — ${label}.${job.error ? ` 까닭: ${job.error}.` : ''} 정한 내용은 그대로 있어요. 고칠 점을 말하거나 「${ACT_AGAIN}」를 눌러 보세요.`;
     chips([ACT_AGAIN]);
     return box;
   }
@@ -11046,8 +11052,12 @@ function muJobBubble(taskId, locked) {
     : job.done ? `음악이 나왔어요 — ${label}. 한 번에 ${playable.length}곡이 나왔어요. 들어 보고 마음에 드는 걸 내려받으세요.`
     : job.gaveUp ? `아직 다 만들어지지 않았어요 — ${label}. 서버에서는 계속 만들고 있을 수 있어요. 다 되면 왼쪽 「🎵 음악」 목록에 나와요.`
     : `만드는 중이에요 — ${label}. 먼저 들어 볼 수 있어요. 내려받기는 다 만들어지면 돼요.`));
+  if (job.done && playable.length) box.appendChild(muEl('div', 'mu-listen', MU_LISTEN[job.kind] || MU_LISTEN.bgm));
   playable.forEach((track, index) => box.appendChild(muTrack(`chat|${taskId}`, track, index, job.done)));
-  if (job.done) chips([ACT_AGAIN, ACT_TWEAK]);
+  if (job.done) {
+    const lastJob = muTalk.slice().reverse().find(m => m.job);   // 고칠 점 칩은 가장 나중 곡에만 — 지난 곡에는 다시 만들기만
+    chips(lastJob && lastJob.job === taskId && playable.length ? (MU_TWEAKS[job.kind] || []).concat(ACT_AGAIN) : [ACT_AGAIN]);
+  }
   return box;
 }
 function muRenderSuggest(locked) {

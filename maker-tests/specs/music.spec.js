@@ -218,7 +218,7 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   await expect(links.nth(0)).toHaveText('⬇ 내려받기 (새 탭)');
   await expect(job.locator('.mu-track-top').first()).toContainText('1분 35초');   // 곡마다 실제 길이
   await expect(job.locator('.ai-chip', { hasText: '다시 만들기' })).toBeVisible();
-  await expect(job.locator('.ai-chip', { hasText: '이 느낌으로 조금 바꾸기' })).toBeVisible();
+  await expect(job.locator('.ai-chip', { hasText: '더 잔잔하게' })).toBeVisible();
   await expect.poll(() => st.lists).toBeGreaterThan(listsBefore);  // 다 되면 목록을 다시 받는다
   /* 다 된 뒤에는 더 묻지 않는다 */
   const tasksDone = st.tasks;
@@ -1321,4 +1321,69 @@ test('음악감독 S4: 375px 폰에서도 새 답은 첫 줄부터 보이고 화
   });
   expect(view.replyInside).toBe(true);
   expect(view.scrollW).toBeLessThanOrEqual(view.innerW);
+});
+
+/* ---- 곡이 나온 뒤 (M10) ---- */
+const AGAIN = '🔁 같은 설정으로 다시 만들기';
+async function madeJob(page, st) {
+  st.stage = 'done';
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.click('#muGo');
+  const job = page.locator('#muChatLog .mu-job').first();
+  await expect(job.locator('.mu-listen')).toBeVisible();
+  return job;
+}
+
+test('음악감독 M10: 다 만든 곡에는 「들어 볼 것」 한 줄, 고칠 점 칩 3개, 같은 설정으로 다시 만들기가 보인다', async ({ page }) => {
+  const st = await setup(page);
+  await talkUntilCard(page);
+  const job = await madeJob(page, st);
+  await expect(job.locator('.mu-listen')).toContainText('들어 볼 것: 영상 분위기와 맞는지');
+  const chips = job.locator('.mu-actions .ai-chip');
+  await expect(chips).toHaveText(['더 잔잔하게', '더 밝고 경쾌하게', '나레이션 밑에 깔리게', AGAIN]);
+  await expect(job.locator('.ai-chip.action')).toHaveText(AGAIN);
+});
+
+test('음악감독 M10: 고칠 점 칩은 말로 보내질 뿐 수노에는 가지 않는다 — 실제 길이도 컨텍스트로 간다', async ({ page }) => {
+  const st = await setup(page);
+  await talkUntilCard(page);
+  const job = await madeJob(page, st);
+  const made = st.generate.length;
+  await job.locator('.ai-chip', { hasText: '더 잔잔하게' }).click();
+  await expect.poll(() => st.chats.length).toBe(2);
+  await idle(page);
+  const last = st.chats[1].messages.at(-1).content;
+  expect(last).toContain('더 잔잔하게');
+  expect(last).toContain('실제 1분 35초');
+  expect(last).toContain('보낸 길이');
+  expect(st.generate).toHaveLength(made);
+});
+
+test('음악감독 M10: 두 번째 곡이 나오면 첫 곡에는 다시 만들기 칩만 남는다', async ({ page }) => {
+  const st = await setup(page);
+  await talkUntilCard(page);
+  const first = await madeJob(page, st);
+  await first.locator('.ai-chip', { hasText: '다시 만들기' }).click();
+  const jobs = page.locator('#muChatLog .mu-job');
+  await expect(jobs).toHaveCount(2);
+  await expect(jobs.nth(1).locator('.mu-listen')).toBeVisible();
+  await expect(jobs.first().locator('.mu-actions .ai-chip')).toHaveText([AGAIN]);
+  await expect(jobs.nth(1).locator('.mu-actions .ai-chip')).toHaveCount(4);
+});
+
+test('음악감독 M10: 노래에는 노래용 칩과 안내가 나온다', async ({ page }) => {
+  const st = await setup(page, { replies: [{ reply: '초안이에요.', suggestions: [], brief: SONG, ready: true, make: false }] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  const job = await madeJob(page, st);
+  await expect(job.locator('.mu-listen')).toContainText('전주가 길지 않은지');
+  await expect(job.locator('.mu-actions .ai-chip')).toHaveText(['후렴 더 힘 있게', '목소리 더 부드럽게', '전주 짧게', AGAIN]);
+});
+
+test('음악감독 M10: 규칙에 「들은 뒤 고치기」가 있고 AI가 들은 척하지 않게 한다', async ({ page }) => {
+  const st = await setup(page);
+  await talkUntilCard(page);
+  const system = st.chats[0].messages[0].content;
+  expect(system).toContain('[들은 뒤 고치기]');
+  expect(system).toContain('들은 척하지');
+  expect(system).not.toContain('이 느낌으로 조금 바꾸고');
 });
