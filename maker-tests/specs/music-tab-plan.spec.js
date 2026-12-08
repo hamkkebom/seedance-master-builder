@@ -341,7 +341,7 @@ test('노래 영상 기획: 5막·시작/끝 화면 규칙이 AI 에게 가고, 
   expect(system).toContain('컷마다 cuts[].start(그 컷의 시작 화면)와 cuts[].end(끝 화면)');
   expect(system).toContain('"act":"노래 영상일 때만');
   expect(system).toContain('"start":"노래 영상일 때만');
-  expect(system).toContain('얼굴 클로즈업은 쓰지 않는다');
+  expect(system).not.toContain('얼굴 클로즈업은 쓰지 않는다');   // 얼굴·입 금지는 없앴다 (2026-12-08)
   expect(system).not.toContain('얼굴·손·소품처럼');
   await page.waitForFunction(() => !AITabs.isBusy());
   await page.fill('#mvInput', '1번으로 짜 줘');
@@ -349,8 +349,9 @@ test('노래 영상 기획: 5막·시작/끝 화면 규칙이 AI 에게 가고, 
   await expect.poll(() => (chats.critic || []).length).toBe(2);
   await page.waitForFunction(() => !AITabs.isBusy());
   expect(chats.length).toBe(3);
-  expect(chats.critic[0].messages[0].content).toContain('얼굴·입은 기획 카드의 face를 따른다');   // 얼굴·입은 기획마다 — 정하지 않은 카드는 hide
-  expect(chats.critic[0].messages[1].content).toContain('"face":"hide"');
+  expect(chats.critic[0].messages[0].content).not.toContain('립싱크');   // 얼굴·입 금지 기준은 없다
+  expect(system).not.toContain('입을 맞추지 않는다');
+  expect(system).not.toContain('얼굴 클로즈업과 입 움직임은 쓰지 않는다');
   expect(chats.critic[0].messages[1].content).toContain('"act":"도입"');
   const ask = chats[2].messages.at(-1).content;
   expect(ask).toContain('[비평 AI 채점 — 고쳐 쓰기 1/2]');

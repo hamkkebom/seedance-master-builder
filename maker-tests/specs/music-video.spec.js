@@ -85,7 +85,7 @@ test('기획 카드: 30초가 넘으면 total(전체 초)로 받고 길이 축�
   expect('lyric' in short.cuts[0]).toBe(false);
 });
 
-test('노래 구간을 붙이면 프롬프트에 音频1·가사 시간·「인물은 노래하지 않는다」가 들어가고, 떼면 예전 프롬프트와 한 글자도 같다', async ({ page }) => {
+test('노래 구간을 붙이면 프롬프트에 音频1·가사 시간이 들어가고(얼굴·입·노래 금지는 넣지 않는다), 떼면 예전 프롬프트와 한 글자도 같다', async ({ page }) => {
   await openMaker(page);
   const out = await page.evaluate(() => {
     const p = BUILTIN_PRESETS.find(item => item.id === 'kdrama');
@@ -99,17 +99,12 @@ test('노래 구간을 붙이면 프롬프트에 音频1·가사 시간·「인�
     const before = buildPrompt();
     setMakerSongPart({ seconds: 30, from: 12, to: 42, lyrics: ['노을 진 거리', '', '너를 기다려'], part: 1, parts: 2 });
     const withSong = buildPrompt();
-    /* 얼굴·입은 기획마다 (face) — 정하지 않으면 hide */
-    setMakerSongPart({ seconds: 30, from: 12, to: 42, lyrics: [], part: 1, parts: 2, face: 'nolip' });
-    const nolip = buildPrompt();
-    setMakerSongPart({ seconds: 30, from: 12, to: 42, lyrics: [], part: 1, parts: 2, face: 'sing' });
-    const sing = buildPrompt();
     setMakerSongPart(null);
     /* 편 정보(노래가 없어도): 생성 목표가 전체 이야기 + 몇 번째 편 */
     setMakerPartInfo({ part: 2, parts: 3 });
     const withPart = buildPrompt();
     setMakerPartInfo(null);
-    return { before, withSong, nolip, sing, after: buildPrompt(), withPart };
+    return { before, withSong, withPart, after: buildPrompt() };
   });
   expect(out.withSong).toContain('【参考素材】音频1是这首歌在本段的30秒（整首歌的第12秒到第42秒）。');
   expect(out.withSong).not.toContain('与前后段');                    // 영상 모델은 다른 편을 못 본다 — 몇 번째 편인지는 생성 목표에 (makerPartInfo)
@@ -123,27 +118,14 @@ test('노래 구간을 붙이면 프롬프트에 音频1·가사 시간·「인�
   expect(out.withSong).toContain('【歌曲】画面情绪、剪辑点和镜头运动跟着歌走');
   expect(out.withSong).toMatch(/\[0-\d+秒\] 노을 진 거리/);
   expect(out.withSong).toMatch(/\[\d+-\d+秒\] 너를 기다려/);
-  expect(out.withSong).toContain('【声音】背景音乐就是音频1这首歌，不另加其他音乐。画面里的人物不唱歌、不对口型，不开口说话。');
-  expect(out.withSong).toContain('画面里的人物不唱歌、不对口型。');   // 부정 지시에도
+  expect(out.withSong).toContain('【声音】背景音乐就是音频1这首歌，不另加其他音乐。\n');
+  /* 얼굴·입·노래·립싱크 금지는 넣지 않는다 (2026-12-08 사용자: "아예 넣지를 마 삭제해") */
+  for (const ban of ['不唱歌', '不对口型', '不开口说话', '面部特写', '不张嘴', '【禁止】']) expect(out.withSong).not.toContain(ban);
   expect(out.withSong).not.toContain('环境音渐弱');                  // 노래가 끝까지 흐른다 (편 사이 페이드 아웃 없음)
   expect(out.before).not.toContain('音频1');
   expect(out.before).toContain('不要生成任何音乐、背景音乐');            // 내 기본값 「배경음악 빼기」
   expect(out.withSong).not.toContain('不要生成任何音乐');                // 노래 영상에서는 배경음악이 곧 音频1 — 서로 어긋나는 말을 넣지 않는다
   expect(out.after).toBe(out.before);
-  /* hide(정하지 않은 기획도): 얼굴·입 금지를 생성 목표 바로 뒤 한 번 + 컷마다 — 모든 영상 모델 공통 */
-  const lines = out.withSong.split('\n');
-  expect(lines[lines.findIndex(line => line.startsWith('【生成目标】')) + 1]).toMatch(/^【禁止】全片不出现人物面部特写，人物不张嘴、不唱歌、不对口型。构图以背影、剪影/);
-  expect(out.withSong.split('（不拍面部特写，人物不张嘴、不唱歌）').length - 1).toBe(6);
-  /* nolip: 노래·립싱크만 막고 얼굴은 막지 않는다 */
-  expect(out.nolip).toContain('画面里的人物不唱歌、不对口型，不开口说话。');
-  expect(out.nolip).not.toContain('【禁止】');
-  expect(out.nolip).not.toContain('面部特写');
-  /* sing: 입을 노래에 맞춘다 — 노래 금지·얼굴 금지가 없다 */
-  expect(out.sing).toContain('【声音】背景音乐就是音频1这首歌，不另加其他音乐。画面里唱歌的人物口型跟着音频1的歌词精准对上，不唱歌时不开口说话。');
-  expect(out.sing).toContain('禁止口型与歌词错位。');
-  expect(out.sing).not.toContain('不对口型');
-  expect(out.sing).not.toContain('不唱歌、');
-  expect(out.sing).not.toContain('面部特写');
 });
 
 /* ---------- 대화: 노래를 받아 기획 → 「🎬 마무리」 한 번에 모든 편 ---------- */
@@ -216,9 +198,6 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   const composed = await page.evaluate(() => window.__composed);
   expect(composed).toHaveLength(2);                                   // 편마다 한 번
   expect(composed.map(c => [c.cuts, c.duration, c.axesDuration[0], c.total])).toEqual([[9, '45s', '45s', undefined], [4, '15s', '15s', undefined]]);   // 45초 편은 9컷 (구성 AI 가 45s 길이 키를 받는다)
-  /* 얼굴·입을 정하지 않은 기획은 예전처럼 막는다 (hide) */
-  expect(composed[0].request).toContain('얼굴 클로즈업과 입 움직임은 쓰지 않는다');
-  await expect(page.locator('#mvLog')).toContainText('얼굴·입은 보이지 않게 적었습니다');
   /* 카드의 시간대는 1편에만 (2편부터는 컷마다 적힌 빛 — 진짜 AI 시험에서 아침이 오후 편에 박혔다).
      「컷마다 옷·인물이 바뀐다」 장면 분리는 편 영상에서 쓰지 않는다 (1편 외모를 고정하므로) */
   expect(composed.map(c => [c.time, c.cut])).toEqual([[['night'], ['none']], [['none'], ['none']]]);
@@ -328,78 +307,6 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   await page.click('#mvReset');
   await page.waitForFunction(() => !AITabs.isBusy());
   expect(await page.evaluate(() => [window.SeedanceVideoPlan(), makerSongPart])).toEqual([null, null]);
-});
-
-test('노래 영상의 얼굴·입은 기획마다: AI 가 고른 값이 카드에 뜨고, 카드에서 바꾸면 마무리한 편을 지우고, 마무리 요청·프롬프트·비평 AI 가 그 선택을 따른다', async ({ page }) => {
-  await openMaker(page);
-  const chats = [];
-  const replies = [{ reply: '가수가 부르는 무대로 짰어요.', suggestions: [], plan: Object.assign({}, SONG_PLAN, { face: 'sing' }) }, { reply: '카드만 다시 보내요.', suggestions: [], plan: SONG_PLAN }];   // 뒤 답은 face 를 적지 않은 카드
-  await page.route('https://api.deepseek.com/**', route => {
-    chats.push(JSON.parse(route.request().postData() || '{}'));
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(replies[Math.min(chats.length, replies.length) - 1]) } }] }) });
-  });
-  await page.fill('#aiApiKey', 'sk-test-live-0000');
-  await page.evaluate(() => {
-    window.__composed = [];
-    window.runAIComposer = async (apiKey, model, request, opts) => {
-      const plan = opts.plan;
-      window.__composed.push(request);
-      const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'kdrama').full, plan.axes, { duration: [plan.duration], lang: ['none'] });
-      const content = {}; AI_CONTENT_FIELDS.forEach(f => { content[f] = ''; });
-      content.subject = '二十多岁的女歌手';
-      const value = { axes, content, timeline: plan.cuts.map((cut, i) => ({ scene: `女歌手镜头${i + 1}`, dialog: '', cam: '中景', narration: false, light: '', sfx: '', hands: '' })) };
-      applyAIComposition(value);
-      return { task: 't2v', value };
-    };
-  });
-  await page.click('#aiTabMusic');
-  await openSongPlan(page);
-  await expect(page.locator('#mvLog')).toContainText('가수가 부르는 무대로 짰어요');
-  await page.waitForFunction(() => !AITabs.isBusy());
-  const system = chats[0].messages[0].content;
-  expect(system).toContain('얼굴·입을 어떻게 보일지는 기획마다 정해 plan.face에 적는다');
-  expect(system).toContain('"face":"노래 영상일 때만: hide·nolip·sing 중 하나');
-  expect(system).not.toContain('화면 속 인물은 노래를 부르거나 입을 맞추지 않는다');
-  expect(system).not.toContain('얼굴 클로즈업과 입 움직임은 쓰지 않는다.');
-  const face = page.locator('#mvPlanSlot .mv-face-select');
-  await expect(face).toHaveValue('sing');
-  /* 비평 AI 는 카드의 face 를 보고, 얼굴이 나온다고 감점하지 않는다 */
-  const critic = chats.find(chat => chat.messages[0].content.startsWith('[비평 AI]'));
-  if (critic) {
-    expect(critic.messages[0].content).toContain('얼굴이 보이거나 노래한다고 감점하지 않고');
-    expect(critic.messages[1].content).toContain('"face":"sing"');
-  }
-
-  await page.click('#mvFinalize');
-  await expect(page.locator('#mvLog')).toContainText('2편의 프롬프트를 모두 만들었습니다');
-  await expect(page.locator('#mvLog')).toContainText('인물이 노래에 입을 맞추게 적었습니다');
-  let requests = await page.evaluate(() => window.__composed);
-  expect(requests[0]).toContain('그 컷의 가사에 맞춰 입을 맞춘다(립싱크)');
-  expect(requests[0]).not.toContain('얼굴 클로즈업과 입 움직임은 쓰지 않는다');
-  let prompt = await page.evaluate(() => buildPrompt());
-  expect(prompt).toContain('画面里唱歌的人物口型跟着音频1的歌词精准对上');
-  expect(prompt).not.toContain('不对口型');
-  expect(prompt).not.toContain('【禁止】');
-
-  /* 카드에서 「얼굴·입 안 보이게」로 바꾸면 — 옛 선택으로 쓴 편을 지우고, 다시 마무리하면 얼굴·입 금지가 들어간다 */
-  await face.selectOption('hide');
-  await expect(page.locator('#mvLog')).toContainText('👤 얼굴·입을 「얼굴·입 안 보이게 (뒷모습·실루엣·손 위주)」로 정했어요. 이미 마무리한 편은 옛 선택으로 썼으니 지웠어요');
-  await expect(page.locator('#mvParts .mv-part')).toHaveCount(0);
-  expect(await page.evaluate(() => makerSongPart)).toBeNull();
-  await page.click('#mvFinalize');
-  await expect(page.locator('#mvParts .mv-part')).toHaveCount(2);
-  await expect(page.locator('#mvLog')).toContainText('얼굴·입은 보이지 않게 적었습니다');
-  requests = await page.evaluate(() => window.__composed);
-  expect(requests[2]).toContain('얼굴 클로즈업과 입 움직임은 쓰지 않는다');
-  prompt = await page.evaluate(() => buildPrompt());
-  expect(prompt).toContain('【禁止】全片不出现人物面部特写');
-  expect(prompt).toContain('（不拍面部特写，人物不张嘴、不唱歌）');
-  /* 대화로 AI 가 face 를 적지 않은 카드를 돌려줘도 고른 값은 남는다 */
-  await page.fill('#mvInput', '그대로 좋아요');
-  await page.locator('#mvInput').press('Enter');
-  await expect(page.locator('#mvLog')).toContainText('카드만 다시 보내요');
-  await page.waitForFunction(() => !AITabs.isBusy());
-  await expect(face).toHaveValue('hide');
 });
 
 test('음악 탭 영상 기획: 「🎬 마무리」가 2편에서 실패하면 편 목록도, 메이커의 노래 구간도 남기지 않는다 (보통 만들기로 노래 글이 나가지 않게)', async ({ page }) => {

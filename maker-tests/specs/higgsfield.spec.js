@@ -370,14 +370,14 @@ test('영상 만들기: Happy Wan — 아는 도우미(8판)에서만 고르고,
   await expect(page.locator('#hfDur')).toHaveValue('30');
 });
 
-test('영상 만들기: Happy Wan 으로 보낼 때만 첨부를 「图片1」로 부르고, 얼굴·입 금지는 보낼 때 덧붙이지 않는다 (기획의 선택대로 메이커가 쓴다 — 모든 모델 공통)', async ({ page }) => {
+test('영상 만들기: Happy Wan 으로 보낼 때만 첨부를 「图片1」로 부르고, 그 밖에는 프롬프트를 그대로 보낸다 (얼굴·입 금지를 덧붙이지 않는다)', async ({ page }) => {
   let sent;
   await openWebMaker(page, '', async () => { sent = await fakeHelper(page, { version: 8 }); });
   await pair(page);
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
   await page.click('#outGatePeek');
-  const song = '【生成目标】一段MV\n画面里的人物不唱歌、不对口型\n【参考素材】图 1是女孩，音频1是歌\n镜头 1(0-5秒)：女孩走在雨中。\n镜头 2：手拿伞。';
+  const song = '【生成目标】一段MV\n【参考素材】图 1是女孩，音频1是歌\n镜头 1(0-5秒)：女孩走在雨中。\n镜头 2：手拿伞。';
   const send = async (model, text = song) => {
     await page.click('#hfMakeBtn');
     await page.evaluate((p) => { document.getElementById('hfConfirm').dataset.prompt = p; }, text);
@@ -389,7 +389,7 @@ test('영상 만들기: Happy Wan 으로 보낼 때만 첨부를 「图片1」�
   const wan = await send('happy_wan');
   expect(wan).toContain('图片1是女孩');
   expect(wan).not.toContain('图 1');
-  expect(wan).toBe(song.replace('图 1', '图片1'));   // 얼굴 허용(nolip·sing) 기획에 Happy Wan 만 금지를 덧붙이지 않는다
+  expect(wan).toBe(song.replace('图 1', '图片1'));   // 얼굴·입 금지는 덧붙이지 않는다
   /* Seedance 는 화면의 프롬프트 그대로 */
   await page.click('#aiTabChat');
   expect(await send('seedance_2_5')).toBe(song);
