@@ -1387,3 +1387,35 @@ test('음악감독 M10: 규칙에 「들은 뒤 고치기」가 있고 AI가 들
   expect(system).toContain('들은 척하지');
   expect(system).not.toContain('이 느낌으로 조금 바꾸고');
 });
+
+/* ---- 시작 화면 (S5) ---- */
+test('음악감독 S5: 기획이 없으면 쓸모 있는 시작 칩 3개 · 안내와 입력칸 예시는 짧다', async ({ page }) => {
+  await setup(page);
+  await page.click('#aiTabMusic');
+  const chips = page.locator('#muChatSuggest .ai-chip');
+  await expect(chips).toHaveText(['잔잔한 영상 배경음악', '신나는 광고 배경음악', '가사 있는 노래']);
+  await expect(page.locator('#muChatLog')).toContainText('한 줄만 말해 주세요');
+  await expect(page.locator('#muChatLog')).not.toContainText('수노 최신 모델');
+  await expect(page.locator('#muChatInput')).toHaveAttribute('placeholder', '예: 엄마 생신 영상에 쓸 따뜻한 노래');
+});
+
+test('음악감독 S5: 메이커에 기획이 있으면 시작 칩은 기획 칩 2개', async ({ page }) => {
+  await setup(page);
+  await seedMaker(page);
+  await page.click('#aiTabMusic');
+  await expect(page.locator('#muChatSuggest .ai-chip')).toHaveText(['지금 기획에 맞는 배경음악', '가사 있는 노래']);
+});
+test('음악감독 S5: 「가사 있는 노래」 칩은 기다림 없이 바로 묻고(DeepSeek 호출 없음), 다음 말부터 AI로 간다', async ({ page }) => {
+  const st = await setup(page);
+  await page.click('#aiTabMusic');
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '가사 있는 노래' }).click();
+  await expect(page.locator('#muChatLog')).toContainText('누구에게, 어떤 자리에 쓸 노래예요?');
+  await expect(page.locator('#muChatSuggest .ai-chip')).toHaveText(['엄마 생신 축하 노래', '힘내라는 응원가', '가게 홍보 노래']);
+  expect(st.chats).toHaveLength(0);
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '엄마 생신 축하 노래' }).click();
+  await expect.poll(() => st.chats.length).toBe(1);
+  const sent = st.chats[0].messages.map(m => m.content).join('\n');
+  expect(sent).toContain('가사 있는 노래');
+  expect(sent).toContain('누구에게, 어떤 자리에 쓸 노래예요?');
+  expect(st.chats[0].messages.at(-1).content).toContain('엄마 생신 축하 노래');
+});

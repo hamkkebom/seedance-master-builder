@@ -2250,7 +2250,7 @@
             <div class="ai-suggest" id="muChatSuggest" aria-label="빠른 답"></div>
             <div class="chat-composer">
               <div class="ai-chat-input-row">
-                <textarea id="muChatInput" rows="1" aria-label="메시지" aria-describedby="aiStatus" placeholder="어떤 영상에 쓸 음악인지 말해 주세요 — 분위기·길이·가사 있는지"></textarea>
+                <textarea id="muChatInput" rows="1" aria-label="메시지" aria-describedby="aiStatus" placeholder="예: 엄마 생신 영상에 쓸 따뜻한 노래"></textarea>
                 <button class="btn primary" id="muChatSendBtn" type="button" aria-label="보내기" title="보내기 (Enter) · 줄바꿈은 Shift+Enter">보내기 ↑</button>
               </div>
             </div>
@@ -9840,7 +9840,7 @@ const MU_LISTEN = Object.freeze({
 const ACT_LOGIN = '🔑 비밀번호로 로그인';
 const ACT_RELOGIN = '🔑 다시 로그인';
 const MU_ACT_DIRECTOR = '🎧 감독 지적대로 고쳐 줘';   // 메이커 가사 점검·감독 검수에 고칠 점이 남았을 때만 붙는 빠른 답 (일반 말처럼 AI에게 간다)
-const MU_OPEN_CHIPS = ['지금 기획에 맞는 배경음악', '가사 있는 노래'];
+const MU_OPEN_CHIPS = Object.freeze({ plan: ['지금 기획에 맞는 배경음악', '가사 있는 노래'], free: ['잔잔한 영상 배경음악', '신나는 광고 배경음악', '가사 있는 노래'] });
 const MU_MSG = Object.freeze({
   needPw: '음악 만들기는 비밀번호로 로그인했을 때만 돼요. 지금은 대화로 정하는 것까지만 할 수 있어요. 비밀번호로 다시 로그인해 주세요.',
   pass: '로그인한 지 오래돼 통행증이 끝났어요. 다시 로그인해 주세요. 정한 음악은 그대로 있어요.',
@@ -10739,7 +10739,7 @@ const MU_CRITIC_SYSTEM = '[음악감독 검수] 너는 수노(Suno)로 만들 �
   + 'arc: 절은 작고 후렴이 가장 크며 브리지가 대비되는 것이 흐름 칸이나 짜임에 드러나는가(꼬리표 지시가 없다고 깎지 않는다), 2절이 1절보다 나아가는가, 쓰임·길이에 맞는 짜임인가(짧은 노래에 긴 전주나 여러 절이 없는가). '
   + '[메이커 점검] 줄의 「고칠 것」이 걸린 항목은 3점 이하로 매긴다 — 단 [의뢰]에서 사용자가 그렇게 해 달라고 했으면 깎지 않는다. 사용자가 직접 정하거나 쓴 것(장르·제목·가사 줄·목소리·길이)과 축 설정은 고칠 점으로 들지 않는다 — 길이가 안 맞으면 가사 양을 고치게 쓴다. 가사 줄 한도가 있으면 그 안에서 고치게 쓴다. 실제 가수·곡 이름과 남의 가사는 쓰지 않는다. '
   + '4점 미만인 항목마다 무엇을 어떻게 고칠지 부분 이름을 들어 한국어 한 줄씩 fixes에 쓴다(예: "[Chorus] 1·3째 줄을 훅으로 되풀이"). JSON만 답한다: {"scores":{"concept":1,"hook":1,"sing":1,"sound":1,"arc":1},"fixes":["[Chorus] 무엇을 어떻게"]}';
-const MU_OPENING = '영상 배경음악(가사 없음)이나 가사 있는 노래를 만들어요. 어떤 영상에 쓸지, 분위기, 가사가 있는지 편하게 말해 주세요 (배경음악이면 길이도). 메이커에 기획이나 컷이 있으면 그걸 보고 먼저 제안해 드려요. 장르·분위기·템포·악기 같은 칸은 꼭 채우되, 칸에 들어갈 말은 영상·기획에 맞게 새로 지어 수노 프롬프트로 만들고, 수노 최신 모델(V6)로 그대로 만들어요. 한 번 만들면 2곡이 나와요.';
+const MU_OPENING = '영상 배경음악(가사 없음)이나 가사 있는 노래를 만들어요. 어디에 쓸지, 어떤 느낌인지 한 줄만 말해 주세요 — 바로 초안을 짜서 카드로 보여 드려요. 카드를 보고 「🎵 이대로 만들기」를 눌러야 만들어요 (한 번에 2곡).';
 const MU_RULES = [
   '너는 짧은 영상에 쓸 음악을 함께 만드는 음악감독이다(화면 이름은 음악 도우미). 사용자는 개발자가 아닌 한국 사람이고 휴대폰으로도 쓴다. 한국어로, 짧고 친절한 해요체로, 어려운 말 없이 답한다. reply는 마크다운 없는 일반 텍스트로 짧게.',
   '만들 수 있는 것은 두 가지다: "bgm" = 영상 배경음악(가사·목소리 없는 연주곡), "song" = 가사 있는 노래. 음악은 수노(Suno) 최신 모델 V6로 만들고, 한 번 만들면 2곡이 나온다.',
@@ -11068,7 +11068,7 @@ function muRenderSuggest(locked) {
   box.textContent = '';
   let last = null;
   for (let i = muTalk.length - 1; i >= 0; i--) { if (muTalk[i].card) continue; last = muTalk[i]; break; }
-  const items = !muTalk.length ? MU_OPEN_CHIPS : last && last.role === 'assistant' && Array.isArray(last.suggestions) ? last.suggestions : [];
+  const items = !muTalk.length ? (muMakerHasPlan() ? MU_OPEN_CHIPS.plan : MU_OPEN_CHIPS.free) : last && last.role === 'assistant' && Array.isArray(last.suggestions) ? last.suggestions : [];
   items.forEach(text => {
     const chip = muEl('button', 'ai-chip', text);
     chip.type = 'button';
@@ -11142,6 +11142,12 @@ async function muSend(presetText) {
   if (text === ACT_MAKE || text === ACT_AGAIN) return muMake();
   if (text === ACT_LOGIN || text === ACT_RELOGIN) { muOpenLogin(); return; }
   if (!text) { setAIStatus('error', '메시지를 입력하세요.'); input.focus(); return; }
+  /* 첫 화면의 「가사 있는 노래」만 누르면 1~2분 걸리는 한 턴을 써서 질문 하나만 돌려받게 된다 — 기다림 없이 바로 묻는다 (다음 말부터 DeepSeek로 간다) */
+  if (fromChip && !muTalk.length && text === '가사 있는 노래') {
+    muTalk.push({ role: 'user', text }, { role: 'assistant', text: '누구에게, 어떤 자리에 쓸 노래예요? 한 줄만 말해 주세요.', suggestions: ['엄마 생신 축하 노래', '힘내라는 응원가', '가게 홍보 노래'] });
+    muRenderTalk();
+    return;
+  }
   const credentials = readDeepSeekCredentials();   // DeepSeek 키·모델 (없으면 안내하고 멈춤)
   if (!credentials) return;
   const userMessage = { role: 'user', text };
@@ -11247,7 +11253,7 @@ async function muSend(presetText) {
     setAIStatus('default', wantMake && ready ? '음악을 만들 준비를 합니다...'
       : ready ? `다 정해졌어요. 「${ACT_MAKE}」를 누르면 만들어요.` : '정할 게 남았어요. 대화로 마저 정해요.');
   }, [credentials.apiKey], {
-    onStart() { muThinking = '깊이 생각하며 답을 쓰고 있어요 — 조금 걸려요'; muRenderTalk(true); },
+    onStart() { muThinking = '감독이 곡을 짜고 있어요 — 1~2분 걸릴 수 있어요'; muRenderTalk(true); },
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
     onError() {
       if (myGen !== muTalkGen) return;
