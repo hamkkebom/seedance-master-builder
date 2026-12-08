@@ -24,15 +24,20 @@ import { homedir, tmpdir } from 'node:os';
 import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 7;   // 7: Higgsfield 계정 여러 개 (추가·고르기)
+const VERSION = 8;   // 8: Happy Wan 모델 (한 번에 45초까지 · 해상도 선택 · 초안 없음)
+// 7: Higgsfield 계정 여러 개 (추가·고르기)
 // 6: 콘티 그림을 영상 참조 사진으로 가져오기(/storyboard/image)
 const PORT = Number(process.env.SEEDANCE_HF_PORT) || 8766;   // 8765는 CLI 로그인이 쓴다
 const DAILY_LIMIT = Math.max(1, Number(process.env.SEEDANCE_HF_DAILY_LIMIT) || 30);
 const DAILY_SECONDS = Math.max(4, Number(process.env.SEEDANCE_HF_DAILY_SECONDS) || 600);
 const MODEL = 'seedance_2_5';
 // 고를 수 있는 모델: Seedance 2.5(초안·해상도 선택) / MAGI-2(1080p만, 초안 없음, 프롬프트는 그대로·자동 보강 끔)
-const MODELS = ['seedance_2_5', 'magi_2'];
+// / Happy Wan(해상도 선택, 초안 없음, 한 번에 45초까지)
+const MODELS = ['seedance_2_5', 'magi_2', 'happy_wan'];
 const pickModel = (v) => (MODELS.includes(String(v)) ? String(v) : MODEL);
+const maxSeconds = (model) => (model === 'happy_wan' ? 45 : 30);   // 나머지는 30초 (CLI 가 31초를 거절한다)
+const durationText = (model) => (model === 'happy_wan' ? 'Happy Wan은 길이가 4~45초여야 합니다.' : '길이는 4~30초여야 합니다.');
+const isVideoType = (t) => String(t || '').startsWith('seedance') || ['magi_2', 'happy_wan'].includes(String(t || ''));
 const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
 // 콘티(스토리보드) 한 장 — 이미지 모델 하나로 고정. 영상보다 훨씬 싸서(약 2크레딧) 영상 만들기 전에 미리 본다
 const BOARD_MODEL = 'gpt_image_2_6';
@@ -484,22 +489,22 @@ const server = http.createServer(async (req, res) => {
       const j = parseJson(r.out);
       if (r.code !== 0 || !j) { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
       const rows = Array.isArray(j) ? j : (j.items || j.jobs || []);
-      return send(res, 200, { items: rows.filter((x) => String(x.job_type || '').startsWith('seedance') || String(x.job_type || '') === 'magi_2').map(toItem), usedToday: usedToday(), dailyLimit: DAILY_LIMIT }, cors);
+      return send(res, 200, { items: rows.filter((x) => isVideoType(x.job_type)).map(toItem), usedToday: usedToday(), dailyLimit: DAILY_LIMIT }, cors);
     }
 
     if (path === '/cost' && req.method === 'GET') {   // 만들기 전에 크레딧 값만 묻는다 (만들지 않음)
       const q = url.searchParams;
       const duration = Math.round(Number(q.get('duration')));
       const aspect = String(q.get('aspect_ratio') || ''), resolution = String(q.get('resolution') || '');
-      if (!(duration >= 4 && duration <= 30) || !RATIOS.includes(aspect) || !RESOLUTIONS.includes(resolution)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors);
       const model = pickModel(q.get('model'));
-      const magi = model === 'magi_2';
+      if (!(duration >= 4 && duration <= maxSeconds(model)) || !RATIOS.includes(aspect) || !RESOLUTIONS.includes(resolution)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors);
+      const magi = model === 'magi_2', seed = model === MODEL;   // 초안 · omni_reference 는 Seedance 만
       const extra = [];
-      if (!magi && q.get('draft') === 'true') extra.push('--draft=true');
+      if (seed && q.get('draft') === 'true') extra.push('--draft=true');
       const fromDraft = String(q.get('draft_job_id') || '');
-      if (fromDraft && !magi) { if (!UUID.test(fromDraft)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors); extra.push('--draft=false', `--draft_job_id=${fromDraft}`); }
+      if (fromDraft && seed) { if (!UUID.test(fromDraft)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors); extra.push('--draft=false', `--draft_job_id=${fromDraft}`); }
       const refs = Math.min(MAX_IMAGES, Math.max(0, Math.round(Number(q.get('images')) || 0)));
-      if (refs) { if (!magi) extra.push('--mode=omni_reference'); for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`); }
+      if (refs) { if (seed) extra.push('--mode=omni_reference'); for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`); }
       const r = await runCli(['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
         `--resolution=${magi ? '1080p' : resolution}`, `--generate_audio=${q.get('generate_audio') !== 'false'}`, ...extra], 30000);
       const j = parseJson(r.out);
@@ -528,17 +533,17 @@ const server = http.createServer(async (req, res) => {
         b = { ...b, prompt: dp.prompt, duration: dp.duration, aspect_ratio: dp.aspect_ratio, generate_audio: dp.generate_audio !== false && dp.generate_audio !== 'False', images: [] };
       }
       const model = fromDraft ? MODEL : pickModel(b.model);   // 초안 확정은 Seedance만
-      const magi = model === 'magi_2';
+      const magi = model === 'magi_2', seed = model === MODEL;
       const prompt = String(b.prompt || '').trim();
       const duration = Math.round(Number(b.duration));
       const aspect = String(b.aspect_ratio || '9:16');
       const resolution = magi ? '1080p' : String(b.resolution || '720p');
       const audio = b.generate_audio !== false;
-      const draft = !magi && !fromDraft && b.draft === true;
+      const draft = seed && !fromDraft && b.draft === true;
       if (!prompt) return send(res, 400, { error: '프롬프트가 비어 있습니다.' }, cors);
       if (prompt.length > 12000) return send(res, 413, { error: '프롬프트가 너무 깁니다.' }, cors);
       if (/^-/.test(prompt)) return send(res, 400, { error: '프롬프트는 -로 시작할 수 없습니다.' }, cors);
-      if (!(duration >= 4 && duration <= 30)) return send(res, 400, { error: '길이는 4~30초여야 합니다.' }, cors);
+      if (!(duration >= 4 && duration <= maxSeconds(model))) return send(res, 400, { error: durationText(model) }, cors);
       if (!RATIOS.includes(aspect)) return send(res, 400, { error: '허용되지 않은 화면 비율입니다.' }, cors);
       if (!RESOLUTIONS.includes(resolution)) return send(res, 400, { error: '허용되지 않은 해상도입니다.' }, cors);
       if (creating) return send(res, 409, { error: '다른 생성 요청을 접수하는 중입니다. 잠시 뒤 다시 누르세요.' }, cors);
@@ -556,9 +561,9 @@ const server = http.createServer(async (req, res) => {
           `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`];
         if (magi) args.push('--enhance_prompt=false');   // 비교해 보니 메이커 프롬프트 그대로가 가장 좋았다
         if (b.frames === true && saved.paths.length === 2 && !refIds.length) {   // 첫 장면·끝 장면 사진
-          if (!magi) args.push('--mode=omni_reference');
+          if (seed) args.push('--mode=omni_reference');
           args.push(`--start-image=${saved.paths[0]}`, `--end-image=${saved.paths[1]}`);
-        } else if (refs.length) { if (!magi) args.push('--mode=omni_reference'); refs.forEach((ref) => args.push(`--image-references=${ref}`)); }
+        } else if (refs.length) { if (seed) args.push('--mode=omni_reference'); refs.forEach((ref) => args.push(`--image-references=${ref}`)); }
         if (draft) args.push('--draft=true');
         if (fromDraft) args.push('--draft=false', `--draft_job_id=${fromDraft}`);
         const r = await runCli(args, 180000);   // 사진을 올리는 시간까지
@@ -566,7 +571,7 @@ const server = http.createServer(async (req, res) => {
         const first = Array.isArray(j) ? j[0] : (j && (j.jobs ? j.jobs[0] : j));
         const id = (first && (first.id || first.job_id)) || ((r.out.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [])[0]);
         if (r.code !== 0 || !id) { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
-        console.log(`[${new Date().toLocaleTimeString()}] 생성 접수 ${id} (${magi ? 'MAGI-2' : 'Seedance 2.5'} · ${duration}초 · ${aspect} · ${resolution}${draft ? ' · 초안' : ''}${fromDraft ? ' · 초안 확정' : ''}${refs.length ? ` · 사진 ${refs.length}장` : ''})`);
+        console.log(`[${new Date().toLocaleTimeString()}] 생성 접수 ${id} (${magi ? 'MAGI-2' : seed ? 'Seedance 2.5' : 'Happy Wan'} · ${duration}초 · ${aspect} · ${resolution}${draft ? ' · 초안' : ''}${fromDraft ? ' · 초안 확정' : ''}${refs.length ? ` · 사진 ${refs.length}장` : ''})`);
         return send(res, 200, { id: String(id), status: (first && first.status) || 'queued' }, cors);
       } finally { creating = false; saved.cleanup(); }
     }

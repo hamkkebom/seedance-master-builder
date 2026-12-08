@@ -27,9 +27,9 @@ const PREV_TEXT = Object.freeze({
   seconds: '앞 편에서 가져올 길이는 2~30초여야 합니다.',
   missing: '앞 편 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
   pending: '앞 편 영상이 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 보내 주세요.',
-  frames: 'MAGI-2는 첫 장면·끝 장면 사진과 앞 편 영상을 함께 쓸 수 없어요.',
+  frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 앞 편 영상을 함께 쓸 수 없어요.',
 });
-const BASE_FEATURES = Object.freeze(['video', 'board', 'board-ref', 'song-ref']);
+const BASE_FEATURES = Object.freeze(['video', 'board', 'board-ref', 'song-ref', 'happy-wan']);
 const PREV = 'a0000f01-0000-4000-8000-000000000f01';
 const PREV_URL = `https://cdn.example.invalid/videos/${PREV}.mp4`;
 const VIDEO_ID = 'e0000002-0000-4000-8000-000000000002';   // 초안에 붙어 있던 참조 영상의 미디어 번호

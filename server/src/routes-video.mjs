@@ -17,8 +17,19 @@ export function asText(v, text) {
 }
 
 const MODEL = 'seedance_2_5';
-const MODELS = ['seedance_2_5', 'magi_2'];   // magi_2 = MAGI-2 (언제나 1080p)
-const pickModel = (v) => { const name = asText(v, INPUT.bad_value); return MODELS.includes(name) ? name : MODEL; };
+// 고를 수 있는 모델 — 하나가 한 줄 (도우미의 MODEL_SPECS · 메이커의 VIDEO_MODELS 와 같이 바꾼다. 새 모델은 /health 표시도 하나 더).
+//   max: 한 번에 만들 수 있는 길이(초, Higgsfield CLI 가 그 넘게는 거절한다) · durationText: 길이가 틀렸을 때의 글
+// Seedance 만 초안 · omni_reference 가 있다. 나머지는 첫·끝 장면 사진을 참조(사진 · 노래 · 영상)와 함께 받지 않는다
+// magi_2 = MAGI-2 (언제나 1080p · 자동 보강 끔) · happy_wan = Happy Wan (해상도 선택 · 초안 없음)
+const MODEL_SPECS = Object.freeze({
+  seedance_2_5: { max: 30, durationText: INPUT.duration },
+  magi_2: { max: 30, durationText: INPUT.duration },
+  happy_wan: { max: 45, durationText: INPUT.duration_wan },
+});
+const pickModel = (v) => { const name = asText(v, INPUT.bad_value); return Object.hasOwn(MODEL_SPECS, name) ? name : MODEL; };
+export const maxSeconds = (model) => MODEL_SPECS[model].max;
+const durationText = (model) => MODEL_SPECS[model].durationText;
+const isSeedance = (model) => model === MODEL;
 const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
 const RESOLUTIONS = ['480p', '720p', '1080p'];
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -146,7 +157,7 @@ async function accounts(ctx) {
   return { body: await ctx.accounts.list() };
 }
 
-const isVideoJob = (x) => String(x.job_type || '').startsWith('seedance') || String(x.job_type || '') === 'magi_2';
+const isVideoJob = (x) => String(x.job_type || '').startsWith('seedance') || Object.hasOwn(MODEL_SPECS, String(x.job_type || ''));
 
 async function list(ctx, call) {
   const rows = await ctx.reader.read('list:video', ['generate', 'list', '--video', '--size', '40'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
@@ -160,14 +171,14 @@ const placeholder = (i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0'
 
 // 예상 크레딧을 묻는 인자 — /cost 와 「만들기 전 크레딧 확인」이 함께 쓴다 (순서: 초안 → 초안 확정 → 사진 → 영상 → 노래)
 export function videoCostArgs({ model, duration, aspect, resolution, audio, draft, fromDraft, images, songs, videos }) {
-  const magi = model === 'magi_2';
+  const magi = model === 'magi_2', seed = isSeedance(model);
   const extra = [];
-  if (!magi && draft) extra.push('--draft=true');
-  if (fromDraft && !magi) extra.push('--draft=false', `--draft_job_id=${fromDraft}`);
+  if (seed && draft) extra.push('--draft=true');
+  if (fromDraft && seed) extra.push('--draft=false', `--draft_job_id=${fromDraft}`);
   const refs = Math.min(MAX_IMAGES, Math.max(0, Math.round(Number(images) || 0)));
   const tunes = Math.min(MAX_SONGS, Math.max(0, Math.round(Number(songs) || 0)));
   const clips = Math.min(MAX_VIDEOS, Math.max(0, Math.round(Number(videos) || 0)));
-  if ((refs || tunes || clips) && !magi) extra.push('--mode=omni_reference');
+  if ((refs || tunes || clips) && seed) extra.push('--mode=omni_reference');
   for (let i = 0; i < refs; i += 1) extra.push(`--image-references=${placeholder(i)}`);
   for (let i = 0; i < clips; i += 1) extra.push(`--video-references=${placeholder(MAX_IMAGES + MAX_SONGS + i)}`);
   for (let i = 0; i < tunes; i += 1) extra.push(`--audio-references=${placeholder(MAX_IMAGES + i)}`);
@@ -181,10 +192,10 @@ async function cost(ctx, call) {
   const q = call.query;
   const duration = Math.round(Number(q.get('duration')));
   const aspect = String(q.get('aspect_ratio') || ''), resolution = String(q.get('resolution') || '');
-  if (!(duration >= 4 && duration <= 30) || !RATIOS.includes(aspect) || !RESOLUTIONS.includes(resolution)) throw badInput(400, INPUT.bad_value);
   const model = pickModel(q.get('model'));
+  if (!(duration >= 4 && duration <= maxSeconds(model)) || !RATIOS.includes(aspect) || !RESOLUTIONS.includes(resolution)) throw badInput(400, INPUT.bad_value);
   const fromDraft = String(q.get('draft_job_id') || '');
-  if (fromDraft && model !== 'magi_2' && !UUID.test(fromDraft)) throw badInput(400, INPUT.bad_value);
+  if (fromDraft && isSeedance(model) && !UUID.test(fromDraft)) throw badInput(400, INPUT.bad_value);
   const args = videoCostArgs({
     model, duration, aspect, resolution, audio: q.get('generate_audio') !== 'false',
     draft: q.get('draft') === 'true', fromDraft, images: q.get('images'), songs: q.get('songs'), videos: q.get('videos'),
@@ -253,16 +264,16 @@ async function prepareVideo(ctx, body, job) {
     b = { ...b, prompt: dp.prompt, duration: dp.duration, aspect_ratio: dp.aspect_ratio, generate_audio: dp.generate_audio !== false && dp.generate_audio !== 'False', images: [], audio: '' };
   }
   const model = fromDraft ? MODEL : pickModel(b.model);   // 초안 확정은 Seedance만
-  const magi = model === 'magi_2';
+  const magi = model === 'magi_2', seed = isSeedance(model);
   const audio = b.generate_audio !== false;
-  const draft = !magi && !fromDraft && b.draft === true;
+  const draft = seed && !fromDraft && b.draft === true;
   const prompt = asText(b.prompt || '', INPUT.prompt_empty).trim();
   if (!prompt) throw badInput(400, INPUT.prompt_empty);
   if (prompt.length > 12000) throw badInput(413, INPUT.prompt_long);
   if (/^-/.test(prompt)) throw badInput(400, INPUT.prompt_dash);
   if (prompt.includes('\u0000')) throw badInput(400, INPUT.prompt_chars);   // 서버에만 있는 검사: 프로그램 인자에 넣을 수 없는 글자
-  const duration = Math.round(Number(asText(b.duration, INPUT.duration)));   // JSON 값에서는 Number(String(v)) 가 Number(v) 와 같은 검사 결과다
-  if (!(duration >= 4 && duration <= 30)) throw badInput(400, INPUT.duration);
+  const duration = Math.round(Number(asText(b.duration, durationText(model))));   // JSON 값에서는 Number(String(v)) 가 Number(v) 와 같은 검사 결과다
+  if (!(duration >= 4 && duration <= maxSeconds(model))) throw badInput(400, durationText(model));
   const aspect = asText(b.aspect_ratio || '9:16', INPUT.ratio);
   if (!RATIOS.includes(aspect)) throw badInput(400, INPUT.ratio);
   const resolution = magi ? '1080p' : asText(b.resolution || '720p', INPUT.resolution);
@@ -277,7 +288,7 @@ async function prepareVideo(ctx, body, job) {
   let song;
   try {
     const sent = !fromDraft && b.audio !== undefined && b.audio !== null && b.audio !== '';
-    if (sent && magi && frames) throw badInput(400, INPUT.song_frames);   // MAGI-2 는 첫·끝 장면 사진과 참조를 함께 받지 않는다
+    if (sent && !seed && frames) throw badInput(400, INPUT.song_frames);   // MAGI-2 · Happy Wan 은 첫·끝 장면 사진과 참조를 함께 받지 않는다
     song = saveSong(fromDraft ? '' : b.audio, { maxSeconds: duration });
   } catch (e) { photos.cleanup(); throw e; }
   // 앞 편 영상의 끝 N초 (서버에만 있는 칸). 초안 확정은 보낸 칸 대신 초안에 붙었던 영상을 그대로 쓴다.
@@ -285,7 +296,7 @@ async function prepareVideo(ctx, body, job) {
   let clip = { path: '', cleanup: () => true };
   if (prev) {
     try {
-      if (magi && frames) throw badInput(400, INPUT.prev_frames);   // MAGI-2 는 첫·끝 장면 사진과 참조를 함께 받지 않는다
+      if (!seed && frames) throw badInput(400, INPUT.prev_frames);   // MAGI-2 · Happy Wan 은 첫·끝 장면 사진과 참조를 함께 받지 않는다
       clip = await prevClip(ctx, prev, job);
     } catch (e) { photos.cleanup(); song.cleanup(); throw e; }
   }
@@ -298,7 +309,7 @@ async function prepareVideo(ctx, body, job) {
   const args = ['generate', 'create', model, `--prompt=${prompt}`, `--duration=${duration}`,
     `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`];
   if (magi) args.push('--enhance_prompt=false');   // 비교해 보니 메이커 프롬프트 그대로가 가장 좋았다
-  if (!magi && (frames || refs.length || tunes.length || clips.length)) args.push('--mode=omni_reference');   // Seedance 는 참조가 하나라도 있으면
+  if (seed && (frames || refs.length || tunes.length || clips.length)) args.push('--mode=omni_reference');   // Seedance 는 참조가 하나라도 있으면 (Happy Wan 은 기본 generate 그대로)
   if (frames) {
     args.push(`--start-image=${photos.paths[0]}`, `--end-image=${photos.paths[1]}`);
   } else if (refs.length) {

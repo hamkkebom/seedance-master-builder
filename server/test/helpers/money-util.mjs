@@ -55,6 +55,7 @@ export const INPUT = Object.freeze({
   promptDash: '프롬프트는 -로 시작할 수 없습니다.',
   promptChars: '프롬프트에 쓸 수 없는 글자가 들어 있어요.',
   duration: '길이는 4~30초여야 합니다.',
+  durationWan: 'Happy Wan은 길이가 4~45초여야 합니다.',
   ratio: '허용되지 않은 화면 비율입니다.',
   resolution: '허용되지 않은 해상도입니다.',
   photos9: '참조 사진은 9장까지예요.',

@@ -21,7 +21,7 @@ const SONG_TEXT = Object.freeze({
   size: '노래 조각은 12MB까지예요.',
   broken: '노래 조각 파일이 올바르지 않아요.',
   long: '노래 조각이 영상 길이보다 길어요.',
-  frames: 'MAGI-2는 첫 장면·끝 장면 사진과 노래를 함께 쓸 수 없어요.',
+  frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 노래를 함께 쓸 수 없어요.',
 });
 
 // 이 시험만 아는 WAV: 16비트 PCM. 내용은 무작위라 「내 노래 파일이 남았는가」를 sha256 으로 가릴 수 있다
@@ -65,6 +65,7 @@ describe('노래 조각 (POST /generate · /list · /cost)', { concurrency: 4 },
         (s) => ['--mode=omni_reference', `--start-image=${fileToken(p1)}`, `--end-image=${fileToken(p2)}`, `--audio-references=${s.token}`], {}],
       ['Seedance 초안 + 노래: --draft 는 맨 뒤', (s) => ({ draft: true }), (s) => ['--mode=omni_reference', `--audio-references=${s.token}`, '--draft=true'], {}],
       ['MAGI-2 + 노래: --mode 없음', (s) => ({ model: 'magi_2' }), (s) => ['--enhance_prompt=false', `--audio-references=${s.token}`], { model: 'magi_2', resolution: '1080p' }],
+      ['Happy Wan + 노래: --mode 없음 · 고른 해상도', (s) => ({ model: 'happy_wan' }), (s) => [`--audio-references=${s.token}`], { model: 'happy_wan' }],
       ['MAGI-2 + 참조 사진 + 노래', (s) => ({ model: 'magi_2', images: [p1] }),
         (s) => ['--enhance_prompt=false', `--image-references=${fileToken(p1)}`, `--audio-references=${s.token}`], { model: 'magi_2', resolution: '1080p' }],
     ];
@@ -113,6 +114,11 @@ describe('노래 조각 (POST /generate · /list · /cost)', { concurrency: 4 },
     expectInput(await post(server, { ...videoBody(uniquePrompt('MAGI 첫끝')), model: 'magi_2', images: photos.map((p) => p.url), frames: true, audio: ok.url }), 400, SONG_TEXT.frames, 'MAGI-2 첫/끝 + 노래');
     assert.equal(server.cliCalls().length, 0);
     for (const p of photos) assert.deepEqual(foldersHolding(p), [], '거절하면 먼저 풀어 둔 사진 폴더도 지운다');
+    // Happy Wan 도 첫/끝 장면 사진을 참조와 함께 받지 않는다 (Higgsfield 규칙)
+    const wanPhotos = [uniquePhoto('png'), uniquePhoto('jpeg')];
+    expectInput(await post(server, { ...videoBody(uniquePrompt('Wan 첫끝')), model: 'happy_wan', images: wanPhotos.map((p) => p.url), frames: true, audio: ok.url }), 400, SONG_TEXT.frames, 'Happy Wan 첫/끝 + 노래');
+    assert.equal(server.cliCalls().length, 0);
+    for (const p of wanPhotos) assert.deepEqual(foldersHolding(p), [], 'Happy Wan: 거절하면 사진 폴더도 지운다');
     // 노래가 잘못돼도 같이 보낸 사진 폴더는 남지 않는다
     const lonely = uniquePhoto('webp');
     expectInput(await post(server, { ...videoBody(uniquePrompt('사진 + 틀린 노래')), images: [lonely.url], audio: wav(6).url }), 400, SONG_TEXT.long, '사진 + 긴 노래');

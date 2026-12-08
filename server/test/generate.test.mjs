@@ -31,10 +31,13 @@ const ARG_SHAPES = [
 ];
 function assertArgvRule(argv, prompt, where) {
   assert.deepEqual(argv.slice(0, 2), ['generate', 'create'], where);
-  assert.ok(['seedance_2_5', 'magi_2'].includes(argv[2]), `${where}: 모델 자리에 ${argv[2]}`);
+  assert.ok(['seedance_2_5', 'magi_2', 'happy_wan'].includes(argv[2]), `${where}: 모델 자리에 ${argv[2]}`);
   assert.equal(argv[3], `--prompt=${prompt}`, where);
   assert.deepEqual(argv.slice(-2), [...G], where);
-  for (const arg of argv.slice(4, -2)) assert.ok(ARG_SHAPES.some((shape) => shape.test(arg)), `${where}: 정해진 모양이 아닌 인자 ${JSON.stringify(arg)}`);
+  for (const arg of argv.slice(4, -2)) {
+    const wanLong = argv[2] === 'happy_wan' && /^--duration=(3[1-9]|4[0-5])$/.test(arg);   // Happy Wan 만 31~45초
+    assert.ok(wanLong || ARG_SHAPES.some((shape) => shape.test(arg)), `${where}: 정해진 모양이 아닌 인자 ${JSON.stringify(arg)}`);
+  }
   assert.equal(argv.filter((arg) => arg.startsWith('--prompt=')).length, 1, `${where}: --prompt= 은 하나뿐이어야 한다`);
 }
 
@@ -126,11 +129,16 @@ describe('POST /generate', { concurrency: 5 }, () => {
       row('MAGI + 참조 사진: --mode 없음', { model: 'magi_2', images: [p1, p2] }, { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false', ...refs(p1, p2)] }),
       row('MAGI + 첫/끝 장면: --mode 없음', { model: 'magi_2', images: [p1, p2], frames: true },
         { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false', `--start-image=${fileToken(p1)}`, `--end-image=${fileToken(p2)}`] }),
+      row('Happy Wan: 고른 해상도 · 초안 없음 · enhance_prompt 없음', { model: 'happy_wan', resolution: '480p', draft: true }, { model: 'happy_wan', resolution: '480p' }),
+      row('Happy Wan: 45초까지', { model: 'happy_wan', duration: 45 }, { model: 'happy_wan', duration: 45 }),
+      row('Happy Wan + 참조 사진: --mode 없음 (기본 generate)', { model: 'happy_wan', images: [p1, p2] }, { model: 'happy_wan', extra: refs(p1, p2) }),
+      row('Happy Wan + 첫/끝 장면: --mode 없음', { model: 'happy_wan', images: [p1, p2], frames: true },
+        { model: 'happy_wan', extra: [`--start-image=${fileToken(p1)}`, `--end-image=${fileToken(p2)}`] }),
       row('모르는 모델은 기본 모델로', { model: 'kling_3_0' }, {}),
     ];
     for (const [name, body, want] of cases) {
       const { call } = await expectCreate(server, body, want, name);
-      assert.ok(!call.argv.includes('--draft=true') || body.model !== 'magi_2', `${name}: MAGI 에는 --draft 가 없어야 한다`);
+      assert.ok(!call.argv.includes('--draft=true') || !['magi_2', 'happy_wan'].includes(body.model), `${name}: MAGI · Happy Wan 에는 --draft 가 없어야 한다`);
     }
   });
 
@@ -199,6 +207,10 @@ describe('POST /generate', { concurrency: 5 }, () => {
       ['길이가 글자', { duration: 'abc' }, 400, INPUT.duration],
       ['길이 칸이 없다', { duration: undefined }, 400, INPUT.duration],
       ['길이가 null', { duration: null }, 400, INPUT.duration],
+      ['Happy Wan 46초', { model: 'happy_wan', duration: 46 }, 400, INPUT.durationWan],
+      ['Happy Wan 3초', { model: 'happy_wan', duration: 3 }, 400, INPUT.durationWan],
+      ['Seedance 45초 (45초는 Happy Wan 만)', { duration: 45 }, 400, INPUT.duration],
+      ['MAGI-2 31초', { model: 'magi_2', duration: 31 }, 400, INPUT.duration],
       ['없는 비율', { aspect_ratio: '2:1' }, 400, INPUT.ratio],
       ['콘티에만 있는 비율', { aspect_ratio: '4:5' }, 400, INPUT.ratio],
       ['없는 해상도', { resolution: '4k' }, 400, INPUT.resolution],
