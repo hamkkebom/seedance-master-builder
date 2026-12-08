@@ -70,6 +70,7 @@ export const INPUT = Object.freeze({
   prompt_dash: '프롬프트는 -로 시작할 수 없습니다.',
   prompt_chars: '프롬프트에 쓸 수 없는 글자가 들어 있어요.',   // 서버에만 있는 검사 (글자 사이의 NUL)
   duration: '길이는 4~30초여야 합니다.',
+  duration_wan: 'Happy Wan은 길이가 4~45초여야 합니다.',
   ratio: '허용되지 않은 화면 비율입니다.',
   resolution: '허용되지 않은 해상도입니다.',
   photo_type: '사진은 PNG·JPG·WEBP만 쓸 수 있어요.',
@@ -87,13 +88,13 @@ export const INPUT = Object.freeze({
   song_size: '노래 조각은 12MB까지예요.',
   song_broken: '노래 조각 파일이 올바르지 않아요.',
   song_long: '노래 조각이 영상 길이보다 길어요.',
-  song_frames: 'MAGI-2는 첫 장면·끝 장면 사진과 노래를 함께 쓸 수 없어요.',
+  song_frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 노래를 함께 쓸 수 없어요.',
   // 앞 편 영상 (서버에만 있는 칸 — 도우미는 받지 않는다)
   prev_id: '앞 편 영상 번호가 올바르지 않습니다.',
   prev_seconds: '앞 편에서 가져올 길이는 2~30초여야 합니다.',
   prev_missing: '앞 편 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
   prev_pending: '앞 편 영상이 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 보내 주세요.',
-  prev_frames: 'MAGI-2는 첫 장면·끝 장면 사진과 앞 편 영상을 함께 쓸 수 없어요.',
+  prev_frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 앞 편 영상을 함께 쓸 수 없어요.',
 });
 export const photoCountText = (max) => `참조 사진은 ${max}장까지예요.`;
 

@@ -1967,7 +1967,8 @@
   .hf-mine-badge { background: rgba(var(--ac-rgb), .10) !important; }
   .hf-helper small.hf-h-warn { color: var(--accent); flex-basis: 100%; }
   .ai-chip.make { background: var(--accent2); border-color: var(--accent2); color: #062016; font-weight: 800; }
-  .hf-models { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hf-models { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .hf-model.off { opacity: .5; cursor: not-allowed; }
   .hf-model { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px; cursor: pointer; background: var(--panel2); }
   .hf-model input { position: absolute; opacity: 0; pointer-events: none; }
   .hf-model.on { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2) inset; }
@@ -2545,7 +2546,7 @@
     </div>
     <label class="hf-draft" id="hfDraftRow"><input type="checkbox" id="hfDraft"> <span><b>✏️ 초안 먼저 (싸게)</b> 마음에 들면 결과에서 「✅ 이걸로 확정」을 눌러 고화질로 만들어요</span></label>
     <div class="hf-grid">
-      <label>길이 <select id="hfDur"><option value="4">4초</option><option value="5">5초</option><option value="6">6초</option><option value="7">7초</option><option value="8">8초</option><option value="9">9초</option><option value="10">10초</option><option value="11">11초</option><option value="12">12초</option><option value="13">13초</option><option value="14">14초</option><option value="15">15초</option><option value="16">16초</option><option value="17">17초</option><option value="18">18초</option><option value="19">19초</option><option value="20">20초</option><option value="21">21초</option><option value="22">22초</option><option value="23">23초</option><option value="24">24초</option><option value="25">25초</option><option value="26">26초</option><option value="27">27초</option><option value="28">28초</option><option value="29">29초</option><option value="30">30초</option></select></label>
+      <label>길이 <select id="hfDur"><option value="4">4초</option><option value="5">5초</option><option value="6">6초</option><option value="7">7초</option><option value="8">8초</option><option value="9">9초</option><option value="10">10초</option><option value="11">11초</option><option value="12">12초</option><option value="13">13초</option><option value="14">14초</option><option value="15">15초</option><option value="16">16초</option><option value="17">17초</option><option value="18">18초</option><option value="19">19초</option><option value="20">20초</option><option value="21">21초</option><option value="22">22초</option><option value="23">23초</option><option value="24">24초</option><option value="25">25초</option><option value="26">26초</option><option value="27">27초</option><option value="28">28초</option><option value="29">29초</option><option value="30">30초</option><option value="31" data-long hidden>31초</option><option value="32" data-long hidden>32초</option><option value="33" data-long hidden>33초</option><option value="34" data-long hidden>34초</option><option value="35" data-long hidden>35초</option><option value="36" data-long hidden>36초</option><option value="37" data-long hidden>37초</option><option value="38" data-long hidden>38초</option><option value="39" data-long hidden>39초</option><option value="40" data-long hidden>40초</option><option value="41" data-long hidden>41초</option><option value="42" data-long hidden>42초</option><option value="43" data-long hidden>43초</option><option value="44" data-long hidden>44초</option><option value="45" data-long hidden>45초</option></select></label>
       <label>화면 비율 <select id="hfRatio"><option>9:16</option><option>16:9</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></label>
       <label>해상도 <select id="hfRes"><option>480p</option><option>720p</option><option selected>1080p</option></select></label>
       <label class="hf-check"><input type="checkbox" id="hfAudio" checked> 소리 만들기</label>
@@ -11452,6 +11453,13 @@ function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.
 
 /* ---------- 도우미 연결 상태 ---------- */
 function renderHelper() {
+  /* 창이 열린 채로 도우미 · 서버를 다시 읽어(계정 바꾸기 · 다시 켜기) 고를 수 있는 모델이 바뀌었을 때만 선택지 · 값을 지금 상태로
+     (바뀐 게 없으면 손대지 않는다 — 창에 떠 있는 실패 안내를 지우지 않게) */
+  try {
+    const dlg = $('hfConfirm');
+    const allowed = VIDEO_MODELS.filter(modelAllowed).map(m => m.id).join(',');
+    if (dlg && !dlg.hidden && dlg.dataset.mode !== 'finalize' && dlg.dataset.models !== allowed) { applyModelUI(); checkReady(); updateCost(); }
+  } catch (e) { /* 창 · 모델 표가 아직 없음 */ }
   const box = $('hfHelper');
   if (!box) return;
   box.textContent = '';
@@ -11734,7 +11742,7 @@ function buildCard(item) {
     const top = el('div', 'hf-top');
     const p = item.params || {};
     top.appendChild(el('span', 'hf-badge', STATUS_KO[item.status] || item.status));
-    top.appendChild(el('span', 'hf-badge hf-model-badge', item.job_type === 'magi_2' ? 'MAGI-2' : 'Seedance 2.5'));
+    top.appendChild(el('span', 'hf-badge hf-model-badge', MODEL_NAMES[item.job_type] || 'Seedance 2.5'));
     if (item.draft) top.appendChild(el('span', 'hf-badge hf-draft-badge', '✏️ 초안'));
     if (item.from_draft) top.appendChild(el('span', 'hf-badge hf-final-badge', '✅ 확정본'));
     if (item.refs) top.appendChild(el('span', 'hf-badge', `📷 ${item.refs}`));
@@ -11849,7 +11857,7 @@ function renderRefs() {
   const task = currentTask();
   const frames = task === 'fl' && refs.length === 2;
   const draftRow = $('hfDraftRow');
-  if (draftRow) draftRow.hidden = frames || chosenModel() === 'magi_2' || chainOn();   // 첫·끝 장면·MAGI-2·편 이어 만들기는 초안 없이 바로 만든다
+  if (draftRow) draftRow.hidden = frames || !modelSpec(chosenModel()).draft || chainOn();   // 첫·끝 장면·초안 없는 모델·편 이어 만들기는 초안 없이 바로 만든다
   note.textContent = refs.length ? `${refs.length}장 — 프롬프트의 图1·图2… 순서대로 보내요${frames ? ' (첫 장면·끝 장면, 초안 없이 바로)' : ''}`
     : PHOTO_TASKS.includes(task) ? '이 작업은 사진이 필요해요 — 「＋ 사진 추가」' : '없으면 글로만 만들어요';
 }
@@ -11868,6 +11876,10 @@ function checkReady() {
   /* 앞서 누른 만들기를 아직 접수하는 중(사진을 올리면 몇 분)이면, 창을 닫았다 다시 열어도 다시 누를 수 없다 — 두 번 만들어 크레딧이 두 번 나가지 않게 */
   if (createBusy()) { go.disabled = true; warn.textContent = '앞에서 누른 만들기를 아직 접수하는 중이에요. 끝나면 알려 드릴게요.'; return; }
   if (dlg.dataset.mode === 'finalize') { go.disabled = false; return; }
+  /* 고른 모델을 지금 도우미 · 서버가 모르면 만들지 않는다 (모르는 모델은 Seedance 로 만들어졌다) */
+  const checked = document.querySelector('input[name="hfModel"]:checked');
+  const unknown = checked ? VIDEO_MODELS.find(m => m.id === checked.value && !modelAllowed(m)) : null;
+  if (unknown) { go.disabled = true; warn.textContent = `${unknown.name}은 지금 연결된 ${helper.server ? '팀 영상 서버' : 'PC 도우미'}가 몰라요 — 다른 모델을 골라 주세요.`; return; }
   if (dlg.dataset.mode === 'parts') {
     const picked = pickedParts();
     const chain = chainOn() ? loadChain(chainKey(partsPlan)) : null;
@@ -11895,21 +11907,88 @@ function checkReady() {
   warn.textContent = block || (placeholders ? `⚠ 아직 채우지 않은 자리(${placeholders}곳)가 남아 있어요. 「🎬 마무리」 뒤에 만드는 걸 권해요.` : '');
   go.disabled = !!block;
 }
+/* ---------- 영상 모델 표 ----------
+   모델 하나 = 한 줄. 새 모델(예: happy_wan_prime)은 여기 한 줄만 더하면 확인 창의 선택지 · 값 · 길이 · 초안 · 해상도가 따라온다
+   (도우미 · 팀 영상 서버의 MODEL_SPECS 에도 한 줄씩). 모든 탭(대화 · 음악 · 프리셋 · 복사)이 이 확인 창 하나로 만든다.
+   · max: 한 번에 만들 수 있는 길이(초) · fixedRes: 해상도 고정 · draft: 초안 있음 (Seedance 만 — 초안 확정도 Seedance)
+   · feature / helperVersion: 이 모델을 아는 팀 영상 서버 표시 · PC 도우미 판. 예전 서버 · 도우미는 모르는 모델을 Seedance 로
+     만들었다(값이 크게 다르다) → 아는 곳에서만 고르게 한다. 없으면 어디서나 */
+const VIDEO_MODELS = [
+  { id: 'seedance_2_5', name: 'Seedance 2.5', costId: 'hfCostSeedance', max: 30, draft: true },
+  { id: 'magi_2', name: 'MAGI-2', costId: 'hfCostMagi', max: 30, fixedRes: '1080p' },
+  { id: 'happy_wan', name: 'Happy Wan', costId: 'hfCostWan', labelId: 'hfModelWan', noteId: 'hfWanNote', max: 45,
+    hint: '한 번에 45초까지 · 해상도 선택 · 초안 없음', feature: 'happy-wan', helperVersion: 8, prevDoubles: true, typedRefs: true, noNegative: true },   // prevDoubles: 앞 편 영상(video_references)을 붙이면 값이 두 배 (2026-12-08 견적)
+];
+/*   · typedRefs: 첨부를 종류별 순번으로 부른다 — 「图片1 / 视频1 / 音频1」(공식: Image 1 · Video 1 · Audio 1). 메이커의 「图 1」을 「图片1」로
+     · noNegative: 네거티브 칸이 없다 → 노래 영상의 「얼굴 · 입 금지」를 맨 앞에 한 번, 컷마다 한 번 더 쓴다 (시험에서 가끔 어겼다)
+   (Happy Wan 공식 API 문서, 2026-12-08. 화면에 보이는 프롬프트는 그대로 두고 보낼 때만 바꾼다) */
+const DEFAULT_MODEL = VIDEO_MODELS[0];
+const SONG_BAN_HEAD = '【禁止】全片不出现人物面部特写，人物不张嘴、不唱歌、不对口型。构图以背影、剪影、侧后方远景、手部和物体特写为主，人脸只在远景里小而模糊地出现。';
+const SONG_BAN_CUT = '（不拍面部特写，人物不张嘴、不唱歌）';
+function adaptPrompt(modelId, text) {
+  const m = modelSpec(modelId);
+  let out = String(text || '');
+  if (m.typedRefs) out = out.replace(/图(?!片)\s*(\d+)/g, '图片$1').replace(/图片\s+(\d+)/g, '图片$1');
+  /* 노래 영상 프롬프트(「不对口型」이 있는 것)만 — 다른 영상은 얼굴이 필요할 수 있다 */
+  if (m.noNegative && out.includes('不对口型') && !out.includes(SONG_BAN_HEAD)) {
+    const lines = out.split('\n').map(line => (/^\s*镜头\s*\d+\s*(?:[（(][^）)]*[）)])?\s*[：:]/.test(line) && !line.includes(SONG_BAN_CUT) ? line.replace(/[。.]?\s*$/, '') + SONG_BAN_CUT + '。' : line));
+    const goal = lines.findIndex(row => row.startsWith('【生成目标】'));
+    lines.splice(goal >= 0 ? goal + 1 : 0, 0, SONG_BAN_HEAD);
+    out = lines.join('\n');
+  }
+  return out;
+}
+const MODEL_NAMES = Object.fromEntries(VIDEO_MODELS.map(m => [m.id, m.name]));
+const modelSpec = id => VIDEO_MODELS.find(m => m.id === id) || DEFAULT_MODEL;
+function modelAllowed(m) {
+  if (!m.feature) return true;
+  return helper.server ? Array.isArray(helper.features) && helper.features.includes(m.feature) : Number(helper.version) >= m.helperVersion;
+}
+const modelRes = m => m.fixedRes || $('hfRes').dataset.before || $('hfRes').value;   // 그 모델로 물을 · 보낼 해상도
+/* 표에 있는데 창에 없는 모델은 선택지를 만들어 붙인다 (Seedance · MAGI-2 는 HTML 에 있다). 하나가 잘못돼도 나머지는 그대로 */
+VIDEO_MODELS.forEach(m => {
+  try {
+    if (document.querySelector(`input[name="hfModel"][value="${m.id}"]`)) return;
+    const label = el('label', 'hf-model'); if (m.labelId) label.id = m.labelId;
+    const input = document.createElement('input'); input.type = 'radio'; input.name = 'hfModel'; input.value = m.id;
+    const top = el('span', 'hf-model-top'); top.appendChild(el('b', '', m.name));
+    const cost = el('span', 'hf-model-cost', '…'); cost.id = m.costId; top.appendChild(cost);
+    const note = el('small', '', m.hint || ''); if (m.noteId) note.id = m.noteId; note.dataset.note = '';
+    label.append(input, top, note);
+    $('hfModels').appendChild(label);
+  } catch (e) { console.warn('영상 모델 선택지를 만들지 못했어요', m.id, e); }
+});
 function chosenModel() {
   const dlg = $('hfConfirm');
-  if (dlg && dlg.dataset.mode === 'finalize') return 'seedance_2_5';   // 초안 확정은 Seedance만
+  if (dlg && dlg.dataset.mode === 'finalize') return DEFAULT_MODEL.id;   // 초안 확정은 Seedance만
   const on = document.querySelector('input[name="hfModel"]:checked');
-  return on ? on.value : 'seedance_2_5';
+  const m = on ? VIDEO_MODELS.find(x => x.id === on.value) : null;
+  return m && modelAllowed(m) ? m.id : DEFAULT_MODEL.id;
 }
-// 모델에 맞게 창을 바꾼다: MAGI-2는 1080p 고정, 초안 없음
+// 모델에 맞게 창을 바꾼다: 고르지 못하는 모델 · 고정 해상도(MAGI-2) · 초안(Seedance 만) · 길이(모델의 max 까지)
 function applyModelUI() {
-  const magi = chosenModel() === 'magi_2';
-  const res = $('hfRes'), draftRow = $('hfDraftRow');
-  if (magi) { if (!res.dataset.before) res.dataset.before = res.value; res.value = '1080p'; res.disabled = true; }
+  $('hfConfirm').dataset.models = VIDEO_MODELS.filter(modelAllowed).map(m => m.id).join(',');
+  VIDEO_MODELS.forEach(m => {
+    const input = document.querySelector(`input[name="hfModel"][value="${m.id}"]`);
+    if (!input || !m.feature) return;
+    const ok = modelAllowed(m);
+    input.disabled = !ok;
+    if (!ok && input.checked) { input.checked = false; const first = document.querySelector(`input[name="hfModel"][value="${DEFAULT_MODEL.id}"]`); if (first) first.checked = true; }
+    input.closest('.hf-model').classList.toggle('off', !ok);
+    const note = input.closest('.hf-model').querySelector('small');
+    if (note) note.textContent = ok ? (m.hint || '') : helper.server ? '팀 영상 서버를 새 판으로 올리면 쓸 수 있어요' : 'PC 도우미를 새 판으로 설치하면 쓸 수 있어요';
+  });
+  const model = modelSpec(chosenModel());
+  const res = $('hfRes'), draftRow = $('hfDraftRow'), dur = $('hfDur');
+  if (model.fixedRes) { if (!res.dataset.before) res.dataset.before = res.value; res.value = model.fixedRes; res.disabled = true; }
   else { res.disabled = false; if (res.dataset.before) { res.value = res.dataset.before; delete res.dataset.before; } }
+  /* 30초 넘는 길이는 그만큼 만들 수 있는 모델일 때만 (다른 모델로 바꾸면 그 모델의 끝 길이로) */
+  dur.querySelectorAll('option[data-long]').forEach(option => { const off = Number(option.value) > model.max; option.hidden = off; option.disabled = off; });
+  if (Number(dur.value) > model.max) dur.value = String(model.max);
   const frames = currentTask() === 'fl' && refs.length === 2;
-  if (draftRow) draftRow.hidden = magi || frames || chainOn();
+  if (draftRow) draftRow.hidden = !model.draft || frames || chainOn();
   document.querySelectorAll('.hf-model').forEach(label => label.classList.toggle('on', label.querySelector('input').checked));
+  if ($('hfConfirm').dataset.mode === 'parts') renderParts();
 }
 document.querySelectorAll('input[name="hfModel"]').forEach(input => input.addEventListener('change', () => { applyModelUI(); updateCost(); }));
 // 현재 크레딧은 창을 열 때마다 새로 읽는다 (도우미가 CLI로 확인)
@@ -12106,7 +12185,7 @@ function renderParts() {
     const count = partsPlan.parts.length;
     info.hidden = count < 2 || routeMode() !== 'server' || !helper.server;
     info.textContent = chainOn()
-      ? `🔗 편 이어 만들기: 앞 편이 완성되면 그 끝 ${PREV_SECONDS}초를 다음 편에 붙여 차례로 보내요. 한 편에 보통 10~20분 (${count}편이면 약 ${count * 10}~${count * 20}분). 이 페이지는 열어 두세요 — 닫았다 다시 열면 남은 편부터 이어 만들어요.`
+      ? `🔗 편 이어 만들기: 앞 편이 완성되면 그 끝 ${PREV_SECONDS}초를 다음 편에 붙여 차례로 보내요. 한 편에 보통 10~20분 (${count}편이면 약 ${count * 10}~${count * 20}분). 이 페이지는 열어 두세요 — 닫았다 다시 열면 남은 편부터 이어 만들어요.${modelSpec(chosenModel()).prevDoubles ? ` ${modelSpec(chosenModel()).name}은 앞 편 영상을 붙인 편(2편부터)의 값이 두 배예요.` : ''}`
       : '팀 영상 서버가 앞 편 이어 붙이기를 몰라 편을 한꺼번에 보내요 — 편 사이 장면이 끊길 수 있어요 (서버를 새 판으로 올리면 돼요).';
   }
   $('hfPartsNote').textContent = partsPlan.parts.length > 1
@@ -12186,7 +12265,7 @@ async function generateParts() {
   const songFrom = Number($('hfSongStart').value) || 0;
   const settings = {
     aspect_ratio: $('hfRatio').value, resolution: $('hfRes').value, generate_audio: $('hfAudio').checked,
-    draft: model !== 'magi_2' && !chained && $('hfDraft').checked, images: refs.slice()   // 이어 만들기는 초안 없이 (다음 편이 초안 화질을 참고하게 된다)
+    draft: !!modelSpec(model).draft && !chained && $('hfDraft').checked, images: refs.slice()   // 이어 만들기는 초안 없이 (다음 편이 초안 화질을 참고하게 된다)
   };
   const server = routeMode() === 'server';
   const chain = chained ? loadChain(chainKey(partsPlan)) : null;
@@ -12228,7 +12307,7 @@ async function generateParts() {
       }
       const label = `${part.n}편 ${tune ? '노래 자르고 ' : ''}접수하는 중… (${done + 1}/${picked.length})`;
       if (left) status(label); else go.textContent = label;
-      const body = Object.assign({ model, prompt: prev ? withPrevLine(part.prompt, part.n - 1, PREV_SECONDS) : part.prompt, duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
+      const body = Object.assign({ model, prompt: adaptPrompt(model, prev ? withPrevLine(part.prompt, part.n - 1, PREV_SECONDS) : part.prompt), duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
       if (prev) body.prev = prev;
       if (tune) body.audio = await songClip(tune, songFrom + part.start, part.seconds);
       if (mine.session !== session) return;
@@ -12324,19 +12403,27 @@ async function updateCost() {
   const finalize = dlg.dataset.mode === 'finalize';
   const base = { duration: $('hfDur').value, aspect_ratio: $('hfRatio').value, generate_audio: String($('hfAudio').checked) };
   const frames = currentTask() === 'fl' && refs.length === 2;
-  const seedQ = new URLSearchParams({ ...base, model: 'seedance_2_5', resolution: $('hfRes').dataset.before || $('hfRes').value });
-  if (finalize) seedQ.set('draft_job_id', dlg.dataset.draftId || '');
-  else { if ($('hfDraft').checked && !frames) seedQ.set('draft', 'true'); if (refs.length) seedQ.set('images', String(refs.length)); }
-  const magiQ = new URLSearchParams({ ...base, model: 'magi_2', resolution: '1080p' });
-  if (refs.length) magiQ.set('images', String(refs.length));
-  const ask = q => call(`/cost?${q}`).then(r => r.credits).catch(() => null);
-  const [seed, magi] = await Promise.all([ask(seedQ), finalize ? Promise.resolve(null) : ask(magiQ)]);
+  /* 모델마다 그 모델의 인자로 묻는다. 그 길이를 못 만드는 모델 · 고르지 못하는 모델 · 초안 확정(Seedance 만)에서 다른 모델은 묻지 않는다 */
+  const queryOf = m => {
+    if (Number(base.duration) > m.max || !modelAllowed(m) || (finalize && !m.draft)) return null;
+    const q = new URLSearchParams({ ...base, model: m.id, resolution: modelRes(m) });
+    if (finalize) { q.set('draft_job_id', dlg.dataset.draftId || ''); return q; }
+    if (m.draft && $('hfDraft').checked && !frames) q.set('draft', 'true');
+    if (refs.length && (m.draft || !frames)) q.set('images', String(refs.length));   // 첫·끝 장면은 참조 사진이 아니다 (Seedance 는 예전처럼 사진 수로 묻는다)
+    return q;
+  };
+  const ask = q => (q ? call(`/cost?${q}`).then(r => r.credits).catch(() => null) : Promise.resolve(null));
+  const values = await Promise.all(VIDEO_MODELS.map(m => ask(queryOf(m))));
   if (seq !== costSeq) return;
   const fmt = n => (n == null ? '—' : `${Number(n).toLocaleString('ko-KR')} 크레딧`);
   const draftNote = !finalize && $('hfDraft').checked && !frames ? ' (초안)' : '';
-  $('hfCostSeedance').textContent = fmt(seed) + (seed != null ? draftNote : '');
-  $('hfCostMagi').textContent = fmt(magi);
-  const pick = chosenModel() === 'magi_2' ? magi : seed;
+  const prices = {};
+  VIDEO_MODELS.forEach((m, i) => {
+    prices[m.id] = values[i];
+    const box = $(m.costId);
+    if (box) box.textContent = fmt(values[i]) + (values[i] != null && m.draft ? draftNote : '');
+  });
+  const pick = prices[chosenModel()];
   const balance = Number($('hfBalance').dataset.credits);
   if (pick == null) { out.textContent = ''; return; }
   const after = Number.isFinite(balance) && $('hfBalance').dataset.credits !== '' ? balance - pick : null;
@@ -12350,15 +12437,15 @@ async function updatePartsCost() {
   const out = $('hfCost');
   const seq = ++costSeq;
   const picked = pickedParts();
-  if (!picked.length) { out.textContent = ''; $('hfCostSeedance').textContent = '—'; $('hfCostMagi').textContent = '—'; return; }
+  if (!picked.length) { out.textContent = ''; VIDEO_MODELS.forEach(m => { const box = $(m.costId); if (box) box.textContent = '—'; }); return; }
   out.textContent = '예상 크레딧 계산 중…';
   const withSong = songAttached();
   const chained = chainOn();
   const linked = part => chained && part.n > 1;   // 앞 편 끝을 참고 영상으로 붙이는 편
   const base = { aspect_ratio: $('hfRatio').value, generate_audio: String($('hfAudio').checked) };
-  const query = (model, part) => {
-    const q = new URLSearchParams({ ...base, duration: String(part.seconds), model, resolution: model === 'magi_2' ? '1080p' : ($('hfRes').dataset.before || $('hfRes').value) });
-    if (model !== 'magi_2' && !chained && $('hfDraft').checked) q.set('draft', 'true');
+  const query = (m, part) => {
+    const q = new URLSearchParams({ ...base, duration: String(part.seconds), model: m.id, resolution: modelRes(m) });
+    if (m.draft && !chained && $('hfDraft').checked) q.set('draft', 'true');
     if (refs.length) q.set('images', String(refs.length));
     if (withSong) q.set('songs', '1');
     if (linked(part)) q.set('videos', '1');
@@ -12368,14 +12455,18 @@ async function updatePartsCost() {
   const kindOf = part => `${part.seconds}${linked(part) ? '+v' : ''}`;
   const kinds = Array.from(new Map(picked.map(part => [kindOf(part), part])).values());   // 같은 길이(·참고 영상)는 한 번만 묻는다
   const prices = {};
-  await Promise.all(['seedance_2_5', 'magi_2'].flatMap(model => kinds.map(async part => { prices[`${model}:${kindOf(part)}`] = await ask(query(model, part)); })));
+  const models = VIDEO_MODELS.filter(m => modelAllowed(m) && picked.every(part => part.seconds <= m.max));
+  await Promise.all(models.flatMap(m => kinds.map(async part => { prices[`${m.id}:${kindOf(part)}`] = await ask(query(m, part)); })));
   if (seq !== costSeq) return;
-  const sum = model => { const each = picked.map(part => prices[`${model}:${kindOf(part)}`]); return each.some(n => n == null) ? null : { total: each.reduce((a, b) => a + b, 0), each }; };
-  const seed = sum('seedance_2_5'), magi = sum('magi_2');
+  const sum = id => { const each = picked.map(part => prices[`${id}:${kindOf(part)}`]); return each.some(n => n == null) ? null : { total: each.reduce((a, b) => a + b, 0), each }; };
   const fmt = n => (n == null ? '—' : `${Number(n.total).toLocaleString('ko-KR')} 크레딧`);
-  $('hfCostSeedance').textContent = fmt(seed) + (seed && !chained && $('hfDraft').checked ? ' (초안)' : '');
-  $('hfCostMagi').textContent = fmt(magi);
-  const pick = chosenModel() === 'magi_2' ? magi : seed;
+  const sums = {};
+  VIDEO_MODELS.forEach(m => {
+    sums[m.id] = sum(m.id);
+    const box = $(m.costId);
+    if (box) box.textContent = fmt(sums[m.id]) + (sums[m.id] && m.draft && !chained && $('hfDraft').checked ? ' (초안)' : '');
+  });
+  const pick = sums[chosenModel()];
   if (!pick) { out.textContent = ''; return; }
   const balance = Number($('hfBalance').dataset.credits);
   const after = Number.isFinite(balance) && $('hfBalance').dataset.credits !== '' ? balance - pick.total : null;
@@ -12465,12 +12556,12 @@ async function confirmGenerate() {
   const model = chosenModel();
   const body = finalize ? { draft_job_id: dlg.dataset.draftId, resolution: $('hfRes').value } : {
     model,
-    prompt: dlg.dataset.prompt || '',
+    prompt: adaptPrompt(model, dlg.dataset.prompt || ''),
     duration: Number($('hfDur').value),
     aspect_ratio: $('hfRatio').value,
     resolution: $('hfRes').value,
     generate_audio: $('hfAudio').checked,
-    draft: model !== 'magi_2' && $('hfDraft').checked && !(currentTask() === 'fl' && refs.length === 2),
+    draft: !!modelSpec(model).draft && $('hfDraft').checked && !(currentTask() === 'fl' && refs.length === 2),
     images: refs.slice(),
     frames: currentTask() === 'fl' && refs.length === 2
   };

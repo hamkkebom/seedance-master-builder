@@ -257,6 +257,8 @@ describe('읽기: 함께 쓰는 기억과 한 번만 띄우기', { concurrency: 
       [`${BASE}&images=12`, videoCostArgv({ extra: ['--mode=omni_reference', ...placeholders(9)] })],
       [`${BASE}&draft_job_id=${FAKE.video.draftDone}`, videoCostArgv({ extra: ['--draft=false', `--draft_job_id=${FAKE.video.draftDone}`] })],
       [`${BASE}&model=magi_2`, videoCostArgv({ model: 'magi_2', resolution: '1080p' })],
+      [`${BASE}&model=happy_wan&images=2&draft=true`, videoCostArgv({ model: 'happy_wan', extra: placeholders(2) })],   // 초안 · --mode 없음
+      [BASE.replace('duration=5', 'duration=45') + '&model=happy_wan', videoCostArgv({ model: 'happy_wan', duration: 45 })],
     ];
     const seen = [videoCostArgv()];
     for (const [query, argv] of different) {
@@ -282,7 +284,8 @@ describe('읽기: 함께 쓰는 기억과 한 번만 띄우기', { concurrency: 
     // 틀린 값은 400 이고 프로그램을 띄우지 않는다
     const before = server.cliCalls().length;
     for (const query of ['', 'duration=3&aspect_ratio=9:16&resolution=720p', 'duration=31&aspect_ratio=9:16&resolution=720p', 'duration=5&aspect_ratio=2:1&resolution=720p',
-      'duration=5&aspect_ratio=9:16&resolution=4k', `${BASE}&draft_job_id=not-a-uuid`, 'duration=5&aspect_ratio=9:16', 'duration=--draft%3Dtrue&aspect_ratio=9:16&resolution=720p']) {
+      'duration=5&aspect_ratio=9:16&resolution=4k', `${BASE}&draft_job_id=not-a-uuid`, 'duration=5&aspect_ratio=9:16', 'duration=--draft%3Dtrue&aspect_ratio=9:16&resolution=720p',
+      'duration=46&aspect_ratio=9:16&resolution=720p&model=happy_wan', 'duration=45&aspect_ratio=9:16&resolution=720p&model=magi_2']) {
       expectInput(await cost(server, query), 400, INPUT.value, query);
     }
     assert.equal(server.cliCalls().length, before, '틀린 값에는 프로그램을 띄우지 않는다');

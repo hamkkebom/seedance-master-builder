@@ -85,7 +85,7 @@ test('계정 둘: 목록 · 고르기 · 고른 계정으로 만들기 · 다시
 
   await t.test('/health 에 accounts 가 붙는다 (version 은 6 그대로) · /accounts 는 두 계정', async () => {
     let r = ok(await server.request('GET', '/health'));
-    assert.deepEqual([r.json.version, r.json.server, r.json.features, r.json.ready, r.json.problems], [6, true, ['video', 'board', 'board-ref', 'song-ref', 'accounts'], true, []]);
+    assert.deepEqual([r.json.version, r.json.server, r.json.features, r.json.ready, r.json.problems], [6, true, ['video', 'board', 'board-ref', 'song-ref', 'happy-wan', 'accounts'], true, []]);
     r = ok(await server.request('GET', '/accounts'));
     assert.deepEqual(r.json, {
       items: [
@@ -161,7 +161,7 @@ test('계정 둘: 목록 · 고르기 · 고른 계정으로 만들기 · 다시
     assert.ok(server.lines().some((line) => line.msg === 'chosen account is not configured: using the first account' && line.account === 'slot-2'), server.logText());
     assert.equal(server.files.readState().active, undefined, '뺀 계정의 고르기는 파일에서도 지운다 (계정이 하나인 서버의 파일 모양)');
     const health = ok(await server.request('GET', '/health'));
-    assert.deepEqual([health.json.features, health.json.ready], [['video', 'board', 'board-ref', 'song-ref'], true]);
+    assert.deepEqual([health.json.features, health.json.ready], [['video', 'board', 'board-ref', 'song-ref', 'happy-wan'], true]);
     assert.equal(ok(await server.request('GET', '/account')).json.activeAccount, 'main');
     assertRefusal(await select(server, 'main'), 'local_only_account');
 

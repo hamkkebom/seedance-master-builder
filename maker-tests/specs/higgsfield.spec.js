@@ -27,7 +27,7 @@ async function openWebMaker(page, hash = '', beforeLoad = null, platform = 'Win3
   await passGate(page);
 }
 
-async function fakeHelper(page, { items = [], running = true, account = { account: 'te***@team.com', locked: true, lockedAccount: 'te***@team.com', accountOk: true } } = {}) {
+async function fakeHelper(page, { items = [], running = true, version = 1, account = { account: 'te***@team.com', locked: true, lockedAccount: 'te***@team.com', accountOk: true } } = {}) {
   const sent = { generate: null };
   await page.route(`${HELPER}/**`, async route => {
     const req = route.request();
@@ -35,7 +35,7 @@ async function fakeHelper(page, { items = [], running = true, account = { accoun
     if (!running) return route.abort();
     const paired = req.headers()['x-helper-token'] === CODE;
     const ok = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-    if (path === '/health') return ok({ ok: true, app: 'seedance-hf-helper', version: 1, cli: true, paired });
+    if (path === '/health') return ok({ ok: true, app: 'seedance-hf-helper', version, cli: true, paired });
     if (path === '/pair-confirm') { sent.confirmed = (sent.confirmed || 0) + 1; return ok({ code: CODE }); }
     if (!paired) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: '짝맞춤 코드가 맞지 않습니다.' }) });
     if (path === '/account') return ok(Object.assign({ signedIn: true, plan: 'team', credits: 120, usedToday: 1, dailyLimit: 30 }, account));
@@ -44,7 +44,8 @@ async function fakeHelper(page, { items = [], running = true, account = { accoun
       const q = Object.fromEntries(new URL(req.url()).searchParams);
       sent.costBy = sent.costBy || {}; sent.costBy[q.model || 'seedance_2_5'] = q;
       if ((q.model || 'seedance_2_5') === 'seedance_2_5') sent.cost = q;
-      return ok({ credits: q.model === 'magi_2' ? 12 : 45 });
+      sent.costs = (sent.costs || []).concat([q]);
+      return ok({ credits: q.model === 'magi_2' ? 12 : q.model === 'happy_wan' ? Number(q.duration) * 2 : 45 });
     }
     if (path === '/relogin') { sent.relogin = true; return route.fulfill({ status: 202, contentType: 'application/json', body: '{"ok":true}' }); }
     if (path === '/generate') { sent.generate = { body: JSON.parse(req.postData() || '{}'), token: req.headers()['x-helper-token'] }; return ok({ id: 'job-123', status: 'queued' }); }
@@ -335,14 +336,96 @@ test('영상 만들기: Seedance 2.5 / MAGI-2 중 고르고, 두 모델 가격�
   await expect(page.locator('#hfDraftRow')).toBeVisible();
 });
 
+test('영상 만들기: Happy Wan — 아는 도우미(8판)에서만 고르고, 31~45초를 고를 수 있으며 초안 없이 고른 해상도로 보낸다', async ({ page }) => {
+  let sent;
+  await openWebMaker(page, '', async () => { sent = await fakeHelper(page, { version: 8 }); });
+  await pair(page);
+  await page.click('#aiTabChat');
+  await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
+  await page.click('#outGatePeek');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeEnabled();
+  await expect(page.locator('#hfWanNote')).toContainText('한 번에 45초까지');
+  /* 다른 모델에서는 31초 넘는 길이가 없다 */
+  await expect(page.locator('#hfDur option[value="45"]')).toHaveAttribute('disabled', '');
+  await page.click('.hf-model:has(input[value="happy_wan"])');
+  await expect(page.locator('#hfDraftRow')).toBeHidden();
+  await expect(page.locator('#hfRes')).toBeEnabled();
+  await page.selectOption('#hfRes', '720p');
+  await page.selectOption('#hfDur', '45');
+  await expect(page.locator('#hfCostWan')).toContainText('90 크레딧');
+  await expect(page.locator('#hfCost')).toContainText('이번에 90 크레딧 → 만든 뒤 30 남음');
+  /* 45초는 Happy Wan 에만 묻는다 (다른 모델은 30초까지라 CLI 가 거절한다) */
+  expect(sent.costs.filter(q => q.duration === '45').map(q => q.model)).toEqual(['happy_wan']);
+  expect(sent.costBy.happy_wan.resolution).toBe('720p');
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  expect(sent.generate.body).toMatchObject({ model: 'happy_wan', duration: 45, resolution: '720p', draft: false });
+  /* 다시 열어 Seedance 로 바꾸면 길이는 30초로 */
+  await page.click('#aiTabChat');
+  await page.click('#hfMakeBtn');
+  await page.click('.hf-model:has(input[value="happy_wan"])');
+  await page.selectOption('#hfDur', '40');
+  await page.click('.hf-model:has(input[value="seedance_2_5"])');
+  await expect(page.locator('#hfDur')).toHaveValue('30');
+});
+
+test('영상 만들기: Happy Wan 으로 보낼 때만 첨부를 「图片1」로 부르고, 노래 영상의 얼굴·입 금지를 맨 앞과 컷마다 쓴다 (공식 문서 — 네거티브 칸 없음)', async ({ page }) => {
+  let sent;
+  await openWebMaker(page, '', async () => { sent = await fakeHelper(page, { version: 8 }); });
+  await pair(page);
+  await page.click('#aiTabChat');
+  await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
+  await page.click('#outGatePeek');
+  const song = '【生成目标】一段MV\n画面里的人物不唱歌、不对口型\n【参考素材】图 1是女孩，音频1是歌\n镜头 1(0-5秒)：女孩走在雨中。\n镜头 2：手拿伞。';
+  const send = async (model, text = song) => {
+    await page.click('#hfMakeBtn');
+    await page.evaluate((p) => { document.getElementById('hfConfirm').dataset.prompt = p; }, text);
+    await page.click(`.hf-model:has(input[value="${model}"])`);
+    await page.click('#hfGo');
+    await expect(page.locator('#hfConfirm')).toBeHidden();
+    return sent.generate.body.prompt;
+  };
+  const wan = await send('happy_wan');
+  expect(wan).toContain('图片1是女孩');
+  expect(wan).not.toContain('图 1');
+  expect(wan.split('\n')[1]).toMatch(/^【禁止】全片不出现人物面部特写/);
+  expect(wan).toContain('镜头 1(0-5秒)：女孩走在雨中（不拍面部特写，人物不张嘴、不唱歌）。');
+  expect(wan).toContain('镜头 2：手拿伞（不拍面部特写，人物不张嘴、不唱歌）。');
+  /* Seedance 는 화면의 프롬프트 그대로 */
+  await page.click('#aiTabChat');
+  expect(await send('seedance_2_5')).toBe(song);
+  /* 노래가 아닌 영상은 얼굴 금지를 붙이지 않는다 */
+  await page.click('#aiTabChat');
+  expect(await send('happy_wan', '镜头 1：女孩微笑。')).toBe('镜头 1：女孩微笑。');
+});
+
+test('영상 만들기: 예전 도우미는 Happy Wan 을 몰라(모르는 모델을 Seedance 로 만든다) 고르지 못하게 하고 새 판을 안내한다', async ({ page }) => {
+  let sent;
+  await openWebMaker(page, '', async () => { sent = await fakeHelper(page, { version: 7 }); });
+  await pair(page);
+  await page.click('#aiTabChat');
+  await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
+  await page.click('#outGatePeek');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfCostSeedance')).toContainText('45 크레딧');
+  await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeDisabled();
+  await expect(page.locator('#hfModelWan')).toHaveClass(/off/);
+  await expect(page.locator('#hfWanNote')).toContainText('PC 도우미를 새 판으로');
+  await expect(page.locator('#hfCostWan')).toHaveText('—');
+  expect(sent.costBy.happy_wan).toBeUndefined();
+});
+
 test('결과 카드에 어느 모델로 만들었는지 표시한다', async ({ page }) => {
   await openWebMaker(page, '', () => fakeHelper(page, { items: [
     { id: 'm1', job_type: 'magi_2', created_at: '2026-11-30T05:00:00Z', status: 'completed', prompt: 'x', params: { duration: 30 }, video_url: 'https://example.com/m.mp4' },
     { id: 's1', job_type: 'seedance_2_5', created_at: '2026-11-30T04:00:00Z', status: 'completed', prompt: 'y', params: { duration: 15 }, video_url: 'https://example.com/s.mp4' },
+    { id: 'w1', job_type: 'happy_wan', created_at: '2026-11-30T03:00:00Z', status: 'completed', prompt: 'z', params: { duration: 45 }, video_url: 'https://example.com/w.mp4' },
   ] }));
   await pair(page);
   await expect(page.locator('.hf-card').nth(0)).toContainText('MAGI-2');
   await expect(page.locator('.hf-card').nth(1)).toContainText('Seedance 2.5');
+  await expect(page.locator('.hf-card').nth(2)).toContainText('Happy Wan');
 });
 
 test('연결한 적이 있으면 도우미가 꺼져 있어도 「영상 만들기」가 보이고, 누르면 도우미를 켠 뒤 만들기 창이 열린다', async ({ page }) => {
