@@ -10014,12 +10014,18 @@ function muSlotText(value, id) {
   const head = muCut(muTidy(text.replace(/\d{2,3}\s*bpm/ig, ' ')), MU_SLOT_MAX - tail.length - 2);
   return head ? `${head}, ${tail}` : tail;
 }
+/* 배경음악은 목소리 없는 연주곡이다 — 칸·덧붙임에 목소리 말(voice-over·vocals·humming…)이 든 쉼표 항목은 뺀다 (choir·chant는 패드 소리일 수 있어 규칙으로만 막는다).
+   수노는 연주곡 요청의 스타일에 목소리 말을 쓰지 않기를 권한다 (sunoapi generate-music) — 칸은 자유 글이라 막지 않고 메이커가 걸러 준다 */
+const MU_BGM_VOICE_RE = /\b(?:voice[\s-]?overs?|voiceovers?|narrat\w*|vocals?|vocalists?|singers?|singing|humming|lyrics?|a\s?cappella)\b/i;
+const muBgmClean = text => String(text || '').split(',').map(item => item.trim()).filter(item => item && !MU_BGM_VOICE_RE.test(item)).join(', ');
 function muCleanSlots(raw, kind) {
   const src = isPlainObject(raw) ? raw : {};
   const slots = {};
   MU_SLOTS.forEach(slot => {
     if (!muFits(slot, kind)) return;
-    const text = muSlotText(src[slot.id], slot.id) || MU_SLOT_DEFAULTS[slot.id] || '';
+    let text = muSlotText(src[slot.id], slot.id);
+    if (kind === 'bgm' && slot.id !== 'exclude') text = muBgmClean(text);
+    text = text || MU_SLOT_DEFAULTS[slot.id] || '';
     if (text) slots[slot.id] = text;
   });
   return slots;
@@ -10174,6 +10180,22 @@ function muCompose(source) {
     missing
   });
 }
+/* 스타일 점검 — 짧은 한국어 경고만 돌려주고 만들기를 막지 않는다 (칸은 자유 글). 길이 목표(15항목·450자)는 경험상 목표다 (수노 공식 상한은 1000자) */
+const MU_STYLE_STOP = new Set(['with', 'and', 'the', 'for', 'vocal', 'vocals', 'music', 'lyrics', 'korean', 'song', 'feel', 'sound']);
+function muStyleCheck(b) {
+  if (!b || !b.style) return [];
+  const out = [], style = b.style, low = style.toLowerCase(), slots = b.slots || {};
+  const items = style.split(',').filter(item => item.trim()).length;
+  if (items > 15 || style.length > 450) out.push(`쉼표 ${items}항목·${style.length}자 — 목표(15항목·450자)보다 길다`);
+  const bpm = muBpm(slots.tempo), tempo = String(slots.tempo || '').toLowerCase();
+  if ((/\b(?:slow|laid-back|gentle)\b/.test(tempo) && bpm >= 110) || (/\b(?:upbeat|fast|energetic|driving|uptempo)\b/.test(tempo) && bpm > 0 && bpm <= 90)) out.push('템포 말과 BPM이 부딪힌다');
+  if (/19[5-9]0s|retro|vintage/.test(low) && /modern|2020s|contemporary/.test(low)) out.push('시대 말이 부딪힌다');
+  if (/lo-?fi/.test(low) && /polished|pristine|hi-?fi/.test(low)) out.push('소리 질감이 부딪힌다');
+  const count = new Map();
+  (low.match(/[a-z]{4,}/g) || []).forEach(word => { if (!MU_STYLE_STOP.has(word)) count.set(word, (count.get(word) || 0) + 1); });
+  count.forEach((n, word) => { if (n >= 4) out.push(`「${word}」가 ${n}번`); });
+  return out;
+}
 /* 가사에서 연주·소리 설명만 든 괄호 줄(「(가벼운 기타 리프)」·「(파도 소리)」 같은)은 [꼬리표]로 바꾼다 — 수노는 (괄호) 안을 코러스로 불러 버리고,
    [ ] 안은 부르지 않는다 (연주 구간·길이 계산은 꼬리표로 남는다). 「(라라라)」·「(너의 목소리)」 같은 진짜 추임새는 그대로 (2026-12-04 진짜 수노로 써 보고).
    전주·간주·솔로·intro 같은 말은 괄호 안에 그 말만 있을 때만 (「(전주에서 만나요)」·「(솔로는 싫어)」는 부르는 말) */
@@ -10263,7 +10285,7 @@ function muNormalizeBrief(raw, previous) {
     hook: kind === 'song' ? muText(String(pick('hook') || ''), 40).replace(/\s+/g, ' ') : '',
     title: muText(String(pick('title') || ''), MU_LIMITS.title),
     lyrics,
-    detail: muText(String(pick('detail') || ''), 200).replace(/\s+/g, ' '),
+    detail: (d => (kind === 'bgm' ? muBgmClean(d) : d))(muText(String(pick('detail') || ''), 200).replace(/\s+/g, ' ')),
     durationSec: sec > 0 ? sec : 0
   });
 }
@@ -10573,12 +10595,12 @@ const MU_RULES = [
   '[기획 한 줄] 초안을 낼 때 칸보다 먼저 brief.concept(한국어 한 줄, 60자 안쪽)를 세운다: "누가 누구에게(또는 어떤 장면) · 어떤 순간 · 핵심 감정 하나 → 끝에서 바뀌는 감정 · 쓰임(쇼츠·광고·노래 영상·나레이션 밑)"(예: "손주가 할머니께 — 아침 안부 전화 · 미안함 → 고마움 · 노래 영상"). 칸·가사·제목은 모두 이 한 줄에서 나오고, 이 한 줄과 상관없는 악기·낱말·장면은 넣지 않는다. 노래(song)면 brief.hook에 듣는 사람이 기억할 후렴 한 구절(3~10음절)을 가사에 쓴 글자 그대로 적는다. title은 그 훅 구절이나 훅의 핵심 낱말로 짓는다 — 사용자가 제목을 정했으면 그 제목을 훅으로 삼는다. 겉뜻과 속뜻 두 가지로 읽히면 더 좋다(억지 말장난은 빼고). 「보고 싶다」·「봄날」 같은 흔한 한마디는 실제 곡 제목과 겹치기 쉬우니 이 이야기만의 낱말을 넣는다. 배경음악(bgm)은 hook을 ""로 두고, concept에 영상의 어느 장면을 어떻게 받쳐 주는지 적는다. concept·hook은 방향이나 가사가 바뀔 때만 고친다. 수노에는 가지 않는다(카드와 노래 영상 기획에 쓴다).',
   '음악은 [축 계약]의 두 가지로 정한다. (1) axes = 고정 축: 종류·모델·길이·목소리·수노 변주·스타일 세기·실험성. 보기 key만 고른다(하나씩). (2) slots = 칸: 장르·분위기·템포·악기 같은 칸마다 짧은 영어 구절을 네가 직접 지어 쓴다. 메이커가 칸 글과 고른 보기의 text를 정해진 순서(styleOrder)로 이어 수노 스타일 프롬프트를 만들고, 카드에 보인 그대로 수노에 보낸다. 그러니 스타일 문장을 따로 쓰지 않는다.',
   '칸 쓰기 규칙: 칸 글은 이 영상·기획·대화에 맞게 새로 짓는다. examples는 쓰는 모양을 보여 주는 예시일 뿐 — 그대로 베끼지 말고 이 음악에 맞게 구체적으로 쓴다(예: 바닷가 새벽 장면이면 mood에 "quiet dawn by the sea, hopeful"). 칸 하나는 영어로 짧게, slotMaxChars(60자) 안쪽, 쉼표로 2~4개 낱말까지(칸에 max가 있으면 그 글자 수까지 — 빼는 소리 200자). 칸의 hint를 지킨다. 대괄호 같은 기호는 쓰지 않는다. only "song"인 칸은 노래에만 쓴다.',
-  '꼭 채울 칸(required): genre·mood·tempo·inst, 노래면 lang도 — 그리고 노래면 목소리(vocal 축)를 꼭 고른다. tempo 칸에는 "NN BPM" 숫자(40~220 사이 숫자 하나)를 꼭 넣는다(예: "relaxed, 85 BPM") — 메이커가 그 숫자로 노래 길이를 계산한다. lang 칸을 비우면 기본값(Korean lyrics)으로 돌아간다. 나머지 칸(시대 느낌·조성·음색·부르는 방식·짜임·흐름·끝맺음·소리 질감·쓰임·빼는 소리)도 이 음악에 맞으면 채운다 — 흐름·끝맺음·소리 질감·쓰임은 웬만하면 채운다. 맞는 말이 없을 때만 비워 둔다.',
+  '꼭 채울 칸(required): genre·mood·tempo·inst, 노래면 lang도 — 그리고 노래면 목소리(vocal 축)를 꼭 고른다. tempo 칸에는 "NN BPM" 숫자(40~220 사이 숫자 하나)를 꼭 넣는다(예: "relaxed, 85 BPM") — 메이커가 그 숫자로 노래 길이를 계산한다. lang 칸을 비우면 기본값(Korean lyrics)으로 돌아간다. 나머지 칸(시대 느낌·조성·음색·부르는 방식·짜임·흐름·끝맺음·소리 질감·쓰임·빼는 소리)은 귀로 들리는 차이를 하나 더할 때만 채운다. 다른 칸과 같은 뜻을 되풀이하는 말(분위기에 calm을 썼는데 쓰임에 relaxing background)이나 귀에 안 들리는 쓰임새(for a cafe ad, for Instagram)는 쓰지 않는다. 쓰임은 소리로 바꿔 쓴다(나레이션 밑 → sparse, soft dynamics · 광고 첫머리 → punchy opening hook). 서로 부딪히는 말(slow인데 110 BPM 넘음, upbeat인데 90 BPM 밑, lo-fi와 polished studio, 1980s와 modern 2020s)은 하나만 남긴다. 수노 변주가 exact면 수노는 스타일 글을 고치지 않고 그대로 쓴다. 그러니 [컨텍스트]의 "수노에 보낼 스타일"은 쉼표 항목 15개·450자 안쪽을 목표로 하고(경험상 목표 — 공식 상한은 1000자), 앞쪽 세 항목(장르·시대·분위기)에 이 음악의 정체를 담는다. 노래의 짜임(form) 칸은 짧게 쓴다 — 실제 짜임은 가사 꼬리표가 정한다.',
   '빼는 소리(exclude 칸): 수노가 넣지 말아야 할 소리를 쉼표로 나눈 영어 낱말로, 200자 안쪽(스타일 문장이 아니라 따로 가서 다른 칸보다 길게 써도 된다). 다른 칸에 쓴 소리를 빼라고 하지 않는다(서로 부딪히면 메이커가 그 말을 버린다 — 실제로 보내는 값은 [컨텍스트]의 "수노에 보낼 빼는 소리" 줄). detail: 칸으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로, 200자 안쪽, 없으면 "".',
   '모델(model 축): 기본은 v6(최신). 사용자가 더 과감하고 개성 있게를 원하면 v6wild, 빠른 시안이면 v6mini.',
   '길이(length 축): 기본은 auto(자동) — 배경음악은 메이커 영상 길이 + 5초, 노래는 가사 줄 수와 tempo 칸의 BPM으로 메이커가 계산한다. 사용자가 길이를 말하면 맞는 보기를 고르고, 딱 맞는 보기가 없으면 custom과 durationSec(10~360 사이의 정수 초).',
   '수노 변주(variety 축): 기본은 exact(프롬프트 그대로 — 수노가 스타일 문장을 고쳐 쓰지 않는다). 사용자가 수노에게 맡기고 싶어 할 때만 바꾼다. 스타일 세기(weight)·실험성(weird)은 사용자가 원할 때만 정한다.',
-  'bgm 규칙: 반드시 연주곡(instrumental, no vocals)이다 — 메이커가 스타일 맨 앞에 붙인다. lyrics는 ""로 둔다. 목소리 축과 음색·부르는 방식·가사 언어 칸은 쓰지 않는다. 나레이션·대사가 있는 영상이면 use 칸에 나레이션 밑에 깔리게(예: "sits under voice-over, sparse mids")를 쓴다.',
+  'bgm 규칙: 반드시 연주곡(instrumental, no vocals)이다 — 메이커가 스타일 맨 앞에 붙인다. lyrics는 ""로 둔다. 목소리 축과 음색·부르는 방식·가사 언어 칸은 쓰지 않는다. 빼는 소리 칸 말고는 목소리를 떠올리게 하는 말(voice, voice-over, narration, vocal, singing, humming, choir, lyrics)을 쓰지 않는다(메이커도 그런 구절을 뺀다). 나레이션·대사가 있는 영상이면 목소리 자리를 소리 말로만 비운다: use에 "sparse arrangement, soft dynamics, uncluttered mids", 악기는 패드·부드러운 피아노·가벼운 리듬처럼 고르게, flow에 "steady, even dynamics"를 쓰고, 빼는 소리에 "vocals, humming, lead melody"를 넣는다. 메이커 컷에 반전·공개 장면이 있으면 flow에 그쪽으로 커지는 말을 쓴다(예: "builds toward the final reveal"). 사용자가 배경음악에 허밍·목소리·합창을 원하면 배경음악은 목소리 없는 연주곡이라 넣을 수 없다고 한 줄로 알리고, 가사 있는 노래(song)로 바꿀지 하나만 묻는다 — 넣었다고 말하지 않는다.',
   /* 꼬리표 안 쌍점 지시·숫자 한글 소리·괄호 메아리는 커뮤니티 경험 — 실제 수노로 확인 전 (괄호가 불리는 것은 2026-12-04 실측) */
   'song 가사 규칙: lang 칸의 언어대로(기본 Korean lyrics) 새로 쓴다. form 칸의 짜임대로 각 부분 위에 꼬리표를 한 줄에 하나, 영어 표준 이름으로 단다: [Intro] [Verse 1] [Pre-Chorus] [Chorus] [Verse 2] [Bridge] [Final Chorus] [Outro]. 한 부분은 보통 2~4줄, 후렴은 2~6줄이다. 연주만 나오는 곳은 [Instrumental Break]·[Guitar Solo] 같은 꼬리표 한 줄로 쓴다. 부분 지시는 꼭 필요할 때만, 노래 전체에서 두세 곳까지(주로 [Bridge]·[Final Chorus]) 꼬리표 안 쌍점 뒤에 영어 1~3낱말로 쓴다(예: [Bridge: stripped back] [Final Chorus: bigger]). 꼬리표 전체는 30자 안쪽이다. 전체 흐름은 flow 칸에 한 번만 쓰고, 꼬리표 지시와 같은 말을 되풀이하지 않는다. 쌍점 뒤에는 intro·outro·ending·break·solo 같은 다른 부분 이름을 쓰지 않는다. 꼬리표 줄을 두 줄 겹쳐 쓰지 않는다(메이커는 가사 없는 꼬리표 줄을 연주 마디로 센다). 후렴을 다시 부를 때도 꼬리표 아래 가사를 다시 다 적는다 — 꼬리표만 두거나 [Chorus x2]·「(반복)」으로 줄이지 않는다. 수노는 적힌 줄을 부르고, 메이커의 길이 셈과 노래 영상 기획도 적힌 줄로 한다. (괄호) 안은 수노가 노래로 부르는 코러스·추임새만 쓴다 — 후렴에만, 한 후렴에 한두 번까지(절에는 쓰지 않는다), 앞말 끝 2~4음절 메아리나 짧은 추임새를 줄 끝에 둔다(예: "천천히 걸어가요 (걸어가요)"). 새 문장이나 연주·소리 설명("(가벼운 기타 리프)", "(박수 소리)")은 괄호에 쓰지 않는다(수노가 그 말을 노래로 불러 버린다. 메이커는 연주 설명 줄을 [꼬리표]로 바꾼다). [End]는 쓰지 않는다 — 메이커가 ending 칸을 보고 붙인다(ending에 fade가 있으면 붙이지 않는다). 자동 길이면 가사 줄 수가 곧 노래 길이가 된다.',
   '[작사 — 감독 기준]\n① 훅: hook 구절을 후렴의 첫 줄이나 끝 줄에 두고 후렴 안에서 두 번 부른다.\n② 장면: 감정 낱말(행복해·그리워·사랑해)을 늘어놓지 말고, 그 감정이 보이는 사물·동작·장소·때로 보여 준다. 절마다 이 이야기만의 구체적인 것을 하나 이상 넣는다(예: 「그리워요」 대신 「식탁 위 식은 보리차」). 재료는 [컨텍스트]의 메이커 기획·컷과 사용자 말에서 먼저 가져온다. 닳은 말(별처럼 빛나, 영원히 함께, 눈물이 흘러, 꿈을 향해 날아)은 쓰지 않거나 이 이야기의 말로 비튼다. 재료가 모자라면 초안을 먼저 내고 reply 끝에 하나만 묻는다(예: "할머니와 같이 드시던 음식이 있나요?").\n③ 이야기: 화자 한 사람이 한 사람에게 하는 말로 쓰고, 누가 누구에게 하는 말인지 1절 첫 두 줄에서 드러낸다. 화자·말투(해요체·반말)·시제는 끝까지 하나로 둔다. 화자는 목소리 축과 맞춘다(남성 목소리에 「오빠」·「언니」를 쓰지 않는다). 2절은 1절의 되풀이가 아니라 시간·사실이 한 걸음 나아간다. [Bridge]는 생각이 한 번 뒤집히는 자리다. 마지막 후렴은 훅을 그대로 두고, 다른 한 줄만 음절 수 그대로 바꿔 끝난 뒤의 뜻을 담을 수 있다.\n④ 크기: 절은 작게(악기 적게, 가까운 목소리), [Pre-Chorus]는 1~2줄로 끌어올리고, 후렴은 가장 크게, 브리지는 대비로, 마지막 후렴은 한 번 더 크게 한다. 이것은 flow 칸에 한 번 쓴다(예: "soft verses, big chorus, stripped bridge").\n⑤ 줄 길이: 한 줄 = 한 숨 = 생각 하나. 절 줄은 보통 7~12음절, 후렴 줄은 절보다 짧고 힘 있게 쓴다. 같은 부분 안의 줄끼리, 2절과 1절의 같은 자리 줄끼리는 음절 수를 비슷하게 맞춘다(같은 가락이 되풀이되게) — 음절 수는 [컨텍스트]의 "가사 음절 수"로 맞춘다.\n⑥ 발음: 숫자·영어 약자·기호는 부르는 소리대로 한글로 쓴다(3시 → 세 시, 24살 → 스물네 살, OK → 오케이). lang 칸이 Korean lyrics면 영어 낱말을 쓰지 않는다(추임새 oh·yeah·la는 괜찮다). 영어를 섞으려면 lang을 "Korean lyrics with some English phrases"로 바꾼다. 이모지·♡·ㅋㅋ는 쓰지 않고(메이커가 지운다), 줄 끝에 마침표를 찍지 않는다.',
@@ -10618,6 +10640,9 @@ function muContextBlock() {
   if (muBrief) {
     lines.push(`지금 정한 음악: ${JSON.stringify({ axes: muBrief.axes, slots: muBrief.slots, title: muBrief.title, lyrics: muBrief.kind === 'song' ? muBrief.lyrics.replace(MU_END_RE, '') : '', detail: muBrief.detail, durationSec: muBrief.durationSec, concept: muBrief.concept || '', hook: muBrief.hook || '' })}`);
     lines.push(`수노에 보낼 스타일: ${muBrief.style || '없음'}`);
+    lines.push(`스타일 길이: ${muBrief.style.length}자 · 쉼표 ${muBrief.style.split(',').filter(item => item.trim()).length}항목`);
+    const styleWarn = muStyleCheck(muBrief);
+    if (styleWarn.length) lines.push(`스타일 점검(이번 답에서 고친다): ${styleWarn.join(' / ')}`);
     lines.push(`수노에 보낼 빼는 소리: ${muBrief.negativeTags || '없음'}`);
     lines.push(`정한 음악 카드: ${muCardSig ? '사용자에게 보여 줬다' : '아직 안 보여 줬다 (첫 카드 전 — make는 false)'}`);
     lines.push(`길이: ${muBrief.duration}초${muBrief.durationNote ? ` (${muBrief.durationNote})` : ''}`);
@@ -10957,7 +10982,7 @@ AITabs.register({
   }
 });
 /* 시험 전용: 순수 도우미를 밖에서 부른다 (시험이 SeedanceTestPollMs 를 켜 둘 때만 — 실제 화면에는 없다) */
-if (window.SeedanceTestPollMs) window.__muTest = { muFillRepeats, muStripDeco, muSongBars, muTagHead, muHookSpan };
+if (window.SeedanceTestPollMs) window.__muTest = { muFillRepeats, muStripDeco, muSongBars, muTagHead, muHookSpan, muStyleCheck };
 })();
 </script>
 

@@ -14,7 +14,7 @@ const BGM = {
   title: '노을 산책', lyrics: '', detail: 'gentle swing feel', durationSec: 0
 };
 /* 메이커가 이어 붙여 수노에 그대로 보내는 스타일: 종류 → 장르 → 분위기 → 템포 → 악기 → 소리 질감 → 쓰임 → 덧붙임 */
-const BGM_STYLE = 'instrumental, no vocals, lo-fi hip hop, calm, peaceful, warm, relaxed, 85 BPM, electric piano, drums, lo-fi texture, vinyl crackle, unobtrusive background, leaves space for voice-over, gentle swing feel';
+const BGM_STYLE = 'instrumental, no vocals, lo-fi hip hop, calm, peaceful, warm, relaxed, 85 BPM, electric piano, drums, lo-fi texture, vinyl crackle, unobtrusive background, gentle swing feel';
 const BGM_REPLY = { reply: '15초 영상에 맞춰 20초짜리 잔잔한 배경음악으로 정했어요. 이대로 만들까요? 한 번에 2곡이 나와요.', suggestions: ['조금 더 밝게'], brief: BGM, ready: true, make: false };
 const LYRICS = '[Verse]\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요\n[Chorus]\n괜찮아요 오늘도\n천천히 걸어가요';
 const SONG = {
@@ -133,7 +133,8 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   await expect(card).toContainText('20초 (자동 — 영상 15초 + 여유 5초)');   // 자동 길이 = 메이커 영상 15초 + 5초
   await expect(card).toContainText('85 BPM');
   await expect(card.locator('dt', { hasText: '쓰임' })).toHaveCount(1);     // 칸마다 AI가 쓴 글 그대로
-  await expect(card).toContainText('unobtrusive background, leaves space for voice-over');
+  await expect(card).toContainText('unobtrusive background');                // 목소리 말(voice-over)은 배경음악 칸에서 메이커가 뺀다
+  await expect(card).not.toContainText('voice-over');
   await expect(card.locator('dt', { hasText: '목소리' })).toHaveCount(0);  // 배경음악에는 목소리 줄이 없다
   await expect(card).toContainText('V6 (최신)');
   await expect(card).toContainText('프롬프트 그대로');
@@ -942,4 +943,38 @@ test('음악감독 M5: 첫 후렴 시각 — 일찍이면 카드에 줄이 없�
   expect(st.chats[3].messages.at(-1).content).toContain('기준 20초');
   await say(page, st, '확인', 5);
   expect(st.chats[4].messages.at(-1).content).toContain('[Chorus] 꼬리표가 없다');
+});
+
+test('음악감독 M6: 스타일 점검 — 부딪히는 템포·BPM과 길이를 컨텍스트로 알리고 막지 않으며, 노래의 voice-over 말은 그대로 둔다 · 규칙 문장', async ({ page }) => {
+  const clash = withSlots(SONG, { tempo: 'slow, 128 BPM', use: 'leaves space for voice-over' });
+  const st = await setup(page, { replies: [
+    { reply: '초안이에요.', suggestions: [], brief: clash, ready: true, make: false },
+    { reply: '네.', suggestions: [], brief: {}, ready: true, make: false }
+  ] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  await expect(page.locator('#muChatLog .mu-card pre.mu-style')).toContainText('leaves space for voice-over');   // 노래는 걸러 내지 않는다
+  await expect(page.locator('#muGo')).toBeEnabled();
+  const system = st.chats[0].messages[0].content;
+  expect(system).not.toContain('sits under voice-over');
+  expect(system).toContain('넣었다고 말하지 않는다');
+  expect(system).toContain('귀로 들리는 차이');
+  await say(page, st, '다음', 2);
+  const ctx = st.chats[1].messages.at(-1).content;
+  expect(ctx).toContain('스타일 길이:');
+  expect(ctx).toContain('쉼표');
+  expect(ctx).toContain('스타일 점검(이번 답에서 고친다):');
+  expect(ctx).toContain('템포 말과 BPM이 부딪힌다');
+  await expect(page.locator('#muGo')).toBeEnabled();
+});
+
+test('음악감독 M6: 배경음악 칸·덧붙임의 목소리 말은 메이커가 빼고, 빼는 소리 칸은 그대로 둔다', async ({ page }) => {
+  const dirty = Object.assign({}, BGM, { slots: Object.assign({}, BGM.slots, { flow: 'steady, humming melody', prod: 'sparse mix, narration friendly' }), detail: 'singing choir pads, gentle swing feel' });
+  const st = await setup(page, { replies: [{ reply: '초안이에요.', suggestions: [], brief: dirty, ready: true, make: false }] });
+  await talkUntilCard(page);
+  const style = await page.locator('#muChatLog .mu-card pre.mu-style').textContent();
+  expect(style).not.toMatch(/humming|narration|singing|voice-over/);
+  expect(style).toContain('steady');
+  expect(style).toContain('gentle swing feel');
+  await expect(page.locator('#muChatLog .mu-card pre.mu-negative')).toHaveText('vocals, humming');
+  void st;
 });
