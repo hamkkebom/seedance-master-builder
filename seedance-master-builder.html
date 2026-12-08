@@ -10708,6 +10708,29 @@ async function muMake(again) {   // again: 지난 곡의 「다시 만들기」 
 }
 
 /* ---------- 대화 ---------- */
+/* 생각 모드 high — 2026-12-04 사용자 결정(「1번 진행」). 다른 탭(low)보다 깊게 생각해서 가사·후렴을 다듬고, 칸을 바꿨다고 말한 것을 brief에 빠뜨리지 않게
+   (low로 써 보니 「악기 바꿨어요」라고 하고 brief에는 안 넣은 적이 있다). 고쳐 쓰기도 같은 값 */
+const MU_EFFORT = 'high';
+const MU_REVIEW_KEYS = [['concept', '기획'], ['hook', '훅'], ['sing', '부르기'], ['sound', '소리'], ['arc', '흐름']];
+const MU_REVIEW_PASS = 4;             // 다섯 항목 모두 4점 이상이면 통과 (노래 영상 검수와 같다)
+const MU_REWRITE_MAX = 1;             // 쓰는 AI가 high라 한 번만
+const MU_CRITIC_WAIT_MS = 45000;      // 검수 한 번 기다리는 한도
+const MU_REWRITE_WAIT_MS = 100000;    // 고쳐 쓰기 한 번 기다리는 한도
+const MU_REVIEW_SKIP_MS = 150000;     // 첫 답에 이미 이만큼 걸렸으면 검수 없이 카드만
+const MU_REWRITE_BEFORE_MS = 180000;  // 이 시각(답 시작부터)이 지나면 고쳐 쓰지 않고 의견만
+const MU_SECOND_BEFORE_MS = 240000;   // 이 시각이 지나면 두 번째 검수 없이 메이커 점검으로만 받는다
+const muWithin = (promise, ms) => Promise.race([promise.catch(() => null), new Promise(resolve => setTimeout(() => resolve(null), ms))]);
+/* muWithin은 fetch를 끊지 않는다 — 늦게 온 답은 gen 검사와 버린 promise로 무시된다 (callDeepSeekOnce 자체 120초 한도) */
+/* 음악감독 검수 — 쓴 AI와 다른 눈으로 노래 기획서를 채점한다 (자기 글 편들기를 막으려고 따로 부르고, 쓴 AI의 reply는 보여 주지 않고, 메이커가 센 값을 붙인다).
+   첫 글자 「[음악감독 검수]」는 시험의 가짜 서버가 알아보는 표시라 맨 앞에 둔다 */
+const MU_CRITIC_SYSTEM = '[음악감독 검수] 너는 수노(Suno)로 만들 노래의 기획서(기획 한 줄·훅·수노에 보낼 스타일·가사·제목)를 만들기 전에 읽고 냉정하게 채점하는 음악감독이다. 기획서를 쓴 AI와 다른 눈으로 보고, 칭찬은 쓰지 않는다. 다섯 항목을 1~5점으로 매긴다(5 = 이대로 수노에 보내도 된다, 3 = 흔하거나 약하다, 1 = 없다). '
+  + 'concept: 노래 전체가 기획 한 줄의 한 이야기·한 감정으로 모이는가, 누가 누구에게 하는 말인지 드러나는가, 절마다 눈에 보이는 장면·사물이 있는가(감정 낱말·닳은 말만 이어지거나 절마다 이야기가 바뀌면 2점 이하). '
+  + 'hook: 짧은 훅 구절이 후렴의 첫 줄이나 끝 줄에 있고 후렴에서 되풀이되는가, 제목과 이어지는가(후렴·되풀이가 없으면 2점 이하). '
+  + 'sing: 한 줄이 숨 한 번에 부를 길이인가, 같은 부분 안과 1절·2절 같은 자리 줄의 음절 수가 비슷한가, 후렴 줄이 절보다 짧은가, 입말인가, 화자·말투·시제가 하나인가, 숫자·영어·기호가 없는가. '
+  + 'sound: 스타일이 한 방향인가 — 장르·분위기·BPM·악기·목소리 음색이 맞는가, 서로 부딪히는 말(lo-fi와 polished studio, 느린 BPM과 energetic)이나 뜻 없는 말(good, beautiful)·같은 말 되풀이가 없는가, 빼는 소리가 스타일과 부딪히지 않는가. 스타일 항목이 많아 핵심이 흐려지면 깎는다. '
+  + 'arc: 절은 작고 후렴이 가장 크며 브리지가 대비되는 것이 흐름 칸이나 짜임에 드러나는가(꼬리표 지시가 없다고 깎지 않는다), 2절이 1절보다 나아가는가, 쓰임·길이에 맞는 짜임인가(짧은 노래에 긴 전주나 여러 절이 없는가). '
+  + '[메이커 점검] 줄의 「고칠 것」이 걸린 항목은 3점 이하로 매긴다 — 단 [의뢰]에서 사용자가 그렇게 해 달라고 했으면 깎지 않는다. 사용자가 직접 정하거나 쓴 것(장르·제목·가사 줄·목소리·길이)과 축 설정은 고칠 점으로 들지 않는다 — 길이가 안 맞으면 가사 양을 고치게 쓴다. 가사 줄 한도가 있으면 그 안에서 고치게 쓴다. 실제 가수·곡 이름과 남의 가사는 쓰지 않는다. '
+  + '4점 미만인 항목마다 무엇을 어떻게 고칠지 부분 이름을 들어 한국어 한 줄씩 fixes에 쓴다(예: "[Chorus] 1·3째 줄을 훅으로 되풀이"). JSON만 답한다: {"scores":{"concept":1,"hook":1,"sing":1,"sound":1,"arc":1},"fixes":["[Chorus] 무엇을 어떻게"]}';
 const MU_OPENING = '영상 배경음악(가사 없음)이나 가사 있는 노래를 만들어요. 어떤 영상에 쓸지, 분위기, 가사가 있는지 편하게 말해 주세요 (배경음악이면 길이도). 메이커에 기획이나 컷이 있으면 그걸 보고 먼저 제안해 드려요. 장르·분위기·템포·악기 같은 칸은 꼭 채우되, 칸에 들어갈 말은 영상·기획에 맞게 새로 지어 수노 프롬프트로 만들고, 수노 최신 모델(V6)로 그대로 만들어요. 한 번 만들면 2곡이 나와요.';
 const MU_RULES = [
   '너는 짧은 영상에 쓸 음악을 함께 만드는 음악감독이다(화면 이름은 음악 도우미). 사용자는 개발자가 아닌 한국 사람이고 휴대폰으로도 쓴다. 한국어로, 짧고 친절한 해요체로, 어려운 말 없이 답한다. reply는 마크다운 없는 일반 텍스트로 짧게.',
@@ -10780,6 +10803,9 @@ function muContextBlock() {
       if (checks.hookCount) lines.push(`훅 「${muBrief.hook || muBrief.title}」: ${checks.hookCount}`);
       if (checks.fixes.length || checks.notes.length) lines.push(`가사 점검: ${[...checks.fixes.map(t => `고칠 것 ${t}`), ...checks.notes.map(t => `다듬을 것 ${t}`)].join(' / ')}`.slice(0, 700));
     }
+    if (muLastReview && muLastReview.scores && muLastReview.sig === JSON.stringify(muRequestBody(muBrief)) && !muLastReview.unscored) {
+      lines.push(`음악감독 검수: ${MU_REVIEW_KEYS.map(([k, l]) => `${l} ${muLastReview.scores[k]}`).join(' · ')} (25점 중 ${muLastReview.total}점${muLastReview.pass ? ', 통과' : ''})${!muLastReview.pass && muLastReview.fixes.length ? ` — 남은 고칠 점: ${muLastReview.fixes.join(' / ')}` : ''}`);
+    }
     lines.push(`아직 정할 것: ${muBrief.missing.length ? muMissingText(muBrief) : '없음 — 만들 수 있다'}`);
   } else {
     lines.push('지금 정한 음악: 없음');
@@ -10794,12 +10820,115 @@ function muContextBlock() {
   lines.push('[사용자 메시지]');
   return lines.join('\n');
 }
-function muApiMessages() {
+/* ---------- 음악감독 검수 ---------- */
+function muCleanReview(value) {
+  if (!isPlainObject(value) || !isPlainObject(value.scores)) return null;
+  const scores = {};
+  for (const [key] of MU_REVIEW_KEYS) {
+    const n = Math.round(Number(value.scores[key]));
+    if (!Number.isFinite(n) || n < 1 || n > 5) return null;
+    scores[key] = n;
+  }
+  const fixes = (Array.isArray(value.fixes) ? value.fixes : []).filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 160)).slice(0, 6);
+  const values = Object.values(scores);
+  return { scores, fixes, total: values.reduce((a, c) => a + c, 0), min: Math.min(...values), pass: values.every(n => n >= MU_REVIEW_PASS) };
+}
+const muSungLines = lyrics => String(lyrics || '').replace(MU_END_RE, '').split('\n').map(line => line.trim()).filter(line => line && !MU_TAG_LINE_RE.test(line));
+/* 가사가 크게 바뀌었나 — 검수를 도는 유일한 까닭이다 (장르·목소리·부르는 방식·BPM만 바뀐 것은 메이커의 스타일 점검이 공짜로 본다). 문턱은 어림이니 써 보고 고친다 */
+function muLyricsBigChange(b, base) {
+  if (!base || base.kind !== 'song') return true;
+  const now = muSungLines(b.lyrics), was = muSungLines(base.lyrics);
+  if (Math.abs(now.length - was.length) >= 2) return true;
+  const known = new Set(was);
+  return now.filter(line => !known.has(line)).length >= Math.max(2, now.length * 0.3);
+}
+const muReviewNeeded = (b, modelReady, wantMake) => !!b && b.kind === 'song' && modelReady && !wantMake && muBriefReady(b) && muLyricsBigChange(b, muReviewBase);
+/* 검수에게 보이는 것 — 쓴 AI의 reply는 넣지 않는다 (편들기를 막는다). 훅 시점은 넣지 않는다 (어림이라 깎을 근거가 못 된다) */
+function muCriticInput(b) {
+  const asked = muTalk.filter(m => m.role === 'user').slice(-4).map(m => String(m.text || '').slice(0, 400));
+  const lines = [`[의뢰] 사용자 말: ${asked.join(' / ')}`];
+  const mine = muUserLines(b);
+  if (mine.length) lines.push(`사용자가 직접 쓴 가사 줄 — 고칠 점으로 들지 않는다: ${mine.map(line => `「${line}」`).join(' ')}`);
+  try { if (muMakerHasPlan()) lines.push(`메이커 영상 기획: ${JSON.stringify(getMakerSnapshot()).slice(0, 1500)}`); } catch (e) { /* 메이커 설정 없이 */ }
+  lines.push(`[기획서] ${JSON.stringify({ concept: b.concept, hook: b.hook, title: b.title, style: b.style, negativeTags: b.negativeTags, vocal: muAxisLabels(b.axes, 'vocal').join(''), slots: b.slots, seconds: b.duration, lyrics: b.lyrics.replace(MU_END_RE, '') })}`);
+  if (b.lyricBudget != null) lines.push(`가사 줄 한도: 부르는 줄 ${b.lyricBudget}줄까지 (${muLen(b.duration)})`);
+  const checks = muSongChecks(b), style = muStyleCheck(b);
+  if (checks.fixes.length || checks.notes.length || style.length) lines.push(`[메이커 점검] 고칠 것 ${checks.fixes.join(' / ') || '없음'} / 다듬을 것 ${checks.notes.join(' / ') || '없음'} / 스타일 ${style.join(' / ') || '없음'}`);
+  return lines.join('\n');
+}
+async function muCritique(credentials, b, mode) {
+  const text = await callDeepSeek(credentials.apiKey, credentials.model, [{ role: 'system', content: MU_CRITIC_SYSTEM }, { role: 'user', content: muCriticInput(b) }],
+    mode === 'low' ? { effort: 'low', maxTokens: 8000 } : { effort: 'none', temperature: 0.2, maxTokens: 4000 });
+  return muCleanReview(parseAIJson(String(text || '')).value);
+}
+function muRewriteAsk(review, checks, b) {
+  const score = review ? `점수: ${MU_REVIEW_KEYS.map(([k, l]) => `${l} ${review.scores[k]}`).join(' · ')} (25점 중 ${review.total}점)\n` : '';
+  const fixes = [...(review ? review.fixes : []), ...checks.fixes.map(t => `메이커 점검: ${t}`)].map(t => `- ${t}`).join('\n') || '- (점수가 낮은 항목을 고친다)';
+  return `[음악감독 검수 — 고쳐 쓰기 ${MU_REWRITE_MAX}/${MU_REWRITE_MAX}]\n${score}고칠 점:\n${fixes}\n지킬 것: axes·durationSec·lang 칸, 사용자가 대화에서 직접 정하거나 쓴 것(장르·제목·가사 줄·목소리·길이), 방금 reply에서 바꿨다고 말한 것은 그대로 둔다.${b.lyricBudget != null ? ` 가사는 부르는 줄 ${b.lyricBudget}줄을 넘기지 않는다.` : ''}\n고칠 점이 가리키는 곳만 고쳐 같은 JSON 형식(brief 전체)으로 다시 낸다. 잘된 곳은 한 글자도 바꾸지 않는다. reply에는 무엇을 고쳤는지 한 줄만. ready는 true, make는 false.`;
+}
+/* 고쳐 쓴 brief에서 지킬 것(축·길이·가사 언어, 사용자가 말한 제목)은 지난 값이 남게 지운다 */
+function muRewriteRaw(raw, base) {
+  const copy = Object.assign({}, raw);
+  delete copy.axes; delete copy.durationSec;
+  if (isPlainObject(copy.slots)) { copy.slots = Object.assign({}, copy.slots); delete copy.slots.lang; }
+  const said = muTalk.filter(m => m.role === 'user').map(m => String(m.text || '').replace(/\s+/g, '')).join('');
+  const titleKey = String(base.title || '').replace(/\s+/g, '');
+  if (titleKey.length >= 2 && said.includes(titleKey)) delete copy.title;
+  return copy;
+}
+const muRewriteOk = (fixed, base) => muBriefReady(fixed) && JSON.stringify(muRequestBody(fixed)) !== JSON.stringify(muRequestBody(base)) && muUserLines(base).every(line => fixed.lyrics.includes(line));
+/* 카드에 한 줄 — 숫자(점수)는 보이지 않는다 (숫자는 [컨텍스트]에만) */
+function muReviewLine(review) {
+  const src = review.before || review;
+  const low = MU_REVIEW_KEYS.filter(([key]) => src.scores && src.scores[key] < MU_REVIEW_PASS).map(([, label]) => label);
+  if (review.rewrote) return `🎧 음악감독이 ${muJosa(low.join('·') || '가사', '을', '를')} 고쳤어요`;
+  if (review.pass) return '🎧 음악감독 검수 통과';
+  const worst = review.scores ? MU_REVIEW_KEYS.slice().sort((a, c) => review.scores[a[0]] - review.scores[c[0]])[0][1] : '가사';
+  return `🎧 음악감독 의견: ${muJosa(worst, '이', '가')} 약해요 — 「${MU_ACT_DIRECTOR}」를 눌러 보세요`;
+}
+const step = text => { muThinking = text; muRenderTalk(true); setAIStatus('loading', text); };
+/* 한 번 검수 → 고칠 점이 있고(검수 불통과 또는 메이커 점검) 사용자가 아직 못 본 가사일 때만 한 번 고쳐 쓰기 → 나아졌을 때만 받는다.
+   돌려주는 것: null(검수 못 함) 또는 { review, brief?, note? }. 고쳐 쓴 답의 make·ready·suggestions 는 읽지 않는다 — 만들기는 사용자 말로만 */
+async function muReviewLoop(credentials, ctx) {
+  const { content, think, gen, started, canRewrite } = ctx;
+  const base = muBrief, checks = muSongChecks(base);   // 고칠 것은 사용자 줄·제목만 없는 경우를 이미 뺐다
+  const mainMs = Date.now() - started;
+  if (mainMs > MU_REVIEW_SKIP_MS) return null;
+  step('초안이 나왔어요 — 음악감독이 한 번 더 보고 있어요');
+  const first = await muWithin(muCritique(credentials, base, think && mainMs <= 60000 ? 'low' : 'none'), MU_CRITIC_WAIT_MS);
+  if (gen !== muTalkGen) return null;
+  const needFix = (first && !first.pass) || checks.fixes.length > 0;
+  if (!needFix) return first ? { review: first } : null;
+  if (!canRewrite || Date.now() - started > MU_REWRITE_BEFORE_MS) return first ? { review: first } : null;
+  step('음악감독 지적대로 고치는 중이에요 — 1분쯤 더 걸려요');
+  const text = await muWithin(callDeepSeek(credentials.apiKey, credentials.model,
+    muApiMessages(true).concat([{ role: 'assistant', content }, { role: 'user', content: `${muContextBlock()}\n${muRewriteAsk(first, checks, base)}` }]),
+    think ? { effort: MU_EFFORT, maxTokens: 16000 } : { effort: 'none', temperature: 0.7, maxTokens: 16000 }), MU_REWRITE_WAIT_MS);
+  if (gen !== muTalkGen) return null;
+  const value = parseAIJson(String(text || '')).value;
+  if (!isPlainObject(value) || !isPlainObject(value.brief)) return first ? { review: first } : null;
+  const fixed = muNormalizeBrief(muRewriteRaw(value.brief, base), base);
+  muTidyNotes = [];   // 고쳐 쓰기가 한 손질은 알리지 않는다
+  if (!muRewriteOk(fixed, base)) return first ? { review: first } : null;
+  let second = null;
+  if (first && Date.now() - started < MU_SECOND_BEFORE_MS) {
+    step('고친 곡을 음악감독이 다시 보고 있어요');
+    second = await muWithin(muCritique(credentials, fixed, 'none'), MU_CRITIC_WAIT_MS);
+    if (gen !== muTalkGen) return null;
+  }
+  const fixedChecks = muSongChecks(fixed).fixes.length;
+  const accept = first
+    ? (!second || second.pass || second.total > first.total || (second.total === first.total && second.min > first.min)) && fixedChecks <= checks.fixes.length
+    : fixedChecks < checks.fixes.length;
+  if (!accept) return first ? { review: first } : null;
+  return { brief: fixed, review: Object.assign({}, second || first || { scores: {}, fixes: [], pass: false }, { rewrote: true, before: first, unscored: !second }), note: muText(String(value.reply || ''), 80).replace(/\s+/g, ' ') };
+}
+function muApiMessages(skipContext) {
   const messages = [{ role: 'system', content: MU_SYSTEM }];
   const turns = muTalk.filter(m => (m.role === 'user' || m.role === 'assistant') && !m.card && !m.job && !m.note);
   turns.forEach((m, index) => {
     if (m.role === 'assistant') { messages.push({ role: 'assistant', content: JSON.stringify({ reply: m.text }) }); return; }
-    messages.push({ role: 'user', content: index === turns.length - 1 ? `${muContextBlock()}\n${m.text}` : m.text });
+    messages.push({ role: 'user', content: index === turns.length - 1 && !skipContext ? `${muContextBlock()}\n${m.text}` : m.text });
   });
   return messages;
 }
@@ -10814,6 +10943,7 @@ function muCardBubble(entry) {
   const box = muEl('div', 'ai-msg assistant mu-card');
   box.appendChild(muEl('div', 'mu-card-head', `🎵 정한 음악 — ${MU_KIND_KO[b.kind]}`));
   if (b.concept) box.appendChild(muEl('div', 'mu-concept', `🎬 기획: ${b.concept}`));
+  if (entry.review) box.appendChild(muEl('div', 'mu-review', muReviewLine(entry.review)));
   const dl = muEl('dl', 'mu-rows');
   const row = (name, value) => { if (!value) return; dl.appendChild(muEl('dt', '', name)); dl.appendChild(muEl('dd', '', value)); };
   row('종류', b.kind === 'song' ? '노래 (가사 있음)' : '배경음악 (가사 없음)');
@@ -10978,11 +11108,9 @@ async function muSend(presetText) {
   let wantMake = false;
   const myGen = muTalkGen;
   await runAIJob(async () => {
+    const jobStart = Date.now();
     setAIStatus('loading', '음악 도우미가 깊이 생각하며 답하고 있습니다...');
-    /* 생각 모드 high 로 묻는다 — 다른 탭(low)보다 깊게. 가사·후렴을 다듬고, 칸을 바꿨다고 말한 것을 brief 에 빠뜨리지 않게
-       (2026-12-04 low 로 써 보니 「악기 바꿨어요」라고 하고 brief 에는 안 넣은 적이 있다. 사용자 「1번 진행」).
-       거부(400·422)되거나 잘리면 그 답만 생각 없이 다시 묻는 것은 콘티와 같다 */
-    const MU_EFFORT = 'high';
+    /* 생각 모드(MU_EFFORT)는 상수 자리에 적었다. 거부(400·422)되거나 잘리면 그 답만 생각 없이 다시 묻는 것은 콘티와 같다 */
     let content = '', payload = null, reply = '', think = true;
     const noThink = message => { think = false; muThinking = '답을 쓰고 있어요'; muRenderTalk(true); setAIStatus('loading', message); };
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -11033,7 +11161,22 @@ async function muSend(presetText) {
       wantMake = payload.make === true && !unseen;
       modelReady = payload.ready === true || payload.make === true;
     }
-    let review = null;   // 음악감독 검수 결과 (아래에서 돌 때만)
+    /* 음악감독 검수: 첫 노래 카드·가사가 크게 바뀐 노래만. 만들라는 답에는 돌지 않는다 (카드를 보고 누르는 것이 유일한 멈춤) */
+    let review = null;
+    if (payload && muReviewNeeded(muBrief, modelReady, wantMake)) {
+      /* 검수는 이미 본 카드에도 돌 수 있다(예: 앞 답이 ready:false로 같은 brief를 보였을 때).
+         안전한 까닭: 고쳐 쓰기는 사용자가 아직 못 본 가사일 때만 하고, 서명이 바뀌면 카드를 늘 새로 붙이며, 검수하는 답에서는 절대 만들지 않는다(wantMake면 돌지 않음) */
+      const canRewrite = !hadCard || muBrief.lyrics.replace(MU_END_RE, '') !== prevLyrics;
+      let result = null;
+      try { result = await muReviewLoop(credentials, { content, think, gen: myGen, started: jobStart, canRewrite }); } catch (error) { console.warn('[음악감독 검수] 건너뜀:', error && error.name); }
+      if (myGen !== muTalkGen) return;
+      muReviewBase = muBrief;
+      if (result) {
+        review = result.review || null;
+        if (result.brief) { muBrief = result.brief; muReviewBase = result.brief; if (result.note) reply = `${reply}\n\n✏ 음악감독이 고친 곳: ${result.note}`; }
+        muLastReview = review ? Object.assign({ sig: JSON.stringify(muRequestBody(muBrief)) }, review) : null;
+      }
+    }
     const ready = muBriefReady(muBrief);
     /* 빠른 답은 한 곳에서 짠다 (최대 4개, 「이대로 만들기」는 늘 맨 뒤): 가사 줄이기 → 감독 지적 → AI가 낸 답 → 만들기 */
     const fit = muBrief && muBrief.fitText ? (muBrief.lyricBudget ? `가사를 ${muBrief.lyricBudget}줄로 줄여 줘` : '길이에 맞게 가사 줄여 줘') : '';
@@ -11049,8 +11192,10 @@ async function muSend(presetText) {
     const slotsFilled = muBrief && Object.keys(muBrief.slots).some(id => muBrief.slots[id] !== MU_SLOT_DEFAULTS[id]);
     if (muBrief && (muBrief.title || slotsFilled || muBrief.lyrics) && sig !== muCardSig) {
       muCardSig = sig;
-      muTalk.push({ role: 'assistant', card: Object.assign({}, muBrief) });
+      muTalk.push({ role: 'assistant', card: Object.assign({}, muBrief), review });
     }
+    /* 검수가 돌았는데 새 카드가 안 붙었으면(서명 그대로) 가장 최근 카드에 붙인다 */
+    if (review) { const lastCard = muTalk.slice().reverse().find(m => m.card); if (lastCard) lastCard.review = review; }
     if (heldMake && ready) muTalk.push({ role: 'assistant', note: true, suggestions: chips,   // 빠른 답은 마지막 말풍선을 따른다
       text: `${hadCard ? '정한 내용이 바뀌어서 새 카드부터 보여 드려요' : '처음 정한 음악이라 카드부터 보여 드려요'}. 살펴보고 「${ACT_MAKE}」를 누르면 만들어요.` });
     setAIStatus('default', wantMake && ready ? '음악을 만들 준비를 합니다...'
@@ -11120,7 +11265,7 @@ AITabs.register({
   }
 });
 /* 시험 전용: 순수 도우미를 밖에서 부른다 (시험이 SeedanceTestPollMs 를 켜 둘 때만 — 실제 화면에는 없다) */
-if (window.SeedanceTestPollMs) window.__muTest = { muFillRepeats, muStripDeco, muSongBars, muTagHead, muHookSpan, muStyleCheck, muSongChecks };
+if (window.SeedanceTestPollMs) window.__muTest = { muFillRepeats, muStripDeco, muSongBars, muTagHead, muHookSpan, muStyleCheck, muSongChecks, muReviewLine };
 })();
 </script>
 
