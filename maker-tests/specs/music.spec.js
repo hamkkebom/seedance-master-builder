@@ -1419,3 +1419,32 @@ test('음악감독 S5: 「가사 있는 노래」 칩은 기다림 없이 바로
   expect(sent).toContain('누구에게, 어떤 자리에 쓸 노래예요?');
   expect(st.chats[0].messages.at(-1).content).toContain('엄마 생신 축하 노래');
 });
+
+/* ---- 쓰임별 짜임 · 메이커 영상 요약 (S6) ---- */
+test('음악감독 S6: 쓰임별 짜임 규칙과, 대사·내레이션 컷 번호를 짚은 메이커 영상 요약 한 줄이 컨텍스트에 간다', async ({ page }) => {
+  const st = await setup(page);
+  await page.evaluate(() => {
+    const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'drama').basic, { duration: ['15s'] });
+    const content = {}; AI_CONTENT_FIELDS.forEach(field => { content[field] = ''; });
+    content.subject = '七十岁出头的韩国奶奶';
+    applyAIComposition({ axes, content, timeline: [
+      { scene: '她独自坐在餐桌前吃早饭', dialog: '', cam: '中景', narration: false, light: '', sfx: '' },
+      { scene: '她在窗边微笑', dialog: '今天天气真好', cam: '全景', narration: false, light: '', sfx: '' },
+      { scene: '她看着手机', dialog: '她想起了孩子们', cam: '近景', narration: true, light: '', sfx: '' },
+      { scene: '她走向阳台', dialog: '', cam: '全景', narration: false, light: '', sfx: '' }
+    ] });
+  });
+  await talkUntilCard(page);
+  const system = st.chats[0].messages[0].content;
+  expect(system).toContain('쓰임별 짜임');
+  expect(system).toContain('상표·브랜드 이름은 넣지 않는다');
+  expect(system).toContain('"chorus-first short song"');
+  const last = st.chats[0].messages.at(-1).content;
+  expect(last).toContain('메이커 영상 요약: 컷 4개 · 컷당 약 4초 · 대사 컷 2 · 내레이션 컷 3');
+});
+
+test('음악감독 S6: 컷이 없으면 메이커 영상 요약 줄은 없다', async ({ page }) => {
+  const st = await setup(page);
+  await talkUntilCard(page);
+  expect(st.chats[0].messages.at(-1).content).not.toContain('메이커 영상 요약');
+});
