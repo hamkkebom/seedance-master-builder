@@ -841,6 +841,12 @@ test('음악감독 M3·M4: 순수 도우미 — 장식 기호 지우기·빈 후
   expect(await callTest(page, 'muFillRepeats', pre)).toBe(pre);
   /* 빈 [Final Chorus: bigger]는 [Chorus]로 채우고 꼬리표 글은 그대로 */
   expect(await callTest(page, 'muFillRepeats', '[Verse]\nA\n[Chorus]\nC\nD\n[Final Chorus: bigger]')).toBe('[Verse]\nA\n[Chorus]\nC\nD\n[Final Chorus: bigger]\nC\nD');
+  /* 구역 이름이 아닌 꼬리표([기타 리프]·[Both])가 바로 이어지는 [Final Chorus]는 빈 구역이 아니다 — 앞 후렴을 또 넣지 않는다 */
+  const cue = '[Chorus]\nC\nD\n[Verse]\nA\n[Final Chorus]\n[기타 리프]\nE\nF';
+  expect(await callTest(page, 'muFillRepeats', cue)).toBe(cue);
+  const who = '[Chorus]\nC\nD\n[Verse]\nA\n[Final Chorus]\n[Both]\nE\nF';
+  expect(await callTest(page, 'muFillRepeats', who)).toBe(who);
+  expect(await callTest(page, 'muFillRepeats', '[Chorus]\nC\nD\n[Verse]\nA\n[Final Chorus]\n[Both]')).toBe('[Chorus]\nC\nD\n[Verse]\nA\n[Final Chorus]\n[Both]\nC\nD');   // 정말 비었으면 채운다
   /* [Verse 2: soft intro feel] + 2줄 = 부르는 2줄 (전주 4마디가 아니다) */
   expect(await callTest(page, 'muSongBars', '[Verse 2: soft intro feel]\nA\nB')).toEqual({ lines: 2, other: 0 });
   /* 한글 연주 꼬리표도 연주 마디(각 4마디)로 센다 */
@@ -1344,8 +1350,8 @@ test('음악감독 M10: 다 만든 곡에는 「들어 볼 것」 한 줄, 고�
   await expect(job.locator('.ai-chip.action')).toHaveText(AGAIN);
 });
 
-test('음악감독 M10: 고칠 점 칩은 말로 보내질 뿐 수노에는 가지 않는다 — 실제 길이도 컨텍스트로 간다', async ({ page }) => {
-  const st = await setup(page);
+test('음악감독 M10: 고칠 점 칩은 말로 보내질 뿐 수노에는 가지 않는다 — AI가 make:true·같은 brief를 줘도 새로 만들지 않고, 실제 길이도 컨텍스트로 간다', async ({ page }) => {
+  const st = await setup(page, { replies: [BGM_REPLY, { reply: '만들게요.', suggestions: [], brief: BGM, ready: true, make: true }] });
   await talkUntilCard(page);
   const job = await madeJob(page, st);
   const made = st.generate.length;
@@ -1556,4 +1562,36 @@ test('음악감독: 음악 AI 규칙(system)은 정해 둔 길이 안에 있다'
   const st = await setup(page);
   await talkUntilCard(page);
   expect(st.chats[0].messages[0].content.length).toBeLessThan(15667 + 300);
+});
+
+/* ---- 검토 지적 고침 ---- */
+test('검토: 배경음악 칸에서 narrative·singer-songwriter 같은 말은 지우지 않고, 진짜 목소리 말만 지우며 알린다', async ({ page }) => {
+  const brief = withSlots(BGM, { mood: 'cinematic narrative score', genre: 'singer-songwriter acoustic', prod: 'sparse mix, voice-over friendly' });
+  await setup(page, { replies: [{ reply: '초안이에요.', suggestions: [], brief, ready: true, make: false }] });
+  await talkUntilCard(page);
+  const style = await page.locator('#muChatLog .mu-card pre.mu-style').textContent();
+  expect(style).toContain('cinematic narrative score');
+  expect(style).toContain('singer-songwriter acoustic');
+  expect(style).not.toContain('voice-over');
+  await expect(page.locator('#muChatLog')).toContainText('🛠');
+  await expect(page.locator('#muChatLog')).toContainText('voice-over friendly');
+});
+
+test('검토: 장르 칸의 「no wave」는 빼는 소리로 옮기지 않는다', async ({ page }) => {
+  const brief = withSlots(SONG, { genre: 'no wave', prod: 'sparse mix, no drums' });
+  await setup(page, { replies: [{ reply: '초안이에요.', suggestions: [], brief, ready: true, make: false }] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  const card = page.locator('#muChatLog .mu-card');
+  expect(await card.locator('pre.mu-style').textContent()).toContain('no wave');
+  expect(await card.locator('pre.mu-negative').textContent()).toBe('drums');
+});
+
+test('검토: 컷 가사는 줄 단위로 글자 그대로 같은 줄만 반복으로 센다 (긴 줄에 들어 있다고 세지 않는다)', async ({ page }) => {
+  await setup(page);
+  const flags = await page.evaluate(() => {
+    const lyrics = '[Chorus]\n너와 손을 잡고 걸어가는 이 길이 좋아요\n[Verse]\n바람이 불어요';
+    const cuts = list => ({ cuts: list.map((lyric, i) => ({ scene: i + '번 장면', lyric, act: '도입' })) });
+    return mvPlanChecks(cuts(['너와 손을 잡고', 'a', 'b', '너와 손을 잡고']), { lyrics }).filter(m => m.startsWith('같은 가사를 두 번 씀')).length;
+  });
+  expect(flags).toBe(1);
 });
