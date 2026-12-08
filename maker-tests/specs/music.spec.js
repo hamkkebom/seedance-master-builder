@@ -1257,3 +1257,68 @@ test('음악감독 M8: 소리 칸만 바꾼 답(다른 방향 칩)은 검수를 
   await idle(page);
   expect(st.reviews).toHaveLength(1);
 });
+
+/* ---- 카드 모바일 (S4) ---- */
+test('음악감독 S4: 두 번째 카드에는 바뀐 곳 한 줄과 강조가 붙고, 첫 카드에는 없다', async ({ page }) => {
+  const second = withAxes(SONG, { length: ['60'] }, { title: '다른 제목' });
+  const st = await setup(page, { critics: [PASS], replies: [
+    { reply: '초안이에요.', suggestions: [], brief: SONG, ready: true, make: false },
+    { reply: '길이와 제목을 바꿨어요.', suggestions: [], brief: second, ready: true, make: false }
+  ] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  await idle(page);
+  const cards = page.locator('#muChatLog .mu-card');
+  await expect(cards.first().locator('.mu-changed')).toHaveCount(0);
+  await say(page, st, '1분으로 하고 제목도 바꿔 줘', 2);
+  await expect(cards).toHaveCount(2);
+  const changed = cards.nth(1).locator('.mu-changed');
+  await expect(changed).toHaveCount(1);
+  await expect(changed).toContainText('바뀐 곳:');
+  await expect(changed).toContainText('길이');
+  await expect(changed).toContainText('제목');
+  await expect(changed).not.toContainText('가사');
+  await expect(cards.nth(1).locator('dt.mu-hot')).toHaveCount(2);
+  await expect(cards.nth(1).locator('dd.mu-hot')).toHaveCount(2);
+  await expect(cards.first().locator('.mu-hot')).toHaveCount(0);
+});
+
+test('음악감독 S4: 카드 안의 줄은 순서대로 — 기획·검수·바뀐 곳이 줄 목록보다 위에 있다', async ({ page }) => {
+  const second = withAxes(SONG, {}, { title: '다른 제목', concept: '할머니 손을 잡고 걷는 아침' });
+  const st = await setup(page, { critics: [PASS], replies: [
+    { reply: '초안이에요.', suggestions: [], brief: Object.assign({}, SONG, { concept: '첫 기획' }), ready: true, make: false },
+    { reply: '바꿨어요.', suggestions: [], brief: second, ready: true, make: false }
+  ] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  await idle(page);
+  await say(page, st, '제목 바꿔 줘', 2);
+  const card = page.locator('#muChatLog .mu-card').nth(1);
+  await expect(card.locator('.mu-changed')).toContainText('기획');
+  const order = await card.evaluate(el => {
+    const at = sel => { const n = el.querySelector(sel); return n ? [...el.querySelectorAll('*')].indexOf(n) : -1; };
+    return { concept: at('.mu-concept'), changed: at('.mu-changed'), dl: at('dl') };
+  });
+  expect(order.concept).toBeGreaterThan(-1);
+  expect(order.changed).toBeGreaterThan(order.concept);
+  expect(order.dl).toBeGreaterThan(order.changed);
+});
+
+test('음악감독 S4: 375px 폰에서도 새 답은 첫 줄부터 보이고 화면 전체가 옆으로 밀리지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  const st = await setup(page, { critics: [PASS], replies: [
+    { reply: '초안이에요.', suggestions: [], brief: SONG, ready: true, make: false },
+    { reply: '제목을 바꿨어요. 감독의 말이 먼저 보여야 해요.', suggestions: [], brief: withAxes(SONG, {}, { title: '다른 제목' }), ready: true, make: false }
+  ] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  await idle(page);
+  await say(page, st, '제목 바꿔 줘', 2);
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
+  const view = await page.evaluate(() => {
+    const log = document.getElementById('muChatLog');
+    const msgs = [...log.querySelectorAll('.ai-msg.assistant')];
+    const reply = msgs.filter(n => n.textContent.includes('감독의 말이 먼저')).pop();
+    const lr = log.getBoundingClientRect(), rr = reply.getBoundingClientRect();
+    return { replyTop: rr.top - lr.top, replyInside: rr.top >= lr.top - 1 && rr.top < lr.bottom, scrollW: document.documentElement.scrollWidth, innerW: window.innerWidth };
+  });
+  expect(view.replyInside).toBe(true);
+  expect(view.scrollW).toBeLessThanOrEqual(view.innerW);
+});
