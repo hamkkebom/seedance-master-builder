@@ -49,14 +49,18 @@ test('30초가 넘는 길이는 30초씩 편으로 나누고, 끝 편이 10초�
   /* 구성 AI 는 길이 축 키만 고를 수 있다 — 같은 초가 없으면 단계 수가 같은 키 */
   const keys = await page.evaluate(() => [30, 25, 15, 12, 10].map(durationKeyForSeconds));
   expect(keys).toEqual(['30s', '30s', '15s', '10s', '10s']);
-  /* 노래 영상(음악 탭)은 45초씩 (2026-12-08 사용자 결정). 편 하나는 6컷까지 그대로 */
+  /* 노래 영상(음악 탭)은 45초씩 (2026-12-08 사용자 결정). 30초 넘는 편은 5초에 1컷 (45초=9컷) */
   const mv = await page.evaluate(() => Object.fromEntries([45, 60, 90, 100, 50, 40].map(total => [total, splitVideoParts(total, null, MV_PART_MAX).map(part => [part.start, part.seconds, part.cuts])])));
-  expect(mv[45]).toEqual([[0, 45, 6]]);
-  expect(mv[60]).toEqual([[0, 45, 6], [45, 15, 4]]);
-  expect(mv[90]).toEqual([[0, 45, 6], [45, 45, 6]]);
-  expect(mv[100]).toEqual([[0, 45, 6], [45, 45, 6], [90, 10, 3]]);
-  expect(mv[50]).toEqual([[0, 40, 6], [40, 10, 3]]);
-  expect(mv[40]).toEqual([[0, 40, 6]]);
+  expect(mv[45]).toEqual([[0, 45, 9]]);
+  expect(mv[60]).toEqual([[0, 45, 9], [45, 15, 4]]);
+  expect(mv[90]).toEqual([[0, 45, 9], [45, 45, 9]]);
+  expect(mv[100]).toEqual([[0, 45, 9], [45, 45, 9], [90, 10, 3]]);
+  expect(mv[50]).toEqual([[0, 40, 8], [40, 10, 3]]);
+  expect(mv[40]).toEqual([[0, 40, 8]]);
+  expect(await page.evaluate(() => [31, 33, 35, 38, 40, 43, 45].map(stageCountForSeconds))).toEqual([6, 7, 7, 8, 8, 9, 9]);
+  /* 긴 편의 길이 키 — 단계 수가 같은 키 (구성 AI 는 그 편에서만 받는다) */
+  expect(await page.evaluate(() => [45, 43, 40, 38, 35, 33].map(durationKeyForSeconds))).toEqual(['45s', '45s', '40s', '40s', '35s', '35s']);
+  expect(await page.evaluate(() => allowedOptionsForTask(AXES.find(a => a.id === 'duration'), 't2v').map(o => o.k))).not.toContain('45s');
   /* 대화가 노래 영상일 때만 45초 (다른 탭의 긴 기획은 30초씩) */
   expect(await page.evaluate(() => videoPartMax())).toBe(30);
 });
@@ -129,7 +133,7 @@ const lyricCut = i => ({ scene: `${i}번 장면`, dialog: '', narration: false, 
 const SONG_PLAN = {
   kind: '뮤직비디오', goal: '유튜브 쇼츠', ratio: '9:16', total: 60, songStart: 12,
   subject: '20대 여성', event: '노을 진 거리를 걷는다', scene: '도시 골목', dialog: '', tone: '아련함', hook: '', cta: '', ending: '뒤돌아 웃는다',
-  cuts: Array.from({ length: 10 }, (_, i) => lyricCut(i + 1)), cast: [], photos: [], open: [], overrides: [],
+  cuts: Array.from({ length: 13 }, (_, i) => lyricCut(i + 1)), cast: [], photos: [], open: [], overrides: [],   // 60초 = 1편 45초 9컷 + 2편 15초 4컷
   axes: { task: ['t2v'], lang: ['none'] }
 };
 
@@ -182,7 +186,7 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   const card = page.locator('#mvPlanSlot');
   await expect(card).toContainText('1편 0-');
   await expect(card).toContainText('2편 45-');
-  await expect(card).toContainText('가사 7번 줄');
+  await expect(card).toContainText('가사 10번 줄');
 
   await expect(page.locator('#mvFinalize')).toHaveText('🎬 마무리 (2편 한 번에)');
   await page.click('#mvFinalize');
@@ -192,7 +196,7 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   await expect(page.locator('#mvMake')).toHaveText('🎞 영상 만들기 (2편)');
   const composed = await page.evaluate(() => window.__composed);
   expect(composed).toHaveLength(2);                                   // 편마다 한 번
-  expect(composed.map(c => [c.cuts, c.duration, c.axesDuration[0], c.total])).toEqual([[6, '30s', '30s', undefined], [4, '15s', '15s', undefined]]);
+  expect(composed.map(c => [c.cuts, c.duration, c.axesDuration[0], c.total])).toEqual([[9, '45s', '45s', undefined], [4, '15s', '15s', undefined]]);   // 45초 편은 9컷 (구성 AI 가 45s 길이 키를 받는다)
   /* 카드의 시간대는 1편에만 (2편부터는 컷마다 적힌 빛 — 진짜 AI 시험에서 아침이 오후 편에 박혔다).
      「컷마다 옷·인물이 바뀐다」 장면 분리는 편 영상에서 쓰지 않는다 (1편 외모를 고정하므로) */
   expect(composed.map(c => [c.time, c.cut])).toEqual([[['night'], ['none']], [['none'], ['none']]]);
@@ -237,10 +241,12 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   expect(plan.parts[1].prompt).toContain('女生镜头2-1，走进小巷');
   /* 장소 글(content.scene)은 이 프리셋 프롬프트에 자리가 없어도 메이커 칸에는 1편 글이 들어 있다 (다른 프리셋의 <人物/场景/初始状态>) */
   await expect(page.locator('#ci_scene')).toHaveValue('冬夜的首尔窄巷，干燥的柏油路');
-  expect(plan.parts[1].prompt).toMatch(/\[0-\d+秒\] 가사 7번 줄/);
-  expect(plan.parts[1].prompt).toMatch(/\[\d+-15秒\] 가사 10번 줄/);           // 2편의 가사는 7~10번 줄 (편 안의 시간으로)
-  expect(plan.parts[1].prompt).not.toContain('가사 6번 줄');
-  expect(plan.parts[0].prompt).toMatch(/\[\d+-45秒\] 가사 6번 줄/);
+  expect(plan.parts[1].prompt).toMatch(/\[0-\d+秒\] 가사 10번 줄/);
+  expect(plan.parts[1].prompt).toMatch(/\[\d+-15秒\] 가사 13번 줄/);           // 2편의 가사는 10~13번 줄 (편 안의 시간으로)
+  expect(plan.parts[1].prompt).not.toContain('가사 9번 줄');
+  expect(plan.parts[0].prompt).toMatch(/\[\d+-45秒\] 가사 9번 줄/);
+  expect(plan.parts[0].prompt).toContain('镜头 9');                         // 45초 편은 9컷
+  expect(plan.parts[0].prompt).not.toContain('镜头 10');
   expect(plan.parts[1].prompt).toContain('生成一段');
   expect(await page.evaluate(() => [lastPromptCn === window.SeedanceVideoPlan().parts[0].prompt, currentDurationPlan().seconds])).toEqual([true, 45]);   // 45초 편도 메이커 길이가 30초로 잘리지 않는다
 
