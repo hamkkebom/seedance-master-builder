@@ -3281,10 +3281,10 @@ const DURATION_MAX = 30;
 const STAGE_MAX = 6;
 const AUTO_STAGE_COUNT = 4;
 let customDurationSeconds = 12;
-function clampDuration(value) {
+function clampDuration(value, max = DURATION_MAX) {
   const n = Math.round(Number(value));
   if (!Number.isFinite(n)) return customDurationSeconds;
-  return Math.min(DURATION_MAX, Math.max(DURATION_MIN, n));
+  return Math.min(max, Math.max(DURATION_MIN, n));
 }
 function stageCountForSeconds(seconds) {
   return Math.min(STAGE_MAX, Math.max(1, Math.round(seconds / 4)));
@@ -3338,20 +3338,26 @@ function onCustomDurationInput(input, commit) {
    2026-12-04 사용자 결정: 30초씩 끊어 만든다 (45초 = 30 + 15, 60초 = 30 + 30).
    끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로 한다 (65초 = 30 + 25 + 10) — 4초짜리 편은 컷 하나라 장면이 되지 않는다 */
 const VIDEO_PART_MAX = DURATION_MAX;
+/* 노래 영상(음악 탭)만 45초씩 — 2026-12-08 사용자 결정 「다음 버전이 나오면서 전부 45초로」. Happy Wan 이 한 번에 45초까지 만든다.
+   편 하나의 컷 수는 그대로 6컷까지(45초면 컷마다 약 7.5초) — 구성 AI 의 「30s=6컷」 규칙·타임라인 수와 맞게 둔다.
+   다른 탭의 긴 기획(대화 탭 광고 등)은 30초씩 그대로 */
+const MV_PART_MAX = 45;
 const VIDEO_PART_MIN = 10;
 const VIDEO_TOTAL_MAX = 360;   // 6분 — 노래 한 곡이 넉넉히 들어간다 (12편)
-function splitVideoParts(total, breaks) {
+/* 지금 대화가 노래 영상(음악 탭)인가 — 대화 스크립트가 window.SeedanceChatIsMV 로 알려 준다 (그 스크립트의 chatIsMV 는 밖에서 안 보인다) */
+function videoPartMax() { try { return window.SeedanceChatIsMV && window.SeedanceChatIsMV() ? MV_PART_MAX : VIDEO_PART_MAX; } catch (error) { return VIDEO_PART_MAX; } }
+function splitVideoParts(total, breaks, max = VIDEO_PART_MAX) {
   const t = Math.min(VIDEO_TOTAL_MAX, Math.round(Number(total)));
   if (!Number.isFinite(t) || t < DURATION_MIN) return [];
-  /* 노래 영상: 수노 가사 시간에 맞춘 편 길이(breaks) — 합이 맞고 편마다 10~30초일 때만 쓴다 (2026-12-08 사용자 승인) */
-  const okBreaks = Array.isArray(breaks) && breaks.length > 1 && breaks.every(n => Number.isInteger(n) && n >= VIDEO_PART_MIN && n <= VIDEO_PART_MAX)
+  /* 노래 영상: 수노 가사 시간에 맞춘 편 길이(breaks) — 합이 맞고 편마다 10초~max(노래 영상 45초)일 때만 쓴다 (2026-12-08 사용자 승인) */
+  const okBreaks = Array.isArray(breaks) && breaks.length > 1 && breaks.every(n => Number.isInteger(n) && n >= VIDEO_PART_MIN && n <= max)
     && breaks.reduce((sum, n) => sum + n, 0) === t;
   if (okBreaks) {
     let at = 0;
     return breaks.map((seconds, index) => { const part = { n: index + 1, start: at, seconds, cuts: stageCountForSeconds(seconds) }; at += seconds; return part; });
   }
   const lengths = [];
-  for (let left = t; left > 0; left -= VIDEO_PART_MAX) lengths.push(Math.min(VIDEO_PART_MAX, left));
+  for (let left = t; left > 0; left -= max) lengths.push(Math.min(max, left));
   const last = lengths.length - 1;
   if (last > 0 && lengths[last] < VIDEO_PART_MIN) {
     lengths[last - 1] -= VIDEO_PART_MIN - lengths[last];
@@ -3365,7 +3371,7 @@ function splitVideoParts(total, breaks) {
   });
 }
 /* 기획 카드의 편 — 가사 시간에 맞춘 편 길이(plan.breaks)가 있으면 그것으로 나눈다 */
-function planVideoParts(plan) { return plan && plan.total ? splitVideoParts(plan.total, plan.breaks) : []; }
+function planVideoParts(plan) { return plan && plan.total ? splitVideoParts(plan.total, plan.breaks, videoPartMax()) : []; }
 /* 그 초에 맞는 길이 축 키: 같은 초의 키가 있으면 그것, 없으면 단계 수가 같은 키 (25초 → 30s 와 같은 6단계).
    구성 AI 는 길이 축 키만 고를 수 있어서 이 키로 구성한 뒤 setMakerDurationSeconds 로 정확한 초를 넣는다 */
 function durationKeyForSeconds(seconds) {
@@ -3398,8 +3404,8 @@ function setMakerPartInfo(info) {
   renderPrompt();
 }
 /* 다른 기능(예: 영상 업그레이드 탭)이 길이·비율을 바꿀 때 쓰는 입구 — 메이커 내부 값은 여기서만 고친다 */
-function setMakerDurationSeconds(seconds) {
-  const target = clampDuration(seconds);
+function setMakerDurationSeconds(seconds, max = DURATION_MAX) {   // 노래 영상의 편은 max 에 MV_PART_MAX(45초)를 준다
+  const target = clampDuration(seconds, max);
   const presetKey = AXES.find(axis => axis.id === 'duration').options
     .map(option => option.k).find(key => key !== 'custom' && key !== 'auto' && durationKeySeconds(key) === target);
   if (!presetKey) customDurationSeconds = target;
@@ -5936,7 +5942,7 @@ function applySelection(data) {
   makerSongPart = null;
   makerPartInfo = null;
   AXES.forEach(a => { state[a.id] = new Set(data.axes[a.id] || []); });
-  if (data.customDuration != null) customDurationSeconds = clampDuration(data.customDuration);
+  if (data.customDuration != null) customDurationSeconds = clampDuration(data.customDuration, MV_PART_MAX);
   if (data.params) Object.entries(data.params).forEach(([id, v]) => {
     if (id === 'p_dur') return;                 // duration은 ③ 길이 축을 따름
     const el = document.getElementById(id);
@@ -6278,7 +6284,7 @@ const CHAT_SYSTEM_RULES = [
   '[대화 방식] 질문은 한 번에 한두 개만. 사용자가 막연하면 구체안 2~3개를 내어 고르게 하고, 맡기면 네가 정한다. reply는 일반 텍스트로 쓴다(마크다운 표, 코드 블록, 제목 기호 금지. 줄바꿈은 가능). 초안을 보여 줄 때가 아니면 서너 줄을 넘기지 않는다.',
   '[남은 질문] plan.open에는 아직 물어봐야 할 것을 중요한 순서로 최대 5개, 각 25자 이내로 적는다. 이번 답에서 묻는 질문이 맨 앞이다. 더 물을 것이 없으면 빈 배열. 사용자가 이미 답한 항목, 그리고 사용자가 "알아서·어울리게·채워서 해 줘"처럼 맡긴 항목은 plan.open에서 반드시 지운다(맡긴 것은 네가 정해서 plan에 채운다). 같은 질문을 두 번 묻지 않는다.',
   '[메이커 축] 아래 "축 메뉴"가 메이커에 실제로 있는 선택지 전부다. 사용자에게는 축 ID나 옵션 키를 말하지 말고 라벨의 뜻을 쉬운 말로 제안한다. plan.axes에는 반드시 메뉴에 있는 축 ID와 옵션 키만 쓴다. single 축은 키 1개, multi 축은 여러 개. 대화에서 정해졌거나 네가 제안해 사용자가 받아들인 것만 넣는다. "필수" 축은 기획이 끝나기 전에 모두 정한다. "작업 전용"·"조건" 표시가 있는 축은 그 조건이 맞을 때만 고른다.',
-  '[길이와 컷] 30초 이하 영상의 길이는 10s·15s·20s·30s·auto 중 하나다. 컷 수는 길이로 고정된다: 10s=3컷, 15s=4컷, 20s=5컷, 30s=6컷, auto=4컷(영상 편집 작업은 항상 4컷). 길이가 정해지면 정확히 그 수만큼 컷을 사용자와 함께 짜서 plan.cuts에 순서대로 넣는다. 첫 컷은 시선을 잡는 훅이다. 30초를 넘는 영상(노래 영상 등)은 한 번에 만들 수 없어 메이커가 30초씩 편으로 나눠 편마다 따로 만든다(45초=30초+15초, 60초=30초+30초, 끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로). 이때는 plan.duration을 빈 문자열로 두고 plan.total에 전체 초(31~360)를 숫자로 적는다. 컷 수는 편마다 그 편의 길이로 정해진다: [컨텍스트]의 "편 나누기"에 적힌 총 컷 수만큼 1편의 컷부터 순서대로 plan.cuts에 넣는다. 사용자에게는 "1편·2편"으로 말한다.',
+  '[길이와 컷] 30초 이하 영상의 길이는 10s·15s·20s·30s·auto 중 하나다. 컷 수는 길이로 고정된다: 10s=3컷, 15s=4컷, 20s=5컷, 30s=6컷, auto=4컷(영상 편집 작업은 항상 4컷). 길이가 정해지면 정확히 그 수만큼 컷을 사용자와 함께 짜서 plan.cuts에 순서대로 넣는다. 첫 컷은 시선을 잡는 훅이다. 30초를 넘는 영상(노래 영상 등)은 메이커가 편으로 나눠 편마다 따로 만든다(노래 영상은 45초씩 — 90초=45초+45초, 그 밖의 영상은 30초씩 — 60초=30초+30초. 끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로. 실제 나눔은 [컨텍스트]의 "편 나누기"를 따른다). 이때는 plan.duration을 빈 문자열로 두고 plan.total에 전체 초(31~360)를 숫자로 적는다. 컷 수는 편마다 그 편의 길이로 정해진다: [컨텍스트]의 "편 나누기"에 적힌 총 컷 수만큼 1편의 컷부터 순서대로 plan.cuts에 넣는다. 사용자에게는 "1편·2편"으로 말한다.',
   '[컷 규칙] 한 컷에 카메라 움직임은 하나만. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko + ' '; } catch (e) { return ''; } })() + '컷마다 보이는 동작이 달라야 한다(장소는 같아도 된다). 컷의 scene에는 화면에 실제로 보이는 것만 쓴다: 누가, 어떤 동작을, 어디를 보며, 어떤 소품으로. "분위기가 고조된다" 같은 추상적인 말이나 줄거리 요약은 쓰지 않는다. 주체는 모든 컷에서 같은 말로 부른다. 주체의 겉모습(종류나 나이·성별, 색, 옷·소품, 눈에 띄는 특징)은 초안에서 한 번 정해 plan.subject에 함께 적는다. 컷의 scene에는 카메라 움직임을 쓰지 않고 camera 칸에만 쓴다. 한 컷에는 주된 동작을 하나만 넣는다. 인물이나 동물이 직접 말하는 컷은 말하는 이의 얼굴과 입이 화면에 보이게 짠다. 눈에 맺히는 빛·반사·반짝임은 적지 않는다(눈이 발광하는 영상이 나온다). 빛은 얼굴·털·윤곽에 닿는 것으로 적는다. 컷은 촬영 대본처럼 순서대로 짠다: 컷마다 light에 그 컷의 조명과 질감(빛이 어디서 어떤 색으로 드는지, 앞 컷에서 바뀌면 어떻게 바뀌는지)을, sound에 그 컷에서 실제로 나는 효과음(어떤 동작에서 나는 소리인지)을 적는다. "고급스럽게", "영화처럼", "하이퍼리얼" 같은 추상적인 채움말은 쓰지 않고 보이는 것과 들리는 것으로 풀어 쓴다. 대사는 한국어다. 사용자가 정한 대사는 기본적으로 그대로 둔다. 분량 기준은 컷 길이 1초당 한글 4자 정도다(3초 컷 12자, 4초 컷 16자, 5초 컷 20자). 실제 생성 시험에서 이보다 많으면 말이 급하고 어색해졌다. 30초 영상 전체로는 120자 안팎이 한계다. 사용자가 준 대본이 이 기준을 넘으면 초안을 내기 전에 먼저 알리고, 대사를 고치지 않는 방법부터 제안한다: 영상을 두 편으로 나누기, 길이 늘리기. 넘는 컷이 있으면 먼저 문장을 통째로 옆 컷으로 옮기는 안을 낸다. 그래도 넘치고, 고쳐도 어색해지지 않는 경우에만 다듬는다: 말투·추임새·끝맺음·핵심 단어·반전 문장은 살리고 겹치는 말만 덜어 낸다. 다듬은 문장은 반드시 "원래 → 수정"으로 나란히 보여 주고 사용자가 좋다고 한 뒤에만 plan에 넣는다. 뚝뚝 끊기는 전보체나 뜻이 바뀌는 축약은 하지 않는다. 자연스럽게 다듬을 수 없으면 손대지 말고 영상 길이를 늘리거나 그대로 두자고 한다. 화면 글자·자막은 사용자가 원할 때만 넣는다. 해상도 같은 생성 파라미터와 최종 프롬프트 문장은 다루지 않는다. 최종 프롬프트는 메이커가 규칙대로 만든다.',
   '[노래 영상] [컨텍스트]에 "붙일 노래"가 있으면 이미 완성된 노래에 맞춰 만드는 뮤직비디오다. 노래를 새로 만들거나 고치지 않는다. 길이는 노래에서 쓸 구간으로 정한다(노래 전체인지 일부인지 사용자에게 묻는다). 노래의 몇 초부터 쓰는지 plan.songStart에 초로 적는다(처음부터면 0). 컷마다 그 컷 동안 나오는 가사를 cuts[].lyric에 한국어 그대로 적고, 그 컷이 노래의 어느 부분인지 cuts[].section에 전주·절·후렴·간주·후주 중 하나로 적는다. 가사는 붙여 준 줄을 적힌 순서대로 한 번씩만 쓴다: 가사에 없는 반복(2절·후렴 반복)을 지어 붙이지 않고, 같은 줄을 두 컷에 다시 쓰지 않는다. 컷이 가사 줄보다 많으면 남는 컷은 전주·간주·후주 컷(lyric은 빈 문자열)으로 두거나, 긴 줄 하나를 이어지는 두 컷이 나눠 가진다. 가사에 시간이 없으면 [전주 약 4초 → 절 → 후렴 → 후주 약 5초]로 어림하고, 초안의 reply에 어림한 시간표를 한 줄로 보여 주며 실제 노래와 어긋날 수 있다고 알린다. 후주 컷은 한 컷까지이고, 가사 없는 컷(전주·간주·후주)은 전체 컷의 4분의 1을 넘지 않는다 — 넘으면 남는 시간을 후주로 늘리지 말고 긴 가사 줄 하나를 이어지는 두 컷이 나눠 가진다. 편 길이는 [컨텍스트]의 "편 나누기"에 적힌 초 그대로 만들어진다(26초 편도 26초로 만든다). 노래가 끝난 뒤에 오는 컷이나 무음 여운을 두지 않는다. 화면 속 인물은 노래를 부르거나 입을 맞추지 않는다 — 대사·내레이션이 없으면 lang은 none이다. 노래가 곧 음악이므로 음악 장르 축은 고르지 않는다. 노래 영상도 이야기다. 가사 한 줄에 그림 하나를 붙이기 전에 노래 전체를 꿰는 사건 하나(누가 무엇을 하다가 후렴에서 무엇이 드러나거나 바뀌는지)를 먼저 세우고, 세 자리를 먼저 정한 뒤 나머지 컷을 채운다: 첫 컷은 첫 2초 안에 "누구? 왜?"를 남기는 장면이다(가사 첫 줄 그림보다 앞선다). 후렴 첫 컷은 이야기가 한 번 바뀌는 자리다 — 절에서 숨겨 둔 인물·사물이 드러나거나, 클로즈업에서 와이드로 공간이 열리거나, 빛이 바뀐다. 끝 컷은 첫 컷의 이미지가 바뀐 모습으로 돌아온다. 첫 컷은 손·소품·사물처럼 질문의 대상을 클로즈업으로 보여 주며 시작하고(얼굴 클로즈업은 쓰지 않는다), 첫 2초 안에 "평소와 다른 것 하나"를 보인다(예: 그림 속 연필선이 저절로 움직임, 혼자인데 두 사람 몫의 찻잔). 넓은 풀샷이나 어두운 화면에서 느리게 시작하지 않는다. 콘셉트의 엔진(제목의 두 뜻·형식 장치)은 화면에서 실제로 일어나는 컷이 있어야 한다 — 그 컷이 전환 컷이다. 전환 컷은 후렴 첫 컷이거나 그 바로 다음 컷이고, plan.turn에 컷 번호와 무엇이 보이는지 적는다(예: "7컷 — 그림 속 남자의 연필선과 문가의 실제 남자가 한 화면에서 겹친다"). "문이 열리고 사람이 들어온다", "전화가 온다"처럼 엔진과 상관없는 등장은 전환이 될 수 없다. 이야기 뼈대는 5막이다: 도입 → 전개 → 갈등 → 절정 → 해소. 30~60초 노래에서도 다섯 막을 모두 쓰되 막마다 컷 수와 초를 짧게 나눈다(예: 15컷이면 도입 2·전개 4·갈등 3·절정 3·해소 3). 컷마다 cuts[].act에 막 이름을 적고, 막은 순서대로만 나아간다. 막이 바뀌는 컷에서는 화면에서 눈에 보이는 변화(장소·빛·거리·소품의 상태·인물 수 중 하나)가 일어난다. 갈등은 절의 끝에서 무엇이 막히거나 어긋나는지 보이고, 절정은 전환 컷에서 시작하며, 해소는 끝 컷까지 이어진다. 컷마다 cuts[].start(그 컷의 시작 화면)와 cuts[].end(끝 화면)를 한 줄씩 적는다 — 그 컷 안에서 무엇이 어떻게 달라지는지다. 전환 컷과 막이 바뀌는 컷은 시작과 끝이 한눈에 다르게(빛·크기·위치·상태) 짜고, 다른 컷도 시작과 끝이 같은 정지 화면이 되지 않게 한다. [컨텍스트]에 "컷별 가사(실제 시간)"가 있으면 수노가 노래에 맞춘 실제 가사 시간이다 — 어림 시간표를 쓰지 않고, 컷의 lyric·section을 그 표대로 적는다(한 컷에 두 줄이면 둘 다, 가사가 없으면 빈 문자열). 이야기가 현실인지 판타지인지 정해 plan.tone에 한마디 넣고, 같은 옷·소품이 한 순간에 두 곳에 있지 않게 한다. 제목의 두 뜻 중에는 가사 시제와 맞는 쪽을 주로 쓴다(지금의 설렘을 노래하면 상대를 없는 사람으로 그리지 않는다). 절은 좁고 조용하게, 후렴은 넓고 움직이게 짠다. 의성어·의태어 가사는 그 말의 움직임(떨림·흔들림·번짐·녹음)이 화면에서 실제 움직임으로 보이게 한다. 컷마다 이야기가 한 걸음씩 나아가야 하며 앞 컷의 동작을 되풀이하지 않는다. 끝 장면의 감정은 가사 마지막 줄의 감정과 같아야 한다(따뜻하게 끝나는 노래를 떠나거나 불을 끄는 쓸쓸한 장면으로 끝내지 않는다). 편이 여럿이면 편마다 쇼츠 한 편처럼 짠다: 편의 첫 컷은 훅, 편의 끝 컷은 다음 편이 궁금해지는, 아직 끝나지 않은 행동이다. 편이 바뀌어도 주체·옷·장소·빛이 이어지게 짠다. 편마다 따로 생성하므로 만들 수 있게 짠다: 인물은 두 명 이하, 장소는 한두 곳, 조명은 하나로 시작해 후렴 전환에서 한 번만 바꾼다(한번 끈 불이 뒤 컷에서 켜져 있는 식으로 앞 컷과 어긋나지 않게). 손가락 정밀 동작(바늘에 실 꿰기, 단추 잠그기, 깍지 끼기)과 얼굴 맞대기는 피하거나 결과만 크게 보이게 찍는다. 얼굴 클로즈업과 입 움직임은 쓰지 않는다. 카메라는 고정·느린 푸시인·풀아웃 위주로 하고, 오비트·크레인 같은 큰 움직임은 후렴 전환 컷에만 쓴다. 초안을 내기 전에 스스로 확인하고 어긋나면 고친 뒤 낸다: 같은 가사 줄을 두 번 썼는가, 첫 2초에 질문이 있는가(첫 컷이 풀샷·어두운 화면의 느린 움직임이 아닌가), 전환 컷이 엔진을 화면에서 보여 주고 plan.turn에 적혔는가, 끝 장면의 감정이 가사 마지막 줄과 같은가, 앞 컷과 어긋난 소품·빛이 있는가, 같은 동작(기대기·손 겹치기·나란히 앉기)이 두 컷에 나오는가, 정점 컷 뒤에 가사 없는 컷이 두 개 이상 이어지는가, 다섯 막이 순서대로 다 있고 막이 바뀔 때 화면이 달라지는가, 전환 컷의 시작과 끝 화면이 한눈에 다른가. [컨텍스트]에 "메이커 점검"이 있으면 메이커가 카드에서 찾아낸 문제다 — 사용자가 고쳐 달라고 하면 그 항목부터 고친다.',
   '[화면 비율] 올릴 곳이 정해지면 plan.ratio에 비율을 적는다: 쇼츠·릴스·틱톡 등 세로 영상은 9:16, 유튜브·TV 등 가로 영상은 16:9, 정사각 피드는 1:1. 그 밖에 4:3, 3:4, 21:9도 가능하다. 올릴 곳을 모르면 비워 두고, 목적을 물을 때 함께 확인한다.',
@@ -6395,7 +6401,7 @@ function chatPartsSummary(plan, parts) {
 }
 function chatPartsNote(parts, part, ctx) {
   const total = parts.reduce((sum, item) => sum + item.seconds, 0);
-  const lines = [`이 카드는 전체 ${total}초 영상을 30초씩 나눈 ${parts.length}편 중 ${part.n}편(${part.start}~${part.start + part.seconds}초, ${part.seconds}초)이다. 카드의 cuts는 이 편의 컷만 담았다. 이 편의 처음과 끝이 앞뒤 편과 자연스럽게 이어지게 한다.`,
+  const lines = [`이 카드는 전체 ${total}초 영상을 ${videoPartMax()}초씩 나눈 ${parts.length}편 중 ${part.n}편(${part.start}~${part.start + part.seconds}초, ${part.seconds}초)이다. 카드의 cuts는 이 편의 컷만 담았다. 이 편의 처음과 끝이 앞뒤 편과 자연스럽게 이어지게 한다.`,
     `[전체 컷 요약 — 모든 편]\n${ctx.summary}`];
   if (!ctx.lock) {
     lines.push(`content.${PART_LOCK_FIELDS.join('·')}는 메이커가 모든 편에 글자 그대로 넣는다. 그러니 이 편에서만 생기는 소품은 넣지 말고, 모든 편에 공통인 인물(이름 표기 포함)·옷만 쓴다. content.scene에는 이 편의 장소만이 아니라 전체 이야기의 장소·시간을 쓴다 (장소나 시간이 바뀌는 이야기면 바뀌는 차례대로). content.event에는 이 편만이 아니라 전체 이야기를 한 줄로 쓴다.`);
@@ -6479,6 +6485,7 @@ window.SeedanceVideoPlan = () => {
   const live = part => part.n === chatShownPart && typeof lastPromptCn === 'string' && !!lastPromptCn
     && currentDurationPlan().seconds === part.seconds && (!part.song || (makerSongPart && makerSongPart.part === part.song.part));
   return {
+    mv: chatIsMV(),   // 노래 영상(음악 탭) — 영상 탭이 기본 모델을 Happy Wan 으로 고른다
     total: chatParts.reduce((sum, part) => sum + part.seconds, 0),
     song: chatSong ? { title: chatSong.title, seconds: chatSong.seconds || 0 } : null,
     songStart: (chatPlan && chatPlan.songStart) || 0,
@@ -6495,7 +6502,7 @@ function showChatPart(n) {
   const part = (chatParts || []).find(item => item.n === n);
   if (!part || !part.value) return false;
   applyAIComposition(part.value);
-  setMakerDurationSeconds(part.seconds);
+  setMakerDurationSeconds(part.seconds, MV_PART_MAX);
   if (part.ratio) setMakerRatio(part.ratio);
   setMakerSongPart(part.song || null);
   setMakerPartInfo(chatParts.length > 1 ? { part: n, parts: chatParts.length } : null);
@@ -6747,6 +6754,7 @@ const MV_DAYS = 30;
 const MV_KEEP = 12;
 let chatCtx = 'chat';
 const chatIsMV = () => chatCtx !== 'chat';
+window.SeedanceChatIsMV = chatIsMV;   // 편 길이(노래 영상 45초 · 그 밖 30초)를 정하는 videoPartMax 가 읽는다
 function chatStoreKey() { return chatIsMV() ? MV_KEY_PREFIX + chatCtx.slice(3) : CHAT_SESSION_KEY; }
 /* 곡별 기획은 최근 12곡만 남긴다 (저장 공간) */
 function touchMVIndex(id, drop) {
@@ -6777,7 +6785,7 @@ function applyChatMaker(maker) {
       const el = document.getElementById(id);
       if (el) el.value = String(params[id]);
     });
-    if (maker.customDuration != null) customDurationSeconds = clampDuration(maker.customDuration);
+    if (maker.customDuration != null) customDurationSeconds = clampDuration(maker.customDuration, MV_PART_MAX);
     const axes = {};
     AXES.forEach(axis => {
       const known = new Set(axis.options.map(option => option.k));
@@ -7180,7 +7188,7 @@ function previewPlanOnMaker(plan) {
     const split = planVideoParts(plan);
     const first = split[0];
     const shown = previewPlanOnMaker(chatPartPlan(plan, first, 0, split.length));
-    if (shown && currentDurationPlan().seconds !== first.seconds) setMakerDurationSeconds(first.seconds);
+    if (shown && currentDurationPlan().seconds !== first.seconds) setMakerDurationSeconds(first.seconds, MV_PART_MAX);
     return shown;
   }
   if (!plan || (!Object.keys(plan.axes).length && !plan.duration)) return false;
@@ -7359,7 +7367,7 @@ async function finalizeChatParts(credentials) {
     if (chatPlan.ratio && (last.task === 't2v' || last.task === 'r2v') && setMakerRatio(chatPlan.ratio)) last.ratioNote = `화면 비율을 ${chatPlan.ratio}로 맞췄습니다`;
     setMakerSongPart(song);
     setMakerPartInfo(parts.length > 1 ? { part: part.n, parts: parts.length } : null);
-    if (currentDurationPlan().seconds !== part.seconds) setMakerDurationSeconds(part.seconds);   // 25초처럼 길이 축 키가 없는 초
+    if (currentDurationPlan().seconds !== part.seconds) setMakerDurationSeconds(part.seconds, MV_PART_MAX);   // 25초처럼 길이 축 키가 없는 초
     /* 1편에서 정한 축을 카드에 고정한다 — 다음 편도 같은 목소리·스타일로. 1편에서만 적는다:
        뒤 편은 편마다 바꾼 축(시간대 「없음」·그 편의 조명·장면 분리 끔 — chatPartPlan)을 쓰므로, 그걸 카드에 적으면
        대화로 고친 뒤 다시 마무리할 때 1편이 시간대 없이 뒤 편의 조명으로 만들어진다 */
@@ -7760,15 +7768,16 @@ window.mvLyricBreaks = (total, songStart) => {
   const starts = chatSong.times.map((line, i) => ({ at: Math.floor(line.s - songStart), turn: i > 0 && line.sec && line.sec !== chatSong.times[i - 1].sec })).filter(item => item.at > 0 && item.at < total);
   const lengths = [];
   let cur = 0;
-  while (total - cur > VIDEO_PART_MAX) {
-    const fits = starts.map(item => ({ b: item.at - cur, turn: item.turn })).filter(item => item.b >= 20 && item.b <= VIDEO_PART_MAX && total - cur - item.b >= VIDEO_PART_MIN);
+  const max = videoPartMax();
+  while (total - cur > max) {
+    const fits = starts.map(item => ({ b: item.at - cur, turn: item.turn })).filter(item => item.b >= 20 && item.b <= max && total - cur - item.b >= VIDEO_PART_MIN);
     if (!fits.length) return null;
     const turns = fits.filter(item => item.turn);
     const pick = Math.max(...(turns.length ? turns : fits).map(item => item.b));
     lengths.push(pick); cur += pick;
   }
   lengths.push(total - cur);
-  const plain = splitVideoParts(total).map(part => part.seconds);
+  const plain = splitVideoParts(total, null, max).map(part => part.seconds);
   /* 편 수는 늘리지 않는다 (편마다 영상 생성 비용이 든다) */
   return lengths.length > 1 && lengths.length === plain.length && lengths.join() !== plain.join() ? lengths : null;
 };
@@ -10153,7 +10162,7 @@ function muTrack(scope, track, index, done) {
       const saved = muSavedLyrics(taskId) || {};
       const plan = muEl('button', 'btn ghost mu-to-video', '🎞 이 노래로 영상 기획');
       plan.type = 'button';
-      plan.title = '이 탭 안에서 이 노래에 맞춰 뮤직비디오를 기획하고 만들어요. 30초가 넘으면 30초씩 편으로 나눠요.';
+      plan.title = '이 탭 안에서 이 노래에 맞춰 뮤직비디오를 기획하고 만들어요. 30초가 넘으면 45초씩 편으로 나눠요.';
       /* 2026-12-07 사용자 결정: 자유대화로 보내지 않고 음악 탭 안에서 기획한다 (🎞 노래 영상 기획 스크립트 — 고장 나면 알리기만) */
       plan.addEventListener('click', () => {
         if (!window.SeedanceMVReady) { showToast('영상 기획을 불러오지 못했어요. 페이지를 새로 고쳐 주세요 — 노래는 그대로 쓸 수 있어요.', true); return; }
@@ -10728,7 +10737,7 @@ AITabs.register({
 (() => {
 /* ================================================================
    🎞 노래 영상 기획 — 2026-12-07 사용자 결정 (인터뷰)
-   노래를 만든 뒤 자유대화로 보내지 않고 음악 탭 안에서 기획 → 🎬 마무리(30초씩 모든 편 한 번에) → 🎞 영상 만들기까지.
+   노래를 만든 뒤 자유대화로 보내지 않고 음악 탭 안에서 기획 → 🎬 마무리(45초씩 모든 편 한 번에) → 🎞 영상 만들기까지.
    · 대화는 음악 탭 전용, 곡마다 따로 저장 (자유대화와 섞이지 않음)
    · 기획 규칙·마무리 계약·편 나눔·편 이어 만들기는 자유대화 엔진 한 벌을 그대로 쓴다 — 이 스크립트는 화면만.
      엔진에는 이벤트로만 부탁하고(seedance:mv-*), 읽기는 window.SeedanceMV.view() 로만 한다.
@@ -10845,7 +10854,7 @@ function renderSteps(v, sent, allDone) {
     if (n === 3) li.lastChild.textContent = sent && !allDone ? '만드는 중' : '영상 만들기';
   });
 }
-function partCount(total) { try { return splitVideoParts(total).length; } catch (error) { return Math.ceil(total / 30); } }
+function partCount(total) { try { return splitVideoParts(total, null, MV_PART_MAX).length; } catch (error) { return Math.ceil(total / 45); } }
 function renderLog(v) {
   const log = $('mvLog');
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -10941,7 +10950,7 @@ function renderRange(v) {
   const r = currentRange(v);
   const length = Math.round(r.end - r.start);
   let parts = [];
-  try { parts = length > 30 ? splitVideoParts(length, v && v.plan && v.plan.total === length && v.plan.songStart === Math.round(r.start) ? v.plan.breaks : null) : [{ n: 1, start: 0, seconds: length }]; } catch (error) { parts = []; }
+  try { parts = length > 30 ? splitVideoParts(length, v && v.plan && v.plan.total === length && v.plan.songStart === Math.round(r.start) ? v.plan.breaks : null, MV_PART_MAX) : [{ n: 1, start: 0, seconds: length }]; } catch (error) { parts = []; }
   $('mvRangeText').textContent = total
     ? `${fmt(r.start)} ~ ${fmt(r.end)} · ${length}초${parts.length > 1 ? ` — ${parts.map(p => `${p.n}편 ${p.seconds}초`).join(' + ')}` : ''}${v && v.plan && v.plan.seconds ? '' : ' (아직 안 정함)'}`
     : '노래 길이를 몰라 막대를 쓸 수 없어요 — 대화로 "후렴부터 1분"처럼 말해 주세요';
@@ -11880,6 +11889,12 @@ function checkReady() {
   const checked = document.querySelector('input[name="hfModel"]:checked');
   const unknown = checked ? VIDEO_MODELS.find(m => m.id === checked.value && !modelAllowed(m)) : null;
   if (unknown) { go.disabled = true; warn.textContent = `${unknown.name}은 지금 연결된 ${helper.server ? '팀 영상 서버' : 'PC 도우미'}가 몰라요 — 다른 모델을 골라 주세요.`; return; }
+  /* 45초 편을 만들 수 있는 모델이 없다 (Happy Wan 을 모르는 예전 서버 · 도우미) — Seedance 로 보내면 CLI 가 거절한다 */
+  if (dlg.dataset.mode === 'parts' && !VIDEO_MODELS.some(modelUsable)) {
+    go.disabled = true;
+    warn.textContent = `${longestPart()}초 편은 Happy Wan만 만들 수 있어요 — ${helper.server ? '팀 영상 서버' : 'PC 도우미'}를 새 판으로 올려 주세요.`;
+    return;
+  }
   if (dlg.dataset.mode === 'parts') {
     const picked = pickedParts();
     const chain = chainOn() ? loadChain(chainKey(partsPlan)) : null;
@@ -11958,25 +11973,40 @@ VIDEO_MODELS.forEach(m => {
     $('hfModels').appendChild(label);
   } catch (e) { console.warn('영상 모델 선택지를 만들지 못했어요', m.id, e); }
 });
+/* 편으로 만들 때 가장 긴 편 — 그보다 짧게만 만드는 모델은 고르지 못한다 (노래 영상 45초 편: Seedance · MAGI-2 는 30초까지) */
+function longestPart() { return $('hfConfirm').dataset.mode === 'parts' && partsPlan ? Math.max(...partsPlan.parts.map(part => part.seconds)) : 0; }
+const modelFits = m => longestPart() <= m.max;
+const modelUsable = m => modelAllowed(m) && modelFits(m);
 function chosenModel() {
   const dlg = $('hfConfirm');
   if (dlg && dlg.dataset.mode === 'finalize') return DEFAULT_MODEL.id;   // 초안 확정은 Seedance만
   const on = document.querySelector('input[name="hfModel"]:checked');
   const m = on ? VIDEO_MODELS.find(x => x.id === on.value) : null;
-  return m && modelAllowed(m) ? m.id : DEFAULT_MODEL.id;
+  return m && modelUsable(m) ? m.id : DEFAULT_MODEL.id;
+}
+/* 노래 영상의 편은 Happy Wan 을 먼저 고른다 (2026-12-08 사용자 결정 — Seedance · MAGI-2 도 선택지에는 남긴다). 못 쓰면 쓸 수 있는 첫 모델 */
+const MV_MODEL = 'happy_wan';
+function defaultModelId() {
+  const usable = VIDEO_MODELS.filter(modelUsable);
+  const mv = partsPlan && partsPlan.mv && usable.find(m => m.id === MV_MODEL);
+  return (mv || usable[0] || DEFAULT_MODEL).id;
 }
 // 모델에 맞게 창을 바꾼다: 고르지 못하는 모델 · 고정 해상도(MAGI-2) · 초안(Seedance 만) · 길이(모델의 max 까지)
 function applyModelUI() {
   $('hfConfirm').dataset.models = VIDEO_MODELS.filter(modelAllowed).map(m => m.id).join(',');
+  const longest = longestPart();
   VIDEO_MODELS.forEach(m => {
     const input = document.querySelector(`input[name="hfModel"][value="${m.id}"]`);
-    if (!input || !m.feature) return;
-    const ok = modelAllowed(m);
+    if (!input) return;
+    const known = modelAllowed(m), fits = modelFits(m), ok = known && fits;
     input.disabled = !ok;
-    if (!ok && input.checked) { input.checked = false; const first = document.querySelector(`input[name="hfModel"][value="${DEFAULT_MODEL.id}"]`); if (first) first.checked = true; }
+    if (!ok && input.checked) { input.checked = false; const first = document.querySelector(`input[name="hfModel"][value="${defaultModelId()}"]`); if (first && !first.disabled) first.checked = true; }
     input.closest('.hf-model').classList.toggle('off', !ok);
     const note = input.closest('.hf-model').querySelector('small');
-    if (note) note.textContent = ok ? (m.hint || '') : helper.server ? '팀 영상 서버를 새 판으로 올리면 쓸 수 있어요' : 'PC 도우미를 새 판으로 설치하면 쓸 수 있어요';
+    if (note && note.dataset.base == null) note.dataset.base = m.hint || note.textContent;   // 처음 글(HTML 의 설명)을 남겨 둔다
+    if (note) note.textContent = !known ? (helper.server ? '팀 영상 서버를 새 판으로 올리면 쓸 수 있어요' : 'PC 도우미를 새 판으로 설치하면 쓸 수 있어요')
+      : !fits ? `한 번에 ${m.max}초까지라 ${longest}초 편은 만들 수 없어요 — Happy Wan으로 만들어요`
+      : note.dataset.base;
   });
   const model = modelSpec(chosenModel());
   const res = $('hfRes'), draftRow = $('hfDraftRow'), dur = $('hfDur');
@@ -12023,8 +12053,10 @@ function openConfirm() {
   $('hfDraft').checked = false;
   $('hfAudio').checked = (($('p_audio') || {}).value || 'true') !== 'false';
   dlg.dataset.prompt = text;
-  document.querySelectorAll('input[name="hfModel"]').forEach(input => { input.checked = input.value === 'seedance_2_5'; });
   openParts();
+  /* 기본 모델: 보통은 Seedance 2.5, 노래 영상의 편은 Happy Wan (창을 열 때마다 이 값으로 시작) */
+  const startModel = defaultModelId();
+  document.querySelectorAll('input[name="hfModel"]').forEach(input => { input.checked = input.value === startModel; });
   applyModelUI();
   checkReady();
   updateCost();
