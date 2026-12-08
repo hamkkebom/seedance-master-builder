@@ -262,6 +262,54 @@ test('노래 영상 기획: 이야기 규칙(한 줄 사건·엔진·훅·후렴
   await expect(page.locator('body')).toContainText('[후렴] · 🎵 "가사 6번 줄"');
 });
 
+/* 2026-12-08 2차 (재채점 Codex 19·Claude 26점): 엔진을 말로만 하고 화면에서 안 함, 후주를 10초로 늘려 무음 여운 — 규칙만으로는 비켜 가니 메이커가 카드를 점검한다 */
+test('노래 영상 기획: 메이커 점검 — 같은 가사 두 번·가사 없는 컷 과다·후주 여러 컷·전환 컷 없음이면 카드에 경고와 「🔧 고쳐 줘」 칩, 누르면 점검 내용이 AI 에게 간다', async ({ page }) => {
+  const plain = (i, more) => Object.assign(lyricCut(i), { section: '절' }, more);
+  const bad = {
+    reply: '초안이에요.', suggestions: ['좋아요'],
+    plan: Object.assign({}, PLAN45, { cuts: [
+      plain(1, { section: '전주', lyric: '' }), plain(2), plain(3), plain(4), plain(5, { section: '후렴' }),
+      plain(6, { section: '후렴', lyric: '가사 2번 줄' }), plain(7, { section: '후렴' }),
+      plain(8, { section: '후주', lyric: '' }), plain(9, { section: '후주', lyric: '' }), plain(10, { section: '후주', lyric: '' })
+    ] })
+  };
+  const good = {
+    reply: '고쳤어요.', suggestions: ['좋아요'],
+    plan: Object.assign({}, PLAN45, { turn: '6컷 — 그림 속 연필선과 실제 사람이 한 화면에서 겹친다', cuts: [
+      plain(1, { section: '전주', lyric: '' }), plain(2), plain(3), plain(4), plain(5), plain(6, { section: '후렴' }),
+      plain(7, { section: '후렴' }), plain(8, { section: '후렴' }), plain(9, { section: '후렴' }), plain(10, { section: '후주', lyric: '' })
+    ] })
+  };
+  const chats = await openKeyMaker(page, [CONCEPTS, bad, good]);
+  await openSongPlan(page, { id: 'check-song', title: '노을 산책', lyrics: '[Verse]\n노을 진 거리\n[Chorus]\n너와 함께' });
+  await expect.poll(() => chats.length).toBe(1);
+  const system = chats[0].messages[0].content;
+  expect(system).toContain('전환 컷은 후렴 첫 컷이거나 그 바로 다음 컷이고, plan.turn에');
+  expect(system).toContain('후주 컷은 한 컷까지이고');
+  expect(system).toContain('26초 편도 26초로 만든다');
+  expect(system).toContain('"turn":"노래 영상일 때만');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.fill('#mvInput', '1번으로 짜 줘');
+  await page.locator('#mvInput').press('Enter');
+  await expect.poll(() => chats.length).toBe(2);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  const body = page.locator('body');
+  await expect(body).toContainText('⚠ 점검: 같은 가사를 두 번 씀: 2·6컷 「가사 2번 줄」');
+  await expect(body).toContainText('⚠ 점검: 가사 없는 컷이 4개');
+  await expect(body).toContainText('⚠ 점검: 후주 컷이 3개 (한 컷까지)');
+  await expect(body).toContainText('⬜ 전환 컷 미정');
+  expect((await mvView(page)).suggestions).toEqual(['🔧 점검에 걸린 곳 고쳐 줘', '좋아요']);
+  await page.locator('#mvSuggest button', { hasText: '🔧 점검에 걸린 곳 고쳐 줘' }).click();
+  await expect.poll(() => chats.length).toBe(3);
+  const asked = chats[2].messages.at(-1).content;
+  expect(asked).toContain('메이커 점검 (고쳐야 함): 같은 가사를 두 번 씀');
+  expect(asked).toContain('전환 컷(엔진이 화면에서 일어나는 컷)이 정해지지 않음');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(body).not.toContainText('⚠ 점검');
+  await expect(body).toContainText('🔀 전환 컷: 6컷 — 그림 속 연필선과 실제 사람이 한 화면에서 겹친다');
+  expect((await mvView(page)).suggestions).toEqual(['좋아요']);
+});
+
 test('노래 영상 기획: 「가사 없이 기획」은 가사를 지어내지 말라고 알리고 시작한다 · 배경음악은 가사 칸 없이 바로 시작한다', async ({ page }) => {
   const chats = await openKeyMaker(page, [CONCEPTS]);
   await openSongPlan(page, { id: 'old-song', title: '옛 노래', lyrics: '' });
