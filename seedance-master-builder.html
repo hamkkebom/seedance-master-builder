@@ -5781,7 +5781,9 @@ function normalizePlanCard(raw, previous) {
   }
   /* 30초 넘는 영상(노래 영상 등): total 에 전체 초. 메이커가 30초씩 편으로 나눈다 (splitVideoParts) — 이때 길이 축은 비운다.
      AI 가 duration 에 "45s" 처럼 적어도 같은 뜻으로 받는다 */
-  const longSeconds = Math.round(Number(raw.total || (/^(\d{2,3})s$/.exec(String(raw.duration || '')) || [])[1]));
+  /* AI 가 total 도 길이도 적지 않으면 앞 카드의 전체 초를 이어받는다 (노래 영상이 짧은 영상으로 바뀌지 않게) */
+  const keptTotal = previous && previous.total && raw.total === undefined && !raw.duration && !(isPlainObject(raw.axes) && Array.isArray(raw.axes.duration) && raw.axes.duration.length) ? previous.total : 0;
+  const longSeconds = Math.round(Number(raw.total || (/^(\d{2,3})s$/.exec(String(raw.duration || '')) || [])[1] || keptTotal));
   if (Number.isFinite(longSeconds) && longSeconds > DURATION_MAX && longSeconds <= VIDEO_TOTAL_MAX) plan.total = longSeconds;   // 없으면 칸도 없다 (짧은 영상의 카드 모양은 예전 그대로)
   const duration = plan.total ? '' : PLAN_DURATION_KEYS.includes(raw.duration) ? raw.duration : (plan.axes.duration ? plan.axes.duration[0] : '');
   plan.duration = duration;
@@ -5792,6 +5794,7 @@ function normalizePlanCard(raw, previous) {
   if (turn) plan.turn = turn;
   const songStart = Math.round(Number(raw.songStart));
   if (Number.isFinite(songStart) && songStart > 0) plan.songStart = Math.min(songStart, 1800);
+  else if (raw.songStart === undefined && previous && previous.songStart > 0) plan.songStart = previous.songStart;   // 빼먹으면 앞 카드의 시작 초 (0초로 돌아가 다시 마무리하지 않게)
   /* 노래 영상: 수노 가사 시간을 받았으면 편 경계를 가사 줄 사이에 둔다 (노래 영상 스크립트가 알려 준다 — 없으면 30초씩) */
   if (plan.total && typeof window.mvLyricBreaks === 'function') {
     try { const breaks = window.mvLyricBreaks(plan.total, plan.songStart || 0); if (breaks) plan.breaks = breaks; } catch (error) { /* 30초씩 */ }
@@ -6507,16 +6510,29 @@ window.SeedanceVideoPlan = () => {
     && currentDurationPlan().seconds === part.seconds && (!part.song || (makerSongPart && makerSongPart.part === part.song.part));
   return {
     mv: chatIsMV(),   // 노래 영상(음악 탭) — 영상 탭이 기본 모델을 Happy Wan 으로 고른다
+    ctx: chatCtx,     // 어느 기획(자유대화 · 곡)의 편인지 — SeedancePartBatch 로 바뀌었는지 본다
     shown: chatShownPart,   // 지금 메이커에 떠 있는 편 (콘티 탭이 그 편만 골라 연다)
     total: chatParts.reduce((sum, part) => sum + part.seconds, 0),
     song: chatSong ? { title: chatSong.title, seconds: chatSong.seconds || 0 } : null,
     songStart: (chatPlan && chatPlan.songStart) || 0,
     parts: chatParts.map(part => ({
-      n: part.n, start: part.start, seconds: part.seconds, ratio: part.ratio || '',
+      n: part.n, start: part.start, seconds: part.seconds, ratio: part.ratio || '', batch: part.batch || '',
       songFrom: part.song ? part.song.from : null,
       prompt: live(part) ? lastPromptCn : part.prompt   // 떠 있는 편은 손으로 고친 것까지
     }))
   };
+};
+/* 그 기획의 n편이 지금 어느 마무리 묶음인지 — '' = 표시 없는 옛 편, null = 그 편이 없다(비웠거나 처음부터). 모르면 undefined */
+window.SeedancePartBatch = (ctx, n) => {
+  let parts;
+  if (ctx === chatCtx) parts = chatParts;
+  else {
+    const key = ctx === 'chat' ? CHAT_SESSION_KEY : String(ctx || '').startsWith('mv:') ? MV_KEY_PREFIX + String(ctx).slice(3) : '';
+    if (!key) return undefined;
+    try { const data = JSON.parse(localStorage.getItem(key) || 'null'); if (!data) return null; parts = data.parts; } catch (error) { return undefined; }
+  }
+  const part = Array.isArray(parts) ? parts.find(item => item && item.n === n) : null;
+  return part ? String(part.batch || '') : null;
 };
 const CHAT_PART_CHIP = /^📄 (\d+)편 보기$/;
 /* 마무리한 편 하나를 메이커에 다시 띄운다 (그 편의 축·장면·길이·노래 구간) */
@@ -7364,6 +7380,7 @@ async function finalizeChatParts(credentials) {
   const summary = parts.length > 1 ? chatPartsSummary(chatPlan, parts) : '';
   let lock = null;          // 1편이 쓴 주체·외모·장면·전체 이야기 (뒤 편에 덮어쓴다)
   let prevPrompt = '';      // 바로 앞 편의 프롬프트 (뒤 편 AI 가 보고 잇는다)
+  const batch = `b${Date.now().toString(36)}`;   // 이 마무리의 표시 — 영상 창이 차례로 만들다 기획이 바뀌었는지 본다
   chatParts = null;
   chatShownPart = 0;
   for (const part of parts) {
@@ -7402,7 +7419,7 @@ async function finalizeChatParts(credentials) {
       chatPlan.axes[axisId] = keys.slice();
     });
     if (chatPlan.total) delete chatPlan.axes.duration;
-    made.push({ n: part.n, start: part.start, seconds: part.seconds, prompt: lastPromptCn, value: last.value, song, ratio: (document.getElementById('p_ratio') || {}).value || '' });
+    made.push({ n: part.n, start: part.start, seconds: part.seconds, prompt: lastPromptCn, value: last.value, song, ratio: (document.getElementById('p_ratio') || {}).value || '', batch });
     prevPrompt = lastPromptCn;
   }
   chatParts = made;
@@ -7779,11 +7796,13 @@ function mvApplyLyricTimes(id, lines, tries) {
   if (AITabs.isBusy()) { if (tries < 300) setTimeout(() => mvApplyLyricTimes(id, lines, tries + 1), 1000); return; }
   chatSong.times = lines;
   let note = `⏱ 수노에서 가사 시간(${lines.length}줄)을 받았어요. 컷의 가사와 편 경계를 실제 노래 시간에 맞춥니다.`;
-  if (chatPlan && !chatParts) {   // 마무리한 편이 있으면 그 편과 어긋나지 않게 카드는 다음 대화에서 맞춘다
+  if (chatPlan) {   // 마무리한 편이 있어도 카드 경계는 지금 맞춘다 — 다음 대화의 AI 가 옛 경계로 컷을 쓰지 않게
     const before = planVideoParts(chatPlan).map(part => part.seconds).join('+');
     chatPlan = normalizePlanCard(chatPlan, chatPlan);   // 편 경계를 가사 줄 사이로 다시 잡는다
     const after = planVideoParts(chatPlan).map(part => part.seconds).join('+');
-    if (after && before !== after) note += ` 편 길이가 ${before}초에서 ${after}초로 바뀌었어요 — 컷이 이미 있으면 "컷을 가사 시간에 맞춰 다시 짜 줘"라고 해 주세요.`;
+    if (after && before !== after) note += chatParts
+      ? ` 편 길이가 ${before}초에서 ${after}초로 바뀌었어요 — 마무리한 편은 옛 길이예요. "컷을 가사 시간에 맞춰 다시 짜 줘"라고 한 뒤 🎬 마무리를 다시 눌러 주세요.`
+      : ` 편 길이가 ${before}초에서 ${after}초로 바뀌었어요 — 컷이 이미 있으면 "컷을 가사 시간에 맞춰 다시 짜 줘"라고 해 주세요.`;
   }
   chatMessages.push({ role: 'note', images: [], text: note });
   renderChatLog();
@@ -10091,6 +10110,16 @@ function muCompose(source) {
   if (kind === 'song' && !source.lyrics) missing.push('lyrics');
   /* 길이를 정한 노래는 가사 줄 수를 그 길이에 맞춘다 (muLineBudget) — 넘치면 아직 만들지 않는다 */
   let lyricBudget = null, fitText = '';
+  /* 자동 길이 노래: 가사가 6분(수노 최대)을 넘으면 말없이 잘리지 않게 줄이게 한다 */
+  if (kind === 'song' && !fixed && lyrics) {
+    const parts = muSongBars(lyrics), tempo = bpm || 100;
+    if (muSecondsFor(parts.lines, parts.other, tempo) > MU_LIMITS.maxSec) {
+      lyricBudget = muLineBudget(MU_LIMITS.maxSec, tempo, parts.other);
+      missing.push('fit');
+      fitText = muFitText(MU_LIMITS.maxSec, lyricBudget, muLineBudget(MU_LIMITS.maxSec, tempo, 0));
+      durationNote = `가사 ${parts.lines}줄이면 약 ${muLen(muSecondsFor(parts.lines, parts.other, tempo))} — 최대 ${muLen(MU_LIMITS.maxSec)}`;
+    }
+  }
   if (kind === 'song' && fixed) {
     const parts = muSongBars(lyrics), tempo = bpm || 100;
     lyricBudget = muLineBudget(duration, tempo, parts.other);
@@ -10352,23 +10381,32 @@ async function muPoll() {
 }
 async function muPollJobs() {
   const gen = muTalkGen;   // 기다리는 동안 대화를 비웠으면(새 대화·로그아웃) 답을 버리고 더 묻지 않는다
-  let finished = null;
+  const ended = [], gaveUp = [];
   for (const job of muActiveJobs()) {
-    if (Date.now() - job.started > MU_GIVE_UP_MS) { job.gaveUp = true; continue; }
+    if (Date.now() - job.started > MU_GIVE_UP_MS) { job.gaveUp = true; gaveUp.push(job); continue; }
     try {
       const r = await muApi('GET', `/suno/task?id=${encodeURIComponent(job.taskId)}`);
       if (gen !== muTalkGen) return;
       Object.assign(job, muReadTask(r));
-      if (job.done || job.failed) finished = job;
+      job.errs = 0; job.warn = '';
+      if (job.done || job.failed) ended.push(job);
     } catch (e) {
       if (gen !== muTalkGen) return;
-      if (e.status === 401) job.lost = MU_MSG.pass;   // 그 밖의 오류(잠깐 끊김)는 다음 확인 때 다시
+      const message = redactSecret(String(e && e.message || e), muPassQuiet());
+      /* 통행증 끝남 · 비밀번호 로그인이 아님 · 그 작업을 모름(4xx) 은 다시 물어도 같다 — 바로 까닭을 보인다. 잠깐 끊김은 다시 묻되 3번 넘으면 보인다 */
+      if (e.status === 401) job.lost = MU_MSG.pass;
+      else if (!muProxy()) job.lost = MU_MSG.needPw;
+      else if (e.status >= 400 && e.status < 500 && e.status !== 429) job.lost = `상태를 확인하지 못했어요 (${message}).`;
+      else if (++job.errs >= 3) job.warn = message;
     }
   }
   if (gen !== muTalkGen) return;
   muRenderTalk();
-  if (finished) {
-    if (typeof showToast === 'function') showToast(finished.failed ? '🎵 음악을 만들지 못했어요' : '🎵 음악이 나왔어요', finished.failed);
+  if (gaveUp.length && typeof showToast === 'function') showToast(`🎵 「${gaveUp[0].title}」 확인을 멈췄어요 — 다 되면 왼쪽 「🎵 음악」 목록에 나와요`, true);
+  if (ended.length) {
+    const finished = ended.find(job => job.failed) || ended[ended.length - 1];   // 하나라도 실패면 실패를 알린다 (성공 알림에 묻히지 않게)
+    const failedCount = ended.filter(job => job.failed).length;
+    if (typeof showToast === 'function') showToast(failedCount ? `🎵 음악 ${failedCount}건을 만들지 못했어요${ended.length > failedCount ? ` (${ended.length - failedCount}건은 나왔어요)` : ''}` : '🎵 음악이 나왔어요', !!failedCount);
     /* 「만들기 시작했어요」 줄을 바꿔 둔다 — 이 탭을 보고 있고 다른 AI 작업이 없을 때만 (상태 줄은 탭들이 같이 쓴다) */
     if (muShown() && !AITabs.isBusy()) setAIStatus(finished.failed ? 'error' : 'success', finished.failed ? '음악을 만들지 못했어요. 까닭은 대화에 남겼어요.' : '음악이 나왔어요 — 들어 보고 마음에 드는 걸 내려받으세요.');
     muLoadList();
@@ -10378,7 +10416,7 @@ async function muPollJobs() {
 /* ---------- 만들기 ---------- */
 /* 「🎵 이대로 만들기」: 수노 상태 확인(오늘 팀 한도) → 바로 만들기 부탁 → 대화에 「만드는 중」(남은 크레딧·오늘 팀 사용) → 확인.
    확인 창은 없다(사용자 결정) — 못 본 카드로 바로 만드는 것은 대화 쪽에서 막는다(첫 카드·종류·가사가 바뀐 카드는 먼저 보인다). */
-async function muMake() {
+async function muMake(again) {   // again: 지난 곡의 「다시 만들기」 — 그때 보낸 그 내용으로
   if (AITabs.isBusy()) return;
   if (!muProxy()) {
     muTalk.push({ role: 'assistant', note: true, text: MU_MSG.needPw, suggestions: window.SeedanceGate ? [ACT_LOGIN] : [] });
@@ -10386,19 +10424,29 @@ async function muMake() {
     setAIStatus('error', MU_MSG.needPw);
     return;
   }
-  if (!muBriefReady(muBrief)) { setAIStatus('error', '아직 정할 게 남았어요. 어떤 음악인지 대화로 마저 정해 주세요.'); $('muChatInput').focus(); return; }
-  /* 카드를 낸 뒤 메이커 영상 길이를 바꿨으면 자동 길이를 다시 계산해 새 카드로 보인다 — 보내는 값은 늘 마지막 카드 그대로 */
-  const fresh = muCompose(muBrief);
-  if (fresh.duration !== muBrief.duration || fresh.durationNote !== muBrief.durationNote) {
-    muBrief = fresh;
-    muCardSig = JSON.stringify(fresh);
-    muTalk.push({ role: 'assistant', card: Object.assign({}, fresh) });
-    muRenderTalk(); muRenderGo();
+  if (!again && !muBriefReady(muBrief)) { setAIStatus('error', '아직 정할 게 남았어요. 어떤 음악인지 대화로 마저 정해 주세요.'); $('muChatInput').focus(); return; }
+  /* 카드를 낸 뒤 메이커 영상 길이를 바꿨으면 자동 길이를 다시 계산해 새 카드로 보이고 멈춘다 — 본 카드 그대로만 보낸다 (다음에 누르면 만든다) */
+  if (!again) {
+    const fresh = muCompose(muBrief);
+    if (fresh.duration !== muBrief.duration || fresh.durationNote !== muBrief.durationNote) {
+      muBrief = fresh;
+      muCardSig = JSON.stringify(fresh);
+      muTalk.push({ role: 'assistant', card: Object.assign({}, fresh) });
+      muTalk.push({ role: 'assistant', note: true, text: `영상 길이가 바뀌어 음악 길이를 ${muLen(fresh.duration)}로 다시 계산했어요. 새 카드를 보고 「${ACT_MAKE}」를 다시 눌러 주세요.`, suggestions: [ACT_MAKE] });
+      muRenderTalk(); muRenderGo();
+      setAIStatus('default', '음악 길이를 다시 계산했어요. 새 카드를 보고 다시 눌러 주세요.');
+      return;
+    }
   }
-  const credentials = readDeepSeekCredentials();   // 비밀번호 로그인이면 키 칸에 통행증이 들어 있다
-  if (!credentials) return;
-  const pass = credentials.apiKey;
-  const brief = Object.assign({}, muBrief);
+  /* 수노 만들기에 필요한 것은 통행증뿐이다 (DeepSeek 모델 칸은 보지 않는다) — 비밀번호 로그인이면 키 칸에 통행증이 들어 있다 */
+  const pass = muPassQuiet();
+  if (!pass) {
+    muTalk.push({ role: 'assistant', note: true, text: MU_MSG.pass, suggestions: window.SeedanceGate ? [ACT_RELOGIN] : [] });
+    muRenderTalk();
+    setAIStatus('error', MU_MSG.pass);
+    return;
+  }
+  const brief = Object.assign({}, again || muBrief);
   const myGen = muTalkGen;
   await runAIJob(async () => {
     muThinking = '수노 상태를 확인하고 있어요';
@@ -10421,7 +10469,7 @@ async function muMake() {
     if (myGen !== muTalkGen) return;   // 기다리는 사이 대화를 비웠으면(로그아웃) 새 대화에 끼워 넣지 않는다 — 곡은 왼쪽 목록에 나온다
     const taskId = muText(String(r.taskId == null ? '' : r.taskId), 120);
     if (!taskId) throw muError('서버가 작업 번호를 주지 않았어요. 잠시 뒤 왼쪽 「🎵 음악」 목록을 확인해 주세요.');
-    muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title, duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: brief.lyrics || '', style: brief.style || '' });
+    muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title, duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: brief.lyrics || '', style: brief.style || '', brief: Object.assign({}, brief), errs: 0, warn: '' });
     if (brief.kind === 'song') muSaveLyrics(taskId, brief.lyrics, brief.style);
     muTalk.push({ role: 'assistant', job: taskId });
     const usage = Number(r.dailyLimit) > 0 ? ` 오늘 팀 ${Number(r.usedToday) || 0}/${Number(r.dailyLimit)}` : '';
@@ -10439,11 +10487,11 @@ async function muMake() {
 }
 
 /* ---------- 대화 ---------- */
-const MU_OPENING = '영상 배경음악(가사 없음)이나 가사 있는 노래를 만들어요. 어떤 영상에 쓸지, 분위기, 길이, 가사가 있는지 편하게 말해 주세요. 메이커에 기획이나 컷이 있으면 그걸 보고 먼저 제안해 드려요. 장르·분위기·템포·악기 같은 칸은 꼭 채우되, 칸에 들어갈 말은 영상·기획에 맞게 새로 지어 수노 프롬프트로 만들고, 수노 최신 모델(V6)로 그대로 만들어요. 한 번 만들면 2곡이 나와요.';
+const MU_OPENING = '영상 배경음악(가사 없음)이나 가사 있는 노래를 만들어요. 어떤 영상에 쓸지, 분위기, 가사가 있는지 편하게 말해 주세요 (배경음악이면 길이도). 메이커에 기획이나 컷이 있으면 그걸 보고 먼저 제안해 드려요. 장르·분위기·템포·악기 같은 칸은 꼭 채우되, 칸에 들어갈 말은 영상·기획에 맞게 새로 지어 수노 프롬프트로 만들고, 수노 최신 모델(V6)로 그대로 만들어요. 한 번 만들면 2곡이 나와요.';
 const MU_RULES = [
   '너는 짧은 영상에 쓸 음악을 함께 정하는 음악 도우미다. 사용자는 개발자가 아닌 한국 사람이고 휴대폰으로도 쓴다. 한국어로, 짧고 친절한 해요체로, 어려운 말 없이 답한다. reply는 마크다운 없는 일반 텍스트로 짧게.',
   '만들 수 있는 것은 두 가지다: "bgm" = 영상 배경음악(가사·목소리 없는 연주곡), "song" = 가사 있는 노래. 음악은 수노(Suno) 최신 모델 V6로 만들고, 한 번 만들면 2곡이 나온다.',
-  '꼭 필요한 것만 묻는다: 어떤 영상에 쓸지, 분위기, 길이, 가사가 있는지. 질문은 한 번에 한두 개. [컨텍스트]에 메이커 기획·컷이 있으면 먼저 그걸 보고 어울리는 음악을 바로 제안한다(묻기 전에 초안을 낸다). 사용자가 맡기면 빈 칸은 네가 채운다.',
+  '꼭 필요한 것만 묻는다: 어떤 영상에 쓸지, 분위기, 가사가 있는지 — 배경음악(bgm)이면 길이도. 가사 있는 노래(song)는 길이를 묻지 않고 length를 auto로 둔다: 노래 영상의 길이는 노래를 만든 뒤 기획에서 정한다(노래가 먼저). 사용자가 먼저 노래 길이를 말했을 때만 그 길이를 고른다. 질문은 한 번에 한두 개. [컨텍스트]에 메이커 기획·컷이 있으면 먼저 그걸 보고 어울리는 음악을 바로 제안한다(묻기 전에 초안을 낸다). 사용자가 맡기면 빈 칸은 네가 채운다.',
   '음악은 [축 계약]의 두 가지로 정한다. (1) axes = 고정 축: 종류·모델·길이·목소리·수노 변주·스타일 세기·실험성. 보기 key만 고른다(하나씩). (2) slots = 칸: 장르·분위기·템포·악기 같은 칸마다 짧은 영어 구절을 네가 직접 지어 쓴다. 메이커가 칸 글과 고른 보기의 text를 정해진 순서(styleOrder)로 이어 수노 스타일 프롬프트를 만들고, 카드에 보인 그대로 수노에 보낸다. 그러니 스타일 문장을 따로 쓰지 않는다.',
   '칸 쓰기 규칙: 칸 글은 이 영상·기획·대화에 맞게 새로 짓는다. examples는 쓰는 모양을 보여 주는 예시일 뿐 — 그대로 베끼지 말고 이 음악에 맞게 구체적으로 쓴다(예: 바닷가 새벽 장면이면 mood에 "quiet dawn by the sea, hopeful"). 칸 하나는 영어로 짧게, slotMaxChars(60자) 안쪽, 쉼표로 2~4개 낱말까지(칸에 max가 있으면 그 글자 수까지 — 빼는 소리 200자). 칸의 hint를 지킨다. 대괄호 같은 기호는 쓰지 않는다. only "song"인 칸은 노래에만 쓴다.',
   '꼭 채울 칸(required): genre·mood·tempo·inst, 노래면 lang도 — 그리고 노래면 목소리(vocal 축)를 꼭 고른다. tempo 칸에는 "NN BPM" 숫자(40~220 사이 숫자 하나)를 꼭 넣는다(예: "relaxed, 85 BPM") — 메이커가 그 숫자로 노래 길이를 계산한다. lang 칸을 비우면 기본값(Korean lyrics)으로 돌아간다. 나머지 칸(시대 느낌·조성·음색·부르는 방식·짜임·흐름·끝맺음·소리 질감·쓰임·빼는 소리)도 이 음악에 맞으면 채운다 — 흐름·끝맺음·소리 질감·쓰임은 웬만하면 채운다. 맞는 말이 없을 때만 비워 둔다.',
@@ -10576,7 +10624,7 @@ function muJobBubble(taskId, locked) {
     list.forEach(text => {
       const chip = muEl('button', `ai-chip${text === ACT_AGAIN ? ' action' : ''}`, text);
       chip.type = 'button'; chip.disabled = locked;
-      chip.addEventListener('click', () => muSend(text));
+      chip.addEventListener('click', () => (text === ACT_AGAIN && job.brief ? muMake(job.brief) : muSend(text)));   // 이 곡을 그때 내용 그대로 다시 (지금 대화의 정한 음악이 아니라)
       actions.appendChild(chip);
     });
     box.appendChild(actions);
@@ -10591,7 +10639,7 @@ function muJobBubble(taskId, locked) {
   if (!job.done && !job.gaveUp && !playable.length) {
     box.classList.add('typing');
     box.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
-    box.appendChild(document.createTextNode(`음악을 만들고 있어요 — ${label} (보통 1~3분)`));
+    box.appendChild(document.createTextNode(`음악을 만들고 있어요 — ${label} (보통 1~3분)${job.warn ? ` · 상태 확인이 잘 안 돼요: ${job.warn}` : ''}`));
     return box;
   }
   box.appendChild(document.createTextNode(job.done && !playable.length ? `음악은 다 만들었는데 들을 파일을 받지 못했어요 — ${label}. 잠시 뒤 왼쪽 「🎵 음악」 목록에서 눌러 보세요.`
@@ -10726,11 +10774,13 @@ async function muSend(presetText) {
     const hadCard = !!muCardSig;
     const prevKind = muBrief ? muBrief.kind : '';
     const prevLyrics = muBrief ? muBrief.lyrics.replace(MU_END_RE, '') : '';
+    const prevBody = muBrief ? JSON.stringify(muRequestBody(muBrief)) : '';   // 수노에 보낼 값 전부
     let heldMake = false;
     if (payload) {
       muBrief = muNormalizeBrief(payload.brief, muBrief);
       /* 사용자가 못 본 것 — 첫 카드, 이번 답에서 바뀐 종류나 가사 — 은 카드부터 보이고 묻는다 (만들기에 확인 창이 없어 이것이 유일한 멈춤) */
-      const unseen = !muBrief || !hadCard || muBrief.kind !== prevKind || muBrief.lyrics.replace(MU_END_RE, '') !== prevLyrics;
+      const unseen = !muBrief || !hadCard || muBrief.kind !== prevKind || muBrief.lyrics.replace(MU_END_RE, '') !== prevLyrics
+        || JSON.stringify(muRequestBody(muBrief)) !== prevBody;
       heldMake = payload.make === true && unseen;
       wantMake = payload.make === true && !unseen;
       modelReady = payload.ready === true || payload.make === true;
@@ -10751,7 +10801,7 @@ async function muSend(presetText) {
       muTalk.push({ role: 'assistant', card: Object.assign({}, muBrief) });
     }
     if (heldMake && ready) muTalk.push({ role: 'assistant', note: true, suggestions,   // 빠른 답은 마지막 말풍선을 따른다
-      text: `${hadCard ? '종류나 가사가 바뀌어서 새 카드부터 보여 드려요' : '처음 정한 음악이라 카드부터 보여 드려요'}. 살펴보고 「${ACT_MAKE}」를 누르면 만들어요.` });
+      text: `${hadCard ? '정한 내용이 바뀌어서 새 카드부터 보여 드려요' : '처음 정한 음악이라 카드부터 보여 드려요'}. 살펴보고 「${ACT_MAKE}」를 누르면 만들어요.` });
     setAIStatus('default', wantMake && ready ? '음악을 만들 준비를 합니다...'
       : ready ? `다 정해졌어요. 「${ACT_MAKE}」를 누르면 만들어요.` : '정할 게 남았어요. 대화로 마저 정해요.');
   }, [credentials.apiKey], {
@@ -10795,6 +10845,9 @@ window.addEventListener('seedance:logout', () => {
 });
 /* 로그인: 보내는 곳(비밀번호 로그인인지)이 바뀔 수 있다 → 지난 목록을 지우고, 이 탭을 보고 있으면 다시 본다 */
 window.addEventListener('seedance:login', () => {
+  /* 통행증이 끝나 끊겼거나 확인을 멈춘 작업 — 다시 로그인했으니 다시 확인한다 */
+  muJobs.forEach(job => { if (!job.done && !job.failed && (job.lost || job.gaveUp)) { job.lost = ''; job.gaveUp = false; job.started = Date.now(); job.errs = 0; job.warn = ''; } });
+  muSchedulePoll();
   muListGen++; muItems = []; muOpen.clear(); muListNote = '';
   if (muShown()) muLoadList(); else muRenderList();
   muRenderTalk(); muRenderGo();
@@ -10838,7 +10891,7 @@ let pending = [];           // 보낼 사진 (data URL)
 let range = null;           // 막대에서 끄는 중인 구간 { start, end } (손을 떼면 엔진에 알린다)
 let progress = '';          // 영상 창이 알려 준 차례 한 줄
 let previewing = null;      // 이어보기 { parts, at }
-const fmt = sec => `${Math.floor(sec / 60)}:${String(Math.round(sec) % 60).padStart(2, '0')}`;
+const fmt = sec => { const s = Math.max(0, Math.round(Number(sec) || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };   // 반올림 먼저 (59.6초 → 1:00)
 const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text != null) node.textContent = text; return node; };
 const send = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
 function engine() { try { return window.SeedanceMV ? window.SeedanceMV.view() : null; } catch (error) { console.warn('[노래 영상] 엔진을 읽지 못했어요:', error && error.name); return null; } }
@@ -11191,7 +11244,13 @@ function makeVideo(parts) {
   if (!v || !v.open || !v.finalized) return;
   stopListen();
   /* 영상 창이 편마다 노래를 자를 수 있게 이 곡의 주소를 먼저 넘긴다 (탭끼리는 이벤트로만) */
-  if (v.url) send('seedance:song-for-video', { from: 'music', title: (v.song && v.song.title) || song.title, url: v.url, seconds: (v.song && v.song.seconds) || songSeconds() });
+  send('seedance:song-for-video', { from: 'music', title: (v.song && v.song.title) || song.title, url: v.url || '', seconds: (v.song && v.song.seconds) || songSeconds() });   // 주소가 없으면 영상 창이 앞 곡을 버린다
+  /* 메이커가 다른 내용(프리셋 등)으로 바뀌었으면 편을 먼저 다시 띄운다 — 아니면 영상 창이 편이 아닌 한 편짜리로 열린다 */
+  if (!v.shownPart) {
+    send('seedance:mv-part', { n: (parts && parts[0]) || 1 });
+    const again = engine();
+    if (!again || !again.shownPart) { showToast('편을 메이커에 띄우지 못했어요 — 다른 AI 작업이 끝난 뒤 다시 눌러 주세요', true); return; }
+  }
   send('seedance:make-video', { stay: true, parts: parts || null });
 }
 $('mvMake').addEventListener('click', () => makeVideo());
@@ -11983,7 +12042,7 @@ function checkReady() {
   }
   if (dlg.dataset.mode === 'parts') {
     const picked = pickedParts();
-    const chain = chainOn() ? loadChain(chainKey(partsPlan)) : null;
+    const chain = chainOn() ? planJobs(partsPlan) : null;
     const busyChain = !!chainRun && chainRun.session === session;
     const running = busyChain && !!chain && chainRun.key === chain.key;
     /* 이어 만들기: 앞 편을 고르지 않았으면 앞 편이 이미 있어야(실패하지 않은 작업) 이어 붙일 수 있다 */
@@ -12059,7 +12118,7 @@ function chosenModel() {
   if (dlg && dlg.dataset.mode === 'finalize') return DEFAULT_MODEL.id;   // 초안 확정은 Seedance만
   const on = document.querySelector('input[name="hfModel"]:checked');
   const m = on ? VIDEO_MODELS.find(x => x.id === on.value) : null;
-  return m && modelUsable(m) ? m.id : DEFAULT_MODEL.id;
+  return m && modelUsable(m) ? m.id : defaultModelId();   // 못 쓰면 이 창의 기본 (노래 영상 편은 Happy Wan — 45초 편이 Seedance 로 나가지 않게)
 }
 /* 노래 영상의 편은 Happy Wan 을 먼저 고른다 (2026-12-08 사용자 결정 — Seedance · MAGI-2 도 선택지에는 남긴다). 못 쓰면 쓸 수 있는 첫 모델 */
 const MV_MODEL = 'happy_wan';
@@ -12152,7 +12211,7 @@ let partsPlan = null;            // 창을 연 때의 편 목록 { total, song, 
 const madeParts = new Set();     // 이번 탭에서 접수한 편 (프롬프트가 같으면 ✅)
 let song = null;                 // 붙일 노래 { title, url | file, seconds, buffer }
 const partSig = part => { let h = 5381; const s = `${part.seconds}|${part.prompt}`; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return `${part.n}:${h}`; };
-const fmtClock = seconds => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
+const fmtClock = seconds => { const s = Math.max(0, Math.round(Number(seconds) || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };   // 반올림 먼저 (179.7초 → 3:00)
 function songAllowed() { return routeMode() === 'server' && !!helper.server && Array.isArray(helper.features) && helper.features.includes('song-ref'); }
 /* 노래 구간을 넣어 마무리한 편이어야 노래를 붙인다 (프롬프트의 音频1 과 짝) */
 function partsHaveSong() { return !!partsPlan && partsPlan.parts.some(part => part.songFrom != null); }
@@ -12184,7 +12243,31 @@ function saveChain(chain) {
     localStorage.setItem(CHAIN_KEY, JSON.stringify({ chains: Object.fromEntries(keep) }));
   } catch (e) { /* 이 탭에서만 기억 */ }
 }
+/* 편 서명(편 번호·길이·프롬프트) → 작업 번호. 기획 전체의 열쇠(chainKey)는 한 편만 고쳐도 바뀌어 다른 편 기록까지 잃었다 —
+   이 기록은 그 편이 그대로면 남는다. 이어 만들기를 안 쓸 때도(한 편·PC 도우미) 새로 고침 뒤 「접수함」을 안다 */
+const PART_JOBS_KEY = 'seedance.partJobs.v1';
+function readPartJobs() { try { const saved = JSON.parse(localStorage.getItem(PART_JOBS_KEY) || 'null'); return saved && typeof saved === 'object' ? saved : {}; } catch (e) { return {}; } }
+function rememberPartJob(part, id) {
+  if (!id) return;
+  try {
+    const all = Object.assign(readPartJobs(), { [partSig(part)]: { id, at: Date.now() } });
+    const keep = Object.entries(all).sort((a, b) => (Number(b[1] && b[1].at) || 0) - (Number(a[1] && a[1].at) || 0)).slice(0, 80);
+    localStorage.setItem(PART_JOBS_KEY, JSON.stringify(Object.fromEntries(keep)));
+  } catch (e) { /* 이 탭에서만 기억 */ }
+}
+/* 이 기획의 편마다 작업 번호 — 기획 열쇠로 적은 것 + 편 서명으로 적은 것 */
+function planJobs(plan) {
+  const chain = loadChain(chainKey(plan));
+  const byPart = readPartJobs();
+  plan.parts.forEach(part => { if (!chain.jobs[part.n]) { const one = byPart[partSig(part)]; if (one && one.id) chain.jobs[part.n] = String(one.id); } });
+  return chain;
+}
 function jobStatus(id) { const item = id ? items.find(i => i.id === id) : null; return item ? String(item.status || '') : ''; }
+/* 노래(音频1)를 붙이지 못하는 편: 마무리한 프롬프트의 音频1 줄을 빼고 보낸다 — 있지도 않은 音频1 을 가리키면 모델이 헤맨다 */
+function withoutSongLines(prompt) {
+  return String(prompt || '').split('\n').filter(line => !line.startsWith('【参考素材】音频1'))
+    .map(line => (line.startsWith('【声音】') && line.includes('音频1') ? '【声音】不加背景音乐（之后会另外配上这首歌）。' : line)).join('\n');
+}
 /* 앞 편 참고 영상(视频1)을 프롬프트에 알린다 — 노래(音频1) 줄이 있으면 그 줄 앞에, 없으면 생성 목표 다음 줄에 */
 function withPrevLine(prompt, n, seconds) {
   const line = `视频1是第${n}段成片的最后${seconds}秒。本段紧接视频1的最后一个画面继续，人物、服装、发型、场景、光线和天气与视频1一致，不重复视频1里的镜头。`;
@@ -12277,15 +12360,15 @@ function renderParts() {
   if (!list || !partsPlan) return;
   const before = new Map(Array.from(list.querySelectorAll('input[type=checkbox]')).map(input => [Number(input.dataset.n), input.checked]));
   list.textContent = '';
-  const chain = chainOn() ? loadChain(chainKey(partsPlan)) : null;
+  const jobs = planJobs(partsPlan).jobs;   // 이어 만들기가 아니어도 (새로 고친 뒤에도) 이미 만든 편은 고르지 않는다
   partsPlan.parts.forEach(part => {
     const made = madeParts.has(partSig(part));
-    const job = chain ? chain.jobs[part.n] : '';
+    const job = jobs[part.n] || '';
     const status = job ? jobStatus(job) : '';
     const failed = FAIL_STATES.includes(status);
     const row = el('label', 'hf-part');
     const box = document.createElement('input'); box.type = 'checkbox'; box.dataset.n = String(part.n);
-    box.checked = before.has(part.n) ? before.get(part.n) : chain ? !job || failed : !made;   // 처음에는 아직 안 만든(이어 만들기: 실패한) 편만 고른다
+    box.checked = before.has(part.n) ? before.get(part.n) : job ? failed : !made;   // 처음에는 아직 안 만든(또는 실패한) 편만 고른다
     box.addEventListener('change', () => { checkReady(); updateCost(); });
     row.appendChild(box);
     row.appendChild(el('span', '', `${part.n}편 · ${part.start}~${part.start + part.seconds}초 (${part.seconds}초)`));
@@ -12381,8 +12464,8 @@ async function generateParts() {
     draft: !!modelSpec(model).draft && !chained && $('hfDraft').checked, images: refs.slice()   // 이어 만들기는 초안 없이 (다음 편이 초안 화질을 참고하게 된다)
   };
   const server = routeMode() === 'server';
-  const chain = chained ? loadChain(chainKey(partsPlan)) : null;
-  const record = chain || loadChain(chainKey(partsPlan));   // 편마다 어느 작업인지 늘 적어 둔다 (음악 탭의 편 한 번에 내려받기·이어보기)
+  const chain = chained ? planJobs(partsPlan) : null;
+  const record = chain || planJobs(partsPlan);   // 편마다 어느 작업인지 늘 적어 둔다 (음악 탭의 편 한 번에 내려받기·이어보기)
   const run = { key: chain ? chain.key : '', session, stop: false, text: '', wake: null };
   if (chained) { chainRun = run; chainError = ''; }
   const mine = creating = { session };
@@ -12418,9 +12501,15 @@ async function generateParts() {
         }
         prev = { job: prevId, seconds: PREV_SECONDS };
       }
+      if (done > 0 && partsPlan && partsPlan.ctx && window.SeedancePartBatch) {
+        let now;
+        try { now = window.SeedancePartBatch(partsPlan.ctx, part.n); } catch (e) { now = undefined; }
+        if (now !== undefined && now !== (part.batch || '')) throw Object.assign(new Error(`기획이 바뀌어 ${part.n}편부터는 보내지 않았어요 — 새 기획으로 「🎞 영상 만들기」를 다시 눌러 주세요.`), { stopped: true, changed: true });
+      }
       const label = `${part.n}편 ${tune ? '노래 자르고 ' : ''}접수하는 중… (${done + 1}/${picked.length})`;
       if (left) status(label); else go.textContent = label;
-      const body = Object.assign({ model, prompt: adaptPrompt(model, prev ? withPrevLine(part.prompt, part.n - 1, PREV_SECONDS) : part.prompt), duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
+      const text = !tune && part.songFrom != null ? withoutSongLines(part.prompt) : part.prompt;
+      const body = Object.assign({ model, prompt: adaptPrompt(model, prev ? withPrevLine(text, part.n - 1, PREV_SECONDS) : text), duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
       if (prev) body.prev = prev;
       if (tune) body.audio = await songClip(tune, songFrom + part.start, part.seconds);
       if (mine.session !== session) return;
@@ -12442,7 +12531,7 @@ async function generateParts() {
         if (run.stop) throw Object.assign(new Error('멈췄어요.'), { stopped: true });
         if (left) status(label); else go.textContent = label;
       }
-      record.jobs[part.n] = String(made.id || ''); saveChain(record);   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)
+      record.jobs[part.n] = String(made.id || ''); saveChain(record); rememberPartJob(part, String(made.id || ''));   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)
       if (mine.session !== session) return;
       madeParts.add(partSig(part));
       done += 1;
@@ -12463,7 +12552,7 @@ async function generateParts() {
   } catch (error) {
     if (mine.session !== session) return;
     const head = done ? `${done}편은 접수했어요. ` : '';
-    failure = error.stopped ? `${head}멈췄어요 — 「🎞 만들기」에서 남은 편을 이어 만들 수 있어요.` : head + (server && error.unknown && !error.code
+    failure = error.changed ? head + String(error.message) : error.stopped ? `${head}멈췄어요 — 「🎞 만들기」에서 남은 편을 이어 만들 수 있어요.` : head + (server && error.unknown && !error.code
       ? '팀 영상 서버의 답을 받지 못해 이 편이 접수됐는지 모르겠어요. 「🎞 생성 결과」 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.'
       : String(error.message || error));
     if (left) chainError = failure;
@@ -12500,7 +12589,7 @@ $('hfSongStart').addEventListener('input', () => renderSong());
 window.addEventListener('seedance:song-for-video', event => {
   const d = (event && event.detail) || {};
   if (d.from === 'video') return;
-  if (!/^https:\/\//i.test(String(d.url || ''))) return;
+  if (!/^https:\/\//i.test(String(d.url || ''))) { if (d.from === 'music') song = null; return; }   // 주소 없는 곡 — 앞 곡을 이 곡의 편에 붙이지 않는다
   song = { title: String(d.title || '노래').slice(0, 80), url: String(d.url), seconds: Math.round(Number(d.seconds)) || 0 };
   if (!$('hfConfirm').hidden) { renderSong(); updateCost(); }
 });
@@ -12752,7 +12841,7 @@ window.SeedancePartVideos = () => {
   let plan = null;
   try { plan = window.SeedanceVideoPlan ? window.SeedanceVideoPlan() : null; } catch (e) { plan = null; }
   if (!plan || !Array.isArray(plan.parts) || !plan.parts.length) return [];
-  const jobs = loadChain(chainKey(plan)).jobs;
+  const jobs = planJobs(plan).jobs;
   return plan.parts.map(part => {
     const id = jobs[part.n] || '';
     const item = id ? items.find(i => String(i.id) === String(id)) : null;
