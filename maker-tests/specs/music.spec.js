@@ -22,7 +22,7 @@ const SONG = {
   slots: { genre: 'Korean ballad', mood: 'warm, comforting', tempo: 'slow, 72 BPM', inst: 'piano, strings', timbre: 'soft warm vocals', lang: 'Korean lyrics', form: 'short verse-chorus song' },
   title: '천천히 걸어가요', lyrics: LYRICS, detail: '', durationSec: 0
 };
-const SONG_STYLE = 'Korean ballad, warm, comforting, slow, 72 BPM, piano, strings, female vocals, soft warm vocals, Korean lyrics, short verse-chorus song';
+const SONG_STYLE = 'Korean ballad, warm, comforting, slow, 72 BPM, piano, strings, soft warm female vocals, Korean lyrics, short verse-chorus song';
 const withAxes = (brief, axes, more = {}) => Object.assign({}, brief, { axes: Object.assign({}, brief.axes, axes) }, more);
 const withSlots = (brief, slots, more = {}) => Object.assign({}, brief, { slots: Object.assign({}, brief.slots, slots) }, more);
 
@@ -408,7 +408,7 @@ test('음악 탭: 길이를 정한 노래는 가사 줄 수를 그 길이에 맞
 });
 
 test('음악 탭: AI가 brief를 일부만 돌려줘도 정한 음악을 지우지 않고, 부딪히는 빼는 소리는 버린다', async ({ page }) => {
-  const SINGRAP_STYLE = 'Korean ballad, warm, comforting, slow, 72 BPM, piano, strings, female vocals, soft warm vocals, sung hooks with rap verses, Korean lyrics, short verse-chorus song';
+  const SINGRAP_STYLE = 'Korean ballad, warm, comforting, slow, 72 BPM, piano, strings, soft warm female vocals, sung hooks with rap verses, Korean lyrics, short verse-chorus song';
   const st = await setup(page, { replies: [
     { reply: '가사를 써 봤어요.', suggestions: [], brief: Object.assign({}, SONG, { lyrics: `${LYRICS}\n[ End ]\n[End]` }), ready: true, make: false },
     /* 바뀐 것만: 제목 · 길이(숫자 하나로) · 부르는 방식 · 빼는 소리 — 종류·가사·장르는 빠졌다 */
@@ -533,7 +533,7 @@ test('음악 탭: 칸 글 다듬기 — 긴 템포도 BPM은 지키고, 낱말 �
     prod: 'sparse mix, no drums',                                                         // 「no drums」는 넣는 소리가 아니다
     exclude: 'drums, vocal harmonies, string, nursery-rhyme feel, childish sing-song, screaming'   // drums 는 남고, string 은 악기 칸의 strings 와 부딪혀 버린다 · 81자 — 다른 칸(60자)과 달리 200자까지라 뒤쪽도 남는다
   });
-  const STYLE = 'Korean ballad, acoustic, a warm and gently swaying ocean breeze sunset atmosphere, relaxed, swaying like a slow beach walk, 85 BPM, warm piano, soft strings, female vocals, soft warm vocals, Korean lyrics, short verse-chorus song, clean ending, no fade-out, sparse mix, no drums';
+  const STYLE = 'Korean ballad, acoustic, a warm and gently swaying ocean breeze sunset atmosphere, relaxed, swaying like a slow beach walk, 85 BPM, warm piano, soft strings, soft warm female vocals, Korean lyrics, short verse-chorus song, clean ending, no fade-out, sparse mix, no drums';
   const STYLE2 = STYLE.replace('relaxed, swaying like a slow beach walk, 85 BPM', '96 BPM');
   const NEG = 'drums, vocal harmonies, nursery-rhyme feel, childish sing-song, screaming';
   const st = await setup(page, { replies: [
@@ -1493,4 +1493,43 @@ test('음악감독 S3: 새로 고친 뒤 목록에서 다시 열어도 적어 �
   await page.locator('#muList .mu-to-video').first().click();
   await expect.poll(() => page.evaluate(() => window.__songs.length)).toBe(1);
   expect((await page.evaluate(() => window.__songs[0])).concept).toBe(CONCEPT_NOTE);
+});
+
+/* ---- 목소리는 한 구절로 (S1) ---- */
+async function makeSong(page, brief) {
+  const st = await setup(page, { replies: [{ reply: '초안이에요.', suggestions: [], brief, ready: true, make: false }] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  await idle(page);
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.click('#muGo');
+  await expect.poll(() => st.generate.length).toBe(1);
+  return st.generate[0];
+}
+
+test('음악감독 S1: 음색 칸의 남녀 말은 걷어내고 목소리 축과 한 구절로 — 남성이면 soft male vocals', async ({ page }) => {
+  const sent = await makeSong(page, withAxes(withSlots(SONG, { timbre: 'soft female vocals' }), { vocal: ['male'] }));
+  expect(sent.style).toContain('soft male vocals');
+  expect(sent.style).not.toContain('female');
+  expect(sent.style.match(/vocals/g)).toHaveLength(1);
+  expect(sent.vocalGender).toBe('m');
+});
+
+test('음악감독 S1: 듀엣이면 지난 단일 성별 빼기를 걷어내고, 한 성별로 정했을 때 사용자가 쓴 빼기는 둔다', async ({ page }) => {
+  const duet = await makeSong(page, withAxes(withSlots(SONG, { exclude: 'male vocals, heavy drums' }), { vocal: ['duet'] }));
+  expect(duet.style).toContain('soft warm male and female duet vocals');
+  expect(duet.negativeTags).toBe('heavy drums');
+});
+
+test('음악감독 S1: 여성으로 정한 노래의 「male vocals」 빼기는 그대로 간다', async ({ page }) => {
+  const sent = await makeSong(page, withSlots(SONG, { exclude: 'male vocals' }));
+  expect(sent.negativeTags).toBe('male vocals');
+});
+
+test('음악감독 S1: 목소리 규칙과 음색·부르는 방식 칸 안내가 AI에게 간다', async ({ page }) => {
+  const st = await setup(page);
+  await talkUntilCard(page);
+  const system = st.chats[0].messages[0].content;
+  expect(system).toContain('목소리 결 형용사만 1~3개 — 남녀 말은 쓰지 않는다');
+  expect(system).toContain('"gentle verses, belted chorus"');
+  expect(system).toContain('[Verse 1: male] [Verse 2: female] [Chorus: both]');
 });

@@ -9900,8 +9900,8 @@ const MU_SLOTS = Object.freeze([
   { id: 'tempo', title: '템포', required: true, hint: '"NN BPM" 숫자를 꼭 넣는다 (40~220 사이 숫자 하나, 자동 길이 계산에 쓴다)', examples: ['slow, 72 BPM', 'relaxed, 85 BPM', 'upbeat, 115 BPM'] },
   { id: 'key', title: '조성', examples: ['major key', 'minor key'] },
   { id: 'inst', title: '악기', required: true, hint: '악기 이름을 2~4개 댄다', examples: ['soft piano, warm strings', 'acoustic guitar, light percussion', 'gayageum, daegeum flute', 'electric piano, dusty drums'] },
-  { id: 'timbre', title: '목소리 음색', only: 'song', examples: ['soft warm vocals', 'airy breathy vocals', 'powerful belting vocals', 'trot-style vibrato vocals'] },
-  { id: 'delivery', title: '부르는 방식', only: 'song', examples: ['sung vocals', 'sung hooks with rap verses', 'spoken word vocals'] },
+  { id: 'timbre', title: '목소리 음색', only: 'song', hint: '목소리 결 형용사만 1~3개 — 남녀 말은 쓰지 않는다. 메이커가 목소리 축과 이어 한 구절로 만든다', examples: ['soft, warm', 'airy, breathy', 'powerful belting', 'trot-style vibrato'] },
+  { id: 'delivery', title: '부르는 방식', only: 'song', hint: '랩·낭독·주고받기·부분별 창법처럼 보통 노래와 다를 때만', examples: ['sung hooks with rap verses', 'gentle verses, belted chorus', 'call-and-response chorus'] },
   { id: 'lang', title: '가사 언어', only: 'song', required: true, examples: ['Korean lyrics', 'Korean lyrics with some English phrases'] },
   { id: 'form', title: '짜임', hint: '노래면 가사 꼬리표 순서도 이대로', examples: ['verse-chorus structure', 'short catchy jingle', 'verse-chorus with a bridge', 'seamless loopable groove', 'chorus-first short song', 'hook-verse-hook jingle'] },
   { id: 'flow', title: '흐름', examples: ['gradual build-up to a warm climax', 'steady consistent energy', 'gently winding down', 'soft verses, big chorus, stripped bridge'] },
@@ -10116,7 +10116,16 @@ function muFitText(sec, budget, bare) {
 function muCompose(source) {
   const axes = source.axes, slots = source.slots || {}, kind = axes.kind[0];
   const texts = [];
+  /* 목소리는 한 구절로 — 음색 형용사 + 목소리 축 (soft warm female vocals). 음색 칸의 남녀·vocals 말은 걷어낸다 */
+  const vocalOpt = kind === 'song' ? muOption('vocal', muPick(axes, 'vocal')[0]) : null;
+  let vocalPhrase = '';
+  if (vocalOpt) {
+    const vt = (slots.timbre || '').replace(/\b(?:female|male|duet|group|children'?s?)\b/ig, ' ').replace(/\b(?:vocals?|voice)\b/ig, ' ').replace(/\s*,\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    vocalPhrase = vt ? `${vt} ${vocalOpt.text}` : vocalOpt.text;
+  }
   MU_STYLE_ORDER.forEach(id => {
+    if (vocalPhrase && id === 'vocal') { texts.push(vocalPhrase); return; }
+    if (vocalPhrase && id === 'timbre') return;
     if (MU_SLOT.has(id)) { if (slots[id]) texts.push(slots[id]); return; }
     muPick(axes, id).forEach(key => { const option = muOption(id, key); if (option && option.text) texts.push(option.text); });
   });
@@ -10179,7 +10188,8 @@ function muCompose(source) {
     model: param('model') || 'V6',
     style: muCutList(style, MU_LIMITS.style),
     lyrics,
-    negativeTags: muCutList(muExcludes(slots, [vocal ? vocal.text : '', source.detail || '']).join(', '), MU_LIMITS.negativeTags),
+    /* 듀엣·떼창이면 지난 단일 성별 빼기(male vocals·female vocals)는 맞지 않아 걷어낸다. 한 성별로 정했을 때 사용자가 쓴 것은 그대로 둔다 */
+    negativeTags: muCutList(muExcludes(slots, [vocalPhrase, source.detail || '']).filter(item => !(['duet', 'group'].includes(muPick(axes, 'vocal')[0]) && /^(?:fe)?male vocals?$/i.test(item))).join(', '), MU_LIMITS.negativeTags),
     duration, durationNote, lyricBudget, fitText,
     hookAt: span ? span.start : -1, hookEnd: span ? span.end : -1, hookLimit, hookLate: !!span && span.start > hookLimit,
     vocalGender: vocal && vocal.param ? vocal.param : '',
@@ -10750,6 +10760,8 @@ const MU_RULES = [
   '음악은 [축 계약]의 두 가지로 정한다. (1) axes = 고정 축: 종류·모델·길이·목소리·수노 변주·스타일 세기·실험성. 보기 key만 고른다(하나씩). (2) slots = 칸: 장르·분위기·템포·악기 같은 칸마다 짧은 영어 구절을 네가 직접 지어 쓴다. 메이커가 칸 글과 고른 보기의 text를 정해진 순서(styleOrder)로 이어 수노 스타일 프롬프트를 만들고, 카드에 보인 그대로 수노에 보낸다. 그러니 스타일 문장을 따로 쓰지 않는다.',
   '칸 쓰기 규칙: 칸 글은 이 영상·기획·대화에 맞게 새로 짓는다. examples는 쓰는 모양을 보여 주는 예시일 뿐 — 그대로 베끼지 말고 이 음악에 맞게 구체적으로 쓴다(예: 바닷가 새벽 장면이면 mood에 "quiet dawn by the sea, hopeful"). 칸 하나는 영어로 짧게, slotMaxChars(60자) 안쪽, 쉼표로 2~4개 낱말까지(칸에 max가 있으면 그 글자 수까지 — 빼는 소리 200자). 칸의 hint를 지킨다. 대괄호 같은 기호는 쓰지 않는다. only "song"인 칸은 노래에만 쓴다.',
   '꼭 채울 칸(required): genre·mood·tempo·inst, 노래면 lang도 — 그리고 노래면 목소리(vocal 축)를 꼭 고른다. tempo 칸에는 "NN BPM" 숫자(40~220 사이 숫자 하나)를 꼭 넣는다(예: "relaxed, 85 BPM") — 메이커가 그 숫자로 노래 길이를 계산한다. lang 칸을 비우면 기본값(Korean lyrics)으로 돌아간다. 나머지 칸(시대 느낌·조성·음색·부르는 방식·짜임·흐름·끝맺음·소리 질감·쓰임·빼는 소리)은 귀로 들리는 차이를 하나 더할 때만 채운다. 다른 칸과 같은 뜻을 되풀이하는 말(분위기에 calm을 썼는데 쓰임에 relaxing background)이나 귀에 안 들리는 쓰임새(for a cafe ad, for Instagram)는 쓰지 않는다. 쓰임은 소리로 바꿔 쓴다(나레이션 밑 → sparse, soft dynamics · 광고 첫머리 → punchy opening hook). 서로 부딪히는 말(slow인데 110 BPM 넘음, upbeat인데 90 BPM 밑, lo-fi와 polished studio, 1980s와 modern 2020s)은 하나만 남긴다. 수노 변주가 exact면 수노는 스타일 글을 고치지 않고 그대로 쓴다. 그러니 [컨텍스트]의 "수노에 보낼 스타일"은 쉼표 항목 15개·450자 안쪽을 목표로 하고(경험상 목표 — 공식 상한은 1000자), 앞쪽 세 항목(장르·시대·분위기)에 이 음악의 정체를 담는다. 노래의 짜임(form) 칸은 짧게 쓴다 — 실제 짜임은 가사 꼬리표가 정한다.',
+  /* 듀엣 꼬리표 배역은 커뮤니티 경험 — 되면 좋고, 안 될 수 있다 */
+  '목소리: 노래면 concept의 화자에 맞춰 vocal 축을 고른다. timbre 칸에는 나이·질감·거리감 같은 목소리 결 형용사만 쓰고 남녀 말은 쓰지 않는다(예: "warm mature, intimate") — 메이커가 vocal 축과 이어 한 구절로 만든다. delivery 칸은 랩·낭독·주고받기나 부분별 창법(예: "gentle verses, belted chorus")처럼 보통 노래와 다를 때만 쓴다. 듀엣이면 꼬리표에 부를 사람을 적는다(예: [Verse 1: male] [Verse 2: female] [Chorus: both]). 떼창(group)은 delivery에 "solo verses, group chorus"처럼 쓴다.',
   '빼는 소리(exclude 칸): 수노가 넣지 말아야 할 소리를 쉼표로 나눈 영어 낱말로, 200자 안쪽(스타일 문장이 아니라 따로 가서 다른 칸보다 길게 써도 된다). 다른 칸에 쓴 소리를 빼라고 하지 않는다(서로 부딪히면 메이커가 그 말을 버린다 — 실제로 보내는 값은 [컨텍스트]의 "수노에 보낼 빼는 소리" 줄). detail: 칸으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로, 200자 안쪽, 없으면 "".',
   '모델(model 축): 기본은 v6(최신). 사용자가 더 과감하고 개성 있게를 원하면 v6wild, 빠른 시안이면 v6mini.',
   '길이(length 축): 기본은 auto(자동) — 배경음악은 메이커 영상 길이 + 5초, 노래는 가사 줄 수와 tempo 칸의 BPM으로 메이커가 계산한다. 사용자가 길이를 말하면 맞는 보기를 고르고, 딱 맞는 보기가 없으면 custom과 durationSec(10~360 사이의 정수 초).',
