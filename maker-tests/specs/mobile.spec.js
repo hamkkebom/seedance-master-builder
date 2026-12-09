@@ -1,0 +1,140 @@
+import { test, expect } from '@playwright/test';
+import { blockNetwork, collectErrors, openMaker, MAKER_URL } from './helpers.js';
+
+/* 📱 휴대폰 다듬기 (2026-12-09 사용자 요청 "휴대폰 uiux 최적화") — 휴대폰 폭에서 모든 탭을 돌며 잰다:
+   옆으로 넘치지 않는다 · 입력창 글자 16px 이상(작으면 아이폰이 누를 때 확대) · 누르는 것은 높이 44px 이상.
+   데스크톱 폭에서는 아무것도 바뀌지 않는다. 외부 API는 부르지 않는다 */
+const PHONES = [{ width: 375, height: 812 }, { width: 360, height: 740 }];
+
+/* 지금 화면에 보이는 것만 잰다 */
+const measure = () => {
+  const shown = el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && (el.offsetParent !== null || cs.position === 'fixed'); };
+  const name = el => (el.id ? '#' + el.id : el.tagName.toLowerCase() + '.' + String(el.className).trim().split(/\s+/).join('.')) + ' ' + Math.round(el.getBoundingClientRect().width) + 'x' + Math.round(el.getBoundingClientRect().height);
+  const typed = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]), select, textarea';
+  const tappable = 'button, a[href], summary, [role=tab], [role=button], label.btn, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]), select';
+  return {
+    sideways: document.documentElement.scrollWidth > window.innerWidth + 1,
+    smallText: Array.from(document.querySelectorAll(typed)).filter(shown).filter(el => parseFloat(getComputedStyle(el).fontSize) < 16).map(name),
+    /* 노래 구간 손잡이(.mv-handle)는 보이는 크기는 작고 누르는 자리만 넓다 — music-tab-plan.spec.js 에서 따로 잰다 */
+    smallTap: Array.from(document.querySelectorAll(tappable)).filter(shown).filter(el => !el.matches('.mv-handle') && el.getBoundingClientRect().height < 43.5).map(name)
+  };
+};
+const CLEAN = { sideways: false, smallText: [], smallTap: [] };
+const setKey = page => page.evaluate(() => { const el = document.getElementById('aiApiKey'); el.value = 'sk-test-live-0000'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
+
+for (const size of PHONES) {
+  test(`휴대폰 ${size.width}px: 시작 화면(로그인)이 넘치지 않고 입력창은 16px·단추는 44px 이상이다`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await blockNetwork(page);
+    await page.goto(MAKER_URL);
+    await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+    await expect(page.locator('#keyGate')).toBeVisible();
+    const gate = () => page.evaluate(() => {
+      const card = document.querySelector('#keyGate .gate-card').getBoundingClientRect();
+      const parts = Array.from(document.querySelectorAll('#keyGate input, #keyGate button')).filter(el => el.offsetParent !== null);
+      return {
+        fits: card.left >= 0 && card.right <= window.innerWidth + 1 && card.bottom <= window.innerHeight + 1,
+        smallText: parts.filter(el => el.matches('input') && parseFloat(getComputedStyle(el).fontSize) < 16).map(el => el.id),
+        smallTap: parts.filter(el => el.getBoundingClientRect().height < 43.5).map(el => el.id)
+      };
+    });
+    expect(await gate()).toEqual({ fits: true, smallText: [], smallTap: [] });
+    await page.click('#gateTabKey');
+    expect(await gate()).toEqual({ fits: true, smallText: [], smallTap: [] });
+  });
+
+  test(`휴대폰 ${size.width}px: 모든 AI 탭과 아래 탭바의 세 화면이 넘치지 않고 입력창은 16px·누르는 것은 44px 이상이다`, async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.setViewportSize(size);
+    await openMaker(page);
+    const seen = {};
+    await page.locator('.pane-tab[data-pane="make"]').click();
+    const tabs = await page.locator('#aiTabs .ai-tab').evaluateAll(list => list.map(el => el.id));
+    expect(tabs.length).toBeGreaterThanOrEqual(5);
+    for (const id of tabs) {
+      await page.click('#' + id);
+      seen[id] = await page.evaluate(measure);
+    }
+    await page.click('#aiTabChat');
+    await page.locator('.pane-tab[data-pane="axes"]').click();
+    await page.click('#railTabPlan');
+    seen.plan = await page.evaluate(measure);
+    await page.click('#railTabAxes');
+    await page.evaluate(() => { document.querySelectorAll('#leftRail details').forEach(el => { el.open = true; }); });
+    seen.axes = await page.evaluate(measure);
+    await page.locator('.pane-tab[data-pane="out"]').click();
+    seen.out = await page.evaluate(measure);
+    for (const key of Object.keys(seen)) expect(seen[key], key).toEqual(CLEAN);
+    /* 축 보기(칩)도 손가락으로 고를 만한 높이 */
+    await page.locator('.pane-tab[data-pane="axes"]').click();
+    const chip = await page.locator('#slots .opt').first().boundingBox();
+    expect(chip.height).toBeGreaterThanOrEqual(40);
+    expect(errors).toEqual([]);
+  });
+
+  test(`휴대폰 ${size.width}px: 대화 입력창은 글 쓰는 칸이 한 줄을 통째로 쓰고, 사진·보내기 단추는 그 아래 줄에 있다`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openMaker(page);
+    await page.locator('.pane-tab[data-pane="make"]').click();
+    for (const [tab, input, send] of [['#aiTabChat', '#aiChatInput', '#aiChatSendBtn'], ['#aiTabUpgrade', '#upChatInput', '#upChatSendBtn'], ['#aiTabBoard', '#sbChatInput', '#sbChatSendBtn'], ['#aiTabMusic', '#muChatInput', '#muChatSendBtn']]) {
+      await page.click(tab);
+      const box = await page.locator(input).boundingBox();
+      const btn = await page.locator(send).boundingBox();
+      expect(box.width, input).toBeGreaterThan(size.width - 90);      // 전에는 138px (사진·음성·보내기와 한 줄)
+      expect(btn.y, send).toBeGreaterThanOrEqual(box.y + box.height - 1);
+      expect(btn.x + btn.width, send).toBeLessThanOrEqual(size.width);
+    }
+    /* 긴 글을 써도 화면이 옆으로 밀리지 않고, 보낼 수 있다 */
+    await page.click('#aiTabChat');
+    await page.route('https://api.deepseek.com/**', route => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '네, 알겠어요.', suggestions: ['더 밝게', '컷을 5개로'], plan: {} }) } }] }) }));
+    await setKey(page);
+    await page.fill('#aiChatInput', '할머니가 손녀에게 보내는 따뜻한 영상을 만들고 싶어요. 길이는 15초쯤, 마지막에 웃는 얼굴로 끝나면 좋겠어요.');
+    await page.click('#aiChatSendBtn');
+    await expect(page.locator('#aiChatLog')).toContainText('네, 알겠어요.');
+    await expect(page.locator('#aiChatSuggest .ai-chip').first()).toBeVisible();
+    expect(await page.evaluate(measure)).toEqual(CLEAN);
+  });
+  test(`휴대폰 ${size.width}px: 기획 대화는 화면을 꽉 채운다 — 입력창이 아래 탭바 바로 위에 붙고 그 사이에 빈칸이 없다`, async ({ page }) => {
+    /* 2026-12-09 사용자 지적: "기획대화 보면 꽉 채우면 되는데 빈칸이 왜 필요해?" — 대화창이 남는 높이를 다 쓴다 */
+    await page.setViewportSize(size);
+    await openMaker(page);
+    await page.locator('.pane-tab[data-pane="make"]').click();
+    await page.click('#aiTabChat');
+    const fill = () => page.evaluate(() => {
+      const box = sel => document.querySelector(sel).getBoundingClientRect();
+      return {
+        gap: Math.round(box('.pane-tabs').top - box('#aiChatComposer').bottom),          // 입력창 ~ 탭바
+        logToInput: Math.round(box('#aiChatComposer').top - box('#aiChatLog').bottom),      // 대화창 ~ 입력창 (겹치지 않는다)
+        log: Math.round(box('#aiChatLog').height),
+        pageScrolls: document.documentElement.scrollHeight > window.innerHeight + 1
+      };
+    });
+    const empty = await fill();
+    expect(empty.gap).toBeGreaterThanOrEqual(0);
+    expect(empty.gap).toBeLessThanOrEqual(56);          // 전에는 200px 가까이 비어 있었다
+    expect(empty.logToInput).toBeGreaterThanOrEqual(0);
+    expect(empty.log).toBeGreaterThan(size.height - 154 - 61 - 320);
+    expect(empty.pageScrolls).toBe(false);
+    /* 다른 탭은 그대로 (꽉 채우기는 기획 대화만) — 돌아와도 다시 꽉 찬다 */
+    await page.click('#aiTabMusic');
+    await page.click('#aiTabChat');
+    expect(await fill()).toEqual(empty);
+  });
+}
+
+test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — 입력창 글자·단추 높이·입력창 한 줄 배치가 그대로', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openMaker(page);
+  const r = await page.evaluate(() => {
+    const px = (sel, prop) => getComputedStyle(document.querySelector(sel))[prop];
+    const input = document.getElementById('aiChatInput').getBoundingClientRect();
+    const send = document.getElementById('aiChatSendBtn').getBoundingClientRect();
+    return {
+      chatFont: px('#aiChatInput', 'fontSize'), keyFont: px('#aiApiKey', 'fontSize'),
+      btnTall: px('#presetBtn', 'minHeight') === '44px', chipTall: px('#slots .opt', 'minHeight') === '40px', iconW: px('#aiChatAttachBtn', 'width'),
+      oneRow: send.top < input.bottom && send.left >= input.right - 1
+    };
+  });
+  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true });
+});

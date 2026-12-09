@@ -115,6 +115,32 @@ test('노래 영상 기획: 구간 막대 — 30초가 넘으면 45초씩 편으
   expect(errors).toEqual([]);
 });
 
+test('노래 영상 기획: 휴대폰 폭(375px)에서 구간 손잡이는 보이는 크기보다 넓게 눌리고, 기획 화면이 옆으로 넘치지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openMaker(page);
+  const chats = [];
+  await page.route('https://api.deepseek.com/**', fakeAnswers(chats, [CONCEPTS]));
+  await page.evaluate(() => { const el = document.getElementById('aiApiKey'); el.value = 'sk-test-live-0000'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.locator('.pane-tab[data-pane="make"]').click();
+  await page.click('#aiTabMusic');
+  await openSongPlan(page);
+  await expect(page.locator('#mvLog')).toContainText('콘셉트 세 가지');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.locator('#mvHandleB').scrollIntoViewIfNeeded();
+  const r = await page.evaluate(() => {
+    const hit = (id, dx, dy) => { const b = document.getElementById(id).getBoundingClientRect(); const el = document.elementFromPoint(b.left + b.width / 2 + dx, b.top + b.height / 2 + dy); return el ? el.id : ''; };
+    const shown = el => el.offsetParent !== null;
+    return {
+      right: hit('mvHandleB', 16, 0), below: hit('mvHandleB', 0, 20), leftOfA: hit('mvHandleA', -16, 0),   // 손잡이(12×30) 바깥 16px·20px 도 손잡이가 받는다
+      sideways: document.documentElement.scrollWidth > window.innerWidth + 1,
+      small: Array.from(document.querySelectorAll('#mvView button:not(.mv-handle), #mvView summary')).filter(shown).filter(el => el.getBoundingClientRect().height < 43.5).map(el => el.id || el.className),
+      font: getComputedStyle(document.getElementById('mvInput')).fontSize,
+      inputWide: document.getElementById('mvInput').getBoundingClientRect().width > 280
+    };
+  });
+  expect(r).toEqual({ right: 'mvHandleB', below: 'mvHandleB', leftOfA: 'mvHandleA', sideways: false, small: [], font: '16px', inputWide: true });
+});
+
 test('노래 영상 기획: 마무리한 뒤 구간을 바꾸면 옛 편 프롬프트를 지우고 알린다 (만들기로 지난 구간이 나가지 않게)', async ({ page }) => {
   await openKeyMaker(page, [{ reply: '노래 12초부터 60초를 2편으로 나눠 짰어요.', suggestions: [], plan: PLAN60 }]);
   await stubComposer(page);

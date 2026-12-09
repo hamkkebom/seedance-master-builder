@@ -707,6 +707,13 @@ test('음악 탭: 휴대폰 폭(375px)에서도 결과 말풍선과 목록이 �
     };
   });
   expect(overflow).toEqual({ page: false, parts: [] });
+  /* 휴대폰 다듬기 (2026-12-09): 결과 말풍선의 누르는 것(내려받기·영상 기획·보내기·만들기)은 높이 44px 이상, 입력창 글자는 16px (작으면 아이폰이 확대) */
+  const touch = await page.evaluate(() => ({
+    small: Array.from(document.querySelectorAll('#aiPanelMusic .mu-job a[download], #aiPanelMusic .mu-job button, #muChatSuggest .ai-chip, #muChatSendBtn, #muGo, #muResetBtn, #muRefresh'))
+      .filter(el => el.offsetParent !== null && el.getBoundingClientRect().height < 43.5).map(el => el.className || el.id),
+    font: getComputedStyle(document.getElementById('muChatInput')).fontSize
+  }));
+  expect(touch).toEqual({ small: [], font: '16px' });
   /* 아래 탭바의 「음악」(왼쪽 열) → 목록의 곡을 펼쳐도 넘치지 않는다 */
   await page.locator('.pane-tab[data-pane="axes"]').click();
   await expect(page.locator('.pane-tab[data-pane="axes"]')).toContainText('음악');
