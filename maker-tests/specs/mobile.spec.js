@@ -43,12 +43,11 @@ for (const size of PHONES) {
     expect(await gate()).toEqual({ fits: true, smallText: [], smallTap: [] });
   });
 
-  test(`휴대폰 ${size.width}px: 모든 AI 탭과 아래 탭바의 세 화면이 넘치지 않고 입력창은 16px·누르는 것은 44px 이상이다`, async ({ page }) => {
+  test(`휴대폰 ${size.width}px: 모든 AI 탭과 ☰ 메뉴·기획 카드·세부 조정·프롬프트 화면이 넘치지 않고 입력창은 16px·누르는 것은 44px 이상이다`, async ({ page }) => {
     const errors = collectErrors(page);
     await page.setViewportSize(size);
     await openMaker(page);
     const seen = {};
-    await page.locator('.pane-tab[data-pane="make"]').click();
     const tabs = await page.locator('#aiTabs .ai-tab').evaluateAll(list => list.map(el => el.id));
     expect(tabs.length).toBeGreaterThanOrEqual(5);
     for (const id of tabs) {
@@ -56,17 +55,20 @@ for (const size of PHONES) {
       seen[id] = await page.evaluate(measure);
     }
     await page.click('#aiTabChat');
-    await page.locator('.pane-tab[data-pane="axes"]').click();
-    await page.click('#railTabPlan');
+    await page.click('#mkMenuBtn');
+    seen.menu = await page.evaluate(measure);
+    await page.click('.mk-item[data-mk="left"]');
+    await expect(page.locator('#railTabPlan')).toBeVisible();
     seen.plan = await page.evaluate(measure);
     await page.click('#railTabAxes');
     await page.evaluate(() => { document.querySelectorAll('#leftRail details').forEach(el => { el.open = true; }); });
     seen.axes = await page.evaluate(measure);
-    await page.locator('.pane-tab[data-pane="out"]').click();
+    await page.click('#mkBar [data-mk="out"]');
     seen.out = await page.evaluate(measure);
     for (const key of Object.keys(seen)) expect(seen[key], key).toEqual(CLEAN);
     /* 축 보기(칩)도 손가락으로 고를 만한 높이 */
-    await page.locator('.pane-tab[data-pane="axes"]').click();
+    await page.click('#mkMenuBtn');
+    await page.click('.mk-item[data-mk="axes"]');
     const chip = await page.locator('#slots .opt').first().boundingBox();
     expect(chip.height).toBeGreaterThanOrEqual(40);
     expect(errors).toEqual([]);
@@ -75,7 +77,6 @@ for (const size of PHONES) {
   test(`휴대폰 ${size.width}px: 대화 입력창은 글 쓰는 칸이 한 줄을 통째로 쓰고, 사진·보내기 단추는 그 아래 줄에 있다`, async ({ page }) => {
     await page.setViewportSize(size);
     await openMaker(page);
-    await page.locator('.pane-tab[data-pane="make"]').click();
     for (const [tab, input, send] of [['#aiTabChat', '#aiChatInput', '#aiChatSendBtn'], ['#aiTabUpgrade', '#upChatInput', '#upChatSendBtn'], ['#aiTabBoard', '#sbChatInput', '#sbChatSendBtn'], ['#aiTabMusic', '#muChatInput', '#muChatSendBtn']]) {
       await page.click(tab);
       const box = await page.locator(input).boundingBox();
@@ -95,16 +96,15 @@ for (const size of PHONES) {
     await expect(page.locator('#aiChatSuggest .ai-chip').first()).toBeVisible();
     expect(await page.evaluate(measure)).toEqual(CLEAN);
   });
-  test(`휴대폰 ${size.width}px: 기획 대화는 화면을 꽉 채운다 — 입력창이 아래 탭바 바로 위에 붙고 그 사이에 빈칸이 없다`, async ({ page }) => {
+  test(`휴대폰 ${size.width}px: 기획 대화는 화면을 꽉 채운다 — 입력창이 화면 맨 아래에 붙고 그 아래에 빈칸이 없다`, async ({ page }) => {
     /* 2026-12-09 사용자 지적: "기획대화 보면 꽉 채우면 되는데 빈칸이 왜 필요해?" — 대화창이 남는 높이를 다 쓴다 */
     await page.setViewportSize(size);
     await openMaker(page);
-    await page.locator('.pane-tab[data-pane="make"]').click();
     await page.click('#aiTabChat');
     const fill = () => page.evaluate(() => {
       const box = sel => document.querySelector(sel).getBoundingClientRect();
       return {
-        gap: Math.round(box('.pane-tabs').top - box('#aiChatComposer').bottom),          // 입력창 ~ 탭바
+        gap: Math.round(window.innerHeight - box('#aiChatComposer').bottom),          // 입력창 ~ 화면 아래 끝 (아래 탭바는 없앴다)
         logToInput: Math.round(box('#aiChatComposer').top - box('#aiChatLog').bottom),      // 대화창 ~ 입력창 (겹치지 않는다)
         log: Math.round(box('#aiChatLog').height),
         pageScrolls: document.documentElement.scrollHeight > window.innerHeight + 1
@@ -114,7 +114,7 @@ for (const size of PHONES) {
     expect(empty.gap).toBeGreaterThanOrEqual(0);
     expect(empty.gap).toBeLessThanOrEqual(56);          // 전에는 200px 가까이 비어 있었다
     expect(empty.logToInput).toBeGreaterThanOrEqual(0);
-    expect(empty.log).toBeGreaterThan(size.height - 154 - 61 - 320);
+    expect(empty.log).toBeGreaterThan(size.height - 260);   // 머리말 한 줄(54) + 입력창 — 아래 탭바·제목 줄을 없애 대화창이 100px 넘게 커졌다
     expect(empty.pageScrolls).toBe(false);
     /* 다른 탭은 그대로 (꽉 채우기는 기획 대화만) — 돌아와도 다시 꽉 찬다 */
     await page.click('#aiTabMusic');
@@ -122,40 +122,169 @@ for (const size of PHONES) {
     expect(await fill()).toEqual(empty);
   });
 
-  test(`휴대폰 ${size.width}px: 머리말은 두 줄(로고·단추 한 줄 + 탭)이고, 단추 넷이 옆으로 밀지 않고 다 보인다`, async ({ page }) => {
-    /* 2026-12-09 사용자 요청 "머리말도 줄여줘" — 전에는 제목·단추·탭 세 줄로 154px */
+  test(`휴대폰 ${size.width}px: 머리말은 한 줄 — 탭 다섯이 옆으로 밀지 않고 다 보이고, 나머지는 ☰ 메뉴 안에 있다`, async ({ page }) => {
+    /* 2026-12-09 사용자 지적 "상단에 불필요하거나 토글로 가릴 수 있는 것도 너무 많아" → 게임식 배치. 전에는 로고·단추 넷 + 탭 두 줄로 102px */
     await page.setViewportSize(size);
     await openMaker(page);
     const r = await page.evaluate(() => {
       const box = el => el.getBoundingClientRect();
-      const actions = document.querySelector('.header-actions');
-      const buttons = Array.from(actions.querySelectorAll(':scope > .btn, :scope > .preset-wrap > .btn'));
-      const top = box(buttons[0]).top;
+      const shown = el => !!el && el.getBoundingClientRect().height > 0 && getComputedStyle(el).display !== 'none';
+      const tabs = Array.from(document.querySelectorAll('#aiTabs .ai-tab'));
+      const menu = document.getElementById('mkMenuBtn');
       return {
         height: Math.round(box(document.querySelector('header')).height),
-        count: buttons.length,
-        oneRow: buttons.every(el => Math.abs(box(el).top - top) < 1) && Math.abs(box(document.querySelector('header .logo-mark')).top - top) < 30,
-        allShown: buttons.every(el => box(el).left >= 0 && box(el).right <= window.innerWidth + 1 && box(el).height >= 43.5 && box(el).width >= 43.5),
-        scrolls: actions.scrollWidth > actions.clientWidth + 1,
-        tabsBelow: box(document.getElementById('aiTabs')).top >= box(buttons[0]).bottom,
+        tabs: tabs.length,
+        oneRow: tabs.concat(menu).every(el => Math.abs(box(el).top - box(tabs[0]).top) < 1),
+        allShown: tabs.concat(menu).every(el => box(el).left >= 0 && box(el).right <= window.innerWidth + 1 && box(el).height >= 43.5 && box(el).width >= 43.5),
+        scrolls: document.querySelector('.top-tabs').scrollWidth > document.querySelector('.top-tabs').clientWidth + 1,
+        labels: tabs.map(el => getComputedStyle(el, '::after').content.replace(/"/g, '')),
+        named: tabs.every(el => (el.getAttribute('aria-label') || el.textContent).trim().length > 1),
+        gone: ['header h1', '#summaryToggleBtn', '#presetBtn', '#resetBtn', '.header-actions > a.btn', '.pane-tabs', '#aiPanelChat > .chat-top'].filter(sel => shown(document.querySelector(sel))),
         sideways: document.documentElement.scrollWidth > window.innerWidth + 1
       };
     });
-    expect(r.height).toBeLessThanOrEqual(110);
-    expect(r).toMatchObject({ count: 4, oneRow: true, allShown: true, scrolls: false, tabsBelow: true, sideways: false });
-    /* 줄어든 단추도 그대로 동작한다: 프리셋 목록이 화면 안에 뜬다 */
-    await page.click('#presetBtn');
+    expect(r.height).toBeLessThanOrEqual(60);
+    expect(r).toMatchObject({ tabs: 5, oneRow: true, allShown: true, scrolls: false, labels: ['대화', '업그레이드', '콘티', '음악', '결과'], named: true, gone: [], sideways: false });
+    /* ☰ 메뉴 — 감춘 것이 모두 들어 있고, 화면 안에 뜬다. Esc·바깥 누르기로 닫힌다 */
+    await page.click('#mkMenuBtn');
+    await expect(page.locator('#mkSheet')).toBeVisible();
+    await expect(page.locator('#mkMenuBtn')).toHaveAttribute('aria-expanded', 'true');
+    expect(await page.locator('#mkSheet .mk-item:visible').evaluateAll(list => list.map(el => el.dataset.mk))).toEqual(['left', 'out', 'axes', 'new', 'summary', 'preset', 'guide', 'connect', 'reset']);
+    const sheet = await page.locator('#mkSheet').boundingBox();
+    expect(sheet.x).toBeGreaterThanOrEqual(0);
+    expect(sheet.x + sheet.width).toBeLessThanOrEqual(size.width);
+    expect(sheet.y).toBeGreaterThanOrEqual(0);
+    expect(Math.round(sheet.y + sheet.height)).toBeLessThanOrEqual(size.height);
+    await expect(page.locator('#mkSheet .mk-item[data-mk="guide"]')).toHaveAttribute('href', 'README.html');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#mkSheet')).toBeHidden();
+    await page.click('#mkMenuBtn');
+    await page.locator('.mk-sheet-bg').click({ position: { x: 20, y: 80 } });
+    await expect(page.locator('#mkSheet')).toBeHidden();
+    /* 메뉴의 단추는 원래 단추를 대신 눌러 준다: 프리셋 목록이 화면 안에 뜨고, 현재 선택이 켜진다 */
+    await page.click('#mkMenuBtn');
+    await page.click('.mk-item[data-mk="preset"]');
+    await expect(page.locator('#presetPop')).toBeVisible();
     const pop = await page.locator('#presetPop').boundingBox();
     expect(pop.x).toBeGreaterThanOrEqual(0);
     expect(pop.x + pop.width).toBeLessThanOrEqual(size.width);
     expect(pop.y + pop.height).toBeLessThanOrEqual(size.height);
+    await page.click('#mkMenuBtn');
+    await page.click('.mk-item[data-mk="summary"]');
+    await expect(page.locator('#summaryToggleBtn')).toHaveAttribute('aria-pressed', 'true');
+    /* 「새 대화」는 자유대화에서만 */
+    await page.click('#aiTabMusic');
+    await page.click('#mkMenuBtn');
+    await expect(page.locator('.mk-item[data-mk="new"]')).toBeHidden();
+  });
+
+  test(`휴대폰 ${size.width}px: 아래 탭바 대신 실행 띠 — 대화 전에는 없고, 기획이 생기면 입력창 위에 「마무리」, 마무리하면 「복사」가 큰 단추로 뜬다`, async ({ page }) => {
+    /* 2026-12-09 사용자 지적 "하단의 기획카드·대화·프롬프트·복사도 복사나 생성 같은 큰 카드 말고는 사용도가 적어" */
+    const errors = collectErrors(page);
+    await page.setViewportSize(size);
+    await openMaker(page);
+    await page.click('#aiTabChat');
+    await expect(page.locator('#mkBar')).toBeHidden();          // 대화 전: 볼 것이 없으니 띠도 없다
+    await expect(page.locator('.pane-tabs')).toBeHidden();
+    const PLAN = { kind: '단편 드라마', goal: '유튜브 쇼츠', ratio: '9:16', duration: '15s', subject: '30대 여성', event: '연애운을 보고 안심한다', scene: '저녁 카페', dialog: '역시 좋네', tone: '따뜻함', hook: '', cta: '', ending: '웃는 얼굴',
+      cuts: [1, 2, 3, 4].map(i => ({ scene: '컷 ' + i, dialog: '', narration: false, camera: '고정', light: '', sound: '' })), photos: [], open: [], overrides: [], axes: { task: ['t2v'], duration: ['15s'], genre: ['drama'], lang: ['ko'] } };
+    await page.route('https://api.deepseek.com/**', route => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '15초에 4컷으로 짜 봤어요.', suggestions: ['더 밝게'], plan: PLAN }) } }] }) }));
+    await setKey(page);
+    await page.fill('#aiChatInput', '15초 카페 광고');
+    await page.click('#aiChatSendBtn');
+    const bar = page.locator('#mkBar');
+    await expect(bar.locator('[data-mk="finalize"]')).toBeVisible();
+    const look = () => page.evaluate(() => {
+      const box = sel => document.querySelector(sel).getBoundingClientRect();
+      const b = box('#mkBar'), c = box('#aiChatComposer');
+      return {
+        shown: Array.from(document.querySelectorAll('#mkBar [data-mk]')).filter(el => !el.hidden).map(el => el.dataset.mk),
+        aboveInput: b.bottom <= c.top + 1 && c.top - b.bottom < 16 && b.top >= box('#aiChatLog').bottom,
+        inside: b.left >= 0 && b.right <= window.innerWidth + 1,
+        big: Math.round(box('#mkBar .mk-big:not([hidden])').width),
+        small: Array.from(document.querySelectorAll('#mkBar [data-mk]')).filter(el => !el.hidden && (el.getBoundingClientRect().height < 43.5 || el.getBoundingClientRect().width < 43.5)).length,
+        pageScrolls: document.documentElement.scrollHeight > window.innerHeight + 1,
+        sideways: document.documentElement.scrollWidth > window.innerWidth + 1
+      };
+    });
+    const talking = await look();
+    expect(talking).toMatchObject({ shown: ['left', 'out', 'finalize'], aboveInput: true, inside: true, small: 0, pageScrolls: false, sideways: false });
+    expect(talking.big).toBeGreaterThan(150);                    // 큰 단추가 띠의 절반 넘게
+    await expect(bar.locator('[data-mk="left"] .mk-n')).toHaveText(/^\d+\/13$/);
+    /* 「마무리」는 원래 마무리 단추를 대신 누른다 (여기서는 눌린 것만 센다 — 실제 마무리는 chat 시험이 본다) */
+    await page.evaluate(() => { window.__fin = 0; document.getElementById('aiChatFinalizeBtn').addEventListener('click', e => { e.stopImmediatePropagation(); window.__fin += 1; }, true); });
+    await bar.locator('[data-mk="finalize"]').click();
+    expect(await page.evaluate(() => window.__fin)).toBe(1);
+    /* 📋 → 기획 카드 화면: 띠는 화면 아래에 붙고 「← 돌아가기」가 생긴다. 내용이 띠에 가리지 않게 아래를 비운다 */
+    await bar.locator('[data-mk="left"]').click();
+    await expect(page.locator('#railTabPlan')).toBeVisible();
+    await expect(page.locator('#aiChatComposer')).toBeHidden();
+    const sub = await page.evaluate(() => {
+      const b = document.getElementById('mkBar').getBoundingClientRect();
+      return { shown: Array.from(document.querySelectorAll('#mkBar [data-mk]')).filter(el => !el.hidden).map(el => el.dataset.mk), atBottom: Math.abs(b.bottom - window.innerHeight) < 1, room: parseFloat(getComputedStyle(document.body).paddingBottom) >= b.height - 1 };
+    });
+    expect(sub).toEqual({ shown: ['back', 'out'], atBottom: true, room: true });
+    /* 📄 → 프롬프트 화면: 「← 돌아가기」 + 큰 「복사」 (원래 복사 단추를 대신 누른다) */
+    await bar.locator('[data-mk="out"]').click();
+    await expect(page.locator('#promptOut')).toBeVisible();
+    expect(await bar.locator('[data-mk]:visible').evaluateAll(list => list.map(el => el.dataset.mk))).toEqual(['back', 'copy']);
+    await page.evaluate(() => { window.__copy = 0; document.getElementById('copyBtn').addEventListener('click', e => { e.stopImmediatePropagation(); window.__copy += 1; }, true); });
+    await bar.locator('[data-mk="copy"]').click();
+    expect(await page.evaluate(() => window.__copy)).toBe(1);
+    await bar.locator('[data-mk="back"]').click();
+    await expect(page.locator('#aiChatComposer')).toBeVisible();
+    expect((await look()).aboveInput).toBe(true);
+    /* 다른 화면에서 탭을 누르면 그 탭의 본 화면으로 돌아온다 */
+    await bar.locator('[data-mk="out"]').click();
+    await page.click('#aiTabChat');
+    await expect(page.locator('#aiChatComposer')).toBeVisible();
+    /* 마무리하면: 「마무리」 대신 큰 「복사」 — 추천 줄의 같은 단추(📋 프롬프트 복사)는 감춘다 */
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('seedance:finalized'));
+      document.getElementById('aiChatSuggest').innerHTML = '<button type="button" class="ai-chip action">📋 프롬프트 복사</button><button type="button" class="ai-chip">바꾸고 싶은 게 있어</button>';
+    });
+    await expect(bar.locator('[data-mk="copy"]')).toBeVisible();
+    const done = await look();
+    expect(done).toMatchObject({ shown: ['left', 'out', 'copy'], aboveInput: true, inside: true, small: 0, sideways: false });
+    await expect(page.locator('#aiChatSuggest .ai-chip').first()).toBeHidden();
+    await expect(page.locator('#aiChatSuggest .ai-chip').nth(1)).toBeVisible();
+    await bar.locator('[data-mk="copy"]').click();
+    expect(await page.evaluate(() => window.__copy)).toBe(2);
+    /* 다른 탭(음악): 띠가 화면 아래에 붙고 왼쪽 화면 이름이 그 탭 것으로 바뀐다 */
+    await page.click('#aiTabMusic');
+    await expect(bar).toHaveClass(/fixed/);
+    expect(await bar.locator('[data-mk]:visible').evaluateAll(list => list.map(el => el.dataset.mk))).toEqual(['left', 'out', 'copy']);
+    expect(await bar.locator('[data-mk="left"]').innerText()).toMatch(/음악/);
+    expect(await bar.locator('[data-mk="left"]').innerText()).not.toMatch(/기획 카드/);
+    /* 새 대화 → 다시 대화 전: 띠가 사라진다 */
+    await page.click('#aiTabChat');
+    page.once('dialog', d => d.accept());
+    await page.click('#mkMenuBtn');
+    await page.click('.mk-item[data-mk="new"]');
+    await expect(bar).toBeHidden();
+    await expect(page.locator('#aiChatLog .ai-msg.user')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test(`휴대폰 ${size.width}px: 게임식 배치 스크립트가 꺼져도(body.mk-on 없음) 예전 머리말 단추와 아래 탭바로 그대로 쓸 수 있다`, async ({ page }) => {
+    /* 메이커 기능 격리 원칙 — 새 배치는 그 스크립트가 끝까지 돈 뒤에만 켜진다 */
+    await page.setViewportSize(size);
+    await openMaker(page);
+    await page.evaluate(() => document.body.classList.remove('mk-on'));
+    await expect(page.locator('.pane-tabs')).toBeVisible();
+    await expect(page.locator('#presetBtn')).toBeVisible();
+    await expect(page.locator('#mkMenuBtn')).toBeHidden();
+    await expect(page.locator('#mkBar')).toBeHidden();
+    await page.locator('.pane-tab[data-pane="out"]').click();
+    await expect(page.locator('#promptOut')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)).toBe(false);
   });
 
   test(`휴대폰 ${size.width}px: 알림 말풍선은 화면 위쪽에 떠서 입력창·아래 단추를 가리지 않고, 긴 알림도 화면 밖으로 나가지 않는다`, async ({ page }) => {
     /* 2026-12-09 사용자 요청 — 전에는 아래 탭바 바로 위에 떠서 입력창·「이대로 만들기」를 몇 초씩 가렸다 */
     await page.setViewportSize(size);
     await openMaker(page);
-    await page.locator('.pane-tab[data-pane="make"]').click();
     await page.click('#aiTabChat');
     const shown = async msg => {
       await page.evaluate(m => showToast(m), msg);
@@ -168,7 +297,7 @@ for (const size of PHONES) {
         return {
           inside: t.left >= 0 && t.right <= window.innerWidth + 1 && t.top >= 0,
           top: t.bottom < window.innerHeight / 2,
-          covers: ['#aiChatComposer', '#aiChatSendBtn', '.pane-tabs'].filter(hits),
+          covers: ['#aiChatComposer', '#aiChatSendBtn'].filter(hits),
           passesTaps: getComputedStyle(document.getElementById('toast')).pointerEvents === 'none'
         };
       });
@@ -181,7 +310,6 @@ for (const size of PHONES) {
     /* 2026-12-09 사용자 요청 "모바일은 추천클릭을 한줄만 나오게 개수제한걸어" */
     await page.setViewportSize(size);
     await openMaker(page);
-    await page.locator('.pane-tab[data-pane="make"]').click();
     await page.click('#aiTabChat');
     await page.route('https://api.deepseek.com/**', route => route.fulfill({ status: 200, contentType: 'application/json',
       body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '네, 알겠어요.', suggestions: ['더 밝게', '컷을 5개로 늘려 줘', '마지막 대사를 바꿔 줘', '아주 길어서 한 줄에 다 들어가지 않는 추천 문장을 하나 더 넣어 봅니다'], plan: {} }) } }] }) }));
@@ -233,8 +361,9 @@ test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — �
       oneRow: send.top < input.bottom && send.left >= input.right - 1,
       title: parseFloat(px('header h1', 'fontSize')) > 12 && px('.header-actions > a.btn', 'fontSize') !== '0px',
       suggestMax: px('#aiChatSuggest', 'maxHeight'),
+      hud: ['#mkMenuBtn', '#mkBar', '#mkSheet', '.mk-sheet-bg'].filter(sel => px(sel, 'display') !== 'none'), tabText: parseFloat(px('#aiTabChat', 'fontSize')) > 10, chatTop: px('#aiPanelChat > .chat-top', 'display') !== 'none',
       toastBottom: px('#toast', 'bottom'), toastTop: px('#toast', 'top') === 'auto' || parseFloat(px('#toast', 'top')) > 200
     };
   });
-  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true, suggestMax: 'none' });
+  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true, suggestMax: 'none', hud: [], tabText: true, chatTop: true });
 });
