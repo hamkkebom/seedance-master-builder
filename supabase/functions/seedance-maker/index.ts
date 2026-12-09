@@ -8,6 +8,7 @@
 //   GEMINI_API_KEY     Gemini 키 (없으면 영상 업그레이드만 못 씀)
 //   SUNO_API_KEY       sunoapi.org 키 (없으면 음악 탭만 못 씀)
 //   SUNO_DAILY_LIMIT   하루 음악 만들기 횟수 — 팀 전체, 한 번에 2곡 (없으면 20, 0이면 막음)
+//   MAKER_ADMIN_PASSWORD  대화 기록을 보는 관리자 비밀번호 — 팀 비밀번호와 다르게, 12자 이상 (없으면 기록은 쌓이고 보기만 막힘)
 //
 // 경로 (함수 주소 뒤)
 //   POST /login                      { password } → { token, expiresAt, gemini }
@@ -24,7 +25,10 @@
 //   GET  /suno/lyrics-time?id=<taskId>&audio=<곡 id> → { words: [{ w, s, e }], cer } (수노 가사 시간 — 노래 영상 컷 맞추기)
 //   POST /suno/callback?seat=&sig=   수노가 완성 알림을 보내는 곳 — 서명이 맞으면 그 자리에 작업 번호만 채운다 (만들기 답을 못 받았을 때 대비).
 //                                    곡 상태는 메이커가 /suno/task 로 직접 본다
+//   POST /convo/log                  (Authorization: Bearer <통행증>) AI 대화 기록 하나를 남긴다 (같은 session 이면 새 내용으로 바꾼다)
+//   GET  /convo/export               (Authorization: Bearer <관리자 비밀번호>) 대화 기록 보기 — convo.ts 와 tools/convo-viewer.html
 import postgres from 'https://deno.land/x/postgresjs@v3.4.5/mod.js';
+import { makeConvo } from './convo.ts';
 
 const SESSION_HOURS = 12;
 const LOCK_WINDOW_MIN = 15;
@@ -149,7 +153,7 @@ async function login(req: Request) {
   const { locked, ok, mine, crowded } = await db().begin(async (t) => {
     await t`select pg_advisory_xact_lock(727274)`;
     const [{ mine, all }] = await t`
-      select count(*) filter (where client = ${who})::int as mine, count(*)::int as all
+      select count(*) filter (where client = ${who})::int as mine, count(*) filter (where client not like 'admin:%')::int as all
       from maker.login_attempts
       where ok = false and at > now() - make_interval(mins => ${LOCK_WINDOW_MIN})`;
     if (mine >= MAX_FAIL_PER_CLIENT) return { locked: true, ok: false, mine, crowded: false };
@@ -417,6 +421,8 @@ async function sunoList(req: Request) {
   return json(req, 200, { items }, { 'Cache-Control': 'no-store' });
 }
 
+const convo = makeConvo({ db, json, tokenValid, env, sha256, sameBytes, clientId });
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
   const url = new URL(req.url);
@@ -477,6 +483,7 @@ Deno.serve(async (req) => {
       if (rest === 'lyrics-time' && req.method === 'GET') return await sunoLyricsTime(req, url);
       return json(req, 404, { error: { message: '허용되지 않은 수노 경로입니다.' } });
     }
+    if (path.startsWith('convo/')) return await convo.route(req, path.slice('convo/'.length), url);
     return json(req, 404, { error: '없는 경로입니다.' });
   } catch (error) {
     console.error('[seedance-maker]', error instanceof Error ? error.name : 'error');

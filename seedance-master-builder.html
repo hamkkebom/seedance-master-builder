@@ -6852,6 +6852,7 @@ function touchMVIndex(id, drop, parts, tight) {   // parts: 이 곡에 마무리
     localStorage.setItem(MV_INDEX_KEY, JSON.stringify(list));
   } catch (error) { /* 무시 */ }
 }
+let chatConvoId = '';           // 대화 기록용 대화 번호 — 새 대화마다 새로, 저장본에 같이 둔다
 let chatSessionReady = false;   // 복원이 끝나기 전에는 저장하지 않는다 (빈 화면이 저장본을 지우지 않게)
 let chatFinalized = false;
 /* 메이커(축·장면·파라미터)의 지금 모습 — 맥락마다 따로 둔다 (오른쪽 프롬프트 칸은 탭마다 자기 것) */
@@ -6887,15 +6888,38 @@ function applyChatMaker(maker) {
     return true;
   } catch (error) { console.warn('[자유대화] 메이커 상태를 되살리지 못했습니다:', error && error.name); return false; }
 }
+/* 대화 기록(독립 스크립트 SeedanceConvoLog)에 지금 대화를 넘긴다 — 실패해도 대화·저장은 그대로 */
+function chatConvoLog() {
+  try {
+    if (!chatConvoId && chatMessages.length) chatConvoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const log = window.SeedanceConvoLog;
+    if (!log) return;
+    const mv = chatIsMV();
+    const applied = chatMessages.filter(message => message.applied).length;
+    log.save(mv ? 'mv' : 'chat', {
+      ctx: mv ? chatCtx : '',
+      start: chatConvoId,
+      applied: chatFinalized || applied ? `${chatFinalized ? 'f' : ''}${applied}` : '',
+      messages: chatMessages.map(message => ({ role: message.role, text: message.text || '', images: message.images || [], extra: message.applied ? { applied: message.applied } : null })),
+      final: {
+        finalized: chatFinalized, prompt: chatFinalized ? lastPromptCn : '', plan: chatPlan || null,
+        parts: (chatParts || []).map(part => ({ n: part.n, start: part.start, seconds: part.seconds, prompt: part.prompt || '' })),
+        song: chatSong ? { title: chatSong.title || '', seconds: chatSong.seconds || 0 } : null
+      },
+      choices: { model: (document.getElementById('aiModel') || {}).value || '' }
+    });
+  } catch (error) { /* 기록은 덤 */ }
+}
 function saveChatSession() {
   if (!chatSessionReady) return;
+  chatConvoLog();
   const key = chatStoreKey();
   try {
     if (!chatMessages.length) { localStorage.removeItem(key); return; }
     /* 노래 영상: 곡을 열기만 해서는 저장하지 않는다 (12곡 제한에 세어 다른 곡의 기획을 밀어내지 않게) — 첫 메시지나 기획부터 */
     if (chatIsMV() && !chatPlan && !chatMessages.some(message => message.role === 'user')) return;
     const data = {
-      v: 1, at: Date.now(), finalized: chatFinalized,
+      v: 1, at: Date.now(), finalized: chatFinalized, convo: chatConvoId,
       messages: chatMessages.map(message => ({ role: message.role, text: message.text || '', applied: message.applied || '', suggestions: message.suggestions || [], images: message.images || [] })),
       plan: chatPlan, overrides: Array.from(chatDefaultOverrides),
       song: chatSong, parts: chatParts, shownPart: chatShowsPart() ? chatShownPart : 0, review: chatMvReview,
@@ -6937,6 +6961,7 @@ function restoreChatSession(options) {
   if (data.plan) { try { chatPlan = normalizePlanCard(data.plan, null); } catch (error) { chatPlan = null; } }
   chatDefaultOverrides = new Set(Array.isArray(data.overrides) ? data.overrides : []);
   chatFinalized = !!data.finalized;
+  chatConvoId = typeof data.convo === 'string' ? data.convo.slice(0, 64) : '';
   chatMvReview = mvCleanReview(data.review);
   chatParts = Array.isArray(data.parts) && data.parts.length ? data.parts.filter(part => part && typeof part.prompt === 'string' && Number(part.seconds) > 0) : null;
   chatShownPart = Number(data.shownPart) || 0;
@@ -7716,6 +7741,7 @@ document.getElementById('aiChatInput').addEventListener('paste', event => {
    예전에는 메이커 선택을 남겨 두었는데, 대화마다 「현재 메이커 설정」을 AI에 함께 보내므로 새 대화에서도
    AI가 지난 영상을 이어서 말했다 (2026-12-03 사용자 제보: 새 대화인데 이전 내용을 기억함) */
 function clearMakerForNewChat() {
+  try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.claim(null); } catch (e) { /* 기록은 덤 */ }   // 대화 기록: 메이커를 비웠다 — 영상 만들기 기록을 받을 대화가 없다
   try {
     if (makerSongPart) setMakerSongPart(null);
     applyAIComposition({ axes: {}, content: {}, cast: [], timeline: [] });
@@ -7723,6 +7749,7 @@ function clearMakerForNewChat() {
   } catch (error) { console.warn('[새 대화] 메이커를 비우지 못했습니다:', error && error.message); }
 }
 function resetChat(statusText) {
+  chatConvoId = '';
   chatDefaultOverrides = new Set();
   chatMessages.length = 0;
   chatPendingImages = [];
@@ -7794,6 +7821,7 @@ function chatPartsMade() {
 /* 노래 길이(초) — 기획 카드가 노래 끝을 넘지 않게 normalizePlanCard 가 읽는다 (모르면 0) */
 window.mvSongSeconds = () => (chatIsMV() && chatSong ? Number(chatSong.seconds) || 0 : 0);
 function clearChatMemory() {
+  chatConvoId = '';
   chatDefaultOverrides = new Set();
   chatMessages.length = 0;
   chatPendingImages = [];
@@ -8023,6 +8051,7 @@ function mvSyncCtx() {
   try { restored = restoreChatSession({ skipMaker: !!makerShelf[target] }); } catch (error) { restored = false; }
   if (makerShelf[target]) applyChatMaker(makerShelf[target]);
   else if (!restored) clearMakerForNewChat();   // 처음 여는 곡: 빈 메이커 (자유대화의 프롬프트가 섞이지 않게)
+  if (makerShelf[target] || restored) try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.claim({ tab: chatIsMV() ? 'mv' : 'chat', ctx: chatIsMV() ? chatCtx : '' }); } catch (e) { /* 기록은 덤 */ }   // 대화 기록: 메이커의 주인이 이 대화로
   if (chatIsMV()) {
     if (mvSongInfo && mvSongInfo.url) chatSongUrl = mvSongInfo.url;   // 수노 주소는 바뀔 수 있다 — 방금 넘겨받은 주소로
     if (!chatSong && mvSongInfo) mvAdoptSong();
@@ -8160,6 +8189,7 @@ window.addEventListener('seedance:mv-reset', () => {
   mvChanged();
 });
 if (window.SeedanceTestPollMs) window.__mvTest = { mvLinesFromWords };   // 시험 전용
+if (window.SeedanceTestPollMs) window.__chatTest = { add: (...list) => { chatMessages.push(...list); }, save: saveChatSession, reset: resetChat };   // 시험 전용   // 시험 전용
 window.SeedanceMV = {
   view() {
     if (!chatIsMV()) return { open: false, wanted: mvWanted };
@@ -8224,6 +8254,7 @@ const upState = { source: '', link: '', file: null, url: '', seconds: 0, ratio: 
 /* 대화: 말풍선 목록 · 대화로 정리한 바꿀 점(brief) · 생각 중 말풍선 · 보내지 못한 글 */
 const UP_BRIEF_EMPTY = Object.freeze({ feedback: '', keep: '', seconds: null, format: '', keepVoice: false, usePhoto: false });
 let upChat = [];
+let upConvoId = '', upBuilt = 0;   // 대화 기록용 대화 번호 · 이 대화에서 B 프롬프트를 메이커에 넣은 횟수
 let upGen = 0;   // 영상 A를 비울 때마다 바뀐다 — 그 전에 시작한 분석·대화·프레임 읽기의 결과는 버린다
 let upBrief = Object.assign({}, UP_BRIEF_EMPTY);
 let upThinking = '';
@@ -8551,6 +8582,7 @@ function upClearSource() {
   upEl('upResult').textContent = '';   // 숨기기만 하면 다음 사람이 개발자 도구로 볼 수 있다
   upEl('upBuildBtn').disabled = true;
   upChat = [];
+  upConvoId = ''; upBuilt = 0;
   upBrief = Object.assign({}, UP_BRIEF_EMPTY);
   upFailedText = null;
   upAnalyzeFailed = false;
@@ -8587,7 +8619,27 @@ function upRenderSuggest(busy) {
   });
   document.querySelectorAll('#upChatLog .chat-failed .ai-chip').forEach(chip => { chip.disabled = locked; });
 }
+/* 대화 기록(독립 스크립트)에 이 탭의 대화를 넘긴다 — 영상 A 파일은 이름·크기만. 실패해도 이 탭은 그대로 */
+function upConvoLog() {
+  try {
+    const log = window.SeedanceConvoLog;
+    if (!upChat.length) return;
+    if (!upConvoId) upConvoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    if (!log) return;
+    log.save('upgrade', {
+      start: upConvoId,
+      applied: upBuilt ? String(upBuilt) : '',
+      messages: upChat.map(m => ({ role: m.role, text: m.text || '' })),
+      final: { prompt: upState.result ? lastPromptCn : '', brief: upBrief },
+      choices: {
+        source: upState.source, link: upState.link || '', file: upState.file ? { name: upState.file.name, size: upState.file.size, type: upState.file.type } : null,
+        seconds: upState.seconds || 0, ratio: upState.ratio || '', model: (document.getElementById('aiModel') || {}).value || ''
+      }
+    });
+  } catch (error) { /* 기록은 덤 */ }
+}
 function upRenderChat() {
+  upConvoLog();
   const log = upEl('upChatLog');
   log.textContent = '';
   const bubble = (className, text) => { const node = upNode('div', `ai-msg ${className}`, text); log.append(node); return node; };
@@ -9081,6 +9133,9 @@ async function upBuild() {
         .join('\n'),
       suggestions: upNeedsRefs(upState.result) ? [UP_ACTION_COPY] : [UP_ACTION_MAKE, UP_ACTION_COPY]
     });
+    upBuilt++;
+    upConvoLog();
+    try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.event('upgrade_build', { seconds, ratio, cuts: planCard.cuts.length, keepVoice: !!keepVoice, usePhoto: !!usePhoto, prompt: lastPromptCn }, { tab: 'upgrade' }); } catch (error) { /* 기록은 덤 */ }
     upStatus('success', `영상 B 프롬프트를 메이커에 적용했습니다 — ${seconds}초 · ${ratio} · 컷 ${planCard.cuts.length}개${refs}.`);
     showToast('🔁 영상 B 프롬프트를 적용했습니다');
   }, [geminiKey, credentials.apiKey], {
@@ -9214,6 +9269,7 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 let ready = false, boards = [], pollTimer = null, busy = false, costSeq = 0;
 let listOk = false, listedAt = 0, listFailed = false, listSeq = 0;   // listFailed: 마지막 불러오기가 실패했다 · listSeq: 늦게 온 옛 목록은 버린다   // 콘티 목록을 마지막으로 제대로 받았나 · 그때
 /* 대화: 말풍선 { role, text, suggestions, board: { id, style, count } } · 기획 카드 · 마지막으로 장면을 채운 카드 */
+let boardConvoId = '';   // 대화 기록용 대화 번호 — 새 대화마다 새로
 let talk = [], plan = null, composedSig = '', drawnSig = '', thinking = '', failedText = null, boardStyle = 'photo';
 /* 장면을 채운 그때의 메이커 서명 · 구성이 고른 축(다시 그려도 흔들리지 않게 — 기획 카드에는 넣지 않는다) · 대화 세대 */
 let composedMaker = '', pinnedAxes = {}, pinnedFor = '', talkGen = 0;
@@ -9380,6 +9436,7 @@ function needsCompose() { return !!plan && (planSig(plan) !== composedSig || mak
 /* 지금 콘티 대화를 비운다 (「＋ 새 대화」·로그아웃) — 응답을 기다리던 대화는 버린다 */
 function clearTalk() {
   talkGen++;
+  boardConvoId = '';
   talk = []; plan = null; composedSig = ''; drawnSig = ''; failedText = null; boardStyle = 'photo';
   composedMaker = ''; pinnedAxes = {}; pinnedFor = '';
   overrides.clear();
@@ -9538,6 +9595,7 @@ async function submit(style, cuts, layout, ratio, images, sig) {   // sig: 컷�
     if (gen !== session) return null;
     pending = null;
     saveTable(r.id, { at: Date.now(), style, ratio, sig, photos: images.length, rows: cuts.map(cut => ({ time: cut.time, cam: cut.cam, scene: cut.scene, dialog: cut.dialog })) });
+    try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.event('board_make', { id: r.id, style, ratio, sheet: layout.sheet, cuts: cuts.length, photos: images.length, prompt: JSON.parse(body).prompt }, { tab: 'board' }); } catch (e2) { /* 기록은 덤 */ }
     /* 같은 번호로 다시 보냈더니 목록에 이미 있던 콘티 번호가 왔다 = 앞서 누른 것이 접수돼 있었다.
        목록에 없던 번호면 서버가 이번에 새로 그린 것이다 → 보통 안내. 번호는 이제 버렸으니 다음 누르기는 새 요청이다 */
     const already = reused && !!r && listed.has(r.id);
@@ -9588,6 +9646,7 @@ async function draw() {
       Object.entries(result.value.axes).forEach(([axisId, keys]) => { pinnedAxes[axisId] = keys.slice(); });
       composedSig = planSig(plan);
       composedMaker = makerSig();
+      try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.claim({ tab: 'board' }); } catch (e) { /* 기록은 덤 */ }   // 대화 기록: 메이커의 주인이 콘티 대화로
     }
     const cuts = readCuts();
     const sig = makerSig();   // 컷을 읽은 지금 — 확인 창을 기다리는 사이 메이커가 바뀌어도 이 컷으로 그렸다고 남긴다
@@ -9726,7 +9785,22 @@ function renderSuggest(locked) {
     box.appendChild(chip);
   });
 }
+/* 대화 기록(독립 스크립트)에 이 탭의 대화를 넘긴다 — 실패해도 이 탭은 그대로 */
+function boardConvoLog() {
+  try {
+    if (!boardConvoId && talk.length) boardConvoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const log = window.SeedanceConvoLog;
+    if (!log) return;
+    log.save('board', {
+      start: boardConvoId,
+      messages: talk.map(m => ({ role: m.role, text: m.text || (m.board ? '[콘티 그림]' : ''), extra: m.board ? { board: m.board } : null })),
+      final: { plan: plan || null, style: boardStyle },
+      choices: { model: ($('aiModel') || {}).value || '' }
+    });
+  } catch (e) { /* 기록은 덤 */ }
+}
 function renderTalk(locked) {
+  boardConvoLog();
   const isLocked = typeof locked === 'boolean' ? locked : AITabs.isBusy() || busy;
   const log = $('sbChatLog');
   /* 위로 올려 읽는 중이면(목록을 6초마다 다시 볼 때) 자리를 지킨다 */
@@ -10000,6 +10074,7 @@ const MU_SLOT_DEFAULTS = Object.freeze({ lang: 'Korean lyrics' });
 /* 스타일 프롬프트를 잇는 순서 — 수노 안내대로 장르 → 분위기 → 템포 → 악기 → 목소리 → 짜임·흐름 → 소리 질감 → 쓰임 */
 const MU_STYLE_ORDER = ['kind', 'genre', 'era', 'mood', 'tempo', 'key', 'inst', 'vocal', 'timbre', 'delivery', 'lang', 'form', 'flow', 'ending', 'prod', 'use'];
 /* 대화: 말풍선 { role, text, suggestions } · 정한 음악 카드 { card } · 만들기 { job: 작업 번호 } · 알림 { note } */
+let muConvoId = '';   // 대화 기록용 대화 번호 — 새 대화마다 새로 (첫 답이 늘 같은 칩 대화끼리 섞이지 않게)
 let muTalk = [], muBrief = null, muCardSig = '', muThinking = '', muFailed = null, muFailedChip = false, muTalkGen = 0;
 /* 길이를 다시 계산해 새 카드를 붙인 시각 — 바로 이어진 두 번째 누름(두 번 누르기)이 새 카드를 보기도 전에 만들지 않게 잠깐 막는다 */
 let muUnsureAt = 0; const MU_UNSURE_MS = 30000; const muUnsure = () => Date.now() - muUnsureAt < MU_UNSURE_MS;   // 접수됐는지 모르는 만들기 뒤 잠시 막는다 (두 번 결제되지 않게)
@@ -10982,6 +11057,7 @@ async function muMake(again) {   // again: 지난 곡의 「다시 만들기」 
     const taskId = muText(String(r.taskId == null ? '' : r.taskId), 120);
     if (!taskId) throw muError('서버가 작업 번호를 주지 않았어요. 잠시 뒤 「🎵 음악」 목록을 확인해 주세요.', { unsure: true });
     const conceptNote = `${brief.concept || ''}${brief.hook ? ` · 훅 「${brief.hook}」` : ''}`.replace(/^ · /, '').slice(0, 300);   // 노래 영상 기획 AI에게 이벤트로만 넘긴다
+    try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.event('music_make', Object.assign({ taskId, again: !!again }, muRequestBody(brief)), { tab: 'music' }); } catch (e2) { /* 기록은 덤 */ }
     muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title, duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: brief.lyrics || '', style: brief.style || '', brief: Object.assign({}, brief), errs: 0, warn: '', concept: conceptNote });
     muSaveLyrics(taskId, brief.kind === 'song' ? brief.lyrics : '', brief.style, conceptNote);   // 배경음악도 기획 한 줄은 적어 둔다 (새로 고친 뒤 노래 영상 기획에 넘기게)
     /* 지난 곡을 그때 내용으로 다시 만들었으면 그 내용이 지금 정한 음악이 된다 — 이 곡의 고칠 점 칩·"다시 만들어 줘"가 방금 들은 곡을 고치게 (다른 카드로 만들지 않게) */
@@ -11412,7 +11488,27 @@ function muRenderSuggest(locked) {
     box.appendChild(chip);
   });
 }
+/* 대화 기록(독립 스크립트)에 이 탭의 대화를 넘긴다 — 카드는 수노에 보낼 내용 그대로. 실패해도 이 탭은 그대로 */
+function muConvoLog() {
+  try {
+    const log = window.SeedanceConvoLog;
+    if (!log) return;
+    if (!muConvoId && muTalk.length) muConvoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const body = b => { try { return muRequestBody(b); } catch (e) { return null; } };
+    log.save('music', {
+      start: muConvoId,
+      messages: muTalk.map(m => ({
+        role: m.note ? 'note' : m.role,
+        text: m.text || (m.card ? `[음악 카드] ${m.card.title || ''}` : m.job ? `[곡 만들기] ${m.job}` : ''),
+        extra: m.card ? { card: body(m.card) } : null
+      })),
+      final: { brief: muBrief ? body(muBrief) : null, concept: muBrief ? (muBrief.concept || '') : '', hook: muBrief ? (muBrief.hook || '') : '' },
+      choices: { model: ($('aiModel') || {}).value || '' }
+    });
+  } catch (e) { /* 기록은 덤 */ }
+}
 function muRenderTalk(locked) {
+  muConvoLog();
   const isLocked = typeof locked === 'boolean' ? locked : AITabs.isBusy();
   const log = $('muChatLog');
   /* 위로 올려 읽는 중이면(만드는 중 10초마다 다시 그릴 때) 자리를 지킨다 */
@@ -11460,6 +11556,7 @@ function muAutoGrow() {
 /* 지금 음악 대화를 비운다 (「＋ 새 대화」·로그아웃) — 답을 기다리던 대화와 만드는 중 확인은 버린다 */
 function muClearTalk() {
   muTalkGen++;
+  muConvoId = '';
   if (muTurnCtl) { muTurnCtl.abort(); muTurnCtl = null; }   // 답을 기다리던 DeepSeek 요청도 끊는다 (다음 사람이 AI 탭을 기다리지 않게)
   muThinking = '';
   muTalk = []; muBrief = null; muCardSig = ''; muFailed = null;
@@ -13365,6 +13462,12 @@ async function generateParts() {
         if (run.stop) throw Object.assign(new Error('멈췄어요.'), { stopped: true });
         if (left) status(label); else go.textContent = label;
       }
+      try {   // 대화 기록: 그 기획의 대화에 「이 편을 만들었다(다시 만들었다)」를 붙인다
+        const ctx = String(partsPlan.ctx || '');
+        if (window.SeedanceConvoLog) window.SeedanceConvoLog.event(record.jobs[part.n] ? 'video_part_remake' : 'video_part', {
+          id: made && made.id, part: part.n, parts: partsPlan.parts.length, seconds: part.seconds, model, chained: !!chained, song: !!tune, prompt: body.prompt
+        }, { tab: ctx.startsWith('mv:') ? 'mv' : 'chat', ctx: ctx.startsWith('mv:') ? ctx : '' });
+      } catch (e) { /* 기록은 덤 */ }
       record.jobs[part.n] = String(made.id || ''); saveChain(record); rememberPartJob(part, String(made.id || ''));   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)
       if (mine.session !== session) return;
       madeParts.add(partSig(part));
@@ -13614,6 +13717,11 @@ async function confirmGenerate() {
     const r = await call('/generate', { method: 'POST', body: text }, { long: true, requestId });
     if (mine.session !== session) return;
     pendingCreate = null;
+    try {   // 대화 기록: 메이커에 프롬프트를 넣은 대화(없으면 마지막으로 쓴 대화)에 「영상 만들기를 눌렀다」를 붙인다 (보낸 프롬프트·모델·길이 그대로, 사진은 수만)
+      if (window.SeedanceConvoLog) window.SeedanceConvoLog.event(finalize ? 'video_finalize' : 'video_make', finalize ? { id: r && r.id } : {
+        id: r && r.id, model: body.model, duration: body.duration, ratio: body.aspect_ratio, resolution: body.resolution, audio: body.generate_audio, draft: body.draft, photos: refs.length, prompt: body.prompt
+      }, { applied: true });
+    } catch (e) { /* 기록은 덤 */ }
     dlg.hidden = true;
     /* 같은 번호로 다시 보냈더니 목록에 이미 있던 영상 번호가 왔다 = 앞서 누른 것이 접수돼 있었다 (서버는 같은 번호에 같은 답을 준다).
        목록에 없던 번호면 서버가 이번에 새로 만든 것이다 (처음 요청이 서버에 닿지 않았거나, 서버가 다시 켜졌거나, 시간이 지났다) → 보통 안내.
@@ -14090,6 +14198,280 @@ AITabs.register({
     }
     setPane('make');
   });
+})();
+</script>
+<script>
+/* ================================================================
+   대화 기록 — 독립 스크립트 (2026-12-09 사용자 결정)
+   팀원이 메이커 AI와 나눈 대화(자유대화·노래 영상 기획·콘티·영상 업그레이드·음악)와 최종 결과·만들기 기록을
+   중계 서버(/convo/log)에 남긴다. 「이건 아니다」로 고친 과정과 마지막 선택을 보고 규칙·프롬프트를 고치는 데 쓴다.
+   관리자만 본다 (tools/convo-viewer.html · MAKER_ADMIN_PASSWORD).
+   · 비밀번호로 로그인했을 때만 기록하고 안내 한 줄을 띄운다 (「내 키로 로그인」은 기록도, 이 브라우저에 적는 것도, 안내도 없다)
+   · 이름은 받지 않는다 — 브라우저마다 무작위 번호 하나 (같은 사람의 대화끼리 묶는 데만)
+   · 비밀번호·키·통행증처럼 보이는 글자는 지우고, 사진·파일은 이름·크기·종류만 보낸다
+   · 무엇이 실패해도 조용히 넘어간다 — 이 스크립트가 고장 나도 메이커는 그대로 동작한다
+   · 로그아웃하면 기다리던 기록을 보내고, 이 브라우저에 적은 것과 메모리를 모두 비운다 (다음 사람에게 이어지지 않게)
+   탭이 쓰는 법 (없을 수도 있으니 늘 window.SeedanceConvoLog && … 로):
+     SeedanceConvoLog.save(tab, { ctx, start, applied?, messages: [{ role, text, images?, files?, extra? }], final, choices })
+       start  : 대화 하나의 번호 — 탭이 새 대화를 열 때마다 바꾼다 (기록 번호는 브라우저 번호와 이것으로 정해진다)
+       applied: 이 대화가 메이커에 프롬프트를 넣은 표시 — 바뀌면 메이커의 주인이 이 대화가 된다
+     SeedanceConvoLog.claim({ tab, ctx } | null)   — 메이커를 채운(또는 비운) 탭이 부른다
+     SeedanceConvoLog.event(type, detail, { tab, ctx } | { applied: true })
+       applied: 메이커의 주인 대화에 붙인다 (주인이 없으면 마지막으로 쓴 대화)
+   ================================================================ */
+(function convoLog() {
+  try {
+    const PROXY = typeof MAKER_PROXY_URL === 'string' ? MAKER_PROXY_URL.replace(/\/+$/, '') : '';
+    const PASS_RE = /^mk1\.\d{10,16}\.[0-9a-f]{64}$/;
+    const TABS = ['chat', 'mv', 'board', 'upgrade', 'music'];
+    const BROWSER_KEY = 'seedanceConvoBrowser';
+    const STORE_KEY = 'seedanceConvoSessions';
+    const KEEP = 60;                 // 이 브라우저가 기억하는 대화 수 (시작 시각·만들기 기록)
+    const STORE_MAX = 300 * 1024;    // 이 브라우저에 적는 크기 상한 — 다른 기능(편 기록·대화 저장)의 자리를 뺏지 않게
+    const EVENTS_MAX = 40;
+    const EVENT_STORE_TEXT = 3000;   // 이 브라우저에 적는 만들기 기록의 글 길이 (보내는 기록은 이 페이지에서 일어난 것이면 온전히)
+    const MAX_TEXT = 20000;
+    const MAX_BYTES = 560 * 1024;    // 보내는 기록 크기 (서버 상한 600KB 바이트 안쪽)
+    const LEAVE_BYTES = 60000;       // 창을 닫을 때 보내기는 브라우저가 모두 합쳐 64KB 까지만 받는다
+    const wait = () => Number(window.SeedanceConvoWaitMs) || 4000;
+    const NOTE_TEXT = '💬 AI와 나눈 대화는 메이커를 더 좋게 고치는 데 쓰려고 기록돼요 — 이름·비밀번호·사진 파일은 남기지 않아요.';
+    /* 서버(convo.ts)와 같은 규칙 — 비밀번호 말 뒤의 값은 「:」·「=」·「은/는/이/가」 뒤의 영문·숫자 값만 지운다 (「secret garden」 같은 말은 그대로) */
+    const longValue = m => (/\d/.test(m) && /[A-Za-z]/.test(m) ? '[긴 값 뺌]' : m);
+    const SECRET_RES = [
+      [/data:[\w.+-]+\/[\w.+-]+;base64,[A-Za-z0-9+/=\s]{16,}/g, '[파일 데이터 뺌]'],
+      [/mk1\.\d{10,16}\.[0-9a-f]{16,}/gi, '[통행증 뺌]'],
+      [/\bBearer\s+[^\s"']{8,}/gi, 'Bearer [뺌]'],
+      [/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}/g, '[키 뺌]'],
+      [/\bAIza[0-9A-Za-z_-]{20,}/g, '[키 뺌]'],
+      [/\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{20,}/g, '[키 뺌]'],
+      [/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, '[토큰 뺌]'],
+      [/((?:비밀\s*번호|비번|패스워드|암호|password|passwd|api\s*key|api\s*키|access\s*key|secret|시크릿|토큰|token)\s*(?:은|는|이|가|:|=|：)\s*)["'「]?[!#-&(-+\--~]{4,}/gi, '$1[뺌]'],
+      [/\b[0-9a-f]{32,}\b/gi, longValue],
+      [/[A-Za-z0-9_-]{40,}/g, longValue]
+    ];
+    const SECRET_KEY_RE = /^(?:pass(?:word|wd)?|pw|.*password.*|.*token.*|.*secret.*|.*api.?key.*|.*credential.*|authorization|cookie)$/i;
+    const redact = value => { let out = String(value == null ? '' : value); SECRET_RES.forEach(([re, to]) => { out = out.replace(re, to); }); return out; };
+    /* 먼저 자르고 지운다 (아주 긴 글을 통째로 검사하지 않게) */
+    const cut = (value, max) => { const s = String(value == null ? '' : value); const m = max || MAX_TEXT; return s.length > m ? `${redact(s.slice(0, m))}…(${s.length - m}자 줄임)` : redact(s); };
+    function tidy(value, depth, max) {
+      const d = depth || 0;
+      if (value == null) return null;
+      if (typeof value === 'string') return value.startsWith('data:') ? `[파일 ${Math.round(value.length * 0.75)}바이트 뺌]` : cut(value, max);
+      if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+      if (typeof value === 'boolean') return value;
+      if (d >= 5 || typeof value === 'function') return null;
+      if (typeof File !== 'undefined' && value instanceof File) return { name: cut(value.name, 120), size: value.size, type: value.type };
+      if (Array.isArray(value)) return value.slice(0, 100).map(item => tidy(item, d + 1, max));
+      if (typeof value === 'object') {
+        const out = {};
+        Object.keys(value).slice(0, 80).forEach(key => { out[cut(key, 60)] = SECRET_KEY_RE.test(key) ? '[뺌]' : tidy(value[key], d + 1, max); });
+        return out;
+      }
+      return null;
+    }
+    const rid = () => { const a = new Uint8Array(16); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); };
+    /* 53비트 해시 두 개 (씨앗이 다르게) → 28자리 — 대화 열쇠에서 늘 같은 기록 번호가 나온다 (이 브라우저에 적은 것이 밀려나도 기록이 둘로 갈라지지 않게) */
+    function h53(text, seed) {
+      let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+      for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+    }
+    const recordId = key => h53(`${browserId()}|${key}`, 1) + h53(`${key}|${browserId()}`, 7);
+    let memBrowser = '';
+    function browserId() {
+      try {
+        let id = localStorage.getItem(BROWSER_KEY) || '';
+        if (!/^[0-9a-f]{32}$/.test(id)) { id = rid(); localStorage.setItem(BROWSER_KEY, id); }
+        return id;
+      } catch (e) { return memBrowser || (memBrowser = rid()); }
+    }
+    function pass() { const input = document.getElementById('aiApiKey'); const v = input ? String(input.value || '').trim() : ''; return PASS_RE.test(v) ? v : ''; }
+    const on = () => !!PROXY && !!(window.SeedanceRoute && window.SeedanceRoute.proxy) && !!pass();
+    const bytes = text => { try { return new TextEncoder().encode(text).length; } catch (e) { return text.length * 3; } };
+    /* 이 브라우저에 적는 것: 대화 열쇠 → { 시작 시각, 짧게 줄인 만들기 기록 }. 다른 창이 적은 것과 합쳐서 적는다 */
+    let memStore = null;
+    function readStored() {
+      try { const s = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch (e) { return {}; }
+    }
+    function load() { return memStore || (memStore = readStored()); }
+    function persist(store) {
+      const fresh = readStored();   // 같은 브라우저의 다른 메이커 창이 그사이 적은 것
+      Object.keys(fresh).forEach(key => { if (!store[key] || (fresh[key] && (fresh[key].at || 0) > (store[key].at || 0))) store[key] = fresh[key]; });
+      const keys = Object.keys(store).sort((a, b) => (store[b].at || 0) - (store[a].at || 0));
+      keys.slice(KEEP).forEach(key => { delete store[key]; });
+      memStore = store;
+      try {
+        const small = {};
+        Object.keys(store).forEach(key => { small[key] = { started: store[key].started, at: store[key].at, from: store[key].from || 0, events: (store[key].events || []).map(ev => ({ type: ev.type, at: ev.at, detail: tidy(ev.detail, 0, EVENT_STORE_TEXT) })) }; });
+        let text = JSON.stringify(small);
+        const order = Object.keys(small).sort((a, b) => (small[a].at || 0) - (small[b].at || 0));
+        while (text.length > STORE_MAX && order.length > 1) { delete small[order.shift()]; text = JSON.stringify(small); }
+        localStorage.setItem(STORE_KEY, text);
+      } catch (e) { /* 이 브라우저에 못 적어도 이번 기록은 보낸다 */ }
+    }
+    function fileInfo(item, i) {
+      if (typeof item === 'string') { const m = /^data:([\w.+-]+\/[\w.+-]+)/.exec(item); return { name: `사진 ${i + 1}`, size: Math.round(item.length * 0.75), type: m ? m[1] : '' }; }
+      if (item && typeof item === 'object') return { name: cut(item.name || `파일 ${i + 1}`, 120), size: Number(item.size) || 0, type: String(item.type || '').slice(0, 60) };
+      return null;
+    }
+    function norm(m) {
+      if (!m || typeof m !== 'object') return null;
+      const role = ['user', 'assistant', 'note'].includes(m.role) ? m.role : '';
+      if (!role) return null;
+      const out = { role, text: cut(m.text || '') };
+      const list = [].concat(Array.isArray(m.images) ? m.images : [], Array.isArray(m.files) ? m.files : []).map(fileInfo).filter(Boolean).slice(0, 12);
+      if (list.length) out.files = list;
+      if (m.extra && typeof m.extra === 'object') out.extra = tidy(m.extra);
+      return out;
+    }
+    let snaps = new Map();       // 대화 열쇠 → 마지막으로 받은 대화 (메모리에만 — 크다)
+    let sent = new Map();        // 기록 번호 → 마지막으로 보낸 글 (같으면 다시 보내지 않는다)
+    let timers = new Map();
+    let current = {};            // `${tab}|${ctx}` → 지금 그 탭의 대화 열쇠
+    let appliedSeen = new Map(); // 대화 열쇠 → 마지막으로 본 「메이커에 넣음」 표시
+    let offline = new Map();     // 로그인 전(또는 내 키로) 이 페이지에서 본 대화 → 그때의 말풍선 수 (그 앞은 기록하지 않는다)
+    let last = '';               // 마지막으로 내용이 바뀐 대화의 열쇠
+    let owner = '';              // 메이커의 주인 `${tab}|${ctx}` (그 탭의 지금 대화가 영상 만들기 기록을 받는다)
+    let lastPass = '';           // 로그아웃 직전에 기다리던 기록을 보낼 통행증 (이 페이지 메모리에만)
+    const convoKey = (tab, ctx, start) => `${tab}|${ctx}|${h53(String(start), 3)}`;
+    function save(tab, snap) {
+      try {
+        if (!TABS.includes(tab) || !snap || !Array.isArray(snap.messages)) return;
+        const ctx = String(snap.ctx || '').slice(0, 160);
+        if (!on()) {   // 기록하지 않는다 — 다만 나중에 비밀번호로 들어와 이어 가면 그 앞은 빼도록 말풍선 수만 기억 (메모리에만)
+          if (snap.start) offline.set(convoKey(tab, ctx, snap.start), snap.messages.length);
+          return;
+        }
+        let messages = snap.messages.map(norm).filter(Boolean);
+        if (!messages.length) return;
+        let start = snap.start ? String(snap.start) : '';
+        if (!start) {
+          const first = messages.findIndex(m => m.role === 'user');
+          const reply = first < 0 ? null : messages.slice(first + 1).find(m => m.role === 'assistant');
+          if (!reply) return;
+          start = `${messages[first].text}\u0001${reply.text}`;
+        }
+        const key = convoKey(tab, ctx, start);
+        const store = load();
+        const known = store[key];
+        const s = known || (store[key] = { started: Date.now(), events: [], from: offline.get(key) || 0 });
+        if (s.from) messages = [{ role: 'note', text: '(이 앞의 대화는 기록하지 않았어요 — 비밀번호로 들어오기 전의 대화예요)' }].concat(messages.slice(s.from));
+        const body = { tab, ctx, messages, final: tidy(snap.final), choices: tidy(snap.choices) };
+        const sig = JSON.stringify(body);
+        const prev = snaps.get(key);
+        current[`${tab}|${ctx}`] = key;
+        const tok = snap.applied ? String(snap.applied).slice(0, 80) : '';
+        if (tok && appliedSeen.get(key) !== tok) { appliedSeen.set(key, tok); owner = `${tab}|${ctx}`; }
+        if (prev && prev.sig === sig) return;
+        /* 새로 연 페이지가 복원한 대화(이미 아는 대화, 이번이 첫 그리기)는 「마지막으로 쓴 대화」로 치지 않는다 */
+        if (!(known && !prev)) { s.at = Date.now(); last = key; }
+        else s.at = s.at || Date.now();
+        snaps.set(key, Object.assign(body, { sig }));
+        persist(store);
+        schedule(key);
+      } catch (e) { /* 기록은 덤 */ }
+    }
+    function claim(where) {
+      try { owner = where && TABS.includes(where.tab) ? `${where.tab}|${String(where.ctx || '').slice(0, 160)}` : ''; } catch (e) { /* 기록은 덤 */ }
+    }
+    const live = new Map();   // `${열쇠}|${종류}|${시각}` → 이 페이지에서 일어난 만들기 기록 (온전한 프롬프트 — 보낼 때 쓴다)
+    function event(type, detail, where) {
+      try {
+        if (!on() || !/^[a-z][a-z0-9_-]{1,39}$/.test(String(type))) return;
+        const key = where && where.tab ? current[`${where.tab}|${String(where.ctx || '').slice(0, 160)}`]
+          : where && where.applied ? ((owner && current[owner]) || last) : last;
+        if (!key) return;
+        const store = load();
+        const s = store[key];
+        if (!s) return;
+        const ev = { type, at: Date.now(), detail: tidy(detail) };
+        live.set(`${key}|${type}|${ev.at}`, ev);
+        s.events = (Array.isArray(s.events) ? s.events : []).concat(ev).slice(-EVENTS_MAX);
+        s.at = Date.now();
+        persist(store);
+        schedule(key);
+      } catch (e) { /* 기록은 덤 */ }
+    }
+    function schedule(key) {
+      lastPass = pass() || lastPass;
+      clearTimeout(timers.get(key));
+      timers.set(key, setTimeout(() => { timers.delete(key); send(key); }, wait()));
+    }
+    function payload(key) {
+      const s = load()[key];
+      const snap = snaps.get(key);
+      if (!s || !snap) return null;   // 이 페이지에서 아직 대화를 받지 않았다 — 만들기 기록은 다음 대화 때 같이 보낸다
+      const events = (s.events || []).map(ev => live.get(`${key}|${ev.type}|${ev.at}`) || ev);
+      if (!snap.messages.some(m => m.role === 'user') && !events.length) return null;   // 사용자가 아무것도 안 했다
+      const body = { session: recordId(key), browser: browserId(), tab: snap.tab, ctx: snap.ctx, startedAt: s.started, messages: snap.messages, final: snap.final, events, choices: snap.choices };
+      let text = JSON.stringify(body);
+      if (bytes(text) > MAX_BYTES) {   // 너무 크면 처음 말과 끝 쪽만 — 그래도 크면 최종 결과를 줄인다
+        body.messages = snap.messages.slice(0, 6).concat([{ role: 'note', text: `(가운데 ${Math.max(0, snap.messages.length - 46)}개 말풍선 줄임)` }], snap.messages.slice(-40));
+        text = JSON.stringify(body);
+        if (bytes(text) > MAX_BYTES) { body.final = { note: '최종 결과가 너무 커서 줄였어요' }; text = JSON.stringify(body); }
+        if (bytes(text) > MAX_BYTES) return null;
+      }
+      return { id: body.session, text };
+    }
+    let leaveBudget = LEAVE_BYTES;
+    function send(key, leaving, usePass) {
+      try {
+        const token = usePass || (on() ? pass() : '');
+        if (!PROXY || !token) return;
+        const p = payload(key);
+        if (!p || sent.get(p.id) === p.text) return;
+        sent.set(p.id, p.text);
+        const size = bytes(p.text);
+        const keepalive = !!leaving && size < leaveBudget;
+        if (keepalive) leaveBudget -= size;
+        fetch(`${PROXY}/convo/log`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: p.text,
+          keepalive
+        }).then(res => { if (!res.ok && res.status >= 500) sent.delete(p.id); }).catch(() => { sent.delete(p.id); });
+      } catch (e) { /* 기록은 덤 */ }
+    }
+    function flush(leaving, usePass) {
+      Array.from(timers.keys()).forEach(key => { clearTimeout(timers.get(key)); timers.delete(key); send(key, leaving, usePass); });
+    }
+    /* 창을 닫거나 다른 페이지로 갈 때 기다리던 기록을 바로 보낸다 */
+    window.addEventListener('pagehide', () => { try { leaveBudget = LEAVE_BYTES; flush(true); } catch (e) { /* 무시 */ } });
+    /* 로그아웃: 기다리던 기록은 방금까지 쓰던 통행증으로 보내고, 이 브라우저에 적은 것과 메모리를 모두 비운다 */
+    function reset() {
+      try { flush(false, lastPass); } catch (e) { /* 무시 */ }
+      snaps = new Map(); sent = new Map(); timers = new Map(); current = {}; appliedSeen = new Map(); offline = new Map();
+      live.clear(); last = ''; owner = ''; lastPass = ''; memStore = {};
+      try { localStorage.removeItem(STORE_KEY); } catch (e) { /* 무시 */ }
+    }
+
+    /* 안내 한 줄 — 비밀번호로 로그인했을 때만 */
+    let note = null;
+    function placeNote() {
+      if (note) return note;
+      const form = document.getElementById('aiComposerForm');
+      if (!form) return null;
+      note = document.createElement('div');
+      note.id = 'convoNote';
+      note.className = 'convo-note';
+      note.hidden = true;
+      note.setAttribute('role', 'note');
+      note.textContent = NOTE_TEXT;
+      note.style.cssText = 'font-size:12px;line-height:1.5;opacity:.72;margin:0 0 8px;';
+      form.insertBefore(note, form.firstChild);
+      return note;
+    }
+    function showNote() { try { const n = placeNote(); if (n) n.hidden = !on(); } catch (e) { /* 무시 */ } }
+    window.addEventListener('seedance:login', () => setTimeout(showNote, 0));
+    window.addEventListener('seedance:logout', () => { reset(); setTimeout(showNote, 0); });
+    showNote();
+
+    window.SeedanceConvoLog = Object.freeze({ save, event, claim, active: on });
+  } catch (error) {
+    console.warn('[대화 기록] 시작하지 못했습니다 — 메이커는 그대로 씁니다:', error && error.name);
+  }
 })();
 </script>
 <script>
