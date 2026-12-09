@@ -15203,7 +15203,7 @@ function buildPrompt(plan) {
     out.push(`${sp.name}: ${who}. ${sp.text}`);
   });
   out.push('[Timeline]');
-  out.push(`${span(0, d)} [Background] The natural ambience of the scene in the reference video at very low volume beneath the voices, close-miked speech with subtle reverb.`);
+  out.push(`${span(0, d)} [Background] ${plan.scene || 'The natural ambience of the scene in the reference video at very low volume beneath the voices, close-miked speech with subtle reverb.'}`);
   if (plan.music) out.push(`${span(0, Math.max(1, d - 1))} [Music] ${plan.music.trim()} — at very low volume beneath the voices, fading out before the end.`);
   const rows = [];   // { s, e, text } — 말 · 쉼 (끝은 따로)
   const endAt = d >= 3 ? d - 1 : d;
@@ -15223,7 +15223,7 @@ function buildPrompt(plan) {
       let to = i === shot.lines.length - 1 ? Math.max(stop, at + 1) : Math.round(s + (stop - s) * sum / total);
       if (to <= at) to = at + 1;
       to = Math.min(to, d);
-      rows.push({ s: at, e: to, text: `${line.who} (${line.mood}): "${koreanNumbers(line.say)}"` });
+      rows.push({ s: at, e: to, text: `${line.who} (${line.delivery || line.mood}): "${koreanNumbers(line.say)}"` });
       at = to;
     });
     cursor = Math.max(cursor, at);
@@ -15255,10 +15255,115 @@ function check(prompt, duration) {
     ['끝에 [Ending] 이 있음', spoken.some(row => /^\[Ending\]/.test(row.body))],
     ['시각 표기는 한 가지(00:00–00:00)만', timeline.every(line => TIME.test(line))],
     ['대사 줄마다 괄호 안에 감정·빠르기 태그', dialogue.length > 0 && dialogue.every(row => /^[^"(]+\([^)]+\):\s*"/.test(row.body))],
+    ['대사 줄마다 연기 지시가 셋 이상 (감정 · 빠르기 · 억양/강조/쉼/숨소리) — 모호한 말 없이', dialogue.length > 0 && dialogue.every(row => { const tag = (row.body.match(/^[^"(]+\(([^)]+)\):/) || [])[1] || ''; return tag.split(',').filter(x => x.trim()).length >= 3 && !VAGUE.test(tag); })],
     ['대사의 숫자는 한글로 풀어 씀', dialogue.every(row => !/\d/.test(row.body.replace(/^[^(]*\([^)]*\):\s*/, '')))],
     ['대사가 한 줄 이상 있음', dialogue.length > 0],
   ];
   return result.map(([label, ok]) => ({ label, ok: !!ok }));
+}
+
+/* ---------- 🤖 AI 목소리 기획 ----------
+   원본 프롬프트(인물 성격 · 컷마다의 행동과 표정 · 줄거리)를 읽고, 인물마다 어울리는 목소리(가이드 2.1)와
+   문장마다의 연기 지시(가이드 1.3 형식 2 의 「Emotion, pace, pauses, or emphasis for this line」 + 2.2 의 숨·웃음 같은 소리 동작)를 정한다.
+   대사 글자와 시간은 바꾸지 못한다 (줄 번호로만 돌려받는다). 목소리 낱말은 가이드 목록에 있는 것만 받는다 — 벗어나면 그 화자는 기본 목소리. */
+const G = {
+  age: ["child's", 'young adult', 'middle-aged', 'elderly'],
+  gender: ['male', 'female'],
+  register: ['deep, low-pitched', 'mid-to-low pitched', 'mid-range', 'mid-to-high pitched', 'high pitched'],
+  texture: ['deep and full-bodied', 'resonant', 'rich', 'light', 'smooth', 'slightly husky', 'raspy', 'gritty'],
+  trait: ['breathy', 'slightly nasal', 'light vocal fry', 'a subtle vocal tremor', 'crisp articulation', 'relaxed articulation'],
+  pace: ['slow', 'unhurried', 'normal pace', 'slightly brisk', 'hurried'],
+};
+const AI_SYSTEM = [
+  'You are a voice director writing a Seed Audio 1.5 dubbing plan. You follow the official "Seed Audio 1.5 Prompt Guide" (ByteDance) strictly.',
+  'You get the ORIGINAL VIDEO PROMPT (it describes what is on screen: characters, personality, actions, facial expressions, story) and the list of dialogue LINES already extracted from it (index, speaker, shot time, Korean text).',
+  'Plan the voices so they truly fit THIS video: each character\'s age, personality, role in the story, and what the character is doing and feeling at the moment of each line.',
+  '',
+  'Return ONLY a JSON object:',
+  '{"scene":"...","speakers":[{"name":"...","age":"...","gender":"...","register":"...","texture":"...","trait":"...","emotion":"...","pace":"...","why":"..."}],"lines":[{"i":0,"delivery":"...","ko":"..."}]}',
+  '',
+  'Rules for "speakers" (guide 2.1: perceived age and vocal gender + vocal register + vocal texture + distinctive traits + emotional state + speaking pace). One entry per speaker name given, same spelling.',
+  `- age: exactly one of ${JSON.stringify(G.age)}`,
+  `- gender: exactly one of ${JSON.stringify(G.gender)}`,
+  `- register: exactly one of ${JSON.stringify(G.register)}`,
+  `- texture: exactly one of ${JSON.stringify(G.texture)}`,
+  `- trait: exactly one of ${JSON.stringify(G.trait)}`,
+  '- emotion: the character\'s overall emotional state OR progression across this video, in plain English built from guide terms (calm, gentle, curious, hesitant, delighted, sad, tense, angry, resolute, restrained, offhand, mocking, weary, breathless, steady, amused, confident, playful, shaken, earnest, teasing). Example: "confident and mocking at first, then shaken, then delighted". Max 14 words.',
+  `- pace: exactly one of ${JSON.stringify(G.pace)} — may be followed by ", natural pauses" or ", slow down for key lines".`,
+  '- why: ONE Korean sentence telling the user why this voice fits this character in this video.',
+  '- Two speakers must sound clearly different from each other (register and texture).',
+  '',
+  'Rules for "lines" — one entry for EVERY line index given. "delivery" is the performance direction for that one line (guide 1.3 format 2 and 2.2):',
+  '- 3 to 5 short English phrases separated by commas, lower case, no parentheses, no quotation marks, no Korean, max 140 characters.',
+  '- phrase 1: the emotion of THIS line in THIS moment (not the character default) — e.g. mocking, smug, earnest, shaken, flustered, relieved, teasing, quietly confident.',
+  '- phrase 2: pace — slow, unhurried, normal pace, slightly brisk, hurried, or a change such as gradually speeding up, slowing at the sentence ending, slow down for the key words.',
+  '- phrase 3+: at least one of: intonation (gentle downward intonation, rising intonation on the question, ending low and flat, pitch jumps up in surprise), emphasis (stress on the last word, emphasis on the repeated word), pauses (a short pause after the first word, leaving space between words, natural pauses), voice quality for the moment (whispering, breathy voice, slightly trembling voice, voice cracking, with a subtle smile), or a nonverbal vocal action WITH its timing (a soft chuckle before speaking, a gasp of surprise before speaking, a soft sigh after the line, a soft inhale before speaking).',
+  '- Use the screen directions around the line in the original prompt (expressions, gestures, what just happened). A question must sound like a question. Shock must sound shocked. The punchline or key message line must get emphasis or a slowdown.',
+  '- Never use vague words: pleasant, sophisticated, dignified, nice, beautiful.',
+  '- "ko": one short Korean sentence explaining the direction to the user.',
+  '',
+  'Rules for "scene": ONE sentence written in ENGLISH ONLY — never Korean or Chinese (max 40 words) for the [Background] layer (guide 2.3: setting and acoustics + continuous ambient sounds + distance and volume), matching the place in the video, ending with the microphone feel, e.g. "A bright open-plan office in daytime, soft keyboard clicks and faint air conditioning hum in the distance at very low volume, voices close and clear with subtle reverb." If the original prompt forbids ambient sound, describe only the room acoustics.',
+  'Language: "scene", "emotion" and "delivery" are English only. Only "why" and "ko" are Korean.',
+  'Do not change, translate or return the dialogue text.',
+].join('\n');
+
+function aiCredentials() {
+  const key = document.getElementById('aiApiKey'), model = document.getElementById('aiModel');
+  const apiKey = key ? String(key.value || '').trim() : '';
+  return apiKey && typeof callDeepSeek === 'function' ? { apiKey, model: (model && model.value) || 'deepseek-flash' } : null;
+}
+const allLines = plan => plan.shots.flatMap(shot => shot.lines.map(line => ({ line, shot })));
+const oneOf = (list, v) => { const t = String(v || '').trim().toLowerCase(); return list.find(x => x.toLowerCase() === t) || ''; };
+const cleanText = (v, max) => String(v || '').replace(/[\r\n"“”()（）]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const ASCII = /^[\x20-\x7e]+$/;
+
+// AI 답을 검사해 plan 에 반영한다 → { voices: 반영된 화자 수, lines: 반영된 줄 수 }
+function applyAiPlan(plan, data) {
+  const got = { voices: 0, lines: 0 };
+  const d = data && typeof data === 'object' ? data : {};
+  const scene = cleanText(d.scene, 320);
+  if (scene && ASCII.test(scene) && !VAGUE.test(scene)) plan.scene = /[.!?]$/.test(scene) ? scene : `${scene}.`;
+  (Array.isArray(d.speakers) ? d.speakers : []).forEach(v => {
+    const sp = plan.speakers.find(x => x.name === String((v && v.name) || '').trim());
+    if (!sp || sp.ai) return;
+    const age = oneOf(G.age, v.age), gender = oneOf(G.gender, v.gender), register = oneOf(G.register, v.register);
+    const texture = oneOf(G.texture, v.texture), trait = oneOf(G.trait, v.trait);
+    const emotion = cleanText(v.emotion, 110).replace(/[.]+$/, ''), paceRaw = cleanText(v.pace, 60).toLowerCase();
+    const pace = G.pace.some(x => paceRaw === x || paceRaw.startsWith(`${x},`)) ? paceRaw : '';
+    if (!age || !gender || !register || !texture || !trait || !pace || !emotion || !ASCII.test(`${emotion}${pace}`) || VAGUE.test(`${emotion} ${pace}`)) return;
+    const head = `${age.charAt(0).toUpperCase()}${age.slice(1)} ${gender} voice`;
+    sp.text = `${head}, ${register}, ${texture}, ${trait}, ${emotion}, ${pace}, ${ACCENT}.`;
+    sp.aiText = sp.text; sp.ai = true; sp.why = cleanText(v.why, 160);
+    got.voices += 1;
+  });
+  const lines = allLines(plan);
+  (Array.isArray(d.lines) ? d.lines : []).forEach(v => {
+    const at = v && Number.isInteger(v.i) ? lines[v.i] : null;   // 번호가 없는 줄을 0번으로 읽지 않는다
+    if (!at || at.line.delivery) return;
+    const delivery = cleanText(v.delivery, 160).replace(/[.]+$/, '').toLowerCase();
+    const parts = delivery.split(',').map(x => x.trim()).filter(Boolean);
+    if (parts.length < 3 || parts.length > 6 || !ASCII.test(delivery) || /[:;]/.test(delivery) || VAGUE.test(delivery)) return;
+    at.line.delivery = parts.join(', '); at.line.ko = cleanText(v.ko, 120);
+    got.lines += 1;
+  });
+  return got;
+}
+
+async function aiPlan(plan, sourcePrompt, signal) {
+  const cred = aiCredentials();
+  if (!cred) { const e = new Error('AI 연결(로그인)이 없어 목소리를 기획하지 못했어요.'); e.code = 'no_ai'; throw e; }
+  const lines = allLines(plan).map(({ line, shot }, i) => ({ i, speaker: line.who, shot: `${shot.s}-${shot.e}s`, text: line.say }));
+  const user = [
+    `SPEAKERS: ${JSON.stringify(plan.speakers.map(sp => sp.name))}`,
+    `LINES: ${JSON.stringify(lines)}`,
+    `VIDEO LENGTH: ${plan.duration} seconds`,
+    'ORIGINAL VIDEO PROMPT:',
+    String(sourcePrompt || '').slice(0, 9000),
+  ].join('\n');
+  const text = await callDeepSeek(cred.apiKey, cred.model, [{ role: 'system', content: AI_SYSTEM }, { role: 'user', content: user }], { effort: 'low', maxTokens: 6000, signal });
+  let data;
+  try { data = JSON.parse(String(text || '').replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch (e) { throw new Error('AI 가 기획을 형식에 맞게 돌려주지 않았어요.'); }
+  return applyAiPlan(plan, data);
 }
 
 /* ---------- 창 ---------- */
@@ -15281,13 +15386,18 @@ function addStyle() {
   .vc-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
   .vc-cost { margin-right: auto; font-size: 13px; font-weight: 700; }
   .vc-warn { color: #ff8a7a; font-size: 12.5px; white-space: pre-wrap; }
+  .vc-why { color: #b9a6ff !important; }
+  .vc-lines { border: 1px solid var(--border, #333); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; }
+  .vc-lines summary { cursor: pointer; font-weight: 700; }
+  .vc-line { padding: 6px 0; border-top: 1px dashed var(--border, #333); margin-top: 6px; line-height: 1.5; }
+  .vc-line code { display: block; color: var(--muted, #aaa); font-size: 11.5px; }
   .hf-voice-badge { background: rgba(140, 110, 255, .18) !important; color: #b9a6ff !important; }
   .hf-voice-load { width: 100%; height: 100%; min-height: 120px; }`;
   document.head.appendChild(style);
 }
 
 let open = null;   // 열린 창 { back, sourceId }
-function close() { if (open) { open.back.remove(); open = null; } }
+function close() { if (open) { try { if (open.stop) open.stop(); } catch (e) { /* 이미 끝남 */ } open.back.remove(); open = null; } }
 
 async function openVoice(sourceId) {
   const a = api();
@@ -15305,9 +15415,33 @@ async function openVoice(sourceId) {
   catch (e) { status.className = 'vc-warn'; status.textContent = String(e.message || e); box.appendChild(closeRow()); return; }
   if (!open || open.back !== back) return;
   const plan = analyse(String(src.prompt || ''), Math.round(Number(src.duration) || 30));
-  status.textContent = `원본 영상(${plan.duration}초)의 대사와 시간을 프롬프트에서 읽었어요. 화자마다 목소리를 고르면 Seed Audio 1.5 공식 가이드 형식(1.3 형식 2)으로 프롬프트를 씁니다. `
+  const total = allLines(plan).length;
+  let aiNote = '';
+  if (plan.speakers.length) {
+    status.textContent = `🤖 AI 가 이 영상의 인물 · 장면 · 줄거리를 읽고 목소리와 문장별 연기를 기획하는 중… (대사 ${total}줄 · 10~40초)`;
+    const stop = new AbortController();
+    open.stop = () => stop.abort();
+    const waitRow = closeRow(); box.appendChild(waitRow);   // 기다리는 동안에도 닫을 수 있게
+    try {
+      const got = await aiPlan(plan, String(src.prompt || ''), stop.signal);
+      if (!open || open.back !== back) return;
+      waitRow.remove();
+      aiNote = got.voices === plan.speakers.length && got.lines === total
+        ? `🤖 AI 가 이 영상에 맞춰 목소리 ${got.voices}명 · 문장별 연기 ${got.lines}줄을 기획했어요 (Seed Audio 1.5 공식 가이드 1.3 형식 2 · 2.1 · 2.2 기준).`
+        : `🤖 AI 기획이 일부만 들어왔어요 (목소리 ${got.voices}/${plan.speakers.length}명 · 연기 ${got.lines}/${total}줄). 빠진 곳은 기본값이라 점검표에 ⚠ 가 뜰 수 있어요 — 「🤖 AI 기획 다시」를 눌러 주세요.`;
+    } catch (e) {
+      if (!open || open.back !== back) return;
+      waitRow.remove();
+      aiNote = e.code === 'no_ai'
+        ? '⚠ AI 연결이 없어 기본 프롬프트만 썼어요. 다시 로그인한 뒤 「🤖 AI 기획 다시」를 누르거나, 프롬프트의 괄호 안 연기 지시를 직접 채워 주세요.'
+        : `⚠ AI 기획을 받지 못해 기본 프롬프트만 썼어요 (${String(e.message || e).split('\n')[0].slice(0, 120)}). 「🤖 AI 기획 다시」를 누르거나 프롬프트를 직접 고쳐 주세요.`;
+    }
+    open.stop = null;
+  }
+  status.textContent = `${aiNote}\n원본 영상(${plan.duration}초)을 참조로 붙여 화면 속 입 모양과 시간에 맞춥니다. `
     + '만든 소리는 원본 소리를 통째로 바꿉니다(배경음·효과음도 프롬프트대로 새로 만들어요). 원본 영상은 그대로 남아요.';
-  if (!plan.speakers.length) status.textContent += '\n⚠ 대사를 찾지 못했어요 — 아래 프롬프트에 대사를 직접 적어 주세요.';
+  status.style.whiteSpace = 'pre-wrap';
+  if (!plan.speakers.length) status.textContent = '⚠ 대사를 찾지 못했어요 — 아래 프롬프트에 대사를 직접 적어 주세요.';
   const spBox = el('div', ''); spBox.style.display = 'grid'; spBox.style.gap = '8px'; box.appendChild(spBox);
   const area = el('textarea', 'vc-prompt'); area.setAttribute('aria-label', 'Seed Audio 프롬프트');
   const checks = el('ul', 'vc-check');
@@ -15332,16 +15466,36 @@ async function openVoice(sourceId) {
     row.appendChild(el('b', '', `🗣 ${sp.name}`));
     const pick = document.createElement('select');
     VOICES.forEach(v => { const o = el('option', '', v.label); o.value = v.k; pick.appendChild(o); });
+    if (sp.ai) { const o = el('option', '', '🤖 AI 기획 (이 영상에 맞춤)'); o.value = 'ai'; pick.insertBefore(o, pick.firstChild); }
     const own = el('option', '', '✏️ 직접 쓰기 (아래 칸)'); own.value = 'custom'; pick.appendChild(own);
-    pick.value = sp.voice;
+    pick.value = sp.ai ? 'ai' : sp.voice;
     row.appendChild(pick);
+    if (sp.ai && sp.why) row.appendChild(el('div', 'vc-desc vc-why', `🤖 ${sp.why}`));
     if (sp.desc) row.appendChild(el('div', 'vc-desc', `원본 인물 설명: ${sp.desc.slice(0, 120)}`));
     const text = el('textarea', ''); text.value = sp.text; text.setAttribute('aria-label', `${sp.name} 목소리 설명 (영어 — 가이드 2.1 구조)`);
     row.appendChild(text);
-    pick.addEventListener('change', () => { if (pick.value !== 'custom') { sp.voice = pick.value; sp.text = voiceText(pick.value); text.value = sp.text; } refresh(); });
+    pick.addEventListener('change', () => {
+      if (pick.value === 'ai') sp.text = sp.aiText;
+      else if (pick.value !== 'custom') { sp.voice = pick.value; sp.text = voiceText(pick.value); }
+      text.value = sp.text;
+      refresh();
+    });
     text.addEventListener('input', () => { sp.text = text.value.trim(); pick.value = 'custom'; refresh(); });
     spBox.appendChild(row);
   });
+  const acted = allLines(plan).filter(x => x.line.delivery);
+  if (acted.length) {
+    const fold = document.createElement('details'); fold.className = 'vc-lines'; fold.open = true;
+    fold.appendChild(el('summary', '', `🎭 문장별 연기 기획 ${acted.length}줄 (프롬프트에는 영어 지시로 들어가요)`));
+    acted.forEach(({ line }) => {
+      const item = el('div', 'vc-line');
+      item.appendChild(el('b', '', `${line.who}: “${line.say}”`));
+      item.appendChild(el('span', '', line.ko ? ` — ${line.ko}` : ''));
+      item.appendChild(el('code', '', line.delivery));
+      fold.appendChild(item);
+    });
+    box.appendChild(fold);
+  }
   box.appendChild(el('div', 'vc-note', '프롬프트 (고칠 수 있어요 — 고치면 위 목소리 고르기는 더 이상 반영되지 않아요)'));
   box.appendChild(area);
   const reset = el('button', 'btn ghost', '↺ 처음 프롬프트로'); reset.type = 'button';
@@ -15350,7 +15504,10 @@ async function openVoice(sourceId) {
   box.appendChild(checks);
   box.appendChild(warn);
   const row = el('div', 'vc-row');
-  row.appendChild(cost); row.appendChild(reset);
+  const again = el('button', 'btn ghost', '🤖 AI 기획 다시'); again.type = 'button';
+  again.title = 'AI 가 목소리와 문장별 연기를 처음부터 다시 기획해요 (고친 내용은 사라져요)';
+  again.addEventListener('click', () => openVoice(sourceId));
+  row.appendChild(cost); row.appendChild(again); row.appendChild(reset);
   const cancel = el('button', 'btn ghost', '닫기'); cancel.type = 'button'; cancel.addEventListener('click', close);
   row.appendChild(cancel); row.appendChild(costBtn); row.appendChild(go);
   box.appendChild(row);
@@ -15374,18 +15531,18 @@ async function openVoice(sourceId) {
     if (!refresh() || !quoted || quoted.prompt !== area.value) return;
     const body = JSON.stringify({ source: sourceId, prompt: area.value });
     const requestId = pending && pending.sig === body ? pending.id : a.newRequestId();
-    go.disabled = true; go.textContent = '원본 영상을 준비하고 접수하는 중…'; warn.textContent = '';
+    go.disabled = true; again.disabled = true; go.textContent = '원본 영상을 준비하고 접수하는 중…'; warn.textContent = '';
     try {
       await a.call('/voice/generate', { method: 'POST', body }, { long: true, requestId });
       pending = null;
       toast('🎙 목소리 변경을 접수했어요 — 완성되면 「🎞 생성 결과」에 새 카드로 보여요');
-      close();
+      if (open && open.back === back) close();
       a.showResults(); a.reload();
     } catch (e) {
       pending = e.unknown || e.code === 'in_progress' || e.code === 'check_first' ? { sig: body, id: requestId } : null;
       warn.textContent = e.unknown && !e.code ? '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 생성 결과」 목록을 먼저 보고, 새 목소리 변경본이 없을 때만 다시 눌러 주세요.' : String(e.message || e);
       if (e.unknown) a.reload();
-    } finally { go.textContent = '🎙 이대로 만들기'; refresh(); }
+    } finally { go.textContent = '🎙 이대로 만들기'; again.disabled = false; refresh(); }
   });
   refresh();
 }
@@ -15450,7 +15607,7 @@ function decorate(item, parts) {
 window.SeedanceVoice = {
   decorate, open: openVoice,
   // 시험용: 프롬프트 쓰기 · 점검표를 화면 없이 확인한다
-  _test: { analyse, buildPrompt, check, koreanNumbers, guessVoice },
+  _test: { analyse, buildPrompt, check, koreanNumbers, guessVoice, applyAiPlan, AI_SYSTEM },
 };
 })();
 </script>
