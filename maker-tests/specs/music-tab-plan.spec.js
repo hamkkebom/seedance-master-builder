@@ -121,7 +121,6 @@ test('노래 영상 기획: 휴대폰 폭(375px)에서 구간 손잡이는 보�
   const chats = [];
   await page.route('https://api.deepseek.com/**', fakeAnswers(chats, [CONCEPTS]));
   await page.evaluate(() => { const el = document.getElementById('aiApiKey'); el.value = 'sk-test-live-0000'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
-  await page.locator('.pane-tab[data-pane="make"]').click();
   await page.click('#aiTabMusic');
   await openSongPlan(page);
   await expect(page.locator('#mvLog')).toContainText('콘셉트 세 가지');

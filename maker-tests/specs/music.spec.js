@@ -714,9 +714,9 @@ test('음악 탭: 휴대폰 폭(375px)에서도 결과 말풍선과 목록이 �
     font: getComputedStyle(document.getElementById('muChatInput')).fontSize
   }));
   expect(touch).toEqual({ small: [], font: '16px' });
-  /* 아래 탭바의 「음악」(왼쪽 열) → 목록의 곡을 펼쳐도 넘치지 않는다 */
-  await page.locator('.pane-tab[data-pane="axes"]').click();
-  await expect(page.locator('.pane-tab[data-pane="axes"]')).toContainText('음악');
+  /* 아래 실행 띠의 「📋 음악」(왼쪽 화면) → 목록의 곡을 펼쳐도 넘치지 않는다 */
+  expect(await page.locator('#mkBar [data-mk="left"]').innerText()).toMatch(/음악/);
+  await page.locator('#mkBar [data-mk="left"]').click();
   await expect(page.locator('#railMusic')).toBeVisible();
   await page.locator('#muList .mu-item-btn').first().click();
   await expect(page.locator('#muList audio')).toHaveCount(2);

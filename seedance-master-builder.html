@@ -2000,6 +2000,8 @@
 
   /* ===== 휴대폰 다듬기 (2026-12-09) — 휴대폰 폭이거나 손가락으로 쓰는 좁은 화면에서만. 데스크톱은 그대로.
      휴대폰용 손질은 이 블록 한곳에 모은다 (탭별 스타일을 흩어 고치지 않게) ===== */
+  /* 휴대폰 게임식 배치의 부품 — 넓은 화면에서는 보이지 않는다 (아래 휴대폰 블록 ⑨에서만 켠다) */
+  .mk-menu-btn, .mk-bar, .mk-sheet, .mk-sheet-bg { display: none; }
   @media (max-width: 640px), (max-width: 1000px) and (pointer: coarse) {
     html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     /* ① 입력창 글자 16px — 그보다 작으면 아이폰이 누를 때마다 화면을 확대한다 */
@@ -2061,6 +2063,53 @@
     .ai-suggest .ai-chip { display: block; flex: 0 1 auto; max-width: 100%; height: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ai-suggest .ai-chip[hidden] { display: none; }
     .ai-suggest .ai-chip.action { order: -1; }
+    /* ⑨ 게임식 배치 (2026-12-09 사용자 결정) — 화면은 넓게, 지금 누를 큰 단추만 엄지 자리에, 나머지는 ☰ 메뉴 뒤로.
+       「휴대폰 게임식 배치」 스크립트가 body.mk-on을 붙였을 때만 켠다 — 그 스크립트가 고장 나면 예전 화면(머리말 단추 + 아래 탭바) 그대로다.
+       · 위: 탭 다섯 개(아이콘+짧은 이름) 한 줄 + ☰. 로고·현재 선택·프리셋·초기화·가이드는 ☰ 메뉴로
+       · 아래: 탭바(기획 카드/대화/프롬프트)를 없애고 실행 띠(.mk-bar) 하나 — 자유대화에서는 입력창 바로 위, 그 밖에는 화면 아래 고정 */
+    body.mk-on header { padding: 0; gap: 0; flex-wrap: nowrap; align-items: stretch; }
+    body.mk-on header h1 { display: none; }
+    body.mk-on .header-actions { position: absolute; width: 0; height: 0; min-width: 0; flex: none; padding: 0; margin: 0; overflow: visible; }
+    body.mk-on .header-actions > .btn, body.mk-on #presetBtn { display: none; }
+    body.mk-on .top-tabs { order: 0; flex: 1 1 0; width: auto; min-width: 0; margin: 0; padding: 0; border-top: 0; overflow: hidden; }
+    body.mk-on header .ai-tabs { width: 100%; flex-wrap: nowrap; }
+    body.mk-on header .ai-tab { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 5px 0 4px; }
+    body.mk-on header .ai-tab[data-mk-icon] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 0; }
+    body.mk-on header .ai-tab[data-mk-icon]::before { content: attr(data-mk-icon); font-size: 19px; line-height: 1.2; }
+    body.mk-on header .ai-tab[data-mk-icon]::after { content: attr(data-mk-label); font-size: 10.5px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+    body.mk-on .mk-menu-btn { display: flex; flex: 0 0 50px; align-items: center; justify-content: center; min-height: 52px; padding: 0; border: 0; border-left: 1px solid var(--border); background: none; color: var(--text); font: inherit; font-size: 20px; cursor: pointer; touch-action: manipulation; }
+    body.mk-on .preset-pop { top: 60px; }
+    body.mk-on .pane-tabs { display: none; }
+    body.mk-on[data-pane] { padding-bottom: 0; }
+    body.mk-on[data-mk-bar="fixed"] { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+    body.mk-on #aiPanelChat > .chat-top { display: none; }
+    body.mk-on[data-mode="chat"][data-pane="make"] .preview { padding: 8px 8px 8px; }
+    body.mk-on[data-mode="chat"][data-pane="make"] .ai-make { padding: 10px 10px 6px; }
+    /* 실행 띠 */
+    body.mk-on .mk-bar { display: flex; gap: 6px; align-items: stretch; }
+    body.mk-on .mk-bar[hidden], .mk-bar [hidden] { display: none; }
+    body.mk-on .mk-bar.fixed { position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--border); }
+    .mk-pill, .mk-big { min-height: 48px; border-radius: 12px; font: inherit; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+    .mk-pill { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 5px; min-width: 48px; padding: 0 11px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); font-size: 12.5px; font-weight: 700; }
+    .mk-pill .mk-n { color: var(--accent2); font-weight: 800; }
+    .mk-pill .mk-warn { min-width: 16px; padding: 0 5px; border-radius: 99px; background: rgba(240, 194, 75, .2); color: var(--warn); font-size: 11px; font-weight: 800; }
+    .mk-bar.inflow .mk-t { display: none; }
+    .mk-big { flex: 1 1 0; min-width: 0; padding: 0 8px; border: 0; font-size: 14.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
+    .mk-big.go { background: var(--accent2); color: #062016; }
+    .mk-big.copy { background: var(--accent); color: var(--on-accent); }
+    .mk-big:disabled { opacity: .55; cursor: default; }
+    body.mk-on .ai-suggest .ai-chip[data-mk-dup] { display: none; }   /* 실행 띠에 같은 큰 단추가 있을 때 */
+    /* ☰ 메뉴 — 아래에서 올라오는 판 */
+    body.mk-on .mk-sheet-bg { display: block; position: fixed; inset: 0; z-index: 300; background: rgba(0, 0, 0, .55); }
+    body.mk-on .mk-sheet { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 301; max-height: calc(100dvh - 60px); overflow-y: auto; padding: 10px 14px calc(16px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--border); border-radius: 18px 18px 0 0; }
+    body.mk-on .mk-sheet[hidden], body.mk-on .mk-sheet-bg[hidden] { display: none; }
+    .mk-sheet::before { content: ''; display: block; width: 40px; height: 4px; margin: 0 auto 10px; border-radius: 9px; background: var(--border); }
+    .mk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .mk-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 74px; padding: 6px 4px; border-radius: 14px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); font: inherit; font-size: 12px; font-weight: 700; text-decoration: none; text-align: center; cursor: pointer; touch-action: manipulation; }
+    .mk-item[hidden] { display: none; }
+    .mk-item .mk-i { font-size: 21px; line-height: 1.1; font-weight: 400; }
+    .mk-item small { color: var(--warn); font-size: 10.5px; font-weight: 700; }
+    .mk-item small:empty { display: none; }
     /* ④ 주소창이 접히고 펴져도 창·목록이 화면 밖으로 나가지 않게 (dvh) */
     .gate-card { max-height: calc(100dvh - 32px); }
     .preset-pop { max-height: calc(100dvh - 180px); }
@@ -14327,6 +14376,186 @@ AITabs.register({
     }
     setPane('make');
   });
+})();
+</script>
+<script>
+/* ================================================================
+   휴대폰 게임식 배치 — 독립 스크립트 (2026-12-09 사용자 결정)
+   "위에 가릴 수 있는 것이 너무 많고, 아래 탭바는 복사·생성 같은 큰 단추 말고는 잘 안 쓴다" →
+   게임 화면처럼: 화면은 넓게, 지금 누를 큰 단추만 엄지 자리에, 나머지는 ☰ 메뉴 뒤로.
+   · 위: 탭에 아이콘+짧은 이름을 붙이고(모양은 CSS ⑨) ☰ 단추를 단다
+   · ☰ 메뉴: 기획 카드 · 프롬프트 · 세부 조정 · 새 대화 · 현재 선택 · 프리셋 · 사용 가이드 · 로그인·연결 · 초기화
+   · 실행 띠(.mk-bar): 📋 · 📄 작은 단추 + 큰 단추(🎬 마무리 → 📋 복사 · 🎞 영상 만들기). 다른 화면에서는 ← 돌아가기
+   새 기능은 없다 — 모두 원래 있던 단추를 대신 눌러 준다 (복사 = #copyBtn, 마무리 = #aiChatFinalizeBtn, 화면 바꾸기 = 아래 탭바의 단추).
+   넓은 화면에서는 CSS가 이 부품들을 감춘다. 이 스크립트가 고장 나면 body.mk-on이 붙지 않아 예전 휴대폰 화면 그대로 쓴다.
+   ================================================================ */
+(function () {
+  'use strict';
+  try {
+    const $ = id => document.getElementById(id);
+    const body = document.body, header = document.querySelector('header'), tabs = $('aiTabs');
+    const paneBtn = k => document.querySelector('.pane-tab[data-pane="' + k + '"]');
+    if (!header || !tabs || !paneBtn('make') || !paneBtn('axes') || !paneBtn('out')) return;
+    const press = id => { const b = $(id); if (b) b.click(); };
+    const go = k => { const b = paneBtn(k); if (b) b.click(); };
+    const LEFT = '<span class="rt-for-plan">기획 카드</span><span class="rt-for-up">영상 A</span><span class="rt-for-board">콘티</span><span class="rt-for-music">음악</span>';
+
+    /* ① 탭에 아이콘·짧은 이름 — 모르는 탭은 원래 글자 그대로 둔다. 「생성 결과」의 ⏳·✅ 숫자는 이름 뒤에 붙인다 */
+    const SHORT = { aiTabChat: ['💬', '대화'], aiTabUpgrade: ['🔁', '업그레이드'], aiTabBoard: ['🎨', '콘티'], aiTabMusic: ['🎵', '음악'], aiTabResults: ['🎞', '결과'] };
+    const markTabs = () => tabs.querySelectorAll('.ai-tab').forEach(tab => {
+      const short = SHORT[tab.id];
+      if (!short) return;
+      const extra = tab.id === 'aiTabResults' ? (/생성 결과(.*)$/.exec(tab.textContent) || ['', ''])[1] : '';
+      const label = short[1] + extra;
+      if (tab.dataset.mkIcon !== short[0]) tab.dataset.mkIcon = short[0];
+      if (tab.dataset.mkLabel !== label) tab.dataset.mkLabel = label;
+      if (!tab.getAttribute('aria-label')) tab.setAttribute('aria-label', tab.textContent.trim());
+    });
+    new MutationObserver(markTabs).observe(tabs, { childList: true, subtree: true, characterData: true });
+    markTabs();
+
+    /* ② ☰ 메뉴 */
+    const menuBtn = document.createElement('button');
+    menuBtn.type = 'button'; menuBtn.className = 'mk-menu-btn'; menuBtn.id = 'mkMenuBtn'; menuBtn.textContent = '☰';
+    menuBtn.setAttribute('aria-label', '메뉴'); menuBtn.setAttribute('aria-haspopup', 'dialog'); menuBtn.setAttribute('aria-expanded', 'false');
+    header.appendChild(menuBtn);
+    const bg = document.createElement('div'); bg.className = 'mk-sheet-bg'; bg.hidden = true;
+    const sheet = document.createElement('div'); sheet.className = 'mk-sheet'; sheet.id = 'mkSheet'; sheet.hidden = true;
+    sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-label', '메뉴');
+    const guide = document.querySelector('.header-actions > a.btn');
+    const ITEMS = [
+      ['left', '📋', LEFT, () => { go('axes'); press('railTabPlan'); }],
+      ['out', '📄', '프롬프트', () => go('out')],
+      ['axes', '⚙️', '세부 조정', () => { go('axes'); press('railTabAxes'); }],
+      ['new', '＋', '새 대화', () => { go('make'); press('aiChatResetBtn'); }],
+      ['summary', '👁️', '현재 선택', () => press('summaryToggleBtn')],
+      ['preset', '📁', '프리셋', () => setTimeout(() => press('presetBtn'), 0)],   // 이 누름이 끝난 뒤에 연다 (바깥을 누른 것으로 보고 바로 닫히지 않게)
+      ['guide', '📖', '사용 가이드', null],
+      ['connect', '🔑', '로그인·연결', () => { go('make'); const box = $('aiConnect'); if (box) { box.open = true; box.scrollIntoView({ block: 'start' }); } }],
+      ['reset', '↺', '초기화', () => press('resetBtn')]
+    ];
+    const grid = document.createElement('div'); grid.className = 'mk-grid';
+    const acts = {};
+    ITEMS.forEach(([key, icon, label, act]) => {
+      const link = key === 'guide' && guide;
+      const item = document.createElement(link ? 'a' : 'button');
+      if (link) { item.href = guide.getAttribute('href'); item.target = '_blank'; item.rel = 'noopener'; } else item.type = 'button';
+      item.className = 'mk-item'; item.dataset.mk = key;
+      item.innerHTML = '<span class="mk-i" aria-hidden="true">' + icon + '</span><span>' + label + '</span><small></small>';
+      if (key === 'guide' && !guide) item.hidden = true;
+      acts[key] = act;
+      grid.appendChild(item);
+    });
+    sheet.appendChild(grid);
+    body.appendChild(bg); body.appendChild(sheet);
+    const openMenu = on => {
+      bg.hidden = sheet.hidden = !on;
+      menuBtn.setAttribute('aria-expanded', String(on));
+      if (on) { sync(); const first = sheet.querySelector('.mk-item:not([hidden])'); if (first) first.focus(); }
+    };
+    menuBtn.addEventListener('click', () => openMenu(sheet.hidden));
+    bg.addEventListener('click', () => openMenu(false));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) { openMenu(false); menuBtn.focus(); } });
+    sheet.addEventListener('click', e => {
+      const item = e.target.closest('.mk-item');
+      if (!item) return;
+      openMenu(false);
+      const act = acts[item.dataset.mk];
+      if (act) act();
+    });
+    ['seedance:logout', 'seedance:login'].forEach(name => window.addEventListener(name, () => { openMenu(false); sync(); }));
+
+    /* ③ 실행 띠 */
+    const bar = document.createElement('div');
+    bar.className = 'mk-bar'; bar.id = 'mkBar'; bar.hidden = true;
+    bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', '바로 가기');
+    bar.innerHTML = '<button type="button" class="mk-pill" data-mk="back">← 돌아가기</button>'
+      + '<button type="button" class="mk-pill" data-mk="left" aria-label="기획 카드·왼쪽 화면 보기"><span aria-hidden="true">📋</span><span class="mk-t">' + LEFT + '</span><span class="mk-n"></span></button>'
+      + '<button type="button" class="mk-pill" data-mk="out" aria-label="프롬프트 보기"><span aria-hidden="true">📄</span><span class="mk-t">프롬프트</span><span class="mk-warn" hidden></span></button>'
+      + '<button type="button" class="mk-big go" data-mk="finalize">🎬 마무리</button>'
+      + '<button type="button" class="mk-big copy" data-mk="copy">📋 복사</button>'
+      + '<button type="button" class="mk-big go" data-mk="make">🎞 영상 만들기</button>';
+    const part = k => bar.querySelector('[data-mk="' + k + '"]');
+    body.appendChild(bar);
+    bar.addEventListener('click', e => {
+      const b = e.target.closest('[data-mk]');
+      if (!b || b.disabled) return;
+      const k = b.dataset.mk;
+      if (k === 'back') go('make');
+      else if (k === 'left') { go('axes'); press('railTabPlan'); }
+      else if (k === 'out') go('out');
+      else if (k === 'finalize') press('aiChatFinalizeBtn');
+      else if (k === 'copy') press('copyBtn');
+      else if (k === 'make') press('hfMakeBtn');
+    });
+
+    const COPY_CHIP = typeof CHAT_ACTION_COPY === 'string' ? CHAT_ACTION_COPY : '📋 프롬프트 복사';
+    let queued = false;
+    function sync() {
+      queued = false;
+      const pane = body.dataset.pane || 'make', mode = body.dataset.mode || '', chat = mode === 'chat';
+      const ready = $('aiChatReady'), col = $('outCol'), hf = $('hfMakeBtn'), fin = $('aiChatFinalizeBtn'), gate = $('keyGate');
+      const state = (ready && ready.dataset.state) || 'empty';
+      const done = !!(col && col.classList.contains('finalized'));
+      const home = pane === 'make';
+      const show = {
+        back: !home,
+        left: home,
+        out: pane !== 'out',
+        finalize: chat && home && !done && state !== 'empty' && !!fin,
+        copy: pane === 'out' || (home && (!chat || done)),
+        make: chat && home && done && !!hf && !hf.hidden
+      };
+      Object.keys(show).forEach(k => { part(k).hidden = !show[k]; });
+      part('finalize').disabled = !!(fin && fin.disabled);
+      /* 대화를 시작하기 전(기획도 프롬프트도 아직 없다)에는 띠를 감춘다 — 볼 것은 ☰ 메뉴에 있다 */
+      bar.hidden = chat && home && state === 'empty' && !done;
+      /* 📋 옆 숫자 — 자유대화에서 기획 카드가 찬 정도 */
+      const count = ($('railPlanCount') || {}).textContent || '';
+      const n = chat && !done && /^[1-9]\d*\/\d+$/.test(count.trim()) ? count.trim() : '';
+      part('left').querySelector('.mk-n').textContent = n;
+      sheet.querySelector('[data-mk="left"] small').textContent = n;
+      /* 📄 옆 숫자 — 프롬프트에 채울 곳 */
+      const m = /채울 곳 (\d+)/.exec(($('placeholderWarn') || {}).textContent || '');
+      const warn = part('out').querySelector('.mk-warn');
+      warn.hidden = !m; warn.textContent = m ? m[1] : '';
+      sheet.querySelector('[data-mk="out"] small').textContent = m ? '채울 곳 ' + m[1] : '';
+      sheet.querySelector('[data-mk="new"]').hidden = !chat || !$('aiChatResetBtn');
+      /* 자리 — 자유대화에서는 입력창 바로 위, 그 밖에는 화면 아래 고정 */
+      const composer = $('aiChatComposer');
+      const inflow = chat && home && !!composer;
+      if (inflow) {
+        if (bar.nextElementSibling !== composer) composer.parentNode.insertBefore(bar, composer);
+        bar.style.order = getComputedStyle(composer).order;
+      } else if (bar.parentNode !== body) { body.appendChild(bar); bar.style.order = ''; }
+      bar.classList.toggle('inflow', inflow);
+      bar.classList.toggle('fixed', !inflow);
+      const fixed = !inflow && !bar.hidden ? 'fixed' : '';
+      if ((body.dataset.mkBar || '') !== fixed) { if (fixed) body.dataset.mkBar = fixed; else delete body.dataset.mkBar; }
+      bar.inert = !!(gate && !gate.hidden && gate.offsetParent !== null);
+      /* 실행 띠에 같은 큰 단추가 있으면 추천 줄의 같은 단추는 감춘다 (CSS ⑨ — 휴대폰에서만) */
+      document.querySelectorAll('#aiChatSuggest .ai-chip').forEach(chip => {
+        const dup = (show.copy && chip.textContent === COPY_CHIP) || (show.make && chip.classList.contains('make'));
+        if (dup !== chip.hasAttribute('data-mk-dup')) chip.toggleAttribute('data-mk-dup', dup);
+      });
+    }
+    const later = () => { if (!queued) { queued = true; Promise.resolve().then(() => { try { sync(); } catch (e) { console.warn('[휴대폰 배치] 맞추기 오류:', e && e.name); } }); } };
+    const watch = (node, opts) => { if (node) new MutationObserver(later).observe(node, opts); };
+    watch(body, { attributes: true, attributeFilter: ['data-mode', 'data-pane'] });
+    watch($('aiChatReady'), { attributes: true, attributeFilter: ['data-state'] });
+    watch($('outCol'), { attributes: true, attributeFilter: ['class'] });
+    watch($('hfMakeBtn'), { attributes: true, attributeFilter: ['hidden'] });
+    watch($('aiChatFinalizeBtn'), { attributes: true, attributeFilter: ['disabled'] });
+    watch($('railPlanCount'), { childList: true, characterData: true, subtree: true });
+    watch($('placeholderWarn'), { childList: true, characterData: true, subtree: true });
+    watch($('aiChatSuggest'), { childList: true });
+    sync();
+    document.addEventListener('DOMContentLoaded', later);
+    window.addEventListener('load', later);
+    body.classList.add('mk-on');
+  } catch (error) {
+    console.warn('[휴대폰 배치] 시작 오류 — 예전 화면으로 씁니다:', error && error.name);
+  }
 })();
 </script>
 <script>
