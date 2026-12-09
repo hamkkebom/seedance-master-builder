@@ -1,0 +1,256 @@
+// 목소리 바꾸기 — 만든 영상의 목소리를 Seed Audio 1.5 로 새로 만들어 입힌다 (서버에만 있다. 도우미는 이 경로가 없다).
+//   GET  /voice/source?id=   원본 영상의 전체 프롬프트 · 길이 (메이커가 Seed Audio 프롬프트를 쓰는 데 쓴다)
+//   POST /voice/cost         { prompt } → 예상 크레딧 (만들지 않음)
+//   POST /voice/generate     { source, prompt } → 원본 영상을 소리 없이 다시 인코딩해 참조 영상으로 붙이고
+//                            seed_audio_1_5 --mode=generate 로 새 목소리(WAV)를 만든다. 만들기 흐름(runCreate)은 영상과 같다:
+//                            한도 · 같은 요청 표 · 크레딧 확인 · 결과를 모를 때의 돈 규칙이 모두 그대로다 (한도는 영상 하나로 센다)
+//   GET  /list               영상 목록 + 이 서버로 만든 목소리 변경본 (원본 영상 번호를 작업 기록에 적어 둔 것만)
+//   GET  /voice/video?id=    목소리 변경본 = 원본 영상(화면 그대로 복사) + 새 목소리 → mp4 로 보낸다 (30분 기억)
+// 프롬프트를 쓰는 규칙(공식 가이드 1.3 형식 2)은 메이커가 지킨다 — 서버는 글자 수 · 모양만 본다.
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { FetchError } from './fetch-image.mjs';
+import { removeFolder, TMP_PREFIX } from './images.mjs';
+import { maskEmail } from './login.mjs';
+import { AppError, badInput, fail, INPUT } from './messages.mjs';
+import { runProgram } from './prev-clip.mjs';
+import { asText, isVideoJob, list as videoList, parseRows, readCost, readJob, runCreate, safeUrl, scaleCredits, UUID, videoRoom, withMine } from './routes-video.mjs';
+
+export const VOICE_MODEL = 'seed_audio_1_5';
+/* CLI 견적은 참조 영상 없이만 잴 수 있는데, 영상을 붙이면 실제로 더 든다
+   (2026-12-09 실제 시험: 30초 영상 · 견적 8.09 → 실제 14.27 크레딧 = 1.76배). 모자라지 않게 1.8배로 보여 주고 한도도 그 값으로 센다 */
+export const VOICE_COST_SCALE = 1.8;
+export const VOICE_MAX_SECONDS = 30;   // 참조 영상이 받는 길이 (앞 편 영상과 같은 2~30초)
+const VOICE_MIN_SECONDS = 2;
+const MAX_VOICE_PROMPT = 8000;
+const MAX_VOICE_BODY = 64 * 1024;
+const MERGE_KEEP_MS = 30 * 60_000;   // 입힌 영상은 30분 기억한다 (같은 카드를 다시 볼 때 또 받지 않게)
+const MERGE_KEEP_MAX = 8;
+const MIN_MERGED_BYTES = 1024;
+
+const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+// 새 목소리를 만드는 인자 / 값만 묻는 인자. 대화 다듬기(dialogue_enhancement)는 꺼 둔다 (기본값을 직접 적는다 — 빠지면 CLI 가 더빙 설정으로 거절한다)
+export const voiceArgs = (prompt, clip) => ['generate', 'create', VOICE_MODEL, '--mode=generate', `--prompt=${prompt}`,
+  `--video-references=${clip}`, '--dialogue_enhancement=off', '--format=wav'];
+// 값은 참조 영상 없이 묻는다 (가짜 번호를 넣으면 「에셋을 찾을 수 없어요」로 거절된다). 값은 대사 길이로 정해진다
+export const voiceCostArgs = (prompt) => ['generate', 'cost', VOICE_MODEL, '--mode=generate', `--prompt=${prompt}`, '--dialogue_enhancement=off', '--format=wav'];
+
+// 원본 영상(화면) + 새 목소리 → mp4. 화면은 그대로 복사, 소리는 AAC. 목소리가 짧으면 끝을 조용하게 채우고, 길면 영상 끝에서 자른다
+export const mergeArgs = (video, audio, output) => ['-hide_banner', '-loglevel', 'error', '-y', '-protocol_whitelist', 'file',
+  '-i', video, '-i', audio, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-af', 'apad', '-shortest',
+  '-movflags', '+faststart', output];
+
+function readPrompt(v) {
+  const prompt = asText(v || '', INPUT.prompt_empty).trim();
+  if (!prompt) throw badInput(400, INPUT.prompt_empty);
+  if (prompt.length > MAX_VOICE_PROMPT) throw badInput(413, INPUT.prompt_long);
+  if (/^-/.test(prompt)) throw badInput(400, INPUT.prompt_dash);
+  if (prompt.includes('\u0000')) throw badInput(400, INPUT.prompt_chars);
+  return prompt;
+}
+
+function parseBody(raw) {
+  let b;
+  try { b = JSON.parse(raw.toString('utf8')); } catch { throw badInput(400, INPUT.bad_json); }
+  return isObject(b) ? b : {};
+}
+
+// 원본 영상 작업 — 만든 계정이 지금 계정과 다르면 받지 않는다 (초안 확정 · 앞 편 영상과 같은 규칙)
+async function sourceJob(ctx, id, job = null) {
+  if (typeof id !== 'string' || !UUID.test(id)) throw badInput(400, INPUT.voice_id);
+  const owner = ctx.accounts.ownerOf(id);
+  if (owner === null) throw fail('account_missing');
+  if (owner && owner !== ctx.slot) throw fail('voice_other_account', { account: maskEmail(owner.account) });
+  const src = await readJob(ctx, id);
+  if (job && job.abandoned) throw fail('busy');
+  if (!src || !isVideoJob(src)) throw badInput(400, INPUT.voice_missing);
+  if (String(src.status) !== 'completed') throw badInput(409, INPUT.voice_pending);
+  if (!safeUrl(src.result_url)) throw badInput(400, INPUT.voice_missing);
+  const seconds = Math.round(Number((src.params || {}).duration) || 0);
+  if (seconds > VOICE_MAX_SECONDS) throw badInput(400, INPUT.voice_long);
+  return { src, seconds: Math.min(VOICE_MAX_SECONDS, Math.max(VOICE_MIN_SECONDS, seconds || VOICE_MAX_SECONDS)) };
+}
+
+/* ---------- 읽기 ---------- */
+async function source(ctx, call) {
+  const { src, seconds } = await sourceJob(ctx, String(call.query.get('id') || ''));
+  const p = src.params || {};
+  return {
+    body: {
+      id: String(src.id), job_type: String(src.job_type || ''), prompt: String(p.prompt || '').slice(0, 12000),
+      duration: seconds, aspect_ratio: String(p.aspect_ratio || ''),
+    },
+  };
+}
+
+async function cost(ctx, call) {
+  const b = parseBody(await call.readBody(MAX_VOICE_BODY, INPUT.bad_json));
+  const prompt = readPrompt(b.prompt);
+  const base = await readCost(ctx, voiceCostArgs(prompt));
+  return { body: { credits: scaleCredits(base, VOICE_COST_SCALE), base } };
+}
+
+// 목소리 변경본 한 줄 → 결과 카드 (영상 주소는 없다 — 메이커가 /voice/video 로 받는다)
+export function toVoiceItem(job, sourceId) {
+  const p = job.params || {};
+  return {
+    id: String(job.id || ''), created_at: job.created_at || null, status: String(job.status || ''), job_type: 'voice',
+    prompt: String(p.prompt || '').slice(0, 600), params: {}, draft: false, from_draft: false, refs: 0, video_url: '',
+    voice: { source: String(sourceId) },
+  };
+}
+
+const newer = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
+
+// 영상 목록에 목소리 변경본을 더한다. 목소리 변경본을 만든 적이 없으면 소리 목록은 묻지도 않는다.
+// 소리 목록을 못 읽어도 영상 목록은 그대로 준다
+async function listWithVoices(ctx, call) {
+  const out = await videoList(ctx, call);
+  if (!ctx.state.hasVoices()) return out;
+  let rows;
+  try {
+    rows = await ctx.reader.read('list:voice', ['generate', 'list', '--audio', '--size', '40'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
+  } catch (e) {
+    ctx.log.warn('voice list not read', { reason: e instanceof AppError ? e.code : (e && e.name) || 'error' });
+    return out;
+  }
+  const voices = rows
+    .filter((job) => String(job.job_type || '') === VOICE_MODEL && ctx.state.sourceOf(String(job.id || '')))
+    .map((job) => withMine(ctx, call, toVoiceItem(job, ctx.state.sourceOf(String(job.id)))));
+  if (!voices.length) return out;
+  return { ...out, body: { ...out.body, items: [...out.body.items, ...voices].sort(newer) } };
+}
+
+/* ---------- 만들기 ---------- */
+// 원본 영상을 받아 소리를 뺀 참조 영상으로 (앞 편 영상 자르기를 그대로 쓴다 — 끝 N초 = 영상 전체). 그 쪽의 문장(「앞 편 영상」)은 바꿔 답한다
+async function referenceClip(ctx, src, seconds, job) {
+  try {
+    return await ctx.prevClips.make(safeUrl(src.result_url), seconds, { abandoned: () => job.abandoned });
+  } catch (e) {
+    if (e instanceof AppError && e.code === 'prev_fetch') throw fail('voice_fetch');
+    if (e instanceof AppError && e.code === 'prev_cut') throw fail('voice_cut');
+    if (e instanceof AppError && e.code === 'prev_unsupported') throw fail('voice_unsupported');
+    throw e;
+  }
+}
+
+async function prepareVoice(ctx, body, job) {
+  const sourceId = asText(body.source || '', INPUT.voice_id);
+  if (!UUID.test(sourceId)) throw badInput(400, INPUT.voice_id);
+  const prompt = readPrompt(body.prompt);
+  if (!ctx.prevClips.usable()) throw fail('voice_unsupported');
+  videoRoom(ctx, 0);   // 한도는 영상 하나로 센다 (길이는 세지 않는다 — 새 영상을 만드는 것이 아니다)
+  const { src, seconds } = await sourceJob(ctx, sourceId, job);
+  const clip = await referenceClip(ctx, src, seconds, job);
+  return {
+    args: voiceArgs(prompt, clip.path),
+    saved: { paths: [], cleanup: clip.cleanup },
+    seconds: 0,
+    costArgs: voiceCostArgs(prompt), costScale: VOICE_COST_SCALE,
+    audit: { model: VOICE_MODEL, voice: true, source: sourceId, seconds },
+    link: sourceId,
+  };
+}
+
+const voicePlan = {
+  kind: 'video', route: '/voice/generate', maxBody: MAX_VOICE_BODY, tooBigText: INPUT.bad_json,
+  unknownCode: 'unknown_state_voice', room: videoRoom, prepare: prepareVoice, listKey: 'list:voice',
+};
+
+/* ---------- 보기: 원본 화면 + 새 목소리 ---------- */
+// fetchVideo · fetchAudio(url, file) = 받기, run = 프로그램 띄우기 (시험이 바꿔 끼운다), usable() = ffmpeg 가 실행되는가
+export function createVoiceMerger({ command, fetchVideo, fetchAudio, run = runProgram, timeoutMs = 60_000, log, usable, now = Date.now, maxActive = 2 }) {
+  const done = new Map();      // 목소리 작업 번호 → { path, dir, at }
+  const making = new Map();    // 목소리 작업 번호 → Promise (같은 것을 둘이 동시에 부르면 한 번만 만든다)
+  const running = new Set();
+  let active = 0;
+  let stopped = false;
+
+  const drop = (id) => { const e = done.get(id); if (e) { removeFolder(e.dir); done.delete(id); } };
+  function tidy() {
+    const oldest = now() - MERGE_KEEP_MS;
+    for (const [id, e] of done) if (e.at < oldest) drop(id);
+    while (done.size > MERGE_KEEP_MAX) drop(done.keys().next().value);
+  }
+
+  async function build(id, videoUrl, audioUrl) {
+    if (active >= maxActive) throw fail('busy');
+    let dir;
+    try { dir = mkdtempSync(join(tmpdir(), `${TMP_PREFIX}${process.pid}-`)); } catch { throw fail('voice_merge'); }
+    active += 1;
+    const ctrl = new AbortController();
+    try {
+      const video = join(dir, 'voice-source.mp4'), audio = join(dir, 'voice-new.wav'), out = join(dir, 'voice-merged.mp4');
+      try { await Promise.all([fetchVideo(videoUrl, video), fetchAudio(audioUrl, audio)]); } catch (e) {
+        if (!(e instanceof FetchError)) throw e;
+        log.warn('voice media not fetched', { reason: e.kind });
+        throw fail('voice_show_fetch');
+      }
+      running.add(ctrl);
+      let r;
+      try { r = await run(command, mergeArgs(video, audio, out), { timeoutMs, signal: ctrl.signal }); } finally { running.delete(ctrl); }
+      for (const file of [video, audio]) { try { rmSync(file, { force: true }); } catch { /* 폴더째 지울 때 */ } }
+      let bytes = 0;
+      try { bytes = statSync(out).size; } catch { bytes = 0; }
+      if (!r || r.code !== 0 || r.timedOut || r.spawnError || bytes < MIN_MERGED_BYTES) {
+        log.warn('voice not merged', { code: r ? r.code : null, timedOut: !!(r && r.timedOut), spawnError: (r && r.spawnError) || '', bytes });
+        throw fail('voice_merge');
+      }
+      if (stopped) { removeFolder(dir); throw fail('voice_merge'); }   // 끄는 중에 끝났다 — 남기지 않는다
+      done.set(id, { path: out, dir, at: now() });
+      tidy();
+      return { path: out, bytes };
+    } catch (e) {
+      removeFolder(dir);
+      throw e;
+    } finally {
+      active -= 1;
+    }
+  }
+
+  // → { path, bytes }
+  function merged(id, videoUrl, audioUrl) {
+    tidy();
+    const kept = done.get(id);
+    if (kept) {
+      try { return Promise.resolve({ path: kept.path, bytes: statSync(kept.path).size }); } catch { drop(id); }
+    }
+    if (!usable()) return Promise.reject(fail('voice_unsupported'));
+    if (making.has(id)) return making.get(id);
+    const p = build(id, videoUrl, audioUrl).finally(() => making.delete(id));
+    making.set(id, p);
+    return p;
+  }
+
+  return {
+    merged,
+    stop() { stopped = true; for (const ctrl of running) ctrl.abort(); for (const id of [...done.keys()]) drop(id); },
+  };
+}
+
+async function show(ctx, call) {
+  const id = String(call.query.get('id') || '');
+  if (!UUID.test(id)) throw badInput(400, INPUT.bad_value);
+  const sourceId = ctx.state.sourceOf(id);
+  if (!sourceId) throw fail('voice_not_ours');
+  const owner = ctx.accounts.ownerOf(id);
+  if (owner === null) throw fail('account_missing');
+  if (owner && owner !== ctx.slot) throw fail('voice_other_account', { account: maskEmail(owner.account) });
+  const voice = await readJob(ctx, id);
+  if (!voice || String(voice.job_type || '') !== VOICE_MODEL) throw fail('voice_not_ours');
+  if (String(voice.status) !== 'completed' || !safeUrl(voice.result_url)) throw badInput(409, INPUT.voice_audio_pending);
+  const src = await readJob(ctx, sourceId);
+  if (!src || !safeUrl(src.result_url)) throw badInput(400, INPUT.voice_missing);
+  const file = await ctx.voiceMerger.merged(id, safeUrl(src.result_url), safeUrl(voice.result_url));
+  return { file: { path: file.path, bytes: file.bytes, type: 'video/mp4', name: `voice-${id}.mp4` } };
+}
+
+export const voiceRoutes = {
+  'GET /list': { gate: 'read', run: listWithVoices },
+  'GET /voice/source': { gate: 'read', run: source },
+  'POST /voice/cost': { gate: 'read', run: cost },
+  'POST /voice/generate': { gate: 'create', run: (ctx, call) => runCreate(ctx, call, voicePlan) },
+  'GET /voice/video': { gate: 'read', run: show },
+};

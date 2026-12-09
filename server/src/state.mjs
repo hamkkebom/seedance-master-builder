@@ -1,6 +1,7 @@
 // 오늘 만든 수(팀 전체)와 「이 서버로 만든 작업」 번호 — <dataDir>/state.json 한 파일.
 //   { v:1, day:'YYYY-MM-DD', video:{count, seconds, credits}, board:{count, credits}, active?, jobs:{ '<id>': { k, at, c, a? } } }
 //   active = 팀이 고른 Higgsfield 계정 자리('slot-2' …, 없으면 'main'). a = 그 작업을 만든 계정의 꼬리표(이메일 sha256 앞 16자)
+//   s = 목소리 바꾸기 작업이면 그 원본 영상 작업 번호 (없으면 칸도 없다 — 예전 파일과 같은 모양)
 //   · 옛 서버가 쓴 파일(active · a 없음)도 그대로 읽는다: 모두 1번 계정(main)의 것으로 본다
 //   · 옛 서버로 되돌리면 그 서버가 다시 쓸 때 active · a 가 빠진다 → 다시 올리면 모두 1번으로 보인다 (한도 수는 그대로)
 // 지키는 것
@@ -44,6 +45,7 @@ export function writeFileAtomic(file, text, { backup = false } = {}) {
 const amount = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
 const ACTIVE = /^(main|slot-[2-4])$/;
 const TAG = /^[0-9a-f]{16}$/;
+const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function parseState(text) {
   let j;
@@ -57,7 +59,10 @@ function parseState(text) {
   for (const [id, e] of Object.entries(j.jobs)) {
     // 번호 한 줄이 이상하다고 한도 전체를 버리지는 않는다 — 그 줄만 건너뛴다
     if (e && (e.k === 'video' || e.k === 'board') && Number.isFinite(e.at)) {
-      jobs.set(id, { k: e.k, at: e.at, c: typeof e.c === 'string' ? e.c : '', ...(typeof e.a === 'string' && TAG.test(e.a) ? { a: e.a } : {}) });
+      jobs.set(id, {
+        k: e.k, at: e.at, c: typeof e.c === 'string' ? e.c : '', ...(typeof e.a === 'string' && TAG.test(e.a) ? { a: e.a } : {}),
+        ...(typeof e.s === 'string' && JOB_ID.test(e.s) ? { s: e.s } : {}),
+      });
     }
   }
   return {
@@ -189,11 +194,12 @@ export function createState({ dataDir, now = Date.now, log, limits }) {
   }
 
   // 이 서버로 만든 작업 번호를 적어 둔다 (콘티 목록 · 「내가 만든 것」 표시 · 어느 계정으로 다시 읽을지에 쓴다)
-  // account = 만든 계정의 꼬리표 (없으면 적지 않는다 = 1번 계정)
-  function remember(id, kind, clientTag = '', account = '') {
+  // account = 만든 계정의 꼬리표 (없으면 적지 않는다 = 1번 계정) · source = 목소리 바꾸기의 원본 영상 번호 (없으면 적지 않는다)
+  function remember(id, kind, clientTag = '', account = '', source = '') {
     if (!data) return false;
     const a = TAG.test(String(account || '')) ? { a: String(account) } : {};
-    data.jobs.set(String(id), { k: kind === 'board' ? 'board' : 'video', at: now(), c: String(clientTag || ''), ...a });
+    const s = JOB_ID.test(String(source || '')) ? { s: String(source) } : {};
+    data.jobs.set(String(id), { k: kind === 'board' ? 'board' : 'video', at: now(), c: String(clientTag || ''), ...a, ...s });
     prune();
     return persist();   // 적지 못해도 이 프로세스는 기억한다 (작업은 이미 만들어졌다)
   }
@@ -202,6 +208,8 @@ export function createState({ dataDir, now = Date.now, log, limits }) {
   const has = (id, kind) => { const e = entry(id); return !!e && e.k === kind; };
   const tag = (id) => { const e = entry(id); return e ? e.c : null; };   // null = 이 서버로 만든 것이 아님
   const accountOf = (id) => { const e = entry(id); return e ? e.a || '' : null; };   // '' = 1번 계정(옛 기록 포함) · null = 이 서버로 만든 것이 아님
+  const sourceOf = (id) => { const e = entry(id); return e && e.s ? e.s : null; };   // null = 목소리 바꾸기로 만든 것이 아님
+  const hasVoices = () => { if (data) for (const e of data.jobs.values()) if (e.s) return true; return false; };
   const count = (kind) => { let n = 0; if (data) for (const e of data.jobs.values()) if (e.k === kind) n += 1; return n; };
 
   // 팀이 고른 계정 자리. 바꾸면 파일에 먼저 적는다 — 적지 못하면 바꾸지 않는다 (다시 켜도 같은 계정이 골라져 있게)
@@ -228,5 +236,5 @@ export function createState({ dataDir, now = Date.now, log, limits }) {
     return out;
   }
 
-  return { load, ok: () => data !== null, reserve, refund, usage, remember, has, tag, accountOf, count, active, setActive, madeToday, file };
+  return { load, ok: () => data !== null, reserve, refund, usage, remember, has, tag, accountOf, sourceOf, hasVoices, count, active, setActive, madeToday, file };
 }

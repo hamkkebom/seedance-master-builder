@@ -112,6 +112,8 @@ export function readJob(ctx, id) {
 const parseCredits = (r) => { const j = parseJson(r.out); return j && typeof j.credits === 'number' ? j.credits : undefined; };
 
 // 예상 크레딧 (인자 배열마다 10분 기억, 실패는 기억하지 않는다)
+// 견적에 배수를 곱해 둘째 자리에서 올린다 (모자라게 잡지 않는다)
+export const scaleCredits = (credits, scale = 1) => (scale === 1 ? credits : Math.ceil(credits * scale * 100 - 1e-9) / 100);
 export function readCost(ctx, args) {
   return ctx.reader.read(`cost:${JSON.stringify(args)}`, args, { ttlMs: ctx.config.timing.costTtlMs, parse: parseCredits });
 }
@@ -157,9 +159,9 @@ async function accounts(ctx) {
   return { body: await ctx.accounts.list() };
 }
 
-const isVideoJob = (x) => String(x.job_type || '').startsWith('seedance') || Object.hasOwn(MODEL_SPECS, String(x.job_type || ''));
+export const isVideoJob = (x) => String(x.job_type || '').startsWith('seedance') || Object.hasOwn(MODEL_SPECS, String(x.job_type || ''));
 
-async function list(ctx, call) {
+export async function list(ctx, call) {
   const rows = await ctx.reader.read('list:video', ['generate', 'list', '--video', '--size', '40'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
   const used = ctx.state.usage();
   return {
@@ -204,7 +206,7 @@ async function cost(ctx, call) {
 }
 
 /* ---------- 만들기: 영상 ---------- */
-function videoRoom(ctx, seconds) {
+export function videoRoom(ctx, seconds) {
   const used = ctx.state.usage().video;
   const limits = ctx.config.limits;
   if (used.count >= limits.videos) throw fail('limit_video', { limit: limits.videos, used: used.count });
@@ -335,7 +337,9 @@ const videoPlan = {
 };
 
 /* ---------- 만들기: 공통 흐름 ----------
-   plan = { kind, route, maxBody, tooBigText, unknownCode, room(ctx, seconds), prepare(ctx, body, job) → { args, saved, seconds, costArgs, audit, claim? },
+   plan = { kind, route, maxBody, tooBigText, unknownCode, room(ctx, seconds), prepare(ctx, body, job) → { args, saved, seconds, costArgs, costScale?, audit, claim?, link? },
+            costScale = CLI 견적에 곱할 값 (목소리 바꾸기: 견적은 참조 영상 없이만 잴 수 있어 실제보다 적다)
+            link = 작업 기록에 함께 적을 원본 영상 번호 (목소리 바꾸기)
             onUnknown?(ctx, job) 번호를 모른 채 끝났을 때, onKnown?(ctx, job) 결과를 알았을 때,
             listKey 만들었거나 만들었을 수 있을 때 버릴 목록 기억 }
    순서: 한도(본문 읽기 전) → 본문 → 같은 요청인가 → 검사 · 사진 저장 → (크레딧 확인) → 줄 서기 → [한도 올리기 + 띄우기] → 결과 */
@@ -348,11 +352,11 @@ function parseBody(raw) {
 // 크레딧 한도를 켠 서버만: 값을 먼저 묻는다. 값을 모르면 만들지 않는다.
 // 값을 알아들을 수 없을 때(그 밖의 실패 · 숫자가 아닌 답)만 「연결 문제」로 바꾼다. 크레딧 부족 · 줄이 밀림 · 다른 계정 같은
 // 뜻이 분명한 답은 그대로 둔다 — 뭉뚱그리면 충전할지 · 잠깐 기다릴지 · 관리자를 부를지 알 수 없다
-async function estimate(ctx, costArgs) {
+async function estimate(ctx, costArgs, costScale = 1) {
   const limits = ctx.config.limits;
   if (limits.credits == null && limits.jobCredits == null) return null;
   let credits;
-  try { credits = await readCost(ctx, costArgs); } catch (e) {
+  try { credits = scaleCredits(await readCost(ctx, costArgs), costScale); } catch (e) {
     if (e instanceof AppError && e.code === 'hf_error') throw fail('hf_unreachable');
     throw e;
   }
@@ -383,7 +387,7 @@ function settle(ctx, call, plan, entry, job, order, credits, r) {
   }
   const made = r.code === 0 && !r.timedOut ? createdJob(r) : null;
   if (made) {
-    if (!state.remember(made.id, plan.kind, call.clientTag, jobTag)) log.error('job id not saved', { job: made.id });
+    if (!state.remember(made.id, plan.kind, call.clientTag, jobTag, order.link)) log.error('job id not saved', { job: made.id });
     known();
     ctx.reader.invalidate(plan.listKey);   // 방금 만든 것이 다음 목록에 바로 보이게 (5초 기억을 기다리면 또 누른다)
     login.touch();
@@ -406,7 +410,7 @@ function settle(ctx, call, plan, entry, job, order, credits, r) {
   if (r.timedOut || r.signal || r.code === 0) throw unknownNoId();
   const shown = createdJob(r);   // 0이 아닌 값으로 끝났는데 번호가 보인다 → 만들어졌을 수 있다. 번호는 적어 둔다(목록 · 다운로드가 알아보게)
   if (shown) {
-    if (!state.remember(shown.id, plan.kind, call.clientTag, jobTag)) log.error('job id not saved', { job: shown.id });
+    if (!state.remember(shown.id, plan.kind, call.clientTag, jobTag, order.link)) log.error('job id not saved', { job: shown.id });
     known();
     throw unknown({ why: 'job id shown', job: shown.id });
   }
@@ -438,7 +442,7 @@ async function createJob(ctx, call, plan, entry, job, takeBody) {
   let r;
   try {
     if (job.abandoned) throw fail('busy');
-    credits = await estimate(ctx, order.costArgs);
+    credits = await estimate(ctx, order.costArgs, order.costScale);
     const beforeSpawn = () => {   // 줄에서 차례가 온 바로 그 순간, 띄우기 직전에 (같은 틱)
       if (job.abandoned) throw fail('busy');
       if (ctx.accounts.activeId() !== ctx.slot.id) throw fail('account_changed');   // 접수 중에는 바꾸지 못하게 막지만, 한 번 더

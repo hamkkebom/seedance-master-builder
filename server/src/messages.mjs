@@ -53,6 +53,15 @@ export const MESSAGES = Object.freeze({
   prev_fetch: { status: 502, text: '앞 편 영상을 받지 못했어요. 잠시 뒤 다시 눌러 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
   prev_cut: { status: 500, text: '앞 편 영상의 끝부분을 잘라 내지 못했어요. 잠시 뒤 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
   prev_unsupported: { status: 503, text: '이 서버는 아직 앞 편 영상을 이어 받을 수 없어요. 관리자에게 알려 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  // 목소리 바꾸기 (만든 영상의 목소리를 새로 입힌다 — 서버에만 있다). 만들기 전에 난 일은 접수되지 않았다
+  voice_other_account: { status: 409, text: '이 영상은 다른 Higgsfield 계정({account})으로 만들었어요. 그 계정을 고른 뒤 다시 눌러 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  voice_unsupported: { status: 503, text: '이 서버는 아직 목소리를 바꿀 수 없어요. 관리자에게 알려 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  voice_fetch: { status: 502, text: '원본 영상을 받지 못했어요. 잠시 뒤 다시 눌러 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  voice_cut: { status: 500, text: '원본 영상을 준비하지 못했어요. 잠시 뒤 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  voice_not_ours: { status: 404, text: '메이커에서 목소리를 바꾼 영상이 아니라서 보여 줄 수 없어요.' },
+  voice_show_fetch: { status: 502, text: '원본 영상이나 새 목소리를 받지 못했어요. 잠시 뒤 다시 눌러 주세요.' },
+  voice_merge: { status: 500, text: '새 목소리를 영상에 입히지 못했어요. 잠시 뒤 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요.' },
+  unknown_state_voice: { status: 504, text: '접수됐는지 확인하지 못했어요. 「생성 결과」에 새 목소리 변경본이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
   internal: { status: 500, text: '서버에서 오류가 났어요. 잠시 뒤 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요.' },
 });
 
@@ -95,6 +104,12 @@ export const INPUT = Object.freeze({
   prev_missing: '앞 편 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
   prev_pending: '앞 편 영상이 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 보내 주세요.',
   prev_frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 앞 편 영상을 함께 쓸 수 없어요.',
+  // 목소리 바꾸기 (서버에만 있는 길)
+  voice_id: '원본 영상 번호가 올바르지 않습니다.',
+  voice_missing: '원본 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
+  voice_pending: '영상이 다 만들어진 뒤에 목소리를 바꿀 수 있어요.',
+  voice_long: '30초가 넘는 영상은 목소리를 바꿀 수 없어요.',
+  voice_audio_pending: '새 목소리가 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 눌러 주세요.',
 });
 export const photoCountText = (max) => `참조 사진은 ${max}장까지예요.`;
 

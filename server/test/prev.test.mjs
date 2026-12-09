@@ -403,13 +403,13 @@ describe('앞 편 영상 이어 받기 (POST /generate 의 prev · /cost?videos 
     assertRefusal(await post(none, { ...videoBody(uniquePrompt('자리 없음')), prev: { job: PREV } }), 'prev_unsupported');
   });
 
-  it('/health: 켤 때 자르는 프로그램이 실행되면 features 에 prev-ref (한 번만 실행해 본다)', { timeout: 60000 }, async (t) => {
+  it('/health: 켤 때 자르는 프로그램이 실행되면 features 에 prev-ref · voice (한 번만 실행해 본다)', { timeout: 60000 }, async (t) => {
     const world = fakeWorld();
     const server = await launch(t, world);
     for (let i = 0; i < 3; i += 1) {
       const health = await server.request('GET', '/health', { token: null });
       assert.equal(health.status, 200, health.text);
-      assert.deepEqual(health.json.features, [...BASE_FEATURES, 'prev-ref']);
+      assert.deepEqual(health.json.features, [...BASE_FEATURES, 'prev-ref', 'voice']);   // voice = 목소리 바꾸기도 같은 프로그램을 쓴다
     }
     assert.deepEqual(world.probes, ['ffmpeg'], '켤 때 한 번만');
   });
