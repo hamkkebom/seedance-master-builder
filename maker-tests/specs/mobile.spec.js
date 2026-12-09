@@ -121,6 +121,35 @@ for (const size of PHONES) {
     await page.click('#aiTabChat');
     expect(await fill()).toEqual(empty);
   });
+
+  test(`휴대폰 ${size.width}px: 머리말은 두 줄(로고·단추 한 줄 + 탭)이고, 단추 넷이 옆으로 밀지 않고 다 보인다`, async ({ page }) => {
+    /* 2026-12-09 사용자 요청 "머리말도 줄여줘" — 전에는 제목·단추·탭 세 줄로 154px */
+    await page.setViewportSize(size);
+    await openMaker(page);
+    const r = await page.evaluate(() => {
+      const box = el => el.getBoundingClientRect();
+      const actions = document.querySelector('.header-actions');
+      const buttons = Array.from(actions.querySelectorAll(':scope > .btn, :scope > .preset-wrap > .btn'));
+      const top = box(buttons[0]).top;
+      return {
+        height: Math.round(box(document.querySelector('header')).height),
+        count: buttons.length,
+        oneRow: buttons.every(el => Math.abs(box(el).top - top) < 1) && Math.abs(box(document.querySelector('header .logo-mark')).top - top) < 30,
+        allShown: buttons.every(el => box(el).left >= 0 && box(el).right <= window.innerWidth + 1 && box(el).height >= 43.5 && box(el).width >= 43.5),
+        scrolls: actions.scrollWidth > actions.clientWidth + 1,
+        tabsBelow: box(document.getElementById('aiTabs')).top >= box(buttons[0]).bottom,
+        sideways: document.documentElement.scrollWidth > window.innerWidth + 1
+      };
+    });
+    expect(r.height).toBeLessThanOrEqual(110);
+    expect(r).toMatchObject({ count: 4, oneRow: true, allShown: true, scrolls: false, tabsBelow: true, sideways: false });
+    /* 줄어든 단추도 그대로 동작한다: 프리셋 목록이 화면 안에 뜬다 */
+    await page.click('#presetBtn');
+    const pop = await page.locator('#presetPop').boundingBox();
+    expect(pop.x).toBeGreaterThanOrEqual(0);
+    expect(pop.x + pop.width).toBeLessThanOrEqual(size.width);
+    expect(pop.y + pop.height).toBeLessThanOrEqual(size.height);
+  });
 }
 
 test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — 입력창 글자·단추 높이·입력창 한 줄 배치가 그대로', async ({ page }) => {
@@ -133,8 +162,9 @@ test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — �
     return {
       chatFont: px('#aiChatInput', 'fontSize'), keyFont: px('#aiApiKey', 'fontSize'),
       btnTall: px('#presetBtn', 'minHeight') === '44px', chipTall: px('#slots .opt', 'minHeight') === '40px', iconW: px('#aiChatAttachBtn', 'width'),
-      oneRow: send.top < input.bottom && send.left >= input.right - 1
+      oneRow: send.top < input.bottom && send.left >= input.right - 1,
+      title: parseFloat(px('header h1', 'fontSize')) > 12 && px('.header-actions > a.btn', 'fontSize') !== '0px'
     };
   });
-  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true });
+  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true });
 });
