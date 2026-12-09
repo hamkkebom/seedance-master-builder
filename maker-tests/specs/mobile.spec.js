@@ -172,10 +172,19 @@ for (const size of PHONES) {
     await page.click('#mkMenuBtn');
     await page.click('.mk-item[data-mk="summary"]');
     await expect(page.locator('#summaryToggleBtn')).toHaveAttribute('aria-pressed', 'true');
-    /* 「새 대화」는 자유대화에서만 */
-    await page.click('#aiTabMusic');
-    await page.click('#mkMenuBtn');
-    await expect(page.locator('.mk-item[data-mk="new"]')).toBeHidden();
+    /* 「새 대화」·「새로고침」은 탭마다 그 탭의 것 — 없는 탭에서는 감춘다 */
+    const items = async tab => {
+      await page.click('#' + tab);
+      await page.click('#mkMenuBtn');
+      const seen = await page.locator('#mkSheet .mk-item:visible').evaluateAll(list => list.filter(el => ['new', 'refresh'].includes(el.dataset.mk)).map(el => el.innerText.replace(/\s+/g, ' ').trim() + '→' + el.dataset.target));
+      await page.keyboard.press('Escape');
+      return seen;
+    };
+    expect(await items('aiTabUpgrade')).toEqual(['＋ 새로 시작→upResetBtn']);
+    expect(await items('aiTabBoard')).toEqual(['＋ 새 대화→sbResetBtn', '↻ 새로고침→sbRefresh']);
+    expect(await items('aiTabMusic')).toEqual(['＋ 새 대화→muResetBtn', '↻ 새로고침→muRefresh']);
+    expect(await items('aiTabResults')).toEqual(['↻ 새로고침→hfRefresh']);
+    expect(await items('aiTabChat')).toEqual(['＋ 새 대화→aiChatResetBtn']);
   });
 
   test(`휴대폰 ${size.width}px: 아래 탭바 대신 실행 띠 — 대화 전에는 없고, 기획이 생기면 입력창 위에 「마무리」, 마무리하면 「복사」가 큰 단추로 뜬다`, async ({ page }) => {
@@ -254,7 +263,7 @@ for (const size of PHONES) {
     /* 다른 탭(음악): 띠가 화면 아래에 붙고 왼쪽 화면 이름이 그 탭 것으로 바뀐다 */
     await page.click('#aiTabMusic');
     await expect(bar).toHaveClass(/fixed/);
-    expect(await bar.locator('[data-mk]:visible').evaluateAll(list => list.map(el => el.dataset.mk))).toEqual(['left', 'out', 'copy']);
+    expect(await bar.locator('[data-mk]:visible').evaluateAll(list => list.map(el => el.dataset.src || el.dataset.mk))).toEqual(['left', 'out', 'muGo']);
     expect(await bar.locator('[data-mk="left"]').innerText()).toMatch(/음악/);
     expect(await bar.locator('[data-mk="left"]').innerText()).not.toMatch(/기획 카드/);
     /* 새 대화 → 다시 대화 전: 띠가 사라진다 */
@@ -267,6 +276,54 @@ for (const size of PHONES) {
     expect(errors).toEqual([]);
   });
 
+  test(`휴대폰 ${size.width}px: 다른 탭도 같은 틀 — 제목 줄이 없고, 탭의 실행 단추가 아래 띠의 큰 단추로 뜬다 (글자·잠금 그대로, 누르면 원래 단추)`, async ({ page }) => {
+    /* 2026-12-09 사용자 요청 "다른 탭들도 게임식으로 더 줄여줘" */
+    const errors = collectErrors(page);
+    await page.setViewportSize(size);
+    await openMaker(page);
+    const bar = page.locator('#mkBar');
+    const look = panel => page.evaluate(panel => {
+      const shown = el => !!el && el.getBoundingClientRect().height > 0;
+      const b = document.getElementById('mkBar').getBoundingClientRect();
+      return {
+        top: shown(document.querySelector('#' + panel + ' > .chat-top')),
+        bar: Array.from(document.querySelectorAll('#mkBar [data-mk]')).filter(shown).map(el => el.dataset.src ? el.dataset.src + ':' + el.textContent + ':' + el.disabled : el.dataset.mk),
+        sources: Array.from(document.querySelectorAll('#' + panel + ' [data-mk-src]')).filter(shown).map(el => el.id),
+        small: Array.from(document.querySelectorAll('#mkBar [data-mk]')).filter(shown).filter(el => el.getBoundingClientRect().height < 43.5 || el.getBoundingClientRect().width < 43.5).length,
+        atBottom: Math.abs(b.bottom - window.innerHeight) < 1 && b.left >= 0 && b.right <= window.innerWidth + 1,
+        room: parseFloat(getComputedStyle(document.body).paddingBottom) >= b.height - 1,
+        sideways: document.documentElement.scrollWidth > window.innerWidth + 1
+      };
+    }, panel);
+    const OK = { top: false, sources: [], small: 0, atBottom: true, room: true, sideways: false };
+    /* 원래 단추가 눌린 횟수만 센다 (실제 만들기는 각 탭 시험이 본다 — 여기서는 아무것도 만들지 않는다) */
+    await page.evaluate(() => { window.__hit = {}; ['upBuildBtn', 'sbGo', 'muGo', 'upResetBtn', 'hfRefresh'].forEach(id => document.getElementById(id).addEventListener('click', e => { e.stopImmediatePropagation(); e.preventDefault(); window.__hit[id] = (window.__hit[id] || 0) + 1; }, true)); });
+    for (const [tab, panel, id, label] of [['aiTabUpgrade', 'aiPanelUpgrade', 'upBuildBtn', '🎬 B 만들기'], ['aiTabBoard', 'aiPanelBoard', 'sbGo', '🎨 콘티 그리기'], ['aiTabMusic', 'aiPanelMusic', 'muGo', '🎵 이대로 만들기']]) {
+      await page.click('#' + tab);
+      await expect(bar.locator(`[data-src="${id}"]`)).toBeVisible();
+      expect(await look(panel), tab).toEqual({ ...OK, bar: ['left', 'out', `${id}:${label}:true`] });       // 아직 만들 것이 없어 잠겨 있다
+      /* 원래 단추가 풀리고 글자가 바뀌면 큰 단추도 따라간다 */
+      await page.evaluate(id => { const el = document.getElementById(id); el.disabled = false; el.textContent = el.textContent + ' ✓'; }, id);
+      await expect(bar.locator(`[data-src="${id}"]`)).toBeEnabled();
+      await expect(bar.locator(`[data-src="${id}"]`)).toHaveText(label + ' ✓');
+      await bar.locator(`[data-src="${id}"]`).click();
+      expect(await page.evaluate(id => window.__hit[id], id), id).toBe(1);
+    }
+    /* ☰ 메뉴의 「새로 시작」은 그 탭의 단추를 누른다 */
+    await page.click('#aiTabUpgrade');
+    await page.click('#mkMenuBtn');
+    await page.click('.mk-item[data-mk="new"]');
+    expect(await page.evaluate(() => window.__hit.upResetBtn)).toBe(1);
+    /* 생성 결과: 누를 큰 단추가 없으니 띠도 없다 — 새로고침은 ☰ 메뉴에 */
+    await page.click('#aiTabResults');
+    await expect(bar).toBeHidden();
+    expect(await page.evaluate(() => ({ top: document.querySelector('#aiPanelResults > .chat-top').getBoundingClientRect().height > 0, pad: getComputedStyle(document.body).paddingBottom }))).toEqual({ top: false, pad: '0px' });
+    await page.click('#mkMenuBtn');
+    await page.click('.mk-item[data-mk="refresh"]');
+    expect(await page.evaluate(() => window.__hit.hfRefresh)).toBe(1);
+    expect(errors).toEqual([]);
+  });
+
   test(`휴대폰 ${size.width}px: 게임식 배치 스크립트가 꺼져도(body.mk-on 없음) 예전 머리말 단추와 아래 탭바로 그대로 쓸 수 있다`, async ({ page }) => {
     /* 메이커 기능 격리 원칙 — 새 배치는 그 스크립트가 끝까지 돈 뒤에만 켜진다 */
     await page.setViewportSize(size);
@@ -276,6 +333,9 @@ for (const size of PHONES) {
     await expect(page.locator('#presetBtn')).toBeVisible();
     await expect(page.locator('#mkMenuBtn')).toBeHidden();
     await expect(page.locator('#mkBar')).toBeHidden();
+    await page.click('#aiTabMusic');
+    await expect(page.locator('#muGo')).toBeVisible();              // 탭의 실행 단추·제목 줄도 제자리에
+    await expect(page.locator('#muResetBtn')).toBeVisible();
     await page.locator('.pane-tab[data-pane="out"]').click();
     await expect(page.locator('#promptOut')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)).toBe(false);
@@ -361,9 +421,9 @@ test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — �
       oneRow: send.top < input.bottom && send.left >= input.right - 1,
       title: parseFloat(px('header h1', 'fontSize')) > 12 && px('.header-actions > a.btn', 'fontSize') !== '0px',
       suggestMax: px('#aiChatSuggest', 'maxHeight'),
-      hud: ['#mkMenuBtn', '#mkBar', '#mkSheet', '.mk-sheet-bg'].filter(sel => px(sel, 'display') !== 'none'), tabText: parseFloat(px('#aiTabChat', 'fontSize')) > 10, chatTop: px('#aiPanelChat > .chat-top', 'display') !== 'none',
+      hud: ['#mkMenuBtn', '#mkBar', '#mkSheet', '.mk-sheet-bg'].filter(sel => px(sel, 'display') !== 'none'), srcShown: ['#upBuildBtn', '#sbGo', '#muGo'].every(sel => px(sel, 'display') !== 'none') && px('#aiPanelMusic > .chat-top', 'display') !== 'none', tabText: parseFloat(px('#aiTabChat', 'fontSize')) > 10, chatTop: px('#aiPanelChat > .chat-top', 'display') !== 'none',
       toastBottom: px('#toast', 'bottom'), toastTop: px('#toast', 'top') === 'auto' || parseFloat(px('#toast', 'top')) > 200
     };
   });
-  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true, suggestMax: 'none', hud: [], tabText: true, chatTop: true });
+  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true, suggestMax: 'none', hud: [], srcShown: true, tabText: true, chatTop: true });
 });

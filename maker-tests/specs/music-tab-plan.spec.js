@@ -163,7 +163,7 @@ test('노래 영상 기획: 마무리한 뒤 구간을 바꾸면 옛 편 프롬�
     expect(b.viewBottom).toBeGreaterThan(b.vh);                  // 기획 칸이 화면보다 길고
     expect(b.bottom).toBeLessThanOrEqual(b.vh - gap + 1);         // 단추 줄은 화면 안 바닥에
     expect(b.top).toBeGreaterThan(b.vh - gap - 160);
-    await expect(page.locator('#mvMake')).toBeInViewport();
+    await expect(page.locator(width > 640 ? '#mvMake' : '#mkBar [data-src="mvMake"]')).toBeInViewport();   // 휴대폰에서는 아래 실행 띠의 큰 단추
   }
   await page.setViewportSize({ width: 1280, height: 720 });
 
