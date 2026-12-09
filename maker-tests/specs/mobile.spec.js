@@ -150,6 +150,32 @@ for (const size of PHONES) {
     expect(pop.x + pop.width).toBeLessThanOrEqual(size.width);
     expect(pop.y + pop.height).toBeLessThanOrEqual(size.height);
   });
+
+  test(`휴대폰 ${size.width}px: 알림 말풍선은 화면 위쪽에 떠서 입력창·아래 단추를 가리지 않고, 긴 알림도 화면 밖으로 나가지 않는다`, async ({ page }) => {
+    /* 2026-12-09 사용자 요청 — 전에는 아래 탭바 바로 위에 떠서 입력창·「이대로 만들기」를 몇 초씩 가렸다 */
+    await page.setViewportSize(size);
+    await openMaker(page);
+    await page.locator('.pane-tab[data-pane="make"]').click();
+    await page.click('#aiTabChat');
+    const shown = async msg => {
+      await page.evaluate(m => showToast(m), msg);
+      await expect(page.locator('#toast')).toHaveClass(/show/);
+      await page.waitForTimeout(400);   // 미끄러져 들어오는 동안은 재지 않는다
+      return page.evaluate(() => {
+        const box = sel => document.querySelector(sel).getBoundingClientRect();
+        const t = box('#toast');
+        const hits = sel => { const b = box(sel); return !(t.right <= b.left || t.left >= b.right || t.bottom <= b.top || t.top >= b.bottom); };
+        return {
+          inside: t.left >= 0 && t.right <= window.innerWidth + 1 && t.top >= 0,
+          top: t.bottom < window.innerHeight / 2,
+          covers: ['#aiChatComposer', '#aiChatSendBtn', '.pane-tabs'].filter(hits),
+          passesTaps: getComputedStyle(document.getElementById('toast')).pointerEvents === 'none'
+        };
+      });
+    };
+    expect(await shown('복사됨!')).toEqual({ inside: true, top: true, covers: [], passesTaps: true });
+    expect(await shown('2편의 프롬프트를 모두 만들었습니다 — 「🎞 영상 만들기」 한 번으로 고른 편을 차례로 보내요. 완성되면 알려 드릴게요.')).toEqual({ inside: true, top: true, covers: [], passesTaps: true });
+  });
 }
 
 test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — 입력창 글자·단추 높이·입력창 한 줄 배치가 그대로', async ({ page }) => {
@@ -163,8 +189,9 @@ test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — �
       chatFont: px('#aiChatInput', 'fontSize'), keyFont: px('#aiApiKey', 'fontSize'),
       btnTall: px('#presetBtn', 'minHeight') === '44px', chipTall: px('#slots .opt', 'minHeight') === '40px', iconW: px('#aiChatAttachBtn', 'width'),
       oneRow: send.top < input.bottom && send.left >= input.right - 1,
-      title: parseFloat(px('header h1', 'fontSize')) > 12 && px('.header-actions > a.btn', 'fontSize') !== '0px'
+      title: parseFloat(px('header h1', 'fontSize')) > 12 && px('.header-actions > a.btn', 'fontSize') !== '0px',
+      toastBottom: px('#toast', 'bottom'), toastTop: px('#toast', 'top') === 'auto' || parseFloat(px('#toast', 'top')) > 200
     };
   });
-  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true });
+  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true });
 });
