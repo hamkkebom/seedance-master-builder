@@ -1997,6 +1997,54 @@
   .hf-btns #hfGo { background: var(--accent2); border-color: var(--accent2); color: #062016; font-weight: 800; padding: 10px 18px; }
   body[data-mode="results"] .preview > .params-axis { display: none !important; }
   body[data-mode="music"] .preview > .params-axis { display: none !important; }   /* 음악은 영상 프롬프트 칸을 쓰지 않는다 */
+
+  /* ===== 휴대폰 다듬기 (2026-12-09) — 휴대폰 폭이거나 손가락으로 쓰는 좁은 화면에서만. 데스크톱은 그대로.
+     휴대폰용 손질은 이 블록 한곳에 모은다 (탭별 스타일을 흩어 고치지 않게) ===== */
+  @media (max-width: 640px), (max-width: 1000px) and (pointer: coarse) {
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    /* ① 입력창 글자 16px — 그보다 작으면 아이폰이 누를 때마다 화면을 확대한다 */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea { font-size: 16px !important; }
+    /* ② 손가락으로 누르는 것은 높이 44px 이상 */
+    .btn, .ai-chip, .ai-tab, .pane-tab, .gate-tab, .preset-chip, .mu-item-btn, .group-head, .og-peek,
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select { min-height: 44px; }
+    .btn, .ai-chip, .ai-tab, .pane-tab, .gate-tab, .chat-icon-btn, .preset-chip, .mv-handle { touch-action: manipulation; }
+    .btn, .ai-chip { align-items: center; }
+    .ai-chip { display: inline-flex; }
+    .ai-chip[hidden] { display: none; }
+    .chat-icon-btn { width: 44px; height: 44px; }
+    .og-peek { display: inline-flex; align-items: center; justify-content: center; }
+    .options .opt { min-height: 40px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }   /* 축 보기: 촘촘히 늘어서는 칩이라 40px */
+    #coreOnlyToggle { min-height: 44px; }
+    #aiPanelChat #aiChatInput, .chat-composer .ai-chat-input-row textarea { min-height: 44px; }
+    .mu-track a { display: inline-flex; align-items: center; min-height: 44px; padding-right: 12px; }
+    summary { min-height: 44px; align-content: center; }
+    /* 노래 구간 손잡이: 보이는 크기는 그대로, 누르는 자리만 넓게 */
+    .mv-handle::after { content: ''; position: absolute; top: -9px; bottom: -9px; left: -17px; right: -17px; }
+    /* ③ 대화 입력창: 글 쓰는 칸을 한 줄 통째로, 단추(사진·음성·보내기)는 그 아래 줄 (칸이 138px뿐이라 글이 6자마다 꺾였다) */
+    .chat-composer .ai-chat-input-row { flex-wrap: wrap; align-items: center; row-gap: 2px; }
+    .chat-composer .ai-chat-input-row textarea { order: -1; flex: 1 1 100%; width: 100%; }
+    .chat-composer .ai-chat-input-row .btn.primary { margin-left: auto; }
+    .chat-composer .ai-chat-input-row textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* 긴 안내 글은 한 줄로 줄여 보인다 (둘째 줄이 반만 보였다) */
+    /* ⑤ 기획 대화는 화면을 꽉 채운다 — 대화창이 남는 높이를 다 쓰고 입력창이 아래 탭바 바로 위에 붙는다 (입력창 아래 빈칸 없이) */
+    body[data-mode="chat"][data-pane="make"] { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+    body[data-mode="chat"][data-pane="make"] .layout { flex: 1 0 auto; }
+    body[data-mode="chat"][data-pane="make"] .preview,
+    body[data-mode="chat"][data-pane="make"] .ai-composer,
+    body[data-mode="chat"][data-pane="make"] .ai-composer:not(.collapsed):not(.axis-locked) > .axis-body,
+    body[data-mode="chat"][data-pane="make"] .ai-composer .ai-form,
+    body[data-mode="chat"][data-pane="make"] .ai-composer .ai-make { display: flex; flex-direction: column; }
+    body[data-mode="chat"][data-pane="make"] .ai-composer,
+    body[data-mode="chat"][data-pane="make"] .ai-composer:not(.collapsed):not(.axis-locked) > .axis-body,
+    body[data-mode="chat"][data-pane="make"] .ai-composer .ai-form,
+    body[data-mode="chat"][data-pane="make"] .ai-composer .ai-make,
+    body[data-mode="chat"][data-pane="make"] #aiPanelChat { flex: 1 0 auto; }
+    body[data-mode="chat"][data-pane="make"] #aiPanelChat .ai-chat-log { flex: 1 1 0; height: auto; min-height: 200px; max-height: none; }
+    body[data-mode="chat"][data-pane="make"] .preview { padding-bottom: 8px; }
+    body[data-mode="chat"][data-pane="make"] #aiPanelChat .chat-composer { position: static; box-shadow: none; }
+    /* ④ 주소창이 접히고 펴져도 창·목록이 화면 밖으로 나가지 않게 (dvh) */
+    .gate-card { max-height: calc(100dvh - 32px); }
+    .preset-pop { max-height: calc(100dvh - 180px); }
+  }
 </style>
 </head>
 <body>
