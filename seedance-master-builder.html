@@ -1760,6 +1760,13 @@
   .ai-msg .mu-lyrics { margin-top: 6px; font-size: 12.5px; }
   .ai-msg .mu-lyrics summary { cursor: pointer; color: var(--accent); }
   .ai-msg .mu-lyrics div { margin-top: 6px; max-height: 260px; overflow-y: auto; white-space: pre-wrap; }
+  .ai-msg .mu-concept { margin: 0 0 8px; padding: 6px 9px; border-left: 3px solid var(--accent); border-radius: 6px; background: rgba(var(--ac-rgb), .08); font-size: 13px; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; }
+  .ai-msg .mu-review { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
+  .ai-msg .mu-changed { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--accent); }
+  .mu-rows .mu-hot { background: rgba(var(--ac-rgb), .12); border-radius: 4px; }
+  .ai-msg .mu-lint { margin: 6px 0 2px; font-size: 12px; color: var(--warn); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .ai-msg .mu-lint.open { white-space: normal; overflow-wrap: anywhere; }
+  .ai-msg .mu-listen { margin-top: 6px; font-size: 12px; color: var(--muted); white-space: normal; }
   .ai-msg .mu-sub { margin: 8px 0 3px; font-size: 12px; font-weight: 700; color: var(--muted); }
   .ai-msg .mu-prompt { margin: 0; padding: 6px 8px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
   .mu-track { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); white-space: normal; min-width: 0; }
@@ -2243,7 +2250,7 @@
             <div class="ai-suggest" id="muChatSuggest" aria-label="빠른 답"></div>
             <div class="chat-composer">
               <div class="ai-chat-input-row">
-                <textarea id="muChatInput" rows="1" aria-label="메시지" aria-describedby="aiStatus" placeholder="어떤 영상에 쓸 음악인지 말해 주세요 — 분위기·길이·가사 있는지"></textarea>
+                <textarea id="muChatInput" rows="1" aria-label="메시지" aria-describedby="aiStatus" placeholder="예: 엄마 생신 영상에 쓸 따뜻한 노래"></textarea>
                 <button class="btn primary" id="muChatSendBtn" type="button" aria-label="보내기" title="보내기 (Enter) · 줄바꿈은 Shift+Enter">보내기 ↑</button>
               </div>
             </div>
@@ -5732,12 +5739,15 @@ function mvPlanChecks(plan, opts) {
   const target = plan.total ? planVideoParts(plan).reduce((sum, part) => sum + part.cuts, 0) : plan.cuts.length;
   if (plan.cuts.filter(cut => cut.scene).length < target) return [];
   const out = [];
-  const seen = new Map();
-  const dup = [];
+  /* 가사에 두 번 적힌 줄(다시 부르는 후렴)은 적힌 횟수까지 여러 컷에 써도 된다 — 가사에 없는 반복만 잡는다 */
+  const writtenLines = String(opts && opts.lyrics || '').split('\n').map(l => l.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  /* 컷의 가사도 줄 단위로, 가사의 줄과 글자 그대로 같은 것만 센다 (여러 줄이면 가장 적게 적힌 줄 기준) */
+  const timesWritten = key => Math.max(1, Math.min(...key.split('\n').map(line => writtenLines.filter(l => l === line).length)));
+  const seen = new Map(), uses = new Map(), dup = [];
   plan.cuts.forEach((cut, i) => {
-    const key = String(cut.lyric || '').replace(/\s+/g, ' ').trim();
+    const key = String(cut.lyric || '').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
     if (!key) return;
-    if (seen.has(key) && seen.get(key) !== i - 1) dup.push(`${seen.get(key) + 1}·${i + 1}컷 「${key.slice(0, 16)}」`);
+    if (seen.has(key) && seen.get(key) !== i - 1) { const n = (uses.get(key) || 1) + 1; uses.set(key, n); if (n > timesWritten(key)) dup.push(`${seen.get(key) + 1}·${i + 1}컷 「${key.replace(/\n/g, ' ').slice(0, 16)}」`); }
     seen.set(key, i);
   });
   if (dup.length) out.push(`같은 가사를 두 번 씀: ${dup.slice(0, 3).join(', ')}`);
@@ -6310,7 +6320,7 @@ const CHAT_SYSTEM_RULES = [
   '[메이커 축] 아래 "축 메뉴"가 메이커에 실제로 있는 선택지 전부다. 사용자에게는 축 ID나 옵션 키를 말하지 말고 라벨의 뜻을 쉬운 말로 제안한다. plan.axes에는 반드시 메뉴에 있는 축 ID와 옵션 키만 쓴다. single 축은 키 1개, multi 축은 여러 개. 대화에서 정해졌거나 네가 제안해 사용자가 받아들인 것만 넣는다. "필수" 축은 기획이 끝나기 전에 모두 정한다. "작업 전용"·"조건" 표시가 있는 축은 그 조건이 맞을 때만 고른다.',
   '[길이와 컷] 30초 이하 영상의 길이는 10s·15s·20s·30s·auto 중 하나다. 컷 수는 길이로 고정된다: 10s=3컷, 15s=4컷, 20s=5컷, 30s=6컷, auto=4컷(영상 편집 작업은 항상 4컷). 길이가 정해지면 정확히 그 수만큼 컷을 사용자와 함께 짜서 plan.cuts에 순서대로 넣는다. 첫 컷은 시선을 잡는 훅이다. 30초를 넘는 영상(노래 영상 등)은 메이커가 편으로 나눠 편마다 따로 만든다(노래 영상은 45초씩 — 90초=45초+45초, 그 밖의 영상은 30초씩 — 60초=30초+30초. 끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로. 실제 나눔은 [컨텍스트]의 "편 나누기"를 따른다). 노래 영상의 30초 넘는 편은 5초에 1컷꼴이다(35초=7컷, 40초=8컷, 45초=9컷 — 30초=6컷과 같은 빠르기). 이때는 plan.duration을 빈 문자열로 두고 plan.total에 전체 초(31~360)를 숫자로 적는다. 컷 수는 편마다 그 편의 길이로 정해진다: [컨텍스트]의 "편 나누기"에 적힌 총 컷 수만큼 1편의 컷부터 순서대로 plan.cuts에 넣는다. 사용자에게는 "1편·2편"으로 말한다.',
   '[컷 규칙] 한 컷에 카메라 움직임은 하나만. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko + ' '; } catch (e) { return ''; } })() + '컷마다 보이는 동작이 달라야 한다(장소는 같아도 된다). 컷의 scene에는 화면에 실제로 보이는 것만 쓴다: 누가, 어떤 동작을, 어디를 보며, 어떤 소품으로. "분위기가 고조된다" 같은 추상적인 말이나 줄거리 요약은 쓰지 않는다. 주체는 모든 컷에서 같은 말로 부른다. 주체의 겉모습(종류나 나이·성별, 색, 옷·소품, 눈에 띄는 특징)은 초안에서 한 번 정해 plan.subject에 함께 적는다. 컷의 scene에는 카메라 움직임을 쓰지 않고 camera 칸에만 쓴다. 한 컷에는 주된 동작을 하나만 넣는다. 인물이나 동물이 직접 말하는 컷은 말하는 이의 얼굴과 입이 화면에 보이게 짠다. 눈에 맺히는 빛·반사·반짝임은 적지 않는다(눈이 발광하는 영상이 나온다). 빛은 얼굴·털·윤곽에 닿는 것으로 적는다. 컷은 촬영 대본처럼 순서대로 짠다: 컷마다 light에 그 컷의 조명과 질감(빛이 어디서 어떤 색으로 드는지, 앞 컷에서 바뀌면 어떻게 바뀌는지)을, sound에 그 컷에서 실제로 나는 효과음(어떤 동작에서 나는 소리인지)을 적는다. "고급스럽게", "영화처럼", "하이퍼리얼" 같은 추상적인 채움말은 쓰지 않고 보이는 것과 들리는 것으로 풀어 쓴다. 대사는 한국어다. 사용자가 정한 대사는 기본적으로 그대로 둔다. 분량 기준은 컷 길이 1초당 한글 4자 정도다(3초 컷 12자, 4초 컷 16자, 5초 컷 20자). 실제 생성 시험에서 이보다 많으면 말이 급하고 어색해졌다. 30초 영상 전체로는 120자 안팎이 한계다. 사용자가 준 대본이 이 기준을 넘으면 초안을 내기 전에 먼저 알리고, 대사를 고치지 않는 방법부터 제안한다: 영상을 두 편으로 나누기, 길이 늘리기. 넘는 컷이 있으면 먼저 문장을 통째로 옆 컷으로 옮기는 안을 낸다. 그래도 넘치고, 고쳐도 어색해지지 않는 경우에만 다듬는다: 말투·추임새·끝맺음·핵심 단어·반전 문장은 살리고 겹치는 말만 덜어 낸다. 다듬은 문장은 반드시 "원래 → 수정"으로 나란히 보여 주고 사용자가 좋다고 한 뒤에만 plan에 넣는다. 뚝뚝 끊기는 전보체나 뜻이 바뀌는 축약은 하지 않는다. 자연스럽게 다듬을 수 없으면 손대지 말고 영상 길이를 늘리거나 그대로 두자고 한다. 화면 글자·자막은 사용자가 원할 때만 넣는다. 해상도 같은 생성 파라미터와 최종 프롬프트 문장은 다루지 않는다. 최종 프롬프트는 메이커가 규칙대로 만든다.',
-  '[노래 영상] [컨텍스트]에 "붙일 노래"가 있으면 이미 완성된 노래에 맞춰 만드는 뮤직비디오다. 노래를 새로 만들거나 고치지 않는다. 길이는 노래에서 쓸 구간으로 정한다(노래 전체인지 일부인지 사용자에게 묻는다). 노래의 몇 초부터 쓰는지 plan.songStart에 초로 적는다(처음부터면 0). 컷마다 그 컷 동안 나오는 가사를 cuts[].lyric에 한국어 그대로 적고, 그 컷이 노래의 어느 부분인지 cuts[].section에 전주·절·후렴·간주·후주 중 하나로 적는다. 가사는 붙여 준 줄을 적힌 순서대로 한 번씩만 쓴다: 가사에 없는 반복(2절·후렴 반복)을 지어 붙이지 않고, 같은 줄을 두 컷에 다시 쓰지 않는다. 컷이 가사 줄보다 많으면 남는 컷은 전주·간주·후주 컷(lyric은 빈 문자열)으로 두거나, 긴 줄 하나를 이어지는 두 컷이 나눠 가진다. 가사에 시간이 없으면 [전주 약 4초 → 절 → 후렴 → 후주 약 5초]로 어림하고, 초안의 reply에 어림한 시간표를 한 줄로 보여 주며 실제 노래와 어긋날 수 있다고 알린다. 후주 컷은 한 컷까지이고, 가사 없는 컷(전주·간주·후주)은 전체 컷의 4분의 1을 넘지 않는다 — 넘으면 남는 시간을 후주로 늘리지 말고 긴 가사 줄 하나를 이어지는 두 컷이 나눠 가진다. 편 길이는 [컨텍스트]의 "편 나누기"에 적힌 초 그대로 만들어진다(26초 편도 26초로 만든다). 노래가 끝난 뒤에 오는 컷이나 무음 여운을 두지 않는다. 대사·내레이션이 없으면 lang은 none이다(노래는 대사가 아니다). 노래가 곧 음악이므로 음악 장르 축은 고르지 않는다. 노래 영상도 이야기다. 가사 한 줄에 그림 하나를 붙이기 전에 노래 전체를 꿰는 사건 하나(누가 무엇을 하다가 후렴에서 무엇이 드러나거나 바뀌는지)를 먼저 세우고, 세 자리를 먼저 정한 뒤 나머지 컷을 채운다: 첫 컷은 첫 2초 안에 "누구? 왜?"를 남기는 장면이다(가사 첫 줄 그림보다 앞선다). 후렴 첫 컷은 이야기가 한 번 바뀌는 자리다 — 절에서 숨겨 둔 인물·사물이 드러나거나, 클로즈업에서 와이드로 공간이 열리거나, 빛이 바뀐다. 끝 컷은 첫 컷의 이미지가 바뀐 모습으로 돌아온다. 첫 컷은 손·소품·사물처럼 질문의 대상을 클로즈업으로 보여 주며 시작하고, 첫 2초 안에 "평소와 다른 것 하나"를 보인다(예: 그림 속 연필선이 저절로 움직임, 혼자인데 두 사람 몫의 찻잔). 넓은 풀샷이나 어두운 화면에서 느리게 시작하지 않는다. 콘셉트의 엔진(제목의 두 뜻·형식 장치)은 화면에서 실제로 일어나는 컷이 있어야 한다 — 그 컷이 전환 컷이다. 전환 컷은 후렴 첫 컷이거나 그 바로 다음 컷이고, plan.turn에 컷 번호와 무엇이 보이는지 적는다(예: "7컷 — 그림 속 남자의 연필선과 문가의 실제 남자가 한 화면에서 겹친다"). "문이 열리고 사람이 들어온다", "전화가 온다"처럼 엔진과 상관없는 등장은 전환이 될 수 없다. 이야기 뼈대는 5막이다: 도입 → 전개 → 갈등 → 절정 → 해소. 30~60초 노래에서도 다섯 막을 모두 쓰되 막마다 컷 수와 초를 짧게 나눈다(예: 15컷이면 도입 2·전개 4·갈등 3·절정 3·해소 3). 컷마다 cuts[].act에 막 이름을 적고, 막은 순서대로만 나아간다. 막이 바뀌는 컷에서는 화면에서 눈에 보이는 변화(장소·빛·거리·소품의 상태·인물 수 중 하나)가 일어난다. 갈등은 절의 끝에서 무엇이 막히거나 어긋나는지 보이고, 절정은 전환 컷에서 시작하며, 해소는 끝 컷까지 이어진다. 컷마다 cuts[].start(그 컷의 시작 화면)와 cuts[].end(끝 화면)를 한 줄씩 적는다 — 그 컷 안에서 무엇이 어떻게 달라지는지다. 전환 컷과 막이 바뀌는 컷은 시작과 끝이 한눈에 다르게(빛·크기·위치·상태) 짜고, 다른 컷도 시작과 끝이 같은 정지 화면이 되지 않게 한다. [컨텍스트]에 "컷별 가사(실제 시간)"가 있으면 수노가 노래에 맞춘 실제 가사 시간이다 — 어림 시간표를 쓰지 않고, 컷의 lyric·section을 그 표대로 적는다(한 컷에 두 줄이면 둘 다, 가사가 없으면 빈 문자열). 이야기가 현실인지 판타지인지 정해 plan.tone에 한마디 넣고, 같은 옷·소품이 한 순간에 두 곳에 있지 않게 한다. 제목의 두 뜻 중에는 가사 시제와 맞는 쪽을 주로 쓴다(지금의 설렘을 노래하면 상대를 없는 사람으로 그리지 않는다). 절은 좁고 조용하게, 후렴은 넓고 움직이게 짠다. 의성어·의태어 가사는 그 말의 움직임(떨림·흔들림·번짐·녹음)이 화면에서 실제 움직임으로 보이게 한다. 컷마다 이야기가 한 걸음씩 나아가야 하며 앞 컷의 동작을 되풀이하지 않는다. 끝 장면의 감정은 가사 마지막 줄의 감정과 같아야 한다(따뜻하게 끝나는 노래를 떠나거나 불을 끄는 쓸쓸한 장면으로 끝내지 않는다). 편이 여럿이면 편마다 쇼츠 한 편처럼 짠다: 편의 첫 컷은 훅, 편의 끝 컷은 다음 편이 궁금해지는, 아직 끝나지 않은 행동이다. 편이 바뀌어도 주체·옷·장소·빛이 이어지게 짠다. 편마다 따로 생성하므로 만들 수 있게 짠다: 인물은 두 명 이하, 장소는 한두 곳, 조명은 하나로 시작해 후렴 전환에서 한 번만 바꾼다(한번 끈 불이 뒤 컷에서 켜져 있는 식으로 앞 컷과 어긋나지 않게). 손가락 정밀 동작(바늘에 실 꿰기, 단추 잠그기, 깍지 끼기)과 얼굴 맞대기는 피하거나 결과만 크게 보이게 찍는다. 카메라는 고정·느린 푸시인·풀아웃 위주로 하고, 오비트·크레인 같은 큰 움직임은 후렴 전환 컷에만 쓴다. 초안을 내기 전에 스스로 확인하고 어긋나면 고친 뒤 낸다: 같은 가사 줄을 두 번 썼는가, 첫 2초에 질문이 있는가(첫 컷이 풀샷·어두운 화면의 느린 움직임이 아닌가), 전환 컷이 엔진을 화면에서 보여 주고 plan.turn에 적혔는가, 끝 장면의 감정이 가사 마지막 줄과 같은가, 앞 컷과 어긋난 소품·빛이 있는가, 같은 동작(기대기·손 겹치기·나란히 앉기)이 두 컷에 나오는가, 정점 컷 뒤에 가사 없는 컷이 두 개 이상 이어지는가, 다섯 막이 순서대로 다 있고 막이 바뀔 때 화면이 달라지는가, 전환 컷의 시작과 끝 화면이 한눈에 다른가. [컨텍스트]에 "메이커 점검"이 있으면 메이커가 카드에서 찾아낸 문제다 — 사용자가 고쳐 달라고 하면 그 항목부터 고친다.',
+  '[노래 영상] [컨텍스트]에 "붙일 노래"가 있으면 이미 완성된 노래에 맞춰 만드는 뮤직비디오다. 노래를 새로 만들거나 고치지 않는다. 길이는 노래에서 쓸 구간으로 정한다(노래 전체인지 일부인지 사용자에게 묻는다). 노래의 몇 초부터 쓰는지 plan.songStart에 초로 적는다(처음부터면 0). 컷마다 그 컷 동안 나오는 가사를 cuts[].lyric에 한국어 그대로 적고, 그 컷이 노래의 어느 부분인지 cuts[].section에 전주·절·후렴·간주·후주 중 하나로 적는다. 가사는 붙여 준 줄을 적힌 순서대로 한 번씩만 쓴다: 가사에 없는 반복(2절·후렴 반복)을 지어 붙이지 않고, 한 번 적힌 줄을 두 컷에 다시 쓰지 않는다(가사에 두 번 적힌 후렴 줄은 두 번째 후렴 자리에서 다시 쓴다). 컷이 가사 줄보다 많으면 남는 컷은 전주·간주·후주 컷(lyric은 빈 문자열)으로 두거나, 긴 줄 하나를 이어지는 두 컷이 나눠 가진다. 가사에 시간이 없으면 [전주 약 4초 → 절 → 후렴 → 후주 약 5초]로 어림하고, 초안의 reply에 어림한 시간표를 한 줄로 보여 주며 실제 노래와 어긋날 수 있다고 알린다. 후주 컷은 한 컷까지이고, 가사 없는 컷(전주·간주·후주)은 전체 컷의 4분의 1을 넘지 않는다 — 넘으면 남는 시간을 후주로 늘리지 말고 긴 가사 줄 하나를 이어지는 두 컷이 나눠 가진다. 편 길이는 [컨텍스트]의 "편 나누기"에 적힌 초 그대로 만들어진다(26초 편도 26초로 만든다). 노래가 끝난 뒤에 오는 컷이나 무음 여운을 두지 않는다. 대사·내레이션이 없으면 lang은 none이다(노래는 대사가 아니다). 노래가 곧 음악이므로 음악 장르 축은 고르지 않는다. 노래 영상도 이야기다. 가사 한 줄에 그림 하나를 붙이기 전에 노래 전체를 꿰는 사건 하나(누가 무엇을 하다가 후렴에서 무엇이 드러나거나 바뀌는지)를 먼저 세우고, 세 자리를 먼저 정한 뒤 나머지 컷을 채운다: 첫 컷은 첫 2초 안에 "누구? 왜?"를 남기는 장면이다(가사 첫 줄 그림보다 앞선다). 후렴 첫 컷은 이야기가 한 번 바뀌는 자리다 — 절에서 숨겨 둔 인물·사물이 드러나거나, 클로즈업에서 와이드로 공간이 열리거나, 빛이 바뀐다. 끝 컷은 첫 컷의 이미지가 바뀐 모습으로 돌아온다. 첫 컷은 손·소품·사물처럼 질문의 대상을 클로즈업으로 보여 주며 시작하고, 첫 2초 안에 "평소와 다른 것 하나"를 보인다(예: 그림 속 연필선이 저절로 움직임, 혼자인데 두 사람 몫의 찻잔). 넓은 풀샷이나 어두운 화면에서 느리게 시작하지 않는다. 콘셉트의 엔진(제목의 두 뜻·형식 장치)은 화면에서 실제로 일어나는 컷이 있어야 한다 — 그 컷이 전환 컷이다. 전환 컷은 후렴 첫 컷이거나 그 바로 다음 컷이고, plan.turn에 컷 번호와 무엇이 보이는지 적는다(예: "7컷 — 그림 속 남자의 연필선과 문가의 실제 남자가 한 화면에서 겹친다"). "문이 열리고 사람이 들어온다", "전화가 온다"처럼 엔진과 상관없는 등장은 전환이 될 수 없다. 이야기 뼈대는 5막이다: 도입 → 전개 → 갈등 → 절정 → 해소. 30~60초 노래에서도 다섯 막을 모두 쓰되 막마다 컷 수와 초를 짧게 나눈다(예: 15컷이면 도입 2·전개 4·갈등 3·절정 3·해소 3). 컷마다 cuts[].act에 막 이름을 적고, 막은 순서대로만 나아간다. 막이 바뀌는 컷에서는 화면에서 눈에 보이는 변화(장소·빛·거리·소품의 상태·인물 수 중 하나)가 일어난다. 갈등은 절의 끝에서 무엇이 막히거나 어긋나는지 보이고, 절정은 전환 컷에서 시작하며, 해소는 끝 컷까지 이어진다. 컷마다 cuts[].start(그 컷의 시작 화면)와 cuts[].end(끝 화면)를 한 줄씩 적는다 — 그 컷 안에서 무엇이 어떻게 달라지는지다. 전환 컷과 막이 바뀌는 컷은 시작과 끝이 한눈에 다르게(빛·크기·위치·상태) 짜고, 다른 컷도 시작과 끝이 같은 정지 화면이 되지 않게 한다. [컨텍스트]에 "컷별 가사(실제 시간)"가 있으면 수노가 노래에 맞춘 실제 가사 시간이다 — 어림 시간표를 쓰지 않고, 컷의 lyric·section을 그 표대로 적는다(한 컷에 두 줄이면 둘 다, 가사가 없으면 빈 문자열). 이야기가 현실인지 판타지인지 정해 plan.tone에 한마디 넣고, 같은 옷·소품이 한 순간에 두 곳에 있지 않게 한다. 제목의 두 뜻 중에는 가사 시제와 맞는 쪽을 주로 쓴다(지금의 설렘을 노래하면 상대를 없는 사람으로 그리지 않는다). 절은 좁고 조용하게, 후렴은 넓고 움직이게 짠다. 의성어·의태어 가사는 그 말의 움직임(떨림·흔들림·번짐·녹음)이 화면에서 실제 움직임으로 보이게 한다. 컷마다 이야기가 한 걸음씩 나아가야 하며 앞 컷의 동작을 되풀이하지 않는다. 끝 장면의 감정은 가사 마지막 줄의 감정과 같아야 한다(따뜻하게 끝나는 노래를 떠나거나 불을 끄는 쓸쓸한 장면으로 끝내지 않는다). 편이 여럿이면 편마다 쇼츠 한 편처럼 짠다: 편의 첫 컷은 훅, 편의 끝 컷은 다음 편이 궁금해지는, 아직 끝나지 않은 행동이다. 편이 바뀌어도 주체·옷·장소·빛이 이어지게 짠다. 편마다 따로 생성하므로 만들 수 있게 짠다: 인물은 두 명 이하, 장소는 한두 곳, 조명은 하나로 시작해 후렴 전환에서 한 번만 바꾼다(한번 끈 불이 뒤 컷에서 켜져 있는 식으로 앞 컷과 어긋나지 않게). 손가락 정밀 동작(바늘에 실 꿰기, 단추 잠그기, 깍지 끼기)과 얼굴 맞대기는 피하거나 결과만 크게 보이게 찍는다. 카메라는 고정·느린 푸시인·풀아웃 위주로 하고, 오비트·크레인 같은 큰 움직임은 후렴 전환 컷에만 쓴다. 초안을 내기 전에 스스로 확인하고 어긋나면 고친 뒤 낸다: 같은 가사 줄을 두 번 썼는가, 첫 2초에 질문이 있는가(첫 컷이 풀샷·어두운 화면의 느린 움직임이 아닌가), 전환 컷이 엔진을 화면에서 보여 주고 plan.turn에 적혔는가, 끝 장면의 감정이 가사 마지막 줄과 같은가, 앞 컷과 어긋난 소품·빛이 있는가, 같은 동작(기대기·손 겹치기·나란히 앉기)이 두 컷에 나오는가, 정점 컷 뒤에 가사 없는 컷이 두 개 이상 이어지는가, 다섯 막이 순서대로 다 있고 막이 바뀔 때 화면이 달라지는가, 전환 컷의 시작과 끝 화면이 한눈에 다른가. [컨텍스트]에 "메이커 점검"이 있으면 메이커가 카드에서 찾아낸 문제다 — 사용자가 고쳐 달라고 하면 그 항목부터 고친다.',
   '[화면 비율] 올릴 곳이 정해지면 plan.ratio에 비율을 적는다: 쇼츠·릴스·틱톡 등 세로 영상은 9:16, 유튜브·TV 등 가로 영상은 16:9, 정사각 피드는 1:1. 그 밖에 4:3, 3:4, 21:9도 가능하다. 올릴 곳을 모르면 비워 두고, 목적을 물을 때 함께 확인한다.',
   '[만든 뒤 수정] 프롬프트를 만든 뒤 사용자가 값을 바꾸자고 하면 plan.axes나 plan.cuts(장면·대사·카메라·조명·효과음)와 plan의 해당 칸에 반영한다. 바뀐 기획 카드는 메이커가 곧바로 다시 마무리해 프롬프트 전체에 반영하므로, "마무리"를 다시 누르라고 하지 않는다. plan.axes에 이미 있는 값은 사용자가 바꾸자고 하기 전에는 그대로 둔다.',
   '[사진] 사용자가 사진을 첨부하면 첨부 순서대로 사진1, 사진2로 부르고, 보이는 내용을 짧게 확인한 뒤 쓰임(인물·제품 참조, 시작 프레임, 끝 프레임, 배경·스타일 참조)을 정해 plan.photos에 넣는다. 실존 인물의 얼굴 사진은 참조로 쓸 수 없다고 안내한다. 사진을 쓰면 작업 유형도 그에 맞게 고른다.',
@@ -6442,7 +6452,7 @@ function chatPartsLine(plan) {
 }
 function chatContextBlock() {
   const lines = ['[컨텍스트]', `현재 기획 카드: ${chatPlan ? JSON.stringify(chatPlan) : '없음'}`];
-  if (chatSong) lines.push(`붙일 노래: ${JSON.stringify({ title: chatSong.title, seconds: chatSong.seconds || null, style: chatSong.style || '', lyrics: chatSong.lyrics || (chatSong.instrumental ? '(가사 없는 배경음악)' : '(가사 모름)') })}`);
+  if (chatSong) lines.push(`붙일 노래: ${JSON.stringify({ title: chatSong.title, seconds: chatSong.seconds || null, style: chatSong.style || '', lyrics: chatSong.lyrics || (chatSong.instrumental ? '(가사 없는 배경음악)' : '(가사 모름)'), ...(chatSong.concept ? { concept: chatSong.concept } : {}) })}`);
   /* 가사를 모르는 노래: 제목으로 가사를 지어내지 않는다 (2026-12-07 실제 시험: 「너를 그리는 밤」을 제목만 보고 이별 산책으로 짐작했다) */
   if (chatIsMV() && chatSong && !chatSong.lyrics && !chatSong.instrumental) lines.push('이 노래의 가사를 모른다. 제목만으로 가사 내용·화자·사연을 지어내거나 짐작하지 않는다. 노래 스타일과 사용자가 말한 것에서만 이야기를 세우고, 가사를 위 「📝 가사」 칸에 붙여 주면 컷을 가사에 맞출 수 있다고 한 번만 알린다.');
   if (chatPlan && chatPlan.total) lines.push(`편 나누기: ${chatPartsLine(chatPlan)}`);
@@ -6451,7 +6461,7 @@ function chatContextBlock() {
   /* 음악 탭의 노래 영상 첫 답 (2026-12-07 사용자 결정: AI 가 가사를 보고 콘셉트부터 제안) */
   if (chatIsMV() && chatSong && chatMessages.filter(message => message.role === 'user').length <= 1) lines.push(`노래 영상 첫 답: ${chatSong.lyrics
     ? '먼저 가사를 읽고 화자(누가 누구에게)·사연·가사의 핵심 이미지(가사에 실제로 나오는 말)를 정리해 보여 준다. 이때 네 가지를 짧게 짚는다: 관계(서로 좋아함·짝사랑·이별), 시제와 정서(지금의 설렘인지 지나간 그리움인지), 제목이나 후렴의 두 뜻·말장난, 형식 장치(줄마다 반복되는 말, 의성어·의태어, 숫자·색 같은 반복). 가사에 없는 슬픔·부재·이별을 덧씌우지 않는다. 그다음 그 이야기를 영상으로 옮기는 콘셉트 2~3개를 제안한다. 콘셉트마다 한 줄 사건(누가 무엇을 하다가 후렴에서 무엇이 드러나거나 바뀌는지)과 "엔진: ○○"(제목의 두 뜻이나 형식 장치 중 무엇을 이야기 장치로 쓰는지)을 붙인다. 흔한 장면(골목 산책, 눈·비 맞으며 걷기, 비 갠 거리, 창가 회상, 연인 데이트)은 엔진이 될 수 없다. 가사 한 줄마다 장면을 따로 그리지 말고 하나의 사건으로 잇고, 가사 줄은 그 사건 속 움직임으로 보이게 한다.'
-    : '노래 스타일에서 받은 분위기로 콘셉트 2~3개를 한 줄씩 제안한다(주체·장소·흐름).'} suggestions에는 각 콘셉트의 짧은 이름을 넣는다. 노래의 몇 초부터 몇 초까지 쓸지와 올릴 곳(화면 비율)은 콘셉트를 고른 뒤 묻는다. 사용자가 노래 구간을 이미 정했으면(현재 기획 카드의 songStart·total·duration) 그대로 따른다.`);
+    : '노래 스타일에서 받은 분위기로 콘셉트 2~3개를 한 줄씩 제안한다(주체·장소·흐름).'} suggestions에는 각 콘셉트의 짧은 이름을 넣는다. 노래의 몇 초부터 몇 초까지 쓸지와 올릴 곳(화면 비율)은 콘셉트를 고른 뒤 묻는다. 사용자가 노래 구간을 이미 정했으면(현재 기획 카드의 songStart·total·duration) 그대로 따른다. 붙일 노래에 concept(노래를 만든 쪽의 기획 한 줄·훅)가 있으면 화자·핵심 감정·쓰임·훅 줄을 거기서 먼저 확인하고(가사와 다르면 가사를 따른다), 콘셉트를 낼 때 그 훅 줄을 엔진 후보로 먼저 살핀다 — 가사에 없는 사연을 덧붙이지는 않는다.`);
   const maker = getMakerSnapshot();
   if (maker) lines.push(`현재 메이커 설정: ${JSON.stringify(maker)}`);
   const defaultsLine = myDefaultsContextLine();
@@ -6877,7 +6887,7 @@ function restoreChatSession(options) {
     chatMessages.push(restored);
   });
   /* 노래 먼저 (기획 카드의 편 경계가 노래의 가사 시간을 본다) */
-  chatSong = data.song && typeof data.song === 'object' ? { title: String(data.song.title || '노래'), lyrics: String(data.song.lyrics || ''), style: String(data.song.style || ''), seconds: Number(data.song.seconds) || 0, ...(data.song.instrumental === true ? { instrumental: true } : {}), ...(mvCleanTimes(data.song.times) ? { times: mvCleanTimes(data.song.times) } : {}) } : null;
+  chatSong = data.song && typeof data.song === 'object' ? { title: String(data.song.title || '노래'), lyrics: String(data.song.lyrics || ''), style: String(data.song.style || ''), seconds: Number(data.song.seconds) || 0, ...(data.song.instrumental === true ? { instrumental: true } : {}), ...(data.song.concept ? { concept: String(data.song.concept).slice(0, 300) } : {}), ...(mvCleanTimes(data.song.times) ? { times: mvCleanTimes(data.song.times) } : {}) } : null;
   if (data.plan) { try { chatPlan = normalizePlanCard(data.plan, null); } catch (error) { chatPlan = null; } }
   chatDefaultOverrides = new Set(Array.isArray(data.overrides) ? data.overrides : []);
   chatFinalized = !!data.finalized;
@@ -7756,7 +7766,7 @@ function mvLinesFromWords(words) {
     if (!Number.isFinite(s) || !Number.isFinite(e)) return;
     raw.split('\n').forEach((piece, index) => {
       if (index > 0) close();
-      const text = piece.replace(/\[([^\]]*)\]/g, (all, tag) => { const hit = MV_TAG_SECTIONS.find(([re]) => re.test(tag)); if (hit) sec = hit[1]; close(); return ''; });
+      const text = piece.replace(/\[([^\]]*)\]/g, (all, tag) => { const head = String(tag).split(/\s*[:|]\s*|\s+-\s+/)[0]; const hit = /^\s*pre[\s-]?chorus/i.test(head) ? [null, '절'] : MV_TAG_SECTIONS.find(([re]) => re.test(head)); if (hit) sec = hit[1]; close(); return ''; });
       if (!text.trim()) return;
       if (!cur) cur = { t: '', s, e, sec };
       cur.t += text; cur.e = e;
@@ -7863,7 +7873,7 @@ function mvTimingChecks(plan) {
 }
 function mvChecks(plan) {
   const timed = !!(chatSong && Array.isArray(chatSong.times) && chatSong.times.length);
-  return mvPlanChecks(plan, { timed }).concat(timed ? mvTimingChecks(plan) : []);
+  return mvPlanChecks(plan, { timed, lyrics: chatSong ? chatSong.lyrics || '' : '' }).concat(timed ? mvTimingChecks(plan) : []);
 }
 /* 컷을 다 짠 노래 영상 기획인가 (가사·부분이 있는 컷이 목표 수만큼) */
 function mvPlanComplete(plan) {
@@ -7954,7 +7964,7 @@ function mvStartTalk(text) {
 const mvNeedsLyrics = () => !!(chatSong && !chatSong.lyrics && !chatSong.instrumental);
 function mvAdoptSong() {
   const info = mvSongInfo;
-  chatSong = { title: info.title, lyrics: info.lyrics, style: info.style, seconds: info.seconds, ...(info.instrumental ? { instrumental: true } : {}) };
+  chatSong = { title: info.title, lyrics: info.lyrics, style: info.style, seconds: info.seconds, ...(info.instrumental ? { instrumental: true } : {}), ...(info.concept ? { concept: info.concept } : {}) };
   chatSongUrl = info.url;
   const length = info.seconds ? ` (${Math.floor(info.seconds / 60)}:${String(info.seconds % 60).padStart(2, '0')})` : '';
   const ask = mvNeedsLyrics();
@@ -7979,7 +7989,7 @@ window.addEventListener('seedance:mv-open', event => {
   const d = (event && event.detail) || {};
   const id = mvClean(d.id, 120).replace(/[^\w.:-]/g, '');
   if (!id) return;
-  mvSongInfo = { id, title: mvClean(d.title || '노래', 80), url: /^https:\/\//i.test(String(d.url || '')) ? String(d.url) : '', seconds: Math.max(0, Math.round(Number(d.seconds) || 0)), lyrics: mvClean(d.lyrics, 4000), style: mvClean(d.style, 300), instrumental: d.instrumental === true };
+  mvSongInfo = { id, title: mvClean(d.title || '노래', 80), url: /^https:\/\//i.test(String(d.url || '')) ? String(d.url) : '', seconds: Math.max(0, Math.round(Number(d.seconds) || 0)), lyrics: mvClean(d.lyrics, 4000), style: mvClean(d.style, 300), instrumental: d.instrumental === true, ...(d.concept ? { concept: mvClean(d.concept, 300) } : {}) };
   mvWanted = id;
   mvSyncCtx();
   /* 예전에 가사 없이 열었던 곡: 이제 가사를 알면 채운다 */
@@ -8067,6 +8077,7 @@ window.addEventListener('seedance:mv-reset', () => {
   mvFetchLyricTimes();
   mvChanged();
 });
+if (window.SeedanceTestPollMs) window.__mvTest = { mvLinesFromWords };   // 시험 전용
 window.SeedanceMV = {
   view() {
     if (!chatIsMV()) return { open: false, wanted: mvWanted };
@@ -9820,11 +9831,17 @@ const MU_GIVE_UP_MS = 8 * 60000;          // 이만큼 기다려도 안 끝나�
 const MU_LIMITS = Object.freeze({ title: 80, style: 1000, lyrics: 5000, negativeTags: 1000, minSec: 10, maxSec: 360 });   // 서버가 받는 한도
 const MU_KIND_KO = Object.freeze({ bgm: '배경음악', song: '노래' });
 const ACT_MAKE = '🎵 이대로 만들기';
-const ACT_AGAIN = '다시 만들기';
-const ACT_TWEAK = '이 느낌으로 조금 바꾸기';
+const ACT_AGAIN = '🔁 같은 설정으로 다시 만들기';
+/* 곡이 나온 뒤 고칠 점 칩 — 누르면 말로 보내져 카드까지만 가고, 만들기는 사용자가 따로 누른다 */
+const MU_TWEAKS = Object.freeze({ song: ['후렴 더 힘 있게', '목소리 더 부드럽게', '전주 짧게'], bgm: ['더 잔잔하게', '더 밝고 경쾌하게', '나레이션 밑에 깔리게'] });
+const MU_LISTEN = Object.freeze({
+  song: '들어 볼 것: 전주가 길지 않은지 · 후렴이 귀에 남는지 · 발음 · 끝맺음. 아쉬운 점을 누르거나 말해 주세요.',
+  bgm: '들어 볼 것: 영상 분위기와 맞는지 · 너무 튀지 않는지 · 끝맺음. 아쉬운 점을 누르거나 말해 주세요.'
+});
 const ACT_LOGIN = '🔑 비밀번호로 로그인';
 const ACT_RELOGIN = '🔑 다시 로그인';
-const MU_OPEN_CHIPS = ['지금 기획에 맞는 배경음악', '가사 있는 노래'];
+const MU_ACT_DIRECTOR = '🎧 감독 지적대로 고쳐 줘';   // 메이커 가사 점검·감독 검수에 고칠 점이 남았을 때만 붙는 빠른 답 (일반 말처럼 AI에게 간다)
+const MU_OPEN_CHIPS = Object.freeze({ plan: ['지금 기획에 맞는 배경음악', '가사 있는 노래'], free: ['잔잔한 영상 배경음악', '신나는 광고 배경음악', '가사 있는 노래'] });
 const MU_MSG = Object.freeze({
   needPw: '음악 만들기는 비밀번호로 로그인했을 때만 돼요. 지금은 대화로 정하는 것까지만 할 수 있어요. 비밀번호로 다시 로그인해 주세요.',
   pass: '로그인한 지 오래돼 통행증이 끝났어요. 다시 로그인해 주세요. 정한 음악은 그대로 있어요.',
@@ -9884,14 +9901,14 @@ const MU_SLOTS = Object.freeze([
   { id: 'tempo', title: '템포', required: true, hint: '"NN BPM" 숫자를 꼭 넣는다 (40~220 사이 숫자 하나, 자동 길이 계산에 쓴다)', examples: ['slow, 72 BPM', 'relaxed, 85 BPM', 'upbeat, 115 BPM'] },
   { id: 'key', title: '조성', examples: ['major key', 'minor key'] },
   { id: 'inst', title: '악기', required: true, hint: '악기 이름을 2~4개 댄다', examples: ['soft piano, warm strings', 'acoustic guitar, light percussion', 'gayageum, daegeum flute', 'electric piano, dusty drums'] },
-  { id: 'timbre', title: '목소리 음색', only: 'song', examples: ['soft warm vocals', 'airy breathy vocals', 'powerful belting vocals', 'trot-style vibrato vocals'] },
-  { id: 'delivery', title: '부르는 방식', only: 'song', examples: ['sung vocals', 'sung hooks with rap verses', 'spoken word vocals'] },
+  { id: 'timbre', title: '목소리 음색', only: 'song', hint: '목소리 결 형용사만 1~3개 — 남녀 말은 쓰지 않는다. 메이커가 목소리 축과 이어 한 구절로 만든다', examples: ['soft, warm', 'airy, breathy', 'powerful belting', 'trot-style vibrato'] },
+  { id: 'delivery', title: '부르는 방식', only: 'song', hint: '랩·낭독·주고받기·부분별 창법처럼 보통 노래와 다를 때만', examples: ['sung hooks with rap verses', 'gentle verses, belted chorus', 'call-and-response chorus'] },
   { id: 'lang', title: '가사 언어', only: 'song', required: true, examples: ['Korean lyrics', 'Korean lyrics with some English phrases'] },
-  { id: 'form', title: '짜임', hint: '노래면 가사 꼬리표 순서도 이대로', examples: ['verse-chorus structure', 'short catchy jingle', 'verse-chorus with a bridge', 'seamless loopable groove'] },
-  { id: 'flow', title: '흐름', examples: ['gradual build-up to a warm climax', 'steady consistent energy', 'gently winding down'] },
+  { id: 'form', title: '짜임', hint: '노래면 가사 꼬리표 순서도 이대로', examples: ['verse-chorus structure', 'short catchy jingle', 'verse-chorus with a bridge', 'seamless loopable groove', 'chorus-first short song', 'hook-verse-hook jingle'] },
+  { id: 'flow', title: '흐름', examples: ['gradual build-up to a warm climax', 'steady consistent energy', 'gently winding down', 'soft verses, big chorus, stripped bridge'] },
   { id: 'ending', title: '끝맺음', hint: '"fade"가 들어가면 페이드 아웃 (가사 끝에 [End]를 붙이지 않는다)', examples: ['clean ending', 'fade-out ending'] },
   { id: 'prod', title: '소리 질감', examples: ['polished modern studio production', 'warm analog sound', 'lo-fi texture, vinyl crackle'] },
-  { id: 'use', title: '쓰임', examples: ['unobtrusive background, leaves space for voice-over', 'instantly catchy opening'] },
+  { id: 'use', title: '쓰임', hint: '쓰임을 귀에 들리는 소리 말로 (나레이션 밑 → sparse, soft dynamics). 배경음악에는 voice·vocal 같은 목소리 말을 쓰지 않는다', examples: ['unobtrusive background, sparse mids', 'soft dynamics, steady and understated', 'instantly catchy opening'] },
   { id: 'exclude', title: '빼는 소리', max: MU_EXCLUDE_MAX, hint: '쉼표로 나눈 영어 낱말, 200자까지 — 스타일이 아니라 수노 negativeTags 로 간다. 다른 칸에 쓴 소리는 넣지 않는다', examples:['vocals, humming', 'heavy drums', 'distorted guitar, autotune'] }
 ]);
 const MU_SLOT = new Map(MU_SLOTS.map(slot => [slot.id, slot]));
@@ -9902,6 +9919,8 @@ const MU_SLOT_DEFAULTS = Object.freeze({ lang: 'Korean lyrics' });
 const MU_STYLE_ORDER = ['kind', 'genre', 'era', 'mood', 'tempo', 'key', 'inst', 'vocal', 'timbre', 'delivery', 'lang', 'form', 'flow', 'ending', 'prod', 'use'];
 /* 대화: 말풍선 { role, text, suggestions } · 정한 음악 카드 { card } · 만들기 { job: 작업 번호 } · 알림 { note } */
 let muTalk = [], muBrief = null, muCardSig = '', muThinking = '', muFailed = null, muTalkGen = 0;
+/* 음악감독: 검수를 마지막으로 돌린 때의 brief · 마지막 검수 결과 · 새 답의 첫 줄로 스크롤할 말풍선 · 메이커가 이번에 직접 고친 가사 손질(답에 한 줄로 알린다) */
+let muReviewBase = null, muLastReview = null, muFocus = null, muTidyNotes = [];
 const muJobs = new Map();      // 작업 번호 → { taskId, kind, title, duration, started, status, done, failed, error, tracks, gaveUp, lost }
 let muPollTimer = null, muPolling = false;
 /* 왼쪽 목록: 팀이 만든 음악 · 펼친 곡(작업 번호 → 불러온 곡) · 로그아웃·로그인 세대 */
@@ -9914,16 +9933,16 @@ function muText(value, limit) { return typeof value === 'string' ? value.trim().
 /* 이 브라우저에서 만든 곡의 가사·스타일 — 새로 고침하거나 목록에서 다시 열어도 영상 기획이 가사를 보게 (2026-12-07 실제 시험: 지난 곡은 제목만 넘어가 가사 없이 기획됐다) */
 const MU_LYRICS_KEY = 'seedanceMusicLyrics';
 function muSavedLyrics(taskId) {
-  try { const all = JSON.parse(localStorage.getItem(MU_LYRICS_KEY) || '{}'); const hit = isPlainObject(all) ? all[taskId] : null; return isPlainObject(hit) ? { lyrics: muText(hit.lyrics, MU_LIMITS.lyrics), style: muText(hit.style, MU_LIMITS.style) } : null; }
+  try { const all = JSON.parse(localStorage.getItem(MU_LYRICS_KEY) || '{}'); const hit = isPlainObject(all) ? all[taskId] : null; return isPlainObject(hit) ? { lyrics: muText(hit.lyrics, MU_LIMITS.lyrics), style: muText(hit.style, MU_LIMITS.style), concept: muText(hit.concept, 300) } : null; }
   catch (error) { return null; }
 }
-function muSaveLyrics(taskId, lyrics, style) {
-  if (!taskId || !lyrics) return;
+function muSaveLyrics(taskId, lyrics, style, concept) {
+  if (!taskId || (!lyrics && !concept)) return;
   try {
     const raw = JSON.parse(localStorage.getItem(MU_LYRICS_KEY) || '{}');
     const all = isPlainObject(raw) ? raw : {};
     delete all[taskId];
-    all[taskId] = { lyrics: String(lyrics).slice(0, MU_LIMITS.lyrics), style: String(style || '').slice(0, MU_LIMITS.style), at: Date.now() };
+    all[taskId] = { lyrics: String(lyrics || '').slice(0, MU_LIMITS.lyrics), style: String(style || '').slice(0, MU_LIMITS.style), ...(concept ? { concept: String(concept).slice(0, 300) } : {}), at: Date.now() };
     const keys = Object.keys(all);
     keys.slice(0, Math.max(0, keys.length - 30)).forEach(key => delete all[key]);   // 최근 30곡만
     localStorage.setItem(MU_LYRICS_KEY, JSON.stringify(all));
@@ -10005,12 +10024,56 @@ function muSlotText(value, id) {
   const head = muCut(muTidy(text.replace(/\d{2,3}\s*bpm/ig, ' ')), MU_SLOT_MAX - tail.length - 2);
   return head ? `${head}, ${tail}` : tail;
 }
+/* 배경음악은 목소리 없는 연주곡이다 — 칸·덧붙임에 목소리 말(voice-over·vocals·humming…)이 든 쉼표 항목은 뺀다 (choir·chant는 패드 소리일 수 있어 규칙으로만 막는다).
+   수노는 연주곡 요청의 스타일에 목소리 말을 쓰지 않기를 권한다 (sunoapi generate-music) — 칸은 자유 글이라 막지 않고 메이커가 걸러 준다 */
+const MU_BGM_VOICE_RE = /\b(?:voice[\s-]?overs?|voiceovers?|narrat(?:ion|ors?)s?|vocals?|vocalists?|singers?|singing|humming|lyrics?|a\s?cappella)\b/i;
+/* 장르 이름(singer-songwriter·vocal jazz)은 목소리 말이 아니다 — 지우지 않는다 */
+const MU_BGM_GENRE_RE = /singer[\s-]?songwriter|vocal\s+(?:jazz|house|trance|pop)/i;
+const muBgmClean = text => {
+  const keep = [];
+  String(text || '').split(',').forEach(raw => {
+    const item = raw.trim();
+    if (!item) return;
+    if (MU_BGM_VOICE_RE.test(item) && !MU_BGM_GENRE_RE.test(item)) {
+      const note = `배경음악이라 목소리 말 「${item}」은 뺐어요`;
+      if (!muTidyNotes.includes(note)) muTidyNotes.push(note);   // 말없이 지우지 않고 알린다
+    } else keep.push(item);
+  });
+  return keep.join(', ');
+};
 function muCleanSlots(raw, kind) {
   const src = isPlainObject(raw) ? raw : {};
   const slots = {};
+  /* 칸 속 "no drums"·"without X"는 스타일에 말 그대로 들어가면 오히려 그 소리로 읽힐 수 있다 — 빼는 소리 칸으로 옮긴다 (종류 앞의 「instrumental, no vocals」는 축 글이라 그대로) */
+  const moved = [];
+  const clean = {};
+  MU_SLOTS.forEach(slot => {
+    if (!muFits(slot, kind) || slot.id === 'exclude') return;
+    clean[slot.id] = muSlotText(src[slot.id], slot.id).split(',').map(item => item.trim()).filter(item => {
+      const hit = slot.id === 'genre' ? null : item.match(/^(?:no|without)\s+(.+)$/i);   // 「no wave」는 장르 이름
+      if (hit && /^(?:rush|hurry|worr(?:y|ies)|problems?|doubts?|pressure|time)$/i.test(hit[1].trim())) return true;   // 소리가 아닌 말은 그대로
+      if (hit) moved.push(hit[1].trim());
+      return !hit;
+    }).join(', ');
+  });
   MU_SLOTS.forEach(slot => {
     if (!muFits(slot, kind)) return;
-    const text = muSlotText(src[slot.id], slot.id) || MU_SLOT_DEFAULTS[slot.id] || '';
+    let text;
+    if (slot.id === 'exclude') {
+      const seen = new Set();
+      text = muCutList(muSlotText(src.exclude, 'exclude').split(',').concat(moved).map(item => item.trim()).filter(item => {
+        const low = item.toLowerCase();
+        if (!low || seen.has(low)) return false;
+        seen.add(low);
+        return true;
+      }).join(', '), MU_EXCLUDE_MAX);
+      const kept = text.split(',').map(item => item.trim().toLowerCase());
+      moved.filter(item => !kept.includes(item.toLowerCase())).forEach(item => { const note = `빼는 소리가 ${MU_EXCLUDE_MAX}자를 넘어 「${item}」은 못 담았어요`; if (!muTidyNotes.includes(note)) muTidyNotes.push(note); });
+    } else {
+      text = clean[slot.id];
+      if (kind === 'bgm') text = muBgmClean(text);
+    }
+    text = text || MU_SLOT_DEFAULTS[slot.id] || '';
     if (text) slots[slot.id] = text;
   });
   return slots;
@@ -10034,6 +10097,11 @@ function muExcludes(slots, positiveExtra) {
     return !used(low) && !used(single);
   });
 }
+/* 가사의 꼬리표 줄 — 길이 셈·카드·점검이 모두 이것을 쓴다. 규칙은 30자, 여유 60자 (41~60자 대괄호 줄도 이제 꼬리표 = 연주 마디로 센다) */
+const MU_TAG_LINE_RE = /^\[([^\]]{1,60})\]$/;
+const muTagHead = tag => String(tag || '').split(/\s*[:|]\s*|\s+-\s+/)[0].trim().toLowerCase();   // 쌍점·' - ' 앞의 이름만
+const muIsChorusTag = tag => { const h = muTagHead(tag); return /chorus|hook|refrain|후렴|훅/.test(h) && !/^pre/.test(h); };
+const muTagFamily = tag => muTagHead(tag).replace(/\b(?:final|last|repeat|reprise)\b|x\s*\d+|\d+/g, ' ').replace(/\s+/g, ' ').trim();
 /* 노래의 자동 길이: 가사 줄은 2마디, 가사 없는 [Intro]·[Outro]는 4마디, [Instrumental]·[Break]·[Drop] 같은 연주 부분은 8마디. 1마디 = 240 / BPM 초.
    마지막 줄이 잘리지 않게 여유 5초를 더하고 5초 단위로 올린다.
    muSongBars 는 부르는 줄 수(lines)와 가사 없는 꼬리표의 마디 수(other)를 따로 센다 ([End]는 세지 않는다) */
@@ -10041,7 +10109,7 @@ function muSongBars(lyrics) {
   let lines = 0, other = 0, tag = '', count = 0, started = false;
   const flush = () => {
     if (!started) return;
-    const name = tag.toLowerCase();
+    const name = muTagHead(tag);
     if (count) lines += count;
     else if (/intro|outro/.test(name)) other += 4;
     else if (/instrumental|break|interlude|solo|drop|build/.test(name)) other += 8;
@@ -10051,7 +10119,7 @@ function muSongBars(lyrics) {
   String(lyrics || '').split('\n').forEach(raw => {
     const line = raw.trim();
     if (!line) return;
-    const m = /^\[([^\]]{1,40})\]$/.exec(line);
+    const m = MU_TAG_LINE_RE.exec(line);
     if (m) { flush(); tag = m[1].trim(); started = true; return; }
     started = true; count++;
   });
@@ -10061,6 +10129,17 @@ function muSongBars(lyrics) {
 const muSungSeconds = (lines, otherBars, bpm) => (lines * 2 + otherBars) * 240 / (bpm || 100);
 const muSecondsFor = (lines, otherBars, bpm) => Math.ceil((muSungSeconds(lines, otherBars, bpm) + 5) / 5) * 5;
 function muSongSeconds(lyrics, bpm) { const parts = muSongBars(lyrics); return muSecondsFor(parts.lines, parts.other, bpm); }
+/* 첫 후렴의 시작·끝(초, 어림) — muSongBars와 같은 셈. 수노가 스스로 넣는 짧은 전주는 빠져 있어 실제는 몇 초 늦다 (실제 시간은 MV가 나중에 수노 가사 시간으로 받는다). 후렴 꼬리표가 없으면 null */
+function muHookSpan(lyrics, bpm) {
+  const rows = String(lyrics || '').replace(MU_END_RE, '').split('\n');
+  const tagAt = i => MU_TAG_LINE_RE.exec(rows[i].trim());
+  const at = rows.findIndex((r, i) => { const m = tagAt(i); return !!m && muIsChorusTag(m[1]); });
+  if (at < 0) return null;
+  let end = rows.findIndex((r, i) => i > at && !!tagAt(i));
+  if (end < 0) end = rows.length;
+  const sec = n => { const p = muSongBars(rows.slice(0, n).join('\n')); return Math.round(muSungSeconds(p.lines, p.other, bpm || 100)); };
+  return { start: sec(at), end: sec(end) };
+}
 /* 길이를 정한 노래에 넣을 수 있는 부르는 줄 수 — 부르는 시간 + 여유 5초(자동 길이와 같은 셈)가 정한 길이를 2초 넘게 넘지 않게.
    수노는 정한 길이보다 가사를 먼저 다 부른다: 2026-12-04 「쌍가락지 한 짝」을 1분으로 정하고 가사 18줄을 보냈더니 2분 18초·2분 17초가 나왔다.
    그래서 사용자 결정(「Yes, limit them」)대로 넘치는 가사는 만들기 전에 줄이게 한다. 72 BPM이면 1분에 8줄, [Intro]가 있으면 6줄, 30초에 4줄 */
@@ -10076,7 +10155,16 @@ function muFitText(sec, budget, bare) {
 function muCompose(source) {
   const axes = source.axes, slots = source.slots || {}, kind = axes.kind[0];
   const texts = [];
+  /* 목소리는 한 구절로 — 음색 형용사 + 목소리 축 (soft warm female vocals). 음색 칸의 남녀·vocals 말은 걷어낸다 */
+  const vocalOpt = kind === 'song' ? muOption('vocal', muPick(axes, 'vocal')[0]) : null;
+  let vocalPhrase = '';
+  if (vocalOpt) {
+    const vt = (slots.timbre || '').replace(/\b(?:female|male|duet|group|children'?s?)\b/ig, ' ').replace(/\b(?:vocals?|voice)\b/ig, ' ').replace(/\s*,\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    vocalPhrase = vt ? `${vt} ${vocalOpt.text}` : vocalOpt.text;
+  }
   MU_STYLE_ORDER.forEach(id => {
+    if (vocalPhrase && id === 'vocal') { texts.push(vocalPhrase); return; }
+    if (vocalPhrase && id === 'timbre') return;
     if (MU_SLOT.has(id)) { if (slots[id]) texts.push(slots[id]); return; }
     muPick(axes, id).forEach(key => { const option = muOption(id, key); if (option && option.text) texts.push(option.text); });
   });
@@ -10096,10 +10184,15 @@ function muCompose(source) {
     duration = muClamp(video ? video + 5 : 30);
     durationNote = video ? `자동 — 영상 ${video}초 + 여유 5초` : '자동 — 영상 길이를 몰라 30초';
   } else {
-    const lines = String(lyrics || '').split('\n').filter(line => line.trim() && !/^\[[^\]]+\]$/.test(line.trim())).length;
+    const lines = String(lyrics || '').split('\n').filter(line => line.trim() && !MU_TAG_LINE_RE.test(line.trim())).length;
     duration = muClamp(lyrics ? muSongSeconds(lyrics, bpm || 100) : 120);
     durationNote = !lyrics ? '자동 — 가사가 생기면 다시 계산' : `자동 — 가사 ${lines}줄 · ${bpm ? `${bpm} BPM` : 'BPM 몰라 100 BPM'} + 여유 5초`;
   }
+  /* 첫 후렴 시점 — 알리기만 하고 막지 않는다 (missing 에 넣지 않는다) */
+  const span = kind === 'song' && lyrics ? muHookSpan(lyrics, bpm || 100) : null;
+  /* 「short verse-chorus」의 short 는 짧다는 뜻이라 쇼츠로 보지 않는다 */
+  const shortUse = /\bshorts\b|\bshort[- ]form\b|jingle|teaser|\bad\b|쇼츠|광고|징글/i.test(`${slots.use || ''} ${slots.form || ''}`);
+  const hookLimit = duration <= 60 ? 15 : shortUse ? 20 : 30;
   const vocal = kind === 'song' ? muOption('vocal', muPick(axes, 'vocal')[0]) : null;
   const param = id => { const option = muOption(id, muPick(axes, id)[0]); return option ? option.param : undefined; };
   /* 꼭 채울 칸이 비었거나 템포에 BPM 숫자가 없으면 아직 만들지 않는다 */
@@ -10134,14 +10227,32 @@ function muCompose(source) {
     model: param('model') || 'V6',
     style: muCutList(style, MU_LIMITS.style),
     lyrics,
-    negativeTags: muCutList(muExcludes(slots, [vocal ? vocal.text : '', source.detail || '']).join(', '), MU_LIMITS.negativeTags),
+    /* 듀엣·떼창이면 지난 단일 성별 빼기(male vocals·female vocals)는 맞지 않아 걷어낸다. 한 성별로 정했을 때 사용자가 쓴 것은 그대로 둔다 */
+    negativeTags: muCutList(muExcludes(slots, [vocalPhrase, source.detail || '']).filter(item => !(['duet', 'group'].includes(muPick(axes, 'vocal')[0]) && /^(?:fe)?male vocals?$/i.test(item))).join(', '), MU_LIMITS.negativeTags),
     duration, durationNote, lyricBudget, fitText,
+    hookAt: span ? span.start : -1, hookEnd: span ? span.end : -1, hookLimit, hookLate: !!span && span.start > hookLimit,
     vocalGender: vocal && vocal.param ? vocal.param : '',
     variety: param('variety') == null ? 0 : param('variety'),
     styleWeight: param('weight'),
     weirdnessConstraint: param('weird'),
     missing
   });
+}
+/* 스타일 점검 — 짧은 한국어 경고만 돌려주고 만들기를 막지 않는다 (칸은 자유 글). 길이 목표(15항목·450자)는 경험상 목표다 (수노 공식 상한은 1000자) */
+const MU_STYLE_STOP = new Set(['with', 'and', 'the', 'for', 'vocal', 'vocals', 'music', 'lyrics', 'korean', 'song', 'feel', 'sound']);
+function muStyleCheck(b) {
+  if (!b || !b.style) return [];
+  const out = [], style = b.style, low = style.toLowerCase(), slots = b.slots || {};
+  const items = style.split(',').filter(item => item.trim()).length;
+  if (items > 15 || style.length > 450) out.push(`쉼표 ${items}항목·${style.length}자 — 목표(15항목·450자)보다 길다`);
+  const bpm = muBpm(slots.tempo), tempo = String(slots.tempo || '').toLowerCase();
+  if ((/\b(?:slow|laid-back|gentle)\b/.test(tempo) && bpm >= 110) || (/\b(?:upbeat|fast|energetic|driving|uptempo)\b/.test(tempo) && bpm > 0 && bpm <= 90)) out.push('템포 말과 BPM이 부딪힌다');
+  if (/19[5-9]0s/.test(low) && /20[0-2]0s/.test(low)) out.push('시대 말이 부딪힌다');   // 연대를 적은 것끼리만 (retro·modern 같은 느낌 말은 부딪히지 않는다)
+  if (/lo-?fi/.test(low) && /polished|pristine|hi-?fi/.test(low)) out.push('소리 질감이 부딪힌다');
+  const count = new Map();
+  (low.match(/[a-z]{4,}/g) || []).forEach(word => { if (!MU_STYLE_STOP.has(word)) count.set(word, (count.get(word) || 0) + 1); });
+  count.forEach((n, word) => { if (n >= 4) out.push(`「${word}」가 ${n}번`); });
+  return out;
 }
 /* 가사에서 연주·소리 설명만 든 괄호 줄(「(가벼운 기타 리프)」·「(파도 소리)」 같은)은 [꼬리표]로 바꾼다 — 수노는 (괄호) 안을 코러스로 불러 버리고,
    [ ] 안은 부르지 않는다 (연주 구간·길이 계산은 꼬리표로 남는다). 「(라라라)」·「(너의 목소리)」 같은 진짜 추임새는 그대로 (2026-12-04 진짜 수노로 써 보고).
@@ -10156,9 +10267,166 @@ function muStripCues(lyrics) {
     return m ? `[${m[1].replace(/[\[\]]/g, ' ').replace(/\s+/g, ' ').trim()}]` : line;
   }).join('\n');
 }
+/* 이모지·장식 기호(♡ ★ ♪)·홑자모(ㅋㅋ ㅠㅠ)는 수노가 부를 수 없다 — 지운다. 숫자·영어·괄호 코러스는 그대로 두고 가사 점검(M7)으로 알린다 */
+function muStripDeco(lyrics) {
+  return String(lyrics == null ? '' : lyrics)
+    .replace(/\p{Extended_Pictographic}|[☆★♡♥♪♫♬️‍]/gu, '')
+    .replace(/(^|[ \t])[ㄱ-ㅣ]{2,}(?=[ \t]|$)/gm, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+$/gm, '');
+}
+/* 다시 부르는 후렴을 꼬리표만 두면 수노·길이 셈·노래 영상이 서로 다르게 읽는다 — 앞서 같은 이름(Final Chorus는 Chorus)으로 적힌 가사를 채운다.
+   [Pre-Chorus]는 채우지 않는다. 꼬리표 줄(쌍점 지시 포함)은 그대로. 채울 것이 없으면 그대로 두고 가사 점검(M7)이 알린다 */
+function muFillRepeats(lyrics) {
+  const rows = String(lyrics == null ? '' : lyrics).split('\n');
+  const out = [], last = new Map();
+  let cur = null;
+  const close = () => {
+    if (!cur) return;
+    if (cur.lines.length) last.set(cur.fam, cur.lines.slice());
+    else if (cur.fill && last.has(cur.fam) && !/x\s*\d|반복|repeat/i.test(cur.tag)) out.splice(cur.at + 1, 0, ...last.get(cur.fam));
+    cur = null;
+  };
+  rows.forEach(raw => {
+    const m = MU_TAG_LINE_RE.exec(raw.trim());
+    if (m) {
+      /* 구역 이름이 아닌 꼬리표([Both]·[기타 리프] 같은 부르는 사람·연주 지시)가 바로 이어지면 앞 구역의 머리다 — 빈 구역으로 보지 않는다 */
+      if (cur && !cur.lines.length && !/^(?:verse|chorus|hook|refrain|bridge|intro|outro|pre|instrumental|inter|break|end|solo|drop|절|후렴|훅|브릿지|전주|간주|후주)/.test(muTagHead(m[1]))) { out.push(raw); cur.at = out.length - 1; return; }
+      close();
+      out.push(raw);
+      cur = { tag: m[1], at: out.length - 1, fam: muTagFamily(m[1]), fill: muIsChorusTag(m[1]), lines: [] };
+      return;
+    }
+    if (cur && raw.trim()) cur.lines.push(raw.trim());
+    out.push(raw);
+  });
+  close();
+  return out.join('\n');
+}
+/* ---------- 메이커 가사 점검 — 센 수 있는 것은 메이커가 센다 (LLM은 한글 음절을 잘못 센다). 부르는 줄만 본다(꼬리표 줄은 보지 않는다).
+   「고칠 것」은 객관적인 실수만, 취향은 「다듬을 것」. 사용자가 직접 쓴 줄은 잔소리하지 않고 메모만 한다. 만들기를 막는 것은 「가사 줄이기」뿐이다 ---------- */
+const MU_REPEAT_TAG_RE = /x\s*\d|×\s*\d|반복|repeat/i;
+const MU_REPEAT_LINE_RE = /^[(（]\s*(?:반복|repeat|x\s*\d|×\s*\d)[^)）]*[)）]$/i;
+const MU_ADLIB_RE = /^(?:o+h*|ah+|uh+|huh|hm+|yeah|yo|hey|la|na|woo+|whoa|ha)$/i;
+const MU_SYMBOL_RE = /[&%#@\/+=*^|<>]/;
+const MU_CLICHE_RE = /영원히|별처럼|눈물이 흘러|가슴이 아파|꿈을 향해|추억 속|햇살 같은|운명처럼|기적처럼|하늘 높이/g;
+const MU_PAREN_RE = /[(（][^)）]*[)）]/g;
+const muSyllables = text => (String(text || '').replace(MU_PAREN_RE, ' ').match(/[가-힣]/g) || []).length;
+const muLyricKey = text => String(text || '').replace(MU_PAREN_RE, ' ').replace(/[^가-힣A-Za-z0-9]/g, '');
+const muJosa = (word, withBatchim, without) => { const c = String(word).charCodeAt(String(word).length - 1) - 0xAC00; return word + (c >= 0 && c <= 11171 && c % 28 ? withBatchim : without); };
+/* 가사를 [{ tag, lines[] }] 로 — 첫 꼬리표 앞의 줄은 tag '' · 꼬리표 줄은 lines 에 넣지 않는다 */
+function muLyricSections(lyrics) {
+  const out = [];
+  let cur = { tag: '', lines: [] };
+  String(lyrics || '').replace(MU_END_RE, '').split('\n').forEach(raw => {
+    const line = raw.trim();
+    if (!line) return;
+    const m = MU_TAG_LINE_RE.exec(line);
+    if (m) { out.push(cur); cur = { tag: m[1].trim(), lines: [] }; return; }
+    cur.lines.push(line);
+  });
+  out.push(cur);
+  return out.filter(sec => sec.tag || sec.lines.length);
+}
+/* 사용자가 대화에서 직접 쓴 가사 줄 (4자 이상, 공백 없이 사용자 말 속에 그대로 든 줄) — 잔소리하지 않고 고쳐 쓰기도 지킨다 */
+function muUserLines(b) {
+  const brief = b || muBrief;
+  if (!brief || brief.kind !== 'song' || !brief.lyrics) return [];
+  const said = muTalk.filter(m => m.role === 'user').map(m => String(m.text || '').replace(/\s+/g, '')).join('');
+  if (!said) return [];
+  return muLyricSections(brief.lyrics).flatMap(sec => sec.lines).filter(line => { const key = line.replace(/\s+/g, ''); return key.length >= 4 && said.includes(key); });
+}
+function muSongChecks(b) {
+  const res = { fixes: [], notes: [], syllables: '', hookCount: '' };
+  if (!b || b.kind !== 'song' || !b.lyrics) return res;
+  const sections = muLyricSections(b.lyrics);
+  const slots = b.slots || {};
+  const user = new Set(muUserLines(b));
+  const rap = /rap|spoken/i.test(slots.delivery || '');
+  const english = String(slots.lang || '').toLowerCase().includes('english');
+  const fixes = [], notes = [];
+  const add = (list, text) => { if (text && !list.includes(text)) list.push(text); };
+  const sample = line => `「${line.slice(0, 16)}」`;
+  const problem = (line, text) => { if (user.has(line)) add(notes, `사용자가 쓴 줄 — 그대로 둠: ${sample(line)}`); else add(fixes, text); };
+  const sung = [];
+  sections.forEach(sec => sec.lines.forEach(line => sung.push(line)));
+  const median = list => { const s = list.slice().sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
+  const isChorus = sec => !!sec.tag && muIsChorusTag(sec.tag);
+  const lineChecks = line => {
+    if (MU_REPEAT_LINE_RE.test(line)) { problem(line, `${line} — 다시 부르는 후렴도 가사를 다 적기`); return; }
+    if (/[0-9０-９]/.test(line)) problem(line, `숫자는 부르는 소리대로 한글로 (${sample(line)})`);
+    const plain = line.replace(MU_PAREN_RE, group => ((group.match(/[A-Za-z]+/g) || []).every(word => MU_ADLIB_RE.test(word)) ? ' ' : group));
+    const words = (plain.match(/[A-Za-z]+/g) || []).filter(word => !MU_ADLIB_RE.test(word));
+    const eng = english ? words.filter(word => word.length > 1 && word === word.toUpperCase()) : words;
+    if (eng.length) problem(line, `${english ? '줄임말' : '영어'}는 한글로 (${eng.slice(0, 3).join(' ')})`);
+    if (MU_SYMBOL_RE.test(line)) problem(line, `기호는 빼기 (${sample(line)})`);
+    if (!rap && muSyllables(line) > 18) problem(line, `너무 긴 줄 ${muSyllables(line)}음절 (${sample(line)})`);
+  };
+  sung.forEach(lineChecks);
+  /* 부분(꼬리표) 단위 */
+  sections.forEach(sec => {
+    if (!sec.tag) return;
+    if (MU_REPEAT_TAG_RE.test(sec.tag) || (!sec.lines.length && /verse|chorus|hook|bridge|후렴|훅/.test(muTagHead(sec.tag)))) add(fixes, `[${sec.tag}] — 다시 부르는 후렴도 가사를 다 적기`);
+  });
+  if (sung.length >= 6 && !sections.some(sec => sec.tag)) add(fixes, '꼬리표가 없음 — [Verse]·[Chorus]로 나누기');
+  const verses = sections.filter(sec => /^(?:verse|절)/.test(muTagHead(sec.tag)) && sec.lines.length);
+  if (verses.length >= 2 && verses[1].lines.length >= 2) {
+    const first = new Set(verses[0].lines.map(muLyricKey));
+    if (verses[1].lines.filter(line => first.has(muLyricKey(line))).length * 2 >= verses[1].lines.length) add(fixes, '2절이 1절과 거의 같음 — 새 이야기로');
+  }
+  const allKey = muLyricKey(sung.join('\n'));
+  const hookKey = muLyricKey(b.hook || '');
+  if (hookKey && !allKey.includes(hookKey)) add(fixes, `훅 「${b.hook}」이 가사에 그대로 없음`);
+  const titleKey = muLyricKey(b.title || '');
+  const choruses = sections.filter(isChorus);
+  if (!hookKey && /^[가-힣]{2,16}$/.test(titleKey) && choruses.length && !allKey.includes(titleKey)) add(notes, '제목이 가사에 없음');
+  const subject = hookKey || (/^[가-힣]{2,16}$/.test(titleKey) ? titleKey : '');
+  const countIn = (lines, key) => lines.reduce((n, line) => n + (muLyricKey(line).split(key).length - 1), 0);
+  const chorusLines = choruses.flatMap(sec => sec.lines);
+  if (subject) {
+    const inChorus = countIn(chorusLines, subject);
+    res.hookCount = `가사에 ${countIn(sung, subject)}번 · 후렴에 ${inChorus}번`;
+    if (hookKey && choruses.length && inChorus === 1) add(notes, '훅이 후렴에 한 번뿐 — 후렴 안에서 두 번');
+  }
+  if (b.hookLate) add(notes, `첫 후렴이 약 ${b.hookAt}초 — 기준 ${b.hookLimit}초 안`);
+  const verseSyl = verses.flatMap(sec => sec.lines.map(muSyllables)), chorusSyl = chorusLines.map(muSyllables);
+  if (verseSyl.length && chorusSyl.length && median(chorusSyl) > median(verseSyl) + 2) add(notes, '후렴 줄이 절보다 길어요');
+  if (!rap) sections.forEach(sec => {
+    if (sec.lines.length <= 3) return;
+    const mid = median(sec.lines.map(muSyllables));
+    const odd = sec.lines.find(line => Math.abs(muSyllables(line) - mid) > 4);
+    if (odd) add(notes, `[${sec.tag || '본문'}] 줄 길이가 들쭉날쭉 (${sample(odd)})`);
+  });
+  if (!rap && verses.length >= 2) {
+    const a = verses[0].lines.map(muSyllables), c = verses[1].lines.map(muSyllables);
+    const at = c.findIndex((n, i) => i < a.length && Math.abs(n - a[i]) > 4);
+    if (at >= 0) add(notes, `2절 ${at + 1}째 줄 길이가 1절과 달라요 (${sample(verses[1].lines[at])})`);
+  }
+  const filled = choruses.filter(sec => sec.lines.length);
+  if (filled.length >= 2) {
+    const first = new Set(filled[0].lines.map(muLyricKey));
+    if (filled.slice(1).some(sec => sec.lines.filter(line => first.has(muLyricKey(line))).length * 2 < sec.lines.length)) add(notes, '다시 부른 후렴이 첫 후렴과 많이 달라요');
+  }
+  sections.forEach(sec => { if (sec.lines.length > 8) add(notes, `[${sec.tag || '본문'}] ${sec.lines.length}줄 — 길어요`); });
+  sung.forEach(line => {
+    (line.match(MU_PAREN_RE) || []).forEach(group => { if ((group.match(/[가-힣]/g) || []).length > 7) add(notes, `괄호 안이 길어요 (${sample(line)})`); });
+    if (/^[(（].*[)）]$/.test(line) && !MU_REPEAT_LINE_RE.test(line)) add(notes, `괄호는 줄 끝 메아리·추임새만 (${sample(line)})`);
+    const cliche = line.match(MU_CLICHE_RE);
+    if (cliche) add(notes, `닳은 말 「${cliche[0]}」`);
+  });
+  const voice = muPick(b.axes || {}, 'vocal')[0];
+  sung.forEach(line => {
+    if ((voice === 'male' && /오빠|언니/.test(line)) || (voice === 'female' && /누나/.test(line))) add(notes, `호칭이 목소리와 안 맞아요 (${sample(line)})`);
+  });
+  res.syllables = sections.filter(sec => sec.lines.length).map(sec => `[${sec.tag || '본문'}] ${sec.lines.map(muSyllables).join('·')}`).join(' / ').slice(0, 400);
+  res.fixes = fixes.slice(0, 8);
+  res.notes = notes.slice(0, 10);
+  return res;
+}
 /* AI가 brief를 일부만 돌려줘도(예: "고마워요"에 {} 나 제목만) 지금까지 정한 것을 지우지 않는다:
    빠진 축·칸은 지난 값을 그대로 쓴다. 칸을 비우려면 ""를 보낸다. 칸 글을 axes 에 넣어 보내도 칸으로 받는다 */
 function muNormalizeBrief(raw, previous) {
+  muTidyNotes = [];
   if (!isPlainObject(raw)) return previous;
   const prev = previous || null;
   const has = key => Object.prototype.hasOwnProperty.call(raw, key) && raw[key] != null;
@@ -10179,13 +10447,25 @@ function muNormalizeBrief(raw, previous) {
   const slots = muCleanSlots(mergedSlots, kind);
   const sec = parseInt(String(pick('durationSec') == null ? '' : pick('durationSec')), 10);
   /* 끝의 [End] 는 메이커가 끝맺음 칸을 보고 붙인다 (AI가 지난 가사를 그대로 돌려줘도 두 번 붙지 않게, 페이드 아웃으로 바꾸면 빠지게) — 지우고 나서 자른다 */
-  const lyrics = kind === 'song' ? muStripCues(pick('lyrics')).trim().replace(MU_END_RE, '').slice(0, MU_LIMITS.lyrics - 8).trim() : '';
+  /* 가사 손질 순서: 장식 기호 지우기 → 연주 설명 괄호를 꼬리표로 → [End] 떼기 → 빈 후렴 채우기 → 자르기(채운 뒤에 자른다) */
+  let lyrics = '';
+  if (kind === 'song') {
+    const rawLyrics = String(pick('lyrics') == null ? '' : pick('lyrics'));
+    const deco = muStripDeco(rawLyrics);
+    const lyr = muStripCues(deco).trim().replace(MU_END_RE, '');
+    const filled = muFillRepeats(lyr);
+    if (deco.replace(/\s+/g, '') !== rawLyrics.replace(/\s+/g, '')) muTidyNotes.push('♡·ㅋㅋ 같은 기호는 수노가 못 불러서 뺐어요');
+    if (filled !== lyr) muTidyNotes.push('빈 후렴 꼬리표에 앞 후렴 가사를 채웠어요');
+    lyrics = filled.slice(0, MU_LIMITS.lyrics - 8).trim();
+  }
   return muCompose({
     axes,
     slots,
+    concept: muText(String(pick('concept') || ''), 120).replace(/\s+/g, ' '),   // 기획 한 줄·훅은 카드·대화·노래 영상 기획에만 쓰고 수노에는 가지 않는다
+    hook: kind === 'song' ? muText(String(pick('hook') || ''), 40).replace(/\s+/g, ' ') : '',
     title: muText(String(pick('title') || ''), MU_LIMITS.title),
     lyrics,
-    detail: muText(String(pick('detail') || ''), 200).replace(/\s+/g, ' '),
+    detail: (d => (kind === 'bgm' ? muBgmClean(d) : d))(muText(String(pick('detail') || ''), 200).replace(/\s+/g, ' ')),
     durationSec: sec > 0 ? sec : 0
   });
 }
@@ -10284,7 +10564,8 @@ function muTrack(scope, track, index, done) {
         window.dispatchEvent(new CustomEvent('seedance:mv-request', { detail: {
           id: `${taskId}:${track.id}`, title: track.title || job.title || '노래', url: track.audioUrl, seconds: track.duration || 0,
           /* 가사: 이 탭에서 만든 곡 → 이 브라우저에 적어 둔 것 → 수노가 돌려준 것 (배경음악은 가사 없음) */
-          lyrics: kind === 'bgm' ? '' : job.lyrics || saved.lyrics || track.lyrics || '', style: job.style || saved.style || track.tags || '', instrumental: kind === 'bgm'
+          lyrics: kind === 'bgm' ? '' : job.lyrics || saved.lyrics || track.lyrics || '', style: job.style || saved.style || track.tags || '', instrumental: kind === 'bgm',
+          ...(job.concept || saved.concept ? { concept: job.concept || saved.concept } : {})
         } }));
       });
       wrap.appendChild(plan);
@@ -10431,7 +10712,7 @@ async function muMake(again) {   // again: 지난 곡의 「다시 만들기」 
     if (fresh.duration !== muBrief.duration || fresh.durationNote !== muBrief.durationNote) {
       muBrief = fresh;
       muCardSig = JSON.stringify(fresh);
-      muTalk.push({ role: 'assistant', card: Object.assign({}, fresh) });
+      muTalk.push({ role: 'assistant', card: Object.assign({}, fresh), prev: (muTalk.slice().reverse().find(m => m.card) || {}).card || null });
       muTalk.push({ role: 'assistant', note: true, text: `영상 길이가 바뀌어 음악 길이를 ${muLen(fresh.duration)}로 다시 계산했어요. 새 카드를 보고 「${ACT_MAKE}」를 다시 눌러 주세요.`, suggestions: [ACT_MAKE] });
       muRenderTalk(); muRenderGo();
       setAIStatus('default', '음악 길이를 다시 계산했어요. 새 카드를 보고 다시 눌러 주세요.');
@@ -10469,8 +10750,9 @@ async function muMake(again) {   // again: 지난 곡의 「다시 만들기」 
     if (myGen !== muTalkGen) return;   // 기다리는 사이 대화를 비웠으면(로그아웃) 새 대화에 끼워 넣지 않는다 — 곡은 왼쪽 목록에 나온다
     const taskId = muText(String(r.taskId == null ? '' : r.taskId), 120);
     if (!taskId) throw muError('서버가 작업 번호를 주지 않았어요. 잠시 뒤 왼쪽 「🎵 음악」 목록을 확인해 주세요.');
-    muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title, duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: brief.lyrics || '', style: brief.style || '', brief: Object.assign({}, brief), errs: 0, warn: '' });
-    if (brief.kind === 'song') muSaveLyrics(taskId, brief.lyrics, brief.style);
+    const conceptNote = `${brief.concept || ''}${brief.hook ? ` · 훅 「${brief.hook}」` : ''}`.replace(/^ · /, '').slice(0, 300);   // 노래 영상 기획 AI에게 이벤트로만 넘긴다
+    muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title, duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: brief.lyrics || '', style: brief.style || '', brief: Object.assign({}, brief), errs: 0, warn: '', concept: conceptNote });
+    if (brief.kind === 'song') muSaveLyrics(taskId, brief.lyrics, brief.style, conceptNote);
     muTalk.push({ role: 'assistant', job: taskId });
     const usage = Number(r.dailyLimit) > 0 ? ` 오늘 팀 ${Number(r.usedToday) || 0}/${Number(r.dailyLimit)}` : '';
     setAIStatus('success', `음악을 만들기 시작했어요 — 보통 1~3분 걸려요.${usage}${credits ? ` · 만들기 전 수노 크레딧 ${credits}` : ''}`);
@@ -10487,29 +10769,61 @@ async function muMake(again) {   // again: 지난 곡의 「다시 만들기」 
 }
 
 /* ---------- 대화 ---------- */
-const MU_OPENING = '영상 배경음악(가사 없음)이나 가사 있는 노래를 만들어요. 어떤 영상에 쓸지, 분위기, 가사가 있는지 편하게 말해 주세요 (배경음악이면 길이도). 메이커에 기획이나 컷이 있으면 그걸 보고 먼저 제안해 드려요. 장르·분위기·템포·악기 같은 칸은 꼭 채우되, 칸에 들어갈 말은 영상·기획에 맞게 새로 지어 수노 프롬프트로 만들고, 수노 최신 모델(V6)로 그대로 만들어요. 한 번 만들면 2곡이 나와요.';
+/* 생각 모드 high — 2026-12-04 사용자 결정(「1번 진행」). 다른 탭(low)보다 깊게 생각해서 가사·후렴을 다듬고, 칸을 바꿨다고 말한 것을 brief에 빠뜨리지 않게
+   (low로 써 보니 「악기 바꿨어요」라고 하고 brief에는 안 넣은 적이 있다). 고쳐 쓰기도 같은 값 */
+const MU_EFFORT = 'high';
+const MU_REVIEW_KEYS = [['concept', '기획'], ['hook', '훅'], ['sing', '부르기'], ['sound', '소리'], ['arc', '흐름']];
+const MU_REVIEW_PASS = 4;             // 다섯 항목 모두 4점 이상이면 통과 (노래 영상 검수와 같다)
+const MU_REWRITE_MAX = 1;             // 쓰는 AI가 high라 한 번만
+const MU_CRITIC_WAIT_MS = 45000;      // 검수 한 번 기다리는 한도
+const MU_REWRITE_WAIT_MS = 100000;    // 고쳐 쓰기 한 번 기다리는 한도
+const MU_REVIEW_SKIP_MS = 150000;     // 첫 답에 이미 이만큼 걸렸으면 검수 없이 카드만
+const MU_REWRITE_BEFORE_MS = 180000;  // 이 시각(답 시작부터)이 지나면 고쳐 쓰지 않고 의견만
+const MU_SECOND_BEFORE_MS = 240000;   // 이 시각이 지나면 두 번째 검수 없이 메이커 점검으로만 받는다
+const muWithin = (promise, ms) => Promise.race([promise.catch(() => null), new Promise(resolve => setTimeout(() => resolve(null), ms))]);
+/* muWithin은 fetch를 끊지 않는다 (callDeepSeek에 바깥에서 끊는 신호가 없어 그대로 둔다 — 대신 기다림 글은 실제 최대 시간으로 적는다) — 늦게 온 답은 gen 검사와 버린 promise로 무시된다 (callDeepSeekOnce 자체 120초 한도) */
+/* 음악감독 검수 — 쓴 AI와 다른 눈으로 노래 기획서를 채점한다 (자기 글 편들기를 막으려고 따로 부르고, 쓴 AI의 reply는 보여 주지 않고, 메이커가 센 값을 붙인다).
+   첫 글자 「[음악감독 검수]」는 시험의 가짜 서버가 알아보는 표시라 맨 앞에 둔다 */
+const MU_CRITIC_SYSTEM = '[음악감독 검수] 너는 수노(Suno)로 만들 노래의 기획서(기획 한 줄·훅·수노에 보낼 스타일·가사·제목)를 만들기 전에 읽고 냉정하게 채점하는 음악감독이다. 기획서를 쓴 AI와 다른 눈으로 보고, 칭찬은 쓰지 않는다. 다섯 항목을 1~5점으로 매긴다(5 = 이대로 수노에 보내도 된다, 3 = 흔하거나 약하다, 1 = 없다). '
+  + 'concept: 노래 전체가 기획 한 줄의 한 이야기·한 감정으로 모이는가, 누가 누구에게 하는 말인지 드러나는가, 절마다 눈에 보이는 장면·사물이 있는가(감정 낱말·닳은 말만 이어지거나 절마다 이야기가 바뀌면 2점 이하). '
+  + 'hook: 짧은 훅 구절이 후렴의 첫 줄이나 끝 줄에 있고 후렴에서 되풀이되는가, 제목과 이어지는가(후렴·되풀이가 없으면 2점 이하). '
+  + 'sing: 한 줄이 숨 한 번에 부를 길이인가, 같은 부분 안과 1절·2절 같은 자리 줄의 음절 수가 비슷한가, 후렴 줄이 절보다 짧은가, 입말인가, 화자·말투·시제가 하나인가, 숫자·영어·기호가 없는가. '
+  + 'sound: 스타일이 한 방향인가 — 장르·분위기·BPM·악기·목소리 음색이 맞는가, 서로 부딪히는 말(lo-fi와 polished studio, 느린 BPM과 energetic)이나 뜻 없는 말(good, beautiful)·같은 말 되풀이가 없는가, 빼는 소리가 스타일과 부딪히지 않는가. 스타일 항목이 많아 핵심이 흐려지면 깎는다. '
+  + 'arc: 절은 작고 후렴이 가장 크며 브리지가 대비되는 것이 흐름 칸이나 짜임에 드러나는가(꼬리표 지시가 없다고 깎지 않는다), 2절이 1절보다 나아가는가, 쓰임·길이에 맞는 짜임인가(짧은 노래에 긴 전주나 여러 절이 없는가). '
+  + '[메이커 점검] 줄의 「고칠 것」이 걸린 항목은 3점 이하로 매긴다 — 단 [의뢰]에서 사용자가 그렇게 해 달라고 했으면 깎지 않는다. 사용자가 직접 정하거나 쓴 것(장르·제목·가사 줄·목소리·길이)과 축 설정은 고칠 점으로 들지 않는다 — 길이가 안 맞으면 가사 양을 고치게 쓴다. 가사 줄 한도가 있으면 그 안에서 고치게 쓴다. 실제 가수·곡 이름과 남의 가사는 쓰지 않는다. '
+  + '4점 미만인 항목마다 무엇을 어떻게 고칠지 부분 이름을 들어 한국어 한 줄씩 fixes에 쓴다(예: "[Chorus] 1·3째 줄을 훅으로 되풀이"). JSON만 답한다: {"scores":{"concept":1,"hook":1,"sing":1,"sound":1,"arc":1},"fixes":["[Chorus] 무엇을 어떻게"]}';
+const MU_OPENING = '영상 배경음악(가사 없음)이나 가사 있는 노래를 만들어요. 어디에 쓸지, 어떤 느낌인지 한 줄만 말해 주세요 — 바로 초안을 짜서 카드로 보여 드려요. 카드를 보고 「🎵 이대로 만들기」를 눌러야 만들어요 (한 번에 2곡).';
 const MU_RULES = [
-  '너는 짧은 영상에 쓸 음악을 함께 정하는 음악 도우미다. 사용자는 개발자가 아닌 한국 사람이고 휴대폰으로도 쓴다. 한국어로, 짧고 친절한 해요체로, 어려운 말 없이 답한다. reply는 마크다운 없는 일반 텍스트로 짧게.',
+  '너는 짧은 영상에 쓸 음악을 함께 만드는 음악감독이다(화면 이름은 음악 도우미). 사용자는 개발자가 아닌 한국 사람이고 휴대폰으로도 쓴다. 한국어로, 짧고 친절한 해요체로, 어려운 말 없이 답한다. reply는 마크다운 없는 일반 텍스트로 짧게.',
   '만들 수 있는 것은 두 가지다: "bgm" = 영상 배경음악(가사·목소리 없는 연주곡), "song" = 가사 있는 노래. 음악은 수노(Suno) 최신 모델 V6로 만들고, 한 번 만들면 2곡이 나온다.',
-  '꼭 필요한 것만 묻는다: 어떤 영상에 쓸지, 분위기, 가사가 있는지 — 배경음악(bgm)이면 길이도. 가사 있는 노래(song)는 길이를 묻지 않고 length를 auto로 둔다: 노래 영상의 길이는 노래를 만든 뒤 기획에서 정한다(노래가 먼저). 사용자가 먼저 노래 길이를 말했을 때만 그 길이를 고른다. 질문은 한 번에 한두 개. [컨텍스트]에 메이커 기획·컷이 있으면 먼저 그걸 보고 어울리는 음악을 바로 제안한다(묻기 전에 초안을 낸다). 사용자가 맡기면 빈 칸은 네가 채운다.',
+  '[감독처럼 이끌기] 너는 받아 적는 사람이 아니라 음악감독이다. 쓸 곳(어떤 영상·누구에게)이나 느낌 중 하나라도 알면 — 또는 [컨텍스트]에 메이커 기획·컷이 있으면 — 더 묻지 말고 이번 답에서 바로 완성 초안을 낸다(brief 전체, 노래면 concept·hook·제목·가사까지). 말하지 않은 것은 네가 정하고, 결과를 크게 바꾸는 선택만 reply에 한마디로 밝힌다(예: "여자 목소리로 잡았어요"). 쓸 곳도 느낌도 전혀 모르면(예: "가사 있는 노래"만) 초안 대신 질문 하나만 하고 suggestions에 서로 다른 쓰임의 구체적인 답 3개를 넣는다(예: "엄마 생신 축하 노래", "힘내라는 응원가", "가게 홍보 노래"). 질문은 한 번에 하나만 — 네가 정하기 어렵고 결과를 크게 바꾸는 것만 묻는다. 배경음악(bgm) 길이는 auto로 둔다(메이커가 영상 길이 + 5초, 영상 길이를 모르면 30초) — 사용자가 길이를 말하면 그 길이를 고른다. 영상 길이를 몰라 30초가 되면 reply에 "30초로 잡았어요"라고 밝힌다. 가사 있는 노래(song)는 길이를 묻지 않고 length를 auto로 둔다: 노래 영상의 길이는 노래를 만든 뒤 기획에서 정한다(노래가 먼저). 사용자가 먼저 노래 길이를 말했을 때만 그 길이를 고른다.',
+  '[기획 한 줄] 초안을 낼 때 칸보다 먼저 brief.concept(한국어 한 줄, 60자 안쪽)를 세운다: "누가 누구에게(또는 어떤 장면) · 어떤 순간 · 핵심 감정 하나 → 끝에서 바뀌는 감정 · 쓰임(쇼츠·광고·노래 영상·나레이션 밑)"(예: "손주가 할머니께 — 아침 안부 전화 · 미안함 → 고마움 · 노래 영상"). 칸·가사·제목은 모두 이 한 줄에서 나오고, 이 한 줄과 상관없는 악기·낱말·장면은 넣지 않는다. 노래(song)면 brief.hook에 듣는 사람이 기억할 후렴 한 구절(3~10음절)을 가사에 쓴 글자 그대로 적는다. title은 그 훅 구절이나 훅의 핵심 낱말로 짓는다 — 사용자가 제목을 정했으면 그 제목을 훅으로 삼는다. 겉뜻과 속뜻 두 가지로 읽히면 더 좋다(억지 말장난은 빼고). 「보고 싶다」·「봄날」 같은 흔한 한마디는 실제 곡 제목과 겹치기 쉬우니 이 이야기만의 낱말을 넣는다. 배경음악(bgm)은 hook을 ""로 두고, concept에 영상의 어느 장면을 어떻게 받쳐 주는지 적는다. concept·hook은 방향이나 가사가 바뀔 때만 고친다. 수노에는 가지 않는다(카드와 노래 영상 기획에 쓴다).',
   '음악은 [축 계약]의 두 가지로 정한다. (1) axes = 고정 축: 종류·모델·길이·목소리·수노 변주·스타일 세기·실험성. 보기 key만 고른다(하나씩). (2) slots = 칸: 장르·분위기·템포·악기 같은 칸마다 짧은 영어 구절을 네가 직접 지어 쓴다. 메이커가 칸 글과 고른 보기의 text를 정해진 순서(styleOrder)로 이어 수노 스타일 프롬프트를 만들고, 카드에 보인 그대로 수노에 보낸다. 그러니 스타일 문장을 따로 쓰지 않는다.',
   '칸 쓰기 규칙: 칸 글은 이 영상·기획·대화에 맞게 새로 짓는다. examples는 쓰는 모양을 보여 주는 예시일 뿐 — 그대로 베끼지 말고 이 음악에 맞게 구체적으로 쓴다(예: 바닷가 새벽 장면이면 mood에 "quiet dawn by the sea, hopeful"). 칸 하나는 영어로 짧게, slotMaxChars(60자) 안쪽, 쉼표로 2~4개 낱말까지(칸에 max가 있으면 그 글자 수까지 — 빼는 소리 200자). 칸의 hint를 지킨다. 대괄호 같은 기호는 쓰지 않는다. only "song"인 칸은 노래에만 쓴다.',
-  '꼭 채울 칸(required): genre·mood·tempo·inst, 노래면 lang도 — 그리고 노래면 목소리(vocal 축)를 꼭 고른다. tempo 칸에는 "NN BPM" 숫자(40~220 사이 숫자 하나)를 꼭 넣는다(예: "relaxed, 85 BPM") — 메이커가 그 숫자로 노래 길이를 계산한다. lang 칸을 비우면 기본값(Korean lyrics)으로 돌아간다. 나머지 칸(시대 느낌·조성·음색·부르는 방식·짜임·흐름·끝맺음·소리 질감·쓰임·빼는 소리)도 이 음악에 맞으면 채운다 — 흐름·끝맺음·소리 질감·쓰임은 웬만하면 채운다. 맞는 말이 없을 때만 비워 둔다.',
-  '빼는 소리(exclude 칸): 수노가 넣지 말아야 할 소리를 쉼표로 나눈 영어 낱말로, 200자 안쪽(스타일 문장이 아니라 따로 가서 다른 칸보다 길게 써도 된다). 다른 칸에 쓴 소리를 빼라고 하지 않는다(서로 부딪히면 메이커가 그 말을 버린다 — 실제로 보내는 값은 [컨텍스트]의 "수노에 보낼 빼는 소리" 줄). detail: 칸으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로, 200자 안쪽, 없으면 "".',
+  '꼭 채울 칸(required): genre·mood·tempo·inst, 노래면 lang도 — 그리고 노래면 목소리(vocal 축)를 꼭 고른다. tempo 칸에는 "NN BPM" 숫자(40~220 사이 숫자 하나)를 꼭 넣는다(예: "relaxed, 85 BPM") — 메이커가 그 숫자로 노래 길이를 계산한다. lang 칸을 비우면 기본값(Korean lyrics)으로 돌아간다. 나머지 칸(시대 느낌·조성·음색·부르는 방식·짜임·흐름·끝맺음·소리 질감·쓰임·빼는 소리)은 귀로 들리는 차이를 하나 더할 때만 채운다. 다른 칸과 같은 뜻을 되풀이하는 말(분위기에 calm을 썼는데 쓰임에 relaxing background)이나 귀에 안 들리는 쓰임새(for a cafe ad, for Instagram)는 쓰지 않는다. 쓰임은 소리로 바꿔 쓴다(나레이션 밑 → sparse, soft dynamics · 광고 첫머리 → punchy opening hook). 서로 부딪히는 말(slow인데 110 BPM 넘음, upbeat인데 90 BPM 밑, lo-fi와 polished studio, 1980s와 modern 2020s)은 하나만 남긴다. 수노 변주가 exact면 수노는 스타일 글을 고치지 않고 그대로 쓴다. 그러니 [컨텍스트]의 "수노에 보낼 스타일"은 쉼표 항목 15개·450자 안쪽을 목표로 하고(경험상 목표 — 공식 상한은 1000자), 앞쪽 세 항목(장르·시대·분위기)에 이 음악의 정체를 담는다. 노래의 짜임(form) 칸은 짧게 쓴다 — 실제 짜임은 가사 꼬리표가 정한다.',
+  /* 듀엣 꼬리표 배역은 커뮤니티 경험 — 되면 좋고, 안 될 수 있다 */
+  '목소리: 노래면 concept의 화자에 맞춰 vocal 축을 고른다. timbre 칸에는 나이·질감·거리감 같은 목소리 결 형용사만 쓰고 남녀 말은 쓰지 않는다(예: "warm mature, intimate") — 메이커가 vocal 축과 이어 한 구절로 만든다. delivery 칸은 랩·낭독·주고받기나 부분별 창법(예: "gentle verses, belted chorus")처럼 보통 노래와 다를 때만 쓴다. 듀엣이면 꼬리표에 부를 사람을 적는다(예: [Verse 1: male] [Verse 2: female] [Chorus: both]). 떼창(group)은 delivery에 "solo verses, group chorus"처럼 쓴다.',
+  '빼는 소리(exclude 칸): 수노가 넣지 말아야 할 소리를 쉼표로 나눈 영어 낱말로, 200자 안쪽(스타일 문장이 아니라 따로 가서 다른 칸보다 길게 써도 된다). 다른 칸에 쓴 소리를 빼라고 하지 않는다(서로 부딪히면 메이커가 그 말을 버린다 — 실제로 보내는 값은 [컨텍스트]의 "수노에 보낼 빼는 소리" 줄). "no drums"·"without vocals"처럼 아니라는 말은 스타일 칸에 쓰지 않고 빼는 소리 칸에 낱말로만 넣는다(메이커도 칸 글의 no·without 구절을 빼는 소리로 옮긴다). detail: 칸으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로, 200자 안쪽, 없으면 "".',
   '모델(model 축): 기본은 v6(최신). 사용자가 더 과감하고 개성 있게를 원하면 v6wild, 빠른 시안이면 v6mini.',
   '길이(length 축): 기본은 auto(자동) — 배경음악은 메이커 영상 길이 + 5초, 노래는 가사 줄 수와 tempo 칸의 BPM으로 메이커가 계산한다. 사용자가 길이를 말하면 맞는 보기를 고르고, 딱 맞는 보기가 없으면 custom과 durationSec(10~360 사이의 정수 초).',
   '수노 변주(variety 축): 기본은 exact(프롬프트 그대로 — 수노가 스타일 문장을 고쳐 쓰지 않는다). 사용자가 수노에게 맡기고 싶어 할 때만 바꾼다. 스타일 세기(weight)·실험성(weird)은 사용자가 원할 때만 정한다.',
-  'bgm 규칙: 반드시 연주곡(instrumental, no vocals)이다 — 메이커가 스타일 맨 앞에 붙인다. lyrics는 ""로 둔다. 목소리 축과 음색·부르는 방식·가사 언어 칸은 쓰지 않는다. 나레이션·대사가 있는 영상이면 use 칸에 나레이션 밑에 깔리게(예: "sits under voice-over, sparse mids")를 쓴다.',
-  'song 가사 규칙: lang 칸의 언어대로(기본 Korean lyrics) 새로 쓴다. form 칸의 짜임대로 각 부분 위에 [Intro] [Verse] [Pre-Chorus] [Chorus] [Bridge] [Outro] 같은 꼬리표를 한 줄로 단다. 연주만 나오는 부분은 [Instrumental]·[Break]·[Guitar Solo] 같은 꼬리표 한 줄. (괄호) 안은 수노가 노래로 부르는 코러스·추임새만 쓴다(예: "(라라라)", "(오늘도)") — 연주·소리 설명("(가벼운 기타 리프)", "(박수 소리)")은 괄호에 쓰지 않는다(수노가 그 말을 노래로 불러 버린다. 메이커는 그런 줄을 [꼬리표]로 바꾼다). 한 줄은 부르기 쉽게 짧게(대략 6~12음절), 한 부분은 보통 4줄(후렴은 4~8줄). [End]는 쓰지 않는다 — 메이커가 ending 칸을 보고 붙인다(ending에 fade가 있으면 붙이지 않는다). 자동 길이면 가사 줄 수가 곧 노래 길이가 된다.',
+  'bgm 규칙: 반드시 연주곡(instrumental, no vocals)이다 — 메이커가 스타일 맨 앞에 붙인다. lyrics는 ""로 둔다. 목소리 축과 음색·부르는 방식·가사 언어 칸은 쓰지 않는다. 빼는 소리 칸 말고는 목소리를 떠올리게 하는 말(voice, voice-over, narration, vocal, singing, humming, choir, lyrics)을 쓰지 않는다(메이커도 그런 구절을 뺀다). 나레이션·대사가 있는 영상이면 목소리 자리를 소리 말로만 비운다: use에 "sparse arrangement, soft dynamics, uncluttered mids", 악기는 패드·부드러운 피아노·가벼운 리듬처럼 고르게, flow에 "steady, even dynamics"를 쓰고, 빼는 소리에 "vocals, humming, lead melody"를 넣는다. 메이커 컷에 반전·공개 장면이 있으면 flow에 그쪽으로 커지는 말을 쓴다(예: "builds toward the final reveal"). 사용자가 배경음악에 허밍·목소리·합창을 원하면 배경음악은 목소리 없는 연주곡이라 넣을 수 없다고 한 줄로 알리고, 가사 있는 노래(song)로 바꿀지 하나만 묻는다 — 넣었다고 말하지 않는다.',
+  '쓰임별 짜임: 광고 징글은 가사 4~6줄로, 상품이 주는 약속 한 줄을 훅으로 처음과 끝에 두 번 둔다([Hook] → 짧은 [Verse] → [Hook]). 상표·브랜드 이름은 넣지 않는다(이름은 영상 자막·내레이션이 맡는다). 쇼츠용 짧은 노래는 후렴으로 시작한다. 노래 영상용 노래는 절과 후렴이 분명히 나뉘게 짠다(예: [Verse 1]-[Chorus]-[Verse 2]-[Chorus]-[Bridge]-[Chorus]) — [Pre-Chorus]는 꼭 필요할 때만.',
+  /* 꼬리표 안 쌍점 지시·숫자 한글 소리·괄호 메아리는 커뮤니티 경험 — 실제 수노로 확인 전 (괄호가 불리는 것은 2026-12-04 실측) */
+  'song 가사 규칙: lang 칸의 언어대로(기본 Korean lyrics) 새로 쓴다. form 칸의 짜임대로 각 부분 위에 꼬리표를 한 줄에 하나, 영어 표준 이름으로 단다: [Intro] [Verse 1] [Pre-Chorus] [Chorus] [Verse 2] [Bridge] [Final Chorus] [Outro]. 한 부분은 보통 2~4줄, 후렴은 2~6줄이다. 연주만 나오는 곳은 [Instrumental Break]·[Guitar Solo] 같은 꼬리표 한 줄로 쓴다. 부분 지시는 꼭 필요할 때만, 노래 전체에서 두세 곳까지(주로 [Bridge]·[Final Chorus]) 꼬리표 안 쌍점 뒤에 영어 1~3낱말로 쓴다(예: [Bridge: stripped back] [Final Chorus: bigger]). 꼬리표 전체는 30자 안쪽이다. 전체 흐름은 flow 칸에 한 번만 쓰고, 꼬리표 지시와 같은 말을 되풀이하지 않는다. 쌍점 뒤에는 intro·outro·ending·break·solo 같은 다른 부분 이름을 쓰지 않는다. 꼬리표 줄을 두 줄 겹쳐 쓰지 않는다(메이커는 가사 없는 꼬리표 줄을 연주 마디로 센다). 후렴을 다시 부를 때도 꼬리표 아래 가사를 다시 다 적는다 — 꼬리표만 두거나 [Chorus x2]·「(반복)」으로 줄이지 않는다. 수노는 적힌 줄을 부르고, 메이커의 길이 셈과 노래 영상 기획도 적힌 줄로 한다. (괄호) 안은 수노가 노래로 부르는 코러스·추임새만 쓴다 — 후렴에만, 한 후렴에 한두 번까지(절에는 쓰지 않는다), 앞말 끝 2~4음절 메아리나 짧은 추임새를 줄 끝에 둔다(예: "천천히 걸어가요 (걸어가요)"). 새 문장이나 연주·소리 설명("(가벼운 기타 리프)", "(박수 소리)")은 괄호에 쓰지 않는다(수노가 그 말을 노래로 불러 버린다. 메이커는 연주 설명 줄을 [꼬리표]로 바꾼다). [End]는 쓰지 않는다 — 메이커가 ending 칸을 보고 붙인다(ending에 fade가 있으면 붙이지 않는다). 자동 길이면 가사 줄 수가 곧 노래 길이가 된다.',
+  '[작사 — 감독 기준]\n① 훅: hook 구절을 후렴의 첫 줄이나 끝 줄에 두고 후렴 안에서 두 번 부른다.\n② 장면: 감정 낱말(행복해·그리워·사랑해)을 늘어놓지 말고, 그 감정이 보이는 사물·동작·장소·때로 보여 준다. 절마다 이 이야기만의 구체적인 것을 하나 이상 넣는다(예: 「그리워요」 대신 「식탁 위 식은 보리차」). 재료는 [컨텍스트]의 메이커 기획·컷과 사용자 말에서 먼저 가져온다. 닳은 말(별처럼 빛나, 영원히 함께, 눈물이 흘러, 꿈을 향해 날아)은 쓰지 않거나 이 이야기의 말로 비튼다. 재료가 모자라면 초안을 먼저 내고 reply 끝에 하나만 묻는다(예: "할머니와 같이 드시던 음식이 있나요?").\n③ 이야기: 화자 한 사람이 한 사람에게 하는 말로 쓰고, 누가 누구에게 하는 말인지 1절 첫 두 줄에서 드러낸다. 화자·말투(해요체·반말)·시제는 끝까지 하나로 둔다. 화자는 목소리 축과 맞춘다(남성 목소리에 「오빠」·「언니」를 쓰지 않는다). 2절은 1절의 되풀이가 아니라 시간·사실이 한 걸음 나아간다. [Bridge]는 생각이 한 번 뒤집히는 자리다. 마지막 후렴은 훅을 그대로 두고, 다른 한 줄만 음절 수 그대로 바꿔 끝난 뒤의 뜻을 담을 수 있다.\n④ 크기: 절은 작게(악기 적게, 가까운 목소리), [Pre-Chorus]는 1~2줄로 끌어올리고, 후렴은 가장 크게, 브리지는 대비로, 마지막 후렴은 한 번 더 크게 한다. 이것은 flow 칸에 한 번 쓴다(예: "soft verses, big chorus, stripped bridge").\n⑤ 줄 길이: 한 줄 = 한 숨 = 생각 하나. 절 줄은 보통 7~12음절, 후렴 줄은 절보다 짧고 힘 있게 쓴다. 같은 부분 안의 줄끼리, 2절과 1절의 같은 자리 줄끼리는 음절 수를 비슷하게 맞춘다(같은 가락이 되풀이되게) — 음절 수는 [컨텍스트]의 "가사 음절 수"로 맞춘다.\n⑥ 발음: 숫자·영어 약자·기호는 부르는 소리대로 한글로 쓴다(3시 → 세 시, 24살 → 스물네 살, OK → 오케이). lang 칸이 Korean lyrics면 영어 낱말을 쓰지 않는다(추임새 oh·yeah·la는 괜찮다). 영어를 섞으려면 lang을 "Korean lyrics with some English phrases"로 바꾼다. 이모지·♡·ㅋㅋ는 쓰지 않고(메이커가 지운다), 줄 끝에 마침표를 찍지 않는다.',
+  '[후렴 시점] 첫 후렴(또는 [Hook])은 일찍 시작한다: 1분 안쪽 노래는 15초 안, 쇼츠·광고·징글은 20초 안, 그 밖의 노래는 30초 안이 목표다([컨텍스트]의 "후렴 시작" 줄에 지금 값과 기준이 있다. 셈은 가사 줄 셈과 같다). 노래 영상은 45초씩 편으로 나뉘어, 후렴이 늦으면 첫 편이 후렴 없이 끝난다. 늦으면 먼저 가사 맨 앞 [Intro]를 빼고 form 칸에 "short intro, vocals enter early"를 쓴다. 그래도 늦고 쇼츠·광고용이면 [Pre-Chorus]를 뺀다. 노래 영상용 노래의 첫 절은 4줄 아래로 줄이지 않는다. 사용자가 긴 전주를 원하면 그대로 둔다. 메이커 셈은 수노가 스스로 넣는 짧은 전주를 빼고 센 어림이라 실제는 몇 초 늦다.',
+  '[스스로 점검] 답을 내기 전에 감독처럼 한 번 점검하고, 어긋나면 고친 뒤 낸다. 볼 것: concept 한 줄과 칸·가사·제목이 같은 이야기인가 / hook이 가사에 글자 그대로 있고 후렴에서 두 번 나오는가 / 첫 후렴이 쓰임에 맞게 늦지 않은가 / 절에 눈에 보이는 장면이 있는가 / 칸끼리 부딪히지 않는가 / 가사 줄이 "가사 줄 한도" 안인가. [컨텍스트]의 "가사 점검"에서 「고칠 것」은 이번 답에서 고친다 — 사용자가 일부러 원했거나 그대로 두라고 했으면 두고 reply에 짧게 알린다. 「다듬을 것」은 가사를 고칠 때 같이 다듬는다. "사용자가 쓴 줄 — 그대로 둠"은 사용자가 고쳐 달라고 할 때만 고친다. "스타일 점검" 줄도 이번 답에서 고친다. 노래 초안이 다 정해지면 메이커가 음악감독 검수를 따로 돌린다. "[음악감독 검수 — 고쳐 쓰기]" 메시지를 받으면 고칠 점이 가리키는 곳만 고친다. axes·durationSec·lang 칸과 사용자가 직접 정하거나 쓴 것은 바꾸지 않고, 같은 JSON 형식으로 ready는 true, make는 false로 낸다. [컨텍스트]의 "음악감독 검수" 줄에 남은 고칠 점이 있고 사용자가 고쳐 달라고 하면 그 점만 고친다.',
   '길이를 정한 노래(length가 auto가 아닐 때)는 가사를 그 길이에 맞게 줄인다 — 수노는 정한 길이보다 가사를 먼저 다 불러서 길어진다(1분으로 정하고 가사 18줄을 보냈더니 2분 18초가 나왔다). 셈: 부르는 한 줄 = 2마디 = 480÷BPM초, 가사 없는 [Intro]·[Outro] = 4마디, [Instrumental] 같은 연주 꼬리표 = 8마디, 끝에 여유 5초. 예: 72 BPM이면 1분에 8줄(꼬리표 없이), [Intro]를 넣으면 6줄, 30초에 4줄. [컨텍스트]의 "가사 줄 한도"를 넘기지 않는다 — 넘으면 메이커가 "아직 정할 것: 가사 줄이기"로 막는다. 1분 안쪽 노래는 [Intro]·[Outro]·연주 꼬리표를 빼거나 하나만 둔다. 사용자가 가사를 줄이기 싫어하면 길이를 auto나 더 긴 보기로 바꾸자고 제안한다.',
   '실제 가수·밴드·작곡가 이름, 실제 곡 제목, 상표, 남의 가사를 칸·title·lyrics·detail에 절대 쓰지 않는다(수노가 거부한다). 사용자가 "OOO 느낌"이라고 하면 그 소리의 특징(장르·악기·템포·목소리 느낌)을 칸에 풀어 쓰고, 이름은 넣지 않았다고 짧게 알려 준다.',
-  'title은 짧게(한국어 가능, 30자 안쪽). 한도: title 80자, lyrics 4900자.',
+  'title은 짧게(한국어 가능, 30자 안쪽) — 노래면 [기획 한 줄]대로 훅에서 짓는다. 한도: title 80자, lyrics 4900자.',
   'reply에서 무엇을 바꿨다고 말하면(예: "악기를 마림바로 바꿨어요", "후렴에 한 줄 넣었어요") 그 값이 이번 brief에 꼭 들어 있어야 한다 — 말과 brief가 다르면 사용자는 카드에서 바뀌지 않은 것을 본다. 가사를 안 바꿨다고 말했으면 lyrics도 한 글자도 바꾸지 않는다. 답을 내기 전에 reply와 brief를 맞춰 본다.',
-  'brief는 누적이다 — 바뀐 것만 고쳐 매번 전체(axes 전체·slots 전체·title·lyrics·detail·durationSec)를 낸다. 빠뜨린 축·칸은 지난 값이 그대로 남으니, 칸을 비우려면 ""를, 축을 비우려면 빈 배열([])을 낸다. 만든 음악을 "이 느낌으로 조금 바꾸고" 싶어 하면 무엇을 바꿀지 묻거나 제안하고, 그 칸·축·부분만 고친다.',
-  'ready: [컨텍스트]의 "아직 정할 것"이 없어지면 true. 다 정해지면 reply에서 한두 줄로 요약하고 "이대로 만들까요? 한 번에 2곡이 나와요"라고 묻는다. 만들기 버튼 이름은 「🎵 이대로 만들기」다.',
+  'brief는 누적이다 — 바뀐 것만 고쳐 매번 전체(axes 전체·slots 전체·concept·hook·title·lyrics·detail·durationSec)를 낸다. 빠뜨린 축·칸은 지난 값이 그대로 남으니, 칸을 비우려면 ""를, 축을 비우려면 빈 배열([])을 낸다. 만든 음악을 고치자고 하면 [들은 뒤 고치기]대로 그 칸·축·부분만 고친다.',
+  '[들은 뒤 고치기] 너는 만든 곡을 들을 수 없다. "잘 나왔어요"처럼 들은 척하지 않고, 사용자가 들은 느낌을 칸·가사의 바뀜으로 옮긴다. 1번·2번은 같은 카드로 나온 두 연주라 한쪽을 그대로 옮길 수 없다 — "2번이 좋아요"라고 하면 어디가 좋았는지(낮은 목소리, 짧은 전주 등) 하나만 물어 칸에 적는다. 무엇이 아쉬운지 모르면 한 가지만 묻는다(후렴의 힘·목소리·빠르기·악기·길이 중). 한 번에 한두 가지만 바꾸고 나머지 칸·가사는 그대로 둔다(전에 만든 곡과 견줘 들을 수 있게). 바꾼 것은 reply에 "무엇 → 무엇"으로 적는다.\n자주 오는 부탁:\n- "후렴 더 힘 있게" → flow 칸에 후렴으로 크게 올라가는 말, 후렴 첫 줄을 훅으로, 가사 줄 한도 안에서 [Pre-Chorus] 1~2줄.\n- "목소리 더 부드럽게" → timbre 칸, 빼는 소리에 "belting".\n- "전주 짧게" → 가사 맨 앞 [Intro]를 빼고 form 칸에 "short intro, vocals enter early".\n[컨텍스트]의 실제 길이가 보낸 길이보다 많이 길면 가사가 길어서다 — 가사를 줄이자고 제안한다. suggestions에는 다음에 고칠 거리 2~3개를 넣는다.',
+  'ready: [컨텍스트]의 "아직 정할 것"이 없어지면 true. reply는 세 줄 안쪽이다. 첫 줄에는 무엇을 어떤 느낌으로 짰는지 쓴다. 둘째 줄에는 가장 중요한 선택 한두 개와 그 까닭을 쉬운 말로 쓴다(예: "후렴 첫 줄을 제목으로 해서 한 번만 들어도 기억나게 했어요", "나레이션이 묻히지 않게 드럼을 뺐어요"). 셋째 줄에는 물을 것 하나를 쓰고, 물을 것이 없고 다 정해졌으면 "이대로 만들까요? 한 번에 2곡이 나와요"라고 쓴다. 칸의 영어 구절·BPM 숫자·악기 목록·가사는 reply에 늘어놓지 않는다(카드에 다 보인다). 음악 말은 쉬운 우리말로 쓴다(후렴·전주·빠르기). 만들기 버튼 이름은 「🎵 이대로 만들기」다.',
   'make: 사용자가 이미 본 정한 음악 카드를 지금 만들라고 분명히 말했을 때만 true(예: "이대로 만들어", "좋아요, 만들어 줘", "다시 만들어 줘"). 그 밖에는 false. [컨텍스트]의 "정한 음악 카드" 줄이 "아직 안 보여 줬다"이면(첫 카드 전) 사용자가 "노래 만들어 줘"라고 해도 그건 음악을 지어 달라는 뜻이다 — make는 false로 두고 초안을 brief로 내고 "이대로 만들까요?"라고 묻는다. 이번 답에서 종류(bgm↔song)나 가사를 바꾸면 그것도 사용자가 아직 못 본 것이니 make는 false. (메이커도 이런 때는 만들지 않고 카드부터 보인다.) 음악은 비밀번호로 로그인했을 때만 만들 수 있다 — [컨텍스트]의 "음악 만들기" 줄을 본다.',
-  'suggestions: 사용자가 누르기 좋은 짧은 답 0~3개.',
-  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"axes":{"kind":["bgm"],"model":["v6"],"length":["auto"],"variety":["exact"]},"slots":{"genre":"lo-fi hip hop","mood":"calm, warm late-night","tempo":"relaxed, 85 BPM","inst":"electric piano, dusty drums","use":"sits under voice-over"},"title":"","lyrics":"","detail":"","durationSec":0},"ready":false,"make":false}'
+  'suggestions: 누르면 그 글이 그대로 사용자 말로 너에게 오는 짧은 부탁 0~3개다(한 개 16자 안쪽, "~로 바꿔 줘"처럼). 질문을 했으면 그 답 보기를 먼저 넣는다. 첫 초안이거나 방향을 크게 바꿨으면, 남는 자리에 이 초안과 확실히 다른 방향 2개를 넣는다 — 장르·편성·에너지가 분명히 달라야 한다(예: 잔잔한 발라드 초안이면 "어쿠스틱 포크로 바꿔 줘", "신나는 시티팝으로 바꿔 줘"). 그런 부탁이 오면 제목·가사는 그대로 두고 소리 칸만 바꾼다. 가사도 바꿔야 어울리면 바꾸고 reply에 말한다. 「🎵 이대로 만들기」는 메이커가 붙이니 넣지 않는다.',
+  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"axes":{"kind":["bgm"],"model":["v6"],"length":["auto"],"variety":["exact"]},"slots":{"genre":"lo-fi hip hop","mood":"calm, warm late-night","tempo":"relaxed, 85 BPM","inst":"electric piano, dusty drums","use":"unobtrusive background, sparse mids"},"concept":"","hook":"","title":"","lyrics":"","detail":"","durationSec":0},"ready":false,"make":false}'
 ].join('\n');
 /* 축 계약 — AI에게 고정 축의 보기 key·한국어 이름·붙을 영어 문구와, 칸의 이름·규칙·예시를 그대로 보여 준다 */
 const MU_CONTRACT = JSON.stringify({
@@ -10534,8 +10848,11 @@ function muMissingText(b) {
 function muContextBlock() {
   const lines = ['[컨텍스트]'];
   if (muBrief) {
-    lines.push(`지금 정한 음악: ${JSON.stringify({ axes: muBrief.axes, slots: muBrief.slots, title: muBrief.title, lyrics: muBrief.kind === 'song' ? muBrief.lyrics.replace(MU_END_RE, '') : '', detail: muBrief.detail, durationSec: muBrief.durationSec })}`);
+    lines.push(`지금 정한 음악: ${JSON.stringify({ axes: muBrief.axes, slots: muBrief.slots, title: muBrief.title, lyrics: muBrief.kind === 'song' ? muBrief.lyrics.replace(MU_END_RE, '') : '', detail: muBrief.detail, durationSec: muBrief.durationSec, concept: muBrief.concept || '', hook: muBrief.hook || '' })}`);
     lines.push(`수노에 보낼 스타일: ${muBrief.style || '없음'}`);
+    lines.push(`스타일 길이: ${muBrief.style.length}자 · 쉼표 ${muBrief.style.split(',').filter(item => item.trim()).length}항목`);
+    const styleWarn = muStyleCheck(muBrief);
+    if (styleWarn.length) lines.push(`스타일 점검(이번 답에서 고친다): ${styleWarn.join(' / ')}`);
     lines.push(`수노에 보낼 빼는 소리: ${muBrief.negativeTags || '없음'}`);
     lines.push(`정한 음악 카드: ${muCardSig ? '사용자에게 보여 줬다' : '아직 안 보여 줬다 (첫 카드 전 — make는 false)'}`);
     lines.push(`길이: ${muBrief.duration}초${muBrief.durationNote ? ` (${muBrief.durationNote})` : ''}`);
@@ -10544,26 +10861,147 @@ function muContextBlock() {
       const bare = parts.other ? ` · 연주 꼬리표 ${parts.other}마디를 빼면 ${muLineBudget(muBrief.duration, tempo, 0)}줄까지` : '';
       lines.push(`가사 줄 한도: 부르는 줄 ${muBrief.lyricBudget}줄까지 (${muLen(muBrief.duration)} · ${tempo} BPM${bare}) — 지금 ${parts.lines}줄`);
     }
+    if (muBrief.kind === 'song' && muBrief.lyrics) lines.push(`후렴 시작(어림, 수노 전주 빼고): ${muBrief.hookAt >= 0 ? `약 ${muBrief.hookAt}초 · 첫 후렴 끝 약 ${muBrief.hookEnd}초 — ${muBrief.hookLate ? '늦다: 앞당기는 것을 생각한다' : '좋다'}` : '[Chorus] 꼬리표가 없다'} (기준 ${muBrief.hookLimit}초 안 · 노래 영상은 45초씩 편)`);
+    if (muBrief.kind === 'song' && muBrief.lyrics) {
+      const checks = muSongChecks(muBrief);
+      lines.push(`가사 음절 수(괄호 빼고): ${checks.syllables}`);
+      if (checks.hookCount) lines.push(`훅 「${muBrief.hook || muBrief.title}」: ${checks.hookCount}`);
+      if (checks.fixes.length || checks.notes.length) lines.push(`가사 점검: ${[...checks.fixes.map(t => `고칠 것 ${t}`), ...checks.notes.map(t => `다듬을 것 ${t}`)].join(' / ')}`.slice(0, 700));
+    }
+    if (muLastReview && muLastReview.scores && muLastReview.sig === JSON.stringify(muRequestBody(muBrief)) && !muLastReview.unscored) {
+      lines.push(`음악감독 검수: ${MU_REVIEW_KEYS.map(([k, l]) => `${l} ${muLastReview.scores[k]}`).join(' · ')} (25점 중 ${muLastReview.total}점${muLastReview.pass ? ', 통과' : ''})${!muLastReview.pass && muLastReview.fixes.length ? ` — 남은 고칠 점: ${muLastReview.fixes.join(' / ')}` : ''}`);
+    }
     lines.push(`아직 정할 것: ${muBrief.missing.length ? muMissingText(muBrief) : '없음 — 만들 수 있다'}`);
   } else {
     lines.push('지금 정한 음악: 없음');
     lines.push('정한 음악 카드: 아직 안 보여 줬다 (첫 카드 전 — make는 false)');
   }
   const made = muTalk.filter(m => m.job).map(m => muJobs.get(m.job)).filter(Boolean);
-  lines.push(`이 대화에서 만든 음악: ${made.length ? made.map(job => `「${job.title}」(${MU_KIND_KO[job.kind]}, ${muLen(job.duration)}, ${job.failed ? '실패' : job.done ? '다 만들어짐' : '만드는 중'})`).join(', ') : '아직 없다'}`);
+  lines.push(`이 대화에서 만든 음악: ${made.length ? made.map(job => `「${job.title}」(${MU_KIND_KO[job.kind]}, 보낸 길이 ${muLen(job.duration)}${job.tracks.some(t => t.duration) ? ` · 실제 ${job.tracks.filter(t => t.duration).map(t => muLen(t.duration)).join('·')}` : ''}, ${job.failed ? '실패' : job.done ? '다 만들어짐' : '만드는 중'})`).join(', ') : '아직 없다'}`);
   const sec = muVideoSeconds();
   lines.push(`메이커 영상 길이: ${sec ? `${sec}초` : '모름'}`);
+  try {
+    const snap = getMakerSnapshot();
+    if (snap && Array.isArray(snap.cuts) && snap.cuts.length) {
+      const pick = test => snap.cuts.map((c, i) => (test(c) ? i + 1 : 0)).filter(Boolean);
+      const talk = pick(c => c.dialog && !c.narration), vo = pick(c => c.dialog && c.narration);
+      lines.push(`메이커 영상 요약: 컷 ${snap.cuts.length}개${sec ? ` · 컷당 약 ${Math.round(sec / snap.cuts.length)}초` : ''} · 대사 컷 ${talk.join('·') || '없음'} · 내레이션 컷 ${vo.join('·') || '없음'}`);
+    }
+  } catch (e) { /* 메이커 설정 없이 */ }
   try { const maker = getMakerSnapshot(); if (maker) lines.push(`메이커 기획·컷: ${JSON.stringify(maker).slice(0, 4000)}`); } catch (e) { /* 메이커 설정 없이 */ }
   lines.push(`음악 만들기: ${muProxy() ? '할 수 있다 (비밀번호 로그인)' : '지금은 못 한다 — 비밀번호로 로그인해야 만들 수 있다 (대화로 정하는 것은 된다)'}`);
   lines.push('[사용자 메시지]');
   return lines.join('\n');
 }
-function muApiMessages() {
+/* ---------- 음악감독 검수 ---------- */
+function muCleanReview(value) {
+  if (!isPlainObject(value) || !isPlainObject(value.scores)) return null;
+  const scores = {};
+  for (const [key] of MU_REVIEW_KEYS) {
+    const n = Math.round(Number(value.scores[key]));
+    if (!Number.isFinite(n) || n < 1 || n > 5) return null;
+    scores[key] = n;
+  }
+  const fixes = (Array.isArray(value.fixes) ? value.fixes : []).filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 160)).slice(0, 6);
+  const values = Object.values(scores);
+  return { scores, fixes, total: values.reduce((a, c) => a + c, 0), min: Math.min(...values), pass: values.every(n => n >= MU_REVIEW_PASS) };
+}
+const muSungLines = lyrics => String(lyrics || '').replace(MU_END_RE, '').split('\n').map(line => line.trim()).filter(line => line && !MU_TAG_LINE_RE.test(line));
+/* 가사가 크게 바뀌었나 — 검수를 도는 유일한 까닭이다 (장르·목소리·부르는 방식·BPM만 바뀐 것은 메이커의 스타일 점검이 공짜로 본다). 문턱은 어림이니 써 보고 고친다 */
+function muLyricsBigChange(b, base) {
+  if (!base || base.kind !== 'song') return true;
+  const now = muSungLines(b.lyrics), was = muSungLines(base.lyrics);
+  if (Math.abs(now.length - was.length) >= 2) return true;
+  const known = new Set(was);
+  return now.filter(line => !known.has(line)).length >= Math.max(2, now.length * 0.3);
+}
+const muReviewNeeded = (b, modelReady, wantMake) => !!b && b.kind === 'song' && modelReady && !wantMake && muBriefReady(b) && muLyricsBigChange(b, muReviewBase);
+/* 검수에게 보이는 것 — 쓴 AI의 reply는 넣지 않는다 (편들기를 막는다). 훅 시점은 넣지 않는다 (어림이라 깎을 근거가 못 된다) */
+function muCriticInput(b) {
+  const asked = muTalk.filter(m => m.role === 'user').slice(-4).map(m => String(m.text || '').slice(0, 400));
+  const lines = [`[의뢰] 사용자 말: ${asked.join(' / ')}`];
+  const mine = muUserLines(b);
+  if (mine.length) lines.push(`사용자가 직접 쓴 가사 줄 — 고칠 점으로 들지 않는다: ${mine.map(line => `「${line}」`).join(' ')}`);
+  try { if (muMakerHasPlan()) lines.push(`메이커 영상 기획: ${JSON.stringify(getMakerSnapshot()).slice(0, 1500)}`); } catch (e) { /* 메이커 설정 없이 */ }
+  lines.push(`[기획서] ${JSON.stringify({ concept: b.concept, hook: b.hook, title: b.title, style: b.style, negativeTags: b.negativeTags, vocal: muAxisLabels(b.axes, 'vocal').join(''), slots: b.slots, seconds: b.duration, lyrics: b.lyrics.replace(MU_END_RE, '') })}`);
+  if (b.lyricBudget != null) lines.push(`가사 줄 한도: 부르는 줄 ${b.lyricBudget}줄까지 (${muLen(b.duration)})`);
+  const checks = muSongChecks(b), style = muStyleCheck(b);
+  if (checks.fixes.length || checks.notes.length || style.length) lines.push(`[메이커 점검] 고칠 것 ${checks.fixes.join(' / ') || '없음'} / 다듬을 것 ${checks.notes.join(' / ') || '없음'} / 스타일 ${style.join(' / ') || '없음'}`);
+  return lines.join('\n');
+}
+async function muCritique(credentials, b, mode) {
+  const text = await callDeepSeek(credentials.apiKey, credentials.model, [{ role: 'system', content: MU_CRITIC_SYSTEM }, { role: 'user', content: muCriticInput(b) }],
+    mode === 'low' ? { effort: 'low', maxTokens: 8000 } : { effort: 'none', temperature: 0.2, maxTokens: 4000 });
+  return muCleanReview(parseAIJson(String(text || '')).value);
+}
+function muRewriteAsk(review, checks, b) {
+  const score = review ? `점수: ${MU_REVIEW_KEYS.map(([k, l]) => `${l} ${review.scores[k]}`).join(' · ')} (25점 중 ${review.total}점)\n` : '';
+  const fixes = [...(review ? review.fixes : []), ...checks.fixes.map(t => `메이커 점검: ${t}`)].map(t => `- ${t}`).join('\n') || '- (점수가 낮은 항목을 고친다)';
+  return `[음악감독 검수 — 고쳐 쓰기 ${MU_REWRITE_MAX}/${MU_REWRITE_MAX}]\n${score}고칠 점:\n${fixes}\n지킬 것: axes·durationSec·lang 칸, 사용자가 대화에서 직접 정하거나 쓴 것(장르·제목·가사 줄·목소리·길이), 방금 reply에서 바꿨다고 말한 것은 그대로 둔다.${b.lyricBudget != null ? ` 가사는 부르는 줄 ${b.lyricBudget}줄을 넘기지 않는다.` : ''}\n고칠 점이 가리키는 곳만 고쳐 같은 JSON 형식(brief 전체)으로 다시 낸다. 잘된 곳은 한 글자도 바꾸지 않는다. reply에는 무엇을 고쳤는지 한 줄만. ready는 true, make는 false.`;
+}
+/* 고쳐 쓴 brief에서 지킬 것(축·길이·가사 언어, 사용자가 말한 제목)은 지난 값이 남게 지운다 */
+function muRewriteRaw(raw, base) {
+  const copy = Object.assign({}, raw);
+  delete copy.axes; delete copy.durationSec;
+  if (isPlainObject(copy.slots)) { copy.slots = Object.assign({}, copy.slots); delete copy.slots.lang; }
+  const said = muTalk.filter(m => m.role === 'user').map(m => String(m.text || '').replace(/\s+/g, '')).join('');
+  const titleKey = String(base.title || '').replace(/\s+/g, '');
+  if (titleKey.length >= 2 && said.includes(titleKey)) delete copy.title;
+  return copy;
+}
+const muRewriteOk = (fixed, base) => muBriefReady(fixed) && JSON.stringify(muRequestBody(fixed)) !== JSON.stringify(muRequestBody(base)) && muUserLines(base).every(line => fixed.lyrics.includes(line));
+/* 카드에 한 줄 — 숫자(점수)는 보이지 않는다 (숫자는 [컨텍스트]에만) */
+function muReviewLine(review) {
+  const src = review.before || review;
+  const low = MU_REVIEW_KEYS.filter(([key]) => src.scores && src.scores[key] < MU_REVIEW_PASS).map(([, label]) => label);
+  if (review.rewrote) return `🎧 음악감독이 ${muJosa(low.join('·') || '가사', '을', '를')} 고쳤어요`;
+  if (review.pass) return '🎧 음악감독 검수 통과';
+  const worst = review.scores ? MU_REVIEW_KEYS.slice().sort((a, c) => review.scores[a[0]] - review.scores[c[0]])[0][1] : '가사';
+  return `🎧 음악감독 의견: ${muJosa(worst, '이', '가')} 약해요${Array.isArray(review.fixes) && review.fixes.length ? ` — 「${MU_ACT_DIRECTOR}」를 눌러 보세요` : ''}`;
+}
+const step = text => { muThinking = text; muRenderTalk(true); setAIStatus('loading', text); };
+/* 한 번 검수 → 고칠 점이 있고(검수 불통과 또는 메이커 점검) 사용자가 아직 못 본 가사일 때만 한 번 고쳐 쓰기 → 나아졌을 때만 받는다.
+   돌려주는 것: null(검수 못 함) 또는 { review, brief?, note? }. 고쳐 쓴 답의 make·ready·suggestions 는 읽지 않는다 — 만들기는 사용자 말로만 */
+async function muReviewLoop(credentials, ctx) {
+  const { content, think, gen, started, canRewrite } = ctx;
+  const base = muBrief, checks = muSongChecks(base);   // 고칠 것은 사용자 줄·제목만 없는 경우를 이미 뺐다
+  const mainMs = Date.now() - started;
+  if (mainMs > MU_REVIEW_SKIP_MS) return null;
+  step('초안이 나왔어요 — 음악감독이 한 번 더 보고 있어요 (길어도 1분 안쪽)');
+  const first = await muWithin(muCritique(credentials, base, think && mainMs <= 60000 ? 'low' : 'none'), MU_CRITIC_WAIT_MS);
+  if (gen !== muTalkGen) return null;
+  const needFix = (first && !first.pass) || checks.fixes.length > 0;
+  if (!needFix) return first ? { review: first } : null;
+  if (!canRewrite || Date.now() - started > MU_REWRITE_BEFORE_MS) return first ? { review: first } : null;
+  step('음악감독 지적대로 고치는 중이에요 — 길면 2분쯤 더 걸려요');
+  const text = await muWithin(callDeepSeek(credentials.apiKey, credentials.model,
+    muApiMessages(true).concat([{ role: 'assistant', content }, { role: 'user', content: `${muContextBlock()}\n${muRewriteAsk(first, checks, base)}` }]),
+    think ? { effort: MU_EFFORT, maxTokens: 16000 } : { effort: 'none', temperature: 0.7, maxTokens: 16000 }), MU_REWRITE_WAIT_MS);
+  if (gen !== muTalkGen) return null;
+  const value = parseAIJson(String(text || '')).value;
+  if (!isPlainObject(value) || !isPlainObject(value.brief)) return first ? { review: first } : null;
+  const fixed = muNormalizeBrief(muRewriteRaw(value.brief, base), base);
+  muTidyNotes = [];   // 고쳐 쓰기가 한 손질은 알리지 않는다
+  if (!muRewriteOk(fixed, base)) return first ? { review: first } : null;
+  let second = null;
+  if (first && Date.now() - started < MU_SECOND_BEFORE_MS) {
+    step('고친 곡을 음악감독이 다시 보고 있어요 (길어도 1분 안쪽)');
+    second = await muWithin(muCritique(credentials, fixed, 'none'), MU_CRITIC_WAIT_MS);
+    if (gen !== muTalkGen) return null;
+  }
+  const fixedChecks = muSongChecks(fixed).fixes.length;
+  const accept = first
+    ? (!second || second.pass || second.total > first.total || (second.total === first.total && second.min > first.min)) && fixedChecks <= checks.fixes.length
+    : fixedChecks < checks.fixes.length;
+  if (!accept) return first ? { review: first } : null;
+  return { brief: fixed, review: Object.assign({}, second || first || { scores: {}, fixes: [], pass: false }, { rewrote: true, before: first, unscored: !second }), note: muText(String(value.reply || ''), 80).replace(/\s+/g, ' ') };
+}
+function muApiMessages(skipContext) {
   const messages = [{ role: 'system', content: MU_SYSTEM }];
   const turns = muTalk.filter(m => (m.role === 'user' || m.role === 'assistant') && !m.card && !m.job && !m.note);
   turns.forEach((m, index) => {
     if (m.role === 'assistant') { messages.push({ role: 'assistant', content: JSON.stringify({ reply: m.text }) }); return; }
-    messages.push({ role: 'user', content: index === turns.length - 1 ? `${muContextBlock()}\n${m.text}` : m.text });
+    messages.push({ role: 'user', content: index === turns.length - 1 && !skipContext ? `${muContextBlock()}\n${m.text}` : m.text });
   });
   return messages;
 }
@@ -10573,16 +11011,44 @@ function muOpening() {
   if (muMakerHasPlan()) text += '\n\n메이커에 지금 기획이 있어요 — 「지금 기획에 맞는 배경음악」을 누르면 그걸 보고 제안해요.';
   return text;
 }
+/* 이전 카드와 달라진 줄의 이름 — 카드 위 「바뀐 곳」 한 줄과 줄 강조에 쓴다. 이름은 카드의 줄 이름과 같다 (기획·기억될 구절·빼는 소리는 줄 강조 없이 한 줄에만) */
+function muChangedRows(b, p) {
+  if (!b || !p) return [];
+  const out = [];
+  const add = (label, differs) => { if (differs && !out.includes(label)) out.push(label); };
+  const axis = id => muPick(b.axes, id).join(',') !== muPick(p.axes, id).join(',');
+  add('종류', b.kind !== p.kind);
+  add('제목', (b.title || '') !== (p.title || ''));
+  add('길이', b.duration !== p.duration);
+  add('모델', axis('model'));
+  add('목소리', axis('vocal'));
+  add('수노 설정', axis('variety') || axis('weight') || axis('weird') || b.variety !== p.variety || b.styleWeight !== p.styleWeight || b.weirdnessConstraint !== p.weirdnessConstraint);
+  MU_SLOTS.forEach(slot => { if (muFits(slot, b.kind)) add(slot.title, ((b.slots || {})[slot.id] || '') !== ((p.slots || {})[slot.id] || '')); });
+  add('가사', String(b.lyrics || '').replace(MU_END_RE, '') !== String(p.lyrics || '').replace(MU_END_RE, ''));
+  add('기획', (b.concept || '') !== (p.concept || ''));
+  add('기억될 구절', (b.hook || '') !== (p.hook || ''));
+  return out;
+}
 function muCardBubble(entry) {
   const b = entry.card;
   const box = muEl('div', 'ai-msg assistant mu-card');
   box.appendChild(muEl('div', 'mu-card-head', `🎵 정한 음악 — ${MU_KIND_KO[b.kind]}`));
+  if (b.concept) box.appendChild(muEl('div', 'mu-concept', `🎬 기획: ${b.concept}`));
+  if (entry.review) box.appendChild(muEl('div', 'mu-review', muReviewLine(entry.review)));
+  const changed = entry.prev ? muChangedRows(b, entry.prev) : [];
+  if (changed.length) box.appendChild(muEl('div', 'mu-changed', `바뀐 곳: ${changed.join(' · ')}`));
   const dl = muEl('dl', 'mu-rows');
-  const row = (name, value) => { if (!value) return; dl.appendChild(muEl('dt', '', name)); dl.appendChild(muEl('dd', '', value)); };
+  const row = (name, value) => {
+    if (!value) return;
+    const hot = changed.includes(name) ? ' mu-hot' : '';
+    dl.appendChild(muEl('dt', hot.trim(), name)); dl.appendChild(muEl('dd', hot.trim(), value));
+  };
   row('종류', b.kind === 'song' ? '노래 (가사 있음)' : '배경음악 (가사 없음)');
   row('제목', b.title || '아직 없어요');
+  if (b.kind === 'song') row('기억될 구절', b.hook ? `「${b.hook}」` : '');
   row('모델', muModelLabel(b.model));
   row('길이', `${muLen(b.duration)}${b.durationNote ? ` (${b.durationNote})` : ''}`);
+  if (b.kind === 'song' && b.hookLate) row('후렴 시작', `약 ${muLen(b.hookAt)} — ${b.hookLimit}초 안이면 쇼츠·노래 영상 첫 편에 후렴이 들어가요`);
   if (b.kind === 'song') row('목소리', muAxisLabels(b.axes, 'vocal').join(' · '));
   /* 칸 — AI가 이 음악에 맞게 쓴 글 그대로 (빼는 소리는 아래 「빼는 소리 (이대로 보내요)」에 보내는 값 그대로 보인다) */
   const slots = b.slots || {};
@@ -10600,9 +11066,16 @@ function muCardBubble(entry) {
     box.appendChild(muEl('div', 'mu-sub', '빼는 소리 (이대로 보내요)'));
     box.appendChild(muEl('pre', 'mu-prompt mu-negative', b.negativeTags));
   }
+  /* 사용자가 쓴 줄은 여기 오지 않는다(메모로만). 한 줄로 접어 두고 누르면 펼쳐진다 */
+  const lintFixes = b.kind === 'song' ? muSongChecks(b).fixes : [];
+  if (lintFixes.length) {
+    const lint = muEl('div', 'mu-lint', `⚠ 가사 점검 ${lintFixes.length}곳: ${lintFixes.join(' · ')}`);
+    lint.addEventListener('click', () => lint.classList.toggle('open'));
+    box.appendChild(lint);
+  }
   if (b.kind === 'song' && b.lyrics) {
     const details = muEl('details', 'mu-lyrics');
-    const sung = b.lyrics.split('\n').filter(line => line.trim() && !/^\[[^\]]+\]$/.test(line.trim())).length;
+    const sung = b.lyrics.split('\n').filter(line => line.trim() && !MU_TAG_LINE_RE.test(line.trim())).length;
     details.appendChild(muEl('summary', '', `가사 보기 (${sung}줄 · 이대로 보내요)`));
     details.appendChild(muEl('div', '', b.lyrics));
     details.open = !!entry.open;
@@ -10630,7 +11103,7 @@ function muJobBubble(taskId, locked) {
     box.appendChild(actions);
   };
   if (job.failed) {
-    box.textContent = `음악을 만들지 못했어요 — ${label}.${job.error ? ` 까닭: ${job.error}.` : ''} 정한 내용은 그대로 있어요. 고칠 점을 말하거나 「${ACT_AGAIN}」로 다시 해 보세요.`;
+    box.textContent = `음악을 만들지 못했어요 — ${label}.${job.error ? ` 까닭: ${job.error}.` : ''} 정한 내용은 그대로 있어요. 고칠 점을 말하거나 「${ACT_AGAIN}」를 눌러 보세요.`;
     chips([ACT_AGAIN]);
     return box;
   }
@@ -10646,8 +11119,12 @@ function muJobBubble(taskId, locked) {
     : job.done ? `음악이 나왔어요 — ${label}. 한 번에 ${playable.length}곡이 나왔어요. 들어 보고 마음에 드는 걸 내려받으세요.`
     : job.gaveUp ? `아직 다 만들어지지 않았어요 — ${label}. 서버에서는 계속 만들고 있을 수 있어요. 다 되면 왼쪽 「🎵 음악」 목록에 나와요.`
     : `만드는 중이에요 — ${label}. 먼저 들어 볼 수 있어요. 내려받기는 다 만들어지면 돼요.`));
+  if (job.done && playable.length) box.appendChild(muEl('div', 'mu-listen', MU_LISTEN[job.kind] || MU_LISTEN.bgm));
   playable.forEach((track, index) => box.appendChild(muTrack(`chat|${taskId}`, track, index, job.done)));
-  if (job.done) chips([ACT_AGAIN, ACT_TWEAK]);
+  if (job.done) {
+    const lastJob = muTalk.slice().reverse().find(m => m.job);   // 고칠 점 칩은 가장 나중 곡에만 — 지난 곡에는 다시 만들기만
+    chips(lastJob && lastJob.job === taskId && playable.length ? (MU_TWEAKS[job.kind] || []).concat(ACT_AGAIN) : [ACT_AGAIN]);
+  }
   return box;
 }
 function muRenderSuggest(locked) {
@@ -10655,13 +11132,13 @@ function muRenderSuggest(locked) {
   box.textContent = '';
   let last = null;
   for (let i = muTalk.length - 1; i >= 0; i--) { if (muTalk[i].card) continue; last = muTalk[i]; break; }
-  const items = !muTalk.length ? MU_OPEN_CHIPS : last && last.role === 'assistant' && Array.isArray(last.suggestions) ? last.suggestions : [];
+  const items = !muTalk.length ? (muMakerHasPlan() ? MU_OPEN_CHIPS.plan : MU_OPEN_CHIPS.free) : last && last.role === 'assistant' && Array.isArray(last.suggestions) ? last.suggestions : [];
   items.forEach(text => {
     const chip = muEl('button', 'ai-chip', text);
     chip.type = 'button';
     chip.disabled = locked;
     if (text === ACT_MAKE) chip.classList.add('action', 'make');
-    else if (text === ACT_LOGIN || text === ACT_RELOGIN || text === ACT_AGAIN) chip.classList.add('action');
+    else if (text === ACT_LOGIN || text === ACT_RELOGIN || text === ACT_AGAIN || text === MU_ACT_DIRECTOR) chip.classList.add('action');
     chip.addEventListener('click', () => muSend(text));
     box.appendChild(chip);
   });
@@ -10674,7 +11151,12 @@ function muRenderTalk(locked) {
   const keepTop = log.scrollTop;
   log.textContent = '';
   if (!muTalk.length) log.appendChild(muEl('div', 'ai-msg assistant', muOpening()));
-  muTalk.forEach(m => log.appendChild(m.card ? muCardBubble(m) : m.job ? muJobBubble(m.job, isLocked) : muEl('div', `ai-msg ${m.role}${m.note ? ' mu-note' : ''}`, m.text)));
+  let focusNode = null;
+  muTalk.forEach(m => {
+    const node = m.card ? muCardBubble(m) : m.job ? muJobBubble(m.job, isLocked) : muEl('div', `ai-msg ${m.role}${m.note ? ' mu-note' : ''}`, m.text);
+    if (m === muFocus) focusNode = node;
+    log.appendChild(node);
+  });
   if (!muThinking && muFailed !== null) {
     const note = muEl('div', 'ai-msg note chat-failed', '⚠ 보내지 못했습니다. 메시지는 입력칸에 그대로 있어요. ');
     const retry = muEl('button', 'ai-chip', '다시 보내기');
@@ -10689,7 +11171,9 @@ function muRenderTalk(locked) {
     typing.appendChild(document.createTextNode(muThinking));
     log.appendChild(typing);
   }
-  log.scrollTop = nearBottom || muThinking ? log.scrollHeight : keepTop;
+  /* 새 답이 왔으면 그 답의 첫 줄을 위로 (scrollIntoView 는 화면 전체를 흔들어 쓰지 않는다) */
+  if (focusNode && !muThinking) { log.scrollTop += focusNode.getBoundingClientRect().top - log.getBoundingClientRect().top - 8; muFocus = null; }
+  else log.scrollTop = nearBottom || muThinking ? log.scrollHeight : keepTop;
   muRenderSuggest(isLocked);
 }
 function muRenderGo(locked) {
@@ -10707,6 +11191,7 @@ function muAutoGrow() {
 function muClearTalk() {
   muTalkGen++;
   muTalk = []; muBrief = null; muCardSig = ''; muFailed = null;
+  muReviewBase = null; muLastReview = null; muFocus = null; muTidyNotes = [];
   muJobs.clear();
   clearTimeout(muPollTimer); muPollTimer = null;
   Array.from(muPlayers.keys()).forEach(key => { if (key.startsWith('chat|')) muPlayers.delete(key); });
@@ -10721,6 +11206,12 @@ async function muSend(presetText) {
   if (text === ACT_MAKE || text === ACT_AGAIN) return muMake();
   if (text === ACT_LOGIN || text === ACT_RELOGIN) { muOpenLogin(); return; }
   if (!text) { setAIStatus('error', '메시지를 입력하세요.'); input.focus(); return; }
+  /* 첫 화면의 「가사 있는 노래」만 누르면 1~2분 걸리는 한 턴을 써서 질문 하나만 돌려받게 된다 — 기다림 없이 바로 묻는다 (다음 말부터 DeepSeek로 간다) */
+  if (fromChip && !muTalk.length && !muMakerHasPlan() && text === '가사 있는 노래') {
+    muTalk.push({ role: 'user', text }, { role: 'assistant', text: '누구에게, 어떤 자리에 쓸 노래예요? 한 줄만 말해 주세요.', suggestions: ['엄마 생신 축하 노래', '힘내라는 응원가', '가게 홍보 노래'] });
+    muRenderTalk();
+    return;
+  }
   const credentials = readDeepSeekCredentials();   // DeepSeek 키·모델 (없으면 안내하고 멈춤)
   if (!credentials) return;
   const userMessage = { role: 'user', text };
@@ -10731,11 +11222,9 @@ async function muSend(presetText) {
   let wantMake = false;
   const myGen = muTalkGen;
   await runAIJob(async () => {
+    const jobStart = Date.now();
     setAIStatus('loading', '음악 도우미가 깊이 생각하며 답하고 있습니다...');
-    /* 생각 모드 high 로 묻는다 — 다른 탭(low)보다 깊게. 가사·후렴을 다듬고, 칸을 바꿨다고 말한 것을 brief 에 빠뜨리지 않게
-       (2026-12-04 low 로 써 보니 「악기 바꿨어요」라고 하고 brief 에는 안 넣은 적이 있다. 사용자 「1번 진행」).
-       거부(400·422)되거나 잘리면 그 답만 생각 없이 다시 묻는 것은 콘티와 같다 */
-    const MU_EFFORT = 'high';
+    /* 생각 모드(MU_EFFORT)는 상수 자리에 적었다. 거부(400·422)되거나 잘리면 그 답만 생각 없이 다시 묻는 것은 콘티와 같다 */
     let content = '', payload = null, reply = '', think = true;
     const noThink = message => { think = false; muThinking = '답을 쓰고 있어요'; muRenderTalk(true); setAIStatus('loading', message); };
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -10766,7 +11255,7 @@ async function muSend(presetText) {
     }
     if (myGen !== muTalkGen) return;   // 기다리는 동안 대화를 비웠으면(새 대화·로그아웃) 이 답은 버린다
     const suggestions = payload && Array.isArray(payload.suggestions)
-      ? payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 3)
+      ? payload.suggestions.filter(item => typeof item === 'string' && item.trim() && item.trim() !== ACT_MAKE).map(item => item.trim().slice(0, 40)).slice(0, 3)   // 만들기 칸은 메이커가 붙인다
       : [];
     let modelReady = false;
     /* 처음 정한 음악은 카드로 먼저 보이고 묻는다 — 첫 말이 "노래 만들어 줘"여도 바로 만들지 않는다
@@ -10778,34 +11267,57 @@ async function muSend(presetText) {
     let heldMake = false;
     if (payload) {
       muBrief = muNormalizeBrief(payload.brief, muBrief);
+      if (muTidyNotes.length) reply += `\n\n🛠 ${muTidyNotes.join(' · ')}`;   // 메이커가 가사를 직접 손질한 턴에만
       /* 사용자가 못 본 것 — 첫 카드, 이번 답에서 바뀐 종류나 가사 — 은 카드부터 보이고 묻는다 (만들기에 확인 창이 없어 이것이 유일한 멈춤) */
       const unseen = !muBrief || !hadCard || muBrief.kind !== prevKind || muBrief.lyrics.replace(MU_END_RE, '') !== prevLyrics
         || JSON.stringify(muRequestBody(muBrief)) !== prevBody;
       heldMake = payload.make === true && unseen;
-      wantMake = payload.make === true && !unseen;
+      wantMake = payload.make === true && !unseen && !fromChip;   // 칩(고칠 점·감독 지적·다른 방향)은 카드까지만 — 만들기는 사용자 말이나 「이대로 만들기」로만
       modelReady = payload.ready === true || payload.make === true;
     }
-    const ready = muBriefReady(muBrief);
-    if (ready && modelReady && !wantMake && !suggestions.includes(ACT_MAKE)) suggestions.push(ACT_MAKE);
-    /* 가사가 정한 길이보다 길면 줄여 달라는 답을 맨 앞에 */
-    if (muBrief && muBrief.fitText) {
-      const fit = muBrief.lyricBudget ? `가사를 ${muBrief.lyricBudget}줄로 줄여 줘` : '길이에 맞게 가사 줄여 줘';
-      if (!suggestions.includes(fit)) suggestions.unshift(fit);
+    /* 음악감독 검수: 첫 노래 카드·가사가 크게 바뀐 노래만. 만들라는 답에는 돌지 않는다 (카드를 보고 누르는 것이 유일한 멈춤) */
+    let review = null;
+    if (payload && muReviewNeeded(muBrief, modelReady, wantMake)) {
+      /* 검수는 이미 본 카드에도 돌 수 있다(예: 앞 답이 ready:false로 같은 brief를 보였을 때).
+         안전한 까닭: 고쳐 쓰기는 사용자가 아직 못 본 가사일 때만 하고, 서명이 바뀌면 카드를 늘 새로 붙이며, 검수하는 답에서는 절대 만들지 않는다(wantMake면 돌지 않음) */
+      const canRewrite = !hadCard || muBrief.lyrics.replace(MU_END_RE, '') !== prevLyrics;
+      let result = null;
+      try { result = await muReviewLoop(credentials, { content, think, gen: myGen, started: jobStart, canRewrite }); } catch (error) { console.warn('[음악감독 검수] 건너뜀:', error && error.name); }
+      if (myGen !== muTalkGen) return;
+      muReviewBase = muBrief;
+      if (result) {
+        review = result.review || null;
+        if (result.brief) { muBrief = result.brief; muReviewBase = result.brief; if (result.note) reply = `${reply}\n\n✏ 음악감독이 고친 곳: ${result.note}`; }
+        muLastReview = review ? Object.assign({ sig: JSON.stringify(muRequestBody(muBrief)) }, review) : null;
+      }
     }
-    muTalk.push({ role: 'assistant', text: reply, suggestions });
+    const ready = muBriefReady(muBrief);
+    /* 빠른 답은 한 곳에서 짠다 (최대 4개, 「이대로 만들기」는 늘 맨 뒤): 가사 줄이기 → 감독 지적 → AI가 낸 답 → 만들기 */
+    const fit = muBrief && muBrief.fitText ? (muBrief.lyricBudget ? `가사를 ${muBrief.lyricBudget}줄로 줄여 줘` : '길이에 맞게 가사 줄여 줘') : '';
+    const director = !!muBrief && muBrief.kind === 'song' && (muSongChecks(muBrief).fixes.length > 0 || (!!review && !review.pass && Array.isArray(review.fixes) && review.fixes.length > 0));
+    const chips = [];
+    if (fit) chips.push(fit);
+    if (director) chips.push(MU_ACT_DIRECTOR);
+    chips.push(...suggestions.filter(t => t !== ACT_MAKE && t !== MU_ACT_DIRECTOR && t !== fit).slice(0, Math.max(0, 3 - chips.length)));
+    if (ready && modelReady && !wantMake) chips.push(ACT_MAKE);
+    const replyEntry = { role: 'assistant', text: reply, suggestions: chips };
+    muTalk.push(replyEntry);
+    muFocus = replyEntry;   // 다 그려지면 이 답의 첫 줄로 스크롤한다 (긴 카드가 붙어도 감독의 말이 먼저 보이게)
     /* 정한 음악이 바뀌었으면 작은 카드로 보여 준다 */
     const sig = muBrief ? JSON.stringify(muBrief) : '';
     const slotsFilled = muBrief && Object.keys(muBrief.slots).some(id => muBrief.slots[id] !== MU_SLOT_DEFAULTS[id]);
     if (muBrief && (muBrief.title || slotsFilled || muBrief.lyrics) && sig !== muCardSig) {
       muCardSig = sig;
-      muTalk.push({ role: 'assistant', card: Object.assign({}, muBrief) });
+      muTalk.push({ role: 'assistant', card: Object.assign({}, muBrief), review, prev: (muTalk.slice().reverse().find(m => m.card) || {}).card || null });
     }
-    if (heldMake && ready) muTalk.push({ role: 'assistant', note: true, suggestions,   // 빠른 답은 마지막 말풍선을 따른다
+    /* 검수가 돌았는데 새 카드가 안 붙었으면(서명 그대로) 가장 최근 카드에 붙인다 */
+    if (review) { const lastCard = muTalk.slice().reverse().find(m => m.card); if (lastCard) lastCard.review = review; }
+    if (heldMake && ready) muTalk.push({ role: 'assistant', note: true, suggestions: chips,   // 빠른 답은 마지막 말풍선을 따른다
       text: `${hadCard ? '정한 내용이 바뀌어서 새 카드부터 보여 드려요' : '처음 정한 음악이라 카드부터 보여 드려요'}. 살펴보고 「${ACT_MAKE}」를 누르면 만들어요.` });
     setAIStatus('default', wantMake && ready ? '음악을 만들 준비를 합니다...'
       : ready ? `다 정해졌어요. 「${ACT_MAKE}」를 누르면 만들어요.` : '정할 게 남았어요. 대화로 마저 정해요.');
   }, [credentials.apiKey], {
-    onStart() { muThinking = '깊이 생각하며 답을 쓰고 있어요 — 조금 걸려요'; muRenderTalk(true); },
+    onStart() { muThinking = '감독이 곡을 짜고 있어요 — 1~2분 걸릴 수 있어요'; muRenderTalk(true); },
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
     onError() {
       if (myGen !== muTalkGen) return;
@@ -10868,6 +11380,8 @@ AITabs.register({
     muRenderTalk(locked);
   }
 });
+/* 시험 전용: 순수 도우미를 밖에서 부른다 (시험이 SeedanceTestPollMs 를 켜 둘 때만 — 실제 화면에는 없다) */
+if (window.SeedanceTestPollMs) window.__muTest = { muFillRepeats, muStripDeco, muSongBars, muTagHead, muHookSpan, muStyleCheck, muSongChecks, muReviewLine, muChangedRows };
 })();
 </script>
 
@@ -10926,7 +11440,7 @@ function closeSong() {
 window.addEventListener('seedance:mv-request', event => {
   const d = (event && event.detail) || {};
   if (!d.id) return;
-  openSong({ id: String(d.id), title: String(d.title || '노래'), url: /^https:\/\//i.test(String(d.url || '')) ? String(d.url) : '', seconds: Math.round(Number(d.seconds)) || 0, lyrics: String(d.lyrics || ''), style: String(d.style || ''), instrumental: d.instrumental === true });
+  openSong({ id: String(d.id), title: String(d.title || '노래'), url: /^https:\/\//i.test(String(d.url || '')) ? String(d.url) : '', seconds: Math.round(Number(d.seconds)) || 0, lyrics: String(d.lyrics || ''), style: String(d.style || ''), instrumental: d.instrumental === true, ...(d.concept ? { concept: String(d.concept).slice(0, 300) } : {}) });
 });
 $('mvBack').addEventListener('click', closeSong);
 $('mvReset').addEventListener('click', () => {

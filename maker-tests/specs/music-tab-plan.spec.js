@@ -629,3 +629,41 @@ test('노래 영상 만들기: 줄 선 편(waiting)은 「기다리는 중」으
   await expect(page.locator('#mvDone')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('#mvProgressText')).toHaveText('🎬 2편 중 2편 완성');
 });
+
+/* ---- 노래 → 영상 넘김 (M9) ---- */
+test('음악감독 M9: [Pre-Chorus]는 후렴이 아니라 절이고, 꼬리표 뒤 지시(intro feel·big ending)는 구역을 바꾸지 않는다', async ({ page }) => {
+  await page.addInitScript(() => { window.SeedanceTestPollMs = 300; });
+  await openMaker(page);
+  const secs = await page.evaluate(() => {
+    const { mvLinesFromWords } = window.__mvTest;
+    const w = (t, s) => ({ w: t, s, e: s + 2 });
+    return mvLinesFromWords([
+      w('[Intro]\n', 0), w('전주 소리\n', 0.5),
+      w('[Verse 2: soft intro feel]\n', 2), w('노을 진 거리\n', 3),
+      w('[Pre-Chorus]\n', 5), w('조금 더 가까이\n', 6),
+      w('[Pre Chorus - build]\n', 8), w('한 걸음 더\n', 9),
+      w('[Chorus - big ending]\n', 11), w('너와 함께 걸어요\n', 12),
+      w('[Outro]\n', 14), w('안녕\n', 15)
+    ]).map(l => [l.t, l.sec]);
+  });
+  expect(secs).toEqual([['전주 소리', '전주'], ['노을 진 거리', '절'], ['조금 더 가까이', '절'], ['한 걸음 더', '절'], ['너와 함께 걸어요', '후렴'], ['안녕', '후주']]);
+});
+
+test('음악감독 M9: 가사에 두 번 적힌 후렴 줄은 두 번까지 써도 되고, 세 번째와 가사에 없는 반복은 잡는다', async ({ page }) => {
+  await openMaker(page);
+  const flags = await page.evaluate(() => {
+    const lyrics = '[Verse]\n노을 진 거리에서\n우리 함께 걸어요\n[Chorus]\n너와 손을 잡고 걸어요\n함께\n[Verse]\n바람이 불어요\n[Chorus]\n너와 손을 잡고 걸어요';
+    const mk = list => ({ cuts: list.map((lyric, i) => ({ scene: `${i}번 장면`, lyric, act: '도입' })) });
+    const dups = plan => mvPlanChecks(plan, { lyrics }).filter(msg => msg.startsWith('같은 가사를 두 번 씀'));
+    return {
+      twice: dups(mk(['너와 손을 잡고 걸어요', '가', '나', '너와 손을 잡고 걸어요'])),
+      thrice: dups(mk(['너와 손을 잡고 걸어요', '가', '나', '너와 손을 잡고 걸어요', '다', '라', '너와 손을 잡고 걸어요'])),
+      notWritten: dups(mk(['지어낸 줄 하나', '가', '나', '지어낸 줄 하나'])),
+      shortKey: dups(mk(['함께', '가', '나', '함께']))
+    };
+  });
+  expect(flags.twice).toEqual([]);
+  expect(flags.thrice).toHaveLength(1);
+  expect(flags.notWritten).toHaveLength(1);
+  expect(flags.shortKey).toHaveLength(1);              // 짧은 말은 줄 전체가 같을 때만 센다 — 한 번 적힌 「함께」를 두 번 쓰면 잡는다
+});
