@@ -157,9 +157,9 @@ async function accounts(ctx) {
   return { body: await ctx.accounts.list() };
 }
 
-const isVideoJob = (x) => String(x.job_type || '').startsWith('seedance') || Object.hasOwn(MODEL_SPECS, String(x.job_type || ''));
+export const isVideoJob = (x) => String(x.job_type || '').startsWith('seedance') || Object.hasOwn(MODEL_SPECS, String(x.job_type || ''));
 
-async function list(ctx, call) {
+export async function list(ctx, call) {
   const rows = await ctx.reader.read('list:video', ['generate', 'list', '--video', '--size', '40'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
   const used = ctx.state.usage();
   return {
@@ -204,7 +204,7 @@ async function cost(ctx, call) {
 }
 
 /* ---------- 만들기: 영상 ---------- */
-function videoRoom(ctx, seconds) {
+export function videoRoom(ctx, seconds) {
   const used = ctx.state.usage().video;
   const limits = ctx.config.limits;
   if (used.count >= limits.videos) throw fail('limit_video', { limit: limits.videos, used: used.count });
@@ -335,7 +335,8 @@ const videoPlan = {
 };
 
 /* ---------- 만들기: 공통 흐름 ----------
-   plan = { kind, route, maxBody, tooBigText, unknownCode, room(ctx, seconds), prepare(ctx, body, job) → { args, saved, seconds, costArgs, audit, claim? },
+   plan = { kind, route, maxBody, tooBigText, unknownCode, room(ctx, seconds), prepare(ctx, body, job) → { args, saved, seconds, costArgs, audit, claim?, link? },
+            link = 작업 기록에 함께 적을 원본 영상 번호 (목소리 바꾸기)
             onUnknown?(ctx, job) 번호를 모른 채 끝났을 때, onKnown?(ctx, job) 결과를 알았을 때,
             listKey 만들었거나 만들었을 수 있을 때 버릴 목록 기억 }
    순서: 한도(본문 읽기 전) → 본문 → 같은 요청인가 → 검사 · 사진 저장 → (크레딧 확인) → 줄 서기 → [한도 올리기 + 띄우기] → 결과 */
@@ -383,7 +384,7 @@ function settle(ctx, call, plan, entry, job, order, credits, r) {
   }
   const made = r.code === 0 && !r.timedOut ? createdJob(r) : null;
   if (made) {
-    if (!state.remember(made.id, plan.kind, call.clientTag, jobTag)) log.error('job id not saved', { job: made.id });
+    if (!state.remember(made.id, plan.kind, call.clientTag, jobTag, order.link)) log.error('job id not saved', { job: made.id });
     known();
     ctx.reader.invalidate(plan.listKey);   // 방금 만든 것이 다음 목록에 바로 보이게 (5초 기억을 기다리면 또 누른다)
     login.touch();
@@ -406,7 +407,7 @@ function settle(ctx, call, plan, entry, job, order, credits, r) {
   if (r.timedOut || r.signal || r.code === 0) throw unknownNoId();
   const shown = createdJob(r);   // 0이 아닌 값으로 끝났는데 번호가 보인다 → 만들어졌을 수 있다. 번호는 적어 둔다(목록 · 다운로드가 알아보게)
   if (shown) {
-    if (!state.remember(shown.id, plan.kind, call.clientTag, jobTag)) log.error('job id not saved', { job: shown.id });
+    if (!state.remember(shown.id, plan.kind, call.clientTag, jobTag, order.link)) log.error('job id not saved', { job: shown.id });
     known();
     throw unknown({ why: 'job id shown', job: shown.id });
   }

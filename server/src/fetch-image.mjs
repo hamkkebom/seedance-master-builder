@@ -197,3 +197,19 @@ export function createVideoFetcher({ httpsGet = guardedGet, timeoutMs = 75_000, 
   });
   return { fetchVideo, stop: guarded.stop };
 }
+
+// 소리 받기 (목소리 바꾸기의 새 목소리 WAV) — 영상 받기와 같은 규칙, 종류만 audio/* 또는 application/octet-stream
+export const MAX_AUDIO_BYTES = 100 * 1024 * 1024;
+export function createAudioFetcher({ httpsGet = guardedGet, timeoutMs = 75_000, maxBytes = MAX_AUDIO_BYTES, maxRedirects = 2 } = {}) {
+  const guarded = createGuardedFetch({ httpsGet, timeoutMs, maxRedirects, accept: 'audio/wav,audio/*;q=0.9,application/octet-stream;q=0.8' });
+  const fetchAudio = (url, file) => guarded.run(url, async (res) => {
+    const type = typeOf(res);
+    if (!/^audio\/[a-z0-9.+-]+$/.test(type) && type !== 'application/octet-stream') { discard(res.body); throw new FetchError('bad'); }
+    if (Number(header(res.headers, 'content-length')) > maxBytes) { discard(res.body); throw new FetchError('too_big'); }
+    let bytes;
+    try { bytes = await saveCapped(res.body, file, maxBytes); } catch (e) { discard(res.body); throw e; }
+    if (!bytes) throw new FetchError('bad');   // 빈 답
+    return { bytes };
+  });
+  return { fetchAudio, stop: guarded.stop };
+}

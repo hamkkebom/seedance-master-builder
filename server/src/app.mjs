@@ -7,10 +7,11 @@
 //   · 요청이 쓸 Higgsfield 계정은 통행증 확인 직후에 정하고, 그 요청은 끝까지 그 계정으로 간다
 //   · 모듈 바깥에 상태를 두지 않는다 — createApp() 을 두 번 불러도 서로 영향이 없다
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { accountTag, createAccounts } from './accounts.mjs';
 import { createAuth } from './auth.mjs';
 import { createCli, createReader } from './cli.mjs';
-import { createImageFetcher, createVideoFetcher } from './fetch-image.mjs';
+import { createAudioFetcher, createImageFetcher, createVideoFetcher } from './fetch-image.mjs';
 import { createLogger, describeError, guardLog } from './log.mjs';
 import { createBase, createLogin } from './login.mjs';
 import { AppError, badInput, fail, fixFor, INPUT, textOf } from './messages.mjs';
@@ -19,6 +20,7 @@ import { createReplay } from './replay.mjs';
 import { boardRoutes } from './routes-board.mjs';
 import { videoRoutes } from './routes-video.mjs';
 import { createState } from './state.mjs';
+import { createVoiceMerger, voiceRoutes } from './voice.mjs';
 
 // PC 도우미에만 뜻이 있는 경로(짝맞춤 · 계정 더하기 · 빼기 · 다시 로그인) — 통행증을 보기 전에 501 로 답하고 아무것도 띄우지 않는다.
 // 계정 고르기(POST /accounts/select)는 서버에 계정이 둘 이상일 때만 있는 경로다 — 하나뿐이면 이것도 501
@@ -90,6 +92,12 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     command: config.ffmpeg, fetchVideo: videoFetcher.fetchVideo, timeoutMs: t.ffmpegKillMs, log: logger,
     ...(ffmpegRun ? { run: ffmpegRun } : {}),
   });
+  // 목소리 바꾸기: 원본 화면 + 새 목소리를 입혀 보여 준다 (같은 ffmpeg · 같은 받기 규칙, 소리는 audio/* 만)
+  const audioFetcher = createAudioFetcher({ ...(httpsGet ? { httpsGet } : {}), timeoutMs: t.prevFetchMs });
+  const voiceMerger = createVoiceMerger({
+    command: config.ffmpeg, fetchVideo: videoFetcher.fetchVideo, fetchAudio: audioFetcher.fetchAudio, timeoutMs: t.ffmpegKillMs, log: logger,
+    usable: () => prevClips.usable(), now, ...(ffmpegRun ? { run: ffmpegRun } : {}),
+  });
 
   // 계정마다: 로그인 폴더(hf · hf-2 …) · 프로그램 줄 · 읽기 기억 · 로그인 지킴이
   const specs = [
@@ -126,7 +134,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   // 경로가 받는 ctx — 계정마다 하나(같은 계정이면 늘 같은 객체). 계정과 상관없는 것(한도 · 같은 요청 표 · 그림 받기)은 함께 쓴다
-  const shared = { config, now, log: logger, state, replay, fetcher, prevClips, onStop, downloads: { active: 0 }, accounts };
+  const shared = { config, now, log: logger, state, replay, fetcher, prevClips, voiceMerger, onStop, downloads: { active: 0 }, accounts };
   for (const slot of slots) {
     slot.ctx = {
       ...shared, slot, cli: slot.cli, reader: slot.reader, login: slot.login,
@@ -165,6 +173,26 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     req.once('end', close);
     req.once('close', close);
     req.once('error', close);
+  }
+
+  // 파일 하나를 보낸다 (목소리 변경본 mp4). 보내는 중 끊기면 그만둔다
+  /* 파일을 먼저 연 뒤에 머리말을 보낸다 — 그 사이 저장소가 지웠으면 잘린 영상 대신 오류로 답한다 (열린 파일은 지워져도 끝까지 읽힌다) */
+  function sendFile(req, res, cors, file) {
+    if (res.headersSent || res.destroyed) return;
+    const stream = createReadStream(file.path);
+    stream.once('error', () => {
+      if (!res.headersSent) { const e = fail('voice_merge'); send(req, res, cors, e.status, { error: e.message, code: e.code }); }
+      else if (!res.destroyed) res.destroy();
+    });
+    stream.once('open', () => {
+      if (res.headersSent || res.destroyed) { stream.destroy(); return; }
+      res.writeHead(200, {
+        'Content-Type': file.type, 'Content-Length': String(file.bytes), 'Cache-Control': 'no-store', ...cors,
+        'Content-Disposition': `inline; filename="${String(file.name).replace(/[^\w.-]/g, '_')}"`,
+      });
+      stream.pipe(res);
+    });
+    res.on('close', () => stream.destroy());
   }
 
   function send(req, res, cors, status, body, { retryAfter = 0, onFinish } = {}) {
@@ -296,7 +324,8 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   const FEATURES = Object.freeze(['video', 'board', 'board-ref', 'song-ref']);   // song-ref = 영상에 노래 조각(WAV)을 붙일 수 있다 (서버에만)
   // happy-wan = Happy Wan 모델을 받는다 (예전 서버는 모르는 모델을 Seedance 로 만들었다 — 메이커는 이 표시가 있을 때만 고르게 한다)
   // prev-ref = 앞 편 영상의 끝부분을 참조 영상으로 이어 받을 수 있다 (서버에만 — 켤 때 자르는 프로그램이 실행될 때만)
-  const features = () => [...FEATURES, 'happy-wan', ...(prevClips.usable() ? ['prev-ref'] : []), ...(accounts.multi() ? ['accounts'] : [])];
+  // voice = 만든 영상의 목소리를 바꿀 수 있다 (서버에만 — 같은 프로그램이 실행될 때만)
+  const features = () => [...FEATURES, 'happy-wan', ...(prevClips.usable() ? ['prev-ref', 'voice'] : []), ...(accounts.multi() ? ['accounts'] : [])];
 
   // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다. 준비 상태는 지금 고른 계정의 것이다
   async function health(token, ip) {
@@ -348,7 +377,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   const routes = {
-    ...videoRoutes, ...boardRoutes,
+    ...videoRoutes, ...boardRoutes, ...voiceRoutes,   // 목소리 바꾸기는 GET /list 도 맡는다 (영상 목록 + 목소리 변경본)
     'POST /accounts/select': { gate: 'select', run: selectAccount },
     'GET /diag': { gate: null, run: async () => ({ body: diag() }) },
   };
@@ -432,6 +461,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       // 8. 처리
       call = makeCall(req, target, pass, startedAt);
       const out = await route.run(slot.ctx, call);
+      if (out.file) { sendFile(req, res, cors, out.file); return; }
       send(req, res, cors, out.status || 200, out.body, { onFinish: out.onFinish });
     } catch (e) {
       if (e instanceof ClientGone) return;
@@ -475,7 +505,9 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     for (const slot of slots) slot.reader.stop();
     fetcher.stop();
     videoFetcher.stop();
+    audioFetcher.stop();
     prevClips.stop();
+    voiceMerger.stop();
     accounts.stop();
     for (const slot of slots) slot.cli.stop();
   }
