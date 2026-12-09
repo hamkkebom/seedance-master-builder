@@ -1962,3 +1962,49 @@ test('점검3 검토: 「네」·「좋아요」는 만들라는 뜻 · 「템�
   expect((await norm(page, withAxes(SONG, { kind: ['instrumental (no vocals)'] }))).kind).toBe('bgm');
   expect(await callTest(page, 'muFillRepeats', '[Chorus]\n[Male & Female]\n다\n[Female]\n라\n[Verse 2]\n마\n[Chorus]')).toContain('[Verse 2]\n마\n[Chorus]\n[Male & Female]\n다\n[Female]\n라');
 });
+
+/* 2026-12-09 실제 대화: 가사를 붙이고 "아예 새로운 기획이야"라고 했는데, 메이커에 남은 광고 기획의 배경음악을 짜고 "나레이션으로 읽나요?"라고 물었다 */
+const PASTED = '더 이상 ai에 고백하지마세요\n조사 분석은 ai비서를 활용하고\n고민상담 희망나눔은 사람과 함께\n사주 타로는 ai가 아닌 상담사에게\n신점 운명은 사주천궁과 함께\n\n아예 새로운 기획이야';
+const ASK = { reply: '네.', suggestions: [], brief: {}, ready: false, make: false };
+
+test('음악 탭: 가사를 붙이고 "새 기획"이라고 하면 — 가사로 보라고 알리고, 메이커에 남은 기획·컷·길이는 보내지 않는다 · "지금 기획에 맞는"이라고 하면 다시 보낸다', async ({ page }) => {
+  const st = await setup(page, { replies: [ASK] });
+  await seedMaker(page);
+  await page.click('#aiTabMusic');
+  await say(page, st, PASTED, 1);
+  const first = st.chats[0].messages.at(-1).content;
+  expect(first).toContain('가사로 보이는 글 5줄을 붙였다 — kind는 song이다');
+  expect(first).toContain('메이커 기획: 이 대화에는 쓰지 않는다');
+  expect(first).not.toContain('메이커 기획·컷');
+  expect(first).not.toContain('메이커 영상 길이');
+  expect(first).not.toContain('메이커 영상 요약');
+  expect(first).not.toContain('奶奶');
+  await say(page, st, '여자 목소리로', 2);   // 한 번 끄면 그 대화 내내 꺼져 있다 · 가사 알림은 붙인 그 말에만
+  const second = st.chats[1].messages.at(-1).content;
+  expect(second).toContain('메이커 기획: 이 대화에는 쓰지 않는다');
+  expect(second).not.toContain('가사로 보이는 글');
+  await say(page, st, '지금 기획에 맞는 배경음악으로 해 줘', 3);
+  const third = st.chats[2].messages.at(-1).content;
+  expect(third).toContain('메이커 기획·컷(참고');
+  expect(third).toContain('메이커 영상 길이: 15초');
+  expect(third).not.toContain('이 대화에는 쓰지 않는다');
+});
+
+test('음악 탭: 보통 말에는 가사 알림이 없고 메이커 기획은 참고로 간다 · 규칙에 사용자 말·사용자 가사·아니라고 할 때가 있다', async ({ page }) => {
+  const st = await setup(page, { replies: [ASK] });
+  await seedMaker(page);
+  await page.click('#aiTabMusic');
+  await say(page, st, '할머니 영상에 쓸 잔잔한 배경음악', 1);
+  const ctx = st.chats[0].messages.at(-1).content;
+  expect(ctx).not.toContain('가사로 보이는 글');
+  expect(ctx).toContain('메이커 기획·컷(참고 — 사용자 말이 이와 다른 이야기면 사용자 말을 따른다)');
+  const system = st.chats[0].messages[0].content;
+  expect(system).toContain('[사용자 말이 먼저]');
+  expect(system).toContain('[사용자 가사]');
+  expect(system).toContain('[아니라고 할 때]');
+  expect(await page.evaluate(() => [
+    window.__muTest.muPastedLyricLines('[Verse]\n아침 햇살\n[Chorus]\n괜찮아요'),
+    window.__muTest.muPastedLyricLines('잔잔한 배경음악'),
+    window.__muTest.muPastedLyricLines('첫째, 이 영상은 할머니가 아침에 일어나서 혼자 밥을 먹는 장면으로 시작하는 삼십 초짜리 광고입니다.\n둘째, 음악은 처음부터 끝까지 잔잔하게 깔리다가 마지막 장면에서만 살짝 밝아지면 좋겠습니다.\n셋째, 목소리는 넣지 말아 주세요. 나레이션이 따로 들어갈 예정이라 겹치면 안 됩니다.\n넷째, 길이는 영상보다 조금 길게 부탁드립니다. 편집할 때 잘라서 쓸 생각입니다.')
+  ])).toEqual([4, 0, 0]);
+});
