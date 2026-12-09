@@ -46,7 +46,7 @@ async function fakeRelay(page, opts = {}) {
     }
     st.chats.push(body);
     const reply = st.replies[Math.min(st.chats.length, st.replies.length) - 1];
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(reply) } }] }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: reply && typeof reply.raw === 'string' ? reply.raw : JSON.stringify(reply) } }] }) });   // raw: 깨진 JSON 같은 날것 답
   });
   await page.route(`${PROXY}/suno/**`, async route => {
     const req = route.request();
@@ -738,8 +738,7 @@ test('음악 탭: 다 된 노래에 「🎞 이 노래로 영상 기획」이 �
   st.replies.push({ reply: '콘셉트 세 가지를 골라 봤어요: 1) 할머니의 아침 2) 손녀의 편지 3) 동네 산책', suggestions: ['할머니의 아침', '손녀의 편지', '동네 산책'], plan: {} });
   await job.locator('.mu-to-video').nth(1).click();
   expect(await page.evaluate(() => window.__songs)).toEqual([{
-    id: 'task-1:task-1-t2', title: '노을 산책 2', url: 'https://cdn.suno.example/task-1-2.mp3', seconds: 95.3, lyrics: `${LYRICS}
-[End]`, style: SONG_STYLE, instrumental: false
+    id: 'task-1:task-1-t2', title: '노을 산책 2', url: 'https://cdn.suno.example/task-1-2.mp3', seconds: 95.3, lyrics: LYRICS, style: SONG_STYLE, instrumental: false   // 수노용 [End]는 넘기지 않는다
   }]);
   /* 탭은 음악 그대로 — 음악 대화 자리에 영상 기획이 뜨고, AI 가 가사를 보고 콘셉트부터 제안한다 */
   expect(await page.evaluate(() => AITabs.active)).toBe('music');
@@ -1475,6 +1474,8 @@ test('음악감독 S3: 기획 한 줄·훅이 🎞 요청 이벤트와 노래 �
   await job.locator('.mu-to-video').first().click();
   const detail = (await page.evaluate(() => window.__songs))[0];
   expect(detail.concept).toBe(CONCEPT_NOTE);
+  expect(detail.lyrics).toContain('천천히 걸어가요');
+  expect(detail.lyrics).not.toContain('[End]');                                   // 수노용 끝맺음 꼬리표는 노래 영상에 넘기지 않는다
   await expect.poll(() => st.chats.length).toBeGreaterThan(1);
   const asked = st.chats.at(-1).messages.at(-1).content;
   expect(asked).toContain('붙일 노래:');
@@ -1594,4 +1595,156 @@ test('검토: 컷 가사는 줄 단위로 글자 그대로 같은 줄만 반복�
     return mvPlanChecks(cuts(['너와 손을 잡고', 'a', 'b', '너와 손을 잡고']), { lyrics }).filter(m => m.startsWith('같은 가사를 두 번 씀')).length;
   });
   expect(flags).toBe(1);
+});
+
+/* ================= 음악 탭 점검 2 (fix/music-audit-2) ================= */
+test('점검2: 구역 바로 밑의 지시 꼬리표는 그 구역의 머리 — 빈 구역으로 세지 않아 길이·첫 후렴·가사 구역이 그대로', async ({ page }) => {
+  await setup(page);
+  const plain = '[Verse 1]\n가\n나\n다\n라\n[Chorus]\n마\n바\n사\n아';
+  const cued = '[Verse 1]\n[가벼운 기타 리프]\n가\n나\n다\n라\n[Chorus]\n[박수 소리]\n마\n바\n사\n아';
+  expect(await callTest(page, 'muSongBars', cued)).toEqual({ lines: 8, other: 0 });
+  expect(await callTest(page, 'muHookSpan', cued, 72)).toEqual(await callTest(page, 'muHookSpan', plain, 72));
+  expect((await callTest(page, 'muLyricSections', cued)).map(sec => [sec.tag, sec.lines.length])).toEqual([['Verse 1', 4], ['Chorus', 4]]);
+  /* 부른 줄 뒤에 홀로 있는 지시는 간주로 센다 */
+  expect(await callTest(page, 'muSongBars', `${plain}\n[기타 리프]\n[Verse 2]\n자`)).toEqual({ lines: 9, other: 4 });
+});
+
+test('점검2: 연주 구간 뒤의 빈 [Final Chorus]·[마지막 후렴]도 앞 후렴 가사로 채운다', async ({ page }) => {
+  await setup(page);
+  expect(await callTest(page, 'muFillRepeats', '[Chorus]\n다\n라\n[Instrumental Break]\n[Final Chorus]')).toBe('[Chorus]\n다\n라\n[Instrumental Break]\n[Final Chorus]\n다\n라');
+  expect(await callTest(page, 'muFillRepeats', '[후렴]\n다\n[간주]\n[마지막 후렴]')).toBe('[후렴]\n다\n[간주]\n[마지막 후렴]\n다');
+});
+
+test('점검2: 감독 고쳐 쓰기가 고친 곳만 돌려준 조각이면 받지 않는다 (가사 줄이기 때는 줄어도 된다)', async ({ page }) => {
+  await setup(page);
+  const base = { kind: 'song', lyrics: `${LYRICS}\n[Verse 2]\n저녁 노을 골목길에\n그대 손을 잡아 봐요`, fitText: '' };
+  expect(await callTest(page, 'muRewriteWhole', { lyrics: '[Chorus]\n천천히 걸어가요\n괜찮아요 오늘도' }, base)).toBe(false);
+  expect(await callTest(page, 'muRewriteWhole', { lyrics: '[Verse]\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요\n[Verse 2]\n저녁 노을 골목길에\n그대 손을 잡아 봐요' }, base)).toBe(false);   // 후렴이 사라졌다
+  expect(await callTest(page, 'muRewriteWhole', { lyrics: `${REWRITTEN}\n[Verse 2]\n저녁 노을 골목길에\n그대 손을 잡아 봐요` }, base)).toBe(true);
+  expect(await callTest(page, 'muRewriteWhole', { lyrics: '[Chorus]\n천천히 걸어가요' }, Object.assign({}, base, { fitText: '8줄 넘음' }))).toBe(true);   // 지금은 오지 않는 경우(방어용)
+});
+
+test('점검2: 빼는 소리 「keys」는 조성 칸의 「minor key」와 겹친다고 빠지지 않는다 — 악기 칸과 겹치면 빠진다', async ({ page }) => {
+  await setup(page);
+  expect(await callTest(page, 'muExcludes', { exclude: 'keys, drums', key: 'minor key', inst: 'acoustic guitar' })).toEqual(['keys', 'drums']);
+  expect(await callTest(page, 'muExcludes', { exclude: 'drums', inst: 'piano, drums' })).toEqual([]);
+});
+
+test('점검2: 글 칸은 글만 — 가사 배열은 줄로 잇고 {} 제목은 받지 않는다 · 직접 길이에 초가 없으면 묻는다 · ad-libs는 광고가 아니다 · 긴 가사는 온전한 줄까지', async ({ page }) => {
+  await setup(page);
+  const arr = await callTest(page, 'muNormalizeBrief', Object.assign({}, SONG, { lyrics: LYRICS.split('\n'), title: { a: 1 } }), null);
+  expect(arr.lyrics.startsWith('[Verse]\n아침 햇살 창가에 앉아')).toBe(true);
+  expect(arr.title).toBe('');
+  expect(arr.missing).toContain('title');
+  const custom = await callTest(page, 'muNormalizeBrief', withAxes(SONG, { length: ['custom'] }), null);
+  expect(custom.missing).toContain('length');
+  const custom90 = await callTest(page, 'muNormalizeBrief', withAxes(SONG, { length: ['custom'] }, { durationSec: 90 }), null);
+  expect(custom90.missing).not.toContain('length');
+  expect(custom90.duration).toBe(90);
+  expect((await callTest(page, 'muNormalizeBrief', withSlots(SONG, { form: 'verse-chorus with ad-libs' }), null)).hookLimit).toBe(30);
+  expect((await callTest(page, 'muNormalizeBrief', withSlots(SONG, { form: 'short jingle' }), null)).hookLimit).toBe(20);
+  const long = await callTest(page, 'muNormalizeBrief', Object.assign({}, SONG, { lyrics: `[Verse]\n${'가나다라마바사아자차\n'.repeat(520)}[Chorus]\n끝` }), null);
+  const rows = long.lyrics.replace(/\n\[End\]$/, '').split('\n');
+  expect(rows[0]).toBe('[Verse]');
+  expect(rows.slice(1).every(row => row === '가나다라마바사아자차')).toBe(true);
+});
+
+test('점검2: 길이를 다시 계산한 직후의 두 번 누르기는 만들지 않는다 — 새 카드를 본 뒤 다시 눌러야 만든다', async ({ page }) => {
+  const st = await setup(page);
+  await seedMaker(page);
+  await talkUntilCard(page);
+  await seedMaker(page, '30s');
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.dblclick('#muGo');
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' }).click();   // 새 카드 아래 칩을 곧바로 눌러도
+  await expect(page.locator('#aiStatus')).toHaveText('새 카드를 확인한 뒤 다시 눌러 주세요.');
+  await page.waitForTimeout(400);
+  expect(st.generate).toHaveLength(0);
+  await expect(page.locator('#muGo')).toBeEnabled();                         // 잠깐 뒤 다시 켜진다
+  await page.click('#muGo');
+  await expect.poll(() => st.generate.length).toBe(1);
+  expect(st.generate[0].duration).toBe(35);
+});
+
+test('점검2: AI가 제안 칩으로 「다시 만들기」·「이대로 만들기」를 내도 칩 줄에 싣지 않는다', async ({ page }) => {
+  const st = await setup(page, { replies: [Object.assign({}, BGM_REPLY, { suggestions: [AGAIN, '조금 더 밝게', '🎵 이대로 만들기'] })] });
+  await talkUntilCard(page);
+  await idle(page);
+  const chips = await chipTexts(page);
+  expect(chips).not.toContain(AGAIN);
+  expect(chips.filter(t => t === '🎵 이대로 만들기')).toHaveLength(1);           // 메이커가 붙인 것 하나만
+  expect(st.generate).toHaveLength(0);
+});
+
+test('점검2: 지난 곡을 다시 만들면 그 곡의 내용이 지금 정한 음악이 된다 — 다음 만들기가 다른 카드로 가지 않는다', async ({ page }) => {
+  const st = await setup(page, { replies: [BGM_REPLY, { reply: '제목을 바꿨어요.', suggestions: [], brief: Object.assign({}, BGM, { title: '새벽 바다' }), ready: true, make: false }] });
+  await talkUntilCard(page);
+  const first = await madeJob(page, st);
+  await page.fill('#muChatInput', '제목 바꿔 줘');
+  await page.locator('#muChatInput').press('Enter');
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
+  await idle(page);
+  await first.locator('.ai-chip', { hasText: '다시 만들기' }).click();
+  await expect.poll(() => st.generate.length).toBe(2);
+  expect(st.generate[1].title).toBe('노을 산책');
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(3);
+  await expect(page.locator('#muChatLog .mu-card').last()).toContainText('노을 산책');
+  await idle(page);
+  await page.click('#muGo');
+  await expect.poll(() => st.generate.length).toBe(3);
+  expect(st.generate[2].title).toBe('노을 산책');
+});
+
+test('점검2: 칩으로 보낸 말이 실패하면 「다시 보내기」가 그 칩 말을 다시 보낸다 (입력칸의 다른 글을 보내지 않는다)', async ({ page }) => {
+  const st = await setup(page);
+  await talkUntilCard(page);
+  await idle(page);
+  await page.route(`${PROXY}/deepseek/**`, route => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { message: '잠깐 고장' } }) }), { times: 1 });
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '조금 더 밝게' }).click();
+  const failed = page.locator('#muChatLog .chat-failed');
+  await expect(failed).toContainText('「조금 더 밝게」를 보내지 못했습니다');
+  await page.fill('#muChatInput', '쓰다 만 글');
+  await failed.locator('.ai-chip', { hasText: '다시 보내기' }).click();
+  await expect.poll(() => st.chats.length).toBe(2);
+  expect(st.chats[1].messages.at(-1).content).toContain('조금 더 밝게');
+  expect(st.chats[1].messages.at(-1).content).not.toContain('쓰다 만 글');
+  await expect(page.locator('#muChatInput')).toHaveValue('쓰다 만 글');
+});
+
+test('점검2: 깨진 JSON 답은 날것으로 보이지 않고 한 번 더 묻는다', async ({ page }) => {
+  const st = await setup(page, { replies: [{ raw: '{"reply":"초안이에요","brief":{"axes":{"kind":["bgm"' }, BGM_REPLY] });
+  await talkUntilCard(page);
+  expect(st.chats).toHaveLength(2);
+  await expect(page.locator('#muChatLog')).not.toContainText('"brief"');
+});
+
+test('점검2: 로그아웃하면 최근 곡의 가사·기획 기록도 지운다', async ({ page }) => {
+  const st = await setup(page, { replies: [{ reply: '초안이에요.', suggestions: [], brief: CONCEPT_SONG, ready: true, make: false }] });
+  await talkUntilCard(page, '할머니께 드리는 노래');
+  await idle(page);
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.click('#muGo');
+  await expect.poll(() => st.generate.length).toBe(1);
+  await page.waitForFunction(() => !!localStorage.getItem('seedanceMusicLyrics'));
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:logout')));
+  expect(await page.evaluate(() => localStorage.getItem('seedanceMusicLyrics'))).toBeNull();
+});
+
+test('점검2: 배경음악도 기획 한 줄을 적어 둔다 (새로 고친 뒤 노래 영상 기획에 넘기게)', async ({ page }) => {
+  const st = await setup(page, { replies: [Object.assign({}, BGM_REPLY, { brief: Object.assign({}, BGM, { concept: '노을 산책 장면을 잔잔히 받쳐 줌' }) })] });
+  await talkUntilCard(page);
+  await idle(page);
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.click('#muGo');
+  await expect.poll(() => st.generate.length).toBe(1);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMusicLyrics') || '{}'));
+  expect(Object.values(saved).map(v => v.concept)).toEqual(['노을 산책 장면을 잔잔히 받쳐 줌']);
+});
+
+test('점검2: 감독 의견 한 줄의 「눌러 보세요」는 칩이 없으면 빠진다', async ({ page }) => {
+  await setup(page);
+  const review = { scores: { concept: 4, hook: 2, sing: 4, sound: 5, arc: 4 }, fixes: ['[Chorus] 되풀이'], pass: false };
+  expect(await callTest(page, 'muReviewLine', review)).toContain('눌러 보세요');
+  expect(await callTest(page, 'muReviewLine', review, true)).not.toContain('눌러 보세요');
 });
