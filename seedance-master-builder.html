@@ -2083,6 +2083,18 @@
     body.mk-on[data-pane] { padding-bottom: 0; }
     body.mk-on[data-mk-bar="fixed"] { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
     body.mk-on #aiPanelChat > .chat-top { display: none; }
+    /* 다른 탭도 같은 틀 (2026-12-09 "다른 탭들도 게임식으로 더 줄여줘") — 제목 줄(제목·새 대화·새로고침)은 ☰ 메뉴로,
+       탭의 실행 단추(B 만들기·콘티 그리기·이대로 만들기·마무리·영상 만들기)는 아래 실행 띠의 큰 단추로 옮긴다.
+       노래 영상 기획(.mv-view)의 제목 줄은 「← 노래 대화」가 있어 그대로 둔다 */
+    body.mk-on #aiPanelUpgrade > .chat-top, body.mk-on #aiPanelBoard > .chat-top,
+    body.mk-on #aiPanelMusic > .chat-top, body.mk-on #aiPanelResults > .chat-top { display: none; }
+    body.mk-on [data-mk-src] { display: none; }
+    body.mk-on #aiPanelUpgrade > .ai-actions { display: none; }          /* 단추 하나뿐이던 줄 */
+    body.mk-on:not([data-mode="chat"])[data-pane="make"] .preview { padding: 8px; }
+    body.mk-on:not([data-mode="chat"])[data-pane="make"] .ai-make { padding: 10px 10px 8px; }
+    .mk-srcs { display: contents; }
+    .mk-big.alt { background: var(--panel2); color: var(--text); border: 1px solid var(--border); }
+    .mk-bar.tight .mk-t { display: none; }
     body.mk-on[data-mode="chat"][data-pane="make"] .preview { padding: 8px 8px 8px; }
     body.mk-on[data-mode="chat"][data-pane="make"] .ai-make { padding: 10px 10px 6px; }
     /* 실행 띠 */
@@ -14384,7 +14396,8 @@ AITabs.register({
    "위에 가릴 수 있는 것이 너무 많고, 아래 탭바는 복사·생성 같은 큰 단추 말고는 잘 안 쓴다" →
    게임 화면처럼: 화면은 넓게, 지금 누를 큰 단추만 엄지 자리에, 나머지는 ☰ 메뉴 뒤로.
    · 위: 탭에 아이콘+짧은 이름을 붙이고(모양은 CSS ⑨) ☰ 단추를 단다
-   · ☰ 메뉴: 기획 카드 · 프롬프트 · 세부 조정 · 새 대화 · 현재 선택 · 프리셋 · 사용 가이드 · 로그인·연결 · 초기화
+   · ☰ 메뉴: 기획 카드 · 프롬프트 · 세부 조정 · 새 대화 · 새로고침 · 현재 선택 · 프리셋 · 사용 가이드 · 로그인·연결 · 초기화
+   · 다른 탭(업그레이드·콘티·음악): 제목 줄을 없애고 그 탭의 실행 단추를 실행 띠의 큰 단추로 비춘다
    · 실행 띠(.mk-bar): 📋 · 📄 작은 단추 + 큰 단추(🎬 마무리 → 📋 복사 · 🎞 영상 만들기). 다른 화면에서는 ← 돌아가기
    새 기능은 없다 — 모두 원래 있던 단추를 대신 눌러 준다 (복사 = #copyBtn, 마무리 = #aiChatFinalizeBtn, 화면 바꾸기 = 아래 탭바의 단추).
    넓은 화면에서는 CSS가 이 부품들을 감춘다. 이 스크립트가 고장 나면 body.mk-on이 붙지 않아 예전 휴대폰 화면 그대로 쓴다.
@@ -14427,7 +14440,8 @@ AITabs.register({
       ['left', '📋', LEFT, () => { go('axes'); press('railTabPlan'); }],
       ['out', '📄', '프롬프트', () => go('out')],
       ['axes', '⚙️', '세부 조정', () => { go('axes'); press('railTabAxes'); }],
-      ['new', '＋', '새 대화', () => { go('make'); press('aiChatResetBtn'); }],
+      ['new', '＋', '새 대화', item => { go('make'); press(item.dataset.target); }],              // 탭마다 그 탭의 「새 대화」·「새로 시작」
+      ['refresh', '↻', '새로고침', item => { go('make'); press(item.dataset.target); }],     // 콘티·음악·생성 결과
       ['summary', '👁️', '현재 선택', () => press('summaryToggleBtn')],
       ['preset', '📁', '프리셋', () => setTimeout(() => press('presetBtn'), 0)],   // 이 누름이 끝난 뒤에 연다 (바깥을 누른 것으로 보고 바로 닫히지 않게)
       ['guide', '📖', '사용 가이드', null],
@@ -14461,7 +14475,7 @@ AITabs.register({
       if (!item) return;
       openMenu(false);
       const act = acts[item.dataset.mk];
-      if (act) act();
+      if (act) act(item);
     });
     ['seedance:logout', 'seedance:login'].forEach(name => window.addEventListener(name, () => { openMenu(false); sync(); }));
 
@@ -14474,7 +14488,8 @@ AITabs.register({
       + '<button type="button" class="mk-pill" data-mk="out" aria-label="프롬프트 보기"><span aria-hidden="true">📄</span><span class="mk-t">프롬프트</span><span class="mk-warn" hidden></span></button>'
       + '<button type="button" class="mk-big go" data-mk="finalize">🎬 마무리</button>'
       + '<button type="button" class="mk-big copy" data-mk="copy">📋 복사</button>'
-      + '<button type="button" class="mk-big go" data-mk="make">🎞 영상 만들기</button>';
+      + '<button type="button" class="mk-big go" data-mk="make">🎞 영상 만들기</button>'
+      + '<span class="mk-srcs"></span>';
     const part = k => bar.querySelector('[data-mk="' + k + '"]');
     body.appendChild(bar);
     bar.addEventListener('click', e => {
@@ -14487,7 +14502,30 @@ AITabs.register({
       else if (k === 'finalize') press('aiChatFinalizeBtn');
       else if (k === 'copy') press('copyBtn');
       else if (k === 'make') press('hfMakeBtn');
+      else if (k === 'src') press(b.dataset.src);
     });
+
+    /* 다른 탭 — 그 탭의 실행 단추를 큰 단추로 비춰 준다(글자·잠금 그대로, 누르면 원래 단추를 누른다). 원래 단추는 CSS가 감춘다 */
+    const SRC = { upgrade: ['upBuildBtn'], board: ['sbGo'], music: ['mvFinalize', 'mvMake', 'muGo'] };
+    const NEW = { chat: ['aiChatResetBtn', '새 대화'], upgrade: ['upResetBtn', '새로 시작'], board: ['sbResetBtn', '새 대화'], music: ['muResetBtn', '새 대화'] };
+    const REFRESH = { board: 'sbRefresh', music: 'muRefresh', results: 'hfRefresh' };
+    const srcBox = bar.querySelector('.mk-srcs');
+    const usable = el => !!el && !el.hidden && !el.closest('[hidden]');
+    Object.keys(SRC).forEach(mode => SRC[mode].forEach(id => { const el = $(id); if (el) el.setAttribute('data-mk-src', ''); }));
+    let srcSig = '';
+    const showSources = list => {
+      const sig = list.map(el => el.id + '|' + el.textContent + '|' + el.disabled + '|' + el.classList.contains('primary')).join('\n');
+      if (sig === srcSig) return;
+      srcSig = sig;
+      srcBox.textContent = '';
+      list.forEach(el => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'mk-big ' + (el.classList.contains('primary') ? 'go' : 'alt');
+        b.dataset.mk = 'src'; b.dataset.src = el.id; b.textContent = el.textContent; b.disabled = el.disabled;
+        if (el.title) b.title = el.title;
+        srcBox.appendChild(b);
+      });
+    };
 
     const COPY_CHIP = typeof CHAT_ACTION_COPY === 'string' ? CHAT_ACTION_COPY : '📋 프롬프트 복사';
     let queued = false;
@@ -14498,18 +14536,22 @@ AITabs.register({
       const state = (ready && ready.dataset.state) || 'empty';
       const done = !!(col && col.classList.contains('finalized'));
       const home = pane === 'make';
+      const srcs = home ? (SRC[mode] || []).map($).filter(usable) : [];
+      showSources(srcs);
+      const mvOpen = mode === 'music' && usable($('mvView'));
       const show = {
         back: !home,
         left: home,
         out: pane !== 'out',
         finalize: chat && home && !done && state !== 'empty' && !!fin,
-        copy: pane === 'out' || (home && (!chat || done)),
+        copy: pane === 'out' || (home && (chat ? done : !srcs.length)),
         make: chat && home && done && !!hf && !hf.hidden
       };
       Object.keys(show).forEach(k => { part(k).hidden = !show[k]; });
       part('finalize').disabled = !!(fin && fin.disabled);
       /* 대화를 시작하기 전(기획도 프롬프트도 아직 없다)에는 띠를 감춘다 — 볼 것은 ☰ 메뉴에 있다 */
-      bar.hidden = chat && home && state === 'empty' && !done;
+      bar.hidden = home && ((chat && state === 'empty' && !done) || mode === 'results');   // 생성 결과: 누를 큰 단추가 없다
+      bar.classList.toggle('tight', srcs.length > 1);
       /* 📋 옆 숫자 — 자유대화에서 기획 카드가 찬 정도 */
       const count = ($('railPlanCount') || {}).textContent || '';
       const n = chat && !done && /^[1-9]\d*\/\d+$/.test(count.trim()) ? count.trim() : '';
@@ -14520,7 +14562,14 @@ AITabs.register({
       const warn = part('out').querySelector('.mk-warn');
       warn.hidden = !m; warn.textContent = m ? m[1] : '';
       sheet.querySelector('[data-mk="out"] small').textContent = m ? '채울 곳 ' + m[1] : '';
-      sheet.querySelector('[data-mk="new"]').hidden = !chat || !$('aiChatResetBtn');
+      const fresh = !mvOpen && NEW[mode] && $(NEW[mode][0]) ? NEW[mode] : null;       // 노래 영상 기획 화면에는 그 화면의 「처음부터」가 따로 있다
+      const newItem = sheet.querySelector('[data-mk="new"]');
+      newItem.hidden = !fresh;
+      if (fresh) { newItem.dataset.target = fresh[0]; newItem.children[1].textContent = fresh[1]; }
+      const again = !mvOpen && REFRESH[mode] && $(REFRESH[mode]) ? REFRESH[mode] : '';
+      const refreshItem = sheet.querySelector('[data-mk="refresh"]');
+      refreshItem.hidden = !again;
+      refreshItem.dataset.target = again;
       /* 자리 — 자유대화에서는 입력창 바로 위, 그 밖에는 화면 아래 고정 */
       const composer = $('aiChatComposer');
       const inflow = chat && home && !!composer;
@@ -14549,6 +14598,12 @@ AITabs.register({
     watch($('railPlanCount'), { childList: true, characterData: true, subtree: true });
     watch($('placeholderWarn'), { childList: true, characterData: true, subtree: true });
     watch($('aiChatSuggest'), { childList: true });
+    Object.keys(SRC).forEach(mode => SRC[mode].forEach(id => {
+      const el = $(id);
+      watch(el, { attributes: true, attributeFilter: ['disabled', 'hidden', 'class'], childList: true, characterData: true, subtree: true });
+      if (el) watch(el.parentNode, { attributes: true, attributeFilter: ['hidden'] });
+    }));
+    watch($('mvView'), { attributes: true, attributeFilter: ['hidden'] });
     sync();
     document.addEventListener('DOMContentLoaded', later);
     window.addEventListener('load', later);

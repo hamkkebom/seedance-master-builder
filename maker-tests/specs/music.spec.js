@@ -697,7 +697,7 @@ test('음악 탭: 휴대폰 폭(375px)에서도 결과 말풍선과 목록이 �
   st.stage = 'done';
   await talkUntilCard(page);
   page.on('dialog', dialog => dialog.dismiss());   // 확인 창은 없다 — 뜨면 취소돼 만들지 못한다
-  await page.click('#muGo');
+  await page.click('#mkBar [data-src="muGo"]');   // 휴대폰에서는 「이대로 만들기」가 아래 실행 띠의 큰 단추다
   await expect(page.locator('#muChatLog .mu-job a[download]')).toHaveCount(2);
   const overflow = await page.evaluate(() => {
     const wide = el => el.getBoundingClientRect().right > window.innerWidth + 1;
