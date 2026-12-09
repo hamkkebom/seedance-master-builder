@@ -176,6 +176,48 @@ for (const size of PHONES) {
     expect(await shown('복사됨!')).toEqual({ inside: true, top: true, covers: [], passesTaps: true });
     expect(await shown('2편의 프롬프트를 모두 만들었습니다 — 「🎞 영상 만들기」 한 번으로 고른 편을 차례로 보내요. 완성되면 알려 드릴게요.')).toEqual({ inside: true, top: true, covers: [], passesTaps: true });
   });
+
+  test(`휴대폰 ${size.width}px: 빠른 답(추천 단추)은 한 줄만 보이고, 넘치는 것은 감추되 실행 단추는 맨 앞에 남는다`, async ({ page }) => {
+    /* 2026-12-09 사용자 요청 "모바일은 추천클릭을 한줄만 나오게 개수제한걸어" */
+    await page.setViewportSize(size);
+    await openMaker(page);
+    await page.locator('.pane-tab[data-pane="make"]').click();
+    await page.click('#aiTabChat');
+    await page.route('https://api.deepseek.com/**', route => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '네, 알겠어요.', suggestions: ['더 밝게', '컷을 5개로 늘려 줘', '마지막 대사를 바꿔 줘', '아주 길어서 한 줄에 다 들어가지 않는 추천 문장을 하나 더 넣어 봅니다'], plan: {} }) } }] }) }));
+    await setKey(page);
+    await page.fill('#aiChatInput', '15초 카페 광고');
+    await page.click('#aiChatSendBtn');
+    await expect(page.locator('#aiChatSuggest .ai-chip')).toHaveCount(4);
+    const row = sel => page.evaluate(sel => {
+      const wrap = document.querySelector(sel).getBoundingClientRect();
+      const chips = Array.from(document.querySelectorAll(sel + ' .ai-chip')).filter(el => el.offsetParent !== null);
+      const seen = chips.filter(el => { const b = el.getBoundingClientRect(); return b.top >= wrap.top - 1 && b.bottom <= wrap.bottom + 1; });
+      return {
+        height: Math.round(wrap.height), total: chips.length, seen: seen.map(el => el.textContent.trim()),
+        cut: seen.filter(el => el.getBoundingClientRect().right > wrap.right + 1 || el.getBoundingClientRect().height < 43.5).length,   // 반쯤 잘린 단추가 없다
+        sideways: document.documentElement.scrollWidth > window.innerWidth + 1
+      };
+    }, sel);
+    const chat = await row('#aiChatSuggest');
+    expect(chat).toMatchObject({ height: 44, total: 4, cut: 0, sideways: false });
+    expect(chat.seen.length).toBeGreaterThanOrEqual(2);
+    expect(chat.seen.length).toBeLessThan(4);
+    expect(chat.seen[0]).toBe('더 밝게');
+    await page.locator('#aiChatSuggest .ai-chip').first().click();          // 보이는 단추는 그대로 눌린다
+    await expect(page.locator('#aiChatLog .ai-msg.user').last()).toContainText('더 밝게');
+    /* 실행 단추(.action)는 뒤에 붙어 있어도 맨 앞에 보인다 — 긴 것 하나뿐이어도 한 줄 안에서 줄여 보인다 */
+    const forced = await page.evaluate(() => {
+      const wrap = document.getElementById('aiChatSuggest');
+      wrap.innerHTML = '<button type="button" class="ai-chip">하나</button><button type="button" class="ai-chip">둘</button><button type="button" class="ai-chip">아주 긴 추천 문장이 여기에 들어갑니다 정말 길어요</button><button type="button" class="ai-chip action make">🎵 이대로 만들기</button>';
+      const w = wrap.getBoundingClientRect();
+      const act = wrap.querySelector('.action').getBoundingClientRect();
+      wrap.innerHTML = '<button type="button" class="ai-chip">한 줄에 도저히 들어가지 않을 만큼 아주 아주 아주 긴 추천 문장 하나만 있을 때도 화면 밖으로 나가지 않아요</button>';
+      const one = wrap.firstChild.getBoundingClientRect();
+      return { actionFirst: Math.abs(act.left - w.left) < 2 && act.top >= w.top - 1 && act.bottom <= w.bottom + 1, longFits: one.right <= w.right + 1 && Math.round(one.height) === 44, height: Math.round(wrap.getBoundingClientRect().height) };
+    });
+    expect(forced).toEqual({ actionFirst: true, longFits: true, height: 44 });
+  });
 }
 
 test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — 입력창 글자·단추 높이·입력창 한 줄 배치가 그대로', async ({ page }) => {
@@ -190,8 +232,9 @@ test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — �
       btnTall: px('#presetBtn', 'minHeight') === '44px', chipTall: px('#slots .opt', 'minHeight') === '40px', iconW: px('#aiChatAttachBtn', 'width'),
       oneRow: send.top < input.bottom && send.left >= input.right - 1,
       title: parseFloat(px('header h1', 'fontSize')) > 12 && px('.header-actions > a.btn', 'fontSize') !== '0px',
+      suggestMax: px('#aiChatSuggest', 'maxHeight'),
       toastBottom: px('#toast', 'bottom'), toastTop: px('#toast', 'top') === 'auto' || parseFloat(px('#toast', 'top')) > 200
     };
   });
-  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true });
+  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true, suggestMax: 'none' });
 });

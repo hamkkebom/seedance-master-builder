@@ -2055,6 +2055,12 @@
        위에서는 머리말 위에 잠깐 겹치지만 눌림은 그대로 지나간다 (pointer-events: none) */
     .toast { top: calc(8px + env(safe-area-inset-top)); bottom: auto; transform: translate(-50%, -20px); width: max-content; max-width: calc(100vw - 24px); border-radius: 14px; }
     .toast.show { transform: translate(-50%, 0); }
+    /* ⑧ 빠른 답(추천 단추)은 한 줄만 (2026-12-09 사용자 요청) — 한 줄에 들어가는 개수만 보이고 넘치는 것은 감춘다.
+       「이대로 만들기」·「영상 파일 첨부」 같은 실행 단추(.action)는 맨 앞에 둬서 감춰지지 않게. 긴 단추는 한 줄 안에서 …로 줄인다 */
+    .ai-suggest { max-height: 44px; overflow: hidden; }
+    .ai-suggest .ai-chip { display: block; flex: 0 1 auto; max-width: 100%; height: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ai-suggest .ai-chip[hidden] { display: none; }
+    .ai-suggest .ai-chip.action { order: -1; }
     /* ④ 주소창이 접히고 펴져도 창·목록이 화면 밖으로 나가지 않게 (dvh) */
     .gate-card { max-height: calc(100dvh - 32px); }
     .preset-pop { max-height: calc(100dvh - 180px); }
