@@ -193,9 +193,10 @@ export function makeConvo(deps: Deps) {
     if (Number(daySize) + size > CONVO_DAILY_BYTES) return json(req, 429, { error: { message: '오늘 기록이 너무 커요.' } });
     if (fresh && (today >= CONVO_DAILY_NEW || mine >= CONVO_DAILY_NEW_PER_BROWSER)) return json(req, 429, { error: { message: '오늘 기록이 너무 많아요.' } });
     // 다른 브라우저가 남의 기록 번호로 덮어쓰지 못하게: 같은 브라우저일 때만 바꾼다
+    // data 는 ::text::jsonb 로 — ::jsonb 로 바로 받으면 postgres.js 가 글자를 JSON 으로 한 번 더 감싸 「글자 한 덩어리」로 저장된다 (2026-12-09 실제 기록에서 발견)
     await sql`
       insert into maker.convo_logs (session_id, browser_id, tab, ctx, started_at, turns, data, bytes)
-      values (${row.session}, ${row.browser}, ${row.tab}, ${row.ctx}, ${row.startedAt}, ${row.turns}, ${data}::jsonb, ${size})
+      values (${row.session}, ${row.browser}, ${row.tab}, ${row.ctx}, ${row.startedAt}, ${row.turns}, ${data}::text::jsonb, ${size})
       on conflict (session_id) do update
         set tab = excluded.tab, ctx = excluded.ctx, turns = excluded.turns, data = excluded.data,
             bytes = excluded.bytes, updated_at = now()

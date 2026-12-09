@@ -22,6 +22,8 @@ function fakeDb() {
       return [{ fresh: !logs.has(values[0]), today: sql.today ?? logs.size, mine: sql.mine ?? mine, size: String(sql.size ?? size) }];
     }
     if (text.startsWith('insert into maker.convo_logs')) {
+      // 진짜 postgres.js 는 ::jsonb 자리에 넣은 글자를 JSON 으로 한 번 더 감싼다 → ::text::jsonb 로 받아야 객체로 저장된다
+      if (!text.includes('?::text::jsonb')) throw new Error('data 를 ::text::jsonb 로 받지 않음 — 실제 DB 에서는 글자 한 덩어리로 저장된다');
       const [session, browser, tab, ctx, startedAt, turns, data, bytes] = values;
       const old = logs.get(session);
       if (!old) logs.set(session, { id: nextId++, session_id: session, browser_id: browser, tab, ctx, started_at: startedAt, updated_at: new Date(), turns, data: JSON.parse(data), bytes });
