@@ -15196,7 +15196,7 @@ function analyse(prompt, duration) {
 function buildPrompt(plan) {
   const d = plan.duration;
   const out = [];
-  out.push(`Korean commercial dubbing for the reference video, ${d} seconds. Speak only the dialogue, in Korean with a ${ACCENT}. Do not read character names, timecodes, or instructions aloud. Align every line with the mouth movements of the on-screen speaker in the reference video. Do not add any other voices.`);
+  out.push(`Korean commercial dubbing for the reference video, ${d} seconds. Speak only the dialogue, in Korean with a ${ACCENT}. Do not read character names, timecodes, or instructions aloud. Align every line with the mouth movements of the on-screen speaker in the reference video. Natural conversational acting between real people in the scene, not a read-aloud narration or an announcer voice. Do not add any other voices.`);
   out.push('[Speakers]');
   plan.speakers.forEach(sp => {
     const who = sp.desc ? `the on-screen ${sp.name} (${sp.desc.slice(0, 90)})` : `the on-screen ${sp.name}`;
@@ -15292,18 +15292,22 @@ const AI_SYSTEM = [
   `- pace: exactly one of ${JSON.stringify(G.pace)} — may be followed by ", natural pauses" or ", slow down for key lines".`,
   '- why: ONE Korean sentence telling the user why this voice fits this character in this video.',
   '- Two speakers must sound clearly different from each other (register and texture).',
+  '- A calm character\'s "emotion" must carry an inner feeling too, e.g. "relaxed and knowing with quiet amusement, then playful and teasing" — never only "calm and steady throughout".',
   '',
   'Rules for "lines" — one entry for EVERY line index given. "delivery" is the performance direction for that one line (guide 1.3 format 2 and 2.2):',
-  '- 3 to 5 short English phrases separated by commas, lower case, no parentheses, no quotation marks, no Korean, max 140 characters.',
+  '- 3 to 5 short English phrases separated by commas, lower case, no parentheses, no quotation marks, max 140 characters. The phrases are English; the only Korean allowed is ONE word copied from the line to say where the emphasis or pause goes (e.g. emphasis on 도장).',
   '- phrase 1: the emotion of THIS line in THIS moment (not the character default) — e.g. mocking, smug, earnest, shaken, flustered, relieved, teasing, quietly confident.',
   '- phrase 2: pace — slow, unhurried, normal pace, slightly brisk, hurried, or a change such as gradually speeding up, slowing at the sentence ending, slow down for the key words.',
   '- phrase 3+: at least one of: intonation (gentle downward intonation, rising intonation on the question, ending low and flat, pitch jumps up in surprise), emphasis (stress on the last word, emphasis on the repeated word), pauses (a short pause after the first word, leaving space between words, natural pauses), voice quality for the moment (whispering, breathy voice, slightly trembling voice, voice cracking, with a subtle smile), or a nonverbal vocal action WITH its timing (a soft chuckle before speaking, a gasp of surprise before speaking, a soft sigh after the line, a soft inhale before speaking).',
   '- Use the screen directions around the line in the original prompt (expressions, gestures, what just happened). A question must sound like a question. Shock must sound shocked. The punchline or key message line must get emphasis or a slowdown.',
   '- Never use vague words: pleasant, sophisticated, dignified, nice, beautiful.',
+  '- REALISM: every character is a real person talking to another person in the scene, never an announcer or a narrator reading text. A calm or composed character must still sound alive: give each calm line at least one human touch that fits the moment — with a subtle smile, a soft inhale before speaking, a light amused exhale, casual conversational rhythm, slightly quicker on the familiar words, a tiny pause as if choosing words, warm lift on the last word.',
+  '- Never stack flat words on one line or one speaker: do not combine two or more of calm, composed, steady, even, measured, unhurried, neutral. Use at most ONE of them per line, and pair it with a feeling (quietly amused, knowing, warm, a little smug, caring, teasing).',
+  '- Do not give the same delivery to two lines of the same speaker; follow how the character feels as the story moves.',
   '- "ko": one short Korean sentence explaining the direction to the user.',
   '',
   'Rules for "scene": ONE sentence written in ENGLISH ONLY — never Korean or Chinese (max 40 words) for the [Background] layer (guide 2.3: setting and acoustics + continuous ambient sounds + distance and volume), matching the place in the video, ending with the microphone feel, e.g. "A bright open-plan office in daytime, soft keyboard clicks and faint air conditioning hum in the distance at very low volume, voices close and clear with subtle reverb." If the original prompt forbids ambient sound, describe only the room acoustics.',
-  'Language: "scene", "emotion" and "delivery" are English only. Only "why" and "ko" are Korean.',
+  'Language: "scene" and "emotion" are English only; "delivery" is English except one quoted Korean word from the line. Only "why" and "ko" are Korean.',
   'Do not change, translate or return the dialogue text.',
 ].join('\n');
 
@@ -15342,7 +15346,8 @@ function applyAiPlan(plan, data) {
     if (!at || at.line.delivery) return;
     const delivery = cleanText(v.delivery, 160).replace(/[.]+$/, '').toLowerCase();
     const parts = delivery.split(',').map(x => x.trim()).filter(Boolean);
-    if (parts.length < 3 || parts.length > 6 || !ASCII.test(delivery) || /[:;]/.test(delivery) || VAGUE.test(delivery)) return;
+    // 지시는 영어 — 다만 강조·쉼을 걸 대사 속 낱말은 한국어로 짚을 수 있다 (예: emphasis on 도장). 구절은 영어로 시작해야 한다
+    if (parts.length < 3 || parts.length > 6 || !/^[\x20-\x7e가-힣]+$/.test(delivery) || !parts.every(x => /^[a-z]/.test(x)) || /[:;]/.test(delivery) || VAGUE.test(delivery)) return;
     at.line.delivery = parts.join(', '); at.line.ko = cleanText(v.ko, 120);
     got.lines += 1;
   });

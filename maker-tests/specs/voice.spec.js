@@ -183,19 +183,23 @@ test('AI 가 가이드 목록에 없는 낱말·모호한 말·한국어 지시�
   bad.speakers[0].register = 'super deep';                                  // 가이드 음역 목록에 없음
   bad.lines[0].delivery = 'pleasant, slow, with a smile';                    // 모호한 말
   bad.lines[1].delivery = '차분하게, 천천히, 또박또박';                          // 영어가 아님
-  bad.lines[2].delivery = 'confident, brisk';                                // 둘뿐
+  bad.lines[2].delivery = 'confident, brisk';
+  bad.lines[4].delivery = '차분하게 날짜를 짚으며, unhurried, emphasis on the date';     // 구절이 한국어로 시작 → 받지 않는다
+  bad.lines[5].delivery = 'delighted surprise, slightly brisk, stress on 확정';          // 강조할 대사 낱말은 한국어로 짚어도 된다                                // 둘뿐
   bad.scene = '밝은 사무실';
   bad.speakers[1].pace = 'unhurried, nice and easy';                         // 빠르기 뒤에 모호한 말 → 그 화자는 받지 않는다
   delete bad.lines[3].i;                                                     // 번호 없는 줄은 버린다 (0번에 쓰지 않는다)
   await setup(page, { aiAnswer: bad });
   await page.click('#hfList button:has-text("🎙 목소리 변경")');
   const box = page.locator('.vc-box');
-  await expect(box.locator('.vc-note').first()).toContainText('일부만 들어왔어요 (목소리 0/2명 · 연기 3/7줄)');
+  await expect(box.locator('.vc-note').first()).toContainText('일부만 들어왔어요 (목소리 0/2명 · 연기 2/7줄)');
   await expect(box.locator('.vc-sp select').nth(0)).toHaveValue('m40');
   await expect(box.locator('.vc-sp select').nth(1)).toHaveValue('f20b');
   const prompt = await box.locator('.vc-prompt').inputValue();
   expect(prompt).not.toMatch(/pleasant|super deep|차분하게|밝은 사무실|nice and easy|a soft gasp/);
   expect(prompt).toContain('[Background] The natural ambience of the scene');
+  expect(prompt).toContain('(delighted surprise, slightly brisk, stress on 확정): "네? 계약 확정이요?"');
+  expect(prompt.split('\n')[0]).toContain('Natural conversational acting between real people in the scene, not a read-aloud narration');
   await expect(box.locator('.vc-check li.bad')).toHaveText(/연기 지시가 셋 이상/);
 });
 
