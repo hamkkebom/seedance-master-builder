@@ -529,7 +529,7 @@ test('노래 영상 만들기: 음악 탭에서 2편을 만들면 탭을 옮기�
   await expect(page.locator('#mvDone')).toBeHidden();
   /* 단계: 기획 대화·마무리 ✓, 지금은 영상 만들기 */
   expect(await page.locator('#mvSteps li').evaluateAll(list => list.map(li => li.dataset.state))).toEqual(['done', 'done', 'now', '']);
-  await expect(page.locator('#mvProgressText')).toHaveText('2편 프롬프트 완성 — 한 번에 모든 편을 보내요');
+  await expect(page.locator('#mvProgressText')).toHaveText('2편 프롬프트 완성 — 「🎞 영상 만들기」 한 번으로 고른 편을 차례로 보내요');
   await expect(page.locator('#mvResults')).toBeHidden();
   await expect(page.locator('#mvBoardMake')).toHaveText('🎞 영상 만들기 (2편)');   // 편 칸 위에도 (아래 단추 줄이 화면 밖일 때)
   await expect(page.locator('#mvParts .mv-part em')).toHaveText(['만들기 전', '만들기 전']);
