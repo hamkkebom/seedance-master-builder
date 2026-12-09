@@ -14981,7 +14981,9 @@ async function openVoice(sourceId) {
       const r = await a.call('/voice/cost', { method: 'POST', body: JSON.stringify({ prompt }) });
       if (!open || open.back !== back) return;
       quoted = { prompt, credits: r.credits };
-      cost.textContent = `💰 약 ${Number(r.credits).toLocaleString('ko-KR')} 크레딧 (참조 영상 없이 잰 값)`;
+      // 서버가 영상 참조분을 더해 준 값(credits)을 보여 준다 — 예전 서버(base 없음)면 그대로
+      cost.textContent = `💰 약 ${Number(r.credits).toLocaleString('ko-KR')} 크레딧`;
+      cost.title = typeof r.base === 'number' ? `기본 견적 ${r.base} × 1.8 — 원본 영상을 붙이면 실제로 더 들어요 (12/9 시험: 견적 8.09 → 실제 14.27)` : '';
     } catch (e) { cost.textContent = ''; warn.textContent = String(e.message || e); }
     finally { refresh(); }
   });

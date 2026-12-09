@@ -112,6 +112,8 @@ export function readJob(ctx, id) {
 const parseCredits = (r) => { const j = parseJson(r.out); return j && typeof j.credits === 'number' ? j.credits : undefined; };
 
 // 예상 크레딧 (인자 배열마다 10분 기억, 실패는 기억하지 않는다)
+// 견적에 배수를 곱해 둘째 자리에서 올린다 (모자라게 잡지 않는다)
+export const scaleCredits = (credits, scale = 1) => (scale === 1 ? credits : Math.ceil(credits * scale * 100 - 1e-9) / 100);
 export function readCost(ctx, args) {
   return ctx.reader.read(`cost:${JSON.stringify(args)}`, args, { ttlMs: ctx.config.timing.costTtlMs, parse: parseCredits });
 }
@@ -335,7 +337,8 @@ const videoPlan = {
 };
 
 /* ---------- 만들기: 공통 흐름 ----------
-   plan = { kind, route, maxBody, tooBigText, unknownCode, room(ctx, seconds), prepare(ctx, body, job) → { args, saved, seconds, costArgs, audit, claim?, link? },
+   plan = { kind, route, maxBody, tooBigText, unknownCode, room(ctx, seconds), prepare(ctx, body, job) → { args, saved, seconds, costArgs, costScale?, audit, claim?, link? },
+            costScale = CLI 견적에 곱할 값 (목소리 바꾸기: 견적은 참조 영상 없이만 잴 수 있어 실제보다 적다)
             link = 작업 기록에 함께 적을 원본 영상 번호 (목소리 바꾸기)
             onUnknown?(ctx, job) 번호를 모른 채 끝났을 때, onKnown?(ctx, job) 결과를 알았을 때,
             listKey 만들었거나 만들었을 수 있을 때 버릴 목록 기억 }
@@ -349,11 +352,11 @@ function parseBody(raw) {
 // 크레딧 한도를 켠 서버만: 값을 먼저 묻는다. 값을 모르면 만들지 않는다.
 // 값을 알아들을 수 없을 때(그 밖의 실패 · 숫자가 아닌 답)만 「연결 문제」로 바꾼다. 크레딧 부족 · 줄이 밀림 · 다른 계정 같은
 // 뜻이 분명한 답은 그대로 둔다 — 뭉뚱그리면 충전할지 · 잠깐 기다릴지 · 관리자를 부를지 알 수 없다
-async function estimate(ctx, costArgs) {
+async function estimate(ctx, costArgs, costScale = 1) {
   const limits = ctx.config.limits;
   if (limits.credits == null && limits.jobCredits == null) return null;
   let credits;
-  try { credits = await readCost(ctx, costArgs); } catch (e) {
+  try { credits = scaleCredits(await readCost(ctx, costArgs), costScale); } catch (e) {
     if (e instanceof AppError && e.code === 'hf_error') throw fail('hf_unreachable');
     throw e;
   }
@@ -439,7 +442,7 @@ async function createJob(ctx, call, plan, entry, job, takeBody) {
   let r;
   try {
     if (job.abandoned) throw fail('busy');
-    credits = await estimate(ctx, order.costArgs);
+    credits = await estimate(ctx, order.costArgs, order.costScale);
     const beforeSpawn = () => {   // 줄에서 차례가 온 바로 그 순간, 띄우기 직전에 (같은 틱)
       if (job.abandoned) throw fail('busy');
       if (ctx.accounts.activeId() !== ctx.slot.id) throw fail('account_changed');   // 접수 중에는 바꾸지 못하게 막지만, 한 번 더

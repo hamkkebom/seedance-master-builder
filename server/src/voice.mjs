@@ -15,9 +15,12 @@ import { removeFolder, TMP_PREFIX } from './images.mjs';
 import { maskEmail } from './login.mjs';
 import { AppError, badInput, fail, INPUT } from './messages.mjs';
 import { runProgram } from './prev-clip.mjs';
-import { asText, isVideoJob, list as videoList, parseRows, readCost, readJob, runCreate, safeUrl, UUID, videoRoom, withMine } from './routes-video.mjs';
+import { asText, isVideoJob, list as videoList, parseRows, readCost, readJob, runCreate, safeUrl, scaleCredits, UUID, videoRoom, withMine } from './routes-video.mjs';
 
 export const VOICE_MODEL = 'seed_audio_1_5';
+/* CLI 견적은 참조 영상 없이만 잴 수 있는데, 영상을 붙이면 실제로 더 든다
+   (2026-12-09 실제 시험: 30초 영상 · 견적 8.09 → 실제 14.27 크레딧 = 1.76배). 모자라지 않게 1.8배로 보여 주고 한도도 그 값으로 센다 */
+export const VOICE_COST_SCALE = 1.8;
 export const VOICE_MAX_SECONDS = 30;   // 참조 영상이 받는 길이 (앞 편 영상과 같은 2~30초)
 const VOICE_MIN_SECONDS = 2;
 const MAX_VOICE_PROMPT = 8000;
@@ -85,7 +88,8 @@ async function source(ctx, call) {
 async function cost(ctx, call) {
   const b = parseBody(await call.readBody(MAX_VOICE_BODY, INPUT.bad_json));
   const prompt = readPrompt(b.prompt);
-  return { body: { credits: await readCost(ctx, voiceCostArgs(prompt)) } };
+  const base = await readCost(ctx, voiceCostArgs(prompt));
+  return { body: { credits: scaleCredits(base, VOICE_COST_SCALE), base } };
 }
 
 // 목소리 변경본 한 줄 → 결과 카드 (영상 주소는 없다 — 메이커가 /voice/video 로 받는다)
@@ -144,7 +148,7 @@ async function prepareVoice(ctx, body, job) {
     args: voiceArgs(prompt, clip.path),
     saved: { paths: [], cleanup: clip.cleanup },
     seconds: 0,
-    costArgs: voiceCostArgs(prompt),
+    costArgs: voiceCostArgs(prompt), costScale: VOICE_COST_SCALE,
     audit: { model: VOICE_MODEL, voice: true, source: sourceId, seconds },
     link: sourceId,
   };

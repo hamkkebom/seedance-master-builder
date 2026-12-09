@@ -54,7 +54,7 @@ async function fakeServer(page, opts = {}) {
     if (url.pathname === '/list') return ok({ items: st.items, usedToday: 3, dailyLimit: 30 });
     if (url.pathname === '/storyboard/list') return ok({ items: [], usedToday: 0, dailyLimit: 40 });
     if (url.pathname === '/voice/source') return ok({ id: SRC, job_type: 'seedance_2_5', prompt: opts.prompt || OFFICE, duration: 30, aspect_ratio: '16:9' });
-    if (url.pathname === '/voice/cost') { st.costs.push(JSON.parse(req.postData() || '{}')); return ok({ credits: 9.52 }); }
+    if (url.pathname === '/voice/cost') { st.costs.push(JSON.parse(req.postData() || '{}')); return ok({ credits: 14.57, base: 8.09 }); }
     if (url.pathname === '/voice/generate') { st.generates.push({ body: JSON.parse(req.postData() || '{}'), rid: h['x-request-id'] || '' }); return ok({ id: VOICE, status: 'queued' }); }
     if (url.pathname === '/voice/video') { st.videos++; return route.fulfill({ status: 200, contentType: 'video/mp4', body: Buffer.from('fake-mp4-bytes') }); }
     return ok({ error: '없는 경로입니다.', code: 'not_found' }, 404);
@@ -116,7 +116,8 @@ test('🎙 목소리 변경: 원본 프롬프트에서 화자·대사·시간을
   const go = box.locator('button:has-text("이대로 만들기")');
   await expect(go).toBeDisabled();                                          // 견적을 보기 전에는 못 누른다
   await box.locator('button:has-text("견적 보기")').click();
-  await expect(box.locator('.vc-cost')).toContainText('9.52 크레딧');
+  await expect(box.locator('.vc-cost')).toContainText('약 14.57 크레딧');
+  await expect(box.locator('.vc-cost')).toHaveAttribute('title', /8\.09 × 1\.8/);
   expect(st.costs).toEqual([{ prompt }]);
   await expect(go).toBeEnabled();
   await go.click();

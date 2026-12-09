@@ -118,6 +118,13 @@ describe('목소리 바꾸기 (/voice/* · /list 의 목소리 변경본 · /hea
     assert.ok(list.json.items.some((item) => item.job_type !== 'voice'), '영상 목록도 그대로 있다');
   });
 
+  it('크레딧 한도는 견적 × 1.8 로 센다 — 견적 6 이면 10.8 이라 한 건 한도 10 을 넘어 받지 않는다', { timeout: 60000 }, async (t) => {
+    const world = fakeWorld();
+    const server = await launch(t, world, { limits: { ...PARITY_LIMITS, jobCredits: 10 }, scenario: { [`generate get ${SRC}`]: { out: srcRow() }, 'generate cost': { out: { credits: 6 } } } });
+    assertRefusal(await post(server, '/voice/generate', { source: SRC, prompt: uniquePrompt('Korean ad. Speak only the dialogue.') }), 'job_too_costly', { vars: { limit: 10 } });
+    assert.equal(createsOf(server).length, 0, '만들지 않는다');
+  });
+
   it('목소리 변경본을 만든 적이 없으면 소리 목록은 묻지 않는다', { timeout: 60000 }, async (t) => {
     const server = await launch(t, fakeWorld());
     server.resetCalls();
@@ -171,7 +178,8 @@ describe('목소리 바꾸기 (/voice/* · /list 의 목소리 변경본 · /hea
     server.resetCalls();
     const cost = await post(server, '/voice/cost', { prompt: 'Speak only the dialogue.' });
     assert.equal(cost.status, 200, cost.text);
-    assert.equal(cost.json.credits, 4.76);
+    assert.equal(cost.json.credits, 8.57);   // 4.76 × 1.8 (참조 영상을 붙이면 실제로 더 든다) — 올림
+    assert.equal(cost.json.base, 4.76);
     assert.deepEqual(callsOf(server, 'generate cost').map((c) => c.argv), [costArgv('Speak only the dialogue.')]);
     assert.equal(createsOf(server).length, 0, '값만 묻는다');
   });
