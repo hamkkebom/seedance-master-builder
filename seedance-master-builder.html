@@ -1855,6 +1855,7 @@
   .mv-view > .mv-actions { position: sticky; bottom: 0; z-index: 4; align-items: center; flex-wrap: wrap; flex-direction: row; gap: 8px; padding: 10px 0 2px; background: linear-gradient(to bottom, transparent, var(--panel) 12px); }
   .mv-view > .mv-actions .btn { width: auto; }
   .mv-view > .mv-actions .btn[hidden] { display: none; }
+  .mv-view .mv-range[hidden], .mv-view > .mv-actions[hidden], .mv-view > .ai-chat-log[hidden], .mv-view > .ai-suggest[hidden] { display: none; }   /* 엔진이 이 곡을 열기 전 (앞 곡의 것을 보이지 않게) */
   @media (max-width: 1000px) { .mv-view > .mv-actions { bottom: 84px; } }
   /* 바깥 상자(#aiComposer)의 overflow:hidden 은 sticky 를 그 상자 안에 가둔다 — 모서리 자르기는 같은 clip 으로 (스크롤 상자를 만들지 않아 바닥에 붙는다) */
   #aiComposer:has(#mvView:not([hidden])) { overflow: clip; }
@@ -2090,7 +2091,7 @@
       <div class="rail-pane-head">🎵 음악 <span id="muListCount"></span></div>
       <div class="mu-list-note" id="muListNote"></div>
       <div class="rail-music-empty" id="muEmpty">아직 만든 음악이 없어요.<br>대화로 정한 뒤 「🎵 이대로 만들기」를 누르면 여기에 모여요.</div>
-      <div class="mu-list" id="muList" aria-live="polite"></div>
+      <div class="mu-list" id="muList"></div>
       <div class="mu-foot">수노 파일은 2주쯤 지나면 사라지니 필요한 곡은 내려받아 두세요.</div>
       <!-- 🎞 노래 영상 기획 중에는 음악 목록 대신 그 곡의 기획 카드 -->
       <div class="mv-rail" id="mvRail" hidden>
@@ -5524,7 +5525,7 @@ function showToast(msg, isErr) {
   t.classList.toggle('toast-err', !!isErr);
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => t.classList.remove('show'), Math.min(7000, Math.max(2200, String(msg).length * 80)));   // 긴 알림은 읽을 만큼 오래
 }
 
 /* ================================================================
@@ -5810,6 +5811,19 @@ function normalizePlanCard(raw, previous) {
   const songStart = Math.round(Number(raw.songStart));
   if (Number.isFinite(songStart) && songStart > 0) plan.songStart = Math.min(songStart, 1800);
   else if (raw.songStart === undefined && previous && previous.songStart > 0) plan.songStart = previous.songStart;   // 빼먹으면 앞 카드의 시작 초 (0초로 돌아가 다시 마무리하지 않게)
+  /* 노래 영상: 노래 길이를 알면 노래 끝을 넘지 않게 전체 초를 줄인다 (노래 영상 스크립트가 알려 준다 — 모르면 그대로).
+     끝까지 30초도 안 남으면 그 안에 드는 가장 긴 길이 축(10·15·20·30초)으로 */
+  if (plan.total && typeof window.mvSongSeconds === 'function') {
+    let left = 0;
+    try { left = Math.floor(Number(window.mvSongSeconds()) || 0) - (plan.songStart || 0); } catch (error) { left = 0; }
+    if (left > DURATION_MAX && plan.total > left) plan.total = left;
+    else if (left >= 10 && left <= DURATION_MAX) {
+      const key = ['30s', '20s', '15s', '10s'].find(k => durationKeySeconds(k) <= left);
+      delete plan.total;
+      plan.duration = key;
+      plan.axes.duration = [key];
+    }
+  }
   /* 노래 영상: 수노 가사 시간을 받았으면 편 경계를 가사 줄 사이에 둔다 (노래 영상 스크립트가 알려 준다 — 없으면 30초씩) */
   if (plan.total && typeof window.mvLyricBreaks === 'function') {
     try { const breaks = window.mvLyricBreaks(plan.total, plan.songStart || 0); if (breaks) plan.breaks = breaks; } catch (error) { /* 30초씩 */ }
@@ -6529,7 +6543,7 @@ window.SeedanceVideoPlan = () => {
     shown: chatShownPart,   // 지금 메이커에 떠 있는 편 (콘티 탭이 그 편만 골라 연다)
     total: chatParts.reduce((sum, part) => sum + part.seconds, 0),
     song: chatSong ? { title: chatSong.title, seconds: chatSong.seconds || 0 } : null,
-    songStart: (chatPlan && chatPlan.songStart) || 0,
+    songStart: chatSongStart(),
     parts: chatParts.map(part => ({
       n: part.n, start: part.start, seconds: part.seconds, ratio: part.ratio || '', batch: part.batch || '',
       songFrom: part.song ? part.song.from : null,
@@ -6750,6 +6764,7 @@ function updateChatPlaceholder() {
 /* 보내기 전 쓰던 글은 이 브라우저에 임시 저장 (새로고침해도 남게) — 보내면 지운다 */
 const CHAT_DRAFT_KEY = 'seedanceChatDraft';
 function saveChatDraft(value) {
+  if (chatIsMV()) return;   // 노래 영상 기획(음악 탭)의 글은 자유대화 임시 저장을 건드리지 않는다
   try { if (value) localStorage.setItem(CHAT_DRAFT_KEY, value.slice(0, 4000)); else localStorage.removeItem(CHAT_DRAFT_KEY); } catch (error) { /* 저장 못 해도 입력은 그대로 */ }
 }
 function syncSendState() {
@@ -6805,19 +6820,36 @@ const MV_KEY_PREFIX = 'seedanceMV:';
 const MV_INDEX_KEY = 'seedanceMVIndex';
 const MV_DAYS = 30;
 const MV_KEEP = 12;
+const MV_KEEP_PARTS = 24;   // 마무리한 편이 있는 곡도 이보다 많으면 오래된 것부터 지운다 (저장 공간에 끝없이 쌓이지 않게)
+/* 노래 시작 초: 마무리한 편이 있으면 그 편들이 쓴 값 — 대화로 카드의 구간이 바뀌었는데 다시 마무리가 실패하거나
+   (만든 영상이 있어) 보류돼 옛 편이 남았을 때, 영상 창이 옛 편에 새 구간의 노래를 붙이지 않게 */
+function chatSongStart() {
+  const first = chatParts && chatParts[0];
+  if (first && first.song && Number.isFinite(first.song.from) && Number.isFinite(first.start)) return Math.max(0, first.song.from - first.start);
+  return (chatPlan && chatPlan.songStart) || 0;
+}
 let chatCtx = 'chat';
 const chatIsMV = () => chatCtx !== 'chat';
 window.SeedanceChatIsMV = chatIsMV;   // 편 길이(노래 영상 45초 · 그 밖 30초)를 정하는 videoPartMax 가 읽는다
 function chatStoreKey() { return chatIsMV() ? MV_KEY_PREFIX + chatCtx.slice(3) : CHAT_SESSION_KEY; }
-/* 곡별 기획은 최근 12곡만 남긴다 (저장 공간) */
-function touchMVIndex(id, drop) {
+/* 곡별 기획은 최근 12곡만 남긴다 (저장 공간) — 단, 마무리한 편이 있는 곡은 지우지 않는다
+   (만든 영상 연결·편 이어 만들기가 그 기록을 본다). 넘치면 그 밖의 곡을 오래된 것부터 지운다 */
+function touchMVIndex(id, drop, parts, tight) {   // parts: 이 곡에 마무리한 편이 있나 · tight: 저장 공간이 차서 더 줄인다
   try {
     let list = JSON.parse(localStorage.getItem(MV_INDEX_KEY) || '[]');
     if (!Array.isArray(list)) list = [];
+    const old = list.find(entry => entry && entry.id === id);
     list = list.filter(entry => entry && entry.id !== id);
-    if (!drop) list.unshift({ id, at: Date.now() });
-    list.slice(MV_KEEP).forEach(entry => { try { localStorage.removeItem(MV_KEY_PREFIX + entry.id); } catch (e) { /* 무시 */ } });
-    localStorage.setItem(MV_INDEX_KEY, JSON.stringify(list.slice(0, MV_KEEP)));
+    if (!drop) list.unshift({ id, at: Date.now(), parts: typeof parts === 'boolean' ? parts : !!(old && old.parts) });
+    const hasParts = entry => {
+      if (typeof entry.parts === 'boolean') return entry.parts;
+      try { const data = JSON.parse(localStorage.getItem(MV_KEY_PREFIX + entry.id) || 'null'); return !!(data && Array.isArray(data.parts) && data.parts.length); } catch (e) { return false; }   // 예전 목록
+    };
+    const remove = i => { try { localStorage.removeItem(MV_KEY_PREFIX + list[i].id); } catch (e) { /* 무시 */ } list.splice(i, 1); };
+    const keep = tight ? Math.floor(MV_KEEP / 2) : MV_KEEP, keepParts = tight ? MV_KEEP : MV_KEEP_PARTS;
+    for (let i = list.length - 1; i >= 0 && list.length > keep; i--) { if (list[i].id !== id && !hasParts(list[i])) remove(i); }
+    for (let i = list.length - 1; i >= 0 && list.length > keepParts; i--) { if (list[i].id !== id) remove(i); }
+    localStorage.setItem(MV_INDEX_KEY, JSON.stringify(list));
   } catch (error) { /* 무시 */ }
 }
 let chatSessionReady = false;   // 복원이 끝나기 전에는 저장하지 않는다 (빈 화면이 저장본을 지우지 않게)
@@ -6860,6 +6892,8 @@ function saveChatSession() {
   const key = chatStoreKey();
   try {
     if (!chatMessages.length) { localStorage.removeItem(key); return; }
+    /* 노래 영상: 곡을 열기만 해서는 저장하지 않는다 (12곡 제한에 세어 다른 곡의 기획을 밀어내지 않게) — 첫 메시지나 기획부터 */
+    if (chatIsMV() && !chatPlan && !chatMessages.some(message => message.role === 'user')) return;
     const data = {
       v: 1, at: Date.now(), finalized: chatFinalized,
       messages: chatMessages.map(message => ({ role: message.role, text: message.text || '', applied: message.applied || '', suggestions: message.suggestions || [], images: message.images || [] })),
@@ -6871,9 +6905,16 @@ function saveChatSession() {
     const dropImages = () => data.messages.forEach(message => { if (message.images.length) { message.text = `${message.text}${message.text ? '\n' : ''}(사진 ${message.images.length}장)`; message.images = []; } });
     let json = JSON.stringify(data);
     if (json.length > 1000000) { dropImages(); json = JSON.stringify(data); }   // 사진이 많으면 사진은 빼고 저장 (글·기획은 그대로)
+    const hasParts = !!(chatParts && chatParts.length);
     try { localStorage.setItem(key, json); }
-    catch (full) { localStorage.removeItem(key); dropImages(); localStorage.setItem(key, JSON.stringify(data)); }
-    if (chatIsMV()) touchMVIndex(chatCtx.slice(3));
+    catch (full) {
+      /* 공간이 차면 사진을 빼고, 그래도 안 되면 다른 곡의 기록을 줄인 뒤 다시 쓴다 — 다시 쓰기 전에 이 곡의 저장본을 지우지 않는다 */
+      dropImages();
+      const slim = JSON.stringify(data);
+      try { localStorage.setItem(key, slim); }
+      catch (again) { if (!chatIsMV()) throw again; touchMVIndex(chatCtx.slice(3), false, hasParts, true); localStorage.setItem(key, slim); }
+    }
+    if (chatIsMV()) touchMVIndex(chatCtx.slice(3), false, hasParts);
   } catch (error) { /* 저장 공간이 꽉 차도 대화는 계속 */ }
 }
 function restoreChatSession(options) {
@@ -7200,10 +7241,18 @@ async function sendChatMessage(presetText) {
     chatMessages.push(assistantMessage);
     let previewed = false;
     const before = makerDigest();
-    const keepPart = chatShowsPart() && JSON.stringify(chatPlan || null) === planBefore;
+    /* 노래 영상: 이미 만든 영상이 있으면 자동으로 다시 마무리하지 않는다 — 프롬프트가 모두 바뀌어 만든 영상 연결이 끊기고
+       영상 창이 모든 편을 다시 골라 두어 크레딧이 또 나가기 쉽다. 사용자가 「🎬 다시 마무리」를 누르게 둔다 (메이커의 편도 그대로) */
+    const hold = !!(payload && chatIsMV() && chatFinalized && chatPlan && JSON.stringify(chatPlan) !== planBefore && chatPartsMade());
+    const keepPart = chatShowsPart() && (hold || JSON.stringify(chatPlan || null) === planBefore);
     try { previewed = payload && !keepPart ? previewPlanOnMaker(chatPlan) : false; }
     catch (error) { console.warn('[자유대화] 프롬프트 바로 반영 실패:', error && error.name); }
     if (previewed) assistantMessage.applied = describeMakerChange(before, makerDigest());
+    if (hold) {
+      assistantMessage.text += '\n\n✏ 기획 카드를 고쳤어요. 이미 만든 영상이 있어서 편 프롬프트는 자동으로 다시 쓰지 않았어요 — 바뀐 내용을 반영하려면 「🎬 다시 마무리」를 눌러 주세요 (새 프롬프트로 만드는 편은 크레딧이 다시 들어요).';   // 빠른 답 칩이 남게 같은 말풍선에
+      setAIStatus('default', '기획 카드를 고쳤어요 · 반영하려면 「🎬 다시 마무리」');
+      return;
+    }
     refinalize = !!(payload && chatFinalized && chatPlan && JSON.stringify(chatPlan) !== planBefore);
     if (refinalize) { setAIStatus('loading', '바뀐 내용을 프롬프트 전체에 다시 반영하고 있습니다...'); return; }
     setAIStatus('default', previewed
@@ -7396,8 +7445,10 @@ async function finalizeChatParts(credentials) {
   let lock = null;          // 1편이 쓴 주체·외모·장면·전체 이야기 (뒤 편에 덮어쓴다)
   let prevPrompt = '';      // 바로 앞 편의 프롬프트 (뒤 편 AI 가 보고 잇는다)
   const batch = `b${Date.now().toString(36)}`;   // 이 마무리의 표시 — 영상 창이 차례로 만들다 기획이 바뀌었는지 본다
-  chatParts = null;
-  chatShownPart = 0;
+  /* 새 편은 made 에 모았다가 모든 편이 끝난 뒤에만 바꿔 넣는다 — 다시 마무리가 중간 편에서 실패해도 앞서 마무리한 편이 남게 */
+  const oldParts = chatParts && chatParts.length ? chatParts : null;
+  const oldShown = chatShownPart;
+  const oldAxes = JSON.parse(JSON.stringify(chatPlan.axes || {}));   // 실패하면 1편이 카드에 적은 축도 되돌린다
   for (const part of parts) {
     chatThinking = parts.length > 1
       ? `마무리하는 중 — ${part.n}편 / ${parts.length}편 (${part.start}~${part.start + part.seconds}초) 장면을 중국어로 쓰고 있어요`
@@ -7414,6 +7465,14 @@ async function finalizeChatParts(credentials) {
     try {
       last = await runAIComposer(credentials.apiKey, credentials.model, chatFinalRequest(partPlan, note), { plan: partPlan, freeAxes: parts.length > 1 && part.n > 1 ? PART_FREE_AXES : [] });
     } catch (error) {
+      if (oldParts) {   // 다시 마무리하다 실패: 앞서 마무리한 편을 그대로 두고 메이커에도 다시 띄운다
+        chatParts = oldParts;
+        chatPlan.axes = oldAxes;
+        chatShownPart = 0;
+        if (!showChatPart(oldShown) && !showChatPart(oldParts[0].n)) { if (makerSongPart) setMakerSongPart(null); if (makerPartInfo) setMakerPartInfo(null); }
+        chatMessages.push({ role: 'note', images: [], text: `⚠ ${part.n}편을 쓰다 실패해 다시 마무리하지 못했어요. 앞서 마무리한 ${oldParts.length}편은 그대로예요 — 잠시 뒤 다시 눌러 주세요.` });
+        throw error;
+      }
       if (makerSongPart) setMakerSongPart(null);   // 중간에 실패하면 앞 편의 노래 구간을 메이커에 남기지 않는다 (보통 만들기로 노래 없이 그 글이 나가지 않게)
       if (makerPartInfo) setMakerPartInfo(null);
       throw error;
@@ -7448,7 +7507,7 @@ async function finalizeChatParts(credentials) {
     lines = [`${made.length}편의 프롬프트를 모두 만들었습니다: ${made.map(part => `${part.n}편 ${part.start}~${part.start + part.seconds}초`).join(', ')}.`,
       ...(chatIsMV()   /* 음악 탭: 칩 대신 위 편 카드·「🎞 영상 만들기」 단추를 쓴다 (2026-12-07 실제 시험에서 없는 단추를 가리켰다) */
         ? [`· 오른쪽에는 지금 1편이 떠 있습니다. 위 편 카드의 「📄 프롬프트 보기」로 편마다 보고 복사할 수 있어요.`,
-          `· 「🎞 영상 만들기」는 모든 편을 한 번에 보냅니다 (편마다 크레딧이 듭니다).`]
+          `· 「🎞 영상 만들기」를 한 번 누르면 고른 편을 차례로 보내요. 앞 편이 다 된 뒤 다음 편을 이어 보낼 때는 이 페이지를 열어 두세요 (편마다 크레딧이 들어요).`]
         : [`· 메이커에는 지금 1편이 떠 있습니다. 「📄 N편 보기」${made.length > 4 ? '(또는 "5편 보기"라고 쓰기)' : ''}로 편마다 보고 복사할 수 있어요.`,
           `· 「${CHAT_ACTION_MAKE}」은 모든 편을 차례로 만듭니다 (편마다 크레딧이 듭니다).`])];
     if (songLine) lines.push(songLine);
@@ -7495,6 +7554,8 @@ async function finalizeChatPlan(force) {
     }
   }
 
+  /* 노래 영상: 이미 만든 영상이 있으면 다시 마무리 전에 묻는다 — 편 프롬프트가 모두 새로 써져 만든 영상 연결이 끊기고, 새로 만들면 크레딧이 다시 든다 */
+  if (chatIsMV() && chatPartsMade() && !confirm('이 곡은 이미 만든 영상이 있어요. 다시 마무리하면 편 프롬프트가 모두 새로 써져서, 만든 영상이 이 기획의 편에 더는 연결되지 않아요 (🎞 생성 결과에는 남아요). 새 프롬프트로 만드는 편은 크레딧이 다시 들어요. 다시 마무리할까요?')) return;
   const byParts = !!(chatPlan && (chatPlan.total || chatSong));
   const applied = await runAIJob(async () => {
     applyMyDefaultsToPlan(chatPlan, chatDefaultOverrides);
@@ -7722,6 +7783,16 @@ let mvSongInfo = null;      // 그 곡 { id, title, url, seconds, lyrics, style 
 const makerShelf = {};      // 맥락마다 마지막 메이커 모습 (이 페이지에서만)
 let mvSyncTimer = 0;
 function mvChanged() { try { window.dispatchEvent(new CustomEvent('seedance:mv-changed')); } catch (error) { /* 무시 */ } }
+/* 마무리한 편 중 이미 영상을 접수한 편이 있는가 — 영상 창이 편(번호·길이·프롬프트)마다 적어 둔 작업 번호로 본다 */
+function chatPartsMade() {
+  if (!chatParts || !chatParts.length || typeof window.SeedancePartJobs !== 'function') return false;
+  try {
+    const plan = (window.SeedanceVideoPlan && window.SeedanceVideoPlan()) || { parts: chatParts.map(part => ({ n: part.n, seconds: part.seconds, prompt: part.prompt })) };
+    return Object.values(window.SeedancePartJobs(plan) || {}).some(Boolean);
+  } catch (error) { return false; }
+}
+/* 노래 길이(초) — 기획 카드가 노래 끝을 넘지 않게 normalizePlanCard 가 읽는다 (모르면 0) */
+window.mvSongSeconds = () => (chatIsMV() && chatSong ? Number(chatSong.seconds) || 0 : 0);
 function clearChatMemory() {
   chatDefaultOverrides = new Set();
   chatMessages.length = 0;
@@ -8012,12 +8083,18 @@ window.addEventListener('seedance:mv-send', event => {
   const d = (event && event.detail) || {};
   if (!mvHere()) return;
   const text = mvClean(d.text, 4000).trim();
-  if (text === CHAT_FORCE_FINALIZE) { finalizeChatPlan(true); return; }
-  const images = Array.isArray(d.images) ? d.images.filter(src => /^data:image\//.test(String(src))).slice(0, CHAT_MAX_IMAGES_PER_MSG) : [];
+  if (text === CHAT_FORCE_FINALIZE) { finalizeChatPlan(true); d.ok = true; return; }
+  let images = Array.isArray(d.images) ? d.images.filter(src => /^data:image\//.test(String(src))).slice(0, CHAT_MAX_IMAGES_PER_MSG) : [];
+  /* 「다시 보내기」(글만 온다): 보내지 못한 메시지의 사진은 엔진이 들고 있다 — 버리지 않고 같이 보낸다 */
+  if (!images.length && chatFailedText !== null && text === chatFailedText) images = chatPendingImages.slice();
   if (chatImageCount() + images.length > CHAT_MAX_IMAGES_TOTAL) { setAIStatus('error', `사진은 대화 전체에 ${CHAT_MAX_IMAGES_TOTAL}장까지예요.`); return; }
   if (!text && !images.length) return;
+  const count = chatMessages.length, shown = [chatShownPart, chatShownSeq], held = chatPendingImages;
   chatPendingImages = images;
   sendChatMessage(text || '첨부한 사진을 봐줘.');
+  /* 받았는지 음악 탭에 알린다 (detail.ok) — 못 받았으면(키·사진 모델 등) 음악 탭이 쓴 글과 사진을 그대로 둔다 */
+  d.ok = chatMessages.length > count || chatShownPart !== shown[0] || chatShownSeq !== shown[1];
+  if (!d.ok) chatPendingImages = held;
 });
 window.addEventListener('seedance:mv-finalize', () => { if (mvHere()) finalizeChatPlan(); });
 window.addEventListener('seedance:mv-part', event => {
@@ -8064,7 +8141,7 @@ function mvTakeLyrics(lyrics, lead) {
   if (!started) mvStartTalk();
 }
 window.addEventListener('seedance:mv-lyrics', event => {
-  const lyrics = mvClean(event && event.detail && event.detail.lyrics, 4000).trim();
+  const lyrics = mvClean(event && event.detail && event.detail.lyrics, 5000).trim();   // 곡을 열 때 받는 가사와 같은 5000자
   if (!chatIsMV() || !chatSong || !lyrics || AITabs.isBusy()) return;
   mvTakeLyrics(lyrics, '📝 가사를 붙였어요');
 });
@@ -8094,7 +8171,7 @@ window.SeedanceMV = {
       suggestions: last && last.role === 'assistant' && last.suggestions ? last.suggestions.slice() : [],
       thinking: chatThinking, failed: chatFailedText,
       ready: chatReadyInfo(),
-      plan: chatPlan ? { total: chatPlan.total || 0, duration: chatPlan.duration || '', seconds: chatPlan.total || durationKeySeconds(chatPlan.duration || '') || 0, songStart: chatPlan.songStart || 0, ratio: chatPlan.ratio || '', cuts: chatPlan.cuts.length, breaks: chatPlan.breaks || null } : null,
+      plan: chatPlan ? { total: chatPlan.total || 0, duration: chatPlan.duration || '', seconds: chatPlan.total || durationKeySeconds(chatPlan.duration || '') || 0, songStart: chatSongStart(), ratio: chatPlan.ratio || '', cuts: chatPlan.cuts.length, breaks: chatPlan.breaks || null } : null,
       parts: chatParts ? chatParts.map(part => ({ n: part.n, start: part.start, seconds: part.seconds })) : null,
       shownPart: chatShowsPart() ? chatShownPart : 0,
       finalized: chatFinalized && !!chatParts,
@@ -9855,7 +9932,7 @@ const MU_MSG = Object.freeze({
   capFull: '오늘 팀 음악 한도를 다 썼어요. 내일 다시 하거나 관리자에게 한도를 늘려 달라고 해 주세요. 정한 음악은 그대로 있어요.',
   off: '지금은 음악 만들기가 꺼져 있어요. 관리자에게 물어봐 주세요. 정한 음악은 그대로 있어요.',
   notConfigured: '아직 서버에 수노 키가 없어요. 관리자가 서버에 수노 키를 넣어야 음악을 만들 수 있어요.',
-  unknown: '서버의 답을 받지 못해 접수됐는지 모르겠어요. 잠시 뒤 왼쪽 「🎵 음악」 목록을 먼저 보고, 새 곡이 없을 때만 다시 눌러 주세요.'
+  unknown: '서버의 답을 받지 못해 접수됐는지 모르겠어요. 잠시 뒤 「🎵 음악」 목록을 먼저 보고, 새 곡이 없을 때만 다시 눌러 주세요.'
 });
 /* ---------- 음악 축 — 축은 「꼭 채울 칸」(규칙)이고, 칸에 들어갈 영어 구절은 AI가 영상·기획에 맞게 직접 지어 쓴다.
    보기는 예시일 뿐이다 (보기에서만 고르게 하면 오히려 정하기 어렵다 — 2026-12-04 사용자).
@@ -9925,6 +10002,8 @@ const MU_STYLE_ORDER = ['kind', 'genre', 'era', 'mood', 'tempo', 'key', 'inst', 
 /* 대화: 말풍선 { role, text, suggestions } · 정한 음악 카드 { card } · 만들기 { job: 작업 번호 } · 알림 { note } */
 let muTalk = [], muBrief = null, muCardSig = '', muThinking = '', muFailed = null, muFailedChip = false, muTalkGen = 0;
 /* 길이를 다시 계산해 새 카드를 붙인 시각 — 바로 이어진 두 번째 누름(두 번 누르기)이 새 카드를 보기도 전에 만들지 않게 잠깐 막는다 */
+let muUnsureAt = 0; const MU_UNSURE_MS = 30000; const muUnsure = () => Date.now() - muUnsureAt < MU_UNSURE_MS;   // 접수됐는지 모르는 만들기 뒤 잠시 막는다 (두 번 결제되지 않게)
+let muTurnCtl = null;   // 지금 대화 한 턴의 DeepSeek 요청 — 로그아웃·새 대화에서 끊는다
 let muRecomputedAt = 0;
 const MU_RECOMPUTE_PAUSE_MS = 1500;
 const muRecomputePause = () => Date.now() - muRecomputedAt < MU_RECOMPUTE_PAUSE_MS;
@@ -9933,7 +10012,7 @@ let muReviewBase = null, muLastReview = null, muFocus = null, muTidyNotes = [];
 const muJobs = new Map();      // 작업 번호 → { taskId, kind, title, duration, started, status, done, failed, error, tracks, gaveUp, lost }
 let muPollTimer = null, muPolling = false;
 /* 왼쪽 목록: 팀이 만든 음악 · 펼친 곡(작업 번호 → 불러온 곡) · 로그아웃·로그인 세대 */
-let muItems = [], muListNote = '', muListGen = 0, muListSeq = 0;
+let muItems = [], muListNote = '', muListGen = 0, muListSeq = 0, muListLoading = false;
 const muOpen = new Map();
 const muPlayers = new Map();   // 재생기를 다시 쓴다 — 화면을 다시 그려도(10초마다 확인) 듣던 곡이 멈추지 않게
 
@@ -9992,11 +10071,14 @@ function muPick(axes, id) { const keys = axes[id]; return Array.isArray(keys) &&
 function muOption(id, key) { const axis = MU_AXIS.get(id); return axis ? axis.options.find(option => option.k === key) || null : null; }
 const MU_END_RE = /(\s*\[\s*end\s*\])+\s*$/i;   // 가사 끝의 [End] (여러 번·[ End ] 도)
 /* 고정 축을 계약대로 다듬는다: 없는 축·보기는 버리고 하나만 남긴다. 종류에 맞지 않는 축(배경음악의 목소리)은 뺀다. 빈 기본 축은 기본값으로 */
-function muCleanAxes(raw) {
+function muCleanAxes(raw, prevKind) {
   const src = isPlainObject(raw) ? raw : {};
-  const asKeys = value => (Array.isArray(value) ? value : typeof value === 'string' || typeof value === 'number' ? [value] : []).map(item => String(item == null ? '' : item).trim()).filter(Boolean);
-  const kindKey = asKeys(src.kind)[0];
-  const kind = kindKey === 'song' || kindKey === 'bgm' ? kindKey : MU_DEFAULTS.kind;
+  const asKeys = value => (Array.isArray(value) ? value : typeof value === 'string' || typeof value === 'number' ? [value] : []).map(item => String(item == null ? '' : item).trim().toLowerCase()).filter(Boolean);
+  /* 종류 값이 어긋나면(「Song」·「노래」) 알아듣고, 그래도 모르면 지난 종류를 둔다 — 노래가 몰래 배경음악이 되어 가사를 잃지 않게 */
+  const kindKey = asKeys(src.kind)[0] || '';
+  const kind = kindKey === 'song' || kindKey === 'bgm' ? kindKey
+    : /no\s*vocal|vocal-?less|instrumental|배경|bgm|연주/.test(kindKey) ? 'bgm' : /노래|song|vocal|lyric|가사/.test(kindKey) ? 'song'
+    : prevKind === 'song' || prevKind === 'bgm' ? prevKind : MU_DEFAULTS.kind;
   const axes = {};
   MU_AXES.forEach(axis => {
     if (!muFits(axis, kind)) return;
@@ -10018,8 +10100,10 @@ const muTidy = text => text.replace(/\s+/g, ' ').replace(/\s*,[\s,]*/g, ', ').re
 /* 쉼표로 이은 글을 max 자 안쪽으로 — 마지막 「, 」 앞에서 자른다 (수노 한도: 스타일 1000자) */
 function muCutList(text, max) { if (text.length <= max) return text; const cut = text.slice(0, max); const at = cut.lastIndexOf(', '); return at > 0 ? cut.slice(0, at) : cut; }
 /* 템포 칸의 BPM 숫자 (40~220). 없으면 0 */
-const MU_BPM_RE = /(?:^|\D)(\d{2,3})\s*bpm/i;
-function muBpm(tempo) { const m = MU_BPM_RE.exec(tempo || ''); const n = m ? Number(m[1]) : 0; return n >= 40 && n <= 220 ? n : 0; }
+/* 「72 BPM」·「72-80 BPM」(앞 숫자)·「BPM 90」·「BPM: 72」 모두 읽는다 */
+const MU_BPM_RE = /(?:^|\D)(\d{2,3})(?:\s*[-~–]\s*\d{2,3})?\s*bpm|\bbpm\s*:?\s*(\d{2,3})(?!\d)/i;
+const MU_BPM_ALL_RE = /\d{2,3}(?:\s*[-~–]\s*\d{2,3})?\s*bpm|\bbpm\s*:?\s*\d{2,3}(?!\d)/ig;
+function muBpm(tempo) { const m = MU_BPM_RE.exec(tempo || ''); const n = m ? Number(m[1] || m[2]) : 0; return n >= 40 && n <= 220 ? n : 0; }
 /* 칸 글: 한 줄로, 꼬리표 글자([ ] { } < >)는 빼고, 60자까지(빼는 소리는 200자). 배열로 오면 쉼표로 잇는다. 숫자도 글로 받는다 */
 function muSlotText(value, id) {
   const items = Array.isArray(value) ? value : [value];
@@ -10030,12 +10114,12 @@ function muSlotText(value, id) {
   if (!bpm || muBpm(cut)) return cut;
   /* 템포 칸이 길어 끝의 BPM 숫자가 잘려 나가면, 앞부분을 줄이고 BPM을 다시 붙인다 (BPM이 없으면 만들 수 없으니) */
   const tail = `${bpm} BPM`;
-  const head = muCut(muTidy(text.replace(/\d{2,3}\s*bpm/ig, ' ')), MU_SLOT_MAX - tail.length - 2);
+  const head = muCut(muTidy(text.replace(MU_BPM_ALL_RE, ' ')), MU_SLOT_MAX - tail.length - 2);
   return head ? `${head}, ${tail}` : tail;
 }
 /* 배경음악은 목소리 없는 연주곡이다 — 칸·덧붙임에 목소리 말(voice-over·vocals·humming…)이 든 쉼표 항목은 뺀다 (choir·chant는 패드 소리일 수 있어 규칙으로만 막는다).
    수노는 연주곡 요청의 스타일에 목소리 말을 쓰지 않기를 권한다 (sunoapi generate-music) — 칸은 자유 글이라 막지 않고 메이커가 걸러 준다 */
-const MU_BGM_VOICE_RE = /\b(?:voice[\s-]?overs?|voiceovers?|narrat(?:ion|ors?)s?|vocals?|vocalists?|singers?|singing|humming|lyrics?|a\s?cappella)\b/i;
+const MU_BGM_VOICE_RE = /\b(?:voice[\s-]?overs?|voiceovers?|voices?|narrat(?:ion|ors?)s?|vocals?|vocalists?|singers?|singing|humming|lyrics?|a\s?cappella)\b/i;
 /* 장르 이름(singer-songwriter·vocal jazz)은 목소리 말이 아니다 — 지우지 않는다 */
 const MU_BGM_GENRE_RE = /singer[\s-]?songwriter|vocal\s+(?:jazz|house|trance|pop)/i;
 const muBgmClean = text => {
@@ -10058,11 +10142,17 @@ function muCleanSlots(raw, kind) {
   const clean = {};
   MU_SLOTS.forEach(slot => {
     if (!muFits(slot, kind) || slot.id === 'exclude') return;
-    clean[slot.id] = muSlotText(src[slot.id], slot.id).split(',').map(item => item.trim()).filter(item => {
+    clean[slot.id] = muSlotText(src[slot.id], slot.id).split(',').map(item => item.trim()).map(item => {
+      /* 「piano without strings」처럼 항목 가운데의 without 뒤도 빼는 소리로 옮긴다 (앞은 남긴다) */
+      const mid = slot.id === 'genre' ? null : item.match(/^(.+?)\s+without\s+(.+)$/i);
+      if (mid && !/^(?:rush|hurry|worr(?:y|ies)|problems?|doubts?|pressure|time)\b/i.test(mid[2].trim())) { moved.push(mid[2].trim()); return mid[1].trim(); }
+      return item;
+    }).filter(item => {
       const hit = slot.id === 'genre' ? null : item.match(/^(?:no|without)\s+(.+)$/i);   // 「no wave」는 장르 이름
-      if (hit && /^(?:rush|hurry|worr(?:y|ies)|problems?|doubts?|pressure|time)$/i.test(hit[1].trim())) return true;   // 소리가 아닌 말은 그대로
+      /* 소리가 아닌 말(「no rush」)은 그대로 — 뒤에 BPM 같은 말이 붙어도(「no rush 72 BPM」) 첫 낱말로 본다 */
+      if (hit && (/^(?:rush|hurry|worr(?:y|ies)|problems?|doubts?|pressure|time)\b/i.test(hit[1].trim()) || /\bbpm\b|\d\s*bpm/i.test(hit[1]))) return true;
       if (hit) moved.push(hit[1].trim());
-      return !hit;
+      return !!item && !hit;
     }).join(', ');
   });
   MU_SLOTS.forEach(slot => {
@@ -10070,7 +10160,8 @@ function muCleanSlots(raw, kind) {
     let text;
     if (slot.id === 'exclude') {
       const seen = new Set();
-      text = muCutList(muSlotText(src.exclude, 'exclude').split(',').concat(moved).map(item => item.trim()).filter(item => {
+      /* 빼는 소리 칸의 「no drums」는 이미 빼는 말 — 「drums」로 (두 번 부정이 되지 않게) */
+      text = muCutList(muSlotText(src.exclude, 'exclude').split(',').map(item => item.trim().replace(/^(?:no|without)\s+/i, '')).concat(moved).map(item => item.trim()).filter(item => {
         const low = item.toLowerCase();
         if (!low || seen.has(low)) return false;
         seen.add(low);
@@ -10109,8 +10200,8 @@ function muExcludes(slots, positiveExtra) {
     return !used(low) && (single === low || !usedIn(positiveNoKey, single));
   });
 }
-/* 가사의 꼬리표 줄 — 길이 셈·카드·점검이 모두 이것을 쓴다. 규칙은 30자, 여유 60자 (41~60자 대괄호 줄도 이제 꼬리표 = 연주 마디로 센다) */
-const MU_TAG_LINE_RE = /^\[([^\]]{1,60})\]$/;
+/* 가사의 꼬리표 줄 — 길이 셈·카드·점검이 모두 이것을 쓴다. 규칙은 30자 — 그보다 긴 대괄호 줄도 꼬리표로 센다 (부르는 줄로 세거나 영어를 한글로 고치라고 하지 않게. 60자가 넘으면 점검이 메모만) */
+const MU_TAG_LINE_RE = /^\[([^\]]{1,200})\]$/;
 const muTagHead = tag => String(tag || '').split(/\s*[:|]\s*|\s+-\s+/)[0].trim().toLowerCase();   // 쌍점·' - ' 앞의 이름만
 const muIsChorusTag = tag => { const h = muTagHead(tag); return /chorus|hook|refrain|후렴|훅/.test(h) && !/^pre/.test(h); };
 const muTagFamily = tag => muTagHead(tag).replace(/\b(?:final|last|repeat|reprise)\b|마지막|x\s*\d+|\d+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -10118,6 +10209,9 @@ const muTagFamily = tag => muTagHead(tag).replace(/\b(?:final|last|repeat|repris
    빈 후렴 채우기·길이 셈·가사 점검·첫 후렴 시점이 모두 이것으로 같게 읽는다 ([Final Chorus]·[마지막 후렴]·[Post-Chorus]도 구역) */
 const MU_SECTION_RE = /^(?:verse|chorus|hook|refrain|bridge|intro|outro|pre|post|instrumental|inter|break|end|solo|drop|build|rap|절|후렴|훅|브릿지|브리지|전주|간주|후주|코러스|인트로|아웃트로|벌스|랩)|\b(?:solo|instrumental|interlude|break)\b/;
 const muIsSectionTag = tag => MU_SECTION_RE.test(muTagFamily(tag));
+/* 부르는 사람 꼬리표([Both]·[Male]·[여자]) — 구역을 나누지 않는다 (듀엣 후렴의 [Male]·[Female]은 한 후렴, 줄 없이 구역 앞에 오면 그 구역의 머리) */
+const MU_SINGER_RE = /^(?:(?:male|female|man|woman|남자?|여자?)\s*(?:&|and|\+|\/|,|와|과)\s*(?:male|female|man|woman|남자?|여자?)|both|all|everyone|together|male|female|man|woman|men|women|boy|girl|him|her|duet|group|choir|lead|harmony|harmonies|backing|unison|남|여|남자|여자|남녀|함께|같이|다\s*같이|모두|다\s*함께|합창|듀엣|떼창)(?:\s+(?:vocals?|voice|singers?|lead|harmony|together|함께|같이))?$/;
+const muIsSingerTag = tag => MU_SINGER_RE.test(muTagHead(tag)) && !muIsSectionTag(tag);
 /* 노래의 자동 길이: 가사 줄은 2마디, 가사 없는 [Intro]·[Outro]는 4마디, [Instrumental]·[Break]·[Drop] 같은 연주 부분은 8마디. 1마디 = 240 / BPM 초.
    마지막 줄이 잘리지 않게 여유 5초를 더하고 5초 단위로 올린다.
    muSongBars 는 부르는 줄 수(lines)와 가사 없는 꼬리표의 마디 수(other)를 따로 센다 ([End]는 세지 않는다) */
@@ -10127,8 +10221,9 @@ function muSongBars(lyrics) {
     if (!started) return;
     const name = muTagHead(tag);
     if (count) lines += count;
-    else if (/intro|outro/.test(name)) other += 4;
-    else if (/instrumental|break|interlude|solo|drop|build/.test(name)) other += 8;
+    else if (muIsSingerTag(tag)) { /* 줄 없는 부르는 사람 꼬리표는 다음 구역의 머리 — 마디로 세지 않는다 */ }
+    else if (/intro|outro|전주|후주/.test(name)) other += 4;
+    else if (/instrumental|break|interlude|solo|drop|build|간주|솔로|연주/.test(name)) other += 8;
     else if (name && !/^end$/.test(name)) other += 4;
     tag = ''; count = 0; started = false;
   };
@@ -10156,7 +10251,7 @@ function muHookSpan(lyrics, bpm) {
   let end = rows.length, sung = false;
   for (let i = at + 1; i < rows.length; i++) {
     const m = tagAt(i);
-    if (m && (sung || muIsSectionTag(m[1]))) { end = i; break; }
+    if (m && (muIsSectionTag(m[1]) || (sung && !muIsSingerTag(m[1])))) { end = i; break; }   // 듀엣 후렴의 [Female]에서는 끝나지 않는다
     if (!m && rows[i].trim()) sung = true;
   }
   const sec = n => { const p = muSongBars(rows.slice(0, n).join('\n')); return Math.round(muSungSeconds(p.lines, p.other, bpm || 100)); };
@@ -10181,7 +10276,9 @@ function muCompose(source) {
   const vocalOpt = kind === 'song' ? muOption('vocal', muPick(axes, 'vocal')[0]) : null;
   let vocalPhrase = '';
   if (vocalOpt) {
-    const vt = (slots.timbre || '').replace(/\b(?:female|male|duet|group|children'?s?)\b/ig, ' ').replace(/\b(?:vocals?|voice)\b/ig, ' ').replace(/\s*,\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    /* 쉼표 항목마다 남녀 말을 걷고, 역할 말(lead·harmony)만 남으면 항목째 뺀다 (「female lead, male harmony」가 「lead harmony」로 남지 않게) */
+    const vt = (slots.timbre || '').split(',').map(item => item.replace(/\b(?:female|male|duet|group|children'?s?|kids?|choir)\b/ig, ' ').replace(/\b(?:vocals?|voices?)\b/ig, ' ').replace(/\s+/g, ' ').trim())
+      .filter(item => item && !/^(?:(?:lead|harmony|harmonies|backing|and|with|&)\s*)+$/i.test(item)).join(' ').replace(/\s+/g, ' ').trim();
     vocalPhrase = vt ? `${vt} ${vocalOpt.text}` : vocalOpt.text;
   }
   MU_STYLE_ORDER.forEach(id => {
@@ -10199,7 +10296,10 @@ function muCompose(source) {
   const bpm = muBpm(slots.tempo);
   const lengthKey = muPick(axes, 'length')[0] || 'auto';
   let duration, durationNote, fixed = false;
-  if (lengthKey === 'custom' && source.durationSec > 0) { duration = muClamp(source.durationSec); durationNote = '직접 정한 길이'; fixed = true; }
+  if (lengthKey === 'custom' && source.durationSec > 0) {
+    duration = muClamp(source.durationSec); fixed = true;
+    durationNote = `직접 정한 길이${source.durationSec > MU_LIMITS.maxSec ? ' — 수노 최대 길이로 줄임' : source.durationSec < MU_LIMITS.minSec ? ` — 최소 ${MU_LIMITS.minSec}초로 늘림` : ''}`;
+  }
   else if (lengthKey !== 'auto' && lengthKey !== 'custom') { duration = muClamp((muOption('length', lengthKey) || {}).sec || 30); durationNote = ''; fixed = true; }
   else if (kind === 'bgm') {
     const video = muVideoSeconds();
@@ -10248,7 +10348,10 @@ function muCompose(source) {
   return Object.assign({}, source, {
     kind,
     model: param('model') || 'V6',
-    style: muCutList(style, MU_LIMITS.style),
+    style: (cut => {   // 수노 한도를 넘어 끝이 잘리면 말없이 자르지 않고 알린다
+      if (cut.length < style.length) { const note = `스타일이 수노 한도(${MU_LIMITS.style}자)를 넘어 끝부분 「${style.slice(cut.length).replace(/^[\s,]+/, '').slice(0, 30)}」을 뺐어요`; if (!muTidyNotes.includes(note)) muTidyNotes.push(note); }
+      return cut;
+    })(muCutList(style, MU_LIMITS.style)),
     lyrics,
     /* 듀엣·떼창이면 지난 단일 성별 빼기(male vocals·female vocals)는 맞지 않아 걷어낸다. 한 성별로 정했을 때 사용자가 쓴 것은 그대로 둔다 */
     negativeTags: muCutList(muExcludes(slots, [vocalPhrase, source.detail || '']).filter(item => !(['duet', 'group'].includes(muPick(axes, 'vocal')[0]) && /^(?:fe)?male vocals?$/i.test(item))).join(', '), MU_LIMITS.negativeTags),
@@ -10269,8 +10372,9 @@ function muStyleCheck(b) {
   const items = style.split(',').filter(item => item.trim()).length;
   if (items > 15 || style.length > 450) out.push(`쉼표 ${items}항목·${style.length}자 — 목표(15항목·450자)보다 길다`);
   const bpm = muBpm(slots.tempo), tempo = String(slots.tempo || '').toLowerCase();
-  if ((/\b(?:slow|laid-back|gentle)\b/.test(tempo) && bpm >= 110) || (/\b(?:upbeat|fast|energetic|driving|uptempo)\b/.test(tempo) && bpm > 0 && bpm <= 90)) out.push('템포 말과 BPM이 부딪힌다');
-  if (/19[5-9]0s/.test(low) && /20[0-2]0s/.test(low)) out.push('시대 말이 부딪힌다');   // 연대를 적은 것끼리만 (retro·modern 같은 느낌 말은 부딪히지 않는다)
+  const feel = `${tempo} ${String(slots.mood || '').toLowerCase()}`;   // 분위기 칸의 빠르기 말도 BPM과 견준다
+  if ((/\b(?:slow|laid-back|gentle)\b/.test(feel) && bpm >= 110) || (/\b(?:upbeat|fast|energetic|driving|uptempo)\b/.test(feel) && bpm > 0 && bpm <= 90)) out.push('템포 말과 BPM이 부딪힌다');
+  if (/(?:^|[^\d'])(?:19)?[5-9]0s\b|'[5-9]0s\b/.test(low) && /20[0-2]0s/.test(low)) out.push('시대 말이 부딪힌다');   // 1990s·90s·'80s ↔ 2020s (전에는 \b 자리에 지움 글자가 들어가 늘 빗나갔다)
   if (/lo-?fi/.test(low) && /polished|pristine|hi-?fi/.test(low)) out.push('소리 질감이 부딪힌다');
   const count = new Map();
   (low.match(/[a-z]{4,}/g) || []).forEach(word => { if (!MU_STYLE_STOP.has(word)) count.set(word, (count.get(word) || 0) + 1); });
@@ -10282,13 +10386,27 @@ function muStyleCheck(b) {
    전주·간주·솔로·intro 같은 말은 괄호 안에 그 말만 있을 때만 (「(전주에서 만나요)」·「(솔로는 싫어)」는 부르는 말) */
 const MU_CUE_INST = '기타|피아노|드럼|베이스|우쿨렐레|현악|스트링|신스|색소폰|하모니카|아코디언|바이올린|첼로|트럼펫|플루트|가야금|대금|해금|장구|휘파람|선율|멜로디|리프|효과음|악기|(?<!목)소리'
   + '|guitar|piano|drums?|bass|riff|instrumental|strings|synth|percussion|violin|cello|sax(?:ophone)?|harmonica|accordion|flute|trumpet|whistl(?:e|ing)|handclaps|clapping';
-const MU_CUE_BARE = '전주|간주|후주|반주|솔로|연주|intro|outro|interlude|solo|fade[ -]?out';
-const MU_CUE_RE = new RegExp(`^[(（]((?:\\s*(?:${MU_CUE_BARE})\\s*)|[^)）]*(?:${MU_CUE_INST})[^)）]*)[)）]$`, 'i');
-function muStripCues(lyrics) {
-  return String(lyrics == null ? '' : lyrics).split('\n').map(line => {
+const MU_CUE_BARE = '전주|간주|후주|반주|솔로|연주|비트|브레이크|intro|outro|interlude|solo|break|drop|fill|beat|fade[ -]?out|빗소리|물소리|바람소리|새소리|발소리';
+/* 괄호 안의 마지막 낱말이 악기·소리 이름일 때만 연주 설명으로 본다 (「(가벼운 기타 리프)」·「(파도 소리)」·「(기타 솔로)」).
+   「(기타 치던 너)」·「(소리쳐 불러)」·「(그 멜로디 다시)」처럼 악기 말이 들어 있어도 끝이 다른 말이면 부르는 가사다 (2026-12-09 점검 — 진짜 가사가 꼬리표가 되어 불리지 않던 것).
+   사용자가 대화에 직접 쓴 줄은 바꾸지 않고, 바꾼 줄은 손질 알림에 남긴다 */
+const MU_CUE_RE = new RegExp(`^[(（]\\s*((?:[^)）]*\\s)?(?:${MU_CUE_INST}|${MU_CUE_BARE}))\\s*[)）]$`, 'i');
+function muStripCues(lyrics, said) {
+  const heard = String(said || '');
+  const moved = [];
+  const out = String(lyrics == null ? '' : lyrics).split('\n').map(line => {
     const m = MU_CUE_RE.exec(line.trim());
-    return m ? `[${m[1].replace(/[\[\]]/g, ' ').replace(/\s+/g, ' ').trim()}]` : line;
+    if (!m || m[1].trim().split(/\s+/).length > 6) return line;
+    const key = line.replace(/\s+/g, '');
+    if (heard && key.length >= 3 && heard.includes(key)) return line;
+    moved.push(line.trim());
+    return `[${m[1].replace(/[\[\]]/g, ' ').replace(/\s+/g, ' ').trim()}]`;
   }).join('\n');
+  if (moved.length) {
+    const note = `괄호 속 연주 설명 ${moved.slice(0, 2).map(line => `「${line.slice(0, 20)}」`).join('·')}${moved.length > 2 ? ` 등 ${moved.length}줄` : ''}은 부르지 않게 [꼬리표]로 바꿨어요`;
+    if (!muTidyNotes.includes(note)) muTidyNotes.push(note);
+  }
+  return out;
 }
 /* 이모지·장식 기호(♡ ★ ♪)·홑자모(ㅋㅋ ㅠㅠ)는 수노가 부를 수 없다 — 지운다. 숫자·영어·괄호 코러스는 그대로 두고 가사 점검(M7)으로 알린다 */
 function muStripDeco(lyrics) {
@@ -10306,21 +10424,31 @@ function muFillRepeats(lyrics) {
   let cur = null;
   const close = () => {
     if (!cur) return;
-    if (cur.lines.length) last.set(cur.fam, cur.lines.slice());
-    else if (cur.fill && last.has(cur.fam) && !/x\s*\d|반복|repeat/i.test(cur.tag)) out.splice(cur.at + 1, 0, ...last.get(cur.fam));
+    if (cur.sung) last.set(cur.fam, cur.lines.slice());
+    else if (cur.fill && last.has(cur.fam) && !/x\s*\d|반복|repeat/i.test(cur.tag)) {
+      const copy = last.get(cur.fam);
+      /* 이 후렴에 이미 부르는 사람 머리가 있으면 옮겨 오는 가사 앞의 머리는 빼고 넣는다 */
+      const from = cur.heads ? Math.max(0, copy.findIndex(line => !MU_TAG_LINE_RE.test(line))) : 0;
+      out.splice(cur.at + 1, 0, ...copy.slice(from));
+    }
     cur = null;
   };
   rows.forEach(raw => {
     const m = MU_TAG_LINE_RE.exec(raw.trim());
     if (m) {
       /* 구역 이름이 아닌 꼬리표([Both]·[기타 리프] 같은 부르는 사람·연주 지시)가 바로 이어지면 앞 구역의 머리다 — 빈 구역으로 보지 않는다 */
-      if (cur && !cur.lines.length && !muIsSectionTag(m[1])) { out.push(raw); cur.at = out.length - 1; return; }
+      if (cur && !cur.sung && !muIsSectionTag(m[1])) {
+        if (muIsSingerTag(m[1])) { cur.lines.push(raw.trim()); cur.heads++; }
+        out.push(raw); cur.at = out.length - 1; return;
+      }
+      /* 부른 줄 뒤의 부르는 사람 꼬리표(듀엣 후렴의 [Female])는 같은 구역 — 다시 채울 때 꼬리표째 옮긴다 */
+      if (cur && cur.sung && muIsSingerTag(m[1])) { cur.lines.push(raw.trim()); out.push(raw); return; }
       close();
       out.push(raw);
-      cur = { tag: m[1], at: out.length - 1, fam: muTagFamily(m[1]), fill: muIsChorusTag(m[1]), lines: [] };
+      cur = { tag: m[1], at: out.length - 1, fam: muTagFamily(m[1]), fill: muIsChorusTag(m[1]), lines: [], sung: 0, heads: 0 };
       return;
     }
-    if (cur && raw.trim()) cur.lines.push(raw.trim());
+    if (cur && raw.trim()) { cur.lines.push(raw.trim()); cur.sung++; }
     out.push(raw);
   });
   close();
@@ -10330,7 +10458,7 @@ function muFillRepeats(lyrics) {
    「고칠 것」은 객관적인 실수만, 취향은 「다듬을 것」. 사용자가 직접 쓴 줄은 잔소리하지 않고 메모만 한다. 만들기를 막는 것은 「가사 줄이기」뿐이다 ---------- */
 const MU_REPEAT_TAG_RE = /x\s*\d|×\s*\d|반복|repeat/i;
 const MU_REPEAT_LINE_RE = /^[(（]\s*(?:반복|repeat|x\s*\d|×\s*\d)[^)）]*[)）]$/i;
-const MU_ADLIB_RE = /^(?:o+h*|ah+|uh+|huh|hm+|yeah|yo|hey|la|na|woo+|whoa|ha)$/i;
+const MU_ADLIB_RE = /^(?:o+h*|a+h+|uh+|huh|h?m+|yeah|yo|hey|(?:la)+|(?:na)+|woo+|whoa|ha)$/i;   // lalala·nanana·mmm 도 추임새
 const MU_SYMBOL_RE = /[&%#@\/+=*^|<>]/;
 const MU_CLICHE_RE = /영원히|별처럼|눈물이 흘러|가슴이 아파|꿈을 향해|추억 속|햇살 같은|운명처럼|기적처럼|하늘 높이/g;
 const MU_PAREN_RE = /[(（][^)）]*[)）]/g;
@@ -10345,6 +10473,7 @@ function muLyricSections(lyrics) {
     const line = raw.trim();
     if (!line) return;
     const m = MU_TAG_LINE_RE.exec(line);
+    if (m && cur.tag && muIsSingerTag(m[1])) return;   // 부르는 사람 꼬리표는 구역을 나누지 않는다 (듀엣 후렴은 한 후렴)
     if (m && cur.tag && !cur.lines.length && !muIsSectionTag(m[1])) return;   // 빈 구역 밑의 지시 꼬리표는 머리 (muSongBars와 같게)
     if (m) { out.push(cur); cur = { tag: m[1].trim(), lines: [] }; return; }
     cur.lines.push(line);
@@ -10390,10 +10519,11 @@ function muSongChecks(b) {
   /* 부분(꼬리표) 단위 */
   sections.forEach(sec => {
     if (!sec.tag) return;
-    if (MU_REPEAT_TAG_RE.test(sec.tag) || (!sec.lines.length && /verse|chorus|hook|bridge|후렴|훅/.test(muTagHead(sec.tag)))) add(fixes, `[${sec.tag}] — 다시 부르는 후렴도 가사를 다 적기`);
+    if (MU_REPEAT_TAG_RE.test(sec.tag) || (!sec.lines.length && /verse|chorus|hook|bridge|후렴|훅|절|브릿지|브리지/.test(muTagHead(sec.tag)))) add(fixes, `[${sec.tag}] — 다시 부르는 후렴도 가사를 다 적기`);
+    if (sec.tag.length > 60) add(notes, `꼬리표가 길어요 — 30자 안으로 ([${sec.tag.slice(0, 16)}…])`);
   });
   if (sung.length >= 6 && !sections.some(sec => sec.tag)) add(fixes, '꼬리표가 없음 — [Verse]·[Chorus]로 나누기');
-  const verses = sections.filter(sec => /^(?:verse|절)/.test(muTagHead(sec.tag)) && sec.lines.length);
+  const verses = sections.filter(sec => /^(?:verse|절)/.test(muTagFamily(sec.tag)) && sec.lines.length);   // [1절]·[2절]도 (숫자를 뗀 이름으로)
   if (verses.length >= 2 && verses[1].lines.length >= 2) {
     const first = new Set(verses[0].lines.map(muLyricKey));
     if (verses[1].lines.filter(line => first.has(muLyricKey(line))).length * 2 >= verses[1].lines.length) add(fixes, '2절이 1절과 거의 같음 — 새 이야기로');
@@ -10447,6 +10577,16 @@ function muSongChecks(b) {
   res.notes = notes.slice(0, 10);
   return res;
 }
+/* 초 읽기: 90 · 「90」 · 「1:30」 · 「1분 30초」 · 「90초」. 못 읽으면 0 (빠진 것으로 묻는다) */
+function muParseSec(value) {
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+  const text = String(value == null ? '' : value).trim().toLowerCase();
+  let m = /^(\d{1,2}):([0-5]\d)$/.exec(text);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  m = /^(?:(\d{1,2})\s*(?:분|min(?:utes?)?|m)\s*)?(?:(\d{1,4}(?:\.\d+)?)\s*(?:초|sec(?:onds?)?|s)?)?\s*(?:정도|쯤|가량|안팎|내외)?$/.exec(text);
+  if (m && (m[1] || m[2])) return Math.round(Number(m[1] || 0) * 60 + Number(m[2] || 0));
+  return 0;
+}
 /* AI가 brief를 일부만 돌려줘도(예: "고마워요"에 {} 나 제목만) 지금까지 정한 것을 지우지 않는다:
    빠진 축·칸은 지난 값을 그대로 쓴다. 칸을 비우려면 ""를 보낸다. 칸 글을 axes 에 넣어 보내도 칸으로 받는다 */
 function muNormalizeBrief(raw, previous) {
@@ -10464,11 +10604,26 @@ function muNormalizeBrief(raw, previous) {
   };
   const rawAxes = isPlainObject(raw.axes) ? raw.axes : {};
   const rawSlots = isPlainObject(raw.slots) ? raw.slots : {};
+  /* 노래 → 배경음악 → 노래로 돌아와도 목소리·음색·부르는 방식·가사를 잃지 않게 노래 것만 따로 둔다 (수노에도 AI에도 가지 않는다) */
+  const stash = prev ? (prev.kind === 'song' ? { vocal: prev.axes.vocal, slots: Object.assign({}, prev.slots), lyrics: String(prev.lyrics || '').replace(MU_END_RE, ''), hook: prev.hook || '' } : prev.stash || null) : null;
   const mergedAxes = Object.assign({}, prev ? prev.axes : {});
+  if (stash && !mergedAxes.vocal && stash.vocal) mergedAxes.vocal = stash.vocal;
   Object.keys(rawAxes).forEach(id => { if (MU_AXIS.has(id) && rawAxes[id] != null) mergedAxes[id] = rawAxes[id]; });
-  const axes = muCleanAxes(mergedAxes);
+  /* 길이를 보기에 없는 초(「45」·45·「1:30」)로 보내면 몰래 자동으로 바꾸지 않고 「직접」 길이로 받는다 */
+  let lengthSec = 0;
+  if (rawAxes.length != null) {
+    const want = (Array.isArray(rawAxes.length) ? rawAxes.length : [rawAxes.length]).map(item => String(item == null ? '' : item).trim().toLowerCase());
+    if (!want.some(item => MU_AXIS.get('length').options.some(option => option.k === item))) {
+      const got = muParseSec(want[0]);
+      const same = MU_AXIS.get('length').options.find(option => option.sec === got);   // 「60초」는 1분 보기로
+      if (same) mergedAxes.length = [same.k];
+      else if (got) { lengthSec = got; mergedAxes.length = ['custom']; }
+    }
+  }
+  const axes = muCleanAxes(mergedAxes, prev ? prev.kind : '');
   const kind = axes.kind[0];
-  const mergedSlots = Object.assign({}, prev ? prev.slots : {});
+  const back = kind === 'song' && !!prev && prev.kind === 'bgm' && !!stash;   // 배경음악에서 노래로 돌아왔다
+  const mergedSlots = Object.assign({}, back ? stash.slots : {}, prev ? prev.slots : {});
   MU_SLOTS.forEach(slot => {
     /* 글·숫자·배열만 받는다 (true·{} 같은 값은 바뀐 것이 없는 것으로 본다) */
     const usable = value => typeof value === 'string' || typeof value === 'number' || Array.isArray(value);
@@ -10476,14 +10631,16 @@ function muNormalizeBrief(raw, previous) {
     if (usable(value)) mergedSlots[slot.id] = value;
   });
   const slots = muCleanSlots(mergedSlots, kind);
-  const sec = parseInt(String(pick('durationSec') == null ? '' : pick('durationSec')), 10);
+  /* durationSec 은 「90」·「1:30」·「1분 30초」 모두 받는다 (parseInt 로 「1:30」이 1초 → 10초 곡이 되지 않게) */
+  const sec = lengthSec || muParseSec(pick('durationSec'));
   /* 끝의 [End] 는 메이커가 끝맺음 칸을 보고 붙인다 (AI가 지난 가사를 그대로 돌려줘도 두 번 붙지 않게, 페이드 아웃으로 바꾸면 빠지게) — 지우고 나서 자른다 */
   /* 가사 손질 순서: 장식 기호 지우기 → 연주 설명 괄호를 꼬리표로 → [End] 떼기 → 빈 후렴 채우기 → 자르기(채운 뒤에 자른다) */
   let lyrics = '';
   if (kind === 'song') {
-    const rawLyrics = pickText('lyrics');
+    const rawLyrics = back && !pickText('lyrics').trim() ? stash.lyrics : pickText('lyrics');
     const deco = muStripDeco(rawLyrics);
-    const lyr = muStripCues(deco).trim().replace(MU_END_RE, '');
+    const said = muTalk.filter(m => m.role === 'user' && /\n/.test(String(m.text || '').trim())).map(m => String(m.text || '').replace(/\s+/g, '')).join('\n');
+    const lyr = muStripCues(deco, said).trim().replace(MU_END_RE, '');
     const filled = muFillRepeats(lyr);
     if (deco.replace(/\s+/g, '') !== rawLyrics.replace(/\s+/g, '')) muTidyNotes.push('♡·ㅋㅋ 같은 기호는 수노가 못 불러서 뺐어요');
     if (filled !== lyr) muTidyNotes.push('빈 후렴 꼬리표에 앞 후렴 가사를 채웠어요');
@@ -10499,11 +10656,12 @@ function muNormalizeBrief(raw, previous) {
     axes,
     slots,
     concept: muText(pickText('concept'), 120).replace(/\s+/g, ' '),   // 기획 한 줄·훅은 카드·대화·노래 영상 기획에만 쓰고 수노에는 가지 않는다
-    hook: kind === 'song' ? muText(pickText('hook'), 40).replace(/\s+/g, ' ') : '',
+    hook: kind === 'song' ? muText(back && !pickText('hook').trim() ? stash.hook : pickText('hook'), 40).replace(/\s+/g, ' ') : '',
     title: muText(pickText('title'), MU_LIMITS.title),
     lyrics,
-    detail: (d => (kind === 'bgm' ? muBgmClean(d) : d))(muText(pickText('detail'), 200).replace(/\s+/g, ' ')),
-    durationSec: sec > 0 ? sec : 0
+    detail: (d => (kind === 'bgm' ? muBgmClean(d) : d))(muCut(muText(pickText('detail'), 400).replace(/\s+/g, ' ').trim(), 200)),   // 낱말 가운데서 끊지 않는다
+    durationSec: sec > 0 ? sec : 0,
+    stash: kind === 'bgm' ? stash : null
   });
 }
 function muBriefReady(b) {
@@ -10530,7 +10688,7 @@ function muHttpError(status, data) {
   /* 서버가 한국어로 까닭을 말해 주면(오늘 한도 몇 번 · 너무 잦음 · 점검 중 등) 그 말을 쓴다. 401 은 언제나 「다시 로그인」 */
   const told = /[가-힣]/.test(serverText) ? serverText : '';
   const message = status === 401 ? MU_MSG.pass : (told || known[status] || serverText || `음악 서버가 요청을 받지 않았어요 (HTTP ${status}).`);
-  return muError(message, { status, relogin: status === 401 });
+  return muError(message, { status, relogin: status === 401, told: !!told });
 }
 async function muApi(method, path, body, pass) {
   const base = muProxy();
@@ -10565,6 +10723,7 @@ function muPlayer(key, src) {
   // 듣는 중이거나 듣다 멈춘 곳이 있으면 주소를 바꾸지 않는다 (바꾸면 처음으로 돌아간다). 끝까지 들었으면 완성본으로 바꾼다
   if (kept && (kept.src === src || !kept.node.paused || (kept.node.currentTime > 0 && !kept.node.ended))) return kept.node;
   const node = kept ? kept.node : document.createElement('audio');
+  if (!kept) node.addEventListener('play', () => muPlayers.forEach(other => { if (other.node !== node && !other.node.paused) other.node.pause(); }));   // 한 번에 한 곡만 (대화·목록 재생기 모두)
   node.controls = true; node.preload = 'none'; node.src = src;
   muPlayers.set(key, { node, src });
   return node;
@@ -10577,10 +10736,10 @@ function muTrack(scope, track, index, done) {
   wrap.appendChild(top);
   const src = track.audioUrl || track.streamUrl;
   if (src) wrap.appendChild(muPlayer(`${scope}|${track.id}`, src));
-  if (track.audioUrl) {
+  if (track.audioUrl && done) {   // 다 만들어지기 전 주소는 미리 듣기용이라 내려받기를 보이지 않는다
     // 수노 파일은 다른 주소라 브라우저가 바로 저장하지 않고 새 탭에서 열 수 있다 — 그때는 재생기의 ⋮ 메뉴로 저장
     const a = muEl('a', '', '⬇ 내려받기 (새 탭)');
-    a.title = '새 탭에서 열리면 재생기의 ⋮ 메뉴(또는 오른쪽 클릭)에서 저장하세요. 파일은 14일 동안 남아 있어요.';
+    a.title = '새 탭에서 열리면 재생기의 ⋮ 메뉴(또는 오른쪽 클릭)에서 저장하세요. 파일은 만든 날부터 14일쯤 남아 있어요.';
     a.href = track.audioUrl; a.target = '_blank'; a.rel = 'noopener';
     a.download = `${(track.title || 'suno').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'suno'}-${index + 1}.mp3`;
     wrap.appendChild(a);
@@ -10592,14 +10751,15 @@ function muTrack(scope, track, index, done) {
       const listed = muItems.find(item => item.taskId === taskId);
       const kind = job.kind || (listed && listed.kind) || '';
       const saved = muSavedLyrics(taskId) || {};
-      const plan = muEl('button', 'btn ghost mu-to-video', '🎞 이 노래로 영상 기획');
+      const what = kind === 'bgm' ? '음악' : '노래';
+      const plan = muEl('button', 'btn ghost mu-to-video', `🎞 이 ${muJosa(what, '으로', '로')} 영상 기획`);
       plan.type = 'button';
-      plan.title = '이 탭 안에서 이 노래에 맞춰 뮤직비디오를 기획하고 만들어요. 30초가 넘으면 45초씩 편으로 나눠요.';
+      plan.title = `이 탭 안에서 이 ${what}에 맞춰 영상을 기획하고 만들어요. 30초가 넘으면 45초씩 편으로 나눠요.`;
       /* 2026-12-07 사용자 결정: 자유대화로 보내지 않고 음악 탭 안에서 기획한다 (🎞 노래 영상 기획 스크립트 — 고장 나면 알리기만) */
       plan.addEventListener('click', () => {
         if (!window.SeedanceMVReady) { showToast('영상 기획을 불러오지 못했어요. 페이지를 새로 고쳐 주세요 — 노래는 그대로 쓸 수 있어요.', true); return; }
         window.dispatchEvent(new CustomEvent('seedance:mv-request', { detail: {
-          id: `${taskId}:${track.id}`, title: track.title || job.title || '노래', url: track.audioUrl, seconds: track.duration || 0,
+          id: `${taskId}:${track.id}`, title: track.title || job.title || what, url: track.audioUrl, seconds: track.duration || 0,
           /* 가사: 이 탭에서 만든 곡 → 이 브라우저에 적어 둔 것 → 수노가 돌려준 것 (배경음악은 가사 없음) */
           lyrics: kind === 'bgm' ? '' : String(job.lyrics || saved.lyrics || track.lyrics || '').replace(MU_END_RE, ''), style: job.style || saved.style || track.tags || '', instrumental: kind === 'bgm',
           ...(job.concept || saved.concept ? { concept: job.concept || saved.concept } : {})
@@ -10642,21 +10802,31 @@ function muRenderList() {
     list.appendChild(wrap);
   });
   $('muListCount').textContent = muItems.length ? `${muItems.length}개` : '';
-  $('muListNote').textContent = muListNote;
-  $('muEmpty').hidden = muItems.length > 0 || !!muListNote;
+  $('muListNote').textContent = muListLoading && !muItems.length && !muListNote ? '목록을 불러오는 중이에요…' : muListNote;
+  $('muEmpty').hidden = muItems.length > 0 || !!muListNote || muListLoading;   // 불러오는 동안 「없어요」를 먼저 보이지 않는다
+  /* 접은 곡의 목록 재생기는 버린다 (듣는 중이면 둔다) */
+  Array.from(muPlayers.keys()).forEach(key => {
+    if (!key.startsWith('rail|')) return;
+    const st = muOpen.get(key.split('|')[1]);
+    if ((!st || !st.open) && muPlayers.get(key).node.paused) muPlayers.delete(key);
+  });
 }
 async function muLoadList() {
   const seq = ++muListSeq, gen = muListGen;
   if (!muProxy()) { muItems = []; muListNote = '비밀번호로 로그인하면 팀이 만든 음악이 여기에 보여요.'; muRenderList(); return; }
+  muListLoading = true;
+  if (!muItems.length) muRenderList();
   try {
     const r = await muApi('GET', '/suno/list');
     if (seq !== muListSeq || gen !== muListGen) return;
-    muItems = (Array.isArray(r.items) ? r.items : []).filter(i => isPlainObject(i) && typeof i.taskId === 'string' && i.taskId).slice(0, 30)
-      .map(i => ({ taskId: i.taskId.slice(0, 120), kind: i.kind === 'song' ? 'song' : 'bgm', title: muText(i.title, MU_LIMITS.title), at: i.at }));
-    muListNote = '';
+    const all = (Array.isArray(r.items) ? r.items : []).filter(i => isPlainObject(i) && typeof i.taskId === 'string' && i.taskId);
+    muItems = all.slice(0, 30).map(i => ({ taskId: i.taskId.slice(0, 120), kind: i.kind === 'song' ? 'song' : 'bgm', title: muText(i.title, MU_LIMITS.title), at: i.at }));
+    muListNote = all.length > 30 ? `최근 30개만 보여요 (모두 ${all.length}개).` : '';   // 말없이 끊지 않는다
   } catch (e) {
     if (seq !== muListSeq || gen !== muListGen) return;
     muListNote = e.status === 401 ? '다시 로그인하면 목록이 보여요.' : '목록을 불러오지 못했어요. 잠시 뒤 「↻ 새로고침」을 눌러 주세요.';   // 조용히 작은 알림만
+  } finally {
+    if (seq === muListSeq) muListLoading = false;
   }
   muRenderList();
 }
@@ -10676,7 +10846,7 @@ async function muToggleItem(item) {
     Object.assign(next, muReadTask(r));
   } catch (e) {
     if (gen !== muListGen || muOpen.get(item.taskId) !== next) return;
-    next.loadError = e.status === 401 ? MU_MSG.pass : String(e.message || e);
+    next.loadError = e.status === 401 ? '로그인이 끝났어요. 다시 로그인한 뒤 이 곡을 눌러 주세요.' : String(e.message || e);
   }
   next.loading = false;
   muRenderList();
@@ -10697,36 +10867,50 @@ async function muPoll() {
   try { await muPollJobs(); } catch (e) { console.warn('[음악] 확인 오류:', e && e.message); }
   finally { muPolling = false; muSchedulePoll(); }
 }
+const muJobSig = job => JSON.stringify([job.status, job.done, job.failed, job.error, job.gaveUp, job.lost, job.warn, job.tracks.map(t => [t.id, t.title, t.audioUrl, t.streamUrl, t.duration])]);
 async function muPollJobs() {
   const gen = muTalkGen;   // 기다리는 동안 대화를 비웠으면(새 대화·로그아웃) 답을 버리고 더 묻지 않는다
   const ended = [], gaveUp = [];
+  let changed = false;
   for (const job of muActiveJobs()) {
-    if (Date.now() - job.started > MU_GIVE_UP_MS) { job.gaveUp = true; gaveUp.push(job); continue; }
+    const before = muJobSig(job);
+    if (Date.now() - job.started > MU_GIVE_UP_MS) { job.gaveUp = true; gaveUp.push(job); changed = true; continue; }
+    const passUsed = muPassQuiet();   // 기다리는 사이 다시 로그인했으면 옛 통행증의 401은 버린다
     try {
-      const r = await muApi('GET', `/suno/task?id=${encodeURIComponent(job.taskId)}`);
+      const r = await muApi('GET', `/suno/task?id=${encodeURIComponent(job.taskId)}`, null, passUsed);
       if (gen !== muTalkGen) return;
-      Object.assign(job, muReadTask(r));
+      const read = muReadTask(r);
+      if (!read.tracks.length && !read.done && job.tracks.length) read.tracks = job.tracks;   // 잠깐 빈 목록이 와도 듣던 미리 듣기를 지우지 않는다
+      Object.assign(job, read);
       job.errs = 0; job.warn = '';
       if (job.done || job.failed) ended.push(job);
     } catch (e) {
       if (gen !== muTalkGen) return;
       const message = redactSecret(String(e && e.message || e), muPassQuiet());
       /* 통행증 끝남 · 비밀번호 로그인이 아님 · 그 작업을 모름(4xx) 은 다시 물어도 같다 — 바로 까닭을 보인다. 잠깐 끊김은 다시 묻되 3번 넘으면 보인다 */
-      if (e.status === 401) job.lost = MU_MSG.pass;
+      if (e.status === 401) { if (muPassQuiet() === passUsed) job.lost = MU_MSG.pass; }
       else if (!muProxy()) job.lost = MU_MSG.needPw;
       else if (e.status >= 400 && e.status < 500 && e.status !== 429) job.lost = `상태를 확인하지 못했어요 (${message}).`;
       else if (++job.errs >= 3) job.warn = message;
     }
+    if (muJobSig(job) !== before) changed = true;
   }
   if (gen !== muTalkGen) return;
-  muRenderTalk();
-  if (gaveUp.length && typeof showToast === 'function') showToast(`🎵 「${gaveUp[0].title}」 확인을 멈췄어요 — 다 되면 왼쪽 「🎵 음악」 목록에 나와요`, true);
+  /* 바뀐 것이 있을 때만 다시 그린다 — 10초마다 통째로 그리면 듣던 자리·고르던 글·화면 읽기가 끊긴다 */
+  if (changed) muRenderTalk();
+  const statusFree = () => muShown() && !$('aiPanelMusic').dataset.view && !AITabs.isBusy();   // 노래 영상 기획을 보는 중이면 그쪽 상태 줄을 덮지 않는다
+  if (gaveUp.length) {
+    if (typeof showToast === 'function') showToast(`🎵 「${gaveUp[0].title}」 확인을 멈췄어요 — 다 되면 「🎵 음악」 목록에 나와요`, true);
+    if (statusFree()) setAIStatus('default', `「${gaveUp[0].title}」 확인을 멈췄어요. 다 되면 「🎵 음악」 목록에 나와요.`);
+  }
   if (ended.length) {
+    /* 목록에서 펼쳐 둔 같은 곡도 「아직 만드는 중」에서 바꾼다 */
+    ended.forEach(job => { const st = muOpen.get(job.taskId); if (st) Object.assign(st, { loading: false, loadError: '', done: job.done, failed: job.failed, error: job.error, tracks: job.tracks }); });
     const finished = ended.find(job => job.failed) || ended[ended.length - 1];   // 하나라도 실패면 실패를 알린다 (성공 알림에 묻히지 않게)
     const failedCount = ended.filter(job => job.failed).length;
     if (typeof showToast === 'function') showToast(failedCount ? `🎵 음악 ${failedCount}건을 만들지 못했어요${ended.length > failedCount ? ` (${ended.length - failedCount}건은 나왔어요)` : ''}` : '🎵 음악이 나왔어요', !!failedCount);
     /* 「만들기 시작했어요」 줄을 바꿔 둔다 — 이 탭을 보고 있고 다른 AI 작업이 없을 때만 (상태 줄은 탭들이 같이 쓴다) */
-    if (muShown() && !AITabs.isBusy()) setAIStatus(finished.failed ? 'error' : 'success', finished.failed ? '음악을 만들지 못했어요. 까닭은 대화에 남겼어요.' : '음악이 나왔어요 — 들어 보고 마음에 드는 걸 내려받으세요.');
+    if (statusFree()) setAIStatus(finished.failed ? 'error' : 'success', finished.failed ? '음악을 만들지 못했어요. 까닭은 대화에 남겼어요.' : '음악이 나왔어요 — 들어 보고 마음에 드는 걸 내려받으세요.');
     muLoadList();
   }
 }
@@ -10742,6 +10926,7 @@ async function muMake(again) {   // again: 지난 곡의 「다시 만들기」 
     setAIStatus('error', MU_MSG.needPw);
     return;
   }
+  if (muUnsure()) { setAIStatus('default', '방금 만들기가 접수됐는지 아직 몰라요. 「🎵 음악」 목록을 먼저 보고 잠시 뒤 다시 눌러 주세요.'); muLoadList(); return; }
   if (!again && muRecomputePause()) { setAIStatus('default', '새 카드를 확인한 뒤 다시 눌러 주세요.'); return; }   // 방금 새 카드를 붙였다 — 바로 이어진 누름(두 번 누르기·칩)은 버린다
   if (!again && !muBriefReady(muBrief)) { setAIStatus('error', '아직 정할 게 남았어요. 어떤 음악인지 대화로 마저 정해 주세요.'); $('muChatInput').focus(); return; }
   /* 카드를 낸 뒤 메이커 영상 길이를 바꿨으면 자동 길이를 다시 계산해 새 카드로 보이고 멈춘다 — 본 카드 그대로만 보낸다 (다음에 누르면 만든다) */
@@ -10787,10 +10972,15 @@ async function muMake(again) {   // again: 지난 곡의 「다시 만들기」 
     setAIStatus('loading', '수노에 만들기를 부탁하고 있습니다...');
     let r;
     try { r = await muApi('POST', '/suno/generate', muRequestBody(brief), pass); }
-    catch (e) { throw e.network ? muError(MU_MSG.unknown) : e; }
-    if (myGen !== muTalkGen) return;   // 기다리는 사이 대화를 비웠으면(로그아웃) 새 대화에 끼워 넣지 않는다 — 곡은 왼쪽 목록에 나온다
+    /* 끊김·관문 서버 오류(502·504 등 — 이미 수노에 닿았을 수 있다)는 「안 받았다」가 아니라 「모른다」 — 다시 눌러 두 번 내지 않게 */
+    catch (e) {
+      /* 중계 서버가 수노를 기다리다 끊은 504는 한국어로 말해 줘도 「모른다」다 — 서버의 말은 살리고 잠근다 */
+      if (e.network || e.status === 504 || (e.status >= 500 && !e.told)) throw muError(e.told ? String(e.message).replace(/왼쪽\s*/g, '') : MU_MSG.unknown, { unsure: true, status: e.status });
+      throw e;
+    }
+    if (myGen !== muTalkGen) return;   // 기다리는 사이 대화를 비웠으면(로그아웃) 새 대화에 끼워 넣지 않는다 — 곡은 「🎵 음악」 목록에 나온다
     const taskId = muText(String(r.taskId == null ? '' : r.taskId), 120);
-    if (!taskId) throw muError('서버가 작업 번호를 주지 않았어요. 잠시 뒤 왼쪽 「🎵 음악」 목록을 확인해 주세요.');
+    if (!taskId) throw muError('서버가 작업 번호를 주지 않았어요. 잠시 뒤 「🎵 음악」 목록을 확인해 주세요.', { unsure: true });
     const conceptNote = `${brief.concept || ''}${brief.hook ? ` · 훅 「${brief.hook}」` : ''}`.replace(/^ · /, '').slice(0, 300);   // 노래 영상 기획 AI에게 이벤트로만 넘긴다
     muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title, duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: brief.lyrics || '', style: brief.style || '', brief: Object.assign({}, brief), errs: 0, warn: '', concept: conceptNote });
     muSaveLyrics(taskId, brief.kind === 'song' ? brief.lyrics : '', brief.style, conceptNote);   // 배경음악도 기획 한 줄은 적어 둔다 (새로 고친 뒤 노래 영상 기획에 넘기게)
@@ -10810,9 +11000,11 @@ async function muMake(again) {   // again: 지난 곡의 「다시 만들기」 
     /* 실패하면 대화에 까닭을 남긴다 — 정한 음악은 그대로라 고쳐서 다시 할 수 있다 */
     onError(error) {
       if (myGen !== muTalkGen) return;
+      /* 접수됐는지 모르면 목록을 바로·20초 뒤 다시 보고, 30초 동안 만들기 단추를 잠근다 */
+      if (error && error.unsure) { muUnsureAt = Date.now(); muLoadList(); setTimeout(() => muLoadList(), 20000); setTimeout(() => muRenderGo(), MU_UNSURE_MS + 50); }
       muTalk.push({ role: 'assistant', note: true, text: `⚠ ${String(error && error.message || '음악을 만들지 못했어요.')}`, suggestions: error && error.relogin && window.SeedanceGate ? [ACT_RELOGIN] : [] });
     },
-    onFinally() { muThinking = ''; muRenderTalk(); muRenderGo(); }
+    onFinally() { muThinking = ''; if (myGen !== muTalkGen) setAIStatus('default', ''); muRenderTalk(); muRenderGo(); }
   });
 }
 
@@ -10829,10 +11021,12 @@ const MU_REVIEW_SKIP_MS = 150000;     // 첫 답에 이미 이만큼 걸렸으�
 const MU_REWRITE_BEFORE_MS = 180000;  // 이 시각(답 시작부터)이 지나면 고쳐 쓰지 않고 의견만
 const MU_SECOND_BEFORE_MS = 240000;   // 이 시각이 지나면 두 번째 검수 없이 메이커 점검으로만 받는다
 /* start(signal) 을 ms 까지만 기다린다 — 넘으면 요청을 끊고(callDeepSeek opts.signal) null. 실패도 null (버린 답에 요금이 계속 나가지 않게) */
-const muWithin = (start, ms) => {
+const muWithin = (start, ms, outer) => {   // outer: 이 턴의 신호 (로그아웃·새 대화면 함께 끊는다)
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);
-  return Promise.resolve().then(() => start(ctl.signal)).catch(() => null).finally(() => clearTimeout(timer));
+  const stop = () => ctl.abort();
+  if (outer) { if (outer.aborted) ctl.abort(); else outer.addEventListener('abort', stop, { once: true }); }
+  return Promise.resolve().then(() => start(ctl.signal)).catch(() => null).finally(() => { clearTimeout(timer); if (outer) outer.removeEventListener('abort', stop); });
 };
 /* 음악감독 검수 — 쓴 AI와 다른 눈으로 노래 기획서를 채점한다 (자기 글 편들기를 막으려고 따로 부르고, 쓴 AI의 reply는 보여 주지 않고, 메이커가 센 값을 붙인다).
    첫 글자 「[음악감독 검수]」는 시험의 가짜 서버가 알아보는 표시라 맨 앞에 둔다 */
@@ -10844,7 +11038,12 @@ const MU_CRITIC_SYSTEM = '[음악감독 검수] 너는 수노(Suno)로 만들 �
   + 'arc: 절은 작고 후렴이 가장 크며 브리지가 대비되는 것이 흐름 칸이나 짜임에 드러나는가(꼬리표 지시가 없다고 깎지 않는다), 2절이 1절보다 나아가는가, 쓰임·길이에 맞는 짜임인가(짧은 노래에 긴 전주나 여러 절이 없는가). '
   + '[메이커 점검] 줄의 「고칠 것」이 걸린 항목은 3점 이하로 매긴다 — 단 [의뢰]에서 사용자가 그렇게 해 달라고 했으면 깎지 않는다. 사용자가 직접 정하거나 쓴 것(장르·제목·가사 줄·목소리·길이)과 축 설정은 고칠 점으로 들지 않는다 — 길이가 안 맞으면 가사 양을 고치게 쓴다. 가사 줄 한도가 있으면 그 안에서 고치게 쓴다. 실제 가수·곡 이름과 남의 가사는 쓰지 않는다. '
   + '4점 미만인 항목마다 무엇을 어떻게 고칠지 부분 이름을 들어 한국어 한 줄씩 fixes에 쓴다(예: "[Chorus] 1·3째 줄을 훅으로 되풀이"). JSON만 답한다: {"scores":{"concept":1,"hook":1,"sing":1,"sound":1,"arc":1},"fixes":["[Chorus] 무엇을 어떻게"]}';
-const MU_OPENING = '영상 배경음악(가사 없음)이나 가사 있는 노래를 만들어요. 어디에 쓸지, 어떤 느낌인지 한 줄만 말해 주세요 — 바로 초안을 짜서 카드로 보여 드려요. 카드를 보고 「🎵 이대로 만들기」를 눌러야 만들어요 (한 번에 2곡).';
+const MU_OPENING = '영상 배경음악(가사 없음)이나 가사 있는 노래를 만들어요. 어디에 쓸지, 어떤 느낌인지 한 줄만 말해 주세요 — 바로 초안을 짜서 카드로 보여 드려요. 카드를 본 뒤 「🎵 이대로 만들기」를 누르거나 "이대로 만들어 줘"라고 말하면 만들어요 (한 번에 2곡).';
+/* AI가 make:true 라고 해도 사용자 말에 이 뜻이 있어야 바로 만든다 */
+const MU_MAKE_WORDS = /만들|생성|다시\s*만들|ㄱㄱ|고고|가자|시작|진행|돌려|뽑아|이대로|그대로|그걸로|확정|make|\bgo\b|start|\bok\b|오케이/i;
+const MU_NO_MAKE_RE = /만들기\s*전|만들지\s*(?:마|말)|아직/;
+const MU_YES_RE = /^(?:네|넵|넹|예|응|웅|좋아|좋아요|좋습니다|ㅇㅋ|ㅇㅇ|해\s*줘|해\s*주세요|부탁해요?|부탁드려요)[.!~\s]*$/;
+const muWantsMake = text => !MU_NO_MAKE_RE.test(text) && (MU_MAKE_WORDS.test(text) || MU_YES_RE.test(String(text).trim()));
 const MU_RULES = [
   '너는 짧은 영상에 쓸 음악을 함께 만드는 음악감독이다(화면 이름은 음악 도우미). 사용자는 개발자가 아닌 한국 사람이고 휴대폰으로도 쓴다. 한국어로, 짧고 친절한 해요체로, 어려운 말 없이 답한다. reply는 마크다운 없는 일반 텍스트로 짧게.',
   '만들 수 있는 것은 두 가지다: "bgm" = 영상 배경음악(가사·목소리 없는 연주곡), "song" = 가사 있는 노래. 음악은 수노(Suno) 최신 모델 V6로 만들고, 한 번 만들면 2곡이 나온다.',
@@ -11024,12 +11223,12 @@ const step = text => { muThinking = text; muRenderTalk(true); setAIStatus('loadi
 /* 한 번 검수 → 고칠 점이 있고(검수 불통과 또는 메이커 점검) 사용자가 아직 못 본 가사일 때만 한 번 고쳐 쓰기 → 나아졌을 때만 받는다.
    돌려주는 것: null(검수 못 함) 또는 { review, brief?, note? }. 고쳐 쓴 답의 make·ready·suggestions 는 읽지 않는다 — 만들기는 사용자 말로만 */
 async function muReviewLoop(credentials, ctx) {
-  const { content, think, gen, started, canRewrite } = ctx;
+  const { content, think, gen, started, canRewrite, signal: turn } = ctx;
   const base = muBrief, checks = muSongChecks(base);   // 고칠 것은 사용자 줄·제목만 없는 경우를 이미 뺐다
   const mainMs = Date.now() - started;
   if (mainMs > MU_REVIEW_SKIP_MS) return null;
   step('초안이 나왔어요 — 음악감독이 한 번 더 보고 있어요 (길어도 1분 안쪽)');
-  const first = await muWithin(signal => muCritique(credentials, base, think && mainMs <= 60000 ? 'low' : 'none', signal), MU_CRITIC_WAIT_MS);
+  const first = await muWithin(signal => muCritique(credentials, base, think && mainMs <= 60000 ? 'low' : 'none', signal), MU_CRITIC_WAIT_MS, turn);
   if (gen !== muTalkGen) return null;
   const needFix = (first && !first.pass) || checks.fixes.length > 0;
   if (!needFix) return first ? { review: first } : null;
@@ -11037,7 +11236,7 @@ async function muReviewLoop(credentials, ctx) {
   step('음악감독 지적대로 고치는 중이에요 — 길면 2분쯤 더 걸려요');
   const text = await muWithin(signal => callDeepSeek(credentials.apiKey, credentials.model,
     muApiMessages(true).concat([{ role: 'assistant', content }, { role: 'user', content: `${muContextBlock()}\n${muRewriteAsk(first, checks, base)}` }]),
-    think ? { effort: MU_EFFORT, maxTokens: 16000, signal } : { effort: 'none', temperature: 0.7, maxTokens: 16000, signal }), MU_REWRITE_WAIT_MS);
+    think ? { effort: MU_EFFORT, maxTokens: 16000, signal } : { effort: 'none', temperature: 0.7, maxTokens: 16000, signal }), MU_REWRITE_WAIT_MS, turn);
   if (gen !== muTalkGen) return null;
   const value = parseAIJson(String(text || '')).value;
   if (!isPlainObject(value) || !isPlainObject(value.brief)) return first ? { review: first } : null;
@@ -11047,7 +11246,7 @@ async function muReviewLoop(credentials, ctx) {
   let second = null;
   if (first && Date.now() - started < MU_SECOND_BEFORE_MS) {
     step('고친 곡을 음악감독이 다시 보고 있어요 (길어도 1분 안쪽)');
-    second = await muWithin(signal => muCritique(credentials, fixed, 'none', signal), MU_CRITIC_WAIT_MS);
+    second = await muWithin(signal => muCritique(credentials, fixed, 'none', signal), MU_CRITIC_WAIT_MS, turn);
     if (gen !== muTalkGen) return null;
   }
   const fixedChecks = muSongChecks(fixed).fixes.length;
@@ -11137,7 +11336,10 @@ function muCardBubble(entry) {
   const lintFixes = b.kind === 'song' ? muSongChecks(b).fixes : [];
   if (lintFixes.length) {
     const lint = muEl('div', `mu-lint${entry.lintOpen ? ' open' : ''}`, `⚠ 가사 점검 ${lintFixes.length}곳: ${lintFixes.join(' · ')}`);
-    lint.addEventListener('click', () => { entry.lintOpen = lint.classList.toggle('open'); });   // 만드는 중 10초마다 다시 그려도 펼친 채로
+    const toggle = () => { entry.lintOpen = lint.classList.toggle('open'); lint.setAttribute('aria-expanded', String(entry.lintOpen)); };   // 다시 그려도 펼친 채로
+    lint.tabIndex = 0; lint.setAttribute('role', 'button'); lint.setAttribute('aria-expanded', String(!!entry.lintOpen));   // 키보드로도 펼친다
+    lint.addEventListener('click', toggle);
+    lint.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); } });
     box.appendChild(lint);
   }
   if (b.kind === 'song' && b.lyrics) {
@@ -11174,7 +11376,7 @@ function muJobBubble(taskId, locked) {
     chips([ACT_AGAIN]);
     return box;
   }
-  if (job.lost) { box.textContent = `${label} — ${job.lost} 만든 곡은 왼쪽 「🎵 음악」 목록에 나와요.`; return box; }
+  if (job.lost) { box.textContent = `${label} — ${job.lost} 만든 곡은 「🎵 음악」 목록에 나와요.`; return box; }
   const playable = job.tracks.filter(t => t.audioUrl || t.streamUrl);
   if (!job.done && !job.gaveUp && !playable.length) {
     box.classList.add('typing');
@@ -11182,9 +11384,9 @@ function muJobBubble(taskId, locked) {
     box.appendChild(document.createTextNode(`음악을 만들고 있어요 — ${label} (보통 1~3분)${job.warn ? ` · 상태 확인이 잘 안 돼요: ${job.warn}` : ''}`));
     return box;
   }
-  box.appendChild(document.createTextNode(job.done && !playable.length ? `음악은 다 만들었는데 들을 파일을 받지 못했어요 — ${label}. 잠시 뒤 왼쪽 「🎵 음악」 목록에서 눌러 보세요.`
+  box.appendChild(document.createTextNode(job.done && !playable.length ? `음악은 다 만들었는데 들을 파일을 받지 못했어요 — ${label}. 잠시 뒤 「🎵 음악」 목록에서 눌러 보세요.`
     : job.done ? `음악이 나왔어요 — ${label}. 한 번에 ${playable.length}곡이 나왔어요. 들어 보고 마음에 드는 걸 내려받으세요.`
-    : job.gaveUp ? `아직 다 만들어지지 않았어요 — ${label}. 서버에서는 계속 만들고 있을 수 있어요. 다 되면 왼쪽 「🎵 음악」 목록에 나와요.`
+    : job.gaveUp ? `아직 다 만들어지지 않았어요 — ${label}. 서버에서는 계속 만들고 있을 수 있어요. 다 되면 「🎵 음악」 목록에 나와요.`
     : `만드는 중이에요 — ${label}. 먼저 들어 볼 수 있어요. 내려받기는 다 만들어지면 돼요.`));
   if (job.done && playable.length) box.appendChild(muEl('div', 'mu-listen', MU_LISTEN[job.kind] || MU_LISTEN.bgm));
   playable.forEach((track, index) => box.appendChild(muTrack(`chat|${taskId}`, track, index, job.done)));
@@ -11247,8 +11449,8 @@ function muRenderTalk(locked) {
 function muRenderGo(locked) {
   const isLocked = typeof locked === 'boolean' ? locked : AITabs.isBusy();
   const ready = muBriefReady(muBrief);
-  $('muGo').disabled = !ready || isLocked || muRecomputePause();
-  $('muGoNote').textContent = !muProxy() ? '만들기는 비밀번호 로그인 때만 돼요' : ready ? `${muBrief.title ? `「${muBrief.title}」 · ` : ''}${MU_KIND_KO[muBrief.kind]} · ${muLen(muBrief.duration)} · 한 번에 2곡 · 누르면 바로 만들어요` : '';
+  $('muGo').disabled = !ready || isLocked || muRecomputePause() || muUnsure();
+  $('muGoNote').textContent = !muProxy() ? '만들기는 비밀번호 로그인 때만 돼요' : muUnsure() ? '방금 만들기가 접수됐는지 확인하는 중 — 「🎵 음악」 목록을 먼저 보세요' : ready ? `${muBrief.title ? `「${muBrief.title}」 · ` : ''}${MU_KIND_KO[muBrief.kind]} · ${muLen(muBrief.duration)} · 한 번에 2곡 · 누르면 바로 만들어요` : '';
 }
 function muAutoGrow() {
   const input = $('muChatInput');
@@ -11258,6 +11460,8 @@ function muAutoGrow() {
 /* 지금 음악 대화를 비운다 (「＋ 새 대화」·로그아웃) — 답을 기다리던 대화와 만드는 중 확인은 버린다 */
 function muClearTalk() {
   muTalkGen++;
+  if (muTurnCtl) { muTurnCtl.abort(); muTurnCtl = null; }   // 답을 기다리던 DeepSeek 요청도 끊는다 (다음 사람이 AI 탭을 기다리지 않게)
+  muThinking = '';
   muTalk = []; muBrief = null; muCardSig = ''; muFailed = null;
   muReviewBase = null; muLastReview = null; muFocus = null; muTidyNotes = [];
   muJobs.clear();
@@ -11291,6 +11495,10 @@ async function muSend(presetText) {
   muAutoGrow();
   let wantMake = false;
   const myGen = muTalkGen;
+  const turn = new AbortController();
+  muTurnCtl = turn;
+  /* 실패하면 이 턴이 바꾼 정한 음악을 되돌린다 — 보이지 않은 카드로 🎵 이 켜지지 않게 */
+  const snap = { brief: muBrief, sig: muCardSig, base: muReviewBase, review: muLastReview };
   await runAIJob(async () => {
     const jobStart = Date.now();
     setAIStatus('loading', '음악 도우미가 깊이 생각하며 답하고 있습니다...');
@@ -11302,9 +11510,10 @@ async function muSend(presetText) {
       const last = attempt === 2;
       try {
         content = (await callDeepSeek(credentials.apiKey, credentials.model, muApiMessages(), think
-          ? { effort: MU_EFFORT, maxTokens: 16000 }
-          : { effort: 'none', temperature: 0.7, maxTokens: attempt === 1 ? 8000 : 16000 })).trim();
+          ? { effort: MU_EFFORT, maxTokens: 16000, signal: turn.signal }
+          : { effort: 'none', temperature: 0.7, maxTokens: attempt === 1 ? 8000 : 16000, signal: turn.signal })).trim();
       } catch (error) {
+        if (myGen !== muTalkGen) return;   // 로그아웃·새 대화로 끊었다 — 알리지 않고 끝낸다
         if (think && error && [400, 422].includes(error.status)) { noThink('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
         if (!last && error && error.code === 'length') {
           if (think) noThink('답이 길어 생각 없이 끝까지 다시 받고 있습니다...');
@@ -11344,7 +11553,9 @@ async function muSend(presetText) {
       const unseen = !muBrief || !hadCard || muBrief.kind !== prevKind || muBrief.lyrics.replace(MU_END_RE, '') !== prevLyrics
         || JSON.stringify(muRequestBody(muBrief)) !== prevBody;
       heldMake = payload.make === true && unseen;
-      wantMake = payload.make === true && !unseen && !fromChip;   // 칩(고칠 점·감독 지적·다른 방향)은 카드까지만 — 만들기는 사용자 말이나 「이대로 만들기」로만
+      /* 칩(고칠 점·감독 지적·다른 방향)은 카드까지만 — 만들기는 사용자 말이나 「이대로 만들기」로만.
+         AI가 make 라고 해도 사용자 말에 만들라는 뜻이 없으면(「템포만 봐 줘」) 만들지 않고 단추만 보인다 (돈이 드는 일) */
+      wantMake = payload.make === true && !unseen && !fromChip && muWantsMake(text);
       modelReady = payload.ready === true || payload.make === true;
     }
     /* 음악감독 검수: 첫 노래 카드·가사가 크게 바뀐 노래만. 만들라는 답에는 돌지 않는다 (카드를 보고 누르는 것이 유일한 멈춤) */
@@ -11354,7 +11565,7 @@ async function muSend(presetText) {
          안전한 까닭: 고쳐 쓰기는 사용자가 아직 못 본 가사일 때만 하고, 서명이 바뀌면 카드를 늘 새로 붙이며, 검수하는 답에서는 절대 만들지 않는다(wantMake면 돌지 않음) */
       const canRewrite = !hadCard || muBrief.lyrics.replace(MU_END_RE, '') !== prevLyrics;
       let result = null;
-      try { result = await muReviewLoop(credentials, { content, think, gen: myGen, started: jobStart, canRewrite }); } catch (error) { console.warn('[음악감독 검수] 건너뜀:', error && error.name); }
+      try { result = await muReviewLoop(credentials, { content, think, gen: myGen, started: jobStart, canRewrite, signal: turn.signal }); } catch (error) { console.warn('[음악감독 검수] 건너뜀:', error && error.name); }
       if (myGen !== muTalkGen) return;
       muReviewBase = muBrief;
       if (result) {
@@ -11395,21 +11606,30 @@ async function muSend(presetText) {
       if (myGen !== muTalkGen) return;
       muFailed = text;
       muFailedChip = fromChip;
+      muBrief = snap.brief; muCardSig = snap.sig; muReviewBase = snap.base; muLastReview = snap.review;
       const index = muTalk.indexOf(userMessage);
-      if (index !== -1) muTalk.splice(index, 1);
+      if (index !== -1) muTalk.splice(index);   // 보낸 말과 그 뒤에 붙은 것(반쯤 만든 답·카드)을 함께 거둔다
       if (!fromChip) input.value = text;
     },
-    onFinally() { muThinking = ''; muRenderTalk(); muRenderGo(); muAutoGrow(); input.focus(); }
+    onFinally() { if (muTurnCtl === turn) muTurnCtl = null; muThinking = ''; if (myGen !== muTalkGen) setAIStatus('default', ''); muRenderTalk(); muRenderGo(); muAutoGrow(); input.focus(); }
   });
   if (myGen !== muTalkGen) return;
   if (wantMake && muBriefReady(muBrief)) await muMake();
 }
 
 $('muGo').addEventListener('click', () => muMake());
-$('muRefresh').addEventListener('click', () => muLoadList());
+$('muRefresh').addEventListener('click', async () => {   // 누른 것이 보이게 — 불러오는 동안 글을 바꾸고, 다 되면 알린다
+  const btn = $('muRefresh');
+  if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = '↻ 불러오는 중…';
+  try { await muLoadList(); } finally { btn.disabled = false; btn.textContent = '↻ 새로고침'; }
+  if (muProxy() && !/못했|로그인/.test(muListNote) && typeof showToast === 'function') showToast(`🎵 목록을 새로 불러왔어요${muItems.length ? ` (${muItems.length}개)` : ''}`);
+});
 $('muChatSendBtn').addEventListener('click', () => muSend());
 $('muChatInput').addEventListener('keydown', event => {
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  /* 휴대폰(터치 화면)에서는 Enter가 줄바꿈 — 가사를 여러 줄로 쓸 수 있게. 보내기는 ↑ 단추 */
+  if (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches) return;
   event.preventDefault();   // 폼 제출(다른 탭의 Enter 동작)로 번지지 않게
   muSend();
 });
@@ -11418,7 +11638,7 @@ $('muResetBtn').addEventListener('click', () => {
   if (AITabs.isBusy()) return;
   muClearTalk();
   muRenderTalk(); muRenderGo();
-  setAIStatus('default', '음악 대화를 비웠어요. 만든 음악은 왼쪽 「🎵 음악」 목록에 그대로 있어요.');
+  setAIStatus('default', '음악 대화를 비웠어요. 만든 음악은 「🎵 음악」 목록에 그대로 있어요.');
 });
 function muShown() { const panel = $('aiPanelMusic'); return !!panel && !panel.hidden; }
 /* 로그아웃: 대화·정한 음악·목록을 비우고 확인을 멈춘다 — 같은 컴퓨터의 다음 사람에게 보이지 않게 */
@@ -11455,7 +11675,7 @@ AITabs.register({
   }
 });
 /* 시험 전용: 순수 도우미를 밖에서 부른다 (시험이 SeedanceTestPollMs 를 켜 둘 때만 — 실제 화면에는 없다) */
-if (window.SeedanceTestPollMs) window.__muTest = { muFillRepeats, muStripDeco, muSongBars, muTagHead, muHookSpan, muStyleCheck, muSongChecks, muReviewLine, muChangedRows, muLyricSections, muRewriteWhole, muExcludes, muNormalizeBrief };
+if (window.SeedanceTestPollMs) window.__muTest = { muFillRepeats, muStripDeco, muSongBars, muTagHead, muHookSpan, muStyleCheck, muSongChecks, muReviewLine, muChangedRows, muLyricSections, muRewriteWhole, muExcludes, muNormalizeBrief, muWantsMake };
 })();
 </script>
 
@@ -11479,6 +11699,9 @@ let pending = [];           // 보낼 사진 (data URL)
 let range = null;           // 막대에서 끄는 중인 구간 { start, end } (손을 떼면 엔진에 알린다)
 let progress = '';          // 영상 창이 알려 준 차례 한 줄
 let previewing = null;      // 이어보기 { parts, at }
+let draftFor = '';          // 가사·메시지 칸에 쓰던 글이 어느 곡의 것인지 (곡이 바뀌면 비운다)
+/* 엔진이 쓰는 곡 번호 (mv-open 처럼 120자·[\w.:-]만) — 엔진이 지금 이 곡을 열었는지 견준다 */
+const songKey = () => (song ? String(song.id == null ? '' : song.id).slice(0, 120).replace(/[^\w.:-]/g, '') : '');
 const fmt = sec => { const s = Math.max(0, Math.round(Number(sec) || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };   // 반올림 먼저 (59.6초 → 1:00)
 const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text != null) node.textContent = text; return node; };
 const send = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
@@ -11489,13 +11712,15 @@ function songSeconds() { const audio = $('mvAudio'); return (song && song.second
 function openSong(info) {
   song = info;
   pending = []; range = null; progress = ''; stopPreview();
+  /* 다른 곡을 열면 쓰던 가사·메시지를 비운다 — 앞 곡의 가사가 이 곡에 붙지 않게 */
+  if (draftFor !== String(info.id)) { $('mvLyrics').value = ''; $('mvInput').value = ''; draftFor = String(info.id); }
   try { sessionStorage.setItem(OPEN_KEY, JSON.stringify(info)); } catch (error) { /* 무시 */ }
   panel.dataset.view = 'video';
   view.hidden = false;
   rail.dataset.mv = '1';
   $('mvRail').hidden = false;
   const audio = $('mvAudio');
-  if (audio.dataset.src !== info.url) { audio.dataset.src = info.url || ''; if (info.url) audio.src = info.url; else audio.removeAttribute('src'); }
+  if (audio.dataset.src !== info.url) { audio.dataset.src = info.url || ''; if (info.url) audio.src = info.url; else { audio.removeAttribute('src'); audio.load(); } }   // load(): 앞 곡의 길이가 남지 않게
   if (!window.SeedanceMV) { render(); return; }
   send('seedance:mv-open', info);
   render();
@@ -11520,7 +11745,7 @@ $('mvBack').addEventListener('click', closeSong);
 $('mvReset').addEventListener('click', () => {
   const v = engine();
   if (!v || !v.open || v.busy) return;
-  if (!confirm('이 곡의 영상 기획(대화·기획 카드·편 프롬프트)을 지우고 처음부터 할까요? 다른 곡과 자유대화는 그대로예요.')) return;
+  if (!confirm('이 곡의 영상 기획(대화·기획 카드·편 프롬프트)을 지우고 처음부터 할까요? 이 곡의 편을 차례로 만드는 중이면 남은 편은 보내지 않고 멈춰요 (이미 보낸 편은 그대로 만들어져요). 다른 곡과 자유대화는 그대로예요.')) return;
   send('seedance:mv-reset');
 });
 window.addEventListener('seedance:logout', () => { if (song) closeSong(); });
@@ -11538,18 +11763,26 @@ function render() {
     ['mvSendBtn', 'mvFinalize', 'mvMake'].forEach(id => { $(id).disabled = true; });
     return;
   }
-  if (!v || !v.open) {
-    note.hidden = false;
+  /* 엔진이 아직 이 곡을 열지 않았으면(다른 곡을 연 채 AI 작업 중 등) 앞 곡의 대화·편·단추를 보이지 않고 기다린다 */
+  const here = !!(v && v.open && v.id === songKey());
+  ['mvRange', 'mvLog', 'mvSuggest'].forEach(id => { $(id).hidden = !here; });
+  view.querySelector('.mv-actions').hidden = !here;
+  if (!here) {
     note.textContent = v && v.wanted ? '다른 AI 작업이 끝나면 이 곡의 기획을 열어요…' : '';
     note.hidden = !note.textContent;
+    $('mvBoard').hidden = true;
+    $('mvLyricsBox').hidden = true;
+    $('mvPlanSlot').textContent = '';
+    ['mvInput', 'mvSendBtn', 'mvAttachBtn', 'mvReset', 'mvFinalize', 'mvMake'].forEach(id => { $(id).disabled = true; });
     return;
   }
   note.hidden = true;
   const busy = !!v.busy;
   const videos = v.finalized && v.parts && v.parts.length ? partVideos() : [];
   const sent = videos.some(item => item.job);
+  const making = videos.some(item => item.job && ACTIVE_STATES.includes(item.status));   // 지금 만드는 중인 편 (멈췄거나 실패한 편은 세지 않는다)
   const allDone = videos.length > 0 && videos.every(item => item.url && item.status === 'completed');
-  renderSteps(v, sent, allDone);
+  renderSteps(v, making, allDone);
   renderRange(v);
   renderLyricsBox(v);
   renderLog(v);
@@ -11558,7 +11791,10 @@ function render() {
   renderPlan();
   renderParts(v, busy, videos, allDone);
   $('mvReady').textContent = v.finalized
-    ? (allDone ? '다 됐어요 · 고칠 편은 「↻ 이 편만 다시 만들기」' : sent ? '만드는 중이에요 · 이 창을 닫아도 계속 만들어요' : `${v.parts.length}편 프롬프트 완성 · 고칠 게 있으면 말해 주세요`)
+    ? (allDone ? '다 됐어요 · 고칠 편은 「↻ 이 편만 다시 만들기」'
+      : making ? '만드는 중이에요 · 편을 차례로 이어 보내는 동안에는 이 페이지를 열어 두세요'
+      : sent ? '멈췄거나 못 만든 편이 있어요 · 「🎞 편 골라 다시 만들기」로 남은 편을 만들어요'
+      : `${v.parts.length}편 프롬프트 완성 · 고칠 게 있으면 말해 주세요`)
     : v.ready.text;
   const fin = $('mvFinalize');
   fin.textContent = v.finalized ? '🎬 다시 마무리' : v.plan && v.plan.total ? `🎬 마무리 (${(v.parts || []).length || partCount(v.plan.total)}편 한 번에)` : '🎬 마무리';
@@ -11726,7 +11962,11 @@ function commitRange() {
   let length = snapLength(range.end - range.start, total ? total - start : 0);
   if (total && start + length > total) length = Math.max(10, total - start);
   range = null;
-  send('seedance:mv-range', { start, end: start + length });
+  /* 마무리한 편이 있으면 묻는다 — 구간을 바꾸면 엔진이 옛 구간의 편 프롬프트를 지운다 (막대를 잘못 건드려 다 지워지지 않게) */
+  const v = engine();
+  const same = v && v.plan && v.plan.seconds && (v.plan.songStart || 0) === start && v.plan.seconds === length;
+  if (!same && v && v.parts && v.parts.length && !confirm('구간을 바꾸면 마무리한 편 프롬프트가 지워지고, 이미 만든 영상도 이 기획의 편에 더는 연결되지 않아요 (🎞 생성 결과에는 남아요). 새 구간으로 🎬 마무리를 다시 해야 해요. 바꿀까요?')) { render(); return; }
+  if (!same) send('seedance:mv-range', { start, end: start + length });
   render();
 }
 (() => {
@@ -11742,14 +11982,13 @@ function commitRange() {
     range = r;
     renderRange(v);
   };
+  /* 손잡이를 잡았을 때만 끈다 — 막대 빈 곳을 한 번 잘못 눌러 구간이 바뀌고 마무리한 편이 지워지지 않게.
+     잡기만 하고 움직이지 않으면 아무것도 바꾸지 않는다 (range 가 없으면 commitRange 가 그냥 돌아간다) */
   track.addEventListener('pointerdown', event => {
     if (!songSeconds() || (engine() || {}).busy) return;
-    const v = engine();
-    const r = currentRange(v);
-    const sec = secAt(event.clientX);
-    drag = event.target === $('mvHandleA') ? 'a' : event.target === $('mvHandleB') ? 'b' : Math.abs(sec - r.start) < Math.abs(sec - r.end) ? 'a' : 'b';
+    drag = event.target === $('mvHandleA') ? 'a' : event.target === $('mvHandleB') ? 'b' : '';
+    if (!drag) return;
     track.setPointerCapture(event.pointerId);
-    move(event.clientX);
   });
   track.addEventListener('pointermove', event => { if (drag) move(event.clientX); });
   const end = () => { if (!drag) return; drag = ''; commitRange(); };
@@ -11815,14 +12054,17 @@ function sendNow() {
   const text = input.value.trim();
   const v = engine();
   if (!v || !v.open || v.busy || (!text && !pending.length)) return;
-  send('seedance:mv-send', { text, images: pending.slice() });
+  const detail = { text, images: pending.slice() };
+  send('seedance:mv-send', detail);
+  /* 엔진이 받았을 때만 비운다 (detail.ok) — 사진 수·키·사진 모델·다른 곡이면 쓴 글과 사진을 그대로 둔다 */
+  if (!detail.ok) return;
   input.value = '';
   pending = [];
   renderAttach();
 }
 $('mvSendBtn').addEventListener('click', sendNow);
 $('mvInput').addEventListener('keydown', event => {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); event.stopPropagation(); sendNow(); }
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); event.stopPropagation(); sendNow(); }   // 229: 한글 조합 중 Enter
 });
 $('mvFinalize').addEventListener('click', () => send('seedance:mv-finalize'));
 
@@ -11847,6 +12089,7 @@ $('mvResults').addEventListener('click', () => { try { AITabs.select('results');
 function partVideos() { try { return window.SeedancePartVideos ? window.SeedancePartVideos() : []; } catch (error) { return []; } }
 const STATE_KO = { completed: '✅ 완성', queued: '⏳ 접수함', in_progress: '⏳ 만드는 중', processing: '⏳ 만드는 중', pending: '⏳ 기다리는 중', waiting: '⏳ 기다리는 중', failed: '⚠ 실패', nsfw: '⚠ 거절됨', canceled: '⚠ 취소됨', cancelled: '⚠ 취소됨' };
 const STATE_TONE = { completed: 'ok', failed: 'bad', nsfw: 'bad', canceled: 'bad', cancelled: 'bad' };
+const ACTIVE_STATES = ['queued', 'in_progress', 'processing', 'pending', 'waiting'];   // 아직 만드는 중 (영상 창의 ACTIVE 와 같다)
 function renderParts(v, busy, videos, allDone) {
   const box = $('mvParts');
   box.textContent = '';
@@ -11877,8 +12120,8 @@ function renderParts(v, busy, videos, allDone) {
   /* 차례 한 줄 — 편 이어 만들기면 영상 창이 알려 준 줄, 아니면 접수한 편의 완성 수 */
   const sent = videos.filter(item => item.job);
   const done = sent.filter(item => item.status === 'completed').length;
-  const line = progress || (sent.length ? `${v.parts.length}편 중 ${done}편 완성${done < sent.length ? ' — 만드는 중이에요 (편마다 몇 분~수십 분)' : ''}` : '');
-  $('mvProgressText').textContent = line ? `🎬 ${line}` : show ? `${v.parts.length}편 프롬프트 완성 — 한 번에 모든 편을 보내요` : '';
+  const line = progress || (sent.length ? `${v.parts.length}편 중 ${done}편 완성${sent.some(item => ACTIVE_STATES.includes(item.status)) ? ' — 만드는 중이에요 (편마다 몇 분~수십 분)' : ''}` : '');
+  $('mvProgressText').textContent = line ? `🎬 ${line}` : show ? `${v.parts.length}편 프롬프트 완성 — 「🎞 영상 만들기」 한 번으로 고른 편을 차례로 보내요` : '';
   $('mvResults').hidden = !line;
   const top = $('mvBoardMake');   // 마무리 직후 — 아래 단추 줄이 화면 밖이어도 여기서 바로 만든다
   top.hidden = !show || sent.length > 0;
@@ -11886,7 +12129,8 @@ function renderParts(v, busy, videos, allDone) {
   $('mvDone').hidden = !(show && allDone);
   if (!(show && allDone) && !previewing) $('mvPreview').hidden = true;
 }
-window.addEventListener('seedance:parts-progress', event => { progress = String((event.detail && event.detail.text) || ''); render(); });
+/* 차례 한 줄은 이 곡의 것만 (다른 곡을 차례로 만드는 중이면 이 곡에는 띄우지 않는다) */
+window.addEventListener('seedance:parts-progress', event => { const d = (event && event.detail) || {}; progress = song && d.ctx === `mv:${songKey()}` ? String(d.text || '') : ''; render(); });
 window.addEventListener('seedance:video-list', () => render());
 
 /* 편 한 번에 내려받기 — 「곡제목_01편.mp4」 순서 이름. 브라우저가 바로 못 받는 주소면 새 탭 링크로 */
@@ -12814,6 +13058,7 @@ const PREV_SECONDS = 15;
 const FAIL_STATES = ['failed', 'nsfw', 'canceled', 'cancelled'];
 let chainRun = null;   // 지금 차례로 만드는 중 { key, session, stop, text, wake }
 let chainError = '';   // 차례로 만들다 멈춘 까닭 (결과 탭 위에 남긴다)
+let chainErrorCtx = '';   // 그 까닭이 어느 기획(곡)의 것인지
 function chainOn() { return routeMode() === 'server' && !!helper.server && Array.isArray(helper.features) && helper.features.includes('prev-ref') && !!partsPlan && partsPlan.parts.length > 1; }
 function chainKey(plan) { let h = 5381; const s = plan.parts.map(partSig).join('|'); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return `c${h}`; }
 function readChains() {
@@ -12873,7 +13118,8 @@ function renderChain() {
   box.textContent = '';
   const running = !!chainRun && chainRun.session === session;
   const text = running ? chainRun.text : chainError;
-  try { window.dispatchEvent(new CustomEvent('seedance:parts-progress', { detail: { text: text || '', running } })); } catch (e) { /* 무시 */ }   // 음악 탭에 남아 있을 때 그 자리에 한 줄로
+  const ctx = running ? chainRun.ctx : chainErrorCtx;   // 어느 기획(곡)의 차례인지 — 음악 탭이 다른 곡에 띄우지 않게
+  try { window.dispatchEvent(new CustomEvent('seedance:parts-progress', { detail: { text: text || '', running, ctx: ctx || '' } })); } catch (e) { /* 무시 */ }   // 음악 탭에 남아 있을 때 그 자리에 한 줄로
   box.hidden = !text;
   if (!text) return;
   box.appendChild(el('span', '', `🎬 ${text}`));
@@ -13054,7 +13300,7 @@ async function generateParts() {
   const server = routeMode() === 'server';
   const chain = chained ? planJobs(partsPlan) : null;
   const record = chain || planJobs(partsPlan);   // 편마다 어느 작업인지 늘 적어 둔다 (음악 탭의 편 한 번에 내려받기·이어보기)
-  const run = { key: chain ? chain.key : '', session, stop: false, text: '', wake: null };
+  const run = { key: chain ? chain.key : '', ctx: String(partsPlan.ctx || ''), session, stop: false, text: '', wake: null };
   if (chained) { chainRun = run; chainError = ''; }
   const mine = creating = { session };
   let done = 0;
@@ -13143,7 +13389,7 @@ async function generateParts() {
     failure = error.changed ? head + String(error.message) : error.stopped ? `${head}멈췄어요 — 「🎞 만들기」에서 남은 편을 이어 만들 수 있어요.` : head + (server && error.unknown && !error.code
       ? '팀 영상 서버의 답을 받지 못해 이 편이 접수됐는지 모르겠어요. 「🎞 생성 결과」 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.'
       : String(error.message || error));
-    if (left) chainError = failure;
+    if (left) { chainError = failure; chainErrorCtx = run.ctx; }
     if (done || (server && error.unknown)) load();
   } finally {
     if (creating === mine) creating = null;
@@ -13425,6 +13671,8 @@ window.addEventListener('seedance:make-video', event => {
 /* 음악 탭이 편 완성 여부를 다시 보고 싶을 때 */
 window.addEventListener('seedance:video-refresh', () => { if (canUse()) load(); });
 /* 지금 편 목록(SeedanceVideoPlan)의 편마다 만든 영상 { n, status, url } — 음악 탭의 편 한 번에 내려받기·노래 입힌 이어보기 */
+/* 편 목록 { parts: [{ n, seconds, prompt }] } → 편 번호마다 작업 번호 — 대화 엔진이 다시 마무리 전에 만든 영상이 있는지 본다 */
+window.SeedancePartJobs = plan => (plan && Array.isArray(plan.parts) && plan.parts.length ? planJobs(plan).jobs : {});
 window.SeedancePartVideos = () => {
   let plan = null;
   try { plan = window.SeedanceVideoPlan ? window.SeedanceVideoPlan() : null; } catch (e) { plan = null; }
