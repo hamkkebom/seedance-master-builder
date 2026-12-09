@@ -54,6 +54,11 @@ jobs:
           # 먼저 ls 로 확인해서 그때는 이 단계가 실패하게 한다
           ls test/*.test.mjs > /dev/null
           node --test "test/*.test.mjs"
+      - name: Supabase 함수 시험 (대화 기록 — 가짜 DB로)
+        run: |
+          # convo.ts 는 지울 수 있는 타입 표기만 써서 Node 24 가 바로 돌린다. 진짜 DB·Supabase 에는 닿지 않는다
+          ls supabase/test/*.test.mjs > /dev/null
+          node --test "supabase/test/*.test.mjs"
       - name: 운영 파일 규칙 (판 번호 · Dockerfile · 로그인 도구 · Supabase 설정)
         if: success() || failure()   # 앞의 시험이 실패해도 이 규칙은 따로 알려 준다 (취소됐을 때만 건너뛴다)
         run: |

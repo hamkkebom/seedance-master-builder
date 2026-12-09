@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>메이커 대화 기록 보기 (관리자)</title>
+<style>
+  :root { --bg: #0f1420; --panel: #171e2e; --line: #2a3550; --text: #e6ebf5; --muted: #8b97b3; --ac: #6aa8ff; --user: #1f3a63; --ai: #20283b; --note: #3a3320; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.55 system-ui, -apple-system, "Malgun Gothic", sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0 0 4px; font-size: 18px; }
+  .sub { color: var(--muted); font-size: 12px; }
+  form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  input, select, button { font: inherit; color: var(--text); background: #0c111b; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  input[type=password] { width: 220px; }
+  input.url { width: 420px; max-width: 100%; }
+  button { cursor: pointer; background: #24324f; }
+  button.primary { background: var(--ac); color: #071226; border-color: var(--ac); font-weight: 700; }
+  button:disabled { opacity: .5; cursor: default; }
+  #state { padding: 8px 18px; color: var(--muted); min-height: 22px; }
+  #state.err { color: #ff8f8f; }
+  main { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; min-height: calc(100vh - 170px); }
+  #list { border-right: 1px solid var(--line); overflow: auto; max-height: calc(100vh - 170px); }
+  .row { padding: 9px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .row:hover, .row.on { background: #1b2438; }
+  .row .meta { font-size: 12px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; }
+  .row .first { margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 4px; background: #24324f; color: var(--text); font-size: 11px; }
+  .tag.make { background: #1e4d36; }
+  #more { margin: 10px 14px; }
+  #detail { padding: 14px 18px; overflow: auto; max-height: calc(100vh - 170px); }
+  .msg { margin: 6px 0; padding: 8px 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; max-width: 900px; }
+  .msg.user { background: var(--user); margin-left: 60px; }
+  .msg.assistant { background: var(--ai); margin-right: 60px; }
+  .msg.note { background: var(--note); font-size: 13px; }
+  .msg .who { font-size: 11px; color: var(--muted); display: block; margin-bottom: 2px; }
+  .files { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  details { margin: 6px 0; }
+  summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #0c111b; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12px; max-height: 420px; overflow: auto; }
+  h2 { font-size: 15px; margin: 18px 0 6px; }
+  .ev { padding: 6px 8px; border-left: 3px solid var(--ac); margin: 6px 0; background: #131a29; }
+  .empty { color: var(--muted); padding: 20px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } #list, #detail { max-height: none; } }
+</style>
+</head>
+<body>
+<!--
+  메이커 대화 기록 보기 — 관리자 전용 (2026-12-09)
+  · 팀원이 메이커 AI와 나눈 대화를 중계 서버(Supabase 함수 seedance-maker)의 /convo/export 로 읽어 온다
+  · 관리자 비밀번호(Supabase 비밀 값 MAKER_ADMIN_PASSWORD)가 있어야 열린다. 비밀번호는 이 페이지 메모리에만 두고 어디에도 저장하지 않는다
+  · 다섯 번 틀리면 15분 동안 잠긴다
+  · 기록 글은 모두 textContent 로만 화면에 넣는다 (기록 안의 글이 HTML 로 실행되지 않게)
+  열기: 이 파일을 브라우저로 열거나(파일 더블클릭), GitHub Pages 주소 뒤에 /tools/convo-viewer.html
+-->
+<header>
+  <h1>메이커 대화 기록 보기 <span class="tag">관리자</span></h1>
+  <div class="sub">팀원이 AI와 나눈 대화·최종 결과·만들기 기록이에요. 이름은 없고, 브라우저 번호로 같은 사람의 대화끼리 묶여요.</div>
+</header>
+<form id="f" autocomplete="off">
+  <label>중계 서버 주소 <input class="url" id="url" value="https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker"></label>
+  <label>관리자 비밀번호 <input type="password" id="pw" autocomplete="off" required></label>
+  <label>탭
+    <select id="tab">
+      <option value="">모두</option>
+      <option value="chat">💬 자유대화</option>
+      <option value="mv">🎞 노래 영상 기획</option>
+      <option value="board">🎨 콘티</option>
+      <option value="upgrade">🔁 영상 업그레이드</option>
+      <option value="music">🎵 음악</option>
+    </select>
+  </label>
+  <label>시작일 <input type="date" id="from"></label>
+  <label>끝일 <input type="date" id="to"></label>
+  <button class="primary" id="go" type="submit">불러오기</button>
+  <button id="dl" type="button" disabled>받은 기록 JSON으로 내려받기</button>
+</form>
+<div id="state">관리자 비밀번호를 넣고 「불러오기」를 누르세요.</div>
+<main>
+  <div id="list"></div>
+  <div id="detail"><div class="empty">왼쪽에서 대화를 고르세요.</div></div>
+</main>
+<script>
+(function viewer() {
+  const $ = id => document.getElementById(id);
+  const TAB_KO = { chat: '💬 자유대화', mv: '🎞 노래 영상 기획', board: '🎨 콘티', upgrade: '🔁 영상 업그레이드', music: '🎵 음악' };
+  const EVENT_KO = {
+    video_make: '🎞 영상 만들기를 눌렀다', video_finalize: '✅ 초안 확정', video_part: '🎞 편 영상 만들기', video_part_remake: '🔁 편 다시 만들기',
+    music_make: '🎵 음악 만들기', board_make: '🎨 콘티 그리기', upgrade_build: '🔁 영상 B 만들기'
+  };
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
+  const when = ms => ms ? new Date(ms).toLocaleString('ko-KR', { hour12: false }) : '';
+  let items = [], next = null, picked = null, busy = false;
+  function say(text, err) { $('state').textContent = text; $('state').className = err ? 'err' : ''; }
+
+  async function fetchPage(more) {
+    if (busy) return;
+    const base = $('url').value.trim().replace(/\/+$/, '');
+    const pw = $('pw').value;
+    if (!base || !pw) { say('주소와 관리자 비밀번호를 넣어 주세요.', true); return; }
+    const q = new URLSearchParams({ limit: '50' });
+    if ($('tab').value) q.set('tab', $('tab').value);
+    if ($('from').value) q.set('from', $('from').value);
+    if ($('to').value) q.set('to', $('to').value);
+    if (more && next) q.set('before', String(next));
+    busy = true; $('go').disabled = true;
+    say('불러오는 중…');
+    try {
+      const res = await fetch(`${base}/convo/export?${q}`, { headers: { Authorization: `Bearer ${pw}` }, cache: 'no-store' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((body && body.error && (body.error.message || body.error)) || `서버 답 ${res.status}`);
+      items = more ? items.concat(body.items || []) : (body.items || []);
+      next = body.next || null;
+      say(`${items.length}개 대화${next ? ' — 아래 「더 보기」로 더 불러올 수 있어요' : ''}`);
+      renderList();
+      if (!more) { picked = null; $('detail').textContent = ''; $('detail').append(el('div', 'empty', items.length ? '왼쪽에서 대화를 고르세요.' : '조건에 맞는 기록이 없어요.')); }
+    } catch (error) {
+      say(String(error && error.message || error), true);
+    } finally {
+      busy = false; $('go').disabled = false; $('dl').disabled = !items.length;
+    }
+  }
+
+  function renderList() {
+    const list = $('list');
+    list.textContent = '';
+    items.forEach(item => {
+      const row = el('div', `row${picked === item ? ' on' : ''}`);
+      const meta = el('div', 'meta');
+      meta.append(el('span', 'tag', TAB_KO[item.tab] || item.tab), el('span', '', when(item.updatedAt)), el('span', '', `말 ${item.turns}번`), el('span', '', `브라우저 ${String(item.browser || '').slice(0, 6)}`));
+      const events = (item.data && item.data.events) || [];
+      if (events.length) meta.append(el('span', 'tag make', `만들기 ${events.length}`));
+      const firstUser = ((item.data && item.data.messages) || []).find(m => m.role === 'user');
+      row.append(meta, el('div', 'first', firstUser ? firstUser.text : '(사용자 말 없음)'));
+      row.addEventListener('click', () => { picked = item; renderList(); renderDetail(item); });
+      list.append(row);
+    });
+    if (next) {
+      const more = el('button', '', '더 보기');
+      more.id = 'more';
+      more.type = 'button';
+      more.addEventListener('click', () => fetchPage(true));
+      list.append(more);
+    }
+  }
+
+  function jsonBlock(title, value, open) {
+    const box = el('details');
+    if (open) box.open = true;
+    box.append(el('summary', '', title), el('pre', '', JSON.stringify(value, null, 2)));
+    return box;
+  }
+
+  function renderDetail(item) {
+    const d = $('detail');
+    d.textContent = '';
+    const data = item.data || {};
+    d.append(el('div', 'sub', `${TAB_KO[item.tab] || item.tab}${item.ctx ? ` · ${item.ctx}` : ''} · 시작 ${when(item.startedAt)} · 마지막 ${when(item.updatedAt)} · 브라우저 ${item.browser}`));
+    d.append(el('h2', '', '대화'));
+    (data.messages || []).forEach(m => {
+      const box = el('div', `msg ${m.role}`);
+      box.append(el('span', 'who', m.role === 'user' ? '팀원' : m.role === 'assistant' ? 'AI' : '안내'), document.createTextNode(m.text || ''));
+      if (Array.isArray(m.files) && m.files.length) box.append(el('div', 'files', `첨부: ${m.files.map(f => `${f.name} (${f.type || '?'}, ${Math.round((f.size || 0) / 1024)}KB)`).join(', ')}`));
+      if (m.extra) box.append(jsonBlock('덧붙임 (카드·바뀐 점)', m.extra));
+      d.append(box);
+    });
+    const events = data.events || [];
+    d.append(el('h2', '', `만들기 기록 (${events.length})`));
+    if (!events.length) d.append(el('div', 'sub', '이 대화로는 아무것도 만들지 않았어요.'));
+    events.forEach(ev => {
+      const box = el('div', 'ev');
+      box.append(el('div', '', `${EVENT_KO[ev.type] || ev.type} · ${when(ev.at)}`), jsonBlock('내용 (모델·길이·보낸 프롬프트)', ev.detail));
+      d.append(box);
+    });
+    d.append(el('h2', '', '최종 결과'), jsonBlock('최종 결과 (마지막 프롬프트·기획)', data.final, true), jsonBlock('선택값', data.choices));
+  }
+
+  $('f').addEventListener('submit', event => { event.preventDefault(); fetchPage(false); });
+  $('dl').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `maker-convo-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+})();
+</script>
+</body>
+</html>
