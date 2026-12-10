@@ -406,6 +406,17 @@ for (const size of PHONES) {
     });
     expect(forced).toEqual({ actionFirst: true, longFits: true, height: 44 });
   });
+  test(`휴대폰 ${size.width}px: 「콘텐츠 입력」 칸은 어느 탭에서도 보이지 않고, 세부 파라미터 칸은 그대로 남는다`, async ({ page }) => {
+    /* 2026-12-10 사용자 결정 "콘텐츠 입력은 그냥 없애버려" */
+    await page.setViewportSize(size);
+    await openMaker(page);
+    for (const tab of ['#aiTabChat', '#aiTabUpgrade', '#aiTabBoard', '#aiTabMusic', '#aiTabResults']) {
+      await page.click(tab);
+      expect(await page.evaluate(() => getComputedStyle(document.querySelector('.params-axis[data-axis="content"]')).display), tab).toBe('none');
+    }
+    await page.click('#aiTabUpgrade');
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('.params-axis[data-axis="params"]')).display)).not.toBe('none');
+  });
 }
 
 test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — 입력창 글자·단추 높이·입력창 한 줄 배치가 그대로', async ({ page }) => {
@@ -426,4 +437,7 @@ test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — �
     };
   });
   expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true, suggestMax: 'none', hud: [], srcShown: true, tabText: true, chatTop: true });
+  /* 「콘텐츠 입력」 칸은 넓은 화면의 업그레이드 탭에서 그대로 보인다 */
+  await page.click('#aiTabUpgrade');
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('.params-axis[data-axis="content"]')).display)).not.toBe('none');
 });
