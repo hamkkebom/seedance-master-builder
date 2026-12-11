@@ -9671,27 +9671,36 @@ function normPart(raw) {
 }
 function applyPayload(payload) {
   const b = work.brief;
+  let counted = false;
   if (isObj(payload.brief)) {
     const p = payload.brief;
     if (typeof p.what === 'string' && p.what.trim()) b.what = txt(p.what, 400);
     if (typeof p.look === 'string' && p.look.trim()) b.look = txt(p.look, 300);
     if (RATIOS.includes(p.ratio)) b.ratio = p.ratio;
     const total = Math.round(Number(p.total)); if (total >= 5 && total <= 900) b.total = total;
-    const count = Math.round(Number(p.count)); if (count >= 1 && count <= 20) b.count = count;
+    const count = Math.round(Number(p.count)); if (count >= 1 && count <= 20) { b.count = count; counted = true; }
   }
   if (Array.isArray(payload.parts)) {
     const byNo = new Map(work.parts.map(part => [part.no, part]));
     payload.parts.map(normPart).filter(Boolean).forEach(part => byNo.set(part.no, part));
     work.parts = Array.from(byNo.values()).sort((x, y) => x.no - y.no);
+    /* 편을 늘리면서 편 수를 안 고쳤으면 늘어난 편을 버리지 않는다 */
+    if (!counted && b.count && work.parts.length) b.count = Math.max(b.count, work.parts[work.parts.length - 1].no);
   }
   if (b.count) work.parts = work.parts.filter(part => part.no <= b.count);
-  if (Array.isArray(payload.mats) && payload.mats.length) {
-    const old = new Map(work.mats.map(m => [m.name, m]));
-    const seen = new Set();
-    work.mats = payload.mats.filter(isObj).map(m => ({
-      kind: KIND_ORDER.includes(m.kind) ? m.kind : 'prop', name: txt(m.name, 40), look: txt(m.look, 500), voice: txt(m.voice, 200)
-    })).filter(m => m.name && !seen.has(m.name) && seen.add(m.name)).slice(0, 16)
-      .map(m => { const prev = old.get(m.name); return prev && prev.job ? Object.assign(m, { job: prev.job }) : m; });
+  /* 재료는 이름으로 합친다 — AI가 바뀐 재료만 보내도 나머지와 이미 그린 그림이 사라지지 않게. 빼는 것은 drop 으로만 */
+  if (Array.isArray(payload.mats)) {
+    payload.mats.filter(isObj).forEach(raw => {
+      const m = { kind: KIND_ORDER.includes(raw.kind) ? raw.kind : 'prop', name: txt(raw.name, 40), look: txt(raw.look, 500), voice: txt(raw.voice, 200) };
+      if (!m.name) return;
+      const at = work.mats.findIndex(old => old.name === m.name);
+      if (at === -1) { if (work.mats.length < 16) work.mats.push(m); }
+      else work.mats[at] = work.mats[at].job ? Object.assign(m, { job: work.mats[at].job }) : m;
+    });
+  }
+  if (Array.isArray(payload.drop)) {
+    const gone = payload.drop.map(name => txt(name, 40));
+    work.mats = work.mats.filter(m => !gone.includes(m.name));
   }
 }
 function stableJson(value) {
@@ -9706,9 +9715,13 @@ function usedMats(part) {
 }
 function partLines(part) { return part.shots.flatMap(shot => shot.says); }
 const storySig = () => stableJson([work.brief, work.parts]);
-const matSig = m => stableJson([work.brief.look, m.kind, m.name, m.look]);
-const boardSig = part => stableJson([work.brief.look, work.brief.ratio, part.sec, part.shots, usedMats(part).map(m => [m.name, m.job ? m.job.id : ''])]);
-const promptSig = part => stableJson([work.brief, part, usedMats(part).map(m => [m.kind, m.name, m.look, m.voice])]);
+const matSig = m => stableJson([work.brief.look, m.kind, m.name, m.look, m.kind === 'place' ? work.brief.ratio : '']);
+const boardSig = part => stableJson([work.brief.look, work.brief.ratio, part.sec, part.story, part.shots, usedMats(part).map(m => [m.name, m.job ? m.job.id : ''])]);
+const promptSig = part => {   // 그 편 + 이웃 편의 이음 샷 + 재료 이름 전체(이 편에 없어야 할 것)
+  const i = work.parts.indexOf(part), prev = work.parts[i - 1], next = work.parts[i + 1];
+  return stableJson([work.brief, part, usedMats(part).map(m => [m.kind, m.name, m.look, m.voice]), work.mats.map(m => m.name),
+    prev && prev.shots.length ? prev.shots[prev.shots.length - 1].what : '', next && next.shots.length ? next.shots[0].what : '']);
+};
 
 /* 샷 시간: 0초부터 편 길이까지 빈틈·겹침 없이, 한 샷 3~6초 */
 function shotIssues(part) {
@@ -9733,6 +9746,8 @@ function storyIssues() {
   if (work.brief.total && work.parts.length === count && sum !== work.brief.total) out.push(`편 길이를 더하면 ${sum}초인데 정한 전체 길이는 ${work.brief.total}초예요`);
   if (!work.mats.length) out.push('재료(인물·소품·장소) 목록이 아직 없어요');
   work.parts.forEach(part => part.uses.forEach(name => { if (!work.mats.some(m => m.name === name)) out.push(`${part.no}편에 나오는 「${name}」이(가) 재료 목록에 없어요`); }));
+  /* 영상 한 편에 붙이는 그림은 8장까지 (둘째 편부터는 앞 편 마지막 장면이 한 자리를 쓴다) */
+  work.parts.forEach((part, index) => { const room = MAX_ATTACH - (index ? 1 : 0), n = usedMats(part).length; if (n > room) out.push(`${part.no}편에 나오는 재료가 ${n}개예요 — 한 편에 ${room}개까지라, 그 편에 꼭 나오는 것만 남겨 주세요`); });
   return out;
 }
 function briefOk() { const b = work.brief; return !!(b.what && b.look && b.total > 0); }
@@ -9827,13 +9842,13 @@ function assemblePrompt(part, out) {
     attach.push({ label: `${m.name} (${KIND_KO[m.kind]})`, line: `only the appearance of ${ref && txt(ref.en, 300) ? txt(ref.en, 300) : `${m.name} — ${m.look}${m.voice ? `; voice: ${m.voice}` : ''}`}` });
   });
   if (attach.length > MAX_ATTACH) issues.push(`붙일 그림이 ${attach.length}장이에요 — 한 편에 ${MAX_ATTACH}장까지라, 이 편에 나오는 재료를 줄여 주세요`);
-  const shots = (Array.isArray(out.shots) ? out.shots : []).filter(isObj).map(shot => ({
-    from: Number(shot.from), to: Number(shot.to), cut: CUTS.includes(shot.cut) ? shot.cut : '', text: String(shot.text == null ? '' : shot.text).replace(/\s+/g, ' ').trim()
+  const shots = (Array.isArray(out.shots) ? out.shots : []).filter(isObj).map((shot, i) => ({
+    from: part.shots[i] ? part.shots[i].from : Number(shot.from), to: part.shots[i] ? part.shots[i].to : Number(shot.to), given: [Number(shot.from), Number(shot.to)], cut: CUTS.includes(shot.cut) ? shot.cut : '', text: String(shot.text == null ? '' : shot.text).replace(/\s+/g, ' ').trim()
   }));
   if (shots.length !== part.shots.length) issues.push(`샷 수가 달라요 (이야기 ${part.shots.length}개 · 프롬프트 ${shots.length}개)`);
   shots.forEach((shot, i) => {
     const want = part.shots[i];
-    if (want && (Math.abs(shot.from - want.from) > 0.01 || Math.abs(shot.to - want.to) > 0.01)) issues.push(`샷 ${i + 1}의 시간이 이야기와 달라요`);
+    if (want && !(Math.abs(shot.given[0] - want.from) <= 0.01 && Math.abs(shot.given[1] - want.to) <= 0.01)) issues.push(`샷 ${i + 1}의 시간이 이야기와 달라요`);
     if (i > 0 && !shot.cut) issues.push(`샷 ${i + 1}에 넘어가는 방법(hard cut·dissolve·seamlessly continue)이 없어요`);
     if (!shot.text) issues.push(`샷 ${i + 1}이 비어 있어요`);
   });
@@ -9843,7 +9858,7 @@ function assemblePrompt(part, out) {
     if (hits !== 1) issues.push(`대사 ${i + 1}번(「${line.text.slice(0, 16)}」)이 ${hits ? '여러 번 들어갔어요' : '빠졌어요'}`);
     body = body.split(tag).join(line.text);
   });
-  if (/\{L\d+\}/.test(body)) issues.push('이야기에 없는 대사 번호표가 남아 있어요');
+  if (/\{L\d+\}/.test(body + String(out.overall) + String(out.arc))) issues.push('이야기에 없는 대사 번호표가 남아 있어요');
   if (shots.length && !/\bhold/i.test(shots[shots.length - 1].text)) issues.push('마지막 샷에 "정면에서 잡고 유지(hold)"가 없어요');
   const absent = (Array.isArray(out.absent) ? out.absent : []).map(item => txt(item, 120)).filter(Boolean);
   const grade = txt(out.grade, 200), arc = txt(out.arc, 300), overall = txt(out.overall, 1500);
@@ -10353,11 +10368,11 @@ const RULES = [
   '[1 기획] brief: what(전하려는 내용), look(그림체 — 예: "극장용 3D 애니메이션", "실사 영화"), ratio("16:9"·"9:16"·"1:1"), total(전체 길이, 초), count(편 수). 빠진 것만 한 번에 한두 개 묻고, 정해지면 더 캐묻지 않는다.',
   '[2 이야기] 편마다 no, title, story(줄거리 두세 문장), feeling(그 편의 감정 흐름 한 문장), sec(그 편 길이 — 45 이하, 모든 편의 합이 total), uses(그 편에 나오는 재료 이름들), shots. shots는 0초부터 sec까지 빈틈·겹침 없이 잇고 한 샷은 3~6초다. 샷의 what에는 구도·렌즈가 아니라 화면에 보이는 행동과 감정을 쓴다 — "긴장한다" 대신 몸의 반응("침을 삼킨다"). says는 그 샷에서 하는 말 [{"who":"","text":""}]로, 한국어 그대로 쓰고 샷 길이 1초당 한글 4자 안쪽으로 한다. 내레이션은 who를 "내레이션", 노래 가사는 "노래"로 쓴다. 사용자가 준 대사·가사는 글자를 바꾸지 않는다.',
   '이야기를 쓸 때 지킬 것: 감정이 바뀌는 곳에는 그 원인이 되는 행동을 화면에 몇 초 넣는다. 대사 사이 간격을 현실적으로 둔다. 결과를 미리 보여 긴장감을 깨지 않는다. 앞 편의 끝과 다음 편의 처음이 이어지게 한다.',
-  '[재료] mats: 영상에 나오는 인물·소품·장소를 하나씩. kind("person"·"prop"·"place"), name, look(그림으로 그릴 수 있게 구체적으로 — 인물은 나이·머리·옷, 소품은 색·모양·크기, 장소는 공간·빛), voice(인물만 — 목소리 특징). 휴대폰 같은 소품도 빠뜨리지 않는다. 이야기를 쓸 때 함께 채운다. mats를 보낼 때는 전체 목록을 보내고, 바꾸지 않은 재료는 글자 하나 바꾸지 않고 그대로 다시 쓴다(글이 바뀌면 그림을 다시 그려야 한다).',
-  'parts는 바뀐 편만 보내도 된다(no로 구분한다). 편 수가 바뀌면 brief.count를 고친다. 바뀐 것이 없는 칸(brief·parts·mats)은 출력에서 뺀다.',
+  '[재료] mats: 영상에 나오는 인물·소품·장소를 하나씩. kind("person"·"prop"·"place"), name, look(그림으로 그릴 수 있게 구체적으로 — 인물은 나이·머리·옷, 소품은 색·모양·크기, 장소는 공간·빛), voice(인물만 — 목소리 특징). 휴대폰 같은 소품도 빠뜨리지 않는다. 이야기를 쓸 때 함께 채운다. mats는 새로 넣거나 바꾼 재료만 보내도 된다(name으로 구분한다). 바꾸지 않는 재료의 글은 건드리지 않는다 — 글이 바뀌면 그림을 다시 그려야 한다. 재료를 빼려면 drop에 이름을 넣는다.',
+  'parts는 바뀐 편만 보내도 된다(no로 구분한다). 편 수가 바뀌면 brief.count를 고친다. 한 편에 나오는 재료(uses)는 꼭 나오는 것만 7개 안쪽으로 적는다. 바뀐 것이 없는 칸(brief·parts·mats·drop)은 출력에서 뺀다.',
   '3단계부터 사용자가 그림을 보고 "가온 머리를 더 길게"처럼 말하면 해당 mats나 parts만 고치고, 무엇을 바꿨는지 말한 뒤 화면에서 다시 그리면 된다고 알려 준다. 콘티 그림은 영상에 붙이지 않는다 — 영상에는 재료 그림만 붙이고 콘티 내용은 프롬프트의 샷 목록 글로 옮긴다고 설명한다.',
   'reply는 일반 텍스트로 짧게 쓴다(마크다운 금지). 질문은 한 번에 한두 개. suggestions는 사용자가 바로 누를 짧은 답 0~3개.',
-  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"what":"","look":"","ratio":"16:9","total":45,"count":1},"parts":[{"no":1,"title":"","story":"","feeling":"","sec":45,"uses":["이름"],"shots":[{"from":0,"to":5,"what":"","says":[{"who":"","text":""}]}]}],"mats":[{"kind":"person","name":"","look":"","voice":""}]}'
+  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"what":"","look":"","ratio":"16:9","total":45,"count":1},"parts":[{"no":1,"title":"","story":"","feeling":"","sec":45,"uses":["이름"],"shots":[{"from":0,"to":5,"what":"","says":[{"who":"","text":""}]}]}],"mats":[{"kind":"person","name":"","look":"","voice":""}],"drop":[]}'
 ].join('\n');
 function contextBlock() {
   const a = work.audit && work.audit.sig === storySig() ? work.audit : null;
@@ -10434,6 +10449,8 @@ function renderTalk(locked) {
 }
 function render(locked) {
   const isLocked = typeof locked === 'boolean' ? locked : AITabs.isBusy() || busy;
+  /* 앞 단계 조건이 깨졌으면(재료를 다시 그리는 중 등) 그 단계로 돌아온다 — 깨진 채로 다음 단계가 끝난 것으로 보이지 않게 */
+  if (!isLocked && !thinking) { const back = settle(); if (back) { saveWork(); try { setAIStatus('default', back); } catch (e) { /* 안내 없이 */ } } }
   renderSteps(isLocked); renderStage(isLocked); renderGo(isLocked); renderTalk(isLocked);
 }
 function autoGrow() {
@@ -10534,7 +10551,14 @@ window.addEventListener('seedance:login', () => {
 // 시험·다른 스크립트에서 볼 수 있게 (만들지는 않음)
 window.SeedanceBoard = { layout: sheetLayout, steps: STEPS.slice(), work: () => JSON.parse(JSON.stringify(work)) };
 if (window.SeedanceTestPollMs) window.__sbTest = {
-  set(next) { work = Object.assign(blankWork(), next); work.parts = work.parts.map(normPart).filter(Boolean); saveWork(); render(); },
+  /* 시험용: next.step 앞 단계들은 통과한 것으로 채운다 (점검 통과 · 그림 있음) */
+  set(next) {
+    work = Object.assign(blankWork(), next); work.parts = work.parts.map(normPart).filter(Boolean);
+    if (work.step > 2 && !work.audit) work.audit = { sig: storySig(), gaps: [], at: Date.now(), skipped: false };
+    if (work.step > 3) work.mats.forEach(m => { if (!m.job) m.job = { id: `t-${m.name}`, at: Date.now(), url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', sig: matSig(m) }; });
+    if (work.step > 4) work.parts.forEach(part => { if (!work.boards[part.no]) work.boards[part.no] = { id: `t-b${part.no}`, at: Date.now(), url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', sig: boardSig(part) }; });
+    saveWork(); render();
+  },
   get: () => work, stepOk, storyIssues, shotIssues, assemblePrompt, matPrompt, sheetPrompt, writerInput, rules: () => RULES, apiMessages
 };
 

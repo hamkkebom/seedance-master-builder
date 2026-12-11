@@ -98,7 +98,7 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
       { reply: '기획이 정해졌어요. 아래 확인 단추를 눌러 주세요.', suggestions: ['좋아요'], brief: BRIEF },
       { reply: '2편으로 이야기를 썼어요.', suggestions: [], parts: [PART1, PART2], mats: MATS },
       { reply: '2편의 긴 샷을 둘로 나눴어요.', suggestions: [], parts: [PART2_FIXED] },
-      { reply: '순자의 카디건을 진한 보라로 바꿨어요. 다시 그려 주세요.', suggestions: [], mats: [{ ...MATS[0], look: '70대 초반 한국 할머니, 짧은 파마 머리, 진보라 카디건' }, MATS[1], MATS[2]] }
+      { reply: '순자의 카디건을 진한 보라로 바꿨어요. 다시 그려 주세요.', suggestions: [], mats: [{ ...MATS[0], look: '70대 초반 한국 할머니, 짧은 파마 머리, 진보라 카디건' }] }   // 바뀐 재료만 와도 나머지 재료와 그림은 그대로
     ],
     audits: [{ gaps: [{ part: 1, shot: 3, item: '대사 간격', problem: '전화를 받자마자 말한다', fix: '귀에 대고 1초 쉰다' }] }, { gaps: [] }],
     writer: goodWriter
@@ -251,8 +251,6 @@ test('콘티 탭: 프롬프트가 점검에 걸리면 무엇이 틀렸는지 보
   await page.evaluate(({ brief, part, mats }) => {
     const t = window.__sbTest;
     t.set({ step: 5, view: 5, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats });
-    const w = t.get();
-    w.mats.forEach((m, i) => { m.job = { id: `m${i}`, at: Date.now(), url: `https://cdn.example/m${i}.png`, sig: JSON.stringify(0) }; });
   }, { brief: BRIEF, part: PART1, mats: MATS });
   await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (1편)' }).click();
   const card = page.locator('#sbStage .sb-prompt[data-part="1"]');
@@ -296,6 +294,44 @@ test('콘티 탭: 뒤 단계에서 이야기를 고치면 이야기 단계로 �
   await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('1기획');
   await expect(page.locator('#sbChatLog')).toContainText('어떤 영상을 만들까요?');
   expect(await page.evaluate(() => localStorage.getItem('seedanceBoardWork'))).toBeNull();
+});
+
+test('콘티 탭: 프롬프트 단계에서 재료를 다시 그리면 재료 그림 단계로 돌아오고, 그 편의 콘티는 「내용이 바뀜」이 된다', async ({ page }) => {
+  await openWebMaker(page);
+  const sent = await fakeHelper(page);
+  page.on('dialog', dialog => dialog.accept());
+  await page.click('#aiTabBoard');
+  await page.evaluate(({ brief, part, mats }) => window.__sbTest.set({ step: 5, view: 5, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats }), { brief: BRIEF, part: PART1, mats: MATS });
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('5프롬프트');
+  await page.locator('#sbSteps li button').nth(2).click();
+  await page.locator('#sbStage .sb-mat[data-name="휴대폰"] button', { hasText: '다시 그리기' }).click();
+  await expect.poll(() => sent.boards.length).toBe(1);
+  /* 새 그림이 다 그려지기 전에도, 다 그려진 뒤에도 5단계는 끝난 것으로 보이지 않는다 */
+  await expect(page.locator('#sbStage .sb-mat[data-name="휴대폰"]')).toContainText('완료');
+  await expect(page.locator('#sbGo')).toHaveText('✓ 재료 그림 확인 — 콘티로');
+  await expect(page.locator('#sbSteps li button').nth(4)).toBeDisabled();
+  await page.click('#sbGo');
+  await expect(page.locator('#sbStage .sb-card[data-part="1"]')).toContainText('내용이 바뀜');
+  await expect(page.locator('#sbGo')).toBeDisabled();
+  await page.locator('#sbStage button', { hasText: '이 콘티 그대로 쓰기' }).click();
+  await expect(page.locator('#sbGo')).toBeEnabled();
+});
+
+test('콘티 탭: 편에 나오는 재료가 너무 많으면 이야기 단계에서 미리 잡는다 · AI가 샷 시간을 빼도 이야기의 시간을 쓴다', async ({ page }) => {
+  await openWebMaker(page);
+  const out = await page.evaluate(({ brief, part }) => {
+    const t = window.__sbTest;
+    const mats = Array.from({ length: 9 }, (_, i) => ({ kind: 'prop', name: `소품${i + 1}`, look: '작은 상자', voice: '' }));
+    t.set({ step: 2, view: 2, brief: { ...brief, total: 12, count: 1 }, parts: [{ ...part, uses: [] }], mats });
+    const many = t.storyIssues();
+    t.set({ step: 2, view: 2, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats: [{ kind: 'person', name: '순자', look: '할머니', voice: '' }, { kind: 'prop', name: '휴대폰', look: '흰색', voice: '' }, { kind: 'place', name: '거실', look: '거실', voice: '' }] });
+    const made = t.assemblePrompt(t.get().parts[0], { grade: 'a scene', overall: 'x', shots: [{ text: 'a' }, { cut: 'hard cut', text: 'b' }, { cut: 'hard cut', text: 'Sunja says: "{L1}" hold' }] });
+    return { many, text: made.text, issues: made.issues };
+  }, { brief: BRIEF, part: PART1 });
+  expect(out.many).toContain('1편에 나오는 재료가 9개예요 — 한 편에 8개까지라, 그 편에 꼭 나오는 것만 남겨 주세요');
+  expect(out.text).toContain('Shot 1 [0-4s]: a');
+  expect(out.text).not.toContain('NaN');
+  expect(out.issues).toContain('샷 1의 시간이 이야기와 달라요');
 });
 
 test('콘티 탭: 도우미가 옛 판이면 그림은 막고 설치 파일을 받게 한다 — 기획·이야기는 그대로 된다', async ({ page }) => {
