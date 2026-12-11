@@ -21,7 +21,12 @@ export const VOICE_MODEL = 'seed_audio_1_5';
 /* CLI 견적은 참조 영상 없이만 잴 수 있는데, 영상을 붙이면 실제로 더 든다
    (2026-12-09 실제 시험: 30초 영상 · 견적 8.09 → 실제 14.27 크레딧 = 1.76배). 모자라지 않게 1.8배로 보여 주고 한도도 그 값으로 센다 */
 export const VOICE_COST_SCALE = 1.8;
-export const VOICE_MAX_SECONDS = 30;   // 참조 영상이 받는 길이 (앞 편 영상과 같은 2~30초)
+/* 영상 길이를 그대로 따른다 (Happy Wan 한 편은 45초). 고정 30초 한도는 없앴다 — Seed Audio 1.5 는 한 번에 6분까지 만든다.
+   위 한도는 서버가 참조 영상을 다시 인코딩하는 시간(답할 기한 안) 때문에 둔다 */
+export const VOICE_MAX_SECONDS = 120;
+// 참조 영상을 만드는 프로그램에 주는 시간: 길수록 더 준다 (1080p 15초를 2코어로 약 11초 — 초당 2.5초로 넉넉히, 기본값보다 짧게는 안 준다)
+// 받기(75초) + 자르기가 답할 기한(200초) 안에 들도록 110초에서 멈춘다
+export const voiceCutMs = (seconds, baseMs) => Math.min(110_000, Math.max(baseMs, seconds * 2500));
 const VOICE_MIN_SECONDS = 2;
 const MAX_VOICE_PROMPT = 8000;
 const MAX_VOICE_BODY = 64 * 1024;
@@ -127,7 +132,7 @@ async function listWithVoices(ctx, call) {
 // 원본 영상을 받아 소리를 뺀 참조 영상으로 (앞 편 영상 자르기를 그대로 쓴다 — 끝 N초 = 영상 전체). 그 쪽의 문장(「앞 편 영상」)은 바꿔 답한다
 async function referenceClip(ctx, src, seconds, job) {
   try {
-    return await ctx.prevClips.make(safeUrl(src.result_url), seconds, { abandoned: () => job.abandoned });
+    return await ctx.prevClips.make(safeUrl(src.result_url), seconds, { abandoned: () => job.abandoned, timeoutMs: voiceCutMs(seconds, ctx.config.timing.ffmpegKillMs) });
   } catch (e) {
     if (e instanceof AppError && e.code === 'prev_fetch') throw fail('voice_fetch');
     if (e instanceof AppError && e.code === 'prev_cut') throw fail('voice_cut');

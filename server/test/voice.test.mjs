@@ -19,7 +19,7 @@ const TEXT = Object.freeze({
   id: '원본 영상 번호가 올바르지 않습니다.',
   missing: '원본 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
   pending: '영상이 다 만들어진 뒤에 목소리를 바꿀 수 있어요.',
-  long: '30초가 넘는 영상은 목소리를 바꿀 수 없어요.',
+  long: '2분이 넘는 영상은 목소리를 바꿀 수 없어요.',
   audioPending: '새 목소리가 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 눌러 주세요.',
   empty: '프롬프트가 비어 있습니다.',
   dash: '프롬프트는 -로 시작할 수 없습니다.',
@@ -118,6 +118,22 @@ describe('목소리 바꾸기 (/voice/* · /list 의 목소리 변경본 · /hea
     assert.ok(list.json.items.some((item) => item.job_type !== 'voice'), '영상 목록도 그대로 있다');
   });
 
+  it('영상 길이를 그대로 따른다: 45초 영상은 45초 전체를 참조 영상으로 붙이고, 자르는 시간도 길이만큼 더 준다', { timeout: 90000 }, async (t) => {
+    const world = fakeWorld();
+    const long = randomUUID();
+    const server = await launch(t, world, {
+      limits: { ...PARITY_LIMITS, jobCredits: 100000 },
+      scenario: { [`generate get ${long}`]: { out: srcRow(long, { job_type: 'happy_wan', params: { duration: 45, aspect_ratio: '16:9', prompt: 'x' } }) } },
+    });
+    const src = await server.request('GET', `/voice/source?id=${long}`);
+    assert.equal(src.json.duration, 45, '원본 길이를 줄이지 않고 알린다');
+    const r = await post(server, '/voice/generate', { source: long, prompt: uniquePrompt('Korean dubbing, 45 seconds. Speak only the dialogue.') });
+    assert.equal(r.status, 200, r.text);
+    const [cut] = world.runs;
+    assert.deepEqual(cut.args, tailArgv(45, cut.inputs[0], cut.output), '영상 전체(45초)를 소리 없이');
+    assert.equal(cut.timeoutMs, 110000, '길이만큼 더 주되(45초 × 2.5초) 답할 기한 안인 110초에서 멈춘다');
+  });
+
   it('크레딧 한도는 견적 × 1.8 로 센다 — 견적 6 이면 10.8 이라 한 건 한도 10 을 넘어 받지 않는다', { timeout: 60000 }, async (t) => {
     const world = fakeWorld();
     const server = await launch(t, world, { limits: { ...PARITY_LIMITS, jobCredits: 10 }, scenario: { [`generate get ${SRC}`]: { out: srcRow() }, 'generate cost': { out: { credits: 6 } } } });
@@ -133,7 +149,7 @@ describe('목소리 바꾸기 (/voice/* · /list 의 목소리 변경본 · /hea
     assert.equal(server.cliCalls().some((c) => c.argv.includes('--audio')), false);
   });
 
-  it('거절: 번호 · 프롬프트 · 원본 작업 상태 · 30초 넘는 영상 · ffmpeg 없음 — 받지도 만들지도 않는다', { timeout: 90000 }, async (t) => {
+  it('거절: 번호 · 프롬프트 · 원본 작업 상태 · 2분 넘는 영상 · ffmpeg 없음 — 받지도 만들지도 않는다', { timeout: 90000 }, async (t) => {
     const world = fakeWorld();
     const making = randomUUID(), long = randomUUID(), board = randomUUID();
     const server = await launch(t, world, {
@@ -141,7 +157,7 @@ describe('목소리 바꾸기 (/voice/* · /list 의 목소리 변경본 · /hea
       scenario: {
         [`generate get ${SRC}`]: { out: srcRow() },
         [`generate get ${making}`]: { out: srcRow(making, { status: 'in_progress', result_url: null }) },
-        [`generate get ${long}`]: { out: srcRow(long, { job_type: 'happy_wan', params: { duration: 45, prompt: 'x' } }) },
+        [`generate get ${long}`]: { out: srcRow(long, { job_type: 'happy_wan', params: { duration: 121, prompt: 'x' } }) },
         [`generate get ${board}`]: { out: srcRow(board, { job_type: 'gpt_image_2_6' }) },
       },
     });
@@ -153,7 +169,7 @@ describe('목소리 바꾸기 (/voice/* · /list 의 목소리 변경본 · /hea
       ['없는 작업', { source: FAKE.missing, prompt: 'p' }, 400, TEXT.missing],
       ['콘티 그림', { source: board, prompt: 'p' }, 400, TEXT.missing],
       ['아직 만드는 중', { source: making, prompt: 'p' }, 409, TEXT.pending],
-      ['45초 영상', { source: long, prompt: 'p' }, 400, TEXT.long],
+      ['2분 넘는 영상', { source: long, prompt: 'p' }, 400, TEXT.long],
     ];
     for (const [name, body, status, text] of rows) {
       world.reset();

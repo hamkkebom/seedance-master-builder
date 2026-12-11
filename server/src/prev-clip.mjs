@@ -82,7 +82,8 @@ export function createPrevClipper({ command, fetchVideo, run = runProgram, timeo
 
   // 앞 편 영상(url)의 끝 seconds 초 → { path, cleanup }. 실패하면 목록의 오류를 던지고 만든 파일은 모두 지운다.
   // abandoned() 가 참이면(답할 기한이 지났다) 받은 뒤 자르지 않고 그만둔다
-  async function make(url, seconds, { abandoned = () => false } = {}) {
+  // timeoutMs: 이 한 번만 자르는 시간을 달리 줄 때 (목소리 바꾸기 — 영상 전체를 다시 인코딩한다)
+  async function make(url, seconds, { abandoned = () => false, timeoutMs: cutMs = timeoutMs } = {}) {
     if (!usable) throw fail('prev_unsupported');
     if (active >= maxActive) throw fail('busy');
     let dir;
@@ -109,7 +110,7 @@ export function createPrevClipper({ command, fetchVideo, run = runProgram, timeo
       const watch = setInterval(() => { if (abandoned()) ctrl.abort(); }, 1000);
       watch.unref();
       let r;
-      try { r = await run(command, tailArgs(source, clip, seconds), { timeoutMs, signal: ctrl.signal }); } finally { clearInterval(watch); running.delete(ctrl); }
+      try { r = await run(command, tailArgs(source, clip, seconds), { timeoutMs: cutMs, signal: ctrl.signal }); } finally { clearInterval(watch); running.delete(ctrl); }
       if (abandoned()) throw fail('busy');
       try { rmSync(source, { force: true }); } catch { /* 폴더째 지울 때 다시 지운다 */ }   // 큰 원본은 자른 즉시 지운다
       let bytes = 0;

@@ -108,7 +108,7 @@ export const INPUT = Object.freeze({
   voice_id: '원본 영상 번호가 올바르지 않습니다.',
   voice_missing: '원본 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
   voice_pending: '영상이 다 만들어진 뒤에 목소리를 바꿀 수 있어요.',
-  voice_long: '30초가 넘는 영상은 목소리를 바꿀 수 없어요.',
+  voice_long: '2분이 넘는 영상은 목소리를 바꿀 수 없어요.',
   voice_audio_pending: '새 목소리가 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 눌러 주세요.',
 });
 export const photoCountText = (max) => `참조 사진은 ${max}장까지예요.`;
