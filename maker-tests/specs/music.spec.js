@@ -29,7 +29,7 @@ const withSlots = (brief, slots, more = {}) => Object.assign({}, brief, { slots:
 /* 가짜 중계 서버: 비밀번호 로그인 · DeepSeek(서버 경유) · 수노(/suno/*) — 받은 요청을 모두 적어 둔다 */
 async function fakeRelay(page, opts = {}) {
   const st = {
-    replies: opts.replies || [BGM_REPLY], chats: [], calls: [], generate: [], tasks: 0, lists: 0,
+    replies: opts.replies || [BGM_REPLY], chats: [], calls: [], generate: [], extend: [], extendCode: opts.extendCode || 200, tasks: 0, lists: 0,
     status: opts.status || { configured: true, credits: 1234, usedToday: 3, dailyLimit: 20 },
     statusCode: opts.statusCode || 200, generateCode: opts.generateCode || 200, generateError: opts.generateError || '',
     stage: 'pending', taskFailed: !!opts.taskFailed, items: [],
@@ -59,6 +59,11 @@ async function fakeRelay(page, opts = {}) {
       st.generate.push(JSON.parse(req.postData() || '{}'));
       if (st.generateCode !== 200) return json({ error: { message: st.generateError || `generate ${st.generateCode}` } }, st.generateCode);
       return json({ taskId: `task-${st.generate.length}`, usedToday: 4, dailyLimit: 20 });
+    }
+    if (path === '/suno/extend') {   // 끝부분 다시 만들기
+      st.extend.push(JSON.parse(req.postData() || '{}'));
+      if (st.extendCode !== 200) return json({ error: { message: st.extendCode === 404 ? '없는 경로입니다.' : `extend ${st.extendCode}` } }, st.extendCode);
+      return json({ taskId: `redo-${st.extend.length}`, usedToday: 5, dailyLimit: 20 });
     }
     if (path === '/suno/task') {
       st.tasks++;
@@ -2014,4 +2019,83 @@ test('음악 탭: 보통 말에는 가사 알림이 없고 메이커 기획은 �
     window.__muTest.muPastedLyricLines('잔잔한 배경음악'),
     window.__muTest.muPastedLyricLines('첫째, 이 영상은 할머니가 아침에 일어나서 혼자 밥을 먹는 장면으로 시작하는 삼십 초짜리 광고입니다.\n둘째, 음악은 처음부터 끝까지 잔잔하게 깔리다가 마지막 장면에서만 살짝 밝아지면 좋겠습니다.\n셋째, 목소리는 넣지 말아 주세요. 나레이션이 따로 들어갈 예정이라 겹치면 안 됩니다.\n넷째, 길이는 영상보다 조금 길게 부탁드립니다. 편집할 때 잘라서 쓸 생각입니다.')
   ])).toEqual([4, 0, 0]);
+});
+
+/* ✂ 끝부분만 다시 만들기 (2026-12-11 팀 제보: 「마지막만 고치려는데 통째로 새 노래가 나온다」) */
+test('음악 탭: 「끝부분만 다시 만들기」는 고른 초 뒤만 새로 부탁하고(/suno/extend), 통째로 새로 만들지 않는다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const st = await setup(page, { replies: [
+    { reply: '가사를 써 봤어요.', suggestions: [], brief: SONG, ready: true, make: false },
+    { reply: '네, 이대로 만들게요.', suggestions: [], brief: SONG, ready: true, make: true }
+  ] });
+  await talkUntilCard(page, '할머니께 드리는 따뜻한 노래 만들어 줘');
+  await page.fill('#muChatInput', '좋아요, 만들어 줘');
+  await page.locator('#muChatInput').press('Enter');
+  await expect.poll(() => st.generate.length).toBe(1);
+  const job = page.locator('#muChatLog .mu-job').first();
+  await expect(job.locator('.mu-redo-open')).toHaveCount(0);          // 다 만들어지기 전에는 없다
+  st.stage = 'done';
+  await expect(job).toContainText('음악이 나왔어요');
+  const track = job.locator('.mu-track').first();
+  const open = track.locator('.mu-redo-open');
+  await expect(open).toHaveText('✂ 끝부분만 다시 만들기');
+  await expect(track.locator('.mu-redo')).toBeHidden();
+  await open.click();
+  await expect(track.locator('.mu-redo')).toBeVisible();
+  await expect(track.locator('.mu-redo')).toContainText('이 곡은 1분 35초예요');
+  await expect(track.locator('.mu-redo-at')).toHaveAttribute('max', '94');
+
+  /* 초·가사가 없거나 곡 길이를 넘으면 보내지 않는다 */
+  await track.locator('.mu-redo-go').click();
+  await track.locator('.mu-redo-at').fill('200');
+  await track.locator('.mu-redo-go').click();
+  await track.locator('.mu-redo-at').fill('70');
+  await track.locator('.mu-redo-go').click();                         // 노래인데 새 가사가 없다
+  await page.waitForTimeout(200);
+  expect(st.extend).toHaveLength(0);
+
+  /* 「지금 듣는 곳」: 재생기가 멈춘 초가 들어간다 */
+  await track.locator('audio').evaluate(node => Object.defineProperty(node, 'currentTime', { value: 61.7, configurable: true }));
+  await track.locator('.mu-redo-here').click();
+  await expect(track.locator('.mu-redo-at')).toHaveValue('61');
+
+  await track.locator('.mu-redo-lyrics').fill('[Outro]\n천천히 함께 걸어요');
+  await track.locator('.mu-redo-go').click();
+  await expect.poll(() => st.extend.length).toBe(1);
+  /* 원래 곡 번호·고른 초·새 끝부분 가사만 — 스타일·목소리·모델은 원래 곡의 것 */
+  expect(st.extend[0]).toEqual({ taskId: 'task-1', audioId: 'task-1-t1', continueAt: 61, title: '노을 산책 1', style: SONG_STYLE, lyrics: '[Outro]\n천천히 함께 걸어요', vocalGender: 'f', model: 'V6' });
+  expect(st.generate).toHaveLength(1);                                // 통째로 새로 만들지 않았다
+  await expect(page.locator('#aiStatus')).toContainText('끝부분을 다시 만들기 시작했어요');
+  await expect(page.locator('#aiStatus')).toContainText('오늘 팀 5/20');
+
+  /* 새 곡은 대화에 따로 나온다 — 「같은 설정으로 다시」·고칠 점 칩은 없다 (누르면 통째로 새 곡이 되니까) */
+  const redo = page.locator('#muChatLog .mu-job[data-task="redo-1"]');
+  await expect(redo).toContainText('61초부터 다시');
+  await expect(redo).toContainText('음악이 나왔어요');
+  await expect(redo.locator('audio').first()).toHaveAttribute('src', 'https://cdn.suno.example/redo-1-1.mp3');
+  await expect(redo.locator('.ai-chip')).toHaveCount(0);
+  await expect(job.locator('.ai-chip', { hasText: '다시 만들기' })).toBeVisible();   // 원래 곡의 칩은 그대로
+  await expect(job.locator('.mu-track').first().locator('.mu-redo')).toBeHidden();  // 보낸 칸은 닫히고 비워진다
+  expect(errors).toEqual([]);
+});
+
+test('음악 탭: 끝부분 다시 만들기 — 배경음악은 가사 없이 보내고, 서버가 옛 판이면 까닭을 말한다', async ({ page }) => {
+  const st = await setup(page, { extendCode: 404 });
+  await talkUntilCard(page);
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' }).click();
+  await expect.poll(() => st.generate.length).toBe(1);
+  st.stage = 'done';
+  const job = page.locator('#muChatLog .mu-job').first();
+  await expect(job).toContainText('음악이 나왔어요');
+  const track = job.locator('.mu-track').nth(1);
+  await track.locator('.mu-redo-open').click();
+  await expect(track.locator('.mu-redo-lyrics')).toHaveCount(0);      // 배경음악에는 가사 칸이 없다
+  await track.locator('.mu-redo-at').fill('80');
+  await track.locator('.mu-redo-go').click();
+  await expect.poll(() => st.extend.length).toBe(1);
+  expect(st.extend[0]).toEqual({ taskId: 'task-1', audioId: 'task-1-t2', continueAt: 80, title: '노을 산책 2', style: BGM_STYLE, negativeTags: 'vocals, humming', model: 'V6' });
+  await expect(page.locator('#muChatLog')).toContainText('서버를 새 판으로 올리면 돼요');
+  await expect(page.locator('#muChatLog .mu-job')).toHaveCount(1);    // 새 곡 말풍선은 생기지 않는다
+  await expect(track.locator('.mu-redo-at')).toHaveValue('80');       // 쓰던 값은 남는다
 });
