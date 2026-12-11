@@ -51,7 +51,7 @@ const DEEPSEEK_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
 const DEEPSEEK_MAX_TOKENS = 16000;
 const DEEPSEEK_MAX_BODY = 15 * 1024 * 1024;   // 자유대화에 첨부한 사진(base64)까지 담을 크기
 const GEMINI_ROUTES = [
-  { re: /^v1beta\/models\/gemini-3\.5-flash:generateContent$/, methods: ['POST'] },
+  { re: /^v1beta\/models\/gemini-3\.[58]-flash:generateContent$/, methods: ['POST'] },
   { re: /^v1beta\/files\/[\w-]+$/, methods: ['GET'] },
   { re: /^upload\/v1beta\/files$/, methods: ['POST'] },
 ];

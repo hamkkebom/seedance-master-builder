@@ -10,7 +10,7 @@ async function expectMakerAlive(page) {
 
 test('업그레이드 탭이 불러오는 중 오류를 내면 그 탭만 빠진다', async ({ page }, testInfo) => {
   const url = writeVariant(testInfo, 'upgrade-throws', html =>
-    html.replace("const GEMINI_MODEL = 'gemini-3.5-flash';", "throw new Error('고장 시험');\nconst GEMINI_MODEL = 'gemini-3.5-flash';"));
+    html.replace("const GEMINI_MODEL = 'gemini-3.8-flash';", "throw new Error('고장 시험');\nconst GEMINI_MODEL = 'gemini-3.8-flash';"));
   await blockNetwork(page);
   await page.goto(url);
   await expectMakerAlive(page);
