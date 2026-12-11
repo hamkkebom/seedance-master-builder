@@ -1845,6 +1845,13 @@
   .mu-track audio { display: block; width: 100%; min-width: 0; height: 40px; }
   .mu-track a { align-self: flex-start; color: var(--accent); text-decoration: none; font-size: 12.5px; }
   .mu-track small { color: var(--muted); font-size: 11.5px; }
+  .mu-redo-open { align-self: flex-start; }
+  .mu-redo { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px dashed var(--border); border-radius: 8px; min-width: 0; }
+  .mu-redo[hidden] { display: none; }
+  .mu-redo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; }
+  .mu-redo-at { width: 84px; min-width: 0; }
+  .mu-redo-lyrics { width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; font: inherit; font-size: 12.5px; }
+  .mu-redo-go { align-self: flex-start; }
   .ai-msg .mu-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; white-space: normal; }
   .rail-music-empty { color: var(--muted); font-size: 12.5px; line-height: 1.8; text-align: center; padding: 40px 10px; border: 1px dashed var(--border); border-radius: 10px; }
   .rail-music-empty[hidden], .mu-list-note:empty { display: none; }
@@ -2090,6 +2097,8 @@
     #coreOnlyToggle { min-height: 44px; }
     #aiPanelChat #aiChatInput, .chat-composer .ai-chat-input-row textarea { min-height: 44px; }
     .mu-track a { display: inline-flex; align-items: center; min-height: 44px; padding-right: 12px; }
+    .mu-redo-at, .mu-redo-lyrics { font-size: 16px; }   /* 16px 미만이면 아이폰이 화면을 확대한다 */
+    .mu-redo-open, .mu-redo-here, .mu-redo-go, .mu-redo-at { min-height: 44px; }
     summary { min-height: 44px; align-content: center; }
     /* 노래 구간 손잡이: 보이는 크기는 그대로, 누르는 자리만 넓게 */
     .mv-handle::after { content: ''; position: absolute; top: -9px; bottom: -9px; left: -17px; right: -17px; }
@@ -12161,11 +12170,144 @@ function muTrack(scope, track, index, done) {
         } }));
       });
       wrap.appendChild(plan);
+      /* ✂ 끝부분만 다시 만들기 — 고장 나도 곡 듣기·내려받기·영상 기획은 그대로 */
+      try { muRedoUi(wrap, scope, taskId, track, kind, job, saved); } catch (e) { console.warn('[음악] 끝부분 다시 만들기 오류:', e && e.message); }
     }
   } else {
     wrap.appendChild(muEl('small', '', done ? '내려받을 파일이 아직 없어요.' : '내려받기는 다 만들어지면 돼요.'));
   }
   return wrap;
+}
+
+/* ---------- ✂ 끝부분만 다시 만들기 (2026-12-11) ----------
+   「기존 노래의 마지막만 고치려는데 통째로 새 노래가 나온다」(팀 제보) — 수노의 이어 만들기(Extend Music)로 푼다:
+   고른 초까지는 원래 곡 그대로 두고, 그 뒤만 새로 만든다. 이 서버로 만든 곡(목록에 있는 곡)만 된다 (수노는 파일을 받지 않는다).
+   새 곡은 목록에 따로 나오고 원래 곡은 그대로 남는다. 한 번 = 오늘 팀 한도 1번.
+   펼친 칸의 값은 muRedo 에 둔다 — 화면을 다시 그려도(만드는 중 확인) 쓰던 글이 남게 */
+const muRedo = new Map();   // `${scope}|${곡 id}` → { open, at, lyrics }
+const MU_REDO_MIN = 1;
+function muRedoUi(wrap, scope, taskId, track, kind, job, saved) {
+  if (!taskId || !track.id || !(track.duration > MU_REDO_MIN + 1)) return;
+  const key = `${scope}|${track.id}`;
+  const st = muRedo.get(key) || { open: false, at: '', lyrics: '' };
+  const isSong = kind !== 'bgm';
+  const open = muEl('button', 'btn ghost mu-redo-open', '✂ 끝부분만 다시 만들기');
+  open.type = 'button';
+  open.setAttribute('aria-expanded', st.open ? 'true' : 'false');
+  open.title = '고른 곳까지는 이 곡 그대로 두고, 그 뒤만 새로 만들어요. 원래 곡은 그대로 남아요.';
+  wrap.appendChild(open);
+  const box = muEl('div', 'mu-redo');
+  box.hidden = !st.open;
+  const last = Math.floor(track.duration) - 1;
+  const row = muEl('label', 'mu-redo-row');
+  row.appendChild(muEl('span', '', '몇 초부터 다시 만들까요'));
+  const at = muEl('input', 'mu-redo-at');
+  at.type = 'number'; at.min = String(MU_REDO_MIN); at.max = String(last); at.step = '1'; at.inputMode = 'numeric';
+  at.value = st.at; at.placeholder = `${MU_REDO_MIN}~${last}`;
+  row.appendChild(at);
+  const here = muEl('button', 'btn ghost mu-redo-here', '지금 듣는 곳');
+  here.type = 'button';
+  here.title = '재생기를 고칠 곳에서 멈추고 누르면 그 초가 들어가요.';
+  row.appendChild(here);
+  box.appendChild(row);
+  box.appendChild(muEl('small', '', `이 곡은 ${muLen(track.duration)}예요. 그 앞은 그대로 두고 그 뒤만 새로 만들어요.`));
+  let words = null;
+  if (isSong) {
+    words = muEl('textarea', 'mu-redo-lyrics');
+    words.rows = 4; words.maxLength = MU_LIMITS.lyrics; words.value = st.lyrics;
+    words.setAttribute('aria-label', '새 끝부분 가사');
+    words.placeholder = '새 끝부분 가사 (그 초 뒤에 부를 것만)\n[Outro]\n...';
+    box.appendChild(words);
+    box.appendChild(muEl('small', '', '가사는 그대로 두고 멜로디만 바꾸려면 원래 끝부분 가사를 그대로 넣어 주세요.'));
+  }
+  const go = muEl('button', 'btn mu-redo-go', '🎵 여기부터 다시 만들기');
+  go.type = 'button';
+  box.appendChild(go);
+  box.appendChild(muEl('small', '', '한 번에 오늘 팀 한도 1번을 써요. 원래 곡은 그대로 남고, 새 곡이 목록에 따로 나와요.'));
+  wrap.appendChild(box);
+  const keep = () => { st.at = at.value; if (words) st.lyrics = words.value; muRedo.set(key, st); };
+  open.addEventListener('click', () => { st.open = !st.open; box.hidden = !st.open; open.setAttribute('aria-expanded', st.open ? 'true' : 'false'); keep(); if (st.open) at.focus(); });
+  at.addEventListener('input', keep);
+  if (words) words.addEventListener('input', keep);
+  here.addEventListener('click', () => {
+    const player = muPlayers.get(key);
+    const now = player ? Math.floor(player.node.currentTime) : 0;
+    if (now < MU_REDO_MIN) { showToast('먼저 곡을 듣다가 고칠 곳에서 멈춰 주세요.', true); return; }
+    at.value = String(Math.min(last, now)); keep();
+  });
+  go.addEventListener('click', () => {
+    keep();
+    const sec = Number(at.value);
+    if (!Number.isInteger(sec) || sec < MU_REDO_MIN || sec > last) { showToast(`다시 만들 곳을 ${MU_REDO_MIN}~${last}초 사이로 적어 주세요.`, true); at.focus(); return; }
+    const lyrics = words ? words.value.trim() : '';
+    if (isSong && !lyrics) { showToast('새 끝부분 가사를 적어 주세요.', true); words.focus(); return; }
+    const brief = job.brief || {};
+    muRedoMake({
+      key, taskId, audioId: track.id, continueAt: sec, kind: isSong ? 'song' : 'bgm', lyrics,
+      title: muText(track.title || job.title || '', MU_LIMITS.title) || '끝부분 다시',
+      style: muText(job.style || saved.style || track.tags || '', MU_LIMITS.style),
+      model: brief.model || '', negativeTags: brief.negativeTags || '', vocalGender: brief.vocalGender || ''
+    });
+  });
+}
+function muRedoBody(d) {
+  const body = { taskId: d.taskId, audioId: d.audioId, continueAt: d.continueAt, title: d.title };
+  if (d.style) body.style = d.style;
+  if (d.kind === 'song') { body.lyrics = d.lyrics; if (d.vocalGender) body.vocalGender = d.vocalGender; }
+  if (d.negativeTags) body.negativeTags = d.negativeTags;
+  if (d.model) body.model = d.model;   // 수노: 원래 곡과 같은 모델이어야 한다 — 모르면 서버 기본(V6)
+  return body;
+}
+async function muRedoMake(d) {
+  if (AITabs.isBusy()) { showToast('다른 작업이 끝난 뒤 다시 눌러 주세요.', true); return; }
+  if (!muProxy()) { showToast(MU_MSG.needPw, true); return; }
+  if (muUnsure()) { setAIStatus('default', '방금 만들기가 접수됐는지 아직 몰라요. 「🎵 음악」 목록을 먼저 보고 잠시 뒤 다시 눌러 주세요.'); muLoadList(); return; }
+  const pass = muPassQuiet();
+  if (!pass) { showToast(MU_MSG.pass, true); return; }
+  const myGen = muTalkGen;
+  muFailed = null;
+  await runAIJob(async () => {
+    muThinking = '수노 상태를 확인하고 있어요';
+    muRenderTalk(true);
+    setAIStatus('loading', '수노 상태를 확인하고 있습니다...');
+    const st = await muApi('GET', '/suno/status', null, pass);
+    if (myGen !== muTalkGen) return;
+    if (st.configured !== true) throw muError(MU_MSG.notConfigured);
+    const used = Number(st.usedToday) || 0;
+    const limit = Number.isInteger(st.dailyLimit) && st.dailyLimit >= 0 ? st.dailyLimit : -1;
+    if (limit === 0) throw muError(MU_MSG.off);
+    if (limit > 0 && used >= limit) throw muError(`${MU_MSG.capFull} (오늘 ${used}/${limit})`);
+    muThinking = '끝부분 다시 만들기를 부탁하고 있어요';
+    muRenderTalk(true);
+    setAIStatus('loading', '수노에 끝부분 다시 만들기를 부탁하고 있습니다...');
+    let r;
+    try { r = await muApi('POST', '/suno/extend', muRedoBody(d), pass); }
+    catch (e) {
+      /* 서버가 아직 옛 판이면 이 길을 모른다(404 「없는 경로」) — 까닭을 말해 준다 */
+      if (e.status === 404 && !/이 서버로 만든/.test(String(e.message))) throw muError('팀 음악 서버가 아직 끝부분 다시 만들기를 몰라요 — 관리자가 서버를 새 판으로 올리면 돼요.');
+      if (e.network || e.status === 504 || (e.status >= 500 && !e.told)) throw muError(e.told ? String(e.message).replace(/왼쪽\s*/g, '') : MU_MSG.unknown, { unsure: true, status: e.status });
+      throw e;
+    }
+    if (myGen !== muTalkGen) return;
+    const taskId = muText(String(r.taskId == null ? '' : r.taskId), 120);
+    if (!taskId) throw muError('서버가 작업 번호를 주지 않았어요. 잠시 뒤 「🎵 음악」 목록을 확인해 주세요.', { unsure: true });
+    try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.event('music_redo_ending', Object.assign({ newTaskId: taskId }, muRedoBody(d)), { tab: 'music' }); } catch (e2) { /* 기록은 덤 */ }
+    muJobs.set(taskId, { taskId, kind: d.kind, title: d.title, duration: 0, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: '', style: d.style, redo: { from: d.continueAt }, errs: 0, warn: '', concept: '' });
+    muSaveLyrics(taskId, '', d.style, '');   // 가사는 수노가 돌려주는 것을 쓴다 (앞부분 + 새 끝부분)
+    muTalk.push({ role: 'assistant', job: taskId });
+    muRedo.delete(d.key);
+    const usage = Number(r.dailyLimit) > 0 ? ` 오늘 팀 ${Number(r.usedToday) || 0}/${Number(r.dailyLimit)}` : '';
+    setAIStatus('success', `끝부분을 다시 만들기 시작했어요 — 보통 1~3분 걸려요.${usage}`);
+    muSchedulePoll();
+    muLoadList();
+  }, [pass], {
+    onError(error) {
+      if (myGen !== muTalkGen) return;
+      if (error && error.unsure) { muUnsureAt = Date.now(); muLoadList(); setTimeout(() => muLoadList(), 20000); setTimeout(() => muRenderGo(), MU_UNSURE_MS + 50); }
+      muTalk.push({ role: 'assistant', note: true, text: `⚠ ${String(error && error.message || '끝부분을 다시 만들지 못했어요.')}`, suggestions: error && error.relogin && window.SeedanceGate ? [ACT_RELOGIN] : [] });
+    },
+    onFinally() { muThinking = ''; if (myGen !== muTalkGen) setAIStatus('default', ''); muRenderTalk(); muRenderGo(); muRenderList(); }
+  });
 }
 
 /* ---------- 왼쪽 「🎵 음악」 목록 ---------- */
@@ -12765,7 +12907,7 @@ function muJobBubble(taskId, locked) {
   const box = muEl('div', 'ai-msg assistant mu-job');
   box.dataset.task = taskId;
   if (!job) { box.textContent = '이 음악을 찾지 못했어요.'; return box; }
-  const label = `「${job.title}」 · ${MU_KIND_KO[job.kind]} · ${muLen(job.duration)}`;
+  const label = job.redo ? `「${job.title}」 · ${MU_KIND_KO[job.kind]} · ${job.redo.from}초부터 다시` : `「${job.title}」 · ${MU_KIND_KO[job.kind]} · ${muLen(job.duration)}`;
   const chips = list => {
     const actions = muEl('div', 'mu-actions');
     list.forEach(text => {
@@ -12776,6 +12918,7 @@ function muJobBubble(taskId, locked) {
     });
     box.appendChild(actions);
   };
+  if (job.failed && job.redo) { box.textContent = `끝부분을 다시 만들지 못했어요 — ${label}.${job.error ? ` 까닭: ${job.error}.` : ''} 원래 곡은 그대로 있어요. 원래 곡에서 다시 해 보세요.`; return box; }
   if (job.failed) {
     box.textContent = `음악을 만들지 못했어요 — ${label}.${job.error ? ` 까닭: ${job.error}.` : ''} 정한 내용은 그대로 있어요. 고칠 점을 말하거나 「${ACT_AGAIN}」를 눌러 보세요.`;
     chips([ACT_AGAIN]);
@@ -12795,7 +12938,7 @@ function muJobBubble(taskId, locked) {
     : `만드는 중이에요 — ${label}. 먼저 들어 볼 수 있어요. 내려받기는 다 만들어지면 돼요.`));
   if (job.done && playable.length) box.appendChild(muEl('div', 'mu-listen', MU_LISTEN[job.kind] || MU_LISTEN.bgm));
   playable.forEach((track, index) => box.appendChild(muTrack(`chat|${taskId}`, track, index, job.done)));
-  if (job.done) {
+  if (job.done && !job.redo) {   // 끝부분만 다시 만든 곡에는 「같은 설정으로 다시」·고칠 점 칩을 붙이지 않는다 (통째로 새 곡이 된다)
     const lastJob = muTalk.slice().reverse().find(m => m.job);   // 고칠 점 칩은 가장 나중 곡에만 — 지난 곡에는 다시 만들기만
     chips(lastJob && lastJob.job === taskId && playable.length ? (MU_TWEAKS[job.kind] || []).concat(ACT_AGAIN) : [ACT_AGAIN]);
   }
@@ -13099,7 +13242,7 @@ function muShown() { const panel = $('aiPanelMusic'); return !!panel && !panel.h
 window.addEventListener('seedance:logout', () => {
   muClearTalk();
   try { localStorage.removeItem(MU_LYRICS_KEY); } catch (error) { /* 못 지워도 로그아웃은 한다 */ }   // 최근 곡의 가사·스타일·기획도 다음 사람에게 남기지 않는다
-  muListGen++; muItems = []; muOpen.clear(); muPlayers.clear();
+  muListGen++; muItems = []; muOpen.clear(); muPlayers.clear(); muRedo.clear();
   muListNote = '로그인하면 팀이 만든 음악이 여기에 보여요.';
   muRenderList(); muRenderTalk(); muRenderGo();
 });
