@@ -18,9 +18,9 @@ async function openWebMaker(page) {
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   await passGate(page);
 }
-async function fakeHelper(page, { version = 6 } = {}) {
-  const sent = { boards: [], costs: [], images: [], lists: 0 };
-  const made = [];
+async function fakeHelper(page, { version = 6, videoCost = 150 } = {}) {
+  const sent = { boards: [], costs: [], images: [], lists: 0, videos: [], videoCosts: [] };
+  const made = [], videos = [];
   await page.route(`${HELPER}/**`, async route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -29,7 +29,19 @@ async function fakeHelper(page, { version = 6 } = {}) {
     if (url.pathname === '/health') return ok({ ok: true, app: 'seedance-hf-helper', version, cli: true, paired });
     if (!paired) return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"짝맞춤 코드가 맞지 않습니다."}' });
     if (url.pathname === '/account') return ok({ signedIn: true, credits: 120, accountOk: true });
-    if (url.pathname === '/list') return ok({ items: [] });
+    /* 영상: 처음엔 만드는 중, 다음 확인 때 완성 */
+    if (url.pathname === '/list') return ok({ items: videos.map(item => (item.seen++ ? { ...item, status: 'completed', video_url: `https://cdn.example/${item.id}.webm` } : item)).reverse() });
+    if (url.pathname === '/cost') {
+      sent.videoCosts.push(Object.fromEntries(url.searchParams));
+      return videoCost ? ok({ credits: videoCost }) : route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"값을 묻지 못했습니다."}' });
+    }
+    if (url.pathname === '/generate') {
+      const body = JSON.parse(req.postData() || '{}');
+      sent.videos.push(body);
+      const id = `video-${videos.length + 1}`;
+      videos.push({ id, status: 'queued', job_type: 'happy_wan', created_at: new Date().toISOString(), video_url: '', seen: 0 });
+      return ok({ id, status: 'queued' });
+    }
     if (url.pathname === '/storyboard/cost') { sent.costs.push(Object.fromEntries(url.searchParams)); return ok({ credits: 2 }); }
     if (url.pathname === '/storyboard/image') { sent.images.push(url.searchParams.get('id')); return ok({ data: `data:image/png;base64,${Buffer.from(url.searchParams.get('id')).toString('base64')}` }); }
     if (url.pathname === '/storyboard/list') {
@@ -110,7 +122,7 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
 
   /* 단계 줄: 9단계가 보이고, 6~9단계는 닫혀 있다 */
   await expect(page.locator('#sbSteps li')).toHaveText(['1기획', '2이야기', '3재료 그림', '4콘티', '5프롬프트', '6시험', '7편별 생성', '8목소리 교체', '9소리·편집']);
-  await expect(page.locator('#sbSteps li[data-state="later"]')).toHaveCount(4);
+  await expect(page.locator('#sbSteps li[data-state="later"]')).toHaveCount(2);   // 8 목소리 교체 · 9 소리·편집
   await expect(page.locator('#sbSteps li button').nth(5)).toBeDisabled();
   await expect(page.locator('#sbGo')).toBeDisabled();
   await expect(page.locator('#sbChatLog')).toContainText('어떤 영상을 만들까요?');
@@ -219,8 +231,8 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   expect(p2).toContain('"밥은 먹었고?"');
   expect(JSON.parse(ai.writer[0].messages[1].content).part.shots[2].says[0]).toEqual({ who: '순자', tag: '{L1}', text: '여보세요…' });
   await expect(page.locator('#sbStage .sb-prompt[data-part="2"]')).toContainText('붙일 그림: Image 1 1편의 마지막 장면 · Image 2 순자 (인물) · Image 3 휴대폰 (소품)');
-  await expect(page.locator('#sbStage .sb-done')).toContainText('5단계까지 끝났어요');
-  await expect(page.locator('#sbGo')).toBeDisabled();
+  await expect(page.locator('#sbGo')).toHaveText('✓ 프롬프트 확인 — 한 편 시험으로');
+  await expect(page.locator('#sbGo')).toBeEnabled();
   await expect(page.locator('#sbSteps li[data-state="done"]')).toHaveCount(4);   // 1~4단계 (5단계는 지금 보는 단계)
 
   /* 새로고침해도 작업이 그대로 */
@@ -258,7 +270,7 @@ test('콘티 탭: 프롬프트가 점검에 걸리면 무엇이 틀렸는지 보
   await expect(card.locator('.sb-issues')).toContainText('샷 2에 넘어가는 방법(hard cut·dissolve·seamlessly continue)이 없어요');
   await expect(card.locator('.sb-issues')).toContainText('대사 1번(「여보세요…」)이 빠졌어요');
   await expect(card.locator('.sb-issues')).toContainText('마지막 샷에 "정면에서 잡고 유지(hold)"가 없어요');
-  await expect(page.locator('#sbStage .sb-done')).toHaveCount(0);
+  await expect(page.locator('#sbGo')).toBeDisabled();
   /* 다시 누르면 걸린 편만 다시 쓴다 */
   await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (1편)' }).click();
   await expect(card).toContainText('점검 통과');
@@ -370,4 +382,162 @@ test('콘티 탭: 샷 시간 점검과 칸 배치', async ({ page }) => {
   expect(out.v7.cols * out.v7.rows).toBeGreaterThanOrEqual(7);
   expect(out.h12.cols * out.h12.rows).toBe(12);
   expect(out.steps).toBe(9);
+});
+
+/* ---------- 6 시험 · 7 편별 생성 ---------- */
+/* 아주 짧은 영상(빨강 0.6초 → 파랑 0.4초, 64×36 webm) — 마지막 장면 뽑기를 실제 브라우저 기능으로 시험한다 */
+const TINY_WEBM = Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAANNEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggElTbuMU6uEHFO7a1OsggMl7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjIuMTIuMTAwV0GNTGF2ZjYyLjEyLjEwMESJiECSwAAAAAAAFlSua8iuAQAAAAAAAD/XgQFzxYiVnHK35sygzpyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAX14QDgkLCBQLqBJJqBAlWwhFW5gQESVMNn/HNzoGPAgGfImkWjh0VOQ09ERVJEh41MYXZmNjIuMTIuMTAwc3PWY8CLY8WIlZxyt+bMoM5nyKFFo4dFTkNPREVSRIeUTGF2YzYyLjI4LjEwMCBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjIwMDAwMDAwMAAfQ7Z1QXnngQCjwoEAAICQAwCdASpAACQAAEcIhYWIhYSIAgICdaoD+AP6Agc7eeLPMx5eAP79bvP/45k3MMT/jm3/8WE8DijI//FRAKOWgQBkANEBAAEQEAAYABhYL/QACIwAAKOWgQDIANEBAAEQEAAYABhYL/QACIwAAKOWgQEsANEBAAEQEAAYABhYL/QACIwAAKOWgQGQANEBAAEQEAAYABhYL/QACIwAAKOWgQH0ANEBAAEQEAAYABhYL/QACIwAAKOWgQJYANEBAAEQEAAYABhYL/QACIwAAKOVgQK8ALEBAAEQEBRgAGFgv9AAIjAAo8GBAyCAUAMAnQEqQAAkAABHCIWFiIWEiAICAnWqA/gCBwjVZ5mPN9IA/v9NEv/8WFfxYV/FhX/xYV/8/M7txfzmAKOWgQOEANEBAAEQEAAYABhYL/QACIwAAKOWgQPoANEBAAEQEAAYABhYL/QACIwAAKOWgQRMANEBAAEQEAAYABhYL/QACIwAABxTu2uju4+zgQC3iveBAfGCAabwgQO7kLOCAyC3iveBAfGCAabwge4=', 'base64');
+const V1 = { no: 1, title: '혼자 먹는 아침', story: '순자가 혼자 아침을 먹다가 휴대폰이 울린다.', sec: 12, uses: ['순자', '휴대폰', '거실'], shots: PART1.shots };
+const V2 = { no: 2, title: '손녀의 목소리', story: '손녀 목소리를 듣고 순자가 웃는다.', sec: 12, uses: ['순자', '휴대폰'], shots: [
+  { from: 0, to: 6, what: '순자의 눈이 커지고 입꼬리가 올라간다.', says: [{ who: '순자', text: '아이고, 우리 강아지!' }] },
+  { from: 6, to: 12, what: '순자가 창가로 걸어가 웃는다.', says: [] }
+] };
+async function openAtStep(page, step, { version = 8, videoCost = 150, video = true } = {}) {
+  await openWebMaker(page);
+  const sent = await fakeHelper(page, { version, videoCost });
+  await page.route('https://cdn.example/*.webm', route => (video
+    ? route.fulfill({ status: 200, contentType: 'video/webm', headers: { 'Access-Control-Allow-Origin': '*', 'Accept-Ranges': 'bytes' }, body: TINY_WEBM })
+    : route.fulfill({ status: 404, body: '' })));
+  await page.click('#aiTabBoard');
+  await page.evaluate(({ step, brief, parts, mats }) => window.__sbTest.set({ step, view: step, brief, parts, mats }), { step, brief: BRIEF, parts: [V1, V2], mats: MATS });
+  return sent;
+}
+const vcard = (page, no) => page.locator(`#sbStage .sb-vcard[data-part="${no}"]`);
+
+test('콘티 탭: 한 편 시험 → 편별 생성 — 값을 확인받고 만들고, 앞 편이 합격돼야 그 마지막 장면에 이어 다음 편을 만든다', async ({ page }) => {
+  const sent = await openAtStep(page, 6);
+  const asked = [];
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  /* 6 시험: 1편만 보인다 */
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('6시험');
+  await expect(page.locator('#sbStage .sb-vcard')).toHaveCount(1);
+  await expect(page.locator('#sbGo')).toBeDisabled();
+  await vcard(page, 1).locator('button', { hasText: '1편 시험 만들기' }).click();
+  await expect.poll(() => sent.videos.length).toBe(1);
+  expect(asked[0]).toContain('1편 영상을 만들까요?');
+  expect(asked[0]).toContain('Happy Wan · 12초 · 16:9 · 720p');
+  expect(asked[0]).toContain('붙이는 그림 3장: Image 1 순자 (인물), Image 2 휴대폰 (소품), Image 3 거실 (장소)');
+  expect(asked[0]).toContain('약 150 크레딧');
+  expect(sent.videoCosts[0]).toEqual({ model: 'happy_wan', duration: '12', aspect_ratio: '16:9', resolution: '720p', generate_audio: 'true', images: '3' });
+  expect(sent.videos[0]).toMatchObject({ model: 'happy_wan', prompt: 'PROMPT 1', duration: 12, aspect_ratio: '16:9', resolution: '720p', generate_audio: true, draft: false, frames: false });
+  expect(sent.videos[0].images).toHaveLength(3);
+  await expect(vcard(page, 1).locator('video.sb-video')).toHaveAttribute('src', 'https://cdn.example/video-1.webm');
+  await expect(vcard(page, 1)).toContainText('완성 — 확인 전');
+  await expect(vcard(page, 1).locator('button', { hasText: '합격' })).toHaveCount(0);   // 합격 표시는 편별 생성에서
+  /* 7 편별 생성: 앞 편이 합격돼야 다음 편 */
+  await page.click('#sbGo');
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('7편별 생성');
+  await expect(vcard(page, 2).locator('button', { hasText: '2편 만들기' })).toBeDisabled();
+  await expect(vcard(page, 2)).toContainText('1편을 합격시키면 그 마지막 장면에 이어 만들 수 있어요');
+  await vcard(page, 1).locator('button', { hasText: '✓ 합격' }).click();
+  await expect(vcard(page, 1)).toContainText('합격 취소');
+  await vcard(page, 2).locator('button', { hasText: '2편 만들기' }).click();
+  await expect.poll(() => sent.videos.length).toBe(2);
+  expect(asked[1]).toContain('붙이는 그림 3장: Image 1 1편의 마지막 장면, Image 2 순자 (인물), Image 3 휴대폰 (소품)');
+  expect(sent.videos[1].prompt).toBe('PROMPT 2');
+  expect(sent.videos[1].images).toHaveLength(3);
+  expect(sent.videos[1].images[0]).toMatch(/^data:image\/jpeg;base64,/);
+  /* 뽑은 장면은 영상의 끝(파랑)이다 — 처음(빨강)이 아니다 */
+  const colour = await page.evaluate(src => new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); const d = g.getImageData(img.width >> 1, img.height >> 1, 1, 1).data; resolve({ r: d[0], b: d[2], w: img.width, h: img.height }); };
+    img.src = src;
+  }), sent.videos[1].images[0]);
+  expect(colour.w).toBe(64);
+  expect(colour.b).toBeGreaterThan(150);
+  expect(colour.r).toBeLessThan(100);
+  await expect(page.locator('#sbStage .sb-done')).toHaveCount(0);
+  await vcard(page, 2).locator('button', { hasText: '✓ 합격' }).click();
+  await expect(page.locator('#sbStage .sb-done')).toContainText('모든 편이 합격됐어요');
+  await expect(page.locator('#sbGo')).toHaveText('✓ 7단계까지 끝');
+  /* 새로고침해도 합격 표시와 영상이 그대로 */
+  await page.reload();
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await passGate(page);
+  await page.click('#aiTabBoard');
+  await expect(page.locator('#sbStage .sb-done')).toContainText('모든 편이 합격됐어요');
+  /* 1편을 다시 만들면 2편은 「내용이 바뀜」 — 시험 단계로 돌아가지는 않는다 */
+  await vcard(page, 1).locator('button', { hasText: '다시 만들기' }).click();
+  await expect.poll(() => sent.videos.length).toBe(3);
+  expect(asked[2]).toContain('1편 영상을 다시 만들까요?');
+  await expect(vcard(page, 2)).toContainText('내용이 바뀜');
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('7편별 생성');
+  await expect(page.locator('#sbStage .sb-done')).toHaveCount(0);
+  /* 「그대로 쓰기」는 합격을 되살리지 않는다 — 다시 눌러야 한다 */
+  await vcard(page, 1).locator('button', { hasText: '✓ 합격' }).click();
+  await vcard(page, 2).locator('button', { hasText: '이 영상 그대로 쓰기' }).click();
+  await expect(vcard(page, 2).locator('button', { hasText: '✓ 합격' })).toBeVisible();
+  await expect(page.locator('#sbStage .sb-done')).toHaveCount(0);
+});
+
+test('콘티 탭: 영상 목록을 받기 전에는 만드는 중인 영상을 실패로 보지 않는다 · 완성인데 주소가 없으면 다시 만들 수 있다', async ({ page }) => {
+  await openAtStep(page, 6);
+  let mode = 'fail';
+  await page.route(`${HELPER}/list`, route => (mode === 'fail'
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"x"}' })
+    : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [{ id: 'gone-1', status: 'completed', video_url: '' }] }) })));
+  await page.evaluate(() => {
+    const t = window.__sbTest, w = t.get();
+    w.videos[1] = { id: 'gone-1', at: Date.now() - 3600000, url: '', pass: false, sig: t.videoSig(w.parts[0]) };   // 한 시간 전에 부탁했다
+    t.set(w);
+  });
+  await page.reload();
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await passGate(page);
+  await page.click('#aiTabBoard');
+  await expect(vcard(page, 1)).toContainText('확인 중');
+  await expect(vcard(page, 1).locator('button', { hasText: '다시 만들기' })).toBeDisabled();
+  mode = 'nourl';
+  await page.click('#sbRefresh');
+  await expect(vcard(page, 1)).toContainText('영상 주소 없음');
+  await expect(vcard(page, 1).locator('button', { hasText: '다시 만들기' })).toBeEnabled();
+});
+
+test('콘티 탭: 영상 값을 모르면 묻지도 만들지도 않는다', async ({ page }) => {
+  const sent = await openAtStep(page, 6, { videoCost: 0 });
+  let dialogs = 0;
+  page.on('dialog', dialog => { dialogs++; dialog.dismiss(); });
+  await vcard(page, 1).locator('button', { hasText: '1편 시험 만들기' }).click();
+  await expect(page.locator('#aiStatus')).toContainText('영상 값을 확인하지 못해 만들지 않았어요');
+  expect(dialogs).toBe(0);
+  expect(sent.videos).toHaveLength(0);
+});
+test('콘티 탭: 확인 창에서 취소하면 영상을 만들지 않는다', async ({ page }) => {
+  const sent = await openAtStep(page, 6);
+  let message = '';
+  page.on('dialog', dialog => { message = dialog.message(); dialog.dismiss(); });
+  await vcard(page, 1).locator('button', { hasText: '1편 시험 만들기' }).click();
+  await expect(page.locator('#aiStatus')).toContainText('만들지 않았어요');
+  expect(message).toContain('약 150 크레딧');
+  expect(sent.videos).toHaveLength(0);
+  await expect(vcard(page, 1)).toContainText('아직 안 만듦');
+});
+
+test('콘티 탭: 앞 편의 마지막 장면을 못 뽑으면 만들지 않고, 손으로 넣은 그림을 Image 1로 붙인다', async ({ page }) => {
+  const sent = await openAtStep(page, 6, { video: false });
+  page.on('dialog', dialog => dialog.accept());
+  await page.evaluate(() => {
+    const t = window.__sbTest, w = t.get();
+    w.videos[1] = { id: 'old-1', at: Date.now(), url: 'https://cdn.example/old-1.webm', pass: true, sig: t.videoSig(w.parts[0]) };
+    w.step = 7; w.view = 7;
+    t.set(w);
+  });
+  await vcard(page, 2).locator('button', { hasText: '2편 만들기' }).click();
+  await expect(page.locator('#aiStatus')).toContainText('앞 편의 마지막 장면을 자동으로 뽑지 못했어요');
+  expect(sent.videos).toHaveLength(0);
+  const chooser = page.waitForEvent('filechooser');
+  await vcard(page, 2).locator('button', { hasText: '마지막 장면 직접 넣기' }).click();
+  await (await chooser).setFiles({ name: 'last.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64') });
+  await expect(vcard(page, 2).locator('button', { hasText: '넣은 마지막 장면 빼기' })).toBeVisible();
+  await vcard(page, 2).locator('button', { hasText: '2편 만들기' }).click();
+  await expect.poll(() => sent.videos.length).toBe(1);
+  expect(sent.videos[0].images[0]).toMatch(/^data:image\/png;base64,iVBOR/);
+  expect(sent.videos[0].images).toHaveLength(3);
+});
+
+test('콘티 탭: Happy Wan을 모르는 예전 도우미면 영상 단추가 잠기고 까닭을 알린다', async ({ page }) => {
+  const sent = await openAtStep(page, 6, { version: 7 });
+  await expect(page.locator('#sbStage')).toContainText('영상은 새 판 도우미가 필요해요');
+  await expect(vcard(page, 1).locator('button', { hasText: '1편 시험 만들기' })).toBeDisabled();
+  expect(sent.videos).toHaveLength(0);
 });

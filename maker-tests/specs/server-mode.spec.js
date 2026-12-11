@@ -305,7 +305,7 @@ test('계정이 하나인 서버에는 계정 고르기가 보이지 않는다',
 test('콘티 탭도 비밀번호 로그인이면 팀 서버로 요청 번호와 함께 보낸다 (도우미·설치 문구 없음)', async ({ page }) => {
   const { st, helper } = await setup(page);
   await page.click('#aiTabBoard');
-  await expect(page.locator('#sbState')).toContainText('영상을 준비해요');
+  await expect(page.locator('#sbState')).toContainText('순서로 영상을 만들어요');
   await expect(page.locator('#sbState')).not.toContainText('도우미');
   /* 재료 그림 단계까지 온 작업 — 그리기 단추가 팀 서버로 보낸다 */
   await page.evaluate(() => window.__sbTest.set({ step: 3, view: 3, brief: { what: '할머니의 아침', look: '실사 영화', ratio: '16:9', total: 6, count: 1 },

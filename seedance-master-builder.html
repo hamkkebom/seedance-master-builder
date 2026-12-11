@@ -1808,7 +1808,9 @@
   .sb-prompt .sb-issues { margin: 0 12px 8px; }
   .sb-prompt-text { display: block; width: 100%; box-sizing: border-box; border: 0; border-top: 1px solid var(--border); background: var(--bg); color: var(--text); font: 12px/1.55 ui-monospace, Consolas, monospace; padding: 10px 12px; resize: vertical; }
   .sb-done { color: var(--accent2); font-weight: 600; }
-  @media (max-width: 1000px) { .sb-steps button, .sb-stage .btn, .sb-part summary { min-height: 44px; } .sb-prompt-text { font-size: 16px; } }
+  .sb-video { display: block; width: 100%; max-height: 52vh; background: #000; }
+  .sb-select { background: var(--panel2); color: var(--text); border: 1px solid var(--border-soft); border-radius: 8px; padding: 6px 8px; font: inherit; width: auto; flex: 0 0 auto; }
+  @media (max-width: 1000px) { .sb-steps button, .sb-stage .btn, .sb-part summary, .sb-select { min-height: 44px; } .sb-select { font-size: 16px; } .sb-prompt-text { font-size: 16px; } }
 
   /* ===== 🎵 음악 (수노 배경음악·노래) ===== */
   .mu-panel .mu-refresh { padding: 5px 10px; font-size: 12px; }
@@ -9496,7 +9498,9 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
 /* ================================================================
    🎨 콘티 — 영상 제작 순서(범용 9단계)의 앞 다섯 단계를 한 탭에서 차례로 밟는다.
      1 기획 → 2 이야기(빈 구간 점검) → 3 재료 그림 → 4 콘티(필수) → 5 프롬프트(뼈대 7단)
-     6 시험 · 7 편별 생성 · 8 목소리 교체 · 9 소리·편집은 다음 판에서 연다(단계 줄에는 보인다).
+     6 시험(한 편만 먼저) → 7 편별 생성(앞 편의 마지막 장면을 Image 1로 붙이고, 편마다 합격/다시)
+     8 목소리 교체 · 9 소리·편집은 다음 판에서 연다(단계 줄에는 보인다).
+   · 영상은 Happy Wan(한 번에 45초까지)으로 만든다 — 이 순서가 검증된 조합이다. 「🎞 생성 결과」 탭과 같은 /generate 로 보낸다.
    · 한 편은 45초까지. 더 길면 45초 편 여러 개로 나눈다.
    · 재료 그림(인물·소품·장소 한 장씩)을 콘티보다 먼저 그린다 — 틀린 설정을 여기서 잡는다.
    · 콘티는 사람이 보고 합의하는 그림이다. 영상 모델에는 재료 그림만 붙이고, 콘티 내용은 프롬프트의 샷 목록 글로 옮긴다
@@ -9524,7 +9528,12 @@ const ACTIVE = ['queued', 'in_progress', 'processing', 'pending', 'waiting'];
 const STATUS_KO = { queued: '대기 중', in_progress: '그리는 중', processing: '그리는 중', pending: '대기 중', waiting: '대기 중', completed: '완료', failed: '실패', nsfw: '차단됨', canceled: '취소됨', cancelled: '취소됨' };
 const FILE_MODE = location.protocol === 'file:';
 const STEPS = ['기획', '이야기', '재료 그림', '콘티', '프롬프트', '시험', '편별 생성', '목소리 교체', '소리·편집'];
-const OPEN_STEPS = 5;                        // 이 판에서 여는 단계 수
+const OPEN_STEPS = 7;                        // 이 판에서 여는 단계 수
+const VIDEO_MODEL = 'happy_wan';
+const VIDEO_RES = ['720p', '1080p', '480p'];
+const VIDEO_HELPER_VERSION = 8;              // Happy Wan 을 아는 도우미 판
+const VIDEO_MIN = 4;                         // 영상 한 편의 가장 짧은 길이(초)
+const PEND_KEY = 'seedanceBoardPending';     // 접수됐는지 모르는 요청의 번호 (이 창에서만 — 새로고침해도 같은 번호로 다시 보낸다)
 const KIND_KO = { person: '인물', prop: '소품', place: '장소' };
 const KIND_ORDER = ['person', 'prop', 'place'];
 const CUTS = ['hard cut', 'dissolve', 'seamlessly continue'];
@@ -9535,12 +9544,15 @@ const txt = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().s
 
 let ready = false, boards = [], pollTimer = null, busy = false, thinking = '', failedText = null;
 let listSeq = 0, session = 0, talkGen = 0, convoId = '';
+let vids = [], vidsLoaded = false, health = null;   // 영상 목록(/list) · 그 목록을 한 번이라도 받았는가 · 마지막으로 받은 /health
+const frameCache = new Map();                // 영상 작업 번호 → 그 영상의 마지막 장면 (data URL)
+const manualFrames = new Map();              // 영상 작업 번호 → 손으로 넣은 마지막 장면 (자동으로 못 뽑을 때)
 let styleRef = '';                           // 그림체 참고 그림 (data URL — 저장하지 않는다)
 const imageCache = new Map();                // 재료 그림 작업 번호 → data URL (콘티에 붙일 때)
 let work = blankWork();
 
 function blankWork() {
-  return { v: 1, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, prompts: {}, talk: [] };
+  return { v: 1, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, prompts: {}, videos: {}, res: '720p', tested: false, talk: [] };
 }
 function saveWork() {
   try { localStorage.setItem(WORK_KEY, JSON.stringify(Object.assign({}, work, { talk: work.talk.slice(-80) }))); } catch (e) { /* 저장 없이 이 탭에서만 */ }
@@ -9555,6 +9567,9 @@ function loadWork() {
     work.talk = Array.isArray(saved.talk) ? saved.talk.filter(m => isObj(m) && typeof m.text === 'string') : [];
     work.boards = isObj(saved.boards) ? saved.boards : {};
     work.prompts = isObj(saved.prompts) ? saved.prompts : {};
+    work.videos = isObj(saved.videos) ? saved.videos : {};
+    work.res = VIDEO_RES.includes(saved.res) ? saved.res : '720p';
+    work.tested = saved.tested === true;
     work.step = Math.min(OPEN_STEPS, Math.max(1, Math.round(Number(saved.step)) || 1));
     work.view = Math.min(work.step, Math.max(1, Math.round(Number(saved.view)) || work.step));
   } catch (e) { work = blankWork(); }
@@ -9760,13 +9775,44 @@ function stepOk(n) {
   if (n === 2) return briefOk() && !storyIssues().length && auditOk();
   if (n === 3) return work.mats.length > 0 && work.mats.every(matReady);
   if (n === 4) return work.parts.length > 0 && work.parts.every(boardReady);
-  return work.parts.length > 0 && work.parts.every(promptReady);
+  if (n === 5) return work.parts.length > 0 && work.parts.every(promptReady);
+  /* 6 시험: 첫 편 영상이 완성됐다 (넘어간 뒤에는 첫 편을 다시 만드는 중이어도 시험으로 돌아오지 않는다) */
+  if (n === 6) return work.parts.length > 0 && (work.tested ? !!work.videos[work.parts[0].no] : videoReady(work.parts[0]));
+  return work.parts.length > 0 && work.parts.every(part => videoReady(part) && work.videos[part.no].pass === true);
+}
+/* ---------- 영상 (6·7단계) ---------- */
+/* 어느 프롬프트로, 어느 앞 편 영상에 이어 만들었는가 — 달라지면 「내용이 바뀜」 */
+function videoSig(part) {
+  const pr = work.prompts[part.no], index = work.parts.indexOf(part);
+  const prev = index > 0 ? work.videos[work.parts[index - 1].no] : null;
+  return stableJson([pr ? pr.text : '', work.brief.ratio, part.sec, prev ? prev.id : '', usedMats(part).map(m => (m.job ? m.job.id : ''))]);   // 재료를 다시 그렸으면 그 그림으로 만든 영상이 아니다
+}
+function videoReady(part) { const v = work.videos[part.no]; return !!(v && v.url && v.sig === videoSig(part)); }
+/* 만들 수 있는가: 프롬프트가 점검을 통과했고, 둘째 편부터는 앞 편이 합격됐다 (그 마지막 장면에서 이어 만든다) */
+function makeBlock(part) {
+  if (!promptReady(part)) return '프롬프트가 점검을 통과해야 만들 수 있어요 (5단계)';
+  if (!(part.sec >= VIDEO_MIN && part.sec <= PART_MAX)) return `한 편은 ${VIDEO_MIN}~${PART_MAX}초여야 해요`;
+  const index = work.parts.indexOf(part);
+  if (index > 0) {
+    const before = work.parts[index - 1];
+    if (!videoReady(before) || work.videos[before.no].pass !== true) return `${before.no}편을 합격시키면 그 마지막 장면에 이어 만들 수 있어요`;
+  }
+  return '';
+}
+function videoOk() {
+  if (!ready || !health) return false;
+  return viaServer() ? Array.isArray(health.features) && health.features.includes('happy-wan') : Number(health.version) >= VIDEO_HELPER_VERSION;
+}
+function videoWhy() {
+  if (!ready) return $('sbState').textContent || '영상을 만들 준비가 아직 안 됐어요.';
+  return viaServer() ? '팀 영상 서버가 아직 Happy Wan을 몰라요. 관리자에게 서버를 새 판으로 올려 달라고 알려 주세요.' : '영상은 새 판 도우미가 필요해요. 「🎞 생성 결과」 탭에서 설치 파일을 다시 받아 실행해 주세요.';
 }
 /* 앞 단계 조건이 깨졌으면 그 단계로 돌아온다 (예: 콘티 단계에서 이야기를 고쳤다 → 이야기 단계로) */
 function settle() {
   for (let n = 1; n < work.step; n++) {
     if (stepOk(n)) continue;
     work.step = n; work.view = n;
+    if (n < 6) work.tested = false;
     return `${n}단계(${STEPS[n - 1]}) 내용이 바뀌어 그 단계로 돌아왔어요 — 다시 확인해 주세요.`;
   }
   return '';
@@ -9938,7 +9984,20 @@ function shotTable(part) {
   wrap.appendChild(t);
   return wrap;
 }
+/* 목록(팀이 함께 쓴다)에서 이 작업의 것만 — 남의 영상 상태가 바뀌었다고 다시 그리지 않게 */
+function mine(list, jobs) { const ids = new Set(jobs.filter(isObj).map(job => String(job.id))); return list.filter(item => ids.has(String(item.id))); }
+/* 보이는 것이 그대로면 다시 그리지 않는다 — 목록을 다시 읽을 때마다 새로 그리면 보고 있던 영상이 멈춘다 */
+let stageSig = '';
 function renderStage(locked) {
+  const tick = waiting() || videoWaiting() ? Math.floor(Date.now() / 60000) : 0;   // 기다리는 중에는 「찾지 못함」 판정이 시간에 따라 바뀐다
+  const sig = JSON.stringify([!!locked, ready, videoOk(), styleRef.length, tick, Object.assign({}, work, { talk: 0 }),
+    mine(boards, work.mats.map(m => m.job).concat(Object.values(work.boards))).map(item => [item.id, item.status, item.image_url]),
+    mine(vids, Object.values(work.videos)).map(item => [item.id, item.status]), vidsLoaded, Array.from(manualFrames.keys())]);
+  if (sig === stageSig && $('sbStage').childElementCount) return;
+  stageSig = sig;
+  drawStage(locked);
+}
+function drawStage(locked) {
   const box = $('sbStage');
   box.textContent = '';
   const view = work.view, b = work.brief;
@@ -10045,7 +10104,7 @@ function renderStage(locked) {
       card.appendChild(btns);
       box.appendChild(card);
     });
-  } else {
+  } else if (view === 5) {
     head.appendChild(el('span', '', '뼈대 7단으로 편마다 프롬프트를 써요 — 영상에는 재료 그림만 붙여요'));
     const todo = work.parts.filter(part => !promptReady(part));
     const row = el('div', 'sb-row');
@@ -10069,11 +10128,27 @@ function renderStage(locked) {
       if (pr && pr.text) { const ta = el('textarea', 'sb-prompt-text'); ta.readOnly = true; ta.rows = 10; ta.value = pr.text; ta.setAttribute('aria-label', `${part.no}편 프롬프트`); card.appendChild(ta); }
       box.appendChild(card);
     });
-    if (stepOk(5)) box.appendChild(el('p', 'sb-done', '✓ 5단계까지 끝났어요. 6단계(한 편 시험)부터는 다음 판에서 이 탭에 열려요 — 그때까지는 프롬프트를 복사해 재료 그림과 함께 쓰면 돼요.'));
+  } else {
+    const test = view === 6;
+    head.appendChild(el('span', '', test ? '한 편만 먼저 만들어 방향을 확인해요 — 영상에는 재료 그림만 붙여요' : '앞 편의 마지막 장면에 이어 편마다 만들고, 편마다 합격을 눌러요'));
+    const row = el('div', 'sb-row');
+    row.appendChild(el('span', 'sb-hint', 'Happy Wan · 해상도'));
+    const pick = el('select', 'sb-select');
+    pick.setAttribute('aria-label', '영상 해상도');
+    VIDEO_RES.forEach(value => { const o = el('option', '', value); o.value = value; pick.appendChild(o); });
+    pick.value = work.res; pick.disabled = locked;
+    pick.addEventListener('change', () => { if (VIDEO_RES.includes(pick.value)) { work.res = pick.value; saveWork(); render(); } });
+    row.appendChild(pick);
+    row.appendChild(el('span', 'sb-hint', '값은 만들기 전에 보여 드려요 · 한 편에 보통 10~20분'));
+    box.appendChild(row);
+    if (ready && !videoOk()) box.appendChild(el('p', 'sb-issues sb-pad', videoWhy()));
+    (test ? work.parts.slice(0, 1) : work.parts).forEach(part => box.appendChild(videoCard(part, locked, test)));
+    if (test) box.appendChild(el('p', 'sb-hint', '영상을 보고 방향이 맞으면 아래 단추로 넘어가요. 고칠 곳이 있으면 아래 대화에서 말해 주세요 — 이야기·프롬프트를 고친 뒤 다시 만들어요.'));
+    else if (stepOk(7)) box.appendChild(el('p', 'sb-done', '✓ 모든 편이 합격됐어요. 영상은 「🎞 생성 결과」 탭에서 내려받을 수 있어요. 8단계(목소리 교체)는 다음 판에서 이 탭에 열려요.'));
   }
 }
-const GO_TEXT = ['✓ 기획 확인 — 이야기로', '✓ 이야기 확인 — 재료 그림으로', '✓ 재료 그림 확인 — 콘티로', '✓ 콘티 확인 — 프롬프트로', '✓ 5단계까지 끝'];
-const GO_WHY = ['내용·그림체·전체 길이가 정해지면 넘어갈 수 있어요', '이야기를 다 쓰고 빈 구간 점검을 통과하면 넘어갈 수 있어요', '재료 그림을 모두 그리면 넘어갈 수 있어요', '모든 편의 콘티를 그리면 넘어갈 수 있어요', '모든 편의 프롬프트가 점검을 통과하면 끝나요'];
+const GO_TEXT = ['✓ 기획 확인 — 이야기로', '✓ 이야기 확인 — 재료 그림으로', '✓ 재료 그림 확인 — 콘티로', '✓ 콘티 확인 — 프롬프트로', '✓ 프롬프트 확인 — 한 편 시험으로', '✓ 시험 영상 확인 — 편별 생성으로', '✓ 7단계까지 끝'];
+const GO_WHY = ['내용·그림체·전체 길이가 정해지면 넘어갈 수 있어요', '이야기를 다 쓰고 빈 구간 점검을 통과하면 넘어갈 수 있어요', '재료 그림을 모두 그리면 넘어갈 수 있어요', '모든 편의 콘티를 그리면 넘어갈 수 있어요', '모든 편의 프롬프트가 점검을 통과하면 넘어갈 수 있어요', '1편 시험 영상이 완성되면 넘어갈 수 있어요', '모든 편을 만들고 편마다 합격을 누르면 끝나요'];
 function renderGo(locked) {
   const go = $('sbGo'), note = $('sbCost');
   if (work.view !== work.step) {
@@ -10091,12 +10166,17 @@ const ENTER_TEXT = {
   2: () => '이야기 단계예요. 편마다 줄거리와 샷, 대사를 정해요. "이야기 써 줘"라고 하면 초안을 드려요. 다 되면 위의 「🔍 빈 구간 점검」을 눌러 주세요.',
   3: () => `재료 그림 단계예요. 인물·소품·장소 ${work.mats.length}개를 한 장씩 그려요(한 장 약 2크레딧). 위의 「🎨 안 그린 재료 모두 그리기」를 누르면 값을 먼저 보여 드려요. 그림을 보고 고칠 곳은 여기서 말해 주세요.`,
   4: () => `콘티 단계예요. 확인한 재료 그림으로 편마다 콘티 한 장을 그려요(${work.parts.length}편 · 한 장 약 2크레딧). 콘티는 흐름·설정·구도를 같이 보는 그림이고, 영상에는 붙이지 않아요.`,
-  5: () => '프롬프트 단계예요. 위의 「✍ 프롬프트 쓰기」를 누르면 편마다 뼈대 7단으로 쓰고 점검해요. 크레딧은 들지 않아요.'
+  5: () => '프롬프트 단계예요. 위의 「✍ 프롬프트 쓰기」를 누르면 편마다 뼈대 7단으로 쓰고 점검해요. 크레딧은 들지 않아요.',
+  6: () => `시험 단계예요. ${work.parts.length > 1 ? `${work.parts.length}편 가운데 1편만` : '영상을'} 먼저 만들어 방향을 확인해요. 위의 「🎬 1편 시험 만들기」를 누르면 값을 먼저 보여 드리고, 확인하신 뒤에만 만들어요.`,
+  7: () => (work.parts.length > 1
+    ? `편별 생성 단계예요. 시험으로 만든 1편을 보고 「✓ 합격」을 누르면, 그 마지막 장면에 이어 2편을 만들 수 있어요. 편마다 값을 먼저 보여 드려요. 마음에 안 드는 편은 「다시 만들기」로 다시 만들어요.`
+    : '편별 생성 단계예요. 시험으로 만든 영상이 마음에 들면 「✓ 합격」을 눌러 주세요. 아니면 「다시 만들기」로 다시 만들어요.')
 };
 function advance() {
   if (busy || AITabs.isBusy()) return;
   if (work.view !== work.step) { work.view = work.step; saveWork(); render(); return; }
   if (work.step >= OPEN_STEPS || !stepOk(work.step)) return;
+  if (work.step === 6) work.tested = true;
   work.step++; work.view = work.step;
   work.talk.push({ role: 'assistant', text: ENTER_TEXT[work.step](), suggestions: work.step === 2 && !work.parts.length ? ['이야기 써 줘'] : [] });
   saveWork(); render();
@@ -10134,7 +10214,24 @@ function syncJobs() {
     const item = boards.find(x => x.id === job.id);
     if (item && item.status === 'completed' && item.image_url && job.url !== item.image_url) { job.url = item.image_url; changed = true; }
   });
+  work.parts.forEach(part => {
+    const v = work.videos[part.no];
+    const item = v ? vids.find(x => String(x.id) === String(v.id)) : null;
+    if (item && item.status === 'completed' && /^https:\/\//i.test(item.video_url || '') && v.url !== item.video_url) {
+      const first = !v.url;
+      v.url = item.video_url; changed = true;
+      if (first && typeof showToast === 'function') showToast(`🎬 ${part.no}편 영상이 완성됐어요 — 「🎨 콘티」 탭에서 확인해 주세요`);
+    }
+  });
   if (changed) saveWork();
+}
+function videoWaiting() {
+  /* 목록에 「만드는 중」으로 보이면 얼마가 걸리든 계속 본다. 목록에 없으면 90분까지만 */
+  return Object.values(work.videos).some(v => {
+    if (!isObj(v) || v.url) return false;
+    const item = vids.find(x => String(x.id) === String(v.id));
+    return item ? ACTIVE.includes(item.status) : Date.now() - (v.at || 0) < 5400000;
+  });
 }
 function waiting() {
   const jobs = work.mats.map(m => m.job).concat(Object.values(work.boards)).filter(Boolean);
@@ -10145,14 +10242,17 @@ async function load() {
   if (!ready) return;
   const gen = session, seq = ++listSeq;
   try {
-    const r = await call('/storyboard/list');
+    const wantVideos = work.step >= 6 || Object.keys(work.videos).length > 0;
+    const [r, rv] = await Promise.all([call('/storyboard/list'), wantVideos ? call('/list').catch(() => null) : null]);
     if (gen !== session || seq !== listSeq) return;
     boards = Array.isArray(r.items) ? r.items : [];
+    if (rv && Array.isArray(rv.items)) { vids = rv.items; vidsLoaded = true; }
     syncJobs(); renderList(); render();
   } catch (e) { if (gen === session && seq === listSeq && !passLost(e)) setState(String(e.message || e), true); return; }
   if (waiting() || boards.some(item => ACTIVE.includes(item.status))) pollTimer = setTimeout(load, window.SeedanceTestPollMs || 6000);
+  else if (videoWaiting()) pollTimer = setTimeout(load, window.SeedanceTestPollMs || 15000);
 }
-const INTRO = '기획 → 이야기 → 재료 그림 → 콘티 → 프롬프트 순서로 영상을 준비해요. 그림은 한 장 약 2크레딧이에요.';
+const INTRO = '기획 → 이야기 → 재료 그림 → 콘티 → 프롬프트 → 시험 → 편별 생성 순서로 영상을 만들어요. 그림은 한 장 약 2크레딧, 영상은 만들기 전에 값을 보여 드려요.';
 async function refresh() {
   ready = false;
   if (FILE_MODE) { setState('🌐 그림은 웹 주소로 연 메이커에서만 그릴 수 있어요. 기획·이야기·프롬프트는 여기서도 돼요.', true); render(); return; }
@@ -10161,6 +10261,7 @@ async function refresh() {
   try {
     const h = await call('/health');
     if (gen !== session) return;
+    health = h;
     if (viaServer()) {
       if (h.app !== 'seedance-hf-helper' || !h.server) setState('팀 영상 서버가 답하지 않아요. 잠시 뒤 「↻ 새로고침」을 눌러 주세요.', true);
       else if (!h.paired) setState(PASS_TEXT[h.auth] || PASS_TEXT.none, true, h.auth === 'unavailable' ? null : RELOGIN);
@@ -10180,7 +10281,15 @@ async function refresh() {
 }
 
 /* ---------- 그림 그리기 ---------- */
-let pending = null;   // 서버에서 접수됐는지 모르는 그림 { sig, id } — 같은 내용으로 다시 누르면 같은 번호로 보내 서버가 두 번 만들지 않는다
+/* 접수됐는지 모르는 요청은 이 창에 적어 둔다 — 새로고침한 뒤 같은 내용으로 다시 눌러도 같은 번호로 보낸다 (그림 본문은 커서 서명만) */
+function bodySig(text) { let h = 5381; for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0; return `${text.length}:${h}`; }
+function readPend(kind) { try { const all = JSON.parse(sessionStorage.getItem(PEND_KEY) || '{}'); const one = all && all[kind]; return isObj(one) && typeof one.sig === 'string' && typeof one.id === 'string' ? one : null; } catch (e) { return null; } }
+function writePend(kind, value) {
+  try { const all = JSON.parse(sessionStorage.getItem(PEND_KEY) || '{}') || {}; if (value) all[kind] = value; else delete all[kind]; sessionStorage.setItem(PEND_KEY, JSON.stringify(all)); } catch (e) { /* 이 탭의 기억만 */ }
+}
+function forgetPend() { pending = null; pendingVideo = null; try { sessionStorage.removeItem(PEND_KEY); } catch (e) { /* 그대로 */ } }
+let pendingVideo = readPend('video');   // 서버에서 접수됐는지 모르는 영상 { sig, id }
+let pending = readPend('image');   // 서버에서 접수됐는지 모르는 그림 { sig, id } — 같은 내용으로 다시 누르면 같은 번호로 보내 서버가 두 번 만들지 않는다
 async function costOf(aspect, images) {
   const q = new URLSearchParams({ aspect_ratio: aspect });
   if (images) q.set('images', String(images));
@@ -10192,18 +10301,20 @@ async function submitImage(prompt, aspect, images, label) {
   const body = JSON.stringify({ prompt, aspect_ratio: aspect, images });
   const server = viaServer();
   const gen = session;
-  const reused = server && !!pending && pending.sig === body;
+  const sig = bodySig(body);
+  const reused = server && !!pending && pending.sig === sig;
   const requestId = server ? (reused ? pending.id : newRequestId()) : '';
   try {
     const r = await call('/storyboard', { method: 'POST', body }, { long: true, requestId });
     if (gen !== session) return null;
-    pending = null;
+    pending = null; writePend('image', null);
     saveLabel(r.id, label);
     try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.event('board_make', { id: r.id, label, aspect, photos: images.length, prompt }, { tab: 'board' }); } catch (e2) { /* 기록은 덤 */ }
     return r.id;
   } catch (e) {
     if (gen !== session) return null;
-    pending = server && (e.unknown || e.code === 'in_progress' || e.code === 'check_first') ? { sig: body, id: requestId } : null;
+    pending = server && (e.unknown || e.code === 'in_progress' || e.code === 'check_first') ? { sig, id: requestId } : null;
+    writePend('image', pending);
     if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none));
     const message = server && e.unknown
       ? (e.code ? String(e.message || e) : '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「↻ 새로고침」으로 그림 목록을 먼저 보고, 새 그림이 없을 때만 다시 눌러 주세요.')
@@ -10257,17 +10368,21 @@ function drawMats(list) {
   })));
 }
 /* 콘티에 붙일 재료 그림을 받아 온다 (인물 → 소품 → 장소 순으로 4장까지). 못 받으면 글로만 그린다 */
+async function matData(m) {
+  if (!m.job || !m.job.url) return '';
+  let data = imageCache.get(m.job.id);
+  if (!data) {
+    try { const r = await call(`/storyboard/image?id=${encodeURIComponent(m.job.id)}`, undefined, { timeoutMs: 120000 }); data = /^data:image\//.test(r.data || '') ? r.data : ''; }
+    catch (e) { if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none)); data = ''; }
+    if (data) imageCache.set(m.job.id, data);
+  }
+  return data;
+}
 async function matImages(part) {
   const picked = [];
   for (const m of usedMats(part)) {
     if (picked.length >= MAX_REFS) break;
-    if (!m.job || !m.job.url) continue;
-    let data = imageCache.get(m.job.id);
-    if (!data) {
-      try { const r = await call(`/storyboard/image?id=${encodeURIComponent(m.job.id)}`, undefined, { timeoutMs: 120000 }); data = /^data:image\//.test(r.data || '') ? r.data : ''; }
-      catch (e) { if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none)); data = ''; }
-      if (data) imageCache.set(m.job.id, data);
-    }
+    const data = await matData(m);
     if (data) picked.push({ m, data });
   }
   return picked;
@@ -10280,6 +10395,191 @@ function drawBoards(list) {
     prompt: () => sheetPrompt(part, sheetLayout(Math.max(1, part.shots.length), work.brief.ratio), picks.get(part.no) || []),
     done(id) { work.boards[part.no] = { id, at: Date.now(), sig: boardSig(part), url: '' }; }
   })));
+}
+
+/* ---------- 영상 만들기 (6 시험 · 7 편별 생성) ---------- */
+const FRAME_FAIL = '앞 편의 마지막 장면을 자동으로 뽑지 못했어요. 그 편 카드의 「🖼 마지막 장면 직접 넣기」로 그림을 넣은 뒤 다시 눌러 주세요.';
+/* 완성된 영상의 마지막 장면을 그림으로 — 영상 저장소가 다른 곳에서 읽기를 허용해야 한다(허용한다: 2026-12-11 확인). 긴 변은 1920까지 */
+function lastFrame(v) {
+  if (frameCache.has(v.id)) return Promise.resolve(frameCache.get(v.id));
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    let over = false;
+    const stop = () => { over = true; clearTimeout(timer); try { video.removeAttribute('src'); video.load(); } catch (e) { /* 그대로 */ } };
+    const fail = () => { if (over) return; stop(); reject(new Error(FRAME_FAIL)); };
+    const timer = setTimeout(fail, 120000);
+    video.crossOrigin = 'anonymous'; video.muted = true; video.playsInline = true; video.preload = 'auto';
+    video.addEventListener('error', fail);
+    video.addEventListener('loadedmetadata', () => {
+      const d = video.duration;
+      if (!(d > 0) || !Number.isFinite(d)) return fail();
+      video.currentTime = Math.max(0, d - 0.1);
+    });
+    video.addEventListener('seeked', () => {
+      if (over) return;
+      try {
+        const w = video.videoWidth, h = video.videoHeight;
+        if (!w || !h) return fail();
+        const k = Math.min(1, 1920 / Math.max(w, h));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        const data = canvas.toDataURL('image/jpeg', 0.92);
+        if (!/^data:image\/jpeg;base64,.{200,}/.test(data)) return fail();
+        stop(); frameCache.set(v.id, data); resolve(data);
+      } catch (e) { fail(); }
+    });
+    video.src = v.url;
+  });
+}
+/* 프롬프트의 Image 1·2… 순서 그대로: (둘째 편부터) 앞 편의 마지막 장면 → 그 편의 재료 그림. 하나라도 못 받으면 번호가 밀리므로 멈춘다 */
+async function attachImages(part) {
+  const index = work.parts.indexOf(part), out = [];
+  if (index > 0) {
+    const before = work.parts[index - 1], prev = work.videos[before.no];
+    out.push({ label: `${before.no}편의 마지막 장면`, data: manualFrames.get(prev.id) || await lastFrame(prev) });
+  }
+  for (const m of usedMats(part)) {
+    const data = await matData(m);
+    if (!data) throw new Error(`「${m.name}」 재료 그림을 받아 오지 못했어요. 잠시 뒤 다시 해 주세요.`);
+    out.push({ label: `${m.name} (${KIND_KO[m.kind]})`, data });
+  }
+  return out;
+}
+/* 영상 한 편 부탁하기 → 작업 번호 (기다리는 동안 로그아웃·다시 로그인했으면 null) */
+async function submitVideo(fields, no, key) {
+  const body = JSON.stringify(fields);
+  const server = viaServer();
+  const gen = session;
+  const sig = bodySig(key);   // 같은 요청인가는 내용의 서명으로 본다 — 다시 뽑은 마지막 장면은 바이트가 조금 달라질 수 있다
+  const reused = server && !!pendingVideo && pendingVideo.sig === sig;
+  const requestId = server ? (reused ? pendingVideo.id : newRequestId()) : '';
+  try {
+    const r = await call('/generate', { method: 'POST', body }, { long: true, requestId });
+    if (gen !== session) return null;
+    pendingVideo = null; writePend('video', null);
+    try {
+      if (window.SeedanceConvoLog) window.SeedanceConvoLog.event('board_video', { id: r.id, part: no, model: fields.model, duration: fields.duration, ratio: fields.aspect_ratio, resolution: fields.resolution, photos: fields.images.length, prompt: fields.prompt }, { tab: 'board' });
+    } catch (e2) { /* 기록은 덤 */ }
+    return String(r.id || '');
+  } catch (e) {
+    if (gen !== session) return null;
+    pendingVideo = server && (e.unknown || e.code === 'in_progress' || e.code === 'check_first') ? { sig, id: requestId } : null;
+    writePend('video', pendingVideo);
+    if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none));
+    const message = server && e.unknown
+      ? (e.code ? String(e.message || e) : '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 생성 결과」 탭의 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.')
+      : `영상을 만들지 못했어요: ${String(e.message || e)}`;
+    setState(message, true);
+    throw new Error(message);
+  }
+}
+/* 값을 보여 주고 확인받은 뒤에만 한 편을 부탁한다. 값을 모르면 만들지 않는다 (영상은 한 편 값이 크다) */
+async function makeVideo(part) {
+  if (busy || AITabs.isBusy()) return;
+  if (!videoOk()) { setAIStatus('error', videoWhy()); return; }
+  const pr = work.prompts[part.no], block = makeBlock(part);
+  if (block || !pr) { setAIStatus('error', block || '프롬프트가 아직 없어요.'); return; }
+  const gen = session, myTalk = talkGen, sig = videoSig(part), again = !!work.videos[part.no];
+  const index = work.parts.indexOf(part);
+  let declined = false, made = false;
+  busy = true;
+  render(true);
+  await runAIJob(async () => {
+    setAIStatus('loading', index > 0 ? '앞 편의 마지막 장면과 재료 그림을 모으고 있습니다...' : '재료 그림을 모으고 있습니다...');
+    const attach = await attachImages(part);
+    if (gen !== session || myTalk !== talkGen) return;
+    if (attach.length !== (pr.attach || []).length) throw new Error('붙일 그림 수가 프롬프트와 달라요. 5단계에서 프롬프트를 다시 써 주세요.');
+    const fields = { model: VIDEO_MODEL, prompt: pr.text, duration: part.sec, aspect_ratio: work.brief.ratio, resolution: work.res, generate_audio: true, draft: false, images: attach.map(item => item.data), frames: false };
+    let credits = NaN;
+    try {
+      const q = new URLSearchParams({ model: VIDEO_MODEL, duration: String(part.sec), aspect_ratio: work.brief.ratio, resolution: work.res, generate_audio: 'true', images: String(attach.length) });
+      credits = Number((await call(`/cost?${q}`)).credits);
+    } catch (e) { if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none)); }
+    if (gen !== session || myTalk !== talkGen) return;
+    if (!(credits > 0)) throw new Error('영상 값을 확인하지 못해 만들지 않았어요. 잠시 뒤 다시 눌러 주세요.');
+    const lost = again && !work.videos[part.no].url ? '⚠ 앞서 부탁한 영상이 아직 만들어지는 중일 수 있어요 — 「🎞 생성 결과」 탭을 먼저 확인해 주세요.\n' : '';
+    const ask = `${lost}${part.no}편 영상을 ${again ? '다시 ' : ''}만들까요?\nHappy Wan · ${part.sec}초 · ${work.brief.ratio} · ${work.res}\n붙이는 그림 ${attach.length}장: ${attach.map((item, i) => `Image ${i + 1} ${item.label}`).join(', ')}\n약 ${credits.toLocaleString('ko-KR')} 크레딧 · 보통 10~20분 걸려요.`;
+    if (!window.confirm(ask)) { declined = true; return; }
+    if (sig !== videoSig(part)) throw new Error('확인하는 사이 내용이 바뀌었어요. 다시 눌러 주세요.');
+    setAIStatus('loading', `${part.no}편 영상 만들기를 부탁하고 있습니다...`);
+    const id = await submitVideo(fields, part.no, stableJson([part.no, sig, work.res]));
+    if (!id || myTalk !== talkGen) { setAIStatus('default', '로그인 상태가 바뀌어 만들기를 멈췄어요.'); return; }
+    work.videos[part.no] = { id, at: Date.now(), sig, url: '', pass: false };
+    made = true;
+    if (typeof showToast === 'function') showToast(`🎬 ${part.no}편 영상을 만들기 시작했어요 (보통 10~20분)`);
+    setAIStatus('success', `${part.no}편 영상을 만들기 시작했어요. 보통 10~20분 걸려요 — 다 되면 이 자리에 보여요.`);
+  }, [serverPass()], {
+    onFinally() { if (gen === session) busy = false; saveWork(); render(); if (ready && made) load(); }
+  });
+  if (declined) setAIStatus('default', '만들지 않았어요. 고칠 게 있으면 말씀해 주세요.');
+}
+function videoView(v, fresh) {   // { url, tone, text }
+  if (!v) return { url: '', tone: '', text: '아직 안 만듦' };
+  const item = vids.find(x => String(x.id) === String(v.id));
+  const url = v.url || '';
+  if (url) return fresh ? { url, tone: 'ok', text: v.pass === true ? '합격' : '완성 — 확인 전' } : { url, tone: 'wait', text: '내용이 바뀜' };
+  if (!vidsLoaded) return { url: '', tone: 'wait', text: '확인 중' };   // 목록을 받기 전에는 실패로 보지 않는다 (만드는 중인 영상을 또 만들지 않게)
+  if (item && item.status === 'completed') return { url: '', tone: 'bad', text: '영상 주소 없음' };
+  if (item && !ACTIVE.includes(item.status)) return { url: '', tone: 'bad', text: STATUS_KO[item.status] || '실패' };
+  /* 목록은 팀이 함께 쓰는 최근 40개 — 밀려났을 수 있다. 30분이 지나도 안 보이면 다시 만들 수 있게 하되, 먼저 확인하라고 알린다 */
+  if (!item && Date.now() - (v.at || 0) > 1800000) return { url: '', tone: 'bad', text: '목록에서 못 찾음' };
+  return { url: '', tone: 'wait', text: '만드는 중' };
+}
+function videoCard(part, locked, test) {
+  const v = work.videos[part.no], pr = work.prompts[part.no], index = work.parts.indexOf(part);
+  const fresh = !v || v.sig === videoSig(part);
+  const view = videoView(v, fresh), block = makeBlock(part);
+  const card = el('div', 'sb-card sb-vcard');
+  card.dataset.part = String(part.no);
+  const top = el('div', 'sb-card-top');
+  top.appendChild(el('b', '', `${part.no}편${part.title ? ` · ${part.title}` : ''}`));
+  top.appendChild(el('span', '', `${part.sec}초`));
+  top.appendChild(chipTone(view.text, view.tone));
+  card.appendChild(top);
+  if (view.url && /^https:\/\//i.test(view.url)) {
+    const video = el('video', 'sb-video');
+    video.controls = true; video.preload = 'metadata'; video.playsInline = true; video.src = view.url;
+    video.setAttribute('aria-label', `${part.no}편 영상`);
+    card.appendChild(video);
+  } else card.appendChild(el('div', 'sb-wait', view.text === '만드는 중' ? '만들고 있어요… (보통 10~20분 — 다른 탭을 써도 돼요)' : view.text === '확인 중' ? '영상 목록을 확인하고 있어요… 안 바뀌면 「↻ 새로고침」을 눌러 주세요.'
+    : view.text === '목록에서 못 찾음' ? '영상 목록에서 찾지 못했어요. 「🎞 생성 결과」 탭에 있는지 먼저 보고, 없을 때만 다시 만들어 주세요.' : view.tone === 'bad' ? '만들지 못했어요. 다시 만들어 주세요.' : '아직 만들지 않았어요.'));
+  if (pr && pr.attach && pr.attach.length) card.appendChild(el('p', 'sb-hint sb-pad', `붙이는 그림: ${pr.attach.map((label, i) => `Image ${i + 1} ${label}`).join(' · ')}`));
+  const btns = el('div', 'sb-row sb-pad');
+  const making = view.text === '만드는 중' || view.text === '확인 중';
+  btns.appendChild(btn(v ? 'btn' : 'btn primary', v ? '다시 만들기' : test ? `🎬 ${part.no}편 시험 만들기` : `🎬 ${part.no}편 만들기`, () => makeVideo(part), locked || !videoOk() || !!block || making));
+  if (v && v.url && !fresh) btns.appendChild(btn('btn ghost', '이 영상 그대로 쓰기', () => { v.sig = videoSig(part); v.pass = false; saveWork(); render(); }, locked));   // 합격은 다시 눌러야 한다
+  if (!test && v && v.url && fresh) {
+    if (v.pass === true) btns.appendChild(btn('btn ghost', '합격 취소', () => { v.pass = false; saveWork(); render(); }, locked));
+    else btns.appendChild(btn('btn primary', '✓ 합격', () => { v.pass = true; saveWork(); render(); }, locked));
+  }
+  /* 둘째 편부터: 앞 편의 마지막 장면은 자동으로 뽑는다. 못 뽑을 때를 위해 손으로 넣는 길도 둔다 */
+  const prev = index > 0 ? work.videos[work.parts[index - 1].no] : null;
+  if (!test && prev && prev.url) {
+    const has = manualFrames.has(prev.id);
+    btns.appendChild(btn('btn ghost', has ? '🖼 넣은 마지막 장면 빼기' : '🖼 마지막 장면 직접 넣기', () => {
+      if (has) { manualFrames.delete(prev.id); render(); return; }
+      pickImage('마지막 장면 그림', data => { manualFrames.set(prev.id, data); render(); });
+    }, locked));
+  }
+  card.appendChild(btns);
+  if (block && !making) card.appendChild(el('p', 'sb-hint sb-pad', block));
+  return card;
+}
+/* 그림 파일 하나 고르기 (JPG·PNG·WebP, 6MB까지) */
+function pickImage(name, onData) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/jpeg,image/png,image/webp';
+  input.addEventListener('change', () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { setAIStatus('error', `${name}은 JPG·PNG·WebP만 돼요.`); return; }
+    if (file.size > 6 * 1024 * 1024) { setAIStatus('error', `${name}은 6MB까지 돼요.`); return; }
+    const reader = new FileReader();
+    reader.onload = () => onData(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  });
+  input.click();
 }
 
 /* ---------- DeepSeek 부르기 (자유대화와 같은 방식: 생각 모드로 묻고, 거부되거나 잘리면 생각 없이 다시) ---------- */
@@ -10529,7 +10829,7 @@ $('sbFile').addEventListener('change', event => {
 $('sbResetBtn').addEventListener('click', () => {
   if (busy || AITabs.isBusy()) return;
   const started = work.talk.length || work.parts.length || work.mats.length;
-  if (started && !window.confirm('지금 작업(기획·이야기·재료·콘티·프롬프트)을 비우고 처음부터 새로 시작할까요?\n이미 그린 그림은 왼쪽 「🎨 콘티」 칸에 그대로 있어요.')) return;
+  if (started && !window.confirm('지금 작업(기획·이야기·재료·콘티·프롬프트·영상 기록)을 비우고 처음부터 새로 시작할까요?\n이미 그린 그림은 왼쪽 「🎨 콘티」 칸에, 만든 영상은 「🎞 생성 결과」 탭에 그대로 있어요.')) return;
   clearWork();
   render();
   setAIStatus('default', '새로 시작합니다. 그린 그림은 그대로입니다.');
@@ -10540,12 +10840,12 @@ window.addEventListener('seedance:logout', () => {
   /* 작업은 서버 주소와 상관없이 비운다 — 같은 컴퓨터의 다음 사람에게 보이지 않게 (자유대화와 같다) */
   clearWork();
   if (!SERVER) { render(); return; }
-  session++; clearTimeout(pollTimer); ready = false; boards = []; pending = null; busy = false; imageCache.clear();
+  session++; clearTimeout(pollTimer); ready = false; boards = []; vids = []; vidsLoaded = false; health = null; forgetPend(); busy = false; imageCache.clear(); frameCache.clear(); manualFrames.clear();
   renderList(); setState('로그인하면 그림을 그릴 수 있어요.', true); render();
 });
 window.addEventListener('seedance:login', () => {
   if (!SERVER) return;
-  session++; clearTimeout(pollTimer); boards = []; pending = null; busy = false; imageCache.clear();
+  session++; clearTimeout(pollTimer); ready = false; boards = []; vids = []; vidsLoaded = false; health = null; busy = false;   /* 접수 여부를 모르는 요청 번호는 남긴다 — 같은 사람이 다시 로그인해 다시 눌러도 두 번 만들지 않게 (로그아웃하면 지운다) */ imageCache.clear(); frameCache.clear(); manualFrames.clear();
   renderList(); if (boardShown()) refresh();
 });
 // 시험·다른 스크립트에서 볼 수 있게 (만들지는 않음)
@@ -10557,9 +10857,14 @@ if (window.SeedanceTestPollMs) window.__sbTest = {
     if (work.step > 2 && !work.audit) work.audit = { sig: storySig(), gaps: [], at: Date.now(), skipped: false };
     if (work.step > 3) work.mats.forEach(m => { if (!m.job) m.job = { id: `t-${m.name}`, at: Date.now(), url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', sig: matSig(m) }; });
     if (work.step > 4) work.parts.forEach(part => { if (!work.boards[part.no]) work.boards[part.no] = { id: `t-b${part.no}`, at: Date.now(), url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', sig: boardSig(part) }; });
+    if (work.step > 5) work.parts.forEach((part, index) => {
+      if (!work.prompts[part.no]) work.prompts[part.no] = { sig: promptSig(part), text: `PROMPT ${part.no}`, issues: [], at: Date.now(),
+        attach: (index ? [`${work.parts[index - 1].no}편의 마지막 장면`] : []).concat(usedMats(part).map(m => `${m.name} (${KIND_KO[m.kind]})`)) };
+    });
+    if (work.step > 6) work.tested = true;
     saveWork(); render();
   },
-  get: () => work, stepOk, storyIssues, shotIssues, assemblePrompt, matPrompt, sheetPrompt, writerInput, rules: () => RULES, apiMessages
+  get: () => work, stepOk, videoSig, lastFrame, frames: frameCache, storyIssues, shotIssues, assemblePrompt, matPrompt, sheetPrompt, writerInput, rules: () => RULES, apiMessages
 };
 
 loadWork();
