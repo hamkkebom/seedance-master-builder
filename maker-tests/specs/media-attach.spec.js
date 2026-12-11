@@ -174,7 +174,7 @@ test('음악 탭: 음악 파일을 첨부해 대화를 이어간다 — 중계 �
   await expect(chip).toHaveCount(1);
   await expect(chip).toContainText('노을 산책.wav');
   expect(st.gemini).toHaveLength(1);
-  expect(st.gemini[0].url).toContain('/gemini/v1beta/models/gemini-3.5-flash:generateContent');
+  expect(st.gemini[0].url).toContain('/gemini/v1beta/models/gemini-3.8-flash:generateContent');
   expect(st.gemini[0].header).toBe(TOKEN);   // 서버에는 통행증만 (Gemini 키는 서버에 있다)
   expect(st.gemini[0].body).toContain('"mimeType":"audio/wav"');
   await page.fill('#muChatInput', '어제 만든 이 노래에서 후렴만 더 힘 있게 다시 만들고 싶어');
@@ -241,7 +241,7 @@ test('휴대폰 375px: 대화 탭·음악 탭의 첨부 단추가 44px 이상이
 });
 
 test('격리: 영상·음악 첨부 스크립트가 고장 나도 대화·음악 탭은 그대로 동작하고, 첨부하면 까닭만 알린다', async ({ page }, testInfo) => {
-  const url = writeVariant(testInfo, 'media-broken', html => html.replace("const MODEL = 'gemini-3.5-flash';\nconst DIRECT", "throw new Error('고장 시험');\nconst MODEL = 'gemini-3.5-flash';\nconst DIRECT").replace("const MODEL = 'gemini-3.5-flash';\r\nconst DIRECT", "throw new Error('고장 시험');\r\nconst MODEL = 'gemini-3.5-flash';\r\nconst DIRECT"));
+  const url = writeVariant(testInfo, 'media-broken', html => html.replace("const MODEL = 'gemini-3.8-flash';\nconst DIRECT", "throw new Error('고장 시험');\nconst MODEL = 'gemini-3.8-flash';\nconst DIRECT").replace("const MODEL = 'gemini-3.8-flash';\r\nconst DIRECT", "throw new Error('고장 시험');\r\nconst MODEL = 'gemini-3.8-flash';\r\nconst DIRECT"));
   await blockNetwork(page);
   const chats = [];
   await page.route('https://api.deepseek.com/**', async route => { chats.push(JSON.parse(route.request().postData() || '{}')); await route.fulfill(deepSeekReply({ reply: '좋아요.', suggestions: [] })); });

@@ -8426,7 +8426,7 @@ AITabs.register({
    → 「🎬 B 만들기」: Gemini가 B 기획 카드 → 기존 메이커 구성(runAIComposer, 기획 카드 기준 모드)으로 프롬프트 적용.
    Gemini 키·영상·대화는 이 탭의 메모리에만 두고 저장하지 않는다.
    ================================================================ */
-const GEMINI_MODEL = 'gemini-3.5-flash';
+const GEMINI_MODEL = 'gemini-3.8-flash';
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com';
 /* 비밀번호 로그인이면 Gemini도 중계 서버를 거친다 (키 칸에는 서버 통행증) */
 function upGeminiBase() { return window.SeedanceRoute && window.SeedanceRoute.proxy ? `${window.SeedanceRoute.proxy}/gemini` : GEMINI_BASE; }
@@ -12061,7 +12061,7 @@ if (window.SeedanceTestPollMs) window.__muTest = { muFillRepeats, muStripDeco, m
    · 파일은 저장하지 않는다. 적은 글(4000자까지)만 대화에 남는다
    각 탭은 window.SeedanceMedia 가 있을 때만 영상·음악을 받는다 (없으면 사진 첨부·대화는 그대로)
    ================================================================ */
-const MODEL = 'gemini-3.5-flash';
+const MODEL = 'gemini-3.8-flash';
 const DIRECT = 'https://generativelanguage.googleapis.com';
 const INLINE_MAX = 14 * 1024 * 1024;     // 요청 한도 20MB, base64로 약 1.33배
 const FILE_MAX = 200 * 1024 * 1024;
