@@ -1809,8 +1809,14 @@
   .sb-prompt-text { display: block; width: 100%; box-sizing: border-box; border: 0; border-top: 1px solid var(--border); background: var(--bg); color: var(--text); font: 12px/1.55 ui-monospace, Consolas, monospace; padding: 10px 12px; resize: vertical; }
   .sb-done { color: var(--accent2); font-weight: 600; }
   .sb-video { display: block; width: 100%; max-height: 52vh; background: #000; }
+  .sb-voice { display: grid; grid-template-columns: minmax(80px, 150px) minmax(0, 1fr); gap: 6px 10px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--border); }
+  .sb-voice .sb-select { width: 100%; }
+  .sb-voice .sb-prompt-text { grid-column: 1 / -1; border: 1px solid var(--border-soft); border-radius: 8px; }
+  .sb-dub-lines { margin: 0; padding: 8px 12px 8px 34px; display: grid; gap: 6px; font-size: 13px; }
+  .sb-dub-lines li b { display: block; font-weight: 600; }
+  .sb-dub-lines li span { color: var(--muted); font-size: 12.5px; }
   .sb-select { background: var(--panel2); color: var(--text); border: 1px solid var(--border-soft); border-radius: 8px; padding: 6px 8px; font: inherit; width: auto; flex: 0 0 auto; }
-  @media (max-width: 1000px) { .sb-steps button, .sb-stage .btn, .sb-part summary, .sb-select { min-height: 44px; } .sb-select { font-size: 16px; } .sb-prompt-text { font-size: 16px; } }
+  @media (max-width: 1000px) { .sb-steps button, .sb-stage .btn, .sb-part summary, .sb-select { min-height: 44px; } .sb-select { font-size: 16px; } .sb-prompt-text { font-size: 16px; } .sb-voice { grid-template-columns: minmax(0, 1fr); } }
 
   /* ===== 🎵 음악 (수노 배경음악·노래) ===== */
   .mu-panel .mu-refresh { padding: 5px 10px; font-size: 12px; }
@@ -9528,7 +9534,7 @@ const ACTIVE = ['queued', 'in_progress', 'processing', 'pending', 'waiting'];
 const STATUS_KO = { queued: '대기 중', in_progress: '그리는 중', processing: '그리는 중', pending: '대기 중', waiting: '대기 중', completed: '완료', failed: '실패', nsfw: '차단됨', canceled: '취소됨', cancelled: '취소됨' };
 const FILE_MODE = location.protocol === 'file:';
 const STEPS = ['기획', '이야기', '재료 그림', '콘티', '프롬프트', '시험', '편별 생성', '목소리 교체', '소리·편집'];
-const OPEN_STEPS = 7;                        // 이 판에서 여는 단계 수
+const OPEN_STEPS = 8;                        // 이 판에서 여는 단계 수
 const VIDEO_MODEL = 'happy_wan';
 const VIDEO_RES = ['720p', '1080p', '480p'];
 const VIDEO_HELPER_VERSION = 8;              // Happy Wan 을 아는 도우미 판
@@ -9546,13 +9552,14 @@ let ready = false, boards = [], pollTimer = null, busy = false, thinking = '', f
 let listSeq = 0, session = 0, talkGen = 0, convoId = '';
 let vids = [], vidsLoaded = false, health = null;   // 영상 목록(/list) · 그 목록을 한 번이라도 받았는가 · 마지막으로 받은 /health
 const frameCache = new Map();                // 영상 작업 번호 → 그 영상의 마지막 장면 (data URL)
+const voiceUrls = new Map();                 // 목소리 작업 번호 → 목소리 입힌 영상 (objectURL — 최근 셋만)
 const manualFrames = new Map();              // 영상 작업 번호 → 손으로 넣은 마지막 장면 (자동으로 못 뽑을 때)
 let styleRef = '';                           // 그림체 참고 그림 (data URL — 저장하지 않는다)
 const imageCache = new Map();                // 재료 그림 작업 번호 → data URL (콘티에 붙일 때)
 let work = blankWork();
 
 function blankWork() {
-  return { v: 1, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, prompts: {}, videos: {}, res: '720p', tested: false, talk: [] };
+  return { v: 1, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, prompts: {}, videos: {}, res: '720p', tested: false, voices: {}, dubs: {}, talk: [] };
 }
 function saveWork() {
   try { localStorage.setItem(WORK_KEY, JSON.stringify(Object.assign({}, work, { talk: work.talk.slice(-80) }))); } catch (e) { /* 저장 없이 이 탭에서만 */ }
@@ -9570,6 +9577,8 @@ function loadWork() {
     work.videos = isObj(saved.videos) ? saved.videos : {};
     work.res = VIDEO_RES.includes(saved.res) ? saved.res : '720p';
     work.tested = saved.tested === true;
+    work.voices = isObj(saved.voices) ? saved.voices : {};
+    work.dubs = isObj(saved.dubs) ? saved.dubs : {};
     work.step = Math.min(OPEN_STEPS, Math.max(1, Math.round(Number(saved.step)) || 1));
     work.view = Math.min(work.step, Math.max(1, Math.round(Number(saved.view)) || work.step));
   } catch (e) { work = blankWork(); }
@@ -9747,6 +9756,11 @@ function shotIssues(part) {
     if (Math.abs(shot.from - at) > 0.01) out.push(`${part.no}편 샷 ${index + 1}: ${at}초에서 이어져야 하는데 ${shot.from}초에 시작해요`);
     const len = shot.to - shot.from;
     if (len < 3 - 0.01 || len > 6 + 0.01) out.push(`${part.no}편 샷 ${index + 1}: 길이가 ${len}초예요 (한 샷은 3~6초)`);
+    /* 대사가 그 샷에 들어가는가 — 목소리 교체(8단계)는 한 줄에 1초 이상 주고, 편의 마지막 1초는 끝맺음으로 비운다. 영상을 만들기 전에 여기서 잡는다 */
+    const room = Math.round(shot.to) - Math.round(shot.from) - (index === part.shots.length - 1 ? 1 : 0);
+    const letters = shot.says.reduce((n, line) => n + line.text.replace(/[^가-힣A-Za-z0-9]/g, '').length, 0);
+    if (shot.says.length && room < shot.says.length) out.push(`${part.no}편 샷 ${index + 1}: ${len}초에 대사가 ${shot.says.length}줄이에요 — 대사를 줄이거나 샷을 나눠 주세요${index === part.shots.length - 1 ? ' (편의 마지막 1초는 비워요)' : ''}`);
+    else if (shot.says.length && letters > room * 7) out.push(`${part.no}편 샷 ${index + 1}: ${len}초에 대사가 ${letters}자예요 — 말하기에 너무 많아요 (1초에 7자까지). 대사를 줄이거나 샷을 나눠 주세요`);
     at = shot.to;
   });
   if (Math.abs(at - part.sec) > 0.01) out.push(`${part.no}편: 샷이 ${at}초에서 끝나는데 편 길이는 ${part.sec}초예요`);
@@ -9778,7 +9792,10 @@ function stepOk(n) {
   if (n === 5) return work.parts.length > 0 && work.parts.every(promptReady);
   /* 6 시험: 첫 편 영상이 완성됐다 (넘어간 뒤에는 첫 편을 다시 만드는 중이어도 시험으로 돌아오지 않는다) */
   if (n === 6) return work.parts.length > 0 && (work.tested ? !!work.videos[work.parts[0].no] : videoReady(work.parts[0]));
-  return work.parts.length > 0 && work.parts.every(part => videoReady(part) && work.videos[part.no].pass === true);
+  if (n === 7) return work.parts.length > 0 && work.parts.every(part => videoReady(part) && work.videos[part.no].pass === true);
+  /* 8 목소리 교체: 대사가 있는 편마다 새 목소리를 만들었고, 듣고 확인했다 */
+  try { return work.parts.length > 0 && work.parts.every(part => !partLines(part).length || (dubDone(part) && work.dubs[part.no].job.ok === true)); }
+  catch (e) { return false; }   // 목소리 변경 스크립트가 어긋나도 이 탭의 나머지는 돈다
 }
 /* ---------- 영상 (6·7단계) ---------- */
 /* 어느 프롬프트로, 어느 앞 편 영상에 이어 만들었는가 — 달라지면 「내용이 바뀜」 */
@@ -9806,6 +9823,321 @@ function videoOk() {
 function videoWhy() {
   if (!ready) return $('sbState').textContent || '영상을 만들 준비가 아직 안 됐어요.';
   return viaServer() ? '팀 영상 서버가 아직 Happy Wan을 몰라요. 관리자에게 서버를 새 판으로 올려 달라고 알려 주세요.' : '영상은 새 판 도우미가 필요해요. 「🎞 생성 결과」 탭에서 설치 파일을 다시 받아 실행해 주세요.';
+}
+/* ---------- 목소리 교체 (8단계) ----------
+   합격된 편의 대사를 인물별로 정한 목소리로 다시 입힌다 (팀 영상 서버의 /voice/* — Seed Audio 1.5 가 영상을 보고 입 모양에 맞춘다).
+   새 소리에는 목소리만 담는다 (효과음·배경음악 없음). 원본 영상은 그대로 남는다.
+   대사 글자는 이야기(2단계)의 원문을 코드가 끼운다 — AI 는 줄 번호로 연기 지문만 쓴다.
+   목소리 고르기 · 숫자 풀어 쓰기 · 형식 점검표는 「🎙 목소리 변경」 스크립트가 내놓은 것(window.SeedanceVoiceKit)을 쓴다. 없으면 이 단계만 쉰다 */
+const NARRATOR = '내레이션';
+const kit = () => { const k = window.SeedanceVoiceKit; return isObj(k) && Array.isArray(k.VOICES) && ['check', 'voiceText', 'guessVoice', 'koreanNumbers'].every(name => typeof k[name] === 'function') ? k : null; };
+const lineWho = line => String(line.who || '').replace(/[\[\]()"“”:：]/g, '').trim() || NARRATOR;   // 이름의 괄호·따옴표는 프롬프트 형식을 깨뜨린다
+function dubSpeakers(parts) { const names = []; parts.forEach(part => partLines(part).forEach(line => { const who = lineWho(line); if (!names.includes(who)) names.push(who); })); return names; }
+/* 인물의 목소리: 고른 것이 없으면 재료의 생김새·목소리 설명에서 어림한다. 모든 편에 같은 글이 들어간다 */
+function voiceFor(name) {
+  const k = kit(), saved = work.voices[name];
+  if (isObj(saved) && typeof saved.text === 'string' && saved.text.trim()) {
+    const own = saved.text.trim().replace(/[.\s]+$/, '');
+    return { k: String(saved.k || 'custom'), text: /accent/i.test(own) ? `${own}.` : `${own}, natural standard Seoul Korean accent.` };   // 직접 쓴 글에도 억양은 붙인다
+  }
+  if (!k) return { k: '', text: '' };
+  const mat = work.mats.find(m => m.name === name);
+  const guess = k.guessVoice(mat ? `${mat.look} ${mat.voice || ''}` : '');
+  return { k: guess, text: k.voiceText(guess) };
+}
+const dubScriptSig = part => stableJson([part.sec, part.shots]);
+const mm = sec => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+const span = (a, b) => `${mm(a)}–${mm(b)}`;
+const cleanTag = v => txt(v, 240).replace(/[()"“”]/g, '').replace(/\s*,\s*/g, ', ').replace(/[,.\s]+$/, '');
+/* 대본 → Seed Audio 프롬프트 (가이드 1.3 형식 2 · 목소리만). { text, issues } */
+function dubBuild(part) {
+  const d = part.sec, dub = work.dubs[part.no], script = dub && dub.script, k = kit();
+  const issues = [];
+  if (!script || script.sig !== dubScriptSig(part)) return { text: '', issues: ['연기 지문을 아직 쓰지 않았어요'] };
+  const out = [`Korean dubbing for the reference video, ${d} seconds. This is acted dialogue between real characters, not a read-aloud and not an announcer. Speak only the dialogue. Do not read character names, timecodes, or instructions aloud. Align every line with the mouth movements of the on-screen speaker in the reference video. Do not add any other voices. Output speech only: no music, no sound effects, no ambience, no echo or reverb on any voice. Pronounce every Korean syllable clearly and accurately.`];
+  out.push('[Speakers]');
+  dubSpeakers([part]).forEach(name => {
+    const arc = cleanTag((script.arcs || {})[name]);
+    const voice = voiceFor(name).text;
+    if (!/(child's|young adult|middle-aged|elderly)/i.test(voice) || !/\b(male|female)\b/i.test(voice)) issues.push(`「${name}」 목소리 설명에 나이대(child's · young adult · middle-aged · elderly)와 성별(male · female)을 영어로 넣어 주세요`);
+    out.push(`${name}: ${name === NARRATOR ? 'the narrator, heard but not seen' : `the on-screen ${name}`}. ${voice}${arc ? ` Emotion through this scene: ${arc}.` : ''}`);
+  });
+  out.push('[Timeline]');
+  out.push(`${span(0, d)} [Background] Dry studio voice recording only, close-miked speech and no noticeable reverb, extremely quiet noise floor, no music and no sound effects at any point.`);
+  const rows = [], endAt = d >= 3 ? d - 1 : d, seen = new Map();
+  const quiet = (s, e, sound) => rows.push({ s, e, text: sound ? `[Pause] Nobody speaks; only this is heard: ${sound.replace(/[.;\s]+$/, '')}.` : '[Pause] nobody speaks, complete silence.' });
+  let cursor = 0, n = 0;
+  part.shots.forEach((shot, index) => {
+    const s = Math.max(cursor, Math.min(Math.round(shot.from), d)), e = Math.min(Math.round(shot.to), d);
+    if (s > cursor) quiet(cursor, s, '');
+    const stop = Math.min(e, endAt);
+    if (!shot.says.length) { if (stop > s) quiet(s, stop, cleanTag((script.sounds || {})[index + 1])); cursor = Math.max(cursor, s, stop); return; }
+    /* 줄마다 1초를 먼저 주고, 남는 초는 글자 수에 따라 긴 줄부터 나눈다 (편의 마지막 1초는 끝맺음 — 이야기 단계에서 들어가는지 미리 본다) */
+    const weights = shot.says.map(line => Math.max(4, line.text.length)), total = weights.reduce((a, b) => a + b, 0);
+    const spare = Math.max(0, stop - s - shot.says.length);
+    const give = weights.map(w => Math.floor(spare * w / total));
+    let left = spare - give.reduce((a, b) => a + b, 0);
+    weights.map((w, i) => [w, i]).sort((x, y) => y[0] - x[0]).forEach(([, i]) => { if (left > 0) { give[i]++; left--; } });
+    let at = s;
+    shot.says.forEach((line, i) => {
+      n++;
+      const to = Math.min(at + 1 + give[i], stop);
+      const who = lineWho(line), tag = cleanTag((script.tags || {})[n]);
+      const bits = tag ? tag.split(',').map(x => x.trim()).filter(Boolean) : [];
+      if (!tag) issues.push(`${n}번째 대사에 연기 지문이 없어요`);
+      else if (bits.length < 3 || bits.length > 5) issues.push(`${n}번째 대사의 지문은 3~5구절이어야 해요 (지금 ${bits.length}구절)`);
+      if ((tag.match(/\b(calm|calmly|composed|relaxed|unhurried|serene|tranquil)\b/gi) || []).length > 1) issues.push(`${n}번째 대사의 지문에 차분함을 뜻하는 말이 겹쳐요`);
+      if (tag) { const key = `${who}|${tag.toLowerCase()}`; if (seen.has(key)) issues.push(`${who}의 ${seen.get(key)}번째·${n}번째 대사가 같은 지문이에요`); else seen.set(key, n); }
+      if (to <= at) issues.push(`${n}번째 대사가 그 샷의 시간에 들어가지 않아요 — 지문을 다시 써도 그대로예요. 이야기(2단계)에서 그 샷의 대사를 줄이거나 샷을 나눠 주세요`);
+      const say = (k ? k.koreanNumbers(line.text) : line.text).replace(/["“”]/g, "'");
+      rows.push({ s: at, e: to, text: `${who} (${tag || 'missing'}): "${say}"` });
+      at = to;
+    });
+    cursor = Math.max(cursor, at);
+  });
+  if (cursor < endAt) quiet(cursor, endAt, '');
+  rows.filter(row => row.e > row.s).forEach(row => out.push(`${span(row.s, row.e)} ${row.text}`));
+  out.push(`${span(Math.min(endAt, Math.max(0, d - 1)), d)} [Ending] Everyone stops speaking; complete silence.`);
+  const text = out.join('\n');
+  if (k) k.check(text, d).filter(row => !row.ok).forEach(row => issues.push(`형식 점검: ${row.label}`));
+  else issues.push('목소리 변경 기능을 불러오지 못해 형식을 점검하지 못했어요');
+  if (text.length > 8000) issues.push('프롬프트가 너무 길어요 (8000자까지)');
+  return { text, issues };
+}
+function dubJobSig(part, text) { const v = work.videos[part.no]; return stableJson([v ? v.id : '', text]); }
+function dubDone(part) {
+  const dub = work.dubs[part.no], job = dub && dub.job;
+  if (!job || !job.done) return false;
+  const built = dubBuild(part);
+  return !built.issues.length && job.sig === dubJobSig(part, built.text);
+}
+function voiceOk() { return ready && viaServer() && !!health && Array.isArray(health.features) && health.features.includes('voice') && !!kit(); }
+function voiceWhy() {
+  if (!kit()) return '목소리 변경 기능을 불러오지 못했어요. 새로고침해 주세요. 그래도 같으면 관리자에게 알려 주세요.';
+  if (!viaServer()) return '목소리 교체는 팀 영상 서버에 로그인했을 때만 할 수 있어요 (이 컴퓨터의 도우미로는 못 해요).';
+  if (!ready) return $('sbState').textContent || '아직 준비되지 않았어요.';
+  return '팀 영상 서버가 아직 목소리를 바꿀 수 없어요. 관리자에게 알려 주세요.';
+}
+const DUB_RULES = [
+  '너는 더빙 연출가다. 영상 한 편의 대사 줄마다 성우에게 줄 연기 지문을 쓴다. 대사 글자는 쓰지도 고치지도 않는다 — 줄 번호로만 가리킨다.',
+  'JSON 하나만 답한다: {"speakers":[{"name":"인물 이름 그대로","arc":"영어 — 이 편 안에서 감정이 흐르는 순서"}],"lines":[{"n":1,"tag":"영어 지문","ko":"한글 뜻풀이"}],"pauses":[{"shot":2,"sound":"영어 — 대사가 없는 샷에서 인물이 내는 말 아닌 소리"}]}',
+  '[지문 규칙]',
+  '1. 줄마다 감정 → 빠르기 → 전달 방식(억양·강조·쉼·숨·웃음) 순서로 3~5구절을 쉼표로 잇는다. 영어로 쓴다. 예: wary but hoping, slow, a short pause after 「정말」, pitch rises at the end',
+  '2. 감정은 그 순간의 속마음이 보이는 말로 쓴다 (mocking, half disbelieving, holding back tears). pleasant·nice·beautiful 같은 모호한 말은 쓰지 않는다.',
+  '3. calm·composed·relaxed·unhurried 같은 차분함을 뜻하는 말을 한 줄에 둘 이상 겹치지 않는다. 차분한 줄에도 사람다운 요소를 하나 넣는다 (a faint smile in the voice, a short pause to pick the word).',
+  '4. 강조·쉼은 대사 속 낱말을 「」로 짚는다 (stress on 「도장」, a short pause after 「팀장님」). 숨·웃음은 시점을 적는다 (before speaking / during a pause / after the line).',
+  '5. 같은 인물의 두 줄에 같은 지문을 쓰지 않는다. 그 샷의 행동·표정과 맞춘다.',
+  '6. 숨·웃음 소리는 필요한 줄에만 넣는다.',
+  '7. 지문에 괄호와 큰따옴표는 쓰지 않는다.',
+  '8. 화면 설명에 하품·놀라는 숨·한숨·흥얼거림 같은 말 아닌 소리가 있으면 빠뜨리지 않는다: 대사가 있는 샷이면 그 줄의 지문에, 대사가 없는 샷이면 pauses 에 넣는다 (예: "하나 lets out one long relieved exhale"). 없으면 pauses 는 빈 배열.',
+  '9. speakers.arc 는 한 낱말이 아니라 흐름으로 쓴다 (lonely and weighed down at first, then guardedly hopeful, finally light with relief). 인물 이름은 받은 그대로 쓴다.',
+  '10. lines 는 받은 줄 번호를 하나도 빠뜨리지 않는다.'
+].join('\n');
+function dubInput(part) {
+  const lines = [`[${part.no}편${part.title ? ` · ${part.title}` : ''} · ${part.sec}초]`, part.story ? `줄거리: ${part.story}` : '', part.feeling ? `감정: ${part.feeling}` : '', '', '[인물]'];
+  dubSpeakers([part]).forEach(name => { const m = work.mats.find(x => x.name === name); lines.push(`- ${name}${m ? `: ${m.look}${m.voice ? ` / 목소리: ${m.voice}` : ''}` : ''}`); });
+  lines.push('', '[샷과 대사]');
+  let n = 0;
+  part.shots.forEach((shot, index) => {
+    lines.push(`샷 ${index + 1} (${shot.from}–${shot.to}초): ${shot.what}`);
+    shot.says.forEach(line => { n++; lines.push(`  줄 ${n} · ${lineWho(line)}: ${line.text}`); });
+  });
+  return lines.filter((line, i, all) => line || all[i - 1]).join('\n');
+}
+function applyDubScript(part, out) {
+  const tags = {}, ko = {}, arcs = {}, sounds = {};
+  (Array.isArray(out.lines) ? out.lines : []).filter(isObj).forEach(row => { const n = Math.round(Number(row.n)); if (n >= 1 && n <= 200) { tags[n] = cleanTag(row.tag); ko[n] = txt(row.ko, 200); } });
+  (Array.isArray(out.speakers) ? out.speakers : []).filter(isObj).forEach(row => { const name = txt(row.name, 30); if (name) arcs[name] = cleanTag(row.arc); });
+  (Array.isArray(out.pauses) ? out.pauses : []).filter(isObj).forEach(row => { const i = Math.round(Number(row.shot)); if (i >= 1 && i <= part.shots.length && !part.shots[i - 1].says.length) sounds[i] = cleanTag(row.sound); });
+  const dub = work.dubs[part.no] = isObj(work.dubs[part.no]) ? work.dubs[part.no] : {};
+  dub.script = { sig: dubScriptSig(part), tags, ko, arcs, sounds, at: Date.now() };
+}
+async function writeDubs(list) {
+  if (busy || AITabs.isBusy() || !list.length) return;
+  const credentials = readDeepSeekCredentials();
+  if (!credentials) return;
+  const myGen = talkGen;
+  let done = 0, bad = 0;
+  busy = true;
+  await runAIJob(async () => {
+    for (const part of list) {
+      thinking = `${part.no}편 연기 지문을 쓰고 있어요 (${done + 1}/${list.length})`;
+      render(true);
+      setAIStatus('loading', `${part.no}편 연기 지문을 쓰고 있습니다... (${done + 1}/${list.length})`);
+      const out = await askJson(credentials, [{ role: 'system', content: DUB_RULES }, { role: 'user', content: dubInput(part) }], note => setAIStatus('loading', note));
+      if (myGen !== talkGen) return;
+      applyDubScript(part, out);
+      if (dubBuild(part).issues.length) bad++;
+      done++;
+      saveWork();
+    }
+    try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.event('board_dub_scripts', { parts: list.map(part => { const built = dubBuild(part); return { no: part.no, prompt: built.text, issues: built.issues }; }) }, { tab: 'board' }); } catch (e) { /* 기록은 덤 */ }
+    setAIStatus(bad ? 'error' : 'success', bad ? `${done}편을 썼지만 ${bad}편이 점검에 걸렸어요. 「✍ 연기 지문 쓰기」를 다시 누르면 그 편만 다시 써요.` : `${done}편의 연기 지문을 썼고 모두 점검을 통과했어요.`);
+  }, [credentials.apiKey], { onFinally() { busy = false; thinking = ''; saveWork(); render(); } });
+}
+async function makeVoice(part) {
+  if (busy || AITabs.isBusy()) return;
+  const v = work.videos[part.no], built = dubBuild(part);
+  if (!voiceOk()) { setState(voiceWhy(), true); return; }
+  if (!videoReady(part) || !v || v.pass !== true) { setState(`${part.no}편 영상이 합격돼야 목소리를 바꿀 수 있어요 (7단계).`, true); return; }
+  if (built.issues.length) { setState(`${part.no}편 목소리 대본이 점검을 통과해야 만들 수 있어요.`, true); return; }
+  const gen = session, myGen = talkGen, sig = dubJobSig(part, built.text);
+  busy = true; thinking = `${part.no}편 목소리 값을 확인하고 있어요`; render(true);
+  try {
+    let credits = 0;
+    try { const r = await call('/voice/cost', { method: 'POST', body: JSON.stringify({ prompt: built.text }) }); credits = Number(r.credits) || 0; }
+    catch (e) { if (passLost(e)) return; throw new Error(`목소리 값을 확인하지 못해 만들지 않았어요: ${String(e.message || e)}`); }
+    if (gen !== session || myGen !== talkGen) return;
+    if (!(credits > 0)) throw new Error('목소리 값을 확인하지 못해 만들지 않았어요. 잠시 뒤 다시 눌러 주세요.');
+    const body = JSON.stringify({ source: String(v.id), prompt: built.text });
+    const keySig = bodySig(body), kind = `voice${part.no}`;
+    const sent = readPend(kind);   // 답을 못 받은 채 끝난 요청 (새로고침 · 서버 답 없음) — 같은 내용이면 같은 번호로 다시 보낸다
+    const again = !!(work.dubs[part.no] && work.dubs[part.no].job);
+    const lost = sent || (again && !work.dubs[part.no].job.done) ? '⚠ 앞서 부탁한 목소리가 아직 만들어지는 중일 수 있어요 — 「🎞 생성 결과」 탭을 먼저 확인해 주세요.\n' : '';
+    if (!window.confirm(`${lost}${part.no}편 목소리를 ${again ? '다시 ' : ''}만들까요?\nSeed Audio 1.5 · ${part.sec}초 · 약 ${credits.toLocaleString('ko-KR')} 크레딧 (실제 값은 조금 다를 수 있어요)\n새 소리에는 목소리만 담겨요 (효과음·배경음악 없음). 원본 영상은 그대로 남아요.`)) { setAIStatus('default', '만들지 않았어요.'); return; }
+    if (gen !== session || myGen !== talkGen) return;
+    if (dubJobSig(part, dubBuild(part).text) !== sig) throw new Error('확인하는 사이 내용이 바뀌었어요. 다시 눌러 주세요.');
+    thinking = `${part.no}편 목소리를 부탁하고 있어요 (원본 영상을 준비하느라 1~2분 걸릴 수 있어요)`; render(true);
+    const requestId = sent && sent.sig === keySig ? sent.id : newRequestId();
+    writePend(kind, { sig: keySig, id: requestId });   // 보내기 전에 적는다 — 답을 기다리는 사이 새로고침해도 두 번 만들지 않게
+    let r;
+    try { r = await call('/voice/generate', { method: 'POST', body }, { long: true, requestId }); }
+    catch (e) {
+      if (gen !== session) return;
+      if (!(e.unknown || e.code === 'in_progress' || e.code === 'check_first')) writePend(kind, null);   // 분명히 거절됐을 때만 잊는다
+      if (passLost(e)) return;
+      throw new Error(e.unknown && !e.code ? '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 생성 결과」 탭에 새 목소리 변경본이 있는지 먼저 보고, 없을 때만 다시 눌러 주세요.' : `목소리를 만들지 못했어요: ${String(e.message || e)}`);
+    }
+    if (gen !== session) return;
+    writePend(kind, null);
+    if (myGen !== talkGen) return;
+    const dub = work.dubs[part.no];
+    dub.job = { id: String(r.id), at: Date.now(), sig, source: String(v.id), done: false, ok: false };
+    saveWork();
+    try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.event('board_voice', { id: dub.job.id, part: part.no, source: String(v.id), seconds: part.sec, credits, prompt: built.text }, { tab: 'board' }); } catch (e2) { /* 기록은 덤 */ }
+    setAIStatus('success', `${part.no}편 목소리를 부탁했어요. 보통 몇 분 걸려요 — 완성되면 이 카드에서 들어 볼 수 있어요.`);
+  } catch (e) { const message = String(e.message || e); setState(message, true); setAIStatus('error', message); }
+  finally { if (gen === session) busy = false; thinking = ''; render(); if (ready && gen === session) load(); }
+}
+/* 목소리 입힌 영상(원본 화면 + 새 목소리)은 서버가 입혀 준다 — 로그인 표시가 있어야 받을 수 있어 fetch 로 받는다 */
+async function loadVoiceVideo(part) {
+  const job = work.dubs[part.no] && work.dubs[part.no].job;
+  if (!job || busy || !viaServer()) return;
+  const gen = session;
+  busy = true; thinking = `${part.no}편 화면에 새 목소리를 입히고 있어요 (처음 한 번은 조금 걸려요)`; render(true);
+  try {
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 290000);
+    let res;
+    try { res = await fetch(`${SERVER}/voice/video?id=${encodeURIComponent(job.id)}`, { headers: { 'X-Helper-Token': serverPass(), 'X-Maker-Client': makerClient() }, signal: ctrl.signal }); }
+    finally { clearTimeout(timer); }
+    if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error(data.error || `HTTP ${res.status}`); }
+    const blob = await res.blob();
+    if (gen !== session) return;
+    voiceUrls.set(job.id, URL.createObjectURL(blob));
+    if (!job.done) { job.done = true; saveWork(); }   // 목록에서 밀려나 완성을 몰랐던 것 — 서버가 입혀 줬으면 완성이다
+    while (voiceUrls.size > 3) { const [oldId, oldUrl] = voiceUrls.entries().next().value; voiceUrls.delete(oldId); URL.revokeObjectURL(oldUrl); }
+  } catch (e) { const message = `목소리 입힌 영상을 불러오지 못했어요: ${String(e.message || e)}`; setState(message, true); setAIStatus('error', message); }
+  finally { if (gen === session) busy = false; thinking = ''; render(); }
+}
+function voiceView(job, fresh) {   // { tone, text }
+  if (!job) return { tone: '', text: '아직 안 만듦' };
+  if (job.done) return fresh ? { tone: 'ok', text: job.ok === true ? '확인함' : '완성 — 듣기 전' } : { tone: 'wait', text: '내용이 바뀜' };
+  if (!vidsLoaded) return { tone: 'wait', text: '확인 중' };
+  const item = vids.find(x => String(x.id) === String(job.id));
+  if (item && !ACTIVE.includes(item.status)) return { tone: 'bad', text: STATUS_KO[item.status] || '실패' };
+  if (!item && Date.now() - (job.at || 0) > 1800000) return { tone: 'bad', text: '목록에서 못 찾음' };
+  return { tone: 'wait', text: '만드는 중' };
+}
+function voiceTable(locked) {
+  const k = kit(), card = el('div', 'sb-card');
+  const top = el('div', 'sb-card-top');
+  top.appendChild(el('b', '', '🗣 인물별 목소리'));
+  top.appendChild(el('span', '', '한 번 정하면 모든 편에 같은 목소리가 들어가요'));
+  card.appendChild(top);
+  dubSpeakers(work.parts).forEach(name => {
+    const now = voiceFor(name), row = el('div', 'sb-voice');
+    row.dataset.name = name;
+    row.appendChild(el('b', '', name));
+    const pick = el('select', 'sb-select');
+    pick.setAttribute('aria-label', `${name} 목소리`);
+    k.VOICES.forEach(v => { const o = el('option', '', v.label); o.value = v.k; pick.appendChild(o); });
+    const own = el('option', '', '✏️ 직접 쓰기 (아래 칸)'); own.value = 'custom'; pick.appendChild(own);
+    pick.value = k.VOICES.some(v => v.k === now.k) ? now.k : 'custom';
+    pick.disabled = locked;
+    const area = el('textarea', 'sb-prompt-text');
+    area.rows = 2; area.value = now.text; area.readOnly = locked;
+    area.setAttribute('aria-label', `${name} 목소리 설명 (영어 — 나이대·성별·음역·음색·특징·감정·빠르기·억양)`);
+    pick.addEventListener('change', () => { if (pick.value === 'custom') { area.focus(); return; } work.voices[name] = { k: pick.value, text: k.voiceText(pick.value) }; saveWork(); render(); });
+    area.addEventListener('blur', () => setTimeout(render, 0));   // 쓰는 동안 미룬 다시 그리기
+    area.addEventListener('change', () => { const text = txt(area.value, 400); if (!text) { delete work.voices[name]; } else work.voices[name] = { k: 'custom', text }; saveWork(); render(); });
+    row.appendChild(pick); row.appendChild(area);
+    card.appendChild(row);
+  });
+  return card;
+}
+function dubCard(part, locked) {
+  const v = work.videos[part.no], dub = work.dubs[part.no], job = dub && dub.job;
+  const card = el('div', 'sb-card sb-vcard');
+  card.dataset.part = String(part.no);
+  const top = el('div', 'sb-card-top');
+  top.appendChild(el('b', '', `${part.no}편${part.title ? ` · ${part.title}` : ''}`));
+  top.appendChild(el('span', '', `${part.sec}초`));
+  const lines = partLines(part);
+  if (!lines.length) {
+    top.appendChild(chipTone('대사 없음', 'ok'));
+    card.appendChild(top);
+    card.appendChild(el('p', 'sb-hint sb-pad', '이 편에는 대사가 없어 목소리를 바꿀 것이 없어요. 원본 영상을 그대로 써요.'));
+    return card;
+  }
+  const built = dubBuild(part), scripted = !!(dub && dub.script && dub.script.sig === dubScriptSig(part));
+  const fresh = !job || (!built.issues.length && job.sig === dubJobSig(part, built.text));
+  const view = voiceView(job, fresh), making = view.text === '만드는 중' || view.text === '확인 중';
+  top.appendChild(chipTone(!scripted ? '지문 아직 안 씀' : built.issues.length ? `점검 ${built.issues.length}건` : view.text, !scripted ? '' : built.issues.length ? 'bad' : view.tone));
+  card.appendChild(top);
+  const url = job && job.done ? voiceUrls.get(job.id) : '';
+  if (url) {
+    const video = el('video', 'sb-video');
+    video.controls = true; video.preload = 'metadata'; video.playsInline = true; video.src = url;
+    video.setAttribute('aria-label', `${part.no}편 목소리 입힌 영상`);
+    card.appendChild(video);
+  } else if (job) card.appendChild(el('div', 'sb-wait', job.done ? '새 목소리가 완성됐어요. 「▶ 목소리 입힌 영상 보기」로 들어 보세요.' : view.text === '만드는 중' ? '목소리를 만들고 있어요… (보통 몇 분 — 다른 탭을 써도 돼요)' : view.text === '확인 중' ? '목록을 확인하고 있어요… 안 바뀌면 「↻ 새로고침」을 눌러 주세요.'
+    : view.text === '목록에서 못 찾음' ? '목록에서 찾지 못했어요. 먼저 「▶ 목소리 입힌 영상 보기」를 눌러 보세요 — 이미 완성됐으면 바로 들을 수 있어요. 안 될 때만 다시 만들어 주세요.' : '만들지 못했어요. 다시 만들어 주세요.'));
+  if (scripted && built.issues.length) { const ul = el('ul', 'sb-issues'); built.issues.forEach(text => ul.appendChild(el('li', '', text))); card.appendChild(ul); }
+  if (scripted) {
+    const list = el('ol', 'sb-dub-lines');
+    let n = 0;
+    part.shots.forEach(shot => shot.says.forEach(line => {
+      n++;
+      const li = el('li', '');
+      li.appendChild(el('b', '', `${lineWho(line)}: ${line.text}`));
+      li.appendChild(el('span', '', (dub.script.ko || {})[n] || (dub.script.tags || {})[n] || '지문 없음'));
+      list.appendChild(li);
+    }));
+    card.appendChild(list);
+    if (built.text) {
+      const fold = el('details', 'sb-part');
+      fold.appendChild(el('summary', '', 'Seed Audio 프롬프트 보기'));
+      const ta = el('textarea', 'sb-prompt-text'); ta.readOnly = true; ta.rows = 10; ta.value = built.text; ta.setAttribute('aria-label', `${part.no}편 목소리 프롬프트`);
+      fold.appendChild(ta);
+      card.appendChild(fold);
+    }
+  }
+  const btns = el('div', 'sb-row sb-pad');
+  btns.appendChild(btn(scripted ? 'btn ghost' : 'btn primary', scripted ? '✍ 지문 다시 쓰기' : '✍ 연기 지문 쓰기', () => writeDubs([part]), locked));
+  const passed = videoReady(part) && !!v && v.pass === true;
+  if (scripted) btns.appendChild(btn(job ? 'btn' : 'btn primary', job ? '다시 만들기' : `🎙 ${part.no}편 목소리 만들기`, () => makeVoice(part), locked || !voiceOk() || !passed || built.issues.length > 0 || making));
+  const sameVideo = !!job && !!v && job.source === String(v.id);   // 영상을 다시 만들었으면 옛 영상에 입힌 목소리다 — 그대로 쓸 수 없다
+  if (job && job.done && !fresh && !built.issues.length && sameVideo) btns.appendChild(btn('btn ghost', '이 목소리 그대로 쓰기', () => { job.sig = dubJobSig(part, built.text); job.ok = false; saveWork(); render(); }, locked));
+  if (job && (job.done || view.text === '목록에서 못 찾음') && !url) btns.appendChild(btn('btn primary', '▶ 목소리 입힌 영상 보기', () => loadVoiceVideo(part), locked));
+  if (job && job.done && !fresh && !sameVideo) card.appendChild(el('p', 'sb-hint sb-pad', '이 편 영상을 다시 만들었어요. 새 영상에 맞춰 목소리도 다시 만들어 주세요.'));
+  if (job && job.done && fresh) {
+    if (job.ok === true) btns.appendChild(btn('btn ghost', '확인 취소', () => { job.ok = false; saveWork(); render(); }, locked));
+    else btns.appendChild(btn('btn primary', '✓ 들어 봤어요 — 확인', () => { job.ok = true; saveWork(); render(); }, locked || !url));
+  }
+  card.appendChild(btns);
+  if (!passed) card.appendChild(el('p', 'sb-hint sb-pad', '이 편 영상이 합격돼야 목소리를 바꿀 수 있어요 (7단계).'));
+  else if (job && job.done && fresh && job.ok !== true && !url) card.appendChild(el('p', 'sb-hint sb-pad', '먼저 「▶ 목소리 입힌 영상 보기」로 들어 본 뒤 확인을 눌러 주세요.'));
+  return card;
 }
 /* 앞 단계 조건이 깨졌으면 그 단계로 돌아온다 (예: 콘티 단계에서 이야기를 고쳤다 → 이야기 단계로) */
 function settle() {
@@ -9989,10 +10321,15 @@ function mine(list, jobs) { const ids = new Set(jobs.filter(isObj).map(job => St
 /* 보이는 것이 그대로면 다시 그리지 않는다 — 목록을 다시 읽을 때마다 새로 그리면 보고 있던 영상이 멈춘다 */
 let stageSig = '';
 function renderStage(locked) {
-  const tick = waiting() || videoWaiting() ? Math.floor(Date.now() / 60000) : 0;   // 기다리는 중에는 「찾지 못함」 판정이 시간에 따라 바뀐다
+  /* 기다리는 중에는 「찾지 못함」 판정이 시간에 따라 바뀐다. 목소리 단계는 목록에 안 보이는 작업이 있을 때만 (듣던 영상을 1분마다 처음으로 돌리지 않게) */
+  const lostVoice = () => Object.values(work.dubs).some(dub => isObj(dub) && isObj(dub.job) && !dub.job.done && !vids.some(item => String(item.id) === String(dub.job.id)));
+  const tick = (work.view === 8 ? lostVoice() : waiting() || videoWaiting()) ? Math.floor(Date.now() / 60000) : 0;
+  const typing = document.activeElement;   // 목소리 설명을 쓰는 중이면 다시 그리지 않는다 (쓰던 글이 사라진다) — 칸을 벗어나면 그린다
+  if (work.view === 8 && typing && typing.tagName === 'TEXTAREA' && !typing.readOnly && $('sbStage').contains(typing) && $('sbStage').childElementCount) return;
   const sig = JSON.stringify([!!locked, ready, videoOk(), styleRef.length, tick, Object.assign({}, work, { talk: 0 }),
     mine(boards, work.mats.map(m => m.job).concat(Object.values(work.boards))).map(item => [item.id, item.status, item.image_url]),
-    mine(vids, Object.values(work.videos)).map(item => [item.id, item.status]), vidsLoaded, Array.from(manualFrames.keys())]);
+    mine(vids, Object.values(work.videos).concat(Object.values(work.dubs).map(dub => isObj(dub) && dub.job))).map(item => [item.id, item.status]), vidsLoaded, Array.from(manualFrames.keys()),
+    work.view === 8 ? [voiceOk(), !!kit(), Array.from(voiceUrls.keys())] : 0]);
   if (sig === stageSig && $('sbStage').childElementCount) return;
   stageSig = sig;
   drawStage(locked);
@@ -10128,6 +10465,23 @@ function drawStage(locked) {
       if (pr && pr.text) { const ta = el('textarea', 'sb-prompt-text'); ta.readOnly = true; ta.rows = 10; ta.value = pr.text; ta.setAttribute('aria-label', `${part.no}편 프롬프트`); card.appendChild(ta); }
       box.appendChild(card);
     });
+  } else if (view === 8) {
+    head.appendChild(el('span', '', '합격된 편의 대사를 인물별로 정한 목소리로 다시 입혀요 — 새 소리에는 목소리만 담겨요'));
+    if (!kit()) { box.appendChild(el('p', 'sb-issues sb-pad', voiceWhy())); return; }
+    if (!voiceOk()) box.appendChild(el('p', 'sb-issues sb-pad', voiceWhy()));
+    const talking = work.parts.filter(part => partLines(part).length);
+    if (talking.length) {
+      box.appendChild(voiceTable(locked));
+      const todo = talking.filter(part => { const dub = work.dubs[part.no]; return !(dub && dub.script && dub.script.sig === dubScriptSig(part)) || dubBuild(part).issues.length > 0; });
+      const row = el('div', 'sb-row');
+      row.appendChild(btn('btn primary', todo.length ? `✍ 연기 지문 쓰기 (${todo.length}편)` : '✍ 연기 지문 모두 다시 쓰기', () => writeDubs(todo.length ? todo : talking), locked));
+      row.appendChild(el('span', 'sb-hint', '지문 쓰기는 크레딧이 들지 않아요 · 목소리 값은 만들기 전에 보여 드려요'));
+      box.appendChild(row);
+    }
+    work.parts.forEach(part => box.appendChild(dubCard(part, locked)));
+    box.appendChild(el('p', stepOk(8) ? 'sb-done' : 'sb-hint', stepOk(8)
+      ? '✓ 모든 편의 새 목소리를 확인했어요. 목소리 입힌 영상은 「🎞 생성 결과」 탭의 「🎙 목소리 변경본」 카드에서 내려받을 수 있어요. 효과음·배경음악은 원본 영상의 소리를 참고해 9단계(소리·편집)에서 얹어요.'
+      : '새 목소리는 원본 소리를 통째로 바꿔요 (목소리만 남아요). 원본 영상은 「🎞 생성 결과」에 그대로 있어요 — 효과음·배경음악은 9단계(소리·편집)에서 얹어요.'));
   } else {
     const test = view === 6;
     head.appendChild(el('span', '', test ? '한 편만 먼저 만들어 방향을 확인해요 — 영상에는 재료 그림만 붙여요' : '앞 편의 마지막 장면에 이어 편마다 만들고, 편마다 합격을 눌러요'));
@@ -10144,11 +10498,11 @@ function drawStage(locked) {
     if (ready && !videoOk()) box.appendChild(el('p', 'sb-issues sb-pad', videoWhy()));
     (test ? work.parts.slice(0, 1) : work.parts).forEach(part => box.appendChild(videoCard(part, locked, test)));
     if (test) box.appendChild(el('p', 'sb-hint', '영상을 보고 방향이 맞으면 아래 단추로 넘어가요. 고칠 곳이 있으면 아래 대화에서 말해 주세요 — 이야기·프롬프트를 고친 뒤 다시 만들어요.'));
-    else if (stepOk(7)) box.appendChild(el('p', 'sb-done', '✓ 모든 편이 합격됐어요. 영상은 「🎞 생성 결과」 탭에서 내려받을 수 있어요. 8단계(목소리 교체)는 다음 판에서 이 탭에 열려요.'));
+    else if (stepOk(7)) box.appendChild(el('p', 'sb-done', '✓ 모든 편이 합격됐어요. 영상은 「🎞 생성 결과」 탭에서 내려받을 수 있어요. 아래 단추로 목소리 교체로 넘어가요.'));
   }
 }
-const GO_TEXT = ['✓ 기획 확인 — 이야기로', '✓ 이야기 확인 — 재료 그림으로', '✓ 재료 그림 확인 — 콘티로', '✓ 콘티 확인 — 프롬프트로', '✓ 프롬프트 확인 — 한 편 시험으로', '✓ 시험 영상 확인 — 편별 생성으로', '✓ 7단계까지 끝'];
-const GO_WHY = ['내용·그림체·전체 길이가 정해지면 넘어갈 수 있어요', '이야기를 다 쓰고 빈 구간 점검을 통과하면 넘어갈 수 있어요', '재료 그림을 모두 그리면 넘어갈 수 있어요', '모든 편의 콘티를 그리면 넘어갈 수 있어요', '모든 편의 프롬프트가 점검을 통과하면 넘어갈 수 있어요', '1편 시험 영상이 완성되면 넘어갈 수 있어요', '모든 편을 만들고 편마다 합격을 누르면 끝나요'];
+const GO_TEXT = ['✓ 기획 확인 — 이야기로', '✓ 이야기 확인 — 재료 그림으로', '✓ 재료 그림 확인 — 콘티로', '✓ 콘티 확인 — 프롬프트로', '✓ 프롬프트 확인 — 한 편 시험으로', '✓ 시험 영상 확인 — 편별 생성으로', '✓ 모든 편 합격 — 목소리 교체로', '✓ 8단계까지 끝'];
+const GO_WHY = ['내용·그림체·전체 길이가 정해지면 넘어갈 수 있어요', '이야기를 다 쓰고 빈 구간 점검을 통과하면 넘어갈 수 있어요', '재료 그림을 모두 그리면 넘어갈 수 있어요', '모든 편의 콘티를 그리면 넘어갈 수 있어요', '모든 편의 프롬프트가 점검을 통과하면 넘어갈 수 있어요', '1편 시험 영상이 완성되면 넘어갈 수 있어요', '모든 편을 만들고 편마다 합격을 누르면 넘어갈 수 있어요', '대사가 있는 편마다 새 목소리를 만들고, 들어 본 뒤 확인을 누르면 끝나요'];
 function renderGo(locked) {
   const go = $('sbGo'), note = $('sbCost');
   if (work.view !== work.step) {
@@ -10170,7 +10524,8 @@ const ENTER_TEXT = {
   6: () => `시험 단계예요. ${work.parts.length > 1 ? `${work.parts.length}편 가운데 1편만` : '영상을'} 먼저 만들어 방향을 확인해요. 위의 「🎬 1편 시험 만들기」를 누르면 값을 먼저 보여 드리고, 확인하신 뒤에만 만들어요.`,
   7: () => (work.parts.length > 1
     ? `편별 생성 단계예요. 시험으로 만든 1편을 보고 「✓ 합격」을 누르면, 그 마지막 장면에 이어 2편을 만들 수 있어요. 편마다 값을 먼저 보여 드려요. 마음에 안 드는 편은 「다시 만들기」로 다시 만들어요.`
-    : '편별 생성 단계예요. 시험으로 만든 영상이 마음에 들면 「✓ 합격」을 눌러 주세요. 아니면 「다시 만들기」로 다시 만들어요.')
+    : '편별 생성 단계예요. 시험으로 만든 영상이 마음에 들면 「✓ 합격」을 눌러 주세요. 아니면 「다시 만들기」로 다시 만들어요.'),
+  8: () => '목소리 교체 단계예요. 먼저 위에서 인물별 목소리를 정하고 「✍ 연기 지문 쓰기」를 눌러 주세요(크레딧 없음). 그다음 편마다 「🎙 목소리 만들기」를 누르면 값을 먼저 보여 드리고, 확인하신 뒤에만 만들어요. 새 소리에는 목소리만 담기고, 원본 영상은 그대로 남아요.'
 };
 function advance() {
   if (busy || AITabs.isBusy()) return;
@@ -10223,11 +10578,19 @@ function syncJobs() {
       if (first && typeof showToast === 'function') showToast(`🎬 ${part.no}편 영상이 완성됐어요 — 「🎨 콘티」 탭에서 확인해 주세요`);
     }
   });
+  work.parts.forEach(part => {
+    const job = isObj(work.dubs[part.no]) ? work.dubs[part.no].job : null;
+    const item = job && !job.done ? vids.find(x => String(x.id) === String(job.id)) : null;
+    if (item && item.status === 'completed') {
+      job.done = true; changed = true;
+      if (typeof showToast === 'function') showToast(`🎙 ${part.no}편 목소리가 완성됐어요 — 「🎨 콘티」 탭에서 들어 보세요`);
+    }
+  });
   if (changed) saveWork();
 }
 function videoWaiting() {
   /* 목록에 「만드는 중」으로 보이면 얼마가 걸리든 계속 본다. 목록에 없으면 90분까지만 */
-  return Object.values(work.videos).some(v => {
+  return Object.values(work.videos).concat(Object.values(work.dubs).map(dub => (isObj(dub) && isObj(dub.job) ? Object.assign({}, dub.job, { url: dub.job.done ? 'done' : '' }) : null))).some(v => {
     if (!isObj(v) || v.url) return false;
     const item = vids.find(x => String(x.id) === String(v.id));
     return item ? ACTIVE.includes(item.status) : Date.now() - (v.at || 0) < 5400000;
@@ -10252,7 +10615,7 @@ async function load() {
   if (waiting() || boards.some(item => ACTIVE.includes(item.status))) pollTimer = setTimeout(load, window.SeedanceTestPollMs || 6000);
   else if (videoWaiting()) pollTimer = setTimeout(load, window.SeedanceTestPollMs || 15000);
 }
-const INTRO = '기획 → 이야기 → 재료 그림 → 콘티 → 프롬프트 → 시험 → 편별 생성 순서로 영상을 만들어요. 그림은 한 장 약 2크레딧, 영상은 만들기 전에 값을 보여 드려요.';
+const INTRO = '기획 → 이야기 → 재료 그림 → 콘티 → 프롬프트 → 시험 → 편별 생성 → 목소리 교체 순서로 영상을 만들어요. 그림은 한 장 약 2크레딧, 영상은 만들기 전에 값을 보여 드려요.';
 async function refresh() {
   ready = false;
   if (FILE_MODE) { setState('🌐 그림은 웹 주소로 연 메이커에서만 그릴 수 있어요. 기획·이야기·프롬프트는 여기서도 돼요.', true); render(); return; }
@@ -10798,8 +11161,10 @@ async function send(presetText) {
   });
 }
 /* 처음부터 새로 (「＋ 새로 시작」·로그아웃) — 응답을 기다리던 대화는 버린다. 그린 그림은 목록에 그대로 있다 */
+function dropVoiceUrls() { voiceUrls.forEach(url => { try { URL.revokeObjectURL(url); } catch (e) { /* 그대로 */ } }); voiceUrls.clear(); }
 function clearWork() {
   talkGen++;
+  dropVoiceUrls();
   convoId = ''; failedText = null; thinking = ''; styleRef = '';
   work = blankWork();
   try { localStorage.removeItem(WORK_KEY); } catch (e) { /* 그대로 */ }
@@ -10829,7 +11194,7 @@ $('sbFile').addEventListener('change', event => {
 $('sbResetBtn').addEventListener('click', () => {
   if (busy || AITabs.isBusy()) return;
   const started = work.talk.length || work.parts.length || work.mats.length;
-  if (started && !window.confirm('지금 작업(기획·이야기·재료·콘티·프롬프트·영상 기록)을 비우고 처음부터 새로 시작할까요?\n이미 그린 그림은 왼쪽 「🎨 콘티」 칸에, 만든 영상은 「🎞 생성 결과」 탭에 그대로 있어요.')) return;
+  if (started && !window.confirm('지금 작업(기획·이야기·재료·콘티·프롬프트·영상·목소리 기록)을 비우고 처음부터 새로 시작할까요?\n이미 그린 그림은 왼쪽 「🎨 콘티」 칸에, 만든 영상은 「🎞 생성 결과」 탭에 그대로 있어요.')) return;
   clearWork();
   render();
   setAIStatus('default', '새로 시작합니다. 그린 그림은 그대로입니다.');
@@ -10862,9 +11227,10 @@ if (window.SeedanceTestPollMs) window.__sbTest = {
         attach: (index ? [`${work.parts[index - 1].no}편의 마지막 장면`] : []).concat(usedMats(part).map(m => `${m.name} (${KIND_KO[m.kind]})`)) };
     });
     if (work.step > 6) work.tested = true;
+    work.voices = isObj(work.voices) ? work.voices : {}; work.dubs = isObj(work.dubs) ? work.dubs : {};
     saveWork(); render();
   },
-  get: () => work, stepOk, videoSig, lastFrame, frames: frameCache, storyIssues, shotIssues, assemblePrompt, matPrompt, sheetPrompt, writerInput, rules: () => RULES, apiMessages
+  get: () => work, stepOk, videoSig, dubBuild, dubInput, applyDubScript, dubJobSig, dubRules: () => DUB_RULES, lastFrame, frames: frameCache, storyIssues, shotIssues, assemblePrompt, matPrompt, sheetPrompt, writerInput, rules: () => RULES, apiMessages
 };
 
 loadWork();
@@ -16749,6 +17115,9 @@ function check(prompt, duration) {
   ];
   return result.map(([label, ok]) => ({ label, ok: !!ok }));
 }
+
+/* 콘티 탭 8단계(목소리 교체)가 같이 쓴다 — 목소리 목록 · 숫자 풀어 쓰기 · 형식 점검표 */
+window.SeedanceVoiceKit = { VOICES, voiceText, guessVoice, koreanNumbers, check };
 
 /* ---------- 창 ---------- */
 let style = null;

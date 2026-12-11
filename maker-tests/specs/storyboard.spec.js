@@ -122,7 +122,7 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
 
   /* 단계 줄: 9단계가 보이고, 6~9단계는 닫혀 있다 */
   await expect(page.locator('#sbSteps li')).toHaveText(['1기획', '2이야기', '3재료 그림', '4콘티', '5프롬프트', '6시험', '7편별 생성', '8목소리 교체', '9소리·편집']);
-  await expect(page.locator('#sbSteps li[data-state="later"]')).toHaveCount(2);   // 8 목소리 교체 · 9 소리·편집
+  await expect(page.locator('#sbSteps li[data-state="later"]')).toHaveCount(1);   // 9 소리·편집
   await expect(page.locator('#sbSteps li button').nth(5)).toBeDisabled();
   await expect(page.locator('#sbGo')).toBeDisabled();
   await expect(page.locator('#sbChatLog')).toContainText('어떤 영상을 만들까요?');
@@ -449,7 +449,7 @@ test('콘티 탭: 한 편 시험 → 편별 생성 — 값을 확인받고 만�
   await expect(page.locator('#sbStage .sb-done')).toHaveCount(0);
   await vcard(page, 2).locator('button', { hasText: '✓ 합격' }).click();
   await expect(page.locator('#sbStage .sb-done')).toContainText('모든 편이 합격됐어요');
-  await expect(page.locator('#sbGo')).toHaveText('✓ 7단계까지 끝');
+  await expect(page.locator('#sbGo')).toHaveText('✓ 모든 편 합격 — 목소리 교체로');
   /* 새로고침해도 합격 표시와 영상이 그대로 */
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
@@ -540,4 +540,21 @@ test('콘티 탭: Happy Wan을 모르는 예전 도우미면 영상 단추가 �
   await expect(page.locator('#sbStage')).toContainText('영상은 새 판 도우미가 필요해요');
   await expect(vcard(page, 1).locator('button', { hasText: '1편 시험 만들기' })).toBeDisabled();
   expect(sent.videos).toHaveLength(0);
+});
+
+test('콘티 탭: 목소리 교체(8단계)는 팀 영상 서버에서만 — 이 컴퓨터의 도우미로 쓰면 까닭을 알리고 만들기를 막는다', async ({ page }) => {
+  await openAtStep(page, 6);
+  await page.evaluate(() => {
+    const t = window.__sbTest, w = t.get();
+    w.parts.forEach(part => { w.videos[part.no] = { id: `v-${part.no}`, at: Date.now(), url: `https://cdn.example/v-${part.no}.webm`, pass: true, sig: '' }; });
+    w.parts.forEach(part => { w.videos[part.no].sig = t.videoSig(part); });
+    w.step = 7; w.view = 7;
+    t.set(w);
+  });
+  await page.locator('#sbGo').click();
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('8목소리 교체');
+  await expect(page.locator('#sbStage')).toContainText('목소리 교체는 팀 영상 서버에 로그인했을 때만 할 수 있어요');
+  await expect(page.locator('#sbStage .sb-voice')).toHaveCount(1);          // 목소리는 미리 골라 둘 수 있다
+  await expect(page.locator('#sbStage button', { hasText: '목소리 만들기' })).toHaveCount(0);
+  await expect(page.locator('#sbGo')).toBeDisabled();
 });
