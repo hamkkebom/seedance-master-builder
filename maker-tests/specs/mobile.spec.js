@@ -181,7 +181,7 @@ for (const size of PHONES) {
       return seen;
     };
     expect(await items('aiTabUpgrade')).toEqual(['＋ 새로 시작→upResetBtn']);
-    expect(await items('aiTabBoard')).toEqual(['＋ 새 대화→sbResetBtn', '↻ 새로고침→sbRefresh']);
+    expect(await items('aiTabBoard')).toEqual(['＋ 새로 시작→sbResetBtn', '↻ 새로고침→sbRefresh']);
     expect(await items('aiTabMusic')).toEqual(['＋ 새 대화→muResetBtn', '↻ 새로고침→muRefresh']);
     expect(await items('aiTabResults')).toEqual(['↻ 새로고침→hfRefresh']);
     expect(await items('aiTabChat')).toEqual(['＋ 새 대화→aiChatResetBtn']);
@@ -298,7 +298,7 @@ for (const size of PHONES) {
     const OK = { top: false, sources: [], small: 0, atBottom: true, room: true, sideways: false };
     /* 원래 단추가 눌린 횟수만 센다 (실제 만들기는 각 탭 시험이 본다 — 여기서는 아무것도 만들지 않는다) */
     await page.evaluate(() => { window.__hit = {}; ['upBuildBtn', 'sbGo', 'muGo', 'upResetBtn', 'hfRefresh'].forEach(id => document.getElementById(id).addEventListener('click', e => { e.stopImmediatePropagation(); e.preventDefault(); window.__hit[id] = (window.__hit[id] || 0) + 1; }, true)); });
-    for (const [tab, panel, id, label] of [['aiTabUpgrade', 'aiPanelUpgrade', 'upBuildBtn', '🎬 B 만들기'], ['aiTabBoard', 'aiPanelBoard', 'sbGo', '🎨 콘티 그리기'], ['aiTabMusic', 'aiPanelMusic', 'muGo', '🎵 이대로 만들기']]) {
+    for (const [tab, panel, id, label] of [['aiTabUpgrade', 'aiPanelUpgrade', 'upBuildBtn', '🎬 B 만들기'], ['aiTabBoard', 'aiPanelBoard', 'sbGo', '✓ 기획 확인 — 이야기로'], ['aiTabMusic', 'aiPanelMusic', 'muGo', '🎵 이대로 만들기']]) {
       await page.click('#' + tab);
       await expect(bar.locator(`[data-src="${id}"]`)).toBeVisible();
       expect(await look(panel), tab).toEqual({ ...OK, bar: ['left', 'out', `${id}:${label}:true`] });       // 아직 만들 것이 없어 잠겨 있다

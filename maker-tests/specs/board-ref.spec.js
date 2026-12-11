@@ -57,26 +57,17 @@ test('만들기 창의 「콘티 가져오기」로 다 그린 콘티를 골라 
   expect(sent.generate.images[0]).toBe(PNG);
 });
 
-test('콘티 탭의 「이 콘티로 영상 만들기」를 누르면 만들기 창만 열리고, 콘티 그림은 붙이지 않는다', async ({ page }) => {
+test('콘티 탭에는 「이 콘티로 영상 만들기」가 없다 — 콘티는 사람이 보는 그림이고, 그린 그림은 왼쪽 열에 크게 보인다', async ({ page }) => {
   const sent = await openWebMaker(page);
   await page.evaluate(() => AITabs.select('board'));
-  await expect(page.locator('#railBoard')).toBeVisible();     // 콘티는 왼쪽 열(기획 카드 자리)에 크게
-  const make = page.locator('.sb-card .sb-make');
-  await expect(make).toHaveCount(1);                         // 다 그린 콘티에만
-  /* 이 콘티는 어떤 메이커 내용으로 그렸는지 기록이 없다 → 그래도 만들지 먼저 묻는다 */
-  let asked = '';
-  page.once('dialog', dialog => { asked = dialog.message(); dialog.accept(); });
-  await make.click();
-  await expect(page.locator('#hfConfirm')).toBeVisible();
-  expect(asked).toContain('확인할 수 없어요');
-  await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(0);
-  await expect(page.locator('#hfWarn')).not.toContainText('콘티');
+  await expect(page.locator('#railBoard')).toBeVisible();
+  await expect(page.locator('#sbList .sb-card')).not.toHaveCount(0);
+  await expect(page.locator('.sb-card .sb-make')).toHaveCount(0);
+  await expect(page.locator('#aiPanelBoard')).not.toContainText('이 콘티로 영상 만들기');
   expect(sent.image).toEqual([]);                            // 콘티 그림을 받아 오지도 않는다
-  await page.click('#hfGo');
-  await expect.poll(() => sent.generate && sent.generate.images.length).toBe(0);
 });
 
-test('만들기 창은 refs 를 주면 그것만 붙이고, 콘티 탭의 「이 콘티로 영상 만들기」는 메이커에 떠 있는 편만 고른다', async ({ page }) => {
+test('만들기 창은 refs 를 주면 그것만 붙인다', async ({ page }) => {
   await openWebMaker(page);
   await page.evaluate(() => {
     window.SeedanceChatPhotos = () => ['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='];
@@ -93,19 +84,6 @@ test('만들기 창은 refs 를 주면 그것만 붙이고, 콘티 탭의 「이
   await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('#hfConfirm')).toBeHidden();
-  /* 메이커에 2편이 떠 있으면 「이 콘티로 영상 만들기」는 그 편만 골라 연다.
-     기획 없이 메이커 컷으로 그린 콘티라 참조는 콘티를 그릴 때 쓰는 사진과 같다 (refs 로 직접 준다) */
-  const detail = await page.evaluate(() => {
-    window.SeedanceVideoPlan = () => ({ total: 60, shown: 2, parts: [{ n: 1, seconds: 30 }, { n: 2, seconds: 30 }] });
-    let got = null;
-    window.addEventListener('seedance:make-video', event => { got = event.detail; }, { once: true });
-    window.__got = () => got;
-    return null;
-  });
-  page.once('dialog', dialog => dialog.accept());
-  await page.evaluate(() => AITabs.select('board'));
-  await page.locator('.sb-card .sb-make').click();
-  await expect.poll(() => page.evaluate(() => window.__got())).toEqual({ refs: await page.evaluate(() => window.SeedanceChatPhotos()), parts: [2] });
 });
 
 test('메이커를 채운 탭이 막아 둔 내용(r2v B)은 어느 입구로도 만들기 창을 열지 않고, 정해 둔 참조가 있으면 그것을 쓴다', async ({ page }) => {

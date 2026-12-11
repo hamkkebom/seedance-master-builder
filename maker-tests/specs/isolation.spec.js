@@ -39,7 +39,7 @@ test('자유대화 탭에 문법 오류가 있어도 나머지는 동작한다',
 
 test('콘티 탭이 불러오는 중 오류를 내도 음악 탭은 제자리에 등록된다', async ({ page }, testInfo) => {
   const url = writeVariant(testInfo, 'board-throws', html =>
-    html.replace("const TABLE_KEY = 'seedanceBoards';", "throw new Error('고장 시험');\nconst TABLE_KEY = 'seedanceBoards';"));
+    html.replace("const LABEL_KEY = 'seedanceBoards';", "throw new Error('고장 시험');\nconst LABEL_KEY = 'seedanceBoards';"));
   await blockNetwork(page);
   await page.goto(url);
   await expectMakerAlive(page);

@@ -304,22 +304,18 @@ test('계정이 하나인 서버에는 계정 고르기가 보이지 않는다',
 
 test('콘티 탭도 비밀번호 로그인이면 팀 서버로 요청 번호와 함께 보낸다 (도우미·설치 문구 없음)', async ({ page }) => {
   const { st, helper } = await setup(page);
-  await page.evaluate(() => {
-    const pr = BUILTIN_PRESETS.find(i => i.id === 'drama');
-    const axes = Object.assign({}, pr.basic, { duration: ['15s'] });
-    const content = {}; AI_CONTENT_FIELDS.forEach(f => { content[f] = ''; });
-    applyAIComposition({ axes, content, timeline: [
-      { scene: '她独自坐在餐桌前吃早饭', dialog: '', cam: '中景', narration: false, light: '', sfx: '' },
-      { scene: '她在窗边微笑', dialog: '', cam: '全景', narration: false, light: '', sfx: '' },
-    ] });
-  });
   await page.click('#aiTabBoard');
-  await expect(page.locator('#sbState')).toContainText('미리 봐요');
+  await expect(page.locator('#sbState')).toContainText('영상을 준비해요');
   await expect(page.locator('#sbState')).not.toContainText('도우미');
-  await expect(page.locator('#sbCost')).toContainText('2 크레딧');
-  page.once('dialog', d => d.accept());
-  await page.click('#sbGo');
+  /* 재료 그림 단계까지 온 작업 — 그리기 단추가 팀 서버로 보낸다 */
+  await page.evaluate(() => window.__sbTest.set({ step: 3, view: 3, brief: { what: '할머니의 아침', look: '실사 영화', ratio: '16:9', total: 6, count: 1 },
+    parts: [{ no: 1, title: '', story: '할머니가 아침을 먹는다.', sec: 6, uses: ['순자'], shots: [{ from: 0, to: 6, what: '순자가 밥을 먹는다.', says: [] }] }],
+    mats: [{ kind: 'person', name: '순자', look: '70대 할머니', voice: '' }] }));
+  let asked = '';
+  page.once('dialog', d => { asked = d.message(); d.accept(); });
+  await page.locator('#sbStage button', { hasText: '안 그린 재료 모두 그리기 (1장)' }).click();
   await expect.poll(() => st.boards.length).toBe(1);
+  expect(asked).toContain('2 크레딧');
   expect(st.boards[0].rid).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   expect(st.calls.filter(c => c.path.startsWith('/storyboard')).every(c => c.token === TOKEN)).toBe(true);
   expect(helper.hits).toBe(0);
