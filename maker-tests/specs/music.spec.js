@@ -29,7 +29,7 @@ const withSlots = (brief, slots, more = {}) => Object.assign({}, brief, { slots:
 /* 가짜 중계 서버: 비밀번호 로그인 · DeepSeek(서버 경유) · 수노(/suno/*) — 받은 요청을 모두 적어 둔다 */
 async function fakeRelay(page, opts = {}) {
   const st = {
-    replies: opts.replies || [BGM_REPLY], chats: [], calls: [], generate: [], extend: [], extendCode: opts.extendCode || 200, tasks: 0, lists: 0,
+    replies: opts.replies || [BGM_REPLY], chats: [], calls: [], generate: [], extend: [], relyric: [], extendCode: opts.extendCode || 200, tasks: 0, lists: 0,
     status: opts.status || { configured: true, credits: 1234, usedToday: 3, dailyLimit: 20 },
     statusCode: opts.statusCode || 200, generateCode: opts.generateCode || 200, generateError: opts.generateError || '',
     stage: 'pending', taskFailed: !!opts.taskFailed, items: [],
@@ -64,6 +64,10 @@ async function fakeRelay(page, opts = {}) {
       st.extend.push(JSON.parse(req.postData() || '{}'));
       if (st.extendCode !== 200) return json({ error: { message: st.extendCode === 404 ? '없는 경로입니다.' : `extend ${st.extendCode}` } }, st.extendCode);
       return json({ taskId: `redo-${st.extend.length}`, usedToday: 5, dailyLimit: 20 });
+    }
+    if (path === '/suno/relyric') {   // 가사만 바꾸기
+      st.relyric.push(JSON.parse(req.postData() || '{}'));
+      return json({ taskId: `lyric-${st.relyric.length}`, usedToday: 6, dailyLimit: 20 });
     }
     if (path === '/suno/task') {
       st.tasks++;
@@ -2098,4 +2102,82 @@ test('음악 탭: 끝부분 다시 만들기 — 배경음악은 가사 없이 �
   await expect(page.locator('#muChatLog')).toContainText('서버를 새 판으로 올리면 돼요');
   await expect(page.locator('#muChatLog .mu-job')).toHaveCount(1);    // 새 곡 말풍선은 생기지 않는다
   await expect(track.locator('.mu-redo-at')).toHaveValue('80');       // 쓰던 값은 남는다
+});
+
+/* ✏ 가사만 바꾸기 (2026-12-12 사용자: 「노래는 그대로 쓰고 가사를 바꾸고 싶다」) */
+test('음악 탭: 「가사만 바꾸기」 — 한 구간은 고친 줄과 구간만, 곡 전체는 새 가사 전체를 보낸다 (/suno/relyric)', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const st = await setup(page, { replies: [
+    { reply: '가사를 써 봤어요.', suggestions: [], brief: SONG, ready: true, make: false },
+    { reply: '네, 이대로 만들게요.', suggestions: [], brief: SONG, ready: true, make: true }
+  ] });
+  await talkUntilCard(page, '할머니께 드리는 따뜻한 노래 만들어 줘');
+  await page.fill('#muChatInput', '좋아요, 만들어 줘');
+  await page.locator('#muChatInput').press('Enter');
+  await expect.poll(() => st.generate.length).toBe(1);
+  st.stage = 'done';
+  const job = page.locator('#muChatLog .mu-job').first();
+  await expect(job).toContainText('음악이 나왔어요');
+  const track = job.locator('.mu-track').first();
+  await track.locator('.mu-lyric-open').click();
+  const box = track.locator('.mu-lyric');
+  await expect(box).toBeVisible();
+  const text = box.locator('.mu-lyric-text');
+  await expect(text).toHaveValue(LYRICS);                              // 원래 가사가 채워져 있다 ([End] 는 뺀다)
+  await expect(box.locator('input[value="section"]')).toBeChecked();
+  await expect(box.locator('.mu-lyric-note')).toContainText('10초 이상, 47초까지');   // 1분 35초 곡의 절반
+
+  /* 그대로 · 구간 없음 · 10초 미만 · 절반 초과는 보내지 않는다 */
+  await box.locator('.mu-lyric-go').click();
+  const lines = LYRICS.split('\n');
+  const edited = lines.slice(0, -1).concat('천천히 같이 걸어가요').join('\n');   // 마지막 줄만 고친다
+  await text.fill(edited);
+  await box.locator('.mu-lyric-go').click();
+  await box.locator('.mu-lyric-start').fill('60');
+  await box.locator('.mu-lyric-end').fill('65');
+  await box.locator('.mu-lyric-go').click();
+  await box.locator('.mu-lyric-start').fill('10');
+  await box.locator('.mu-lyric-end').fill('90');
+  await box.locator('.mu-lyric-go').click();
+  await page.waitForTimeout(200);
+  expect(st.relyric).toHaveLength(0);
+
+  await box.locator('.mu-lyric-start').fill('70');
+  await box.locator('.mu-lyric-end').fill('90');
+  await box.locator('.mu-lyric-go').click();
+  await expect.poll(() => st.relyric.length).toBe(1);
+  expect(st.relyric[0]).toEqual({ mode: 'section', start: 70, end: 90, lyrics: '천천히 같이 걸어가요', fullLyrics: edited, taskId: 'task-1', audioId: 'task-1-t1', title: '노을 산책 1', style: SONG_STYLE });
+  expect(st.generate).toHaveLength(1);
+  expect(st.extend).toHaveLength(0);
+  await expect(page.locator('#aiStatus')).toContainText('가사를 바꿔 다시 부르기 시작했어요');
+  const made = page.locator('#muChatLog .mu-job[data-task="lyric-1"]');
+  await expect(made).toContainText('70~90초 가사 바꿈');
+  await expect(made.locator('.ai-chip')).toHaveCount(0);
+
+  /* 곡 전체: 구간 칸이 사라지고, 새 가사 전체·모델·목소리를 보낸다 */
+  const track2 = job.locator('.mu-track').nth(1);
+  await track2.locator('.mu-lyric-open').click();
+  const box2 = track2.locator('.mu-lyric');
+  await box2.locator('input[value="whole"]').check();
+  await expect(box2.locator('.mu-lyric-range')).toBeHidden();
+  await expect(box2.locator('.mu-lyric-note')).toContainText('조금 달라질 수 있어요');
+  await box2.locator('.mu-lyric-text').fill('[Verse]\n새 가사 첫 줄\n새 가사 둘째 줄');
+  await box2.locator('.mu-lyric-go').click();
+  await expect.poll(() => st.relyric.length).toBe(2);
+  expect(st.relyric[1]).toEqual({ mode: 'whole', lyrics: '[Verse]\n새 가사 첫 줄\n새 가사 둘째 줄', taskId: 'task-1', audioId: 'task-1-t2', title: '노을 산책 2', style: SONG_STYLE, model: 'V6', vocalGender: 'f' });
+  await expect(page.locator('#muChatLog .mu-job[data-task="lyric-2"]')).toContainText('가사 바꿔 다시 부름');
+  expect(errors).toEqual([]);
+});
+
+test('음악 탭: 「가사만 바꾸기」는 배경음악에는 없다', async ({ page }) => {
+  const st = await setup(page);
+  await talkUntilCard(page);
+  await page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' }).click();
+  await expect.poll(() => st.generate.length).toBe(1);
+  st.stage = 'done';
+  const job = page.locator('#muChatLog .mu-job').first();
+  await expect(job).toContainText('음악이 나왔어요');
+  await expect(job.locator('.mu-redo-open')).toHaveCount(2);
+  await expect(job.locator('.mu-lyric-open')).toHaveCount(0);
 });
