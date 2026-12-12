@@ -29,7 +29,7 @@ const withSlots = (brief, slots, more = {}) => Object.assign({}, brief, { slots:
 /* 가짜 중계 서버: 비밀번호 로그인 · DeepSeek(서버 경유) · 수노(/suno/*) — 받은 요청을 모두 적어 둔다 */
 async function fakeRelay(page, opts = {}) {
   const st = {
-    replies: opts.replies || [BGM_REPLY], chats: [], calls: [], generate: [], extend: [], relyric: [], uploads: [], extendCode: opts.extendCode || 200, tasks: 0, lists: 0,
+    replies: opts.replies || [BGM_REPLY], chats: [], calls: [], generate: [], extend: [], relyric: [], uploads: [], extendCode: opts.extendCode || 200, uploadCode: 200, tasks: 0, lists: 0,
     status: opts.status || { configured: true, credits: 1234, usedToday: 3, dailyLimit: 20 },
     statusCode: opts.statusCode || 200, generateCode: opts.generateCode || 200, generateError: opts.generateError || '',
     stage: 'pending', taskFailed: !!opts.taskFailed, items: [],
@@ -67,6 +67,7 @@ async function fakeRelay(page, opts = {}) {
     }
     if (path === '/suno/upload') {    // 밖에서 만든 노래 파일
       st.uploads.push({ name: url.searchParams.get('name'), type: req.headers()['content-type'], size: (req.postDataBuffer() || Buffer.alloc(0)).length });
+      if (st.uploadCode !== 200) return json({ error: { message: `upload ${st.uploadCode}` } }, st.uploadCode);
       return json({ uploadUrl: `https://tempfile.suno.example/maker/up-${st.uploads.length}.wav`, uploadSig: 'a'.repeat(32) });
     }
     if (path === '/suno/relyric') {   // 가사만 바꾸기
@@ -2245,4 +2246,53 @@ test('음악 탭: 밖에서 만든 노래 파일을 올려 끝부분 다시 만�
   await page.setInputFiles('#muUpFile', { name: '사진.png', mimeType: 'image/png', buffer: Buffer.from('x') });
   await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+/* 2026-12-12 독립 검토에서 나온 결함: 올리기 실패를 「접수됐을지 몰라요」로 막던 것 · 받지 않은 올린 주소를 계속 다시 쓰던 것 · 낯선 형식 이름 */
+test('음악 탭: 노래 파일 올리기가 실패하면 바로 다시 누를 수 있고, 서버가 받지 않은 올린 주소는 새로 올린다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const st = await setup(page);
+  await page.click('#aiTabMusic');
+  await page.setInputFiles('#muUpFile', { name: '옛 노래.aac', mimeType: 'audio/x-aac', buffer: silentWav(60) });
+  const card = page.locator('#muUpList .mu-up-item');
+  await expect(card.locator('.mu-track-top')).toContainText('1분');
+  await card.locator('input[value="bgm"]').check();
+  await card.locator('.mu-redo-open').click();
+  await card.locator('.mu-redo-at').fill('30');
+
+  /* 올리기가 502 로 실패: 수노에는 아무것도 가지 않았다고 말하고, 음악 요청을 막지 않는다 */
+  st.uploadCode = 502;
+  await card.locator('.mu-redo-go').click();
+  await expect(page.locator('#muChatLog')).toContainText('노래 파일을 올리지 못했어요');
+  await expect(page.locator('#muChatLog')).toContainText('아무것도 보내지 않았어요');
+  expect(st.extend).toHaveLength(0);
+  expect(st.uploads[0].type).toBe('audio/aac');                        // 낯선 이름(audio/x-aac)은 확장자로 고쳐 보낸다
+
+  /* 바로 다시: 이번에는 올라가지만 서버가 올린 주소를 받지 않는다(400) → 다음에는 새로 올린다 */
+  st.uploadCode = 200; st.extendCode = 400;
+  await card.locator('.mu-redo-go').click();
+  await expect.poll(() => st.uploads.length).toBe(2);
+  await expect(page.locator('#muChatLog')).toContainText('extend 400');
+  st.extendCode = 200;
+  await card.locator('.mu-redo-go').click();
+  await expect.poll(() => st.uploads.length).toBe(3);
+  await expect.poll(() => st.extend.length).toBe(2);                   // 가짜 서버는 거절한 요청도 적어 둔다
+  expect(st.extend[0].uploadUrl).toBe('https://tempfile.suno.example/maker/up-2.wav');
+  expect(st.extend[1].uploadUrl).toBe('https://tempfile.suno.example/maker/up-3.wav');
+  expect(errors).toEqual([]);
+});
+
+test('음악 탭: 올린 노래의 칸에 글을 치는 중에 목록이 다시 그려져도 커서를 잃지 않는다', async ({ page }) => {
+  await setup(page);
+  await page.click('#aiTabMusic');
+  await page.setInputFiles('#muUpFile', { name: '하나.wav', mimeType: 'audio/wav', buffer: silentWav(30) });
+  const first = page.locator('#muUpList .mu-up-item').first();
+  await expect(first.locator('.mu-track-top')).toContainText('30초');
+  await first.locator('.mu-up-style').click();
+  await page.keyboard.type('Korean ballad');
+  await page.setInputFiles('#muUpFile', { name: '둘.wav', mimeType: 'audio/wav', buffer: silentWav(20) });   // 둘째 파일이 길이를 읽으며 목록을 다시 그린다
+  await expect(page.locator('#muUpList .mu-up-item').nth(1).locator('.mu-track-top')).toContainText('20초');
+  await page.keyboard.type(', piano');
+  await expect(page.locator('#muUpList .mu-up-item').first().locator('.mu-up-style')).toHaveValue('Korean ballad, piano');
 });
