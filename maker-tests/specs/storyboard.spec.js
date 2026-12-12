@@ -558,3 +558,23 @@ test('콘티 탭: 목소리 교체(8단계)는 팀 영상 서버에서만 — �
   await expect(page.locator('#sbStage button', { hasText: '목소리 만들기' })).toHaveCount(0);
   await expect(page.locator('#sbGo')).toBeDisabled();
 });
+
+/* ---------- 제작 중 받은 지적이 프롬프트·점검에 들어 있는가 ---------- */
+test('콘티 탭: 콘티는 참조만(사이 채우기·카메라는 화려하게) · 시간이 건너뛰는 편 이음 · 다른 편 인물이 「없어야 할 것」에 빠지면 잡는다', async ({ page }) => {
+  await openWebMaker(page);
+  const out = await page.evaluate(({ brief, v1, v2, mats }) => {
+    const t = window.__sbTest;
+    const all = mats.concat([{ kind: 'person', name: '로봇', look: '작은 흰색 로봇', voice: '' }]);
+    t.set({ step: 5, view: 5, brief, parts: [{ ...v1, uses: ['순자', '휴대폰', '거실', '로봇'] }, v2], mats: all });
+    const part = t.get().parts[1];
+    const ai = { grade: 'a 12-second scene', overall: 'x', shots: [{ from: 0, to: 6, text: 'Sunja says: "{L1}"' }, { from: 6, to: 12, cut: 'dissolve', text: 'she smiles, seen from the front, hold' }] };
+    return { same: t.assemblePrompt(part, { ...ai, absent: ['the robot'] }), jump: t.assemblePrompt(part, { ...ai, absent: ['the robot'], carry: 'hours later, now sunset' }), noAbsent: t.assemblePrompt(part, ai) };
+  }, { brief: BRIEF, v1: V1, v2: V2, mats: MATS });
+  expect(out.same.issues).toEqual([]);
+  expect(out.same.text).toContain('only the key beats, not a frame-by-frame plan');
+  expect(out.same.text).toContain('dynamic, cinematic camera work');
+  expect(out.same.text).toContain('same room, same light, same positions, same framing');
+  expect(out.jump.text).toContain('starts after a jump — hours later, now sunset');
+  expect(out.jump.text).not.toContain('same room, same light');
+  expect(out.noAbsent.issues.join(' ')).toContain('다른 편에만 나오는 재료(로봇)');
+});
