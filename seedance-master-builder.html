@@ -9580,7 +9580,7 @@ const imageCache = new Map();                // 재료 그림 작업 번호 → 
 let work = blankWork();
 
 function blankWork() {
-  return { v: 1, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, prompts: {}, videos: {}, res: '720p', tested: false, voices: {}, dubs: {}, talk: [] };
+  return { v: 1, step: 1, view: 1, brief: { what: '', way: '', look: '', bar: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, prompts: {}, videos: {}, res: '720p', tested: false, voices: {}, dubs: {}, talk: [] };
 }
 function saveWork() {
   try { localStorage.setItem(WORK_KEY, JSON.stringify(Object.assign({}, work, { talk: work.talk.slice(-80) }))); } catch (e) { /* 저장 없이 이 탭에서만 */ }
@@ -9720,7 +9720,9 @@ function applyPayload(payload) {
   if (isObj(payload.brief)) {
     const p = payload.brief;
     if (typeof p.what === 'string' && p.what.trim()) b.what = txt(p.what, 400);
+    if (typeof p.way === 'string' && p.way.trim()) b.way = txt(p.way, 300);
     if (typeof p.look === 'string' && p.look.trim()) b.look = txt(p.look, 300);
+    if (typeof p.bar === 'string' && p.bar.trim()) b.bar = txt(p.bar, 300);
     if (RATIOS.includes(p.ratio)) b.ratio = p.ratio;
     const total = Math.round(Number(p.total)); if (total >= 5 && total <= 900) b.total = total;
     const count = Math.round(Number(p.count)); if (count >= 1 && count <= 20) { b.count = count; counted = true; }
@@ -9759,12 +9761,14 @@ function usedMats(part) {
   return list.sort((x, y) => KIND_ORDER.indexOf(x.kind) - KIND_ORDER.indexOf(y.kind));
 }
 function partLines(part) { return part.shots.flatMap(shot => shot.says); }
-const storySig = () => stableJson([work.brief, work.parts]);
+/* 서명에 넣는 기획: 이야기·그림을 바꾸는 칸만 (표현 방식·품질 기준은 대화용이라, 나중에 채워도 만든 것을 되돌리지 않는다) */
+const briefCore = () => { const b = work.brief; return { what: b.what, look: b.look, ratio: b.ratio, total: b.total, count: b.count }; };
+const storySig = () => stableJson([briefCore(), work.parts]);
 const matSig = m => stableJson([work.brief.look, m.kind, m.name, m.look, m.kind === 'place' ? work.brief.ratio : '']);
 const boardSig = part => stableJson([work.brief.look, work.brief.ratio, part.sec, part.story, part.shots, usedMats(part).map(m => [m.name, m.job ? m.job.id : ''])]);
 const promptSig = part => {   // 그 편 + 이웃 편의 이음 샷 + 재료 이름 전체(이 편에 없어야 할 것)
   const i = work.parts.indexOf(part), prev = work.parts[i - 1], next = work.parts[i + 1];
-  return stableJson([work.brief, part, usedMats(part).map(m => [m.kind, m.name, m.look, m.voice]), work.mats.map(m => m.name),
+  return stableJson([briefCore(), part, usedMats(part).map(m => [m.kind, m.name, m.look, m.voice]), work.mats.map(m => m.name),
     prev && prev.shots.length ? prev.shots[prev.shots.length - 1].what : '', next && next.shots.length ? next.shots[0].what : '']);
 };
 
@@ -10015,7 +10019,7 @@ async function makeVoice(part) {
     const sent = readPend(kind);   // 답을 못 받은 채 끝난 요청 (새로고침 · 서버 답 없음) — 같은 내용이면 같은 번호로 다시 보낸다
     const again = !!(work.dubs[part.no] && work.dubs[part.no].job);
     const lost = sent || (again && !work.dubs[part.no].job.done) ? '⚠ 앞서 부탁한 목소리가 아직 만들어지는 중일 수 있어요 — 「🎞 생성 결과」 탭을 먼저 확인해 주세요.\n' : '';
-    if (!window.confirm(`${lost}${part.no}편 목소리를 ${again ? '다시 ' : ''}만들까요?\nSeed Audio 1.5 · ${part.sec}초 · 약 ${credits.toLocaleString('ko-KR')} 크레딧 (실제 값은 조금 다를 수 있어요)\n새 소리에는 목소리만 담겨요 (효과음·배경음악 없음). 원본 영상은 그대로 남아요.`)) { setAIStatus('default', '만들지 않았어요.'); return; }
+    if (!window.confirm(`${lost}${part.no}편 목소리를 ${again ? '다시 ' : ''}만들까요?\nSeed Audio 1.5 · ${part.sec}초 · 약 ${credits.toLocaleString('ko-KR')} 크레딧 (실제 값은 조금 다를 수 있어요)\n새 소리에는 목소리만 담겨요 (효과음·배경음악 없음). 원본 영상은 그대로 남아요.\n한번 넘기면 취소할 수 없어요.`)) { setAIStatus('default', '만들지 않았어요.'); return; }
     if (gen !== session || myGen !== talkGen) return;
     if (dubJobSig(part, dubBuild(part).text) !== sig) throw new Error('확인하는 사이 내용이 바뀌었어요. 다시 눌러 주세요.');
     thinking = `${part.no}편 목소리를 부탁하고 있어요 (원본 영상을 준비하느라 1~2분 걸릴 수 있어요)`; render(true);
@@ -10135,6 +10139,11 @@ function dubCard(part, locked) {
       list.appendChild(li);
     }));
     card.appendChild(list);
+    /* 말이 아닌 소리(하품·숨·흥얼거림) — 빠진 것이 없는지 사용자가 눈으로 확인한다 */
+    const sounds = Object.entries(isObj(dub.script.sounds) ? dub.script.sounds : {}).map(([shot, tag]) => [Number(shot), txt(tag, 160)]).filter(([shot, tag]) => shot >= 1 && tag);
+    card.appendChild(el('p', 'sb-hint sb-dub-sounds', sounds.length
+      ? `대사가 없는 샷의 소리 ${sounds.length}곳 — ${sounds.map(([shot, tag]) => `샷 ${shot}: ${tag}`).join(' · ')}`
+      : '대사가 없는 샷에 넣을 소리(하품·놀라는 숨·흥얼거림·웃음)는 없어요. 대사 중의 숨·웃음은 위 줄별 지문에 들어 있어요. 영상에 있는 소리가 빠졌으면 「✍ 지문 다시 쓰기」를 눌러 보세요.'));
     if (built.text) {
       const fold = el('details', 'sb-part');
       fold.appendChild(el('summary', '', 'Seed Audio 프롬프트 보기'));
@@ -10174,7 +10183,7 @@ function settle() {
 /* ---------- 그림에 보내는 글 ---------- */
 function matAspect(m) { return m.kind === 'person' ? '2:3' : m.kind === 'prop' ? '1:1' : work.brief.ratio; }
 function matPrompt(m) {
-  const style = `Visual style: ${work.brief.look}.`;
+  const style = `Visual style: ${work.brief.look}${work.brief.bar ? ` (quality bar: ${work.brief.bar})` : ''}.`;
   const tail = 'Plain light grey seamless background, even soft studio light. No text, no letters, no labels, no watermark, no border.';
   const ref = styleRef ? ' Follow the art style of the attached reference image (style only — do not copy its content).' : '';
   if (m.kind === 'person') return `Character design reference for a film production. ${style} Exactly one character: ${m.name} — ${m.look}. Full body from head to toe, standing in a relaxed neutral pose, facing the camera, neutral expression. ${tail}${ref}`;
@@ -10191,6 +10200,7 @@ function sheetPrompt(part, layout, attached) {
     `Layout: exactly ${part.shots.length} panels in a grid of ${layout.cols} columns and ${layout.rows} rows, read left to right, top to bottom. Every panel has the same ${ratio} aspect ratio (${shape}), a thin black border and a small panel number (1 to ${part.shots.length}) in a circle at its top-left corner.`,
     'No other text anywhere: no captions, no dialogue, no subtitles, no titles, no watermark. Phone screens, documents and signs are blank.',
     'The same characters, the same clothes, the same location and the same props in every panel.',
+    'Compose every panel like a frame from a finished film: choose the shot size (wide, medium, close-up), camera angle and depth that best serve that beat, and vary them from panel to panel — never the same flat eye-level medium shot repeated. Keep each frame uncluttered: a clear focus and a simple background, with everyone who speaks or acts in that beat visible.',
     ...attached.map((m, index) => `Reference image ${index + 1} shows only the appearance of ${m.name} (${KIND_KO[m.kind]}): use it for appearance, do not copy its pose or plain background.`),
     ...rest.map(m => `${m.name} (${KIND_KO[m.kind]}): ${m.look}`),
     '',
@@ -10202,17 +10212,18 @@ function sheetPrompt(part, layout, attached) {
 /* ---------- 5단계: 프롬프트 뼈대 7단 ---------- */
 const WRITER_RULES = [
   '너는 영상 생성 모델에 넣을 프롬프트의 재료를 영어로 쓴다. 입력은 영상 한 편(45초 이하)의 이야기와 샷 목록, 그 편에 나오는 재료(인물·소품·장소)다. json 객체 하나만 출력한다.',
-  '{"grade":"","arc":"","refs":[{"name":"","en":""}],"absent":[""],"overall":"","shots":[{"from":0,"to":5,"cut":"hard cut","text":""}],"sfx":"","music":""}',
+  '{"grade":"","arc":"","refs":[{"name":"","en":""}],"absent":[""],"carry":"","overall":"","shots":[{"from":0,"to":5,"cut":"hard cut","text":""}],"sfx":"","music":""}',
   '- grade: 작품의 격을 한 구절로 쓴다(예: "a 45-second scene from a theatrical 3D animated feature film"). 길이와 그림체를 넣고 화면 비율은 쓰지 않는다.',
   '- arc: 이 편의 감정 흐름 한 문장.',
   '- refs: 입력의 재료마다 하나. name은 입력의 이름 그대로, en은 영어 이름과 한 줄 설명(인물은 목소리 특징도). 샷에서는 이 영어 이름으로 부른다.',
   '- absent: 이 편에 나오면 안 되는 인물·소품(입력의 "다른 편에만 나오는 재료" 등). 없으면 빈 배열.',
+  '- carry: 앞 편의 마지막 장면에서 시간이나 장소가 건너뛰어 시작하면 바뀐 것만 영어 한 구절로 쓴다(예: "hours later, now sunset — warm orange light through the windows"). 그 순간에서 바로 이어지거나 첫 편이면 빈 문자열.',
   '- overall: 이 편 전체 줄거리 한 문단.',
   '- shots: 입력의 샷과 같은 수, 같은 시간. cut은 앞 샷에서 넘어오는 방법으로 "hard cut"·"dissolve"·"seamlessly continue" 중 하나(시간이 흐른 곳은 dissolve).',
   '- shots의 text: 구도·렌즈·카메라 용어를 쓰지 않고 행동과 감정을 쓴다. 감정은 "긴장한다"가 아니라 몸의 반응(눈동자가 작아진다, 침을 삼킨다)으로 쓴다. 수량과 등장 시점을 못 박는다("one box, only in this shot"). 휴대폰 화면·문서·간판이 보이는 샷마다 그 면이 completely blank라고 쓴다. 나중에 글자를 얹을 물건은 정면·움직임 최소로 둔다. 소리가 없어야 하는 샷은 "complete silence, no murmur"라고 쓴다.',
   '- 대사: `이름 says (말투): "{L1}"` 꼴로 쓰고, 대사 글자 대신 입력에 붙은 번호표({L1}, {L2} …)를 그대로 넣는다. 번호표는 하나도 빠뜨리지 않고 한 번씩만 쓴다. 대사를 번역하거나 고쳐 쓰지 않는다.',
   '- 마지막 샷은 정면에서 잡고 유지한다고 쓴다("… seen from the front, hold").',
-  '- sfx: 효과음 한두 문장. music: 배경음악이 들고 나는 흐름 한 문장(없으면 "no music"). 효과음과 배경음악은 자유롭게 넣어도 된다.'
+  '- sfx: 효과음 한두 문장. music: 배경음악이 들고 나는 흐름 한 문장(없으면 "no music"). 효과음은 무슨 소리가 어느 샷에서 나는지 쓴다. 음악은 대사가 없는 순간에 올라오고 대사가 나오는 동안에는 낮게 깔리거나 멈춘다고 쓴다(예: "soft piano rises only in the wordless moments and drops low under every line").'
 ].join('\n');
 function writerInput(part) {
   let n = 0;
@@ -10224,6 +10235,7 @@ function writerInput(part) {
     look: work.brief.look, what: work.brief.what, part: { no: part.no, of: work.parts.length, sec: part.sec, title: part.title, story: part.story, feeling: part.feeling, shots },
     materials: used.map(m => ({ kind: m.kind, name: m.name, look: m.look, voice: m.voice })),
     '다른 편에만 나오는 재료': work.mats.filter(m => !used.includes(m)).map(m => m.name),
+    '다른 편 재료의 생김새': work.mats.filter(m => !used.includes(m)).map(m => ({ kind: m.kind, name: m.name, look: m.look })),
     '앞 편의 마지막 샷': prev && prev.shots.length ? prev.shots[prev.shots.length - 1].what : '', '다음 편의 첫 샷': next && next.shots.length ? next.shots[0].what : ''
   });
 }
@@ -10235,7 +10247,10 @@ function assemblePrompt(part, out) {
   const lines = partLines(part);
   const refs = Array.isArray(out.refs) ? out.refs.filter(isObj) : [];
   const attach = [];
-  if (index > 0) attach.push({ label: `${work.parts[index - 1].no}편의 마지막 장면`, line: 'the last frame of the previous scene: start from exactly this frame — same room, same light, same positions, same framing' });
+  const carry = index > 0 ? txt(out.carry, 200) : '';
+  if (index > 0) attach.push({ label: `${work.parts[index - 1].no}편의 마지막 장면`, line: carry
+    ? `the last frame of the previous scene. This scene starts after a jump — ${carry}. Keep the continuity of that frame (who is there, what they wear, the props, the look) except for what the jump changes`
+    : 'the last frame of the previous scene: start from exactly this frame — same room, same light, same positions, same framing' });
   used.forEach(m => {
     const ref = refs.find(r => txt(r.name, 40) === m.name);
     attach.push({ label: `${m.name} (${KIND_KO[m.kind]})`, line: `only the appearance of ${ref && txt(ref.en, 300) ? txt(ref.en, 300) : `${m.name} — ${m.look}${m.voice ? `; voice: ${m.voice}` : ''}`}` });
@@ -10260,6 +10275,8 @@ function assemblePrompt(part, out) {
   if (/\{L\d+\}/.test(body + String(out.overall) + String(out.arc))) issues.push('이야기에 없는 대사 번호표가 남아 있어요');
   if (shots.length && !/\bhold/i.test(shots[shots.length - 1].text)) issues.push('마지막 샷에 "정면에서 잡고 유지(hold)"가 없어요');
   const absent = (Array.isArray(out.absent) ? out.absent : []).map(item => txt(item, 120)).filter(Boolean);
+  const others = work.mats.filter(m => !used.includes(m) && m.kind !== 'place' && work.parts.some(p => p !== part && p.uses.includes(m.name)));   // 다른 편에 실제로 나오는 인물·소품만 (장소는 이름이 안 적혀도 이어질 수 있다)
+  if (others.length && !absent.length) issues.push(`다른 편에만 나오는 재료(${others.map(m => m.name).join(', ')})가 있는데 「이 편에 없어야 할 것」이 비어 있어요`);
   const grade = txt(out.grade, 200), arc = txt(out.arc, 300), overall = txt(out.overall, 1500);
   if (!grade) issues.push('첫 줄(작품의 격)이 비어 있어요');
   if (!overall) issues.push('전체 줄거리가 비어 있어요');
@@ -10268,11 +10285,12 @@ function assemblePrompt(part, out) {
     '',
     'Reference images:',
     ...attach.slice(0, MAX_ATTACH).map((item, i) => `Image ${i + 1} is ${item.line}.`),
-    'All reference images are for appearance only; never copy the pose, layout or plain background of a reference image.',
+    `${index > 0 ? 'Apart from Image 1, all' : 'All'} reference images are for appearance only; never copy the pose, layout or plain background of a reference image.`,
     '',
     `Must not appear: ${absent.length ? `${absent.join('; ')}. ` : ''}no on-screen text, captions, subtitles or logos. Any surface that would carry writing (phone screens, documents, signs) stays completely blank.`,
     '',
-    'Choose all camera angles, framing and blocking yourself like a film director, with natural continuity between shots.',
+    'The shot list below gives only the key beats, not a frame-by-frame plan: fill the moments between the beats with natural in-between action so nothing jumps or is skipped.',
+    'Choose all camera angles, framing and blocking yourself like a film director: dynamic, cinematic camera work (push-ins, tracking moves, arcs, changes of shot size and depth) rather than flat static shots, with natural continuity between shots.',
     '',
     `Overall: ${overall}`,
     '',
@@ -10363,8 +10381,8 @@ function drawStage(locked) {
   head.appendChild(el('b', '', `${view}단계 · ${STEPS[view - 1]}`));
   box.appendChild(head);
   if (view === 1) {
-    head.appendChild(el('span', '', '무엇을 만들지 대화로 정해요 — 내용 · 그림체 · 화면 비율 · 전체 길이'));
-    const rows = [['전하려는 내용', b.what], ['그림체', b.look], ['화면 비율', b.what || b.look ? b.ratio : ''], ['전체 길이', b.total ? `${b.total}초 — 한 편은 45초까지 · ${b.count || Math.ceil(b.total / PART_MAX)}편` : '']];
+    head.appendChild(el('span', '', '무엇을 만들지 대화로 정해요 — 내용 · 표현 방식 · 그림체 · 품질 기준 · 화면 비율 · 전체 길이'));
+    const rows = [['전하려는 내용', b.what], ['표현 방식', b.way], ['그림체', b.look], ['참고 작품·품질 기준', b.bar], ['화면 비율', b.what || b.look ? b.ratio : ''], ['전체 길이', b.total ? `${b.total}초 — 한 편은 45초까지 · ${b.count || Math.ceil(b.total / PART_MAX)}편` : '']];
     const dl = el('dl', 'sb-brief');
     rows.forEach(([k, v]) => { dl.appendChild(el('dt', '', k)); const dd = el('dd', '', v || '아직 안 정함'); if (!v) dd.dataset.empty = '1'; dl.appendChild(dd); });
     box.appendChild(dl);
@@ -10514,7 +10532,7 @@ function drawStage(locked) {
     pick.value = work.res; pick.disabled = locked;
     pick.addEventListener('change', () => { if (VIDEO_RES.includes(pick.value)) { work.res = pick.value; saveWork(); render(); } });
     row.appendChild(pick);
-    row.appendChild(el('span', 'sb-hint', '값은 만들기 전에 보여 드려요 · 한 편에 보통 10~20분'));
+    row.appendChild(el('span', 'sb-hint', `값은 만들기 전에 보여 드려요 · 한 편에 보통 10~20분${work.res === '720p' ? '' : ' · 검증된 해상도는 720p예요'}`));
     box.appendChild(row);
     if (ready && !videoOk()) box.appendChild(el('p', 'sb-issues sb-pad', videoWhy()));
     (test ? work.parts.slice(0, 1) : work.parts).forEach(part => box.appendChild(videoCard(part, locked, test)));
@@ -10726,8 +10744,8 @@ async function drawJobs(title, jobs) {
       prepared.push({ job, images });
     }
     if (gen !== session || myTalk !== talkGen) return;
-    const cost = costKnown ? `약 ${total.toLocaleString('ko-KR')} 크레딧` : `값을 확인하지 못했어요 (한 장 보통 약 2크레딧)`;
-    if (!window.confirm(`${title} ${jobs.length}장을 그릴까요?\n${jobs.map(job => job.label).join(', ')}\n${cost}`)) { declined = true; return; }
+    const cost = costKnown ? `약 ${total.toLocaleString('ko-KR')} 크레딧` : `값을 확인하지 못했어요 — 보통 한 장 약 2크레딧이지만 정확한 값은 몰라요. 값을 보고 정하려면 「취소」하고 잠시 뒤 다시 해 주세요`;
+    if (!window.confirm(`${title} ${jobs.length}장을 그릴까요?\n${jobs.map(job => job.label).join(', ')}\n${cost}\n한번 넘기면 취소할 수 없어요.`)) { declined = true; return; }
     for (const { job, images } of prepared) {
       setAIStatus('loading', `${job.label} 그리기를 부탁하고 있습니다... (${made + 1}/${jobs.length})`);
       const id = await submitImage(job.prompt(images), job.aspect, images, job.label);
@@ -10883,7 +10901,7 @@ async function makeVideo(part) {
     if (gen !== session || myTalk !== talkGen) return;
     if (!(credits > 0)) throw new Error('영상 값을 확인하지 못해 만들지 않았어요. 잠시 뒤 다시 눌러 주세요.');
     const lost = again && !work.videos[part.no].url ? '⚠ 앞서 부탁한 영상이 아직 만들어지는 중일 수 있어요 — 「🎞 생성 결과」 탭을 먼저 확인해 주세요.\n' : '';
-    const ask = `${lost}${part.no}편 영상을 ${again ? '다시 ' : ''}만들까요?\nHappy Wan · ${part.sec}초 · ${work.brief.ratio} · ${work.res}\n붙이는 그림 ${attach.length}장: ${attach.map((item, i) => `Image ${i + 1} ${item.label}`).join(', ')}\n약 ${credits.toLocaleString('ko-KR')} 크레딧 · 보통 10~20분 걸려요.`;
+    const ask = `${lost}${part.no}편 영상을 ${again ? '다시 ' : ''}만들까요?\nHappy Wan · ${part.sec}초 · ${work.brief.ratio} · ${work.res}\n붙이는 그림 ${attach.length}장: ${attach.map((item, i) => `Image ${i + 1} ${item.label}`).join(', ')}\n약 ${credits.toLocaleString('ko-KR')} 크레딧 · 보통 10~20분 걸려요.${work.res === '720p' ? '' : `\n${work.res}는 이 순서로 아직 검증하지 않은 해상도예요 (검증된 것은 720p).`}\n한번 넘기면 취소할 수 없어요.`;
     if (!window.confirm(ask)) { declined = true; return; }
     if (sig !== videoSig(part)) throw new Error('확인하는 사이 내용이 바뀌었어요. 다시 눌러 주세요.');
     setAIStatus('loading', `${part.no}편 영상 만들기를 부탁하고 있습니다...`);
@@ -10990,12 +11008,14 @@ async function askJson(credentials, messages, onNote) {
   return null;
 }
 const AUDIT_RULES = [
-  '너는 영상 이야기의 빈 구간을 찾는 점검자다. 입력은 영상의 기획과 편별 줄거리·샷 목록이다. 아래 다섯 가지만 보고, 문제가 있는 곳만 json으로 보고한다. 문제가 없으면 gaps를 빈 배열로 둔다. 트집을 잡지 않는다 — 보는 사람이 실제로 이상하게 느낄 곳만.',
+  '너는 영상 이야기의 빈 구간을 찾는 점검자다. 입력은 영상의 기획과 편별 줄거리·샷 목록이다. 아래 일곱 가지만 보고, 문제가 있는 곳만 json으로 보고한다. 문제가 없으면 gaps를 빈 배열로 둔다. 트집을 잡지 않는다 — 보는 사람이 실제로 이상하게 느낄 곳만.',
   '1. 원인 행동: 감정이 바뀌는 지점마다 그 원인이 되는 행동이 화면에 몇 초 이상 있는가.',
   '2. 대사 간격: 대사와 대사 사이 간격이 현실적인가(한 샷에 말이 너무 많거나, 대답이 너무 빨리 붙지 않는가).',
   '3. 길이: 사용자가 말한 전체 길이를 임의로 줄이지 않았는가.',
   '4. 긴장감: 결과를 미리 알려 긴장감을 깨는 장면이 없는가.',
-  '5. 편 이음: 앞 편의 끝과 다음 편의 처음이 이어지는가(꺼진 것이 다시 나오지 않는가).',
+  '5. 편 이음: 앞 편의 끝과 다음 편의 처음이 이어지는가. 앞 편에서 끝난 일(꺼진 기계, 떠난 사람, 부서진 물건)이 뒤 편에 다시 나오지 않는가.',
+  '6. 설정 앞뒤: 소품·인물의 색·수량·처음 상태가 샷과 편 사이에서 말없이 바뀌지 않는가(나중에 늘어나야 할 것이 처음부터 여러 개로 나오지 않는가). 재료(mats)의 설명과 샷의 내용이 어긋나지 않는가.',
+  '7. 본뜻: 기획의 전하려는 내용(brief.what)이 이야기에 분명히 남아 있는가(꾸미다가 흩어지지 않았는가).',
   '{"gaps":[{"part":1,"shot":3,"item":"원인 행동","problem":"무엇이 문제인지 한 문장","fix":"어떻게 고칠지 한 문장"}]}'
 ].join('\n');
 async function audit() {
@@ -11007,7 +11027,7 @@ async function audit() {
   busy = true;
   await runAIJob(async () => {
     setAIStatus('loading', '이야기의 빈 구간을 점검하고 있습니다...');
-    const out = await askJson(credentials, [{ role: 'system', content: AUDIT_RULES }, { role: 'user', content: JSON.stringify({ brief: work.brief, parts: work.parts }) }], note => setAIStatus('loading', note));
+    const out = await askJson(credentials, [{ role: 'system', content: AUDIT_RULES }, { role: 'user', content: JSON.stringify({ brief: work.brief, parts: work.parts, mats: work.mats.map(m => ({ kind: m.kind, name: m.name, look: m.look })) }) }], note => setAIStatus('loading', note));
     if (myGen !== talkGen || sig !== storySig()) return;
     const gaps = (Array.isArray(out.gaps) ? out.gaps : []).filter(isObj).map(gap => ({
       part: Math.round(Number(gap.part)) || 0, shot: Math.round(Number(gap.shot)) || 0, item: txt(gap.item, 20), problem: txt(gap.problem, 240), fix: txt(gap.fix, 240)
@@ -11044,19 +11064,20 @@ async function writePrompts(list) {
 }
 
 /* ---------- 대화 ---------- */
-const OPENING = '어떤 영상을 만들까요? 무엇을 전하고 싶은지 편하게 말씀해 주세요. 기획 → 이야기 → 재료 그림(인물·소품·장소) → 콘티 → 프롬프트 순서로 같이 준비해요. 단계마다 확인하고 넘어가고, 그림을 그릴 때는 값을 먼저 보여 드려요.';
+const OPENING = '어떤 영상을 만들까요? 무엇을 전하고 싶은지 편하게 말씀해 주세요. 기획 → 이야기 → 재료 그림(인물·소품·장소) → 콘티 → 프롬프트 → 한 편 시험 → 편별 생성 → 목소리 교체 순서로 같이 만들어요. 단계마다 확인하고 넘어가고, 그림·영상·목소리를 만들 때는 값을 먼저 보여 드려요.';
 const RULES = [
-  '너는 영상 제작 파트너다. 사용자와 한국어로 대화하며 정해진 순서로 영상을 준비한다: 1 기획 → 2 이야기 → 3 재료 그림 → 4 콘티 → 5 프롬프트. 이야기 영상·노래 영상·광고 어디에나 쓰는 범용 순서다 — 사용자가 광고라고 하지 않으면 브랜드·제품·문의 안내 같은 광고 항목을 묻지 않는다. 결과물은 한국 사람이 보는 영상이다: 대사·내레이션은 한국어, 사람은 한국인, 배경은 한국 현대가 기본이다.',
+  '너는 영상 제작 파트너다. 사용자와 한국어로 대화하며 정해진 순서로 영상을 준비한다: 1 기획 → 2 이야기 → 3 재료 그림 → 4 콘티 → 5 프롬프트 → 6 시험(첫 편만 먼저) → 7 편별 생성 → 8 목소리 교체. 이야기 영상·노래 영상·광고 어디에나 쓰는 범용 순서다 — 사용자가 광고라고 하지 않으면 브랜드·제품·문의 안내 같은 광고 항목을 묻지 않는다. 결과물은 한국 사람이 보는 영상이다: 대사·내레이션은 한국어, 사람은 한국인, 배경은 한국 현대가 기본이다.',
   '영상 한 편은 45초까지다. 더 길면 45초 편 여러 개로 나눈다(마지막 편은 남는 길이). 사용자가 말한 전체 길이를 임의로 줄이지 않는다.',
-  '지금 단계와 지금까지 정한 내용은 [컨텍스트]에 있다. 단계를 넘기는 것은 사용자가 화면의 확인 단추로 한다 — 네가 넘겼다고 말하지 않는다. 그림 그리기·빈 구간 점검·프롬프트 쓰기도 화면의 단추가 한다 — 네가 그렸다고 말하지 않는다. 너는 내용(brief·parts·mats)을 정하고 고친다.',
-  '[1 기획] brief: what(전하려는 내용), look(그림체 — 예: "극장용 3D 애니메이션", "실사 영화"), ratio("16:9"·"9:16"·"1:1"), total(전체 길이, 초), count(편 수). 빠진 것만 한 번에 한두 개 묻고, 정해지면 더 캐묻지 않는다.',
+  '지금 단계와 지금까지 정한 내용은 [컨텍스트]에 있다. 단계를 넘기는 것은 사용자가 화면의 확인 단추로 한다 — 네가 넘겼다고 말하지 않는다. 그림 그리기·빈 구간 점검·프롬프트 쓰기·영상 만들기·목소리 만들기도 화면의 단추가 한다 — 네가 그렸다거나 만들었다고 말하지 않는다. 크레딧이 드는 일은 화면이 값을 보여 주고 사용자가 확인한 뒤에만 시작되며, 한번 넘긴 생성은 취소할 수 없다고 알려 준다. 구성에 동의한 것을 생성 승인으로 여기지 않는다. 너는 내용(brief·parts·mats)을 정하고 고친다.',
+  '[1 기획] brief: what(전하려는 내용), way(표현 방식 — 그 내용을 어떤 시각으로 보여 줄지 한두 문장. 예: "한 사람의 하루를 따라가는 짧은 이야기", "꿈과 현실이 뒤집히는 반전"), look(그림체 — 예: "극장용 3D 애니메이션", "실사 영화"), bar(참고 작품과 품질 기준 — 예: "극장 상영 장편 애니메이션 수준, ○○ 같은 색감"), ratio("16:9"·"9:16"·"1:1"), total(전체 길이, 초), count(편 수). 대사나 가사를 다듬기 전에 표현 방식(way)부터 정한다 — 사용자가 말하지 않았으면 서로 다른 방식 두세 가지를 제안해 고르게 한다. 그림체는 말만으로 정하기 어렵다: 참고 작품을 묻고, 화면의 「그림체 참고 그림 붙이기」나 재료 그림 단계에서 실제 그림으로 확인하자고 안내한다. 화면 비율은 기본값으로 넘기지 말고 꼭 물어 정한다(그림을 그린 뒤에 바꾸면 다시 그려야 한다). 길이는 완성도에 맞춰 정하며 45초를 넘어도 된다. 빠진 것만 한 번에 한두 개 묻고, 정해지면 더 캐묻지 않는다. 2단계부터는 사용자가 먼저 말하지 않으면 way·bar를 새로 묻거나 채우지 않는다.',
   '[2 이야기] 편마다 no, title, story(줄거리 두세 문장), feeling(그 편의 감정 흐름 한 문장), sec(그 편 길이 — 45 이하, 모든 편의 합이 total), uses(그 편에 나오는 재료 이름들), shots. shots는 0초부터 sec까지 빈틈·겹침 없이 잇고 한 샷은 3~6초다. 샷의 what에는 구도·렌즈가 아니라 화면에 보이는 행동과 감정을 쓴다 — "긴장한다" 대신 몸의 반응("침을 삼킨다"). says는 그 샷에서 하는 말 [{"who":"","text":""}]로, 한국어 그대로 쓰고 샷 길이 1초당 한글 4자 안쪽으로 한다. 내레이션은 who를 "내레이션", 노래 가사는 "노래"로 쓴다. 사용자가 준 대사·가사는 글자를 바꾸지 않는다.',
-  '이야기를 쓸 때 지킬 것: 감정이 바뀌는 곳에는 그 원인이 되는 행동을 화면에 몇 초 넣는다. 대사 사이 간격을 현실적으로 둔다. 결과를 미리 보여 긴장감을 깨지 않는다. 앞 편의 끝과 다음 편의 처음이 이어지게 한다.',
+  '이야기를 쓸 때 지킬 것: 감정이 바뀌는 곳에는 그 원인이 되는 행동을 화면에 몇 초 넣는다. 대사 사이 간격을 현실적으로 둔다. 결과를 미리 보여 긴장감을 깨지 않는다. 앞 편의 끝과 다음 편의 처음이 이어지게 한다 — 앞 편에서 끝난 일(꺼진 기계, 떠난 사람, 부서진 물건)은 뒤 편에 다시 나오지 않는다. 설정의 앞뒤를 맞춘다: 소품의 색·수량·처음 상태를 재료의 look에 못 박고, 늘어나거나 바뀌는 것은 그 일이 일어나는 샷에 적는다(처음부터 여러 개로 나오지 않게). 전하려는 내용(brief.what)이 이야기 끝에서 분명히 남게 한다 — 꾸미다가 본뜻이 흩어지지 않게. 하품·놀라는 숨·흥얼거림·웃음처럼 말이 아닌 소리도 그 샷의 what에 적는다.',
+  '[6~8 영상·목소리] 사용자가 만든 영상을 보고 고칠 곳을 말하면 먼저 알려 준다: 이야기(parts)나 재료(mats)를 고치면 이야기 단계로 돌아가 점검·콘티·프롬프트를 다시 거치고, 바뀐 편부터 뒤 편 영상을 다시 만들어야 해서 크레딧이 다시 든다. 사용자가 그래도 고치겠다고 하면 해당 parts나 mats만 고치고 무엇을 바꿨는지 말한다. 콘티는 참고일 뿐이다 — 영상은 콘티 그림을 그대로 따라 하지 않고, 샷 사이의 장면과 카메라 움직임은 영상 모델이 감독처럼 채운다. 합격은 편(한 번에 만든 영상 하나) 단위로 사용자가 누른다. 목소리 교체는 합격된 편에만 하고, 같은 인물은 모든 편에서 같은 목소리 설명을 쓴다.',
   '[재료] mats: 영상에 나오는 인물·소품·장소를 하나씩. kind("person"·"prop"·"place"), name, look(그림으로 그릴 수 있게 구체적으로 — 인물은 나이·머리·옷, 소품은 색·모양·크기, 장소는 공간·빛), voice(인물만 — 목소리 특징). 휴대폰 같은 소품도 빠뜨리지 않는다. 이야기를 쓸 때 함께 채운다. mats는 새로 넣거나 바꾼 재료만 보내도 된다(name으로 구분한다). 바꾸지 않는 재료의 글은 건드리지 않는다 — 글이 바뀌면 그림을 다시 그려야 한다. 재료를 빼려면 drop에 이름을 넣는다.',
   'parts는 바뀐 편만 보내도 된다(no로 구분한다). 편 수가 바뀌면 brief.count를 고친다. 한 편에 나오는 재료(uses)는 꼭 나오는 것만 7개 안쪽으로 적는다. 바뀐 것이 없는 칸(brief·parts·mats·drop)은 출력에서 뺀다.',
   '3단계부터 사용자가 그림을 보고 "가온 머리를 더 길게"처럼 말하면 해당 mats나 parts만 고치고, 무엇을 바꿨는지 말한 뒤 화면에서 다시 그리면 된다고 알려 준다. 콘티 그림은 영상에 붙이지 않는다 — 영상에는 재료 그림만 붙이고 콘티 내용은 프롬프트의 샷 목록 글로 옮긴다고 설명한다.',
   'reply는 일반 텍스트로 짧게 쓴다(마크다운 금지). 질문은 한 번에 한두 개. suggestions는 사용자가 바로 누를 짧은 답 0~3개.',
-  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"what":"","look":"","ratio":"16:9","total":45,"count":1},"parts":[{"no":1,"title":"","story":"","feeling":"","sec":45,"uses":["이름"],"shots":[{"from":0,"to":5,"what":"","says":[{"who":"","text":""}]}]}],"mats":[{"kind":"person","name":"","look":"","voice":""}],"drop":[]}'
+  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"what":"","way":"","look":"","bar":"","ratio":"16:9","total":45,"count":1},"parts":[{"no":1,"title":"","story":"","feeling":"","sec":45,"uses":["이름"],"shots":[{"from":0,"to":5,"what":"","says":[{"who":"","text":""}]}]}],"mats":[{"kind":"person","name":"","look":"","voice":""}],"drop":[]}'
 ].join('\n');
 function contextBlock() {
   const a = work.audit && work.audit.sig === storySig() ? work.audit : null;
