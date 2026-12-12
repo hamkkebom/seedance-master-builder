@@ -1850,10 +1850,14 @@
   .mu-redo[hidden], .mu-lyric[hidden] { display: none; }
   .mu-redo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; }
   .mu-redo-at, .mu-lyric-at { width: 84px; min-width: 0; }
-  .mu-redo-lyrics, .mu-lyric-text { width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; font: inherit; font-size: 12.5px; }
+  .mu-redo-lyrics, .mu-lyric-text, .mu-lyric-part { width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; font: inherit; font-size: 12.5px; }
   .mu-redo-go, .mu-lyric-go, .mu-lyric-open { align-self: flex-start; }
   .mu-lyric-mode { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
-  .mu-lyric-range[hidden] { display: none; }
+  .mu-lyric-range[hidden], .mu-lyric-part[hidden] { display: none; }
+  .mu-up { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; min-width: 0; }
+  .mu-up > .btn { align-self: flex-start; }
+  .mu-up-style { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; font-size: 12.5px; }
+  .mu-up-drop { align-self: flex-start; }
   .ai-msg .mu-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; white-space: normal; }
   .rail-music-empty { color: var(--muted); font-size: 12.5px; line-height: 1.8; text-align: center; padding: 40px 10px; border: 1px dashed var(--border); border-radius: 10px; }
   .rail-music-empty[hidden], .mu-list-note:empty { display: none; }
@@ -2099,8 +2103,8 @@
     #coreOnlyToggle { min-height: 44px; }
     #aiPanelChat #aiChatInput, .chat-composer .ai-chat-input-row textarea { min-height: 44px; }
     .mu-track a { display: inline-flex; align-items: center; min-height: 44px; padding-right: 12px; }
-    .mu-redo-at, .mu-redo-lyrics, .mu-lyric-at, .mu-lyric-text { font-size: 16px; }   /* 16px 미만이면 아이폰이 화면을 확대한다 */
-    .mu-redo-open, .mu-redo-here, .mu-redo-go, .mu-redo-at, .mu-lyric-open, .mu-lyric-go, .mu-lyric-mode, .mu-lyric-at, .mu-lyric-here { min-height: 44px; }
+    .mu-redo-at, .mu-redo-lyrics, .mu-lyric-at, .mu-lyric-text, .mu-lyric-part, .mu-up-style { font-size: 16px; }   /* 16px 미만이면 아이폰이 화면을 확대한다 */
+    .mu-redo-open, .mu-redo-here, .mu-redo-go, .mu-redo-at, .mu-lyric-open, .mu-lyric-go, .mu-lyric-mode, .mu-lyric-at, .mu-lyric-here, .mu-up-style, .mu-up-drop, #muUpPick { min-height: 44px; }
     summary { min-height: 44px; align-content: center; }
     /* 노래 구간 손잡이: 보이는 크기는 그대로, 누르는 자리만 넓게 */
     .mv-handle::after { content: ''; position: absolute; top: -9px; bottom: -9px; left: -17px; right: -17px; }
@@ -2305,6 +2309,12 @@
       <div class="mu-list-note" id="muListNote"></div>
       <div class="rail-music-empty" id="muEmpty">아직 만든 음악이 없어요.<br>대화로 정한 뒤 「🎵 이대로 만들기」를 누르면 여기에 모여요.</div>
       <div class="mu-list" id="muList"></div>
+      <!-- 밖에서 만든 노래 파일 — 올려서 끝부분 다시 만들기·가사 바꾸기를 쓴다 (음악 스크립트가 채운다) -->
+      <div class="mu-up" id="muUp">
+        <button class="btn ghost" id="muUpPick" type="button" title="수노 사이트 등 밖에서 만든 노래 파일(mp3·wav·m4a, 25MB·8분까지)을 골라요">📁 밖에서 만든 노래 올리기</button>
+        <input type="file" id="muUpFile" accept="audio/*,.mp3,.wav,.m4a" hidden>
+        <div class="mu-up-list" id="muUpList"></div>
+      </div>
       <div class="mu-foot">수노 파일은 2주쯤 지나면 사라지니 필요한 곡은 내려받아 두세요.</div>
       <!-- 🎞 노래 영상 기획 중에는 음악 목록 대신 그 곡의 기획 카드 -->
       <div class="mv-rail" id="mvRail" hidden>
@@ -12190,8 +12200,8 @@ function muTrack(scope, track, index, done) {
    펼친 칸의 값은 muRedo 에 둔다 — 화면을 다시 그려도(만드는 중 확인) 쓰던 글이 남게 */
 const muRedo = new Map();   // `${scope}|${곡 id}` → { open, at, lyrics }
 const MU_REDO_MIN = 1;
-function muRedoUi(wrap, scope, taskId, track, kind, job, saved) {
-  if (!taskId || !track.id || !(track.duration > MU_REDO_MIN + 1)) return;
+function muRedoUi(wrap, scope, taskId, track, kind, job, saved, src) {   // src: 밖에서 만든 파일 (작업 번호 대신 올린 파일로)
+  if ((!taskId && !src) || !track.id || !(track.duration > MU_REDO_MIN + 1)) return;
   const key = `${scope}|${track.id}`;
   const st = muRedo.get(key) || { open: false, at: '', lyrics: '' };
   const isSong = kind !== 'bgm';
@@ -12246,12 +12256,20 @@ function muRedoUi(wrap, scope, taskId, track, kind, job, saved) {
     const lyrics = words ? words.value.trim() : '';
     if (isSong && !lyrics) { showToast('새 끝부분 가사를 적어 주세요.', true); words.focus(); return; }
     const brief = job.brief || {};
-    muRedoMake({
+    const d = {
       key, taskId, audioId: track.id, continueAt: sec, kind: isSong ? 'song' : 'bgm', lyrics,
       title: muText(track.title || job.title || '', MU_LIMITS.title) || '끝부분 다시',
       style: muText(job.style || saved.style || track.tags || '', MU_LIMITS.style),
       model: brief.model || '', negativeTags: brief.negativeTags || '', vocalGender: brief.vocalGender || ''
-    });
+    };
+    if (src) {   // 올린 파일: 곡 번호 대신 종류를 보내고, 보내기 직전에 파일을 올려 주소·서명을 붙인다
+      const body = muRedoBody(d);
+      delete body.taskId; delete body.audioId;
+      body.kind = d.kind;
+      d.body = body;
+      d.prepare = async pass => { Object.assign(body, await src.upload(pass)); };
+    }
+    muRedoMake(d);
   });
 }
 /* ---------- ✏ 가사만 바꾸기 (2026-12-12) ----------
@@ -12271,11 +12289,11 @@ function muLyricChanged(before, after) {
   while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
   return b.slice(head, b.length - tail).join('\n');
 }
-function muLyricUi(wrap, scope, taskId, track, job, saved) {
-  if (!taskId || !track.id || !(track.duration > 0)) return;
+function muLyricUi(wrap, scope, taskId, track, job, saved, src) {   // src: 밖에서 만든 파일
+  if ((!taskId && !src) || !track.id || !(track.duration > 0)) return;
   const key = `${scope}|${track.id}`;
   const original = String(job.lyrics || saved.lyrics || track.lyrics || '').replace(MU_END_RE, '').trim();
-  const st = muLyric.get(key) || { open: false, mode: original ? 'section' : 'whole', start: '', end: '', text: original };
+  const st = muLyric.get(key) || { open: false, mode: original ? 'section' : 'whole', start: '', end: '', text: original, part: '' };
   const open = muEl('button', 'btn ghost mu-lyric-open', '✏ 가사만 바꾸기');
   open.type = 'button';
   open.setAttribute('aria-expanded', st.open ? 'true' : 'false');
@@ -12292,7 +12310,7 @@ function muLyricUi(wrap, scope, taskId, track, job, saved) {
     modes.appendChild(label);
     return input;
   };
-  const rSection = radio('section', '한 구간만', !original);
+  const rSection = radio('section', '한 구간만', !original && !src);
   const rWhole = radio('whole', '곡 전체');
   box.appendChild(modes);
   const note = muEl('small', 'mu-lyric-note', '');
@@ -12320,6 +12338,12 @@ function muLyricUi(wrap, scope, taskId, track, job, saved) {
   range.appendChild(muEl('span', '', '~'));
   range.appendChild(end); range.appendChild(hereBtn(end));
   box.appendChild(range);
+  /* 원래 가사를 모를 때(올린 파일)만: 그 구간에서 부를 새 가사를 따로 받는다 (달라진 줄을 찾을 수 없으니) */
+  const part = muEl('textarea', 'mu-lyric-part');
+  part.rows = 3; part.maxLength = MU_LIMITS.lyrics; part.value = st.part || '';
+  part.setAttribute('aria-label', '이 구간에서 부를 새 가사');
+  part.placeholder = '이 구간에서 부를 새 가사';
+  box.appendChild(part);
   const words = muEl('textarea', 'mu-lyric-text');
   words.rows = 8; words.maxLength = MU_LIMITS.lyrics; words.value = st.text;
   words.setAttribute('aria-label', '가사 — 바꿀 곳을 고쳐 주세요');
@@ -12333,15 +12357,19 @@ function muLyricUi(wrap, scope, taskId, track, job, saved) {
   const half = Math.floor(track.duration / 2);
   const show = () => {
     range.hidden = st.mode !== 'section';
-    note.textContent = st.mode === 'section'
+    part.hidden = st.mode !== 'section' || !!original;
+    words.placeholder = st.mode === 'section' && !original ? '바꾼 뒤의 전체 가사 (이 구간의 새 가사를 넣어서)\n[Verse]\n...' : '새 가사 전체를 적어 주세요\n[Verse]\n...';
+    note.textContent = st.mode === 'section' && !original
+      ? `바꿀 구간(${MU_LYRIC_MIN_SEC}초 이상, ${half}초까지)과 그 구간의 새 가사, 그리고 바꾼 뒤의 전체 가사를 적어 주세요. 나머지 소리는 그대로예요.`
+      : st.mode === 'section'
       ? `아래 가사에서 바꿀 줄만 고치고, 그 줄이 불리는 구간을 적어 주세요 (${MU_LYRIC_MIN_SEC}초 이상, ${half}초까지). 나머지 소리는 그대로예요.`
-      : `${original ? '아래 가사를 고쳐 주세요. ' : '원래 가사를 몰라 구간 바꾸기는 못 해요 — 새 가사 전체를 적어 주세요. '}멜로디는 지키지만 곡 전체를 다시 불러서 목소리·편곡이 조금 달라질 수 있어요.`;
+      : `${original ? '아래 가사를 고쳐 주세요. ' : src ? '새 가사 전체를 적어 주세요. ' : '원래 가사를 몰라 구간 바꾸기는 못 해요 — 새 가사 전체를 적어 주세요. '}멜로디는 지키지만 곡 전체를 다시 불러서 목소리·편곡이 조금 달라질 수 있어요.`;
   };
-  const keep = () => { st.mode = rWhole.checked ? 'whole' : 'section'; st.start = start.value; st.end = end.value; st.text = words.value; muLyric.set(key, st); };
+  const keep = () => { st.mode = rWhole.checked ? 'whole' : 'section'; st.start = start.value; st.end = end.value; st.text = words.value; st.part = part.value; muLyric.set(key, st); };
   show();
   open.addEventListener('click', () => { st.open = !st.open; box.hidden = !st.open; open.setAttribute('aria-expanded', st.open ? 'true' : 'false'); keep(); });
   [rSection, rWhole].forEach(r => r.addEventListener('change', () => { keep(); show(); }));
-  [start, end, words].forEach(node => node.addEventListener('input', keep));
+  [start, end, words, part].forEach(node => node.addEventListener('input', keep));
   go.addEventListener('click', () => {
     keep();
     const text = words.value.trim();
@@ -12352,21 +12380,25 @@ function muLyricUi(wrap, scope, taskId, track, job, saved) {
       taskId, audioId: track.id, title: muText(track.title || job.title || '', MU_LIMITS.title) || '가사 바꿈',
       style: muText(job.style || saved.style || track.tags || '', MU_LIMITS.style)
     };
+    if (src) { delete base.taskId; delete base.audioId; }
+    /* 올린 파일은 보내기 직전에 올려 주소·서명을 본문에 붙인다 */
+    const send = (label, body) => muRedoMake(Object.assign(common, { label, body }, src ? { prepare: async pass => { Object.assign(body, await src.upload(pass)); } } : {}));
     if (brief.negativeTags) base.negativeTags = brief.negativeTags;
     const common = { key, kind: 'song', title: base.title, style: base.style, path: '/suno/relyric', what: '가사 바꿔 다시 부르기', started: '가사를 바꿔 다시 부르기 시작했어요', event: 'music_relyric', done: () => muLyric.delete(key) };
     if (st.mode === 'section') {
       const from = Number(start.value), to = Number(end.value);
       if (start.value === '' || end.value === '' || !Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > last || to - from < MU_LYRIC_MIN_SEC) { showToast(`바꿀 구간을 ${MU_LYRIC_MIN_SEC}초 이상으로 적어 주세요 (0~${last}초).`, true); start.focus(); return; }
       if (to - from > half) { showToast(`한 번에 바꿀 수 있는 구간은 곡의 절반(${half}초)까지예요. 더 길면 「곡 전체」를 써 주세요.`, true); start.focus(); return; }
-      const changed = muLyricChanged(original, text);
-      if (!changed) { showToast('줄을 지우기만 하면 바꿀 수 없어요 — 그 자리에 부를 새 가사를 적어 주세요.', true); words.focus(); return; }
-      muRedoMake(Object.assign(common, { label: `${from}~${to}초 가사 바꿈`, body: Object.assign({ mode: 'section', start: from, end: to, lyrics: changed, fullLyrics: text }, base) }));
+      const changed = original ? muLyricChanged(original, text) : part.value.trim();
+      if (!changed) { showToast(original ? '줄을 지우기만 하면 바꿀 수 없어요 — 그 자리에 부를 새 가사를 적어 주세요.' : '이 구간에서 부를 새 가사를 적어 주세요.', true); (original ? words : part).focus(); return; }
+      if (!base.style) { showToast('구간만 바꾸려면 곡 스타일이 있어야 해요 — 위 스타일 칸에 적어 주세요.', true); return; }
+      send(`${from}~${to}초 가사 바꿈`, Object.assign({ mode: 'section', start: from, end: to, lyrics: changed, fullLyrics: text }, base));
       return;
     }
     const body = Object.assign({ mode: 'whole', lyrics: text }, base);
     if (brief.model) body.model = brief.model;
     if (brief.vocalGender) body.vocalGender = brief.vocalGender;
-    muRedoMake(Object.assign(common, { label: '가사 바꿔 다시 부름', body }));
+    send('가사 바꿔 다시 부름', body);
   });
 }
 function muRedoBody(d) {
@@ -12402,7 +12434,19 @@ async function muRedoMake(d) {
     muRenderTalk(true);
     setAIStatus('loading', `수노에 ${what}를 부탁하고 있습니다...`);
     let r;
-    try { r = await muApi('POST', d.path || '/suno/extend', body, pass); }
+    try {
+      if (d.prepare) {
+        muThinking = '노래 파일을 올리고 있어요';
+        muRenderTalk(true);
+        setAIStatus('loading', '노래 파일을 올리고 있습니다...');
+        await d.prepare(pass);
+        if (myGen !== muTalkGen) return;
+        muThinking = `${what}를 부탁하고 있어요`;
+        muRenderTalk(true);
+        setAIStatus('loading', `수노에 ${what}를 부탁하고 있습니다...`);
+      }
+      r = await muApi('POST', d.path || '/suno/extend', body, pass);
+    }
     catch (e) {
       /* 서버가 아직 옛 판이면 이 길을 모른다(404 「없는 경로」) — 까닭을 말해 준다 */
       if (e.status === 404 && !/이 서버로 만든/.test(String(e.message))) throw muError(`팀 음악 서버가 아직 ${what}를 몰라요 — 관리자가 서버를 새 판으로 올리면 돼요.`);
@@ -12427,9 +12471,112 @@ async function muRedoMake(d) {
       if (error && error.unsure) { muUnsureAt = Date.now(); muLoadList(); setTimeout(() => muLoadList(), 20000); setTimeout(() => muRenderGo(), MU_UNSURE_MS + 50); }
       muTalk.push({ role: 'assistant', note: true, text: `⚠ ${String(error && error.message || '끝부분을 다시 만들지 못했어요.')}`, suggestions: error && error.relogin && window.SeedanceGate ? [ACT_RELOGIN] : [] });
     },
-    onFinally() { muThinking = ''; if (myGen !== muTalkGen) setAIStatus('default', ''); muRenderTalk(); muRenderGo(); muRenderList(); }
+    onFinally() { muThinking = ''; if (myGen !== muTalkGen) setAIStatus('default', ''); muRenderTalk(); muRenderGo(); muRenderList(); muRenderUps(); }
   });
 }
+
+/* ---------- 📁 밖에서 만든 노래 올리기 (2026-12-12) ----------
+   수노 사이트 등 밖에서 만든 노래 파일도 끝부분 다시 만들기·가사 바꾸기를 쓸 수 있게 한다 (사용자 요청).
+   파일은 이 브라우저에만 두고, 「다시 만들기」를 누를 때 비로소 서버(/suno/upload)로 올린다 — 수노 임시 보관함에 3일 남는다.
+   새로 고치면 올린 목록은 사라진다 (만든 결과는 「🎵 음악」 목록에 남는다). 메이커는 이 곡의 가사·스타일을 모른다 — 사용자가 적는다 */
+const MU_UP_MAX = 25 * 1024 * 1024, MU_UP_MAX_SEC = 480;
+let muUps = [], muUpSeq = 0;
+async function muUploadFile(file, pass) {
+  const base = muProxy();
+  if (!base) throw muError(MU_MSG.needPw);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 150000);
+  let res;
+  try {
+    res = await fetch(`${base}/suno/upload?name=${encodeURIComponent(String(file.name || 'song.mp3').slice(-80))}`, {
+      method: 'POST', headers: { Authorization: `Bearer ${pass || muPassQuiet()}`, 'Content-Type': file.type || 'audio/mpeg' }, body: file, signal: ctrl.signal
+    });
+  } catch (error) {
+    throw muError(ctrl.signal.aborted ? '노래 파일을 올리는 데 너무 오래 걸려요. 잠시 뒤 다시 해 주세요.' : '노래 파일을 올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');
+  } finally { clearTimeout(timer); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw muHttpError(res.status, data);
+  const uploadUrl = muSafeUrl(data.uploadUrl), uploadSig = muText(data.uploadSig, 64);
+  if (!uploadUrl || !uploadSig) throw muError('서버가 올린 파일의 주소를 주지 않았어요. 잠시 뒤 다시 해 주세요.');
+  return { uploadUrl, uploadSig };
+}
+function muAddUpload(file) {
+  if (!file) return;
+  const isAudio = /^audio\//.test(file.type || '') || /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name || '');
+  if (!isAudio) { showToast('소리 파일(mp3·wav·m4a 등)만 올릴 수 있어요. 영상이면 소리만 뽑아 올려 주세요.', true); return; }
+  if (file.size > MU_UP_MAX) { showToast('파일이 너무 커요 (25MB까지). mp3 로 바꿔서 올려 주세요.', true); return; }
+  const item = { id: `u${++muUpSeq}`, file, name: String(file.name || '노래').replace(/\.[A-Za-z0-9]{2,5}$/, '').slice(0, MU_LIMITS.title) || '노래', url: URL.createObjectURL(file), duration: 0, kind: 'song', style: '', up: null, note: '길이를 읽는 중이에요…' };
+  muUps.push(item);
+  muRenderUps();
+  const probe = new Audio();
+  probe.preload = 'metadata';
+  const done = sec => {
+    item.duration = Number.isFinite(sec) && sec > 0 ? sec : 0;
+    item.note = !item.duration ? '이 파일의 길이를 읽지 못했어요 — mp3 로 바꿔서 다시 올려 주세요.' : item.duration > MU_UP_MAX_SEC ? '8분이 넘는 파일은 수노가 받지 않아요.' : '';
+    if (item.duration > MU_UP_MAX_SEC) item.duration = 0;
+    if (muUps.includes(item)) muRenderUps();
+  };
+  probe.addEventListener('loadedmetadata', () => done(probe.duration), { once: true });
+  probe.addEventListener('error', () => done(0), { once: true });
+  probe.src = item.url;
+}
+function muDropUpload(item) {
+  muUps = muUps.filter(other => other !== item);
+  [`up|${item.id}`].forEach(key => { muPlayers.delete(key); muRedo.delete(key); muLyric.delete(key); });
+  try { URL.revokeObjectURL(item.url); } catch (e) { /* 이미 버린 주소 */ }
+  muRenderUps();
+}
+function muRenderUps() {
+  const list = $('muUpList');
+  if (!list) return;
+  list.textContent = '';
+  muUps.forEach(item => {
+    const wrap = muEl('div', 'mu-track mu-up-item');
+    wrap.dataset.up = item.id;
+    const top = muEl('div', 'mu-track-top');
+    top.appendChild(muEl('b', '', item.name));
+    if (item.duration) top.appendChild(muEl('span', '', muLen(item.duration)));
+    wrap.appendChild(top);
+    wrap.appendChild(muPlayer(`up|${item.id}`, item.url));
+    if (item.note) wrap.appendChild(muEl('small', 'mu-up-note', item.note));
+    const kinds = muEl('div', 'mu-redo-row');
+    [['song', '가사 있는 노래'], ['bgm', '배경음악 (가사 없음)']].forEach(([value, text]) => {
+      const label = muEl('label', 'mu-lyric-mode');
+      const input = muEl('input');
+      input.type = 'radio'; input.name = `muUpKind-${item.id}`; input.value = value; input.checked = item.kind === value;
+      input.addEventListener('change', () => { item.kind = value; muRenderUps(); });
+      label.appendChild(input); label.appendChild(document.createTextNode(` ${text}`));
+      kinds.appendChild(label);
+    });
+    wrap.appendChild(kinds);
+    const style = muEl('input', 'mu-up-style');
+    style.type = 'text'; style.maxLength = MU_LIMITS.style; style.value = item.style;
+    style.setAttribute('aria-label', '곡 스타일');
+    style.placeholder = '곡 스타일 (영어로 — 예: Korean ballad, piano, soft female vocals)';
+    style.addEventListener('input', () => { item.style = style.value; });
+    wrap.appendChild(style);
+    wrap.appendChild(muEl('small', '', '메이커는 이 곡의 스타일·가사를 몰라요. 스타일을 적어 두면 원래 곡과 더 비슷하게 이어져요.'));
+    if (item.duration) {
+      const track = { id: item.id, title: item.name, duration: item.duration, tags: '', lyrics: '' };
+      const job = { title: item.name, get style() { return item.style.trim(); } };
+      const src = { upload: async pass => { if (!item.up) item.up = await muUploadFile(item.file, pass); return item.up; } };
+      try { muRedoUi(wrap, 'up', '', track, item.kind, job, {}, src); } catch (e) { console.warn('[음악] 올린 노래 끝부분 오류:', e && e.message); }
+      try { if (item.kind === 'song') muLyricUi(wrap, 'up', '', track, job, {}, src); } catch (e) { console.warn('[음악] 올린 노래 가사 오류:', e && e.message); }
+    }
+    const drop = muEl('button', 'btn ghost mu-up-drop', '✕ 목록에서 빼기');
+    drop.type = 'button';
+    drop.addEventListener('click', () => muDropUpload(item));
+    wrap.appendChild(drop);
+    list.appendChild(wrap);
+  });
+}
+try {
+  $('muUpPick').addEventListener('click', () => {
+    if (!muProxy()) { showToast(MU_MSG.needPw, true); return; }
+    $('muUpFile').click();
+  });
+  $('muUpFile').addEventListener('change', event => { const file = event.target.files && event.target.files[0]; event.target.value = ''; muAddUpload(file); });
+} catch (e) { console.warn('[음악] 노래 올리기 단추 오류:', e && e.message); }
 
 /* ---------- 왼쪽 「🎵 음악」 목록 ---------- */
 function muRenderList() {
@@ -13363,7 +13510,7 @@ function muShown() { const panel = $('aiPanelMusic'); return !!panel && !panel.h
 window.addEventListener('seedance:logout', () => {
   muClearTalk();
   try { localStorage.removeItem(MU_LYRICS_KEY); } catch (error) { /* 못 지워도 로그아웃은 한다 */ }   // 최근 곡의 가사·스타일·기획도 다음 사람에게 남기지 않는다
-  muListGen++; muItems = []; muOpen.clear(); muPlayers.clear(); muRedo.clear(); muLyric.clear();
+  muListGen++; muItems = []; muOpen.clear(); muPlayers.clear(); muRedo.clear(); muLyric.clear(); muUps.slice().forEach(muDropUpload);
   muListNote = '로그인하면 팀이 만든 음악이 여기에 보여요.';
   muRenderList(); muRenderTalk(); muRenderGo();
 });

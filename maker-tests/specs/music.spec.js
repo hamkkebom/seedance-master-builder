@@ -29,7 +29,7 @@ const withSlots = (brief, slots, more = {}) => Object.assign({}, brief, { slots:
 /* 가짜 중계 서버: 비밀번호 로그인 · DeepSeek(서버 경유) · 수노(/suno/*) — 받은 요청을 모두 적어 둔다 */
 async function fakeRelay(page, opts = {}) {
   const st = {
-    replies: opts.replies || [BGM_REPLY], chats: [], calls: [], generate: [], extend: [], relyric: [], extendCode: opts.extendCode || 200, tasks: 0, lists: 0,
+    replies: opts.replies || [BGM_REPLY], chats: [], calls: [], generate: [], extend: [], relyric: [], uploads: [], extendCode: opts.extendCode || 200, tasks: 0, lists: 0,
     status: opts.status || { configured: true, credits: 1234, usedToday: 3, dailyLimit: 20 },
     statusCode: opts.statusCode || 200, generateCode: opts.generateCode || 200, generateError: opts.generateError || '',
     stage: 'pending', taskFailed: !!opts.taskFailed, items: [],
@@ -64,6 +64,10 @@ async function fakeRelay(page, opts = {}) {
       st.extend.push(JSON.parse(req.postData() || '{}'));
       if (st.extendCode !== 200) return json({ error: { message: st.extendCode === 404 ? '없는 경로입니다.' : `extend ${st.extendCode}` } }, st.extendCode);
       return json({ taskId: `redo-${st.extend.length}`, usedToday: 5, dailyLimit: 20 });
+    }
+    if (path === '/suno/upload') {    // 밖에서 만든 노래 파일
+      st.uploads.push({ name: url.searchParams.get('name'), type: req.headers()['content-type'], size: (req.postDataBuffer() || Buffer.alloc(0)).length });
+      return json({ uploadUrl: `https://tempfile.suno.example/maker/up-${st.uploads.length}.wav`, uploadSig: 'a'.repeat(32) });
     }
     if (path === '/suno/relyric') {   // 가사만 바꾸기
       st.relyric.push(JSON.parse(req.postData() || '{}'));
@@ -2180,4 +2184,65 @@ test('음악 탭: 「가사만 바꾸기」는 배경음악에는 없다', async
   await expect(job).toContainText('음악이 나왔어요');
   await expect(job.locator('.mu-redo-open')).toHaveCount(2);
   await expect(job.locator('.mu-lyric-open')).toHaveCount(0);
+});
+
+/* 📁 밖에서 만든 노래 올리기 (2026-12-12 사용자: 「밖에서 만든 노래 파일도 되게 해줘」) */
+function silentWav(seconds) {   // 8kHz · 8비트 · 모노 무음
+  const rate = 8000, n = rate * seconds, buf = Buffer.alloc(44 + n, 128);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + n, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(rate, 24); buf.writeUInt32LE(rate, 28);
+  buf.writeUInt16LE(1, 32); buf.writeUInt16LE(8, 34); buf.write('data', 36); buf.writeUInt32LE(n, 40);
+  return buf;
+}
+test('음악 탭: 밖에서 만든 노래 파일을 올려 끝부분 다시 만들기·가사 바꾸기를 쓴다 (누를 때 한 번만 올린다)', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const st = await setup(page);
+  await page.click('#aiTabMusic');
+  await expect(page.locator('#muUpPick')).toBeVisible();
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  const card = page.locator('#muUpList .mu-up-item');
+  await expect(card).toHaveCount(1);
+  await expect(card.locator('.mu-track-top')).toContainText('우리 노래');
+  await expect(card.locator('.mu-track-top')).toContainText('1분');
+  expect(st.uploads).toHaveLength(0);                                  // 고르기만 해서는 올리지 않는다
+
+  /* 끝부분 다시 만들기: 파일을 올리고, 곡 번호 대신 올린 주소·서명·종류를 보낸다 */
+  await card.locator('.mu-up-style').fill('Korean ballad, piano');
+  await card.locator('.mu-redo-open').click();
+  await card.locator('.mu-redo-at').fill('40');
+  await card.locator('.mu-redo-lyrics').fill('[Outro]\n새 끝 가사');
+  await card.locator('.mu-redo-go').click();
+  await expect.poll(() => st.extend.length).toBe(1);
+  expect(st.uploads).toEqual([{ name: '우리 노래.wav', type: 'audio/wav', size: 44 + 8000 * 60 }]);
+  expect(st.extend[0]).toEqual({ continueAt: 40, title: '우리 노래', style: 'Korean ballad, piano', lyrics: '[Outro]\n새 끝 가사', kind: 'song', uploadUrl: 'https://tempfile.suno.example/maker/up-1.wav', uploadSig: 'a'.repeat(32) });
+  await expect(page.locator('#muChatLog .mu-job[data-task="redo-1"]')).toContainText('40초부터 다시');
+
+  /* 가사 바꾸기 — 구간: 원래 가사를 모르니 구간 가사와 전체 가사를 따로 받는다. 같은 파일은 다시 올리지 않는다 */
+  await card.locator('.mu-lyric-open').click();
+  const box = card.locator('.mu-lyric');
+  await expect(box.locator('input[value="whole"]')).toBeChecked();
+  await expect(box.locator('.mu-lyric-part')).toBeHidden();
+  await box.locator('input[value="section"]').check();
+  await expect(box.locator('.mu-lyric-part')).toBeVisible();
+  await box.locator('.mu-lyric-start').fill('10');
+  await box.locator('.mu-lyric-end').fill('30');
+  await box.locator('.mu-lyric-part').fill('구간 새 가사');
+  await box.locator('.mu-lyric-text').fill('[Verse]\n첫 줄\n구간 새 가사');
+  await box.locator('.mu-lyric-go').click();
+  await expect.poll(() => st.relyric.length).toBe(1);
+  expect(st.relyric[0]).toEqual({ mode: 'section', start: 10, end: 30, lyrics: '구간 새 가사', fullLyrics: '[Verse]\n첫 줄\n구간 새 가사', title: '우리 노래', style: 'Korean ballad, piano', uploadUrl: 'https://tempfile.suno.example/maker/up-1.wav', uploadSig: 'a'.repeat(32) });
+  expect(st.uploads).toHaveLength(1);
+
+  /* 배경음악으로 바꾸면 가사 바꾸기는 사라지고, 빼면 카드가 없어진다 */
+  await card.locator('input[value="bgm"]').check();
+  await expect(card.locator('.mu-lyric-open')).toHaveCount(0);
+  await expect(card.locator('.mu-redo-open')).toHaveCount(1);
+  await card.locator('.mu-up-drop').click();
+  await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(0);
+
+  /* 소리 파일이 아니면 받지 않는다 */
+  await page.setInputFiles('#muUpFile', { name: '사진.png', mimeType: 'image/png', buffer: Buffer.from('x') });
+  await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
