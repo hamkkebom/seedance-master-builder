@@ -10921,16 +10921,64 @@ function drawMats(list) {
   })));
 }
 /* 콘티에 붙일 재료 그림을 받아 온다 (인물 → 소품 → 장소 순으로 4장까지). 못 받으면 글로만 그린다 */
-async function matData(m) {
-  if (!m.job || !m.job.url) return '';
-  if (m.job.photo) { const pic = jobPhoto(m.job); return pic ? pic.data : ''; }   // 사진 그대로
-  let data = imageCache.get(m.job.id);
+async function matData(m) { return jobData(m.job); }
+/* 재료 그림·콘티 한 장의 그림 데이터 (data URL). 사진 그대로는 그 사진, 서버 그림은 받아 와서 기억한다 */
+async function jobData(job) {
+  if (!isObj(job) || !job.url) return '';
+  if (job.photo) { const pic = jobPhoto(job); return pic ? pic.data : ''; }   // 사진 그대로
+  let data = imageCache.get(job.id);
+  if (!data && /^data:image\//.test(job.url)) data = job.url;
   if (!data) {
-    try { const r = await call(`/storyboard/image?id=${encodeURIComponent(m.job.id)}`, undefined, { timeoutMs: 120000 }); data = /^data:image\//.test(r.data || '') ? r.data : ''; }
+    try { const r = await call(`/storyboard/image?id=${encodeURIComponent(job.id)}`, undefined, { timeoutMs: 120000 }); data = /^data:image\//.test(r.data || '') ? r.data : ''; }
     catch (e) { if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none)); data = ''; }
-    if (data) imageCache.set(m.job.id, data);
   }
+  if (data) imageCache.set(job.id, data);
   return data;
+}
+/* AI에 보여 줄 크기로 줄인다 (긴 변 max, JPEG) — 줄이지 못하면 그대로 */
+function shrinkData(data, max) {
+  return new Promise(resolve => {
+    const img = new Image();
+    const done = out => { clearTimeout(timer); resolve(out); };
+    const timer = setTimeout(() => done(data), 15000);
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || 1, h = img.naturalHeight || 1, k = Math.min(1, max / Math.max(w, h));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const out = canvas.toDataURL('image/jpeg', 0.85);
+        done(/^data:image\/jpeg;base64,/.test(out) ? out : data);
+      } catch (e) { done(data); }
+    };
+    img.onerror = () => done(data);
+    img.src = data;
+  });
+}
+/* 지금 화면의 그림 — 사용자가 그림을 보고 고칠 점을 말하면 AI도 같은 그림을 보고 고친다 (2026-12-14 요청: 「만든 콘티를 기반으로 대화 피드백하면 고치도록」)
+   4단계부터는 편별 콘티(4장까지), 3단계는 그린 재료 그림(6장까지 — 사진 그대로는 사용자의 사진이라 빼고) */
+async function screenPics() {
+  const out = [];
+  try {
+    if (work.view >= 4) {
+      for (const part of work.parts) {
+        if (out.length >= 4) break;
+        const bd = work.boards[part.no];
+        const data = bd && bd.url ? await jobData(bd) : '';
+        if (data) out.push({ label: `${part.no}편 콘티${bd.sig === boardSig(part) ? '' : ' (이야기가 바뀌기 전에 그린 것)'}`, data: await shrinkData(data, 1280) });
+      }
+    } else if (work.view === 3) {
+      for (const m of work.mats) {
+        if (out.length >= 6) break;
+        if (!m.job || !m.job.url || m.job.photo) continue;
+        const data = await jobData(m.job);
+        if (data) out.push({ label: `재료 그림 「${m.name}」(${KIND_KO[m.kind]})`, data: await shrinkData(data, 768) });
+      }
+    }
+  } catch (e) { if (passLost(e)) throw e; }   // 그림을 못 받아도 글 대화는 된다
+  return out;
 }
 async function matImages(part) {
   const picked = [];
@@ -11226,6 +11274,7 @@ const RULES = [
   '이야기를 쓸 때 지킬 것: 감정이 바뀌는 곳에는 그 원인이 되는 행동을 화면에 몇 초 넣는다. 대사 사이 간격을 현실적으로 둔다. 결과를 미리 보여 긴장감을 깨지 않는다. 앞 편의 끝과 다음 편의 처음이 이어지게 한다.',
   '[재료] mats: 영상에 나오는 인물·소품·장소를 하나씩. kind("person"·"prop"·"place"), name, look(그림으로 그릴 수 있게 구체적으로 — 인물은 나이·머리·옷, 소품은 색·모양·크기, 장소는 공간·빛), voice(인물만 — 목소리 특징). 휴대폰 같은 소품도 빠뜨리지 않는다. 이야기를 쓸 때 함께 채운다. mats는 새로 넣거나 바꾼 재료만 보내도 된다(name으로 구분한다). 바꾸지 않는 재료의 글은 건드리지 않는다 — 글이 바뀌면 그림을 다시 그려야 한다. 재료를 빼려면 drop에 이름을 넣는다.',
   '[첨부] 사용자가 사진·영상·음악·글 파일을 첨부할 수 있다. 사진은 (사진N 첨부)로 번호가 붙어 함께 오고, 영상·음악은 AI가 보고 들은 내용이, 글 파일(대본·가사 등)은 그 내용이 [첨부 …] 블록으로 메시지 앞에 온다. 첨부한 것을 참고해 기획·이야기·재료를 정한다. 글 파일의 대사·가사는 글자를 바꾸지 않고 says에 그대로 쓴다. 사진 속 인물·소품·장소가 영상의 재료라면 그 재료의 photo에 사진 번호(숫자)를 적는다 — 재료 그림을 그릴 때 그 사진을 참고 사진으로 붙인다. 사진을 그 재료에서 떼려면 photo를 0으로 보낸다. 사용자가 사진을 그리지 말고 그대로 쓰라고 하거나 얼굴·모습이 사진과 똑같아야 한다고 하면 그 재료에 photo와 함께 "asis":true를 보낸다 — 그 사진이 그리지 않고 그대로 재료 그림이 되어 콘티와 영상에 붙는다(크레딧 없음). 사진을 그대로 쓸 수 없다고 말하지 않는다. 사용자는 재료 카드의 「📷 사진 올리기」로 사진을 직접 올릴 수도 있다. 사진을 이은 인물의 look에는 영상에서도 같은 것(옷·머리·장신구·나이)만 쓰고, 사진의 배경·자세·표정·조명은 쓰지 않는다 — 장면마다 바뀌는 것이라 그림과 영상을 사진 속 장면에 묶는다. 재료의 look은 사진에 보이는 모습과 맞게 쓴다. 사진·파일에 없는 것은 지어내지 않는다.',
+  '[그림 보고 고치기] 3단계부터는 지금 화면의 재료 그림·콘티 그림이 [화면 그림]으로 함께 온다(그림 A, B…). 사용자가 그림을 보고 고칠 점을 말하면 그 그림을 직접 보고, 이야기·재료 설정과 어긋난 곳(인물의 옷·머리·나이·생김새, 인물 수, 소품, 장소, 샷 차례·행동·구도)과 사용자가 말한 곳을 찾는다. 그 원인이 된 글만 고친다 — 콘티면 그 편 parts의 story·shots(what), 재료 그림이면 그 재료 mats의 look. 그다음 고친 것을 다시 그린다: 콘티는 do:"boards"·targets:[편 번호], 재료 그림은 do:"draw"·targets:[재료 이름] (화면이 값을 먼저 보여 주고 확인받는다). 재료 look을 고치면 그 재료가 나오는 편의 콘티도 재료를 다시 그린 뒤 다시 그려야 한다고 말한다. reply에는 그림에서 본 문제와 무엇을 고쳤는지 짧게 말한다. 그림을 보지 못했으면(화면 그림이 없으면) 본 것처럼 말하지 않는다.',
   '[다시 쓰기] 사용자가 결과나 설명이 원한 것이 아니라고 하면("그게 아니고", "변경하는 게 아니라", "그대로라고" 같은 말) 지난 look·story·shots에 덧붙여 고치지 않는다. 먼저 사용자가 처음부터 원한 것이 무엇인지 지금까지의 대화 전체로 다시 이해하고, 그 의도에 맞게 그 부분을 처음부터 새로 쓴다 — 의도와 어긋난 지난 문장은 하나도 남기지 않는다. reply의 첫 문장은 이해한 의도를 "○○를 원하시는 거죠 —"처럼 한 문장으로 말하고, 무엇을 새로 썼는지 말한다.',
   'parts는 바뀐 편만 보내도 된다(no로 구분한다). 편 수가 바뀌면 brief.count를 고친다. 한 편에 나오는 재료(uses)는 꼭 나오는 것만 7개 안쪽으로 적는다. 바뀐 것이 없는 칸(brief·parts·mats·drop)은 출력에서 뺀다.',
   '3단계부터 사용자가 그림을 보고 "가온 머리를 더 길게"처럼 말하면 해당 mats나 parts만 고치고, 무엇을 바꿨는지 말한 뒤 화면에서 다시 그리면 된다고 알려 준다. 콘티 그림은 영상에 붙이지 않는다 — 영상에는 재료 그림만 붙이고 콘티 내용은 프롬프트의 샷 목록 글로 옮긴다고 설명한다.',
@@ -11256,7 +11305,8 @@ function mediaBlock(item) {
 const docBlock = item => `[첨부 글 파일 「${item.name}」 — 사용자가 올린 글(대본·가사·메모 등)이다. 대사·가사는 글자를 바꾸지 않는다.]\n${item.text}\n[첨부 끝]`;
 const VISION = () => (typeof DEEPSEEK_VISION_MODEL === 'string' ? DEEPSEEK_VISION_MODEL : 'deepseek-flash');
 /* sees: 고른 모델이 사진을 볼 수 있는가 — 못 보면 사진은 번호와 이름만 글로 전한다 */
-function apiMessages(sees) {
+function apiMessages(sees, seen) {
+  const shown = Array.isArray(seen) ? seen.filter(x => isObj(x) && /^data:image\//.test(String(x.data || ''))) : [];
   const canSee = sees === undefined ? (($('aiModel') || {}).value || VISION()) === VISION() : !!sees;
   const messages = [{ role: 'system', content: RULES }];
   const turns = work.talk.filter(message => message.role === 'user' || message.role === 'assistant').slice(-30);
@@ -11277,7 +11327,14 @@ function apiMessages(sees) {
       }
       if (docs.length || media.length) text = `${media.map(mediaBlock).concat(docs.map(docBlock)).join('\n')}\n${text}`;
     } catch (e) { /* 첨부를 못 읽어도 글은 보낸다 */ }
-    if (index === turns.length - 1) text = `${contextBlock()}\n${text}`;
+    if (index === turns.length - 1) {
+      if (canSee && shown.length) {
+        const letter = i => String.fromCharCode(65 + i);
+        text = `[화면 그림] 지금 화면의 그림 ${shown.length}장이 이 메시지의 ${pics.length ? '사진 뒤에' : '뒤에'} 붙어 있다 — ${shown.map((x, i) => `그림 ${letter(i)} = ${x.label}`).join(', ')}. 사용자는 이 그림을 보고 말하고 있다.\n${text}`;
+        shown.forEach(x => pics.push(x.data));
+      }
+      text = `${contextBlock()}\n${text}`;
+    }
     messages.push(pics.length
       ? { role: 'user', content: [{ type: 'text', text }].concat(pics.map(url => ({ type: 'image_url', image_url: { url } }))) }
       : { role: 'user', content: text });
@@ -11405,17 +11462,21 @@ async function send(presetText) {
   let act = null;   // 답에 적힌 할 일 — 대화가 끝난 뒤(다른 일이 돌 수 있을 때) 한다
   await runAIJob(async () => {
     setAIStatus('loading', '콘티 도우미가 생각하며 답하고 있습니다...');
-    const payload = await askJson(credentials, apiMessages(credentials.model === VISION()), note => { thinking = '답을 쓰고 있어요'; render(true); setAIStatus('loading', note); });
+    const sees = credentials.model === VISION();
+    const seen = sees && work.step >= 3 ? await screenPics() : [];
+    if (myGen !== talkGen) return;
+    const payload = await askJson(credentials, apiMessages(sees, seen), note => { thinking = '답을 쓰고 있어요'; render(true); setAIStatus('loading', note); });
     if (myGen !== talkGen) return;   // 기다리는 동안 대화를 비웠으면(새로 시작·로그아웃) 이 답은 버린다
     const reply = String(payload.reply == null ? '' : payload.reply).trim().slice(0, 4000);
     if (!reply) throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
+    const stepBefore = work.step;   // 고치기 전 단계 — 고쳐서 점검이 풀렸으면 다시 그리기 전에 이 단계로 올라간다
     applyPayload(payload);
     const back = settle();
     const suggestions = Array.isArray(payload.suggestions)
       ? payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 3) : [];
     work.talk.push({ role: 'assistant', text: back ? `${reply}\n\n↩ ${back}` : reply, suggestions });
     setAIStatus('default', back || (stepOk(work.step) && work.step < OPEN_STEPS ? `${STEPS[work.step - 1]} 단계가 다 됐어요. 아래 확인 단추로 넘어갈 수 있어요.` : '답을 받았어요.'));
-    act = ACTS.includes(payload.do) ? { what: payload.do, targets: (Array.isArray(payload.targets) ? payload.targets : []).map(x => txt(String(x), 40)).filter(Boolean).slice(0, 16) } : null;
+    act = ACTS.includes(payload.do) ? { what: payload.do, back: stepBefore, targets: (Array.isArray(payload.targets) ? payload.targets : []).map(x => txt(String(x), 40)).filter(Boolean).slice(0, 16) } : null;
   }, [credentials.apiKey], {
     onStart() { thinking = '생각하며 답을 쓰고 있어요'; render(true); },
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
@@ -11439,8 +11500,22 @@ async function send(presetText) {
 /* ---------- 말로 부탁한 일 (do) — 화면 단추와 같은 함수를 부른다. 그리기는 값을 보여 주고 확인받은 뒤에만 ---------- */
 const ACTS = ['next', 'audit', 'draw', 'boards', 'prompts'];
 function tell(text) { work.talk.push({ role: 'assistant', text, suggestions: [] }); saveWork(); render(); }
+/* 그림을 보고 이야기를 고치면 점검이 풀려 2단계로 돌아간다 — 점검을 다시 돌려 통과하면, 앞 단계가 다 된 만큼 다시 올라간다 */
+async function climbTo(n) {
+  if (work.step >= n) return true;
+  const recheck = work.step === 2 && !stepOk(2) && briefOk() && work.parts.length && !storyIssues().length && !(work.audit && work.audit.sig === storySig());
+  if (recheck) await audit();
+  const from = work.step;
+  while (work.step < n && work.step < OPEN_STEPS && stepOk(work.step)) work.step++;
+  work.view = work.step;
+  if (work.step > from) tell(`빈 구간 점검을 다시 통과해 ${work.step}단계(${STEPS[work.step - 1]})로 돌아왔어요.`);
+  saveWork(); render();
+  return work.step >= n;
+}
 async function doAct(act) {
   if (busy || AITabs.isBusy()) return;
+  if (act.what === 'draw' && act.back >= 3) await climbTo(3);
+  if (act.what === 'boards' && act.back >= 4) await climbTo(4);
   if (act.what === 'next') {
     if (work.view !== work.step) { advance(); return; }
     if (work.step >= OPEN_STEPS) return;

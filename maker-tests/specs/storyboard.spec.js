@@ -201,7 +201,8 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   await page.locator('#sbStage button', { hasText: '안 그린 편 콘티 모두 그리기 (2장)' }).click();
   await expect.poll(() => sent.boards.length).toBe(6);
   expect(asked.at(-1)).toContain('콘티 2장을 그릴까요?');
-  expect(sent.images).toEqual(['board-4', 'board-2', 'board-3', 'board-4', 'board-2'].filter((id, i, all) => all.indexOf(id) === i));   // 재료 그림은 한 번만 받아 온다
+  /* 3단계 대화 때 AI에 보여 주려고 그린 재료 그림(board-1~3)을 받아 왔다 → 콘티에는 다시 그린 순자(board-4)만 새로 받는다 (재료 그림은 한 번만 받아 온다) */
+  expect(sent.images).toEqual(['board-1', 'board-2', 'board-3', 'board-4']);
   expect(sent.boards[4].images.length).toBe(3);                                // 1편: 순자·휴대폰·거실
   expect(sent.boards[5].images.length).toBe(2);                                // 2편: 순자·휴대폰 (그 편에 안 나오는 것은 붙이지 않는다)
   expect(sent.boards[4].prompt).toContain('exactly 3 panels');
