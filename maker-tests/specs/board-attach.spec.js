@@ -134,11 +134,117 @@ test('콘티 첨부: 사진·글 파일을 붙이면 미리보기가 보이고 �
   await expect.poll(() => st.boards.length).toBe(1);
   expect(st.boards[0].images).toHaveLength(1);
   expect(st.boards[0].images[0]).toBe(lastUserImages(sent)[0]);
-  expect(st.boards[0].prompt).toContain('The attached reference photo shows the real 순자');
+  expect(st.boards[0].prompt).toContain('The attached reference photo is a photo of the real 순자, and this must be the very same person');
+  expect(st.boards[0].prompt).toContain('keep the exact face');
+  expect(st.boards[0].prompt).not.toContain('Full body from head to toe');   // 전신으로 작게 그리면 얼굴이 바뀐다
   /* 그 뒤 「빼기」를 누르면 참고 사진 없이 다시 그릴 수 있다 */
   await card.locator('.sb-mat-photo button', { hasText: '빼기' }).click();
   await expect(card.locator('.sb-mat-photo')).toHaveCount(0);
   expect(await page.evaluate(() => window.__sbTest.matRefs(window.__sbTest.get().mats[0]).length)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+/* 사진 그대로 쓰기 (2026-12-14 요청: 「그리는게아니고 그대로 사용해」 「얼굴이 완전히 똑같아야해」)
+   AI가 asis 로 잇거나, 재료 카드에서 바로 올린 사진은 그리지 않고 그대로 재료 그림이 된다 — 크레딧 없이, 콘티·영상에 그 사진이 붙는다 */
+test('콘티 사진 그대로: 「그대로 써」라고 하면 사진이 그리지 않고 재료 그림이 되고, 카드에서 올린 사진도 그대로 쓰며, 콘티·영상에 그 사진이 붙는다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const PHONE = { kind: 'prop', name: '휴대폰', look: '검은 스마트폰', voice: '' };
+  const st = await openServerMode(page, [
+    { reply: '사진을 그리지 않고 그대로 순자 재료 그림으로 쓸게요.', suggestions: [], brief: BRIEF, parts: [{ ...PART, uses: ['순자', '휴대폰'] }], mats: [{ ...SUNJA, photo: 1, asis: true }, PHONE] }
+  ]);
+  await page.click('#aiTabBoard');
+  await page.setInputFiles('#sbChatFile', [photo('마담K.png')]);
+  await expect(page.locator('#sbAttachList .ai-thumb')).toHaveCount(1);
+  await page.fill('#sbChatInput', '그리는게아니고 그대로 사용해');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('그대로 순자 재료 그림으로');
+  expect(st.chats[0].messages[0].content).toContain('"asis":true');
+  expect(st.chats[0].messages[0].content).toContain('사진을 그대로 쓸 수 없다고 말하지 않는다');
+  expect(st.chats[0].messages[0].content).toContain('[다시 쓰기]');   // 원한 게 아니면 덧붙이지 말고 의도대로 처음부터
+  expect(st.chats[0].messages[0].content).toContain('사진의 배경·자세·표정·조명은 쓰지 않는다');
+  const sentPhoto = lastUserImages(st.chats[0])[0];
+  await expect.poll(() => st.logs.some(l => l.body.tab === 'board' && (((l.body.final || {}).mats || [])[0] || {}).asis === true)).toBe(true);
+
+  /* 3 재료 그림: 순자는 사진 그대로 — 그리지 않았는데 그림 칸에 사진이 있다 */
+  await page.evaluate(() => { const w = window.__sbTest.get(); w.step = 3; w.view = 3; w.audit = null; window.__sbTest.set(JSON.parse(JSON.stringify(w))); });
+  const sunja = page.locator('#sbStage .sb-mat', { hasText: '순자' });
+  await expect(sunja.locator('.sb-mat-photo')).toContainText('사진1을 그리지 않고 그대로 재료 그림으로');
+  await expect(sunja.locator('.sb-mat-top em')).toHaveText('사진 그대로');
+  await expect(sunja.locator('img.sb-img')).toHaveAttribute('src', sentPhoto);
+  await expect(sunja.locator('button', { hasText: '사진 참고해 새로 그리기' })).toBeVisible();
+
+  /* 휴대폰은 카드에서 바로 사진을 올린다 — 사진2, 그대로 재료 그림 */
+  const phone = page.locator('#sbStage .sb-mat', { hasText: '휴대폰' });
+  await expect(phone.locator('button', { hasText: '📷 사진 올리기' })).toBeVisible();
+  await phone.locator('input.sb-mat-file').setInputFiles(photo('내 폰.png'));
+  await expect(phone.locator('.sb-mat-photo')).toContainText('사진2을 그리지 않고 그대로 재료 그림으로');
+  await expect(phone.locator('img.sb-img')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await expect(phone.locator('button', { hasText: '📷 사진 바꾸기' })).toBeVisible();
+  expect(st.boards).toHaveLength(0);   // 하나도 그리지 않았다 (크레딧 없음)
+  expect(await page.evaluate(() => window.__sbTest.stepOk(3))).toBeTruthy();   // 재료 그림 단계를 넘길 수 있다
+
+  /* 영상에 붙는 그림 = 그 사진 그대로 */
+  const att = await page.evaluate(async () => {
+    const w = window.__sbTest.get(), ph = window.__sbTest.photos();
+    return (await window.__sbTest.attachImages(w.parts[0])).map(x => ({ label: x.label, same: ph.some(p => p.data === x.data) }));
+  });
+  expect(att).toEqual([{ label: '순자 (인물)', same: true }, { label: '휴대폰 (소품)', same: true }]);
+
+  /* 콘티를 그릴 때도 그 사진들이 붙는다 */
+  await page.evaluate(() => { const w = window.__sbTest.get(); w.step = 4; w.view = 4; window.__sbTest.set(JSON.parse(JSON.stringify(w))); });
+  page.once('dialog', d => d.accept());
+  await page.locator('#sbStage .sb-card button', { hasText: '그리기' }).first().click();
+  await expect.poll(() => st.boards.length).toBe(1);
+  expect(st.boards[0].images).toHaveLength(2);
+  expect(st.boards[0].images[0]).toBe(sentPhoto);
+
+  /* 카드 사진을 빼면 그 재료는 다시 「아직 안 그림」, 쓰지 않는 사진은 저장 칸에서 지운다 */
+  await page.evaluate(() => { const w = window.__sbTest.get(); w.view = 3; window.__sbTest.set(JSON.parse(JSON.stringify(w))); });
+  await phone.locator('.sb-mat-photo button', { hasText: '빼기' }).click();
+  await expect(phone.locator('.sb-mat-photo')).toHaveCount(0);
+  await expect(phone.locator('button', { hasText: '📷 사진 올리기' })).toBeVisible();
+  expect(await page.evaluate(() => [window.__sbTest.get().mats[1].job || null, window.__sbTest.photos().length])).toEqual([null, 1]);
+  expect(errors).toEqual([]);
+});
+
+/* 말로 부탁한 일 (2026-12-14 요청: 「3 재료 그림으로」를 네 번 말해도 안 넘어가고 이야기만 다시 썼다)
+   AI가 do 로 적으면 화면 단추와 같은 일을 한다 — 넘기기(점검만 남았으면 점검부터) · 그리기(값 확인 뒤) · 못 넘기면 까닭 */
+test('콘티 말로 행동: 「넘어가」는 점검을 돌려 통과하면 넘기고, 「그려 줘」는 값을 확인받고 그 재료를 그리며, 못 넘어가면 까닭을 말한다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const st = await openServerMode(page, [
+    { reply: '재료 그림 단계로 넘길게요.', suggestions: [], do: 'next', targets: [] },
+    { gaps: [] },
+    { reply: '순자 재료 그림 값을 먼저 보여 드릴게요.', suggestions: [], do: 'draw', targets: ['순자'] },
+    { reply: '다음 단계로 넘길게요.', suggestions: [], do: 'next', targets: [] }
+  ]);
+  await page.click('#aiTabBoard');
+  await page.evaluate(([brief, part, mat]) => window.__sbTest.set({ step: 2, view: 2, brief, parts: [part], mats: [mat] }), [BRIEF, PART, SUNJA]);
+  await expect(page.locator('#sbGo')).toBeDisabled();   // 점검 전이라 단추로는 못 넘어간다
+
+  await page.fill('#sbChatInput', '3 재료 그림으로');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect.poll(() => page.evaluate(() => window.__sbTest.get().step)).toBe(3);
+  expect(st.chats).toHaveLength(2);                                     // 대화 + 점검
+  expect(st.chats[0].messages[0].content).toContain('[행동 do]');
+  expect(lastUserText(st.chats[0])).toContain('넘어가기: 불가');
+  await expect(page.locator('#sbChatLog')).toContainText('재료 그림 단계예요');
+  expect(await page.evaluate(() => window.__sbTest.get().parts[0].story)).toBe(PART.story);   // 이야기는 건드리지 않았다
+
+  /* 「순자 그려 줘」 — 값을 확인받고 그 재료만 그린다 */
+  const asked = [];
+  page.on('dialog', d => { asked.push(d.message()); d.accept(); });
+  await page.fill('#sbChatInput', '순자 그려 줘');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect.poll(() => st.boards.length).toBe(1);
+  expect(asked[0]).toContain('순자(인물)');
+  expect(asked[0]).toContain('크레딧');
+  expect(st.boards[0].prompt).toContain('순자');
+
+  /* 그림이 아직이라 못 넘어간다 — 까닭을 말한다 */
+  await page.fill('#sbChatInput', '넘어가');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('아직 4단계로 넘어갈 수 없어요 — 재료 그림을 모두 그리면 넘어갈 수 있어요');
+  expect(await page.evaluate(() => window.__sbTest.get().step)).toBe(3);
   expect(errors).toEqual([]);
 });
 
