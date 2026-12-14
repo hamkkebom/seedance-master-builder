@@ -248,6 +248,48 @@ test('콘티 말로 행동: 「넘어가」는 점검을 돌려 통과하면 넘
   expect(errors).toEqual([]);
 });
 
+/* 그림을 보고 말로 고치기 (2026-12-14 요청: 「만든 콘티를 기반으로 대화 피드백하면 고치도록」)
+   3단계부터 지금 화면의 그림(콘티·재료 그림)을 AI에 함께 보여 주고, AI가 고친 편의 콘티를 다시 그린다 — 이야기를 고쳐 점검이 풀리면 점검을 다시 돌려 올라간다 */
+test('콘티 그림 보고 고치기: 콘티를 보고 말하면 AI가 그 콘티 그림을 함께 받고, 고친 이야기로 점검을 다시 통과해 그 편 콘티를 다시 그린다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const FIXED = { ...PART, shots: [PART.shots[0], { from: 4, to: 8, what: '식탁 위 휴대폰이 울리고, 주름진 손의 순자가 고개를 든다.', says: [] }, PART.shots[2]] };
+  const st = await openServerMode(page, [
+    { reply: '콘티에서 순자가 젊어 보이고 휴대폰이 안 보였어요. 2번 샷에 휴대폰과 주름진 손을 넣었어요. 1편 콘티를 다시 그릴게요.', suggestions: [], parts: [FIXED], do: 'boards', targets: ['1'] },
+    { gaps: [] }
+  ]);
+  await page.click('#aiTabBoard');
+  await page.evaluate(([brief, part, mat]) => window.__sbTest.set({ step: 5, view: 4, brief, parts: [part], mats: [mat] }), [BRIEF, PART, SUNJA]);
+  const asked = [];
+  page.on('dialog', d => { asked.push(d.message()); d.accept(); });
+
+  await page.fill('#sbChatInput', '1편 콘티에서 할머니가 너무 젊어 보이고 휴대폰이 안 보여');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect.poll(() => st.boards.length).toBe(1);
+
+  /* AI는 화면의 콘티 그림을 함께 받았다 */
+  const sent = st.chats[0];
+  expect(sent.messages[0].content).toContain('[그림 보고 고치기]');
+  expect(lastUserText(sent)).toContain('[화면 그림]');
+  expect(lastUserText(sent)).toContain('그림 A = 1편 콘티');
+  expect(lastUserImages(sent)).toHaveLength(1);
+  expect(lastUserImages(sent)[0]).toMatch(/^data:image\//);
+  /* 이야기를 고쳐 점검이 풀렸다 → 점검을 다시 돌려 4단계로 올라가 1편 콘티를 다시 그린다 (값 확인 뒤) */
+  expect(st.chats).toHaveLength(2);
+  await expect(page.locator('#sbChatLog')).toContainText('빈 구간 점검을 다시 통과해 4단계(콘티)로 돌아왔어요');
+  expect(asked[0]).toContain('1편 콘티');
+  expect(st.boards[0].prompt).toContain('주름진 손의 순자');
+  expect(await page.evaluate(() => [window.__sbTest.get().step, window.__sbTest.get().parts[0].shots[1].what])).toEqual([4, FIXED.shots[1].what]);
+
+  /* 3단계 화면이면 재료 그림을 보여 준다 */
+  const msgs = await page.evaluate(() => { const w = window.__sbTest.get(); w.view = 3; w.talk.push({ role: 'user', text: '순자 머리가 짧아' }); return window.__sbTest.apiMessages(true, [{ label: '재료 그림 「순자」(인물)', data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }]); });
+  const last = msgs[msgs.length - 1];
+  expect(last.content.find(x => x.type === 'text').text).toContain('그림 A = 재료 그림 「순자」(인물)');
+  /* 사진을 못 보는 모델이면 그림을 붙이지 않는다 */
+  const blind = await page.evaluate(() => window.__sbTest.apiMessages(false, [{ label: '1편 콘티', data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }]));
+  expect(typeof blind[blind.length - 1].content).toBe('string');
+  expect(errors).toEqual([]);
+});
+
 /* ---------- 내 키 로그인 ---------- */
 async function openKeyMode(page, answer) {
   await openMaker(page);
