@@ -290,6 +290,90 @@ test('콘티 그림 보고 고치기: 콘티를 보고 말하면 AI가 그 콘�
   expect(errors).toEqual([]);
 });
 
+/* 사진 연결은 화면이 확인해 적는다 (2026-12-14 마담K 작업: AI는 「사진3을 붙였어요」라 했지만 타로 그림 7장 모두 사진 0장)
+   AI가 "사진3"처럼 글자로 적어도 잇고, 없는 사진이면 그렇다고 적고, 붙였다고만 하고 잇지 않았으면 알린다.
+   사진은 큰 저장 칸(IndexedDB)에 두어 새로 고쳐도 남는다 */
+test('콘티 사진 확인: 이어진 사진은 화면이 말풍선에 적고, 못 이은 사진·말만 한 연결은 알리며, 사진은 새로 고쳐도 남는다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const st = await openServerMode(page, [
+    { reply: '사진1을 순자에 붙였어요.', suggestions: [], brief: BRIEF, parts: [PART], mats: [{ ...SUNJA, photo: '사진1' }] },
+    { reply: '사진5를 붙였어요.', suggestions: [], mats: [{ ...SUNJA, photo: 5 }] },
+    { reply: '사진 번호 1도 붙여 두었어요.', suggestions: [] }
+  ]);
+  await page.click('#aiTabBoard');
+  await page.setInputFiles('#sbChatFile', [photo('순자.png')]);
+  await page.fill('#sbChatInput', '이 사진이 순자야');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('📷 순자 ← 사진1 연결됨 — 그릴 때 참고 사진으로 붙어요');
+  const linked = await page.evaluate(() => window.__sbTest.get().mats[0].photo);
+  expect(linked).toBeTruthy();
+  expect(st.chats[0].messages[0].content).toContain('[사진 확인]');
+
+  await page.fill('#sbChatInput', '사진5로 바꿔');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('⚠ 순자: 사진5을 찾지 못해 잇지 못했어요 (이 브라우저에 남은 사진 1장)');
+  expect(await page.evaluate(() => window.__sbTest.get().mats[0].photo)).toBe(linked);   // 있던 사진은 그대로
+
+  await page.fill('#sbChatInput', '붙였어?');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('⚠ 화면 확인: 이번 답에서 새로 이어진 사진은 없어요');
+
+  /* 큰 저장 칸: 작은 칸(localStorage)에는 사진이 없고, 새로 고쳐도 사진이 남는다 */
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('seedanceBoardPhotos'))).toBeNull();
+  await page.reload();
+  await page.waitForFunction(() => window.__sbTest && window.__sbTest.photos().length === 1);
+  expect(await page.evaluate(() => window.__sbTest.photos()[0].id)).toBe(linked);
+  expect(errors).toEqual([]);
+});
+
+/* 여러 장 그려 고르기 (2026-12-14 요청: 「여러가지 버전으로」) · 보낸 콘티 그림의 칸 순서·구도대로 다시 그리기 (「4번사진 콘티 구성으로 변경해줘 순서나 구도 모두」) */
+test('콘티 여러 장·구도: 「여러 장」은 그 재료를 값 확인 뒤 여러 장 그리고 카드에서 고르며, 보낸 콘티 그림은 그 편 콘티의 구도 참고로 맨 앞에 붙는다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const st = await openServerMode(page, [
+    { reply: '순자를 세 장 그릴게요. 마음에 드는 걸 고르세요.', suggestions: [], do: 'draw', targets: ['순자'], versions: 3 },
+    { reply: '사진1의 칸 순서와 구도대로 1편 콘티를 다시 그릴게요.', suggestions: [], parts: [{ ...PART, layout: 1 }], do: 'boards', targets: ['1'] }
+  ]);
+  await page.click('#aiTabBoard');
+  await page.evaluate(([brief, part, mat, gif]) => window.__sbTest.set({ step: 4, view: 3, brief, parts: [part], mats: [{ ...mat, job: { id: 'old-1', at: 1, sig: '', url: gif } }] }), [BRIEF, PART, SUNJA, GIF]);
+  const asked = [];
+  page.on('dialog', d => { asked.push(d.message()); d.accept(); });
+
+  await page.fill('#sbChatInput', '순자 여러 가지 버전으로 그려 줘');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect.poll(() => st.boards.length).toBe(3);
+  expect(asked[0]).toContain('재료 그림 3장');
+  expect(asked[0]).toContain('순자(인물) 1/3, 순자(인물) 2/3, 순자(인물) 3/3');
+  expect(st.chats[0].messages[0].content).toContain('[여러 장·구도]');
+  const after = await page.evaluate(() => { const m = window.__sbTest.get().mats[0]; return { job: m.job.id, alts: m.alts.map(j => j.id) }; });
+  expect(after).toEqual({ job: 'board-3', alts: ['board-2', 'board-1', 'old-1'] });
+
+  /* 카드의 다른 그림 줄에서 예전 그림을 고르면 그걸 쓰고, 지금 그림은 다른 그림으로 내려간다 */
+  const card = page.locator('#sbStage .sb-mat', { hasText: '순자' });
+  await expect(card.locator('.sb-alts')).toContainText('다른 그림 3장');
+  await expect(card.locator('button', { hasText: '여러 장 그려 고르기' })).toBeVisible();
+  await card.locator('.sb-alts button[aria-label*="이 그림으로 쓰기"]').click();
+  expect(await page.evaluate(() => { const m = window.__sbTest.get().mats[0]; return [m.job.id, m.alts.map(j => j.id)]; })).toEqual(['old-1', ['board-3', 'board-2', 'board-1']]);
+
+  /* 보낸 콘티 그림(사진1)의 구도대로 1편 콘티 (새로 그리는 동안 3단계로 내려왔던 것을 다시 4단계로) */
+  await page.evaluate(() => { const w = window.__sbTest.get(); w.step = 4; w.view = 4; window.__sbTest.set(JSON.parse(JSON.stringify(w))); });
+  await page.setInputFiles('#sbChatFile', [photo('내 콘티.png')]);
+  await page.fill('#sbChatInput', '1편 콘티를 이 그림 구성으로 바꿔 줘 순서나 구도 모두');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect.poll(() => st.boards.length).toBe(4);
+  expect(st.boards[3].images.length).toBeGreaterThanOrEqual(2);
+  expect(await page.evaluate(src => window.__sbTest.photos().some(p => p.data === src), st.boards[3].images[0])).toBe(true);   // 맨 앞 = 보낸 콘티 그림
+  expect(st.boards[3].prompt).toContain('Reference image 1 is a storyboard sheet the user made for this scene');
+  expect(st.boards[3].prompt).toContain('Reference image 2 shows only the appearance of 순자');
+  await expect(page.locator('#sbChatLog')).toContainText('📐 1편 콘티 ← 사진1의 칸 순서·구도를 따라 그려요');
+  const board = page.locator('#sbStage .sb-card[data-part="1"]');
+  await expect(board.locator('.sb-mat-photo')).toContainText('📐 사진1의 칸 순서·구도를 따라 그려요');
+  /* 빼면 구도 사진이 떨어진다 */
+  await board.locator('.sb-mat-photo button', { hasText: '빼기' }).click();
+  expect(await page.evaluate(() => window.__sbTest.get().layouts)).toEqual({});
+  expect(errors).toEqual([]);
+});
+
 /* ---------- 내 키 로그인 ---------- */
 async function openKeyMode(page, answer) {
   await openMaker(page);

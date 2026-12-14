@@ -1639,6 +1639,10 @@
   .sb-mat-photo img { width: 36px; height: 36px; object-fit: cover; border-radius: 5px; border: 1px solid var(--border); }
   .sb-mat-photo span { flex: 1 1 140px; min-width: 0; }
   .sb-mat-photo button { flex: none; white-space: nowrap; }
+  .sb-alts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .sb-alts button { width: 52px; height: 52px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: transparent; overflow: hidden; cursor: pointer; color: var(--muted); font-size: 11px; }
+  .sb-alts button img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .sb-alts button:disabled { cursor: default; opacity: .6; }
   @media (prefers-reduced-motion: reduce) { .ai-msg.typing .dots i { animation: none; opacity: .7; } }
   @media (max-width: 640px) { .chat-hint { display: none; } .chat-ready { flex-wrap: wrap; } .chat-ready #aiChatFinalizeBtn { width: 100%; justify-content: center; } }
   /* ===== 대화 정리: 안내 문구 없앰 · 상태는 오류만 · 마무리는 왼쪽 ===== */
@@ -9601,7 +9605,7 @@ let photos = [];
 let work = blankWork();
 
 function blankWork() {
-  return { v: 1, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, prompts: {}, videos: {}, res: '720p', tested: false, voices: {}, dubs: {}, talk: [] };
+  return { v: 1, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, layouts: {}, prompts: {}, videos: {}, res: '720p', tested: false, voices: {}, dubs: {}, talk: [] };
 }
 function saveWork() {
   try { localStorage.setItem(WORK_KEY, JSON.stringify(Object.assign({}, work, { talk: work.talk.slice(-80) }))); } catch (e) { /* 저장 없이 이 탭에서만 */ }
@@ -9615,6 +9619,7 @@ function loadWork() {
     work.mats = Array.isArray(saved.mats) ? saved.mats.filter(isObj) : [];
     work.talk = Array.isArray(saved.talk) ? saved.talk.filter(m => isObj(m) && typeof m.text === 'string') : [];
     work.boards = isObj(saved.boards) ? saved.boards : {};
+    work.layouts = isObj(saved.layouts) ? saved.layouts : {};   // 편 번호 → 콘티 구도를 따를 사진 id
     work.prompts = isObj(saved.prompts) ? saved.prompts : {};
     work.videos = isObj(saved.videos) ? saved.videos : {};
     work.res = VIDEO_RES.includes(saved.res) ? saved.res : '720p';
@@ -9625,22 +9630,71 @@ function loadWork() {
     work.view = Math.min(work.step, Math.max(1, Math.round(Number(saved.view)) || work.step));
   } catch (e) { work = blankWork(); }
 }
-function savePhotos() {
-  try { if (photos.length) localStorage.setItem(PHOTO_KEY, JSON.stringify(photos)); else localStorage.removeItem(PHOTO_KEY); }
-  catch (e) { /* 저장 칸이 모자라면 이 탭에서만 — 새로 고치면 사진은 이름만 남는다 */ }
+/* 사진은 브라우저의 큰 저장 칸(IndexedDB)에 둔다 — 작은 저장 칸(localStorage, 모든 탭이 5MB 를 나눠 씀)은 사진 몇 장이면 넘쳐
+   새로 고치면 사진이 말없이 사라졌다 (2026-12-14 마담K 작업: 타로 사진). IndexedDB 를 못 쓰면 예전처럼 작은 칸에, 그것도 안 되면 알린다 */
+const PHOTO_DB = 'seedanceBoard', PHOTO_STORE = 'kv';
+function photoDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('IndexedDB 없음')); return; }
+    const req = indexedDB.open(PHOTO_DB, 1);
+    req.onupgradeneeded = () => { try { req.result.createObjectStore(PHOTO_STORE); } catch (e) { /* 이미 있다 */ } };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('IndexedDB 열기 실패'));
+    req.onblocked = () => reject(new Error('IndexedDB 막힘'));
+  });
 }
-function loadPhotos() {
+async function photoDbDo(mode, run) {
+  const db = await photoDb();
   try {
-    const saved = JSON.parse(localStorage.getItem(PHOTO_KEY) || '[]');
-    photos = (Array.isArray(saved) ? saved : []).filter(p => isObj(p) && typeof p.id === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(String(p.data || '')))
-      .slice(0, PHOTO_MAX).map(p => ({ id: p.id.slice(0, 40), name: txt(p.name, 120) || '사진', size: Math.max(0, Number(p.size) || 0), type: txt(p.type, 60), data: p.data }));
-  } catch (e) { photos = []; }
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(PHOTO_STORE, mode);
+      const req = run(tx.objectStore(PHOTO_STORE));
+      tx.oncomplete = () => resolve(req ? req.result : undefined);
+      tx.onerror = () => reject(tx.error || new Error('IndexedDB 오류'));
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB 중단'));
+    });
+  } finally { try { db.close(); } catch (e) { /* 그대로 */ } }
+}
+function cleanPhotos(list) {
+  return (Array.isArray(list) ? list : []).filter(p => isObj(p) && typeof p.id === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(String(p.data || '')))
+    .slice(0, PHOTO_MAX * 2).map(p => ({ id: p.id.slice(0, 40), name: txt(p.name, 120) || '사진', size: Math.max(0, Number(p.size) || 0), type: txt(p.type, 60), data: p.data }));
+}
+let photoChain = Promise.resolve(), photoWarned = false;
+function savePhotos() {
+  let snap = [];
+  /* 큰 칸을 다 읽은 뒤에 그때의 사진으로 쓴다 — 읽기 전에 쓰면 아직 안 읽힌 사진이 지워진다 */
+  photoChain = photoChain.then(() => { snap = photos.slice(); return photoDbDo('readwrite', store => store.put(snap, 'photos')); })
+    .then(() => { try { localStorage.removeItem(PHOTO_KEY); } catch (e) { /* 그대로 */ } })
+    .catch(() => {
+      try { if (snap.length) localStorage.setItem(PHOTO_KEY, JSON.stringify(snap)); else localStorage.removeItem(PHOTO_KEY); }
+      catch (e) {
+        if (!photoWarned) { photoWarned = true; setAIStatus('error', '사진을 이 브라우저에 저장하지 못했어요 — 새로 고치면 첨부한 사진이 사라져요. 지금 창을 닫지 말고 작업을 이어 가 주세요.'); }
+      }
+    });
+  return photoChain;
+}
+/* 작은 칸(예전에 저장한 것)은 바로 읽고, 큰 칸은 읽히는 대로 합친다 */
+function loadPhotos() {
+  try { photos = cleanPhotos(JSON.parse(localStorage.getItem(PHOTO_KEY) || '[]')); } catch (e) { photos = []; }
+}
+async function loadPhotosBig() {
+  const myTalk = talkGen;
+  try {
+    const saved = cleanPhotos(await photoDbDo('readonly', store => store.get('photos')));
+    if (myTalk !== talkGen) return;
+    const have = new Set(photos.map(p => p.id));
+    const add = saved.filter(p => !have.has(p.id));
+    if (!add.length) return;
+    photos = add.concat(photos);
+    render();
+  } catch (e) { /* 큰 칸을 못 쓰면 작은 칸의 것만 */ }
 }
 /* 대화에 나온 차례대로 사진 번호를 매긴다 (말풍선이 든 id 순서) — 사진N 은 AI와 화면이 같은 번호로 부른다 */
 function photoOrder() {
   const ids = [];
   work.talk.forEach(m => (Array.isArray(m.photos) ? m.photos : []).forEach(id => { if (!ids.includes(id)) ids.push(id); }));
   work.mats.forEach(m => { if (m.photo && !ids.includes(m.photo) && photoById(m.photo)) ids.push(m.photo); });   // 재료 카드에서 바로 올린 사진은 대화 사진 다음 번호
+  Object.values(work.layouts || {}).forEach(id => { if (!ids.includes(id) && photoById(id)) ids.push(id); });   // 콘티 구도 사진도 번호를 잃지 않게
   return ids;
 }
 const photoById = id => photos.find(p => p.id === id) || null;
@@ -9657,6 +9711,7 @@ function matFresh(m) { return !!m.job && (m.job.photo ? m.photo === m.job.photo 
 function prunePhotos() {
   const used = new Set(photoOrder());
   work.mats.forEach(m => { if (m.job && m.job.photo) used.add(m.job.photo); });
+  Object.values(work.layouts || {}).forEach(id => used.add(id));
   const before = photos.length;
   photos = photos.filter(p => used.has(p.id));
   if (photos.length !== before) savePhotos();
@@ -9822,9 +9877,17 @@ function normPart(raw) {
     uses: (Array.isArray(raw.uses) ? raw.uses : []).map(name => txt(name, 40)).filter(Boolean).slice(0, 12), shots
   };
 }
+/* 사진 번호 — 3, "3", "사진3" 모두 3. 비었으면 NaN */
+function photoNum(value) {
+  if (value === undefined || value === null || value === '' || value === false) return NaN;
+  const digits = String(value).replace(/[^0-9]/g, '');
+  return digits ? Math.round(Number(digits)) : NaN;
+}
+let linkNotes = [];   // 이번 답에서 화면이 실제로 바꾼 사진 연결 — AI 말이 아니라 결과를 말풍선에 적는다
 function applyPayload(payload) {
   const b = work.brief;
   let counted = false;
+  linkNotes = [];
   if (isObj(payload.brief)) {
     const p = payload.brief;
     if (typeof p.what === 'string' && p.what.trim()) b.what = txt(p.what, 400);
@@ -9836,6 +9899,17 @@ function applyPayload(payload) {
   if (Array.isArray(payload.parts)) {
     const byNo = new Map(work.parts.map(part => [part.no, part]));
     payload.parts.map(normPart).filter(Boolean).forEach(part => byNo.set(part.no, part));
+    /* layout: 이 편 콘티의 칸 순서·구도를 따를 사진 번호 (0이면 끊는다) */
+    payload.parts.filter(isObj).forEach(raw => {
+      const no = Math.round(Number(raw.no)), pick = photoNum(raw.layout);
+      if (!byNo.has(no) || !Number.isFinite(pick)) return;
+      const ids = photoOrder();
+      if (pick === 0) { if (work.layouts[no]) { delete work.layouts[no]; linkNotes.push(`📐 ${no}편 콘티: 구도 사진을 뗐어요`); } return; }
+      if (pick <= ids.length && photoById(ids[pick - 1])) {
+        if (work.layouts[no] !== ids[pick - 1]) linkNotes.push(`📐 ${no}편 콘티 ← 사진${pick}의 칸 순서·구도를 따라 그려요`);
+        work.layouts[no] = ids[pick - 1];
+      } else linkNotes.push(`⚠ ${no}편 콘티: 사진${pick}을 찾지 못해 구도 사진으로 잇지 못했어요 (이 브라우저에 남은 사진 ${ids.filter(photoById).length}장)`);
+    });
     work.parts = Array.from(byNo.values()).sort((x, y) => x.no - y.no);
     /* 편을 늘리면서 편 수를 안 고쳤으면 늘어난 편을 버리지 않는다 */
     if (!counted && b.count && work.parts.length) b.count = Math.max(b.count, work.parts[work.parts.length - 1].no);
@@ -9849,20 +9923,31 @@ function applyPayload(payload) {
       const at = work.mats.findIndex(old => old.name === m.name);
       /* 참고 사진: 사진 번호가 오면 잇고, 0이면 끊고, 안 오면 그대로 둔다 (바뀐 글만 보낸 재료가 사진을 잃지 않게) */
       const old = at === -1 ? null : work.mats[at];
-      const no = Math.round(Number(raw.photo));
+      const no = photoNum(raw.photo);
       const ids = photoOrder();
-      if (raw.photo !== undefined && raw.photo !== null && Number.isFinite(no)) { if (no >= 1 && no <= ids.length && photoById(ids[no - 1])) m.photo = ids[no - 1]; }
+      if (Number.isFinite(no)) {
+        if (no >= 1 && no <= ids.length && photoById(ids[no - 1])) m.photo = ids[no - 1];
+        else if (no >= 1) { if (old && old.photo) m.photo = old.photo; linkNotes.push(`⚠ ${m.name}: 사진${no}을 찾지 못해 잇지 못했어요 (이 브라우저에 남은 사진 ${ids.filter(photoById).length}장)`); }
+      }
       else if (old && old.photo) m.photo = old.photo;
       if (at === -1) { if (work.mats.length < 16) work.mats.push(m); }
       else work.mats[at] = old.job ? Object.assign(m, { job: old.job }) : m;
+      if (old && Array.isArray(old.alts) && work.mats.includes(m)) m.alts = old.alts;   // 여러 장 그린 다른 그림도 그대로
       /* asis: 사진을 그리지 않고 그대로 재료 그림으로 (사진이 이어진 재료만). 사진을 끊었으면 사진 그대로 쓰던 그림도 내린다 */
+      const wasAsIs = !!(old && old.job && old.job.photo);
       if (raw.asis === true && m.photo && work.mats.includes(m)) m.job = photoJob(m, m.photo);
       else if (m.job && m.job.photo && m.job.photo !== m.photo) delete m.job;
+      if (work.mats.includes(m)) {
+        const was = old ? old.photo : undefined, asIs = !!(m.job && m.job.photo);
+        if (m.photo && (m.photo !== was || asIs !== wasAsIs)) linkNotes.push(`📷 ${m.name} ← 사진${photoNo(m.photo)} 연결됨 — ${asIs ? '그리지 않고 그대로 재료 그림으로 써요' : '그릴 때 참고 사진으로 붙어요'}`);
+        else if (!m.photo && was) linkNotes.push(`📷 ${m.name}: 사진 연결을 뗐어요`);
+      }
     });
   }
   if (Array.isArray(payload.drop)) {
     const gone = payload.drop.map(name => txt(name, 40));
     work.mats = work.mats.filter(m => !gone.includes(m.name));
+    prunePhotos();
   }
 }
 function stableJson(value) {
@@ -9879,7 +9964,9 @@ function partLines(part) { return part.shots.flatMap(shot => shot.says); }
 const storySig = () => stableJson([work.brief, work.parts]);
 /* 참고 사진은 붙었을 때만 서명에 넣는다 — 사진 없는 지난 작업의 그림이 「다시 그려야 함」으로 바뀌지 않게 */
 const matSig = m => stableJson([work.brief.look, m.kind, m.name, m.look, m.kind === 'place' ? work.brief.ratio : ''].concat(m.photo ? [m.photo] : []));
-const boardSig = part => stableJson([work.brief.look, work.brief.ratio, part.sec, part.story, part.shots, usedMats(part).map(m => [m.name, m.job ? m.job.id : ''])]);
+const boardSig = part => stableJson([work.brief.look, work.brief.ratio, part.sec, part.story, part.shots, usedMats(part).map(m => [m.name, m.job ? m.job.id : ''])].concat(layoutOf(part) ? [layoutOf(part).id] : []));
+/* 이 편 콘티의 칸 순서·구도를 따를 사진 (사용자가 보낸 콘티 그림 등) */
+function layoutOf(part) { const id = work.layouts && work.layouts[part.no]; return id ? photoById(id) : null; }
 const promptSig = part => {   // 그 편 + 이웃 편의 이음 샷 + 재료 이름 전체(이 편에 없어야 할 것)
   const i = work.parts.indexOf(part), prev = work.parts[i - 1], next = work.parts[i + 1];
   return stableJson([work.brief, part, usedMats(part).map(m => [m.kind, m.name, m.look, m.voice]), work.mats.map(m => m.name),
@@ -10309,7 +10396,8 @@ function matPrompt(m) {
   if (m.kind === 'place') return `Location design reference for a film production. ${style} ${m.name} — ${m.look}. A wide establishing view of the empty location: no people, no readable text or signs, no watermark, no border.${ref}`;
   return `Prop design reference for a film production. ${style} Exactly one object: ${m.name} — ${m.look}. Centered, three-quarter view, the whole object visible. Any screen or label on it is blank. ${tail}${ref}`;
 }
-function sheetPrompt(part, layout, attached) {
+function sheetPrompt(part, layout, attached, followLayout) {
+  const off = followLayout ? 1 : 0;
   const ratio = work.brief.ratio;
   const [pw, ph] = ratio.split(':').map(Number);
   const shape = pw === ph ? 'square' : pw > ph ? 'horizontal, wider than tall' : 'vertical, taller than wide';
@@ -10319,7 +10407,8 @@ function sheetPrompt(part, layout, attached) {
     `Layout: exactly ${part.shots.length} panels in a grid of ${layout.cols} columns and ${layout.rows} rows, read left to right, top to bottom. Every panel has the same ${ratio} aspect ratio (${shape}), a thin black border and a small panel number (1 to ${part.shots.length}) in a circle at its top-left corner.`,
     'No other text anywhere: no captions, no dialogue, no subtitles, no titles, no watermark. Phone screens, documents and signs are blank.',
     'The same characters, the same clothes, the same location and the same props in every panel.',
-    ...attached.map((m, index) => `Reference image ${index + 1} shows only the appearance of ${m.name} (${KIND_KO[m.kind]}): use it for appearance, do not copy its pose or plain background.`),
+    ...(followLayout ? ['Reference image 1 is a storyboard sheet the user made for this scene: follow its panel order, camera framing and composition panel by panel. Draw the people, props and places as the other reference images and the descriptions below show them, not as they look in this sheet.'] : []),
+    ...attached.map((m, index) => `Reference image ${index + 1 + off} shows only the appearance of ${m.name} (${KIND_KO[m.kind]}): use it for appearance, do not copy its pose or plain background.`),
     ...rest.map(m => `${m.name} (${KIND_KO[m.kind]}): ${m.look}`),
     '',
     `Scene: ${part.story}`,
@@ -10482,7 +10571,7 @@ function renderStage(locked) {
   const typing = document.activeElement;   // 목소리 설명을 쓰는 중이면 다시 그리지 않는다 (쓰던 글이 사라진다) — 칸을 벗어나면 그린다
   if (work.view === 8 && typing && typing.tagName === 'TEXTAREA' && !typing.readOnly && $('sbStage').contains(typing) && $('sbStage').childElementCount) return;
   const sig = JSON.stringify([!!locked, ready, videoOk(), styleRef.length, tick, Object.assign({}, work, { talk: 0 }),
-    mine(boards, work.mats.map(m => m.job).concat(Object.values(work.boards))).map(item => [item.id, item.status, item.image_url]),
+    mine(boards, matJobs().concat(Object.values(work.boards))).map(item => [item.id, item.status, item.image_url]),
     mine(vids, Object.values(work.videos).concat(Object.values(work.dubs).map(dub => isObj(dub) && dub.job))).map(item => [item.id, item.status]), vidsLoaded, Array.from(manualFrames.keys()),
     work.view === 8 ? [voiceOk(), !!kit(), Array.from(voiceUrls.keys())] : 0]);
   if (sig === stageSig && $('sbStage').childElementCount) return;
@@ -10578,7 +10667,22 @@ function drawStage(locked) {
       const btns = el('div', 'sb-row');
       /* 사진 그대로 쓰는 재료의 「그리기」는 그 사진을 참고해 새로 그린다 */
       btns.appendChild(btn('btn', asIs ? '사진 참고해 새로 그리기' : m.job ? '다시 그리기' : '그리기', () => drawMats([m]), locked || !ready || v.text === '그리는 중'));
+      btns.appendChild(btn('btn ghost', '🎨 여러 장 그려 고르기 (3장)', () => drawMats([m], 3), locked || !ready || v.text === '그리는 중'));
       if (m.job && m.job.url && !m.job.photo && m.job.sig !== matSig(m)) btns.appendChild(btn('btn ghost', '이 그림 그대로 쓰기', () => { m.job.sig = matSig(m); saveWork(); render(); }, locked));
+      const alts = Array.isArray(m.alts) ? m.alts : [];
+      if (alts.length) {
+        const strip = el('div', 'sb-alts');
+        strip.appendChild(el('span', '', `다른 그림 ${alts.length}장 — 눌러서 이걸로 쓰기`));
+        alts.forEach((job, i) => {
+          const av = jobView(job, true);
+          const b = btn('', '', () => { useAlt(m, job.id); saveWork(); render(); }, locked || !av.url);
+          b.title = av.url ? '이 그림으로 쓰기' : av.text;
+          b.setAttribute('aria-label', `${m.name} 다른 그림 ${i + 1}${av.url ? ' — 이 그림으로 쓰기' : ` (${av.text})`}`);
+          if (av.url) { const im = el('img'); im.src = av.url; im.alt = ''; im.loading = 'lazy'; b.appendChild(im); } else b.textContent = av.tone === 'bad' ? '실패' : '…';
+          strip.appendChild(b);
+        });
+        card.appendChild(strip);
+      }
       const pick = el('input'); pick.type = 'file'; pick.accept = 'image/jpeg,image/png,image/webp,image/gif'; pick.hidden = true; pick.className = 'sb-mat-file';
       pick.addEventListener('change', () => { const file = pick.files && pick.files[0]; pick.value = ''; if (file) matUpload(m.name, file); });
       btns.appendChild(pick);
@@ -10605,6 +10709,14 @@ function drawStage(locked) {
       top.appendChild(chipTone(v.text, v.tone));
       card.appendChild(top);
       card.appendChild(imageBox(v, `${part.no}편 콘티`));
+      const lay = layoutOf(part);
+      if (lay) {
+        const line = el('div', 'sb-mat-photo sb-pad');
+        const img = el('img'); img.src = lay.data; img.alt = `사진${photoNo(lay.id)}`; line.appendChild(img);
+        line.appendChild(el('span', '', `📐 사진${photoNo(lay.id)}의 칸 순서·구도를 따라 그려요`));
+        line.appendChild(btn('btn ghost', '빼기', () => { delete work.layouts[part.no]; prunePhotos(); saveWork(); render(); }, locked));
+        card.appendChild(line);
+      }
       const btns = el('div', 'sb-row sb-pad');
       btns.appendChild(btn('btn', bd ? '다시 그리기' : '그리기', () => drawBoards([part]), locked || !ready || v.text === '그리는 중'));
       if (bd && bd.url && bd.sig !== boardSig(part)) btns.appendChild(btn('btn ghost', '이 콘티 그대로 쓰기', () => { bd.sig = boardSig(part); saveWork(); render(); }, locked));
@@ -10734,7 +10846,7 @@ function renderList() {
 /* 목록에서 다 그려진 그림의 주소를 작업에 적어 둔다 (새로고침해도 단계가 유지되게) */
 function syncJobs() {
   let changed = false;
-  const jobs = work.mats.map(m => m.job).concat(Object.values(work.boards)).filter(Boolean);
+  const jobs = matJobs().concat(Object.values(work.boards)).filter(Boolean);
   jobs.forEach(job => {
     const item = boards.find(x => x.id === job.id);
     if (item && item.status === 'completed' && item.image_url && job.url !== item.image_url) { job.url = item.image_url; changed = true; }
@@ -10766,8 +10878,10 @@ function videoWaiting() {
     return item ? ACTIVE.includes(item.status) : Date.now() - (v.at || 0) < 5400000;
   });
 }
+/* 재료 그림 작업 전부 — 지금 쓰는 그림 + 여러 장 그린 다른 그림 */
+function matJobs() { return work.mats.flatMap(m => [m.job].concat(Array.isArray(m.alts) ? m.alts : [])).filter(isObj); }
 function waiting() {
-  const jobs = work.mats.map(m => m.job).concat(Object.values(work.boards)).filter(Boolean);
+  const jobs = matJobs().concat(Object.values(work.boards)).filter(Boolean);
   return jobs.some(job => !job.url && Date.now() - (job.at || 0) < 600000 && !boards.some(item => item.id === job.id && !ACTIVE.includes(item.status)));
 }
 async function load() {
@@ -10912,12 +11026,28 @@ async function matUpload(name, file) {
     setAIStatus('success', `「${m.name}」에 사진을 그대로 재료 그림으로 넣었어요. 콘티와 영상에 이 사진이 붙어요.`);
   } catch (e) { setAIStatus('error', String(e.message || e)); }
 }
-function drawMats(list) {
-  return drawJobs('재료 그림', list.map(m => ({
-    label: `${m.name}(${KIND_KO[m.kind]})`, aspect: matAspect(m),
+/* 다시 그리면 지금 그림은 「다른 그림」으로 남긴다 — 여러 장 그려 고를 수 있게 (2026-12-14 요청: 「여러가지 버전으로」) */
+function keepAlt(m) {
+  if (!m.job || m.job.photo) return;
+  m.alts = [m.job].concat(Array.isArray(m.alts) ? m.alts : []).filter((job, i, all) => isObj(job) && all.findIndex(x => x.id === job.id) === i).slice(0, 8);
+}
+function useAlt(m, id) {
+  const alts = Array.isArray(m.alts) ? m.alts : [];
+  const pick = alts.find(job => job.id === id);
+  if (!pick) return;
+  m.alts = alts.filter(job => job.id !== id);
+  keepAlt(m);
+  m.job = Object.assign({}, pick, { sig: matSig(m) });   // 고른 그림은 지금 내용으로 쓴다
+}
+function drawMats(list, versions) {
+  const n = Math.min(4, Math.max(1, Math.round(Number(versions)) || 1));
+  const jobs = [];
+  list.forEach(m => { for (let k = 1; k <= n; k++) jobs.push({ m, k }); });
+  return drawJobs('재료 그림', jobs.map(({ m, k }) => ({
+    label: `${m.name}(${KIND_KO[m.kind]})${n > 1 ? ` ${k}/${n}` : ''}`, aspect: matAspect(m),
     images: async () => matRefs(m),
     prompt: () => matPrompt(m),
-    done(id) { m.job = { id, at: Date.now(), sig: matSig(m), url: '' }; }
+    done(id) { keepAlt(m); m.job = { id, at: Date.now(), sig: matSig(m), url: '' }; }
   })));
 }
 /* 콘티에 붙일 재료 그림을 받아 온다 (인물 → 소품 → 장소 순으로 4장까지). 못 받으면 글로만 그린다 */
@@ -10980,10 +11110,10 @@ async function screenPics() {
   } catch (e) { if (passLost(e)) throw e; }   // 그림을 못 받아도 글 대화는 된다
   return out;
 }
-async function matImages(part) {
+async function matImages(part, max) {
   const picked = [];
   for (const m of usedMats(part)) {
-    if (picked.length >= MAX_REFS) break;
+    if (picked.length >= (max || MAX_REFS)) break;
     const data = await matData(m);
     if (data) picked.push({ m, data });
   }
@@ -10993,8 +11123,9 @@ function drawBoards(list) {
   const picks = new Map();
   return drawJobs('콘티', list.map(part => ({
     label: `${part.no}편 콘티`, aspect: sheetLayout(Math.max(1, part.shots.length), work.brief.ratio).sheet,
-    images: async () => { const got = await matImages(part); picks.set(part.no, got.map(x => x.m)); return got.map(x => x.data); },
-    prompt: () => sheetPrompt(part, sheetLayout(Math.max(1, part.shots.length), work.brief.ratio), picks.get(part.no) || []),
+    /* 구도 사진이 있으면 맨 앞에 붙이고 재료 그림은 3장까지 (한 장에 4장까지) */
+    images: async () => { const lay = layoutOf(part); const got = await matImages(part, lay ? MAX_REFS - 1 : MAX_REFS); picks.set(part.no, got.map(x => x.m)); return (lay ? [lay.data] : []).concat(got.map(x => x.data)); },
+    prompt: () => sheetPrompt(part, sheetLayout(Math.max(1, part.shots.length), work.brief.ratio), picks.get(part.no) || [], !!layoutOf(part)),
     done(id) { work.boards[part.no] = { id, at: Date.now(), sig: boardSig(part), url: '' }; }
   })));
 }
@@ -11275,11 +11406,13 @@ const RULES = [
   '[재료] mats: 영상에 나오는 인물·소품·장소를 하나씩. kind("person"·"prop"·"place"), name, look(그림으로 그릴 수 있게 구체적으로 — 인물은 나이·머리·옷, 소품은 색·모양·크기, 장소는 공간·빛), voice(인물만 — 목소리 특징). 휴대폰 같은 소품도 빠뜨리지 않는다. 이야기를 쓸 때 함께 채운다. mats는 새로 넣거나 바꾼 재료만 보내도 된다(name으로 구분한다). 바꾸지 않는 재료의 글은 건드리지 않는다 — 글이 바뀌면 그림을 다시 그려야 한다. 재료를 빼려면 drop에 이름을 넣는다.',
   '[첨부] 사용자가 사진·영상·음악·글 파일을 첨부할 수 있다. 사진은 (사진N 첨부)로 번호가 붙어 함께 오고, 영상·음악은 AI가 보고 들은 내용이, 글 파일(대본·가사 등)은 그 내용이 [첨부 …] 블록으로 메시지 앞에 온다. 첨부한 것을 참고해 기획·이야기·재료를 정한다. 글 파일의 대사·가사는 글자를 바꾸지 않고 says에 그대로 쓴다. 사진 속 인물·소품·장소가 영상의 재료라면 그 재료의 photo에 사진 번호(숫자)를 적는다 — 재료 그림을 그릴 때 그 사진을 참고 사진으로 붙인다. 사진을 그 재료에서 떼려면 photo를 0으로 보낸다. 사용자가 사진을 그리지 말고 그대로 쓰라고 하거나 얼굴·모습이 사진과 똑같아야 한다고 하면 그 재료에 photo와 함께 "asis":true를 보낸다 — 그 사진이 그리지 않고 그대로 재료 그림이 되어 콘티와 영상에 붙는다(크레딧 없음). 사진을 그대로 쓸 수 없다고 말하지 않는다. 사용자는 재료 카드의 「📷 사진 올리기」로 사진을 직접 올릴 수도 있다. 사진을 이은 인물의 look에는 영상에서도 같은 것(옷·머리·장신구·나이)만 쓰고, 사진의 배경·자세·표정·조명은 쓰지 않는다 — 장면마다 바뀌는 것이라 그림과 영상을 사진 속 장면에 묶는다. 재료의 look은 사진에 보이는 모습과 맞게 쓴다. 사진·파일에 없는 것은 지어내지 않는다.',
   '[그림 보고 고치기] 3단계부터는 지금 화면의 재료 그림·콘티 그림이 [화면 그림]으로 함께 온다(그림 A, B…). 사용자가 그림을 보고 고칠 점을 말하면 그 그림을 직접 보고, 이야기·재료 설정과 어긋난 곳(인물의 옷·머리·나이·생김새, 인물 수, 소품, 장소, 샷 차례·행동·구도)과 사용자가 말한 곳을 찾는다. 그 원인이 된 글만 고친다 — 콘티면 그 편 parts의 story·shots(what), 재료 그림이면 그 재료 mats의 look. 그다음 고친 것을 다시 그린다: 콘티는 do:"boards"·targets:[편 번호], 재료 그림은 do:"draw"·targets:[재료 이름] (화면이 값을 먼저 보여 주고 확인받는다). 재료 look을 고치면 그 재료가 나오는 편의 콘티도 재료를 다시 그린 뒤 다시 그려야 한다고 말한다. reply에는 그림에서 본 문제와 무엇을 고쳤는지 짧게 말한다. 그림을 보지 못했으면(화면 그림이 없으면) 본 것처럼 말하지 않는다.',
+  '[여러 장·구도] 사용자가 재료 그림을 "여러 가지 버전으로", "몇 장 그려서 고르게" 하면 do:"draw"·targets:[이름]과 함께 "versions":3을 적는다(4까지) — 화면이 그 재료를 여러 장 그리고, 사용자가 카드에서 고른다. 사용자가 사진N(예: 다른 곳에서 만든 콘티 그림)의 구성·순서·구도대로 어떤 편의 콘티를 바꾸라고 하면 그 편 parts에 "layout":N을 적고, 그 그림의 칸 순서·구도대로 그 편 shots를 다시 쓴 뒤 do:"boards"·targets:[편 번호]로 다시 그린다 — 그 사진이 그 편 콘티의 구도 참고로 붙는다. 구도 사진을 떼려면 "layout":0.',
+  '[사진 확인] 사진을 잇거나 뗐으면 화면이 그 결과를 말풍선 아래에 적는다. 이어 붙이지 않은 사진을 붙였다고 말하지 않는다 — 사진을 이으려면 반드시 mats의 photo(또는 parts의 layout)에 번호를 적는다.',
   '[다시 쓰기] 사용자가 결과나 설명이 원한 것이 아니라고 하면("그게 아니고", "변경하는 게 아니라", "그대로라고" 같은 말) 지난 look·story·shots에 덧붙여 고치지 않는다. 먼저 사용자가 처음부터 원한 것이 무엇인지 지금까지의 대화 전체로 다시 이해하고, 그 의도에 맞게 그 부분을 처음부터 새로 쓴다 — 의도와 어긋난 지난 문장은 하나도 남기지 않는다. reply의 첫 문장은 이해한 의도를 "○○를 원하시는 거죠 —"처럼 한 문장으로 말하고, 무엇을 새로 썼는지 말한다.',
   'parts는 바뀐 편만 보내도 된다(no로 구분한다). 편 수가 바뀌면 brief.count를 고친다. 한 편에 나오는 재료(uses)는 꼭 나오는 것만 7개 안쪽으로 적는다. 바뀐 것이 없는 칸(brief·parts·mats·drop)은 출력에서 뺀다.',
   '3단계부터 사용자가 그림을 보고 "가온 머리를 더 길게"처럼 말하면 해당 mats나 parts만 고치고, 무엇을 바꿨는지 말한 뒤 화면에서 다시 그리면 된다고 알려 준다. 콘티 그림은 영상에 붙이지 않는다 — 영상에는 재료 그림만 붙이고 콘티 내용은 프롬프트의 샷 목록 글로 옮긴다고 설명한다.',
   'reply는 일반 텍스트로 짧게 쓴다(마크다운 금지). 질문은 한 번에 한두 개. suggestions는 사용자가 바로 누를 짧은 답 0~3개.',
-  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"what":"","look":"","ratio":"16:9","total":45,"count":1},"parts":[{"no":1,"title":"","story":"","feeling":"","sec":45,"uses":["이름"],"shots":[{"from":0,"to":5,"what":"","says":[{"who":"","text":""}]}]}],"mats":[{"kind":"person","name":"","look":"","voice":"","photo":0,"asis":false}],"drop":[],"do":"","targets":[]}'
+  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"what":"","look":"","ratio":"16:9","total":45,"count":1},"parts":[{"no":1,"title":"","story":"","feeling":"","sec":45,"uses":["이름"],"shots":[{"from":0,"to":5,"what":"","says":[{"who":"","text":""}]}],"layout":0}],"mats":[{"kind":"person","name":"","look":"","voice":"","photo":0,"asis":false}],"drop":[],"do":"","targets":[],"versions":1}'
 ].join('\n');
 function contextBlock() {
   const a = work.audit && work.audit.sig === storySig() ? work.audit : null;
@@ -11293,7 +11426,7 @@ function contextBlock() {
   const issues = work.parts.length ? storyIssues() : [];
   if (issues.length) lines.push(`화면이 찾은 문제(고쳐야 넘어갈 수 있다): ${issues.slice(0, 10).join(' / ')}`);
   if (a && a.gaps.length) lines.push(`빈 구간 점검 결과: ${JSON.stringify(a.gaps)}`);
-  if (work.step >= 4) lines.push(`콘티: ${work.parts.map(part => `${part.no}편 ${work.boards[part.no] ? '그림' : '아직'}`).join(', ')}`);
+  if (work.step >= 4) lines.push(`콘티: ${work.parts.map(part => `${part.no}편 ${work.boards[part.no] ? '그림' : '아직'}${layoutOf(part) ? ` (구도: 사진${photoNo(layoutOf(part).id)})` : ''}`).join(', ')}`);
   lines.push('[사용자 메시지]');
   return lines.join('\n');
 }
@@ -11474,9 +11607,13 @@ async function send(presetText) {
     const back = settle();
     const suggestions = Array.isArray(payload.suggestions)
       ? payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 3) : [];
-    work.talk.push({ role: 'assistant', text: back ? `${reply}\n\n↩ ${back}` : reply, suggestions });
+    /* AI가 「사진을 붙였다」고 했는데 실제로 이어진 것이 없으면 그렇다고 적는다 (2026-12-14: 붙였다고 했지만 타로 그림 7장 모두 사진 0장) */
+    const notes = linkNotes.slice();
+    if (!notes.length && /사진\s*(번호\s*)?\d+[^\n.]{0,30}(붙였|붙여 두|연결했|이었어|이어 두|바꿨)/.test(reply)) notes.push('⚠ 화면 확인: 이번 답에서 새로 이어진 사진은 없어요. 재료 카드의 「📷 사진 올리기」로 직접 붙일 수 있어요.');
+    const shown = notes.length ? `${reply}\n\n${notes.join('\n')}` : reply;
+    work.talk.push({ role: 'assistant', text: back ? `${shown}\n\n↩ ${back}` : shown, suggestions });
     setAIStatus('default', back || (stepOk(work.step) && work.step < OPEN_STEPS ? `${STEPS[work.step - 1]} 단계가 다 됐어요. 아래 확인 단추로 넘어갈 수 있어요.` : '답을 받았어요.'));
-    act = ACTS.includes(payload.do) ? { what: payload.do, back: stepBefore, targets: (Array.isArray(payload.targets) ? payload.targets : []).map(x => txt(String(x), 40)).filter(Boolean).slice(0, 16) } : null;
+    act = ACTS.includes(payload.do) ? { what: payload.do, back: stepBefore, versions: Math.round(Number(payload.versions)) || 1, targets: (Array.isArray(payload.targets) ? payload.targets : []).map(x => txt(String(x), 40)).filter(Boolean).slice(0, 16) } : null;
   }, [credentials.apiKey], {
     onStart() { thinking = '생각하며 답을 쓰고 있어요'; render(true); },
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
@@ -11536,7 +11673,7 @@ async function doAct(act) {
     const list = named.length ? named : work.mats.filter(m => !m.job || (!jobView(m.job, true).url && jobView(m.job, true).tone === 'bad'));
     if (!list.length) { tell(act.targets.length ? `「${act.targets.join(', ')}」 재료를 찾지 못했어요.` : '그릴 재료가 없어요 — 모두 그렸어요. 다시 그릴 재료 이름을 말해 주세요.'); return; }
     work.view = 3; render();
-    await drawMats(list); return;
+    await drawMats(list, act.versions); return;
   }
   if (act.what === 'boards') {
     if (work.step < 4) { tell('콘티는 4단계에서 그려요. 재료 그림을 모두 그리고 넘어간 뒤에 그릴게요.'); return; }
@@ -11562,6 +11699,7 @@ function clearWork() {
   work = blankWork();
   photos = [];
   try { localStorage.removeItem(WORK_KEY); localStorage.removeItem(PHOTO_KEY); } catch (e) { /* 그대로 */ }
+  savePhotos();   // 큰 칸도 비운다
   try { if (window.SeedanceBoardAttach) window.SeedanceBoardAttach.clear(); } catch (e) { /* 첨부 칸이 없으면 그대로 */ }
   $('sbChatInput').value = '';
   autoGrow();
@@ -11625,11 +11763,12 @@ if (window.SeedanceTestPollMs) window.__sbTest = {
     work.voices = isObj(work.voices) ? work.voices : {}; work.dubs = isObj(work.dubs) ? work.dubs : {};
     saveWork(); render();
   },
-  get: () => work, photos: () => photos, matRefs, matData, attachImages, stepOk, videoSig, dubBuild, dubInput, applyDubScript, dubJobSig, dubRules: () => DUB_RULES, lastFrame, frames: frameCache, storyIssues, shotIssues, assemblePrompt, matPrompt, sheetPrompt, writerInput, rules: () => RULES, apiMessages
+  get: () => work, photos: () => photos, savePhotos, loadPhotosBig, matRefs, matData, attachImages, stepOk, videoSig, dubBuild, dubInput, applyDubScript, dubJobSig, dubRules: () => DUB_RULES, lastFrame, frames: frameCache, storyIssues, shotIssues, assemblePrompt, matPrompt, sheetPrompt, writerInput, rules: () => RULES, apiMessages
 };
 
 loadWork();
 loadPhotos();
+photoChain = loadPhotosBig();
 render(false);
 AITabs.register({
   key: 'board', label: '🎨 콘티', panelId: 'aiPanelBoard', buttonId: 'aiTabBoard', order: 30,
