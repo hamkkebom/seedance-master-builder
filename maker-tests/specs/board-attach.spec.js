@@ -374,6 +374,35 @@ test('콘티 여러 장·구도: 「여러 장」은 그 재료를 값 확인 �
   expect(errors).toEqual([]);
 });
 
+/* AI 자기 점검 (2026-12-14 기록 289: 「2-6을 두 손으로 감싸 잡게 바꿨어요」를 두 번 말했지만 값은 그대로 — 사용자가 「안 바뀌었잖아」를 되풀이)
+   콘티 대화는 깊게 생각(high)하고, 말한 고침이 값에 없으면 화면이 한 번 되물어 받아 넣으며, 실제로 바뀐 글을 말풍선에 적는다.
+   "1편"처럼 적은 편 번호도 알아듣고, 빠뜨린 칸(줄거리·모습 글)은 지우지 않는다 */
+test('콘티 AI 자기 점검: 바꿨다고 하고 값을 안 보내면 화면이 되물어 받아 넣고, 실제로 바뀐 글을 적으며, 빠뜨린 칸은 그대로 둔다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const NEW2 = '식탁 위 휴대폰이 울리고, 주름진 손의 순자가 고개를 든다.';
+  const st = await openServerMode(page, [
+    { reply: '1편 2번 샷을 휴대폰이 울리게 바꿨어요.', suggestions: [] },
+    { reply: '1편 2번 샷에 울리는 휴대폰을 넣었어요. 순자 목소리도 더 낮게 적었어요.', suggestions: [], parts: [{ no: '1편', shots: [PART.shots[0], { from: 4, to: 8, what: NEW2, says: [] }, PART.shots[2]] }], mats: [{ name: '순자', voice: '아주 낮고 느린 목소리' }] }
+  ]);
+  await page.click('#aiTabBoard');
+  await page.evaluate(([brief, part, mat]) => window.__sbTest.set({ step: 2, view: 2, brief, parts: [part], mats: [mat] }), [BRIEF, PART, SUNJA]);
+
+  await page.fill('#sbChatInput', '2번 샷에 휴대폰이 울리는 게 안 보여');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('✏ 바뀐 글: 1편 샷 2, 재료 「순자」 목소리 글');
+  expect(st.chats).toHaveLength(2);
+  expect(st.chats[0].reasoning_effort).toBe('high');                 // 깊게 생각한다
+  expect(st.chats[0].messages[0].content).toContain('[자기 점검]');
+  const ask = st.chats[1].messages[st.chats[1].messages.length - 1].content;
+  expect(ask).toContain('[화면 확인]');
+  expect(ask).toContain('바꿨다고 말했지만, 받은 값(parts·mats·brief)에는 실제로 바뀐 것이 하나도 없다');
+  await expect(page.locator('#sbChatLog')).toContainText('울리는 휴대폰을 넣었어요');            // 다시 받은 답을 보여 준다
+  await expect(page.locator('#sbChatLog')).not.toContainText('휴대폰이 울리게 바꿨어요');
+  const w = await page.evaluate(() => { const x = window.__sbTest.get(); return { story: x.parts[0].story, title: x.parts[0].title, shot: x.parts[0].shots[1].what, look: x.mats[0].look, voice: x.mats[0].voice }; });
+  expect(w).toEqual({ story: PART.story, title: PART.title, shot: NEW2, look: SUNJA.look, voice: '아주 낮고 느린 목소리' });
+  expect(errors).toEqual([]);
+});
+
 /* ---------- 내 키 로그인 ---------- */
 async function openKeyMode(page, answer) {
   await openMaker(page);

@@ -9866,9 +9866,14 @@ function sheetLayout(count, ratio) {
 }
 
 /* ---------- 작업 내용 다듬기 ---------- */
+/* 편 번호 — 2, "2", "2편" 모두 2 (2026-12-14: "2편"으로 적은 고침이 말없이 버려졌다) */
+function partNum(value) {
+  const digits = String(value == null ? '' : value).replace(/[^0-9]/g, '');
+  return digits ? Math.round(Number(digits)) : NaN;
+}
 function normPart(raw) {
   if (!isObj(raw)) return null;
-  const no = Math.round(Number(raw.no));
+  const no = partNum(raw.no);
   if (!(no >= 1 && no <= 20)) return null;
   const shots = (Array.isArray(raw.shots) ? raw.shots : []).filter(isObj).slice(0, 20).map(shot => ({
     from: Math.round(Number(shot.from) * 2) / 2 || 0, to: Math.round(Number(shot.to) * 2) / 2 || 0, what: txt(shot.what, 400),
@@ -9888,10 +9893,53 @@ function photoNum(value) {
   return digits ? Math.round(Number(digits)) : NaN;
 }
 let linkNotes = [];   // 이번 답에서 화면이 실제로 바꾼 사진 연결 — AI 말이 아니라 결과를 말풍선에 적는다
+let dropNotes = [];   // 받았지만 넣지 못한 값
+/* 고치기 전과 뒤를 견주어 실제로 바뀐 글을 적는다 (2026-12-14: 「2-6을 바꿨어요」라 두 번 말했지만 값은 그대로였다) */
+function snapStory() { return { brief: JSON.stringify(work.brief), parts: work.parts.map(part => JSON.parse(JSON.stringify(part))), mats: work.mats.map(m => ({ name: m.name, look: m.look || '', voice: m.voice || '', kind: m.kind })) }; }
+function diffStory(before) {
+  const out = [];
+  if (before.brief !== JSON.stringify(work.brief)) out.push('기획');
+  const oldParts = new Map(before.parts.map(part => [part.no, part]));
+  work.parts.forEach(part => {
+    const old = oldParts.get(part.no);
+    if (!old) { out.push(`${part.no}편 새로`); return; }
+    const bits = [];
+    if (old.story !== part.story || old.title !== part.title || old.feeling !== part.feeling) bits.push('줄거리');
+    if (old.sec !== part.sec) bits.push(`길이 ${part.sec}초`);
+    const shots = [];
+    const n = Math.max(old.shots.length, part.shots.length);
+    for (let i = 0; i < n; i++) if (JSON.stringify(old.shots[i] || null) !== JSON.stringify(part.shots[i] || null)) shots.push(i + 1);
+    if (shots.length) bits.push(`샷 ${shots.length > 6 ? `${shots.length}개` : shots.join('·')}`);
+    if (JSON.stringify(old.uses) !== JSON.stringify(part.uses)) bits.push('나오는 재료');
+    if (bits.length) out.push(`${part.no}편 ${bits.join('·')}`);
+  });
+  before.parts.forEach(part => { if (!work.parts.some(x => x.no === part.no)) out.push(`${part.no}편 뺌`); });
+  const oldMats = new Map(before.mats.map(m => [m.name, m]));
+  work.mats.forEach(m => {
+    const old = oldMats.get(m.name);
+    if (!old) { out.push(`재료 「${m.name}」 새로`); return; }
+    if (old.look !== (m.look || '') || old.kind !== m.kind) out.push(`재료 「${m.name}」 모습 글`);
+    else if (old.voice !== (m.voice || '')) out.push(`재료 「${m.name}」 목소리 글`);
+  });
+  before.mats.forEach(m => { if (!work.mats.some(x => x.name === m.name)) out.push(`재료 「${m.name}」 뺌`); });
+  return out;
+}
+/* 답이 말한 것과 실제로 한 것이 어긋나는지 — 어긋나면 한 번 되물어 고친다 */
+const CLAIM_EDIT = /(바꿨|바꾸었|고쳤|고치었|다시 (적|썼|쓰|짰)|맞췄|맞추었|넣었|뺐|반영했|덧붙였|새로 (적|썼))/;
+const CLAIM_DRAW = /(다시 그릴게요|그릴게요|그려 드릴게요|그리겠습니다|다시 그리겠|그려 볼게요)/;
+function claimGaps(payload, changed) {
+  const reply = String(payload.reply || '');
+  const gaps = [];
+  if (!changed.length && CLAIM_EDIT.test(reply)) gaps.push('reply에서 이야기나 재료를 바꿨다고 말했지만, 받은 값(parts·mats·brief)에는 실제로 바뀐 것이 하나도 없다');
+  if (dropNotes.length) gaps.push(`parts의 no를 알아듣지 못했다 (${dropNotes.length}곳) — no는 편 번호 숫자 하나로 적는다`);
+  if (CLAIM_DRAW.test(reply) && !ACTS.includes(payload.do)) gaps.push('reply에서 그리겠다고 말했지만 do가 비었다 — 그리려면 do("draw" 또는 "boards")와 targets를 적는다');
+  return gaps;
+}
 function applyPayload(payload) {
   const b = work.brief;
   let counted = false;
   linkNotes = [];
+  dropNotes = [];
   if (isObj(payload.brief)) {
     const p = payload.brief;
     if (typeof p.what === 'string' && p.what.trim()) b.what = txt(p.what, 400);
@@ -9902,10 +9950,18 @@ function applyPayload(payload) {
   }
   if (Array.isArray(payload.parts)) {
     const byNo = new Map(work.parts.map(part => [part.no, part]));
-    payload.parts.map(normPart).filter(Boolean).forEach(part => byNo.set(part.no, part));
+    /* 있는 편은 AI가 보낸 칸만 바꾸고, 빠뜨린 칸(줄거리·샷 등)은 그대로 둔다 — 바뀐 칸만 보내도 나머지가 지워지지 않게 */
+    payload.parts.filter(isObj).forEach(raw => {
+      const no = partNum(raw.no), old = byNo.get(no);
+      const given = {};
+      Object.keys(raw).forEach(key => { if (raw[key] !== undefined && raw[key] !== null && !(key === 'shots' && Array.isArray(raw[key]) && !raw[key].length && old)) given[key] = raw[key]; });
+      const part = normPart(old ? Object.assign({}, old, given, { no }) : given);
+      if (part) byNo.set(part.no, part);
+      else if (raw.no !== undefined) dropNotes.push(`⚠ 편 번호 「${txt(String(raw.no), 20)}」를 알아듣지 못해 그 고침을 넣지 못했어요`);
+    });
     /* layout: 이 편 콘티의 칸 순서·구도를 따를 사진 번호 (0이면 끊는다) */
     payload.parts.filter(isObj).forEach(raw => {
-      const no = Math.round(Number(raw.no)), pick = photoNum(raw.layout);
+      const no = partNum(raw.no), pick = photoNum(raw.layout);
       if (!byNo.has(no) || !Number.isFinite(pick)) return;
       const ids = photoOrder();
       if (pick === 0) { if (work.layouts[no]) { delete work.layouts[no]; linkNotes.push(`📐 ${no}편 콘티: 구도 사진을 뗐어요`); } return; }
@@ -9925,6 +9981,12 @@ function applyPayload(payload) {
       const m = { kind: KIND_ORDER.includes(raw.kind) ? raw.kind : 'prop', name: txt(raw.name, 40), look: txt(raw.look, 500), voice: txt(raw.voice, 200) };
       if (!m.name) return;
       const at = work.mats.findIndex(old => old.name === m.name);
+      if (at !== -1) {   // 바뀐 칸만 보낸 재료 — 빠진 글은 그대로 (사진 번호만 보내도 모습 글이 지워지지 않게)
+        const was = work.mats[at];
+        if (raw.look === undefined || raw.look === null) m.look = was.look || '';
+        if (raw.voice === undefined || raw.voice === null) m.voice = was.voice || '';
+        if (!KIND_ORDER.includes(raw.kind)) m.kind = was.kind;
+      }
       /* 참고 사진: 사진 번호가 오면 잇고, 0이면 끊고, 안 오면 그대로 둔다 (바뀐 글만 보낸 재료가 사진을 잃지 않게) */
       const old = at === -1 ? null : work.mats[at];
       const no = photoNum(raw.photo);
@@ -11321,17 +11383,20 @@ function pickImage(name, onData) {
 }
 
 /* ---------- DeepSeek 부르기 (자유대화와 같은 방식: 생각 모드로 묻고, 거부되거나 잘리면 생각 없이 다시) ---------- */
-async function askJson(credentials, messages, onNote) {
-  let think = true;
+/* effort: 생각 깊이. 콘티 대화는 'high' — 2026-12-14 기록에서 「바꿨어요」라 하고 값을 안 보내는 일이 되풀이돼 깊게 생각하게 한다.
+   깊게 생각하다 120초를 넘기면 한 번은 얕게(low) 다시 묻는다 */
+async function askJson(credentials, messages, onNote, effort) {
+  let think = true, depth = effort || 'low';
   for (let attempt = 1; attempt <= 2; attempt++) {
     const last = attempt === 2;
     let content = '';
     try {
       content = (await callDeepSeek(credentials.apiKey, credentials.model, messages, think
-        ? { effort: 'low', maxTokens: 16000 }
+        ? { effort: depth, maxTokens: 16000 }
         : { effort: 'none', temperature: 0.6, maxTokens: 16000 })).trim();
     } catch (error) {
       if (think && error && [400, 422].includes(error.status)) { think = false; onNote('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
+      if (think && depth !== 'low' && error && /120초를 초과/.test(String(error.message || ''))) { depth = 'low'; onNote('오래 걸려 조금 짧게 생각하며 다시 묻고 있습니다...'); attempt--; continue; }
       if (!last && error && error.code === 'length') { think = false; onNote('답이 길어 끝까지 다시 받고 있습니다...'); continue; }
       throw error;
     }
@@ -11419,6 +11484,7 @@ const RULES = [
   '[첨부] 사용자가 사진·영상·음악·글 파일을 첨부할 수 있다. 사진은 (사진N 첨부)로 번호가 붙어 함께 오고, 영상·음악은 AI가 보고 들은 내용이, 글 파일(대본·가사 등)은 그 내용이 [첨부 …] 블록으로 메시지 앞에 온다. 첨부한 것을 참고해 기획·이야기·재료를 정한다. 글 파일의 대사·가사는 글자를 바꾸지 않고 says에 그대로 쓴다. 사진 속 인물·소품·장소가 영상의 재료라면 그 재료의 photo에 사진 번호(숫자)를 적는다 — 재료 그림을 그릴 때 그 사진을 참고 사진으로 붙인다. 사진을 그 재료에서 떼려면 photo를 0으로 보낸다. 사용자가 사진을 그리지 말고 그대로 쓰라고 하거나 얼굴·모습이 사진과 똑같아야 한다고 하면 그 재료에 photo와 함께 "asis":true를 보낸다 — 그 사진이 그리지 않고 그대로 재료 그림이 되어 콘티와 영상에 붙는다(크레딧 없음). 사진을 그대로 쓸 수 없다고 말하지 않는다. 사용자는 재료 카드의 「📷 사진 올리기」로 사진을 직접 올릴 수도 있다. 사진을 이은 인물의 look에는 영상에서도 같은 것(옷·머리·장신구·나이)만 쓰고, 사진의 배경·자세·표정·조명은 쓰지 않는다 — 장면마다 바뀌는 것이라 그림과 영상을 사진 속 장면에 묶는다. 재료의 look은 사진에 보이는 모습과 맞게 쓴다. 사진·파일에 없는 것은 지어내지 않는다.',
   '[그림 보고 고치기] 3단계부터는 지금 화면의 재료 그림·콘티 그림이 [화면 그림]으로 함께 온다(그림 A, B…). 사용자가 그림을 보고 고칠 점을 말하면 그 그림을 직접 보고, 이야기·재료 설정과 어긋난 곳(인물의 옷·머리·나이·생김새, 인물 수, 소품, 장소, 샷 차례·행동·구도)과 사용자가 말한 곳을 찾는다. 그 원인이 된 글만 고친다 — 콘티면 그 편 parts의 story·shots(what), 재료 그림이면 그 재료 mats의 look. 그다음 고친 것을 다시 그린다: 콘티는 do:"boards"·targets:[편 번호], 재료 그림은 do:"draw"·targets:[재료 이름] (화면이 값을 먼저 보여 주고 확인받는다). 재료 look을 고치면 그 재료가 나오는 편의 콘티도 재료를 다시 그린 뒤 다시 그려야 한다고 말한다. reply에는 그림에서 본 문제와 무엇을 고쳤는지 짧게 말한다. 그림을 보지 못했으면(화면 그림이 없으면) 본 것처럼 말하지 않는다.',
   '[여러 장·구도] 사용자가 재료 그림을 "여러 가지 버전으로", "몇 장 그려서 고르게" 하면 do:"draw"·targets:[이름]과 함께 "versions":3을 적는다(4까지) — 화면이 그 재료를 여러 장 그리고, 사용자가 카드에서 고른다. 사용자가 사진N(예: 다른 곳에서 만든 콘티 그림)의 구성·순서·구도대로 어떤 편의 콘티를 바꾸라고 하면 그 편 parts에 "layout":N을 적고, 그 그림의 칸 순서·구도대로 그 편 shots를 다시 쓴 뒤 do:"boards"·targets:[편 번호]로 다시 그린다 — 그 사진이 그 편 콘티의 구도 참고로 붙는다. 구도 사진을 떼려면 "layout":0.',
+  '[자기 점검] 답을 내기 전에 스스로 확인한다: ① reply에서 바꿨다고 말한 것이 모두 parts·mats·brief 값에 실제로 들어 있는가 ② 편을 고쳤으면 그 편 전체(no는 숫자 하나, title·story·feeling·sec·uses·shots 전부)를 보냈는가 ③ 그리겠다고 말했으면 do와 targets가 있는가 ④ 사용자가 짚은 샷 번호(예: 2-6 = 2편 6번째 샷)의 what이 사용자가 원한 그림을 실제로 묘사하는가. 화면은 받은 값과 지금 값을 견주어 실제로 바뀐 것을 사용자에게 보여 주고, 말과 값이 다르면 되묻는다 — 말만 하고 값을 안 보내면 바로 드러난다.',
   '[사진 확인] 사진을 잇거나 뗐으면 화면이 그 결과를 말풍선 아래에 적는다. 이어 붙이지 않은 사진을 붙였다고 말하지 않는다 — 사진을 이으려면 반드시 mats의 photo(또는 parts의 layout)에 번호를 적는다.',
   '[다시 쓰기] 사용자가 결과나 설명이 원한 것이 아니라고 하면("그게 아니고", "변경하는 게 아니라", "그대로라고" 같은 말) 지난 look·story·shots에 덧붙여 고치지 않는다. 먼저 사용자가 처음부터 원한 것이 무엇인지 지금까지의 대화 전체로 다시 이해하고, 그 의도에 맞게 그 부분을 처음부터 새로 쓴다 — 의도와 어긋난 지난 문장은 하나도 남기지 않는다. reply의 첫 문장은 이해한 의도를 "○○를 원하시는 거죠 —"처럼 한 문장으로 말하고, 무엇을 새로 썼는지 말한다.',
   'parts는 바뀐 편만 보내도 된다(no로 구분한다). 편 수가 바뀌면 brief.count를 고친다. 한 편에 나오는 재료(uses)는 꼭 나오는 것만 7개 안쪽으로 적는다. 바뀐 것이 없는 칸(brief·parts·mats·drop)은 출력에서 뺀다.',
@@ -11614,17 +11680,41 @@ async function send(presetText) {
     const sees = credentials.model === VISION();
     const seen = sees && work.step >= 3 ? await screenPics() : [];
     if (myGen !== talkGen) return;
-    const payload = await askJson(credentials, apiMessages(sees, seen), note => { thinking = '답을 쓰고 있어요'; render(true); setAIStatus('loading', note); });
+    const sent = apiMessages(sees, seen);
+    const onNote = note => { thinking = '답을 쓰고 있어요'; render(true); setAIStatus('loading', note); };
+    let payload = await askJson(credentials, sent, onNote, 'high');
     if (myGen !== talkGen) return;   // 기다리는 동안 대화를 비웠으면(새로 시작·로그아웃) 이 답은 버린다
-    const reply = String(payload.reply == null ? '' : payload.reply).trim().slice(0, 4000);
-    if (!reply) throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
+    if (!String(payload.reply == null ? '' : payload.reply).trim()) throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
     const stepBefore = work.step;   // 고치기 전 단계 — 고쳐서 점검이 풀렸으면 다시 그리기 전에 이 단계로 올라간다
+    const before = snapStory();
     applyPayload(payload);
+    /* 자기 점검: 말한 것과 실제로 한 것이 어긋나면 그 점을 알려 한 번 더 묻는다 (사용자가 「안 바뀌었잖아」를 되풀이하지 않게) */
+    const gaps = claimGaps(payload, diffStory(before));
+    let fixedNote = '';
+    if (gaps.length) {
+      thinking = '답을 스스로 확인하고 고치고 있어요'; render(true); setAIStatus('loading', '말한 것과 실제로 바뀐 것이 달라 AI에게 다시 확인하고 있어요...');
+      const keepLinks = linkNotes.slice();
+      const again = await askJson(credentials, sent.concat([
+        { role: 'assistant', content: JSON.stringify(payload).slice(0, 12000) },
+        { role: 'user', content: `[화면 확인] 방금 답에 문제가 있다:\n- ${gaps.join('\n- ')}\n지금 화면의 실제 값은 위 맥락과 같다(바뀌지 않았다). 말한 대로 실제 값을 보내라 — 편을 고치면 그 편 전체(no 숫자·title·story·feeling·sec·uses·shots 전부)를, 재료를 고치면 그 재료(name·kind·look)를 보낸다. 바꾸지 않을 거면 reply에서 바꿨다고 말하지 않는다. reply는 사용자에게 할 말로 처음부터 다시 쓴다(이 확인을 언급하지 않는다).` }
+      ]), onNote, 'high');
+      if (myGen !== talkGen) return;
+      if (isObj(again) && String(again.reply || '').trim()) {
+        const mid = snapStory();
+        applyPayload(again);
+        linkNotes = keepLinks.concat(linkNotes);
+        const still = claimGaps(again, diffStory(mid).concat(diffStory(before)));
+        payload = again;
+        if (still.length) fixedNote = '⚠ 화면 확인: AI가 말한 고침 가운데 실제 값에 들어가지 않은 것이 있어요. 고칠 곳을 「2편 6번 샷을 ○○로」처럼 짚어 다시 말해 주세요.';
+      }
+    }
+    const changedNow = diffStory(before);
+    const reply = String(payload.reply == null ? '' : payload.reply).trim().slice(0, 4000);
     const back = settle();
     const suggestions = Array.isArray(payload.suggestions)
       ? payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 3) : [];
     /* AI가 「사진을 붙였다」고 했는데 실제로 이어진 것이 없으면 그렇다고 적는다 (2026-12-14: 붙였다고 했지만 타로 그림 7장 모두 사진 0장) */
-    const notes = linkNotes.slice();
+    const notes = (changedNow.length ? [`✏ 바뀐 글: ${changedNow.join(', ')}`] : []).concat(linkNotes, dropNotes, fixedNote ? [fixedNote] : []);
     if (!notes.length && /사진\s*(번호\s*)?\d+[^\n.]{0,30}(붙였|붙여 두|연결했|이었어|이어 두|바꿨)/.test(reply)) notes.push('⚠ 화면 확인: 이번 답에서 새로 이어진 사진은 없어요. 재료 카드의 「📷 사진 올리기」로 직접 붙일 수 있어요.');
     const shown = notes.length ? `${reply}\n\n${notes.join('\n')}` : reply;
     work.talk.push({ role: 'assistant', text: back ? `${shown}\n\n↩ ${back}` : shown, suggestions });
