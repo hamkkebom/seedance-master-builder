@@ -2650,6 +2650,8 @@
               <button class="btn ghost" id="edSaveBtn" type="button" title="지금 편집 문서를 파일(편집문서.json)로 내려받습니다">💾 문서 내려받기</button>
               <button class="btn ghost" id="edUndoBtn" type="button" title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button>
               <button class="btn ghost" id="edRedoBtn" type="button" title="다시 하기 (Ctrl+Shift+Z)">↷ 다시</button>
+              <button class="btn" id="edBakeBtn" type="button" title="팀 영상 서버가 이 편집대로 영상 한 편(mp4)을 구워 줍니다. 크레딧은 들지 않습니다">🎬 완성본 굽기</button>
+              <a class="btn ghost" id="edBakeLink" hidden>⬇ 완성본 받기</a>
             </div>
             <div class="ed-status" id="edStatus" role="status" aria-live="polite"></div>
             <div class="ed-main">
@@ -17240,6 +17242,133 @@ el('edAiReply').style.whiteSpace = 'pre-line';
 el('edAiBtn').addEventListener('click', () => { ask(el('edAiInput').value).then(ok => { if (ok) el('edAiInput').value = ''; }); });
 el('edAiInput').addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); el('edAiBtn').click(); } });
 
+/* ---------------- 완성본 굽기 (팀 영상 서버의 /edit/*) ----------------
+   미리보기는 이 브라우저가 문서를 따라 틀어 줄 뿐이라 파일이 남지 않는다. 완성본은 팀 영상 서버가 같은 문서로 굽는다:
+   문서 보내기 → 서버가 말한 재료만 하나씩 올리기 → 굽기 → 진행 보기 → 받기. 크레딧은 들지 않는다.
+   문서의 재료 주소(내 PC의 폴더 경로)는 보내지 않는다 — 서버는 올라온 파일만 쓴다. */
+const BAKE_SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL.replace(/\/+$/, '') : '';
+const BAKE_PASS = /^mk1\.\d{10,16}\.[0-9a-f]{64}$/;
+const BAKE_CLIENT_KEY = 'seedanceMakerClient';   // 다른 탭과 같은 표시 (비밀이 아니다)
+let bakeJob = null;            // 굽는 중: { id, stop, ctrl(지금 보내는 요청을 끊는 것) }
+let bakeUrl = '';              // 받아 둔 완성본 (blob:)
+let bakeMemClient = '';
+function bakePass() { const box = document.getElementById('aiApiKey'); const value = String((box || {}).value || '').trim(); return BAKE_PASS.test(value) ? value : ''; }
+function bakeClient() {
+  try { const saved = localStorage.getItem(BAKE_CLIENT_KEY) || ''; if (/^[A-Za-z0-9_-]{8,64}$/.test(saved)) return saved; } catch (error) { /* 아래에서 만든다 */ }
+  if (!bakeMemClient) { const bytes = new Uint8Array(16); crypto.getRandomValues(bytes); bakeMemClient = Array.from(bytes, x => x.toString(16).padStart(2, '0')).join(''); }
+  try { localStorage.setItem(BAKE_CLIENT_KEY, bakeMemClient); } catch (error) { /* 이 창에서만 같은 표시 */ }
+  return bakeMemClient;
+}
+async function bakeFetch(path, init, ms) {
+  const ctrl = new AbortController();
+  let late = false;
+  const timer = setTimeout(() => { late = true; ctrl.abort(); }, ms || 60000);
+  const job = init && init.job;   // 굽기 흐름의 요청은 「멈추기」가 끊을 수 있게 걸어 둔다
+  if (job) job.ctrl = ctrl;
+  const headers = Object.assign({ 'X-Helper-Token': bakePass(), 'X-Maker-Client': bakeClient() }, (init && init.headers) || {});
+  try { return await fetch(`${BAKE_SERVER}${path}`, { method: (init && init.method) || 'GET', body: init && init.body, headers, signal: ctrl.signal }); }
+  catch (error) { const e = new Error(late ? '팀 영상 서버가 너무 오래 답하지 않습니다. 잠시 뒤 다시 눌러 주세요.' : '팀 영상 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'); e.network = true; throw e; }
+  finally { clearTimeout(timer); if (job && job.ctrl === ctrl) job.ctrl = null; }
+}
+async function bakeCall(path, init, ms) {
+  const response = await bakeFetch(path, init, ms);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) { const e = new Error(data.error || `팀 영상 서버가 요청을 받지 않았습니다 (HTTP ${response.status}).`); e.status = response.status; e.code = data.code || ''; throw e; }
+  return data;
+}
+async function bakeBlob(asset) {
+  const file = files.get(asset.src);
+  if (file) return file;
+  const src = srcOf(asset);
+  if (!src) throw new Error(`재료 「${asset.name}」 파일을 찾지 못했습니다. 「📂 편집 폴더 열기」로 재료 폴더를 이어 주세요.`);
+  let response;
+  try { response = await fetch(src); } catch (error) { throw new Error(`재료 「${asset.name}」 파일을 읽지 못했습니다.`); }
+  if (!response.ok) throw new Error(`재료 「${asset.name}」 파일을 읽지 못했습니다 (HTTP ${response.status}).`);
+  return response.blob();
+}
+const bakeWait = ms => new Promise(resolve => setTimeout(resolve, ms));
+function bakeButton() {
+  el('edBakeBtn').textContent = bakeJob ? '■ 굽기 멈추기' : '🎬 완성본 굽기';
+  el('edBakeBtn').classList.toggle('ghost', !!bakeJob);
+}
+async function bake() {
+  if (bakeJob) return false;
+  if (!total()) { status('error', '구울 것이 없습니다. 영상이나 소리 조각을 먼저 놓아 주세요.'); return false; }
+  if (!BAKE_SERVER || location.protocol === 'file:') { status('error', '완성본 굽기는 웹 주소로 연 메이커에서 팀 영상 서버로 합니다 (파일로 연 메이커에서는 쓸 수 없습니다).'); return false; }
+  if (!bakePass()) { status('error', '완성본을 구우려면 시작 화면에서 비밀번호로 로그인해 주세요 (팀 영상 서버가 굽습니다).'); return false; }
+  const job = { id: '', stop: false, ctrl: null };
+  bakeJob = job; bakeButton();
+  const call = (path, init, ms) => bakeCall(path, Object.assign({ job }, init), ms);
+  const link = el('edBakeLink');
+  link.hidden = true;
+  const stopped = () => { if (job.stop) { const e = new Error('굽기를 멈췄습니다.'); e.stopped = true; throw e; } };
+  try {
+    status('', '팀 영상 서버를 확인하는 중…');
+    const health = await call('/health', undefined, 20000);
+    if (!Array.isArray(health.features) || !health.features.includes('edit-render')) throw new Error('팀 영상 서버가 아직 완성본 굽기를 지원하지 않습니다 (서버 배포 전). 관리자에게 알려 주세요.');
+    if (health.auth !== 'ok') throw new Error(health.auth === 'expired' ? '로그인한 지 12시간이 지났습니다. 다시 로그인한 뒤 눌러 주세요.' : '로그인 확인이 되지 않았습니다. 다시 로그인한 뒤 눌러 주세요.');
+    const doc = JSON.parse(JSON.stringify(store.doc));
+    const title = doc.title;
+    Object.keys(doc.assets).forEach(id => { const a = doc.assets[id]; doc.assets[id] = { kind: a.kind, name: a.name, hasAudio: a.hasAudio }; });
+    const begun = await call('/edit/begin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(doc) });
+    job.id = begun.id;
+    stopped();
+    for (let i = 0; i < begun.need.length; i++) {
+      const item = begun.need[i];
+      const asset = store.doc.assets[item.asset];
+      if (!asset) throw new Error('굽는 사이 편집의 재료가 바뀌었습니다. 다시 눌러 주세요.');
+      const blob = await bakeBlob(asset);
+      if (begun.maxBytes && blob.size > begun.maxBytes) throw new Error(`재료 「${asset.name}」이 너무 큽니다 (${Math.round(blob.size / 1048576)}MB). 재료 하나는 ${Math.round(begun.maxBytes / 1048576)}MB까지 올릴 수 있습니다.`);
+      status('', `재료 올리는 중 ${i + 1}/${begun.need.length} — ${asset.name} (${Math.max(1, Math.round(blob.size / 1048576))}MB)`);
+      for (let tries = 0; ; tries++) {
+        try { await call(`/edit/asset?id=${job.id}&n=${item.n}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob }, 290000); break; }
+        catch (error) { if (job.stop || error.code !== 'busy' || tries >= 8) throw error; status('', `다른 분이 재료를 올리는 중이라 차례를 기다립니다 — ${asset.name}`); await bakeWait(5000); }   // 올리는 자리는 하나다
+      }
+      stopped();
+    }
+    await call(`/edit/start?id=${job.id}`, { method: 'POST' });
+    const swapped = (begun.fonts || []).map(f => `${f.from} → ${f.to}`).join(', ');
+    let misses = 0;
+    for (;;) {
+      stopped();
+      let state;
+      try { state = await call(`/edit/status?id=${job.id}`, undefined, 20000); misses = 0; }
+      catch (error) { if (!error.network || ++misses > 10) throw error; await bakeWait(3000); continue; }   // 잠깐 끊긴 것은 기다린다
+      if (state.state === 'failed') throw new Error(state.error || '완성본을 굽지 못했습니다.');
+      if (state.state === 'done') break;
+      status('', state.state === 'queued' ? `굽는 차례를 기다리는 중 (앞에 ${state.ahead || 1}개)…` : `굽는 중 ${state.percent || 0}%${swapped ? ` — 서버에 없는 글꼴은 바꿔 굽습니다: ${swapped}` : ''}`);
+      await bakeWait(2000);
+    }
+    status('', '다 구웠습니다. 완성본을 받는 중…');
+    const response = await bakeFetch(`/edit/file?id=${job.id}`, { job }, 600000);
+    if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.error || `완성본을 받지 못했습니다 (HTTP ${response.status}).`); }
+    const blob = await response.blob();
+    stopped();
+    if (bakeUrl) URL.revokeObjectURL(bakeUrl);
+    bakeUrl = URL.createObjectURL(blob);
+    link.href = bakeUrl;
+    link.download = `${String(title || '완성본').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '완성본'}.mp4`;
+    link.hidden = false;
+    link.click();
+    status('ok', `완성본을 구웠습니다 (${Math.max(1, Math.round(blob.size / 1048576))}MB). 내려받기가 안 떴으면 「⬇ 완성본 받기」를 누르세요.${swapped ? ` 글꼴 바꿈: ${swapped}` : ''}`);
+    return true;
+  } catch (error) {
+    if (job.id && error.code !== 'edit_gone') bakeFetch(`/edit/cancel?id=${job.id}`, { method: 'POST' }, 15000).catch(() => {});   // 서버에 남은 것을 치운다 (멈춘 때도 — 번호를 받기 전에 멈췄을 수 있다)
+    if (job.stop) status('', '굽기를 멈췄습니다.'); else status('error', error.message || '완성본을 굽지 못했습니다.');
+    return false;
+  } finally {
+    bakeJob = null; bakeButton();
+  }
+}
+function stopBake() {
+  const job = bakeJob;
+  if (!job || job.stop) return;
+  job.stop = true;
+  status('', '굽기를 멈추는 중…');
+  if (job.ctrl) job.ctrl.abort();   // 올리던 것 · 받던 것을 바로 끊는다 (서버의 작업은 bake 의 끝에서 치운다)
+}
+el('edBakeBtn').addEventListener('click', () => { if (bakeJob) stopBake(); else bake(); });
+
 /* ---------------- 자리 잡기 · 탭 등록 ---------------- */
 function layout() {
   const header = document.querySelector('header');
@@ -17253,6 +17382,7 @@ new MutationObserver(() => { if (panel.hidden && playing) pause(); }).observe(pa
 
 window.MakerEdit = Object.freeze({
   getDoc: () => JSON.parse(JSON.stringify(store.doc)),
+  bake, stopBake,
   run: (commands, meta) => { const entry = store.run(commands, Object.assign({ by: 'AI' }, meta)); return { label: entry.label, did: entry.did }; },
   undo: () => store.undo().label,
   redo: () => store.redo().label,

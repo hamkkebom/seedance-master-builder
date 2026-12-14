@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { collectErrors, openMaker } from './helpers.js';
 
-test('메이커가 오류 없이 열리고 탭 5개(자유대화·업그레이드·콘티·음악·생성 결과)가 순서대로 등록된다', async ({ page }) => {
+test('메이커가 오류 없이 열리고 탭 6개(자유대화·업그레이드·콘티·음악·생성 결과·편집)가 순서대로 등록된다', async ({ page }) => {
   const errors = collectErrors(page);
   await openMaker(page);
   expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'upgrade', 'board', 'music', 'results', 'edit']);

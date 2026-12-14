@@ -163,6 +163,8 @@ export function loadConfig(env) {
     cli: { command: findCli(env), prefixArgs: [], expectedVersion: given(env, 'SEEDANCE_HF_CLI_VERSION') },
     // 앞 편 영상의 끝부분을 자르는 프로그램. 켤 때 한 번 실행해 보고, 되면 /health 의 features 에 'prev-ref' 를 넣는다
     ffmpeg: given(env, 'SEEDANCE_FFMPEG') || 'ffmpeg',
+    // 완성본 굽기의 자막 글꼴 폴더. 비우면 시스템 글꼴을 쓴다 (서버 이미지는 글꼴을 시스템에 깔아 둔다 — 개발 PC 에서만 넣는다)
+    editFontsDir: given(env, 'SEEDANCE_EDIT_FONTS_DIR') ? path.resolve(given(env, 'SEEDANCE_EDIT_FONTS_DIR')) : '',
     account,
     workspace: given(env, 'SEEDANCE_HF_WORKSPACE'),
     limits: {
@@ -213,6 +215,7 @@ export function makeConfig(overrides = {}) {
     drainSeconds: 20,
     seedSecret: '',
     configIssues: [],
+    editFontsDir: '',
     ffmpeg: '',   // 시험은 진짜 ffmpeg 를 찾지 않는다 (앞 편 영상 시험은 가짜 실행기를 끼운다)
     ...overrides,
     dataDir: path.resolve(String(overrides.dataDir)),
