@@ -559,3 +559,83 @@ test('콘티 탭: 목소리 교체(8단계)는 팀 영상 서버에서만 — �
   await expect(page.locator('#sbStage button', { hasText: '목소리 만들기' })).toHaveCount(0);
   await expect(page.locator('#sbGo')).toBeDisabled();
 });
+
+/* 2026-12-14 마담K 작업 기록에서 나온 것: 「점검대로 고치기」를 여섯 번 눌렀다 — 고친 뒤 점검을 다시 돌리지 않아,
+   AI는 점검 결과 없이 같은 고치기를 되풀이했다. 고치면 화면이 바로 다시 점검하고, 통과하면 전에 가 있던 단계로 올라간다 */
+test('콘티 탭: 점검대로 고치면 바로 다시 점검하고, 통과하면 전에 가 있던 단계로 돌아간다 · 다시 점검할 때 지난 문제를 함께 보낸다', async ({ page }) => {
+  await openWebMaker(page);
+  await fakeHelper(page);
+  const fixed = { ...PART1, shots: [PART1.shots[0], PART1.shots[1], { ...PART1.shots[2], what: '순자가 휴대폰을 귀에 대고 1초 숨을 고른다.' }] };
+  const ai = await fakeAI(page, {
+    chat: [{ reply: '1편 샷 3에 숨 고르는 1초를 넣었어요.', suggestions: [], parts: [fixed] }],
+    audits: [{ gaps: [{ part: 1, shot: 3, item: '대사 간격', problem: '전화를 받자마자 말한다', fix: '귀에 대고 1초 쉰다' }] }, { gaps: [] }]
+  });
+  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
+  await page.click('#aiTabBoard');
+  await page.evaluate(({ brief, part, mats }) => { window.__sbTest.set({ step: 2, view: 2, peak: 4, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats }); }, { brief: BRIEF, part: PART1, mats: MATS });
+  await page.locator('#sbStage .sb-audit button', { hasText: '빈 구간 점검' }).click();
+  await expect(page.locator('#sbStage .sb-audit')).toContainText('빈 구간 1곳');
+  expect(ai.audit[0].messages[1].content).not.toContain('"prev"');
+  await page.locator('#sbStage .sb-audit button', { hasText: '점검대로 고치기' }).click();
+  /* 다시 누르지 않아도 화면이 점검을 돌린다 — 지난 문제를 같이 보내 새 트집이 나오지 않게 한다 */
+  await expect.poll(() => ai.audit.length).toBe(2);
+  expect(JSON.parse(ai.audit[1].messages[1].content).prev).toEqual([{ part: 1, shot: 3, item: '대사 간격', problem: '전화를 받자마자 말한다' }]);
+  await expect(page.locator('#sbChatLog')).toContainText('빈 구간 점검을 통과했어요');
+  /* 4단계까지 갔던 작업 — 재료 그림이 아직 없으니 3단계까지만 올라간다 */
+  await expect(page.locator('#sbChatLog')).toContainText('빈 구간 점검을 다시 통과해 3단계(재료 그림)로 돌아왔어요');
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('3재료 그림');
+  /* 대화 AI 규칙: 안팎 위치를 적고, 점검 결과 없이 같은 고치기를 되풀이하지 않는다 */
+  expect(ai.chat[0].messages[0].content).toContain('누가 안쪽·바깥쪽에 있는지');
+  expect(ai.chat[0].messages[0].content).toContain('같은 고치기를 되풀이하지 말고');
+  expect(ai.audit[0].messages[0].content).toContain('6. 안팎 위치');
+});
+
+test('콘티 탭: 점검대로 두 번 고쳐도 빈 구간이 남으면 「이대로 진행」으로 넘어가도 된다고 알려 준다', async ({ page }) => {
+  await openWebMaker(page);
+  await fakeHelper(page);
+  const gap = { part: 1, shot: 3, item: '대사 간격', problem: '전화를 받자마자 말한다', fix: '귀에 대고 1초 쉰다' };
+  const ai = await fakeAI(page, {
+    chat: [
+      { reply: '고쳤어요.', suggestions: [], parts: [{ ...PART1, title: '아침 1' }] },
+      { reply: '또 고쳤어요.', suggestions: [], parts: [{ ...PART1, title: '아침 2' }] }
+    ],
+    audits: [{ gaps: [gap] }, { gaps: [gap] }, { gaps: [gap] }]
+  });
+  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
+  await page.click('#aiTabBoard');
+  await page.evaluate(({ brief, part, mats }) => { window.__sbTest.set({ step: 2, view: 2, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats }); }, { brief: BRIEF, part: PART1, mats: MATS });
+  await page.locator('#sbStage .sb-audit button', { hasText: '빈 구간 점검' }).click();
+  await expect(page.locator('#sbStage .sb-audit')).toContainText('빈 구간 1곳');
+  await page.locator('#sbStage .sb-audit button', { hasText: '점검대로 고치기' }).click();
+  await expect.poll(() => ai.audit.length).toBe(2);
+  await expect(page.locator('#sbChatLog .ai-msg').last()).not.toContainText('이대로 진행');
+  await page.locator('#sbStage .sb-audit button', { hasText: '점검대로 고치기' }).click();
+  await expect.poll(() => ai.audit.length).toBe(3);
+  await expect(page.locator('#sbChatLog')).toContainText('벌써 2번 고쳤어요 — 보기에 괜찮으면 「이대로 진행」으로 넘어가도 돼요.');
+});
+
+test('콘티 탭: 대화 기록 번호는 작업과 함께 남아 새로 고쳐도 같은 기록에 이어 쓴다', async ({ page }) => {
+  await openWebMaker(page);
+  await fakeHelper(page);
+  await fakeAI(page, { chat: [{ reply: '좋아요.', suggestions: [] }, { reply: '네.', suggestions: [] }] });
+  const spy = () => { window.__starts = []; window.SeedanceConvoLog = { save(tab, d) { window.__starts.push(d.start); }, event() {}, claim() {}, active() { return true; } }; };
+  await page.evaluate(spy);
+  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
+  await page.click('#aiTabBoard');
+  await page.fill('#sbChatInput', '할머니 영상');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('좋아요.');
+  const first = await page.evaluate(() => window.__starts.filter(Boolean).at(-1));
+  expect(first).toBeTruthy();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceBoardWork')).convo)).toBe(first);
+  await page.reload();
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await passGate(page);
+  await page.evaluate(spy);
+  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
+  await page.click('#aiTabBoard');
+  await page.fill('#sbChatInput', '24초로');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('네.');
+  expect(await page.evaluate(() => window.__starts.filter(Boolean).at(-1))).toBe(first);
+});
