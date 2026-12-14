@@ -9589,7 +9589,7 @@ const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const txt = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
 
 let ready = false, boards = [], pollTimer = null, busy = false, thinking = '', failedText = null;
-let listSeq = 0, session = 0, talkGen = 0, convoId = '';
+let listSeq = 0, session = 0, talkGen = 0;
 let vids = [], vidsLoaded = false, health = null;   // 영상 목록(/list) · 그 목록을 한 번이라도 받았는가 · 마지막으로 받은 /health
 const frameCache = new Map();                // 영상 작업 번호 → 그 영상의 마지막 장면 (data URL)
 const voiceUrls = new Map();                 // 목소리 작업 번호 → 목소리 입힌 영상 (objectURL — 최근 셋만)
@@ -9605,9 +9605,10 @@ let photos = [];
 let work = blankWork();
 
 function blankWork() {
-  return { v: 1, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, layouts: {}, prompts: {}, videos: {}, res: '720p', tested: false, voices: {}, dubs: {}, talk: [] };
+  return { v: 1, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, layouts: {}, prompts: {}, videos: {}, res: '720p', tested: false, voices: {}, dubs: {}, talk: [], peak: 1, convo: '', fixRounds: 0 };
 }
 function saveWork() {
+  work.peak = Math.max(Math.round(Number(work.peak)) || 1, work.step);   // 가 본 가장 높은 단계 — 점검을 다시 통과하면 여기까지 다시 올라간다
   try { localStorage.setItem(WORK_KEY, JSON.stringify(Object.assign({}, work, { talk: work.talk.slice(-80) }))); } catch (e) { /* 저장 없이 이 탭에서만 */ }
 }
 function loadWork() {
@@ -9628,6 +9629,9 @@ function loadWork() {
     work.dubs = isObj(saved.dubs) ? saved.dubs : {};
     work.step = Math.min(OPEN_STEPS, Math.max(1, Math.round(Number(saved.step)) || 1));
     work.view = Math.min(work.step, Math.max(1, Math.round(Number(saved.view)) || work.step));
+    work.peak = Math.min(OPEN_STEPS, Math.max(work.step, Math.round(Number(saved.peak)) || work.step));
+    work.convo = typeof saved.convo === 'string' ? saved.convo.slice(0, 40) : '';
+    work.fixRounds = Math.max(0, Math.round(Number(saved.fixRounds)) || 0);
   } catch (e) { work = blankWork(); }
 }
 /* 사진은 브라우저의 큰 저장 칸(IndexedDB)에 둔다 — 작은 저장 칸(localStorage, 모든 탭이 5MB 를 나눠 씀)은 사진 몇 장이면 넘쳐
@@ -10428,6 +10432,7 @@ const WRITER_RULES = [
   '- shots: 입력의 샷과 같은 수, 같은 시간. cut은 앞 샷에서 넘어오는 방법으로 "hard cut"·"dissolve"·"seamlessly continue" 중 하나(시간이 흐른 곳은 dissolve).',
   '- shots의 text: 구도·렌즈·카메라 용어를 쓰지 않고 행동과 감정을 쓴다. 감정은 "긴장한다"가 아니라 몸의 반응(눈동자가 작아진다, 침을 삼킨다)으로 쓴다. 수량과 등장 시점을 못 박는다("one box, only in this shot"). 휴대폰 화면·문서·간판이 보이는 샷마다 그 면이 completely blank라고 쓴다. 나중에 글자를 얹을 물건은 정면·움직임 최소로 둔다. 소리가 없어야 하는 샷은 "complete silence, no murmur"라고 쓴다.',
   '- 대사: `이름 says (말투): "{L1}"` 꼴로 쓰고, 대사 글자 대신 입력에 붙은 번호표({L1}, {L2} …)를 그대로 넣는다. 번호표는 하나도 빠뜨리지 않고 한 번씩만 쓴다. 대사를 번역하거나 고쳐 쓰지 않는다.',
+  '- 문·창·차처럼 안팎이 나뉘는 샷은 인물마다 어느 쪽(inside / outside)에 있는지, 누가 열고 누가 들어가는지, 화면이 어느 쪽에서 보는지 못 박고, 하지 않는 움직임도 쓴다(예: "Madame K opens the door from inside; the client stays outside on the landing and does not come out of the room").',
   '- 마지막 샷은 정면에서 잡고 유지한다고 쓴다("… seen from the front, hold").',
   '- sfx: 효과음 한두 문장. music: 배경음악이 들고 나는 흐름 한 문장(없으면 "no music"). 효과음과 배경음악은 자유롭게 넣어도 된다.'
 ].join('\n');
@@ -11339,12 +11344,14 @@ async function askJson(credentials, messages, onNote) {
   return null;
 }
 const AUDIT_RULES = [
-  '너는 영상 이야기의 빈 구간을 찾는 점검자다. 입력은 영상의 기획과 편별 줄거리·샷 목록이다. 아래 다섯 가지만 보고, 문제가 있는 곳만 json으로 보고한다. 문제가 없으면 gaps를 빈 배열로 둔다. 트집을 잡지 않는다 — 보는 사람이 실제로 이상하게 느낄 곳만.',
+  '너는 영상 이야기의 빈 구간을 찾는 점검자다. 입력은 영상의 기획과 편별 줄거리·샷 목록이다. 아래 여섯 가지만 보고, 문제가 있는 곳만 json으로 보고한다. 문제가 없으면 gaps를 빈 배열로 둔다. 트집을 잡지 않는다 — 보는 사람이 실제로 이상하게 느낄 곳만.',
   '1. 원인 행동: 감정이 바뀌는 지점마다 그 원인이 되는 행동이 화면에 몇 초 이상 있는가.',
   '2. 대사 간격: 대사와 대사 사이 간격이 현실적인가(한 샷에 말이 너무 많거나, 대답이 너무 빨리 붙지 않는가).',
   '3. 길이: 사용자가 말한 전체 길이를 임의로 줄이지 않았는가.',
   '4. 긴장감: 결과를 미리 알려 긴장감을 깨는 장면이 없는가.',
   '5. 편 이음: 앞 편의 끝과 다음 편의 처음이 이어지는가(꺼진 것이 다시 나오지 않는가).',
+  '6. 안팎 위치: 문·창·차처럼 안팎이 나뉘는 곳에서 샷마다 누가 안쪽·바깥쪽에 있는지, 누가 열고 누가 들어가는지가 글에 분명하고 앞 샷과 이어지는가(밖에 있던 사람이 갑자기 안에서 나오지 않는가).',
+  '입력에 prev(지난 점검에서 낸 문제)가 있으면: 고쳐졌으면 다시 내지 않는다. 같은 곳을 말만 바꿔 다시 내지 않는다. 지난번에 문제 삼지 않은 곳은 크게 어긋난 것이 아니면 새로 문제 삼지 않는다 — 고칠 때마다 새 트집이 나와 끝나지 않으면 안 된다.',
   '{"gaps":[{"part":1,"shot":3,"item":"원인 행동","problem":"무엇이 문제인지 한 문장","fix":"어떻게 고칠지 한 문장"}]}'
 ].join('\n');
 async function audit() {
@@ -11356,13 +11363,16 @@ async function audit() {
   busy = true;
   await runAIJob(async () => {
     setAIStatus('loading', '이야기의 빈 구간을 점검하고 있습니다...');
-    const out = await askJson(credentials, [{ role: 'system', content: AUDIT_RULES }, { role: 'user', content: JSON.stringify({ brief: work.brief, parts: work.parts }) }], note => setAIStatus('loading', note));
+    const prev = work.audit && work.audit.gaps.length ? work.audit.gaps.map(gap => ({ part: gap.part, shot: gap.shot, item: gap.item, problem: gap.problem })) : [];
+    const out = await askJson(credentials, [{ role: 'system', content: AUDIT_RULES }, { role: 'user', content: JSON.stringify(prev.length ? { brief: work.brief, parts: work.parts, prev } : { brief: work.brief, parts: work.parts }) }], note => setAIStatus('loading', note));
     if (myGen !== talkGen || sig !== storySig()) return;
     const gaps = (Array.isArray(out.gaps) ? out.gaps : []).filter(isObj).map(gap => ({
       part: Math.round(Number(gap.part)) || 0, shot: Math.round(Number(gap.shot)) || 0, item: txt(gap.item, 20), problem: txt(gap.problem, 240), fix: txt(gap.fix, 240)
     })).filter(gap => gap.problem).slice(0, 12);
     work.audit = { sig, gaps, at: Date.now(), skipped: false };
-    work.talk.push({ role: 'assistant', text: gaps.length ? `빈 구간 점검에서 ${gaps.length}곳이 나왔어요. 위에서 확인하고 「점검대로 고치기」를 누르거나, 고칠 방향을 말해 주세요.` : '빈 구간 점검을 통과했어요. 이야기가 마음에 들면 아래 확인 단추로 재료 그림 단계로 넘어가요.', suggestions: [] });
+    if (!gaps.length) work.fixRounds = 0;
+    const tired = gaps.length && work.fixRounds >= 2 ? ` 벌써 ${work.fixRounds}번 고쳤어요 — 보기에 괜찮으면 「이대로 진행」으로 넘어가도 돼요.` : '';
+    work.talk.push({ role: 'assistant', text: gaps.length ? `빈 구간 점검에서 ${gaps.length}곳이 나왔어요. 위에서 확인하고 「점검대로 고치기」를 누르거나, 고칠 방향을 말해 주세요.${tired}` : '빈 구간 점검을 통과했어요. 이야기가 마음에 들면 아래 확인 단추로 재료 그림 단계로 넘어가요.', suggestions: [] });
     setAIStatus(gaps.length ? 'default' : 'success', gaps.length ? `빈 구간 ${gaps.length}곳을 찾았어요.` : '빈 구간이 없어요.');
   }, [credentials.apiKey], { onStart() { thinking = '이야기의 빈 구간을 점검하고 있어요'; render(true); }, onFinally() { busy = false; thinking = ''; saveWork(); render(); } });
 }
@@ -11402,7 +11412,9 @@ const RULES = [
   '화면 단추의 이름과 위치를 지어내지 않는다. 단계를 넘기는 단추는 대화 입력칸 바로 아래의 「✓ ○○ 확인 — ○○로」 단추다. 그 밖의 단추(그리기·점검·프롬프트 쓰기·영상 만들기)는 화면 위쪽 단계 칸에 있다. 사용자가 묻지 않은 다른 할 일(예: 점검대로 고치기)을 답마다 되풀이하지 않는다 — 한 번만 말한다.',
   '[1 기획] brief: what(전하려는 내용), look(그림체 — 예: "극장용 3D 애니메이션", "실사 영화"), ratio("16:9"·"9:16"·"1:1"), total(전체 길이, 초), count(편 수). 빠진 것만 한 번에 한두 개 묻고, 정해지면 더 캐묻지 않는다.',
   '[2 이야기] 편마다 no, title, story(줄거리 두세 문장), feeling(그 편의 감정 흐름 한 문장), sec(그 편 길이 — 45 이하, 모든 편의 합이 total), uses(그 편에 나오는 재료 이름들), shots. shots는 0초부터 sec까지 빈틈·겹침 없이 잇고 한 샷은 3~6초다. 샷의 what에는 구도·렌즈가 아니라 화면에 보이는 행동과 감정을 쓴다 — "긴장한다" 대신 몸의 반응("침을 삼킨다"). says는 그 샷에서 하는 말 [{"who":"","text":""}]로, 한국어 그대로 쓰고 샷 길이 1초당 한글 4자 안쪽으로 한다. 내레이션은 who를 "내레이션", 노래 가사는 "노래"로 쓴다. 사용자가 준 대사·가사는 글자를 바꾸지 않는다.',
-  '이야기를 쓸 때 지킬 것: 감정이 바뀌는 곳에는 그 원인이 되는 행동을 화면에 몇 초 넣는다. 대사 사이 간격을 현실적으로 둔다. 결과를 미리 보여 긴장감을 깨지 않는다. 앞 편의 끝과 다음 편의 처음이 이어지게 한다.',
+  '이야기를 쓸 때 지킬 것: 감정이 바뀌는 곳에는 그 원인이 되는 행동을 화면에 몇 초 넣는다. 대사 사이 간격을 현실적으로 둔다. 결과를 미리 보여 긴장감을 깨지 않는다. 앞 편의 끝과 다음 편의 처음이 이어지게 한다. 문·창·차처럼 안팎이 나뉘는 곳에서는 샷마다 누가 안쪽·바깥쪽에 있는지, 누가 열고 누가 들어가는지 적는다(예: "내담자는 문 바깥 계단참에 서 있고, 마담K가 안에서 문을 연다 — 내담자는 밖에 그대로 있다") — 앞 샷과 위치가 이어지게.',
+  '[점검대로 고치기] [컨텍스트]의 「빈 구간 점검 결과」에 적힌 곳만 고친다 — 고친 뒤에는 화면이 점검을 다시 돌린다. [컨텍스트]에 지금 점검 결과가 없고 「지난 점검 결과(이미 고침)」만 있으면 이미 고친 것이다 — 같은 고치기를 되풀이하지 말고 parts를 보내지 않은 채 do:"audit"로 다시 점검한다.',
+  '[앞면·뒷면] 카드·책·간판처럼 한 물건의 두 면이 다르게 보여야 하면 "타로카드 앞면"·"타로카드 뒷면"처럼 면을 이름에 넣은 따로 된 재료로 두고, 각 look에는 그 면만 쓴다 — 다른 면의 무늬·색을 섞지 않는다. look을 새 디자인으로 바꿀 때는 예전 디자인 문장을 하나도 남기지 않는다.',
   '[재료] mats: 영상에 나오는 인물·소품·장소를 하나씩. kind("person"·"prop"·"place"), name, look(그림으로 그릴 수 있게 구체적으로 — 인물은 나이·머리·옷, 소품은 색·모양·크기, 장소는 공간·빛), voice(인물만 — 목소리 특징). 휴대폰 같은 소품도 빠뜨리지 않는다. 이야기를 쓸 때 함께 채운다. mats는 새로 넣거나 바꾼 재료만 보내도 된다(name으로 구분한다). 바꾸지 않는 재료의 글은 건드리지 않는다 — 글이 바뀌면 그림을 다시 그려야 한다. 재료를 빼려면 drop에 이름을 넣는다.',
   '[첨부] 사용자가 사진·영상·음악·글 파일을 첨부할 수 있다. 사진은 (사진N 첨부)로 번호가 붙어 함께 오고, 영상·음악은 AI가 보고 들은 내용이, 글 파일(대본·가사 등)은 그 내용이 [첨부 …] 블록으로 메시지 앞에 온다. 첨부한 것을 참고해 기획·이야기·재료를 정한다. 글 파일의 대사·가사는 글자를 바꾸지 않고 says에 그대로 쓴다. 사진 속 인물·소품·장소가 영상의 재료라면 그 재료의 photo에 사진 번호(숫자)를 적는다 — 재료 그림을 그릴 때 그 사진을 참고 사진으로 붙인다. 사진을 그 재료에서 떼려면 photo를 0으로 보낸다. 사용자가 사진을 그리지 말고 그대로 쓰라고 하거나 얼굴·모습이 사진과 똑같아야 한다고 하면 그 재료에 photo와 함께 "asis":true를 보낸다 — 그 사진이 그리지 않고 그대로 재료 그림이 되어 콘티와 영상에 붙는다(크레딧 없음). 사진을 그대로 쓸 수 없다고 말하지 않는다. 사용자는 재료 카드의 「📷 사진 올리기」로 사진을 직접 올릴 수도 있다. 사진을 이은 인물의 look에는 영상에서도 같은 것(옷·머리·장신구·나이)만 쓰고, 사진의 배경·자세·표정·조명은 쓰지 않는다 — 장면마다 바뀌는 것이라 그림과 영상을 사진 속 장면에 묶는다. 재료의 look은 사진에 보이는 모습과 맞게 쓴다. 사진·파일에 없는 것은 지어내지 않는다.',
   '[그림 보고 고치기] 3단계부터는 지금 화면의 재료 그림·콘티 그림이 [화면 그림]으로 함께 온다(그림 A, B…). 사용자가 그림을 보고 고칠 점을 말하면 그 그림을 직접 보고, 이야기·재료 설정과 어긋난 곳(인물의 옷·머리·나이·생김새, 인물 수, 소품, 장소, 샷 차례·행동·구도)과 사용자가 말한 곳을 찾는다. 그 원인이 된 글만 고친다 — 콘티면 그 편 parts의 story·shots(what), 재료 그림이면 그 재료 mats의 look. 그다음 고친 것을 다시 그린다: 콘티는 do:"boards"·targets:[편 번호], 재료 그림은 do:"draw"·targets:[재료 이름] (화면이 값을 먼저 보여 주고 확인받는다). 재료 look을 고치면 그 재료가 나오는 편의 콘티도 재료를 다시 그린 뒤 다시 그려야 한다고 말한다. reply에는 그림에서 본 문제와 무엇을 고쳤는지 짧게 말한다. 그림을 보지 못했으면(화면 그림이 없으면) 본 것처럼 말하지 않는다.',
@@ -11426,6 +11438,7 @@ function contextBlock() {
   const issues = work.parts.length ? storyIssues() : [];
   if (issues.length) lines.push(`화면이 찾은 문제(고쳐야 넘어갈 수 있다): ${issues.slice(0, 10).join(' / ')}`);
   if (a && a.gaps.length) lines.push(`빈 구간 점검 결과: ${JSON.stringify(a.gaps)}`);
+  else if (!a && work.audit && work.audit.gaps.length && work.step === 2) lines.push(`지난 점검 결과(이미 고침 — 다시 점검해야 한다): ${JSON.stringify(work.audit.gaps.map(gap => gap.problem))}`);
   if (work.step >= 4) lines.push(`콘티: ${work.parts.map(part => `${part.no}편 ${work.boards[part.no] ? '그림' : '아직'}${layoutOf(part) ? ` (구도: 사진${photoNo(layoutOf(part).id)})` : ''}`).join(', ')}`);
   lines.push('[사용자 메시지]');
   return lines.join('\n');
@@ -11489,11 +11502,12 @@ function renderSuggest(locked) {
 /* 대화 기록(독립 스크립트)에 이 탭의 대화를 넘긴다 — 실패해도 이 탭은 그대로 */
 function convoLog() {
   try {
-    if (!convoId && work.talk.length) convoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    /* 기록 번호는 작업과 함께 저장한다 — 새로 고칠 때마다 같은 대화가 새 기록으로 겹쳐 쌓이던 것 (2026-12-14 기록 273·274·286) */
+    if (!work.convo && work.talk.length) { work.convo = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); saveWork(); }
     const log = window.SeedanceConvoLog;
     if (!log) return;
     log.save('board', {
-      start: convoId,
+      start: work.convo,
       /* 첨부는 이름·크기·종류만 (files) — 사진·글 파일의 내용, AI가 영상·음악을 읽고 적은 글은 넣지 않는다 */
       messages: work.talk.map(m => { const files = fileMeta(m); return files.length ? { role: m.role, text: m.text, files } : { role: m.role, text: m.text }; }),
       final: { step: work.step, brief: work.brief, parts: work.parts, mats: work.mats.map(m => ({ kind: m.kind, name: m.name, look: m.look, voice: m.voice, photo: matPhoto(m) ? photoNo(m.photo) : 0, asis: !!(m.job && m.job.photo) })), audit: work.audit, prompts: work.prompts },
@@ -11593,6 +11607,8 @@ async function send(presetText) {
   autoGrow();
   const myGen = talkGen;
   let act = null;   // 답에 적힌 할 일 — 대화가 끝난 뒤(다른 일이 돌 수 있을 때) 한다
+  /* 점검에서 나온 곳을 고치던 중인가 — 그렇다면 고친 뒤 점검을 바로 다시 돌린다 (2026-12-14: 다시 점검하지 않아 「고쳐 줘」를 여섯 번 눌렀다) */
+  const fixing = work.step === 2 && !!work.audit && work.audit.gaps.length > 0 && !work.audit.skipped, sigBefore = storySig();
   await runAIJob(async () => {
     setAIStatus('loading', '콘티 도우미가 생각하며 답하고 있습니다...');
     const sees = credentials.model === VISION();
@@ -11632,7 +11648,17 @@ async function send(presetText) {
   if (act && myGen === talkGen) {
     try { await doAct(act); }
     catch (e) { setAIStatus('error', String(e.message || e)); }
+  } else if (fixing && myGen === talkGen && storySig() !== sigBefore) {
+    try { await recheckFix(); }
+    catch (e) { setAIStatus('error', String(e.message || e)); }
   }
+}
+/* 점검대로 고친 뒤 — 점검을 다시 돌리고, 통과하면 전에 가 있던 단계까지 다시 올라간다 */
+async function recheckFix() {
+  if (busy || AITabs.isBusy() || work.step !== 2 || !briefOk() || !work.parts.length || storyIssues().length) return;
+  work.fixRounds = (work.fixRounds || 0) + 1;
+  await audit();
+  if (auditOk() && work.peak > 2) await climbTo(work.peak);
 }
 /* ---------- 말로 부탁한 일 (do) — 화면 단추와 같은 함수를 부른다. 그리기는 값을 보여 주고 확인받은 뒤에만 ---------- */
 const ACTS = ['next', 'audit', 'draw', 'boards', 'prompts'];
@@ -11695,7 +11721,7 @@ function dropVoiceUrls() { voiceUrls.forEach(url => { try { URL.revokeObjectURL(
 function clearWork() {
   talkGen++;
   dropVoiceUrls();
-  convoId = ''; failedText = null; thinking = ''; styleRef = '';
+  failedText = null; thinking = ''; styleRef = '';
   work = blankWork();
   photos = [];
   try { localStorage.removeItem(WORK_KEY); localStorage.removeItem(PHOTO_KEY); } catch (e) { /* 그대로 */ }
