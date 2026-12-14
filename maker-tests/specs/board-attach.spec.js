@@ -345,8 +345,8 @@ test('콘티 여러 장·구도: 「여러 장」은 그 재료를 값 확인 �
   expect(asked[0]).toContain('재료 그림 3장');
   expect(asked[0]).toContain('순자(인물) 1/3, 순자(인물) 2/3, 순자(인물) 3/3');
   expect(st.chats[0].messages[0].content).toContain('[여러 장·구도]');
-  const after = await page.evaluate(() => { const m = window.__sbTest.get().mats[0]; return { job: m.job.id, alts: m.alts.map(j => j.id) }; });
-  expect(after).toEqual({ job: 'board-3', alts: ['board-2', 'board-1', 'old-1'] });
+  /* 서버가 세 번째를 받은 뒤 화면이 그 답을 적을 때까지 기다린다 */
+  await expect.poll(() => page.evaluate(() => { const m = window.__sbTest.get().mats[0]; return { job: m.job.id, alts: (m.alts || []).map(j => j.id) }; })).toEqual({ job: 'board-3', alts: ['board-2', 'board-1', 'old-1'] });
 
   /* 카드의 다른 그림 줄에서 예전 그림을 고르면 그걸 쓰고, 지금 그림은 다른 그림으로 내려간다 */
   const card = page.locator('#sbStage .sb-mat', { hasText: '순자' });
