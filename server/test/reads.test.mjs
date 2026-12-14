@@ -521,4 +521,48 @@ describe('읽기: 함께 쓰는 기억과 한 번만 띄우기', { concurrency: 
     }
     assert.ok(lists(server).every((call) => JSON.stringify(argvOf(call)) === JSON.stringify(LIST_ARGV)), '목록 인자는 언제나 같다');
   });
+
+  it('GET /list?size: 40개가 꽉 차면 more 를 알리고, 더 물으면 100개까지 받는다 — 그 밖의 값은 40개로 본다', { timeout: 60000 }, async (t) => {
+    const row = (i) => ({ id: randomUUID(), created_at: `2026-12-01T00:00:${String(i % 60).padStart(2, '0')}.000000Z`, status: 'completed', job_type: 'seedance_2_5', params: { prompt: `영상 ${i}` } });
+    const forty = Array.from({ length: 40 }, (_, i) => row(i));
+    const hundred = Array.from({ length: 100 }, (_, i) => row(i));
+    const clock = createClock(Date.parse('2026-12-01T03:00:00Z'));
+    const server = await startServer({ ...ROOMY, clock, scenario: { 'generate list': { out: forty } } });
+    t.after(() => server.close());
+    await warm(server);
+    const BIG = ['generate', 'list', '--video', '--size', '100'];
+    const first = ok(await list(server), '꽉 찬 40개');
+    assert.equal(first.json.items.length, 40);
+    assert.equal(first.json.more, true, '물은 만큼 꽉 찼으면 더 있을 수 있다');
+    // 메이커 밖에서 만든 영상(다른 모델)이 섞여 화면에 보이는 수가 줄어도, 받은 줄 수가 꽉 찼으면 more 다
+    server.setScenario({ 'generate list': { out: [...forty.slice(0, 30), ...Array.from({ length: 10 }, (_, i) => ({ ...row(i), job_type: 'kling_o3_flf' }))] } });
+    clock.advance(6000);
+    const mixed = ok(await list(server), '다른 모델이 섞인 40줄');
+    assert.deepEqual([mixed.json.items.length, mixed.json.more], [30, true]);
+    // 더 묻기: 프로그램에 100개를 묻고, 최대이므로 more 는 없다
+    server.setScenario({ 'generate list': { out: hundred } });
+    server.resetCalls();
+    const big = ok(await server.request('GET', '/list?size=100'), '100개');
+    assert.equal(big.json.items.length, 100);
+    assert.equal(Object.hasOwn(big.json, 'more'), false, '최대까지 받았으면 more 칸이 없다');
+    assert.equal(big.json.full, true, '100개가 꽉 찼으면 full');
+    assert.equal(Object.hasOwn(first.json, 'full'), false);
+    assert.deepEqual(lists(server).map(argvOf), [BIG]);
+    ok(await server.request('GET', '/list?size=100'));
+    assert.equal(lists(server).length, 1, '큰 목록도 5초 동안 기억한다');
+    // 40보다 큰 수는 모두 100, 그 밖(작은 수·글자·네 자리)은 40
+    for (const [query, argv] of [['size=41', BIG], ['size=999', BIG], ['size=40', LIST_ARGV], ['size=5', LIST_ARGV], ['size=abc', LIST_ARGV], ['size=1000', LIST_ARGV], ['size=-100', LIST_ARGV], ['size=', LIST_ARGV]]) {
+      clock.advance(6000);
+      server.resetCalls();
+      ok(await server.request('GET', `/list?${query}`), query);
+      assert.deepEqual(lists(server).map(argvOf), [[...argv]], query);
+    }
+    // 덜 찬 목록에는 more 칸이 없다
+    server.setScenario({ 'generate list': { out: forty.slice(0, 39) } });
+    clock.advance(6000);
+    assert.equal(Object.hasOwn(ok(await list(server), '39개').json, 'more'), false);
+    clock.advance(6000);
+    const loose = ok(await server.request('GET', '/list?size=100'), '100개를 물었는데 39개').json;
+    assert.deepEqual([Object.hasOwn(loose, 'more'), Object.hasOwn(loose, 'full')], [false, false]);
+  });
 });

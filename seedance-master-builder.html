@@ -1986,6 +1986,7 @@
   .hf-pair input { width: 150px; font-family: var(--font-prompt); letter-spacing: .12em; text-transform: uppercase; background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 10px; }
   .hf-note { font-size: 12.5px; color: var(--muted); padding: 6px 2px; }
   .hf-note:empty { display: none; }
+  .hf-more { text-align: center; padding: 14px 2px 18px; cursor: pointer; }
   .hf-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
   .hf-card { border: 1px solid var(--border); border-radius: 12px; background: var(--panel2); overflow: hidden; display: flex; flex-direction: column; }
   .hf-media { background: #000; aspect-ratio: 16 / 9; display: grid; place-items: center; }
@@ -2563,6 +2564,7 @@
             <div class="hf-note" id="hfNote"></div>
             <div class="hf-note hf-chain" id="hfChain" role="status" hidden></div>
             <div class="hf-list" id="hfList" aria-live="polite"></div>
+            <div class="hf-note hf-more" id="hfMore" role="status"></div>
           </div>
           </div>
           <div class="ai-status" id="aiStatus" role="status" aria-live="polite" aria-atomic="true" data-state="default"></div>
@@ -14839,7 +14841,7 @@ function drawAccounts(wrap, data) {
     sel.disabled = true;
     try { await call('/accounts/select', { method: 'POST', body: JSON.stringify({ id: sel.value }) }); showToast(team ? '👤 팀이 쓸 계정을 바꿨어요' : '👤 계정을 바꿨어요'); }
     catch (e) { showToast(String(e.message || e), true); }
-    items = []; await probe(); load();
+    items = []; resetMore(); await probe(); load();
   });
   label.appendChild(sel);
   wrap.appendChild(label);
@@ -14867,7 +14869,7 @@ function drawAccounts(wrap, data) {
       rm.disabled = true;
       try { await call('/accounts/remove', { method: 'POST', body: JSON.stringify({ id: current.id }) }); showToast('계정을 뺐어요'); }
       catch (e) { showToast(String(e.message || e), true); }
-      items = []; await probe(); load();
+      items = []; resetMore(); await probe(); load();
     });
     wrap.appendChild(rm);
   }
@@ -14884,7 +14886,7 @@ function watchAdding() {
     if (data.adding && Date.now() < until) return;
     clearInterval(accountPoll);
     if (data.addError) showToast(data.addError, true); else showToast('👤 계정을 더했어요');
-    items = []; await probe(); load();
+    items = []; resetMore(); await probe(); load();
   }, window.SeedanceTestPollMs || 3000);
 }
 
@@ -14993,6 +14995,25 @@ function noticeFinished(next) {
   }
   lastStatus = new Map(next.map(item => [item.id, item.status]));
 }
+/* 목록은 처음에 최근 40개만 받는다. 서버가 「더 있다」(more)고 알리면, 화면을 끝까지 내렸을 때 100개로 다시 받는다.
+   Higgsfield 가 한 번에 주는 최대가 100개라 그 너머는 볼 수 없다. PC 도우미·옛 서버는 more 를 주지 않으므로 예전 그대로다 */
+const LIST_MORE = 100;
+let wantMore = false, listMore = false, listAll = false, listFull = false, moreFailed = false;   // 큰 목록을 받기로 했는가 · 서버가 더 있다고 했는가 · 지금 목록이 큰 목록인가 · 그 큰 목록이 꽉 찼는가 · 방금 더 불러오기에 실패했는가
+function resetMore() { wantMore = false; listMore = false; listAll = false; listFull = false; moreFailed = false; }
+function renderMore() {
+  const box = $('hfMore');
+  if (!box) return;
+  box.textContent = !canUse() || !(items.length || listMore || listFull) ? '' : listMore ? (wantMore ? '더 불러오는 중…' : moreFailed ? '⚠ 더 불러오지 못했어요 — 여기를 눌러 다시 해 보세요' : '▾ 더 보기 — 아래로 내리면 이어서 불러와요') : listFull ? `최근 ${LIST_MORE}개까지만 볼 수 있어요 (Higgsfield가 한 번에 주는 최대)` : '';
+}
+function askMore() {
+  if (!listMore || wantMore || !canUse()) return;
+  wantMore = true; moreFailed = false; renderMore(); load();
+}
+try {
+  const box = $('hfMore');
+  if (box && 'IntersectionObserver' in window) new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) askMore(); }, { rootMargin: '300px' }).observe(box);
+  if (box) box.addEventListener('click', askMore);   // 스크롤 감지가 없는 브라우저에서도 눌러서 더 본다
+} catch (e) { /* 더 보기 없이도 목록은 보인다 */ }
 let loadAgain = false;   // 불러오는 중에 또 부르면 끝난 뒤 한 번 더 (연결 직후 목록이 빠지지 않게)
 async function load(force) {
   if (loading) { loadAgain = true; return; }
@@ -15001,11 +15022,14 @@ async function load(force) {
   try {
     await probe(force === true);
     if (canUse()) {
-      try { const r = await call('/list'); if (gen === session) { items = r.items || []; noticeFinished(items); } }
-      catch (error) { const note = $('hfNote'); if (note && gen === session && canUse()) note.textContent = `목록을 불러오지 못했습니다: ${error.message || error}`; }
-    } else items = [];
+      const size = wantMore ? LIST_MORE : 0;   // 이번에 실제로 묻는 크기 (실패했을 때 무엇이 실패했는지 가린다)
+      try { const r = await call(size ? `/list?size=${size}` : '/list'); if (gen === session) { items = r.items || []; listMore = r.more === true; listAll = !!size; listFull = r.full === true; moreFailed = false; noticeFinished(items); } }
+      catch (error) { const note = $('hfNote'); if (note && gen === session && canUse()) note.textContent = `목록을 불러오지 못했습니다: ${error.message || error}`; if (gen === session && size && !listAll) { wantMore = false; moreFailed = true; } }   // 더 불러오기에 실패하면 받아 둔 목록은 그대로 두고, 눌러서 또 해 볼 수 있게
+    } else { items = []; listMore = false; listAll = false; listFull = false; }
   } finally { loading = false; }
   render();
+  renderMore();
+  if (!items.length && listMore && !moreFailed) askMore();   // 최근 40개가 모두 메이커 밖에서 만든 영상이면 보이는 게 없다 → 묻지 않고 바로 더 받는다
   updateBadge();
   schedulePoll();
   try { window.dispatchEvent(new CustomEvent('seedance:video-list')); } catch (e) { /* 무시 */ }   // 음악 탭이 편마다 완성 여부를 다시 본다
@@ -15945,7 +15969,7 @@ window.addEventListener('seedance:login', event => {
   if (FILE_MODE) return;
   const restored = !!(event.detail && event.detail.restored);   // 기억한 로그인으로 다시 열 때는 조용히
   if (SERVER) {   // 보내는 곳이 바뀌었을 수 있다 (다시 로그인 창에서 다른 방법으로 들어옴) → 지난 연결·목록은 버린다
-    session++; clearTimeout(pollTimer); items = []; lastStatus = null; pendingCreate = null;
+    session++; clearTimeout(pollTimer); items = []; lastStatus = null; pendingCreate = null; resetMore();
     helper = { found: false, paired: false, cli: false, account: null, checked: false };
   }
   if (routeMode() === 'server') {
@@ -15969,7 +15993,7 @@ window.addEventListener('seedance:logout', () => {
   if (!SERVER) return;   // 서버 주소가 없으면 예전 그대로 (도우미 연결을 유지)
   session++; clearTimeout(pollTimer); clearInterval(waitTimer); clearInterval(accountPoll);
   makeWhenReady = false; pendingCreate = null; askedWhileOff = null;
-  items = []; lastStatus = null; unseen = 0;
+  items = []; lastStatus = null; unseen = 0; resetMore();
   helper = { found: false, paired: false, cli: false, account: null, checked: true };
   window.SeedanceHF = { connected: false };
   const make = $('hfMakeBtn'); if (make) make.hidden = true;
