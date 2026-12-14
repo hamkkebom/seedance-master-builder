@@ -161,11 +161,25 @@ async function accounts(ctx) {
 
 export const isVideoJob = (x) => String(x.job_type || '').startsWith('seedance') || Object.hasOwn(MODEL_SPECS, String(x.job_type || ''));
 
+// 목록 크기: 평소 40개. 메이커가 화면을 끝까지 내리면 ?size=100 으로 한 번 더 묻는다 (Higgsfield 가 한 번에 주는 최대가 100개 — 다음 쪽은 없다)
+export const LIST_SIZE = 40;
+export const LIST_MAX = 100;
+export const listSize = (query) => (query && /^\d{1,3}$/.test(query.get('size') || '') && Number(query.get('size')) > LIST_SIZE ? LIST_MAX : LIST_SIZE);
+
+// 목록 기억 버리기 — 영상 목록은 큰 목록(100개)의 기억도 같이 버린다
+export function dropList(ctx, key) {
+  ctx.reader.invalidate(key);
+  if (key === 'list:video') ctx.reader.invalidate(`list:video:${LIST_MAX}`);
+}
+
 export async function list(ctx, call) {
-  const rows = await ctx.reader.read('list:video', ['generate', 'list', '--video', '--size', '40'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
+  const size = listSize(call.query);
+  const rows = await ctx.reader.read(size === LIST_SIZE ? 'list:video' : `list:video:${size}`, ['generate', 'list', '--video', '--size', String(size)], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
   const used = ctx.state.usage();
   return {
-    body: { items: rows.filter(isVideoJob).map((job) => withMine(ctx, call, toItem(job))), usedToday: used.video.count, dailyLimit: ctx.config.limits.videos },
+    // more = 더 큰 목록을 물으면 더 나올 수 있다 (받은 줄 수가 물은 만큼 찼고, 아직 최대가 아닐 때만 — 아니면 칸도 없다)
+    // full = 최대(100개)까지 꽉 찼다 — 그보다 오래된 것은 볼 수 없다고 메이커가 알린다
+    body: { items: rows.filter(isVideoJob).map((job) => withMine(ctx, call, toItem(job))), usedToday: used.video.count, dailyLimit: ctx.config.limits.videos, ...(size < LIST_MAX && rows.length >= size ? { more: true } : {}), ...(size === LIST_MAX && rows.length >= LIST_MAX ? { full: true } : {}) },
   };
 }
 
@@ -389,7 +403,7 @@ function settle(ctx, call, plan, entry, job, order, credits, r) {
   if (made) {
     if (!state.remember(made.id, plan.kind, call.clientTag, jobTag, order.link)) log.error('job id not saved', { job: made.id });
     known();
-    ctx.reader.invalidate(plan.listKey);   // 방금 만든 것이 다음 목록에 바로 보이게 (5초 기억을 기다리면 또 누른다)
+    dropList(ctx, plan.listKey);   // 방금 만든 것이 다음 목록에 바로 보이게 (5초 기억을 기다리면 또 누른다)
     login.touch();
     log.info('create', { kind: plan.kind, ...order.audit, job: made.id, who: call.who, client: call.clientTag, rid: call.rid, credits });
     const result = { id: made.id, status: made.status };
@@ -402,7 +416,7 @@ function settle(ctx, call, plan, entry, job, order, credits, r) {
     if (!cli.credentialsExist()) login.markLost('create');
     entry.unknown();
     ctx.accounts.noteUnknown();   // 계정 바꾸기는 지금(프로그램이 끝난 때)부터 2분 막는다 — 504 를 먼저 보냈으면 그 2분은 이미 지났을 수 있다
-    ctx.reader.invalidate(plan.listKey);   // 「목록을 먼저 보라」고 답한다 → 기억한 옛 목록을 주지 않는다
+    dropList(ctx, plan.listKey);   // 「목록을 먼저 보라」고 답한다 → 기억한 옛 목록을 주지 않는다
     log.warn('create outcome unknown', { ...seen, timedOut: r.timedOut, signal: r.signal, ...more });
     return fail(plan.unknownCode);
   };
@@ -477,7 +491,7 @@ function answerInTime(ctx, plan, entry, job, work) {
       if (job.spawned) {   // 프로그램은 계속 돈다 — 번호를 받으면 그때 등록하고, 못 받으면 나중에 목록에서 알아본다 (콘티)
         entry.unknown();
         if (plan.onUnknown) plan.onUnknown(ctx, job);
-        ctx.reader.invalidate(plan.listKey);   // 「목록을 먼저 보라」고 답한다 → 기억한 옛 목록을 주지 않는다
+        dropList(ctx, plan.listKey);   // 「목록을 먼저 보라」고 답한다 → 기억한 옛 목록을 주지 않는다
         finish(reject, fail(plan.unknownCode));
         return;
       }

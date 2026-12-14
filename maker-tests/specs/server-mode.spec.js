@@ -17,7 +17,7 @@ const job = (id, status, mine, extra = {}) => ({ id, status, mine, created_at: '
 /* 가짜 팀 영상 서버 — 받은 요청을 모두 적어 둔다 */
 async function fakeServer(page, opts = {}) {
   const st = {
-    calls: [], generate: [], boards: [], selects: [],
+    calls: [], generate: [], boards: [], selects: [], listQueries: [], list: opts.list || null,
     expired: !!opts.expired, ready: opts.ready !== false, notice: opts.notice || '',
     features: opts.features || ['video', 'board', 'board-ref'],
     items: opts.items || [], boardItems: [], active: 'main',
@@ -40,6 +40,7 @@ async function fakeServer(page, opts = {}) {
     if (url.pathname === '/account') return ok({ signedIn: true, plan: 'team', credits: cur.credits, account: cur.account, locked: true, lockedAccount: cur.account, accountOk: true, activeAccount: st.active, accountCount: st.accounts.length, workspace: '', workspaceError: '', usedToday: 3, dailyLimit: 30, secondsToday: 40, dailySeconds: 600, scope: 'team' });
     if (url.pathname === '/accounts') return ok({ items: st.accounts.map(a => ({ ...a, active: a.id === st.active })), active: st.active, max: 4, adding: false, addError: '' });
     if (url.pathname === '/accounts/select') { const b = JSON.parse(req.postData() || '{}'); st.selects.push(b.id); st.active = b.id; return ok({ ok: true, active: st.active }); }
+    if (url.pathname === '/list') { st.listQueries.push(url.search); if (st.list) return st.list(url, ok); }
     if (url.pathname === '/list') return ok({ items: typeof st.items === 'function' ? st.items() : st.items, usedToday: 3, dailyLimit: 30 });
     if (url.pathname === '/cost') return ok({ credits: new URL(req.url()).searchParams.get('model') === 'magi_2' ? 12 : 45 });
     if (url.pathname === '/storyboard/cost') return ok({ credits: 2 });
@@ -390,4 +391,70 @@ test('서버 주소를 비우면(되돌리기) 비밀번호로 로그인해도 �
   await expect(page.locator('#keyGate')).toBeVisible();
   await expect(page.locator('#sbState')).not.toContainText('로그인하면 콘티를');
   expect(st.calls).toHaveLength(0);
+});
+
+/* 생성 결과 목록: 처음엔 최근 40개. 서버가 「더 있다」고 하면 끝까지 내렸을 때 100개로 다시 받는다 (2026-12-14 사용자 제보: 30개쯤에서 끊긴다) */
+const many = n => Array.from({ length: n }, (_, i) => job(`v-${String(i).padStart(3, '0')}`, 'completed', false));
+test('생성 결과: 서버가 더 있다고 하면 아래로 내렸을 때 100개까지 이어서 불러오고, 끝에서는 한도를 알린다', async ({ page }) => {
+  const all = many(100);
+  const { st } = await setup(page, { list: (url, ok) => (url.searchParams.get('size') === '100' ? ok({ items: all, usedToday: 3, dailyLimit: 30, full: true }) : ok({ items: all.slice(0, 40), usedToday: 3, dailyLimit: 30, more: true })) });
+  await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
+  expect(st.listQueries.every(q => q === '')).toBe(true);             // 탭을 열기 전에는 큰 목록을 묻지 않는다
+  await page.click('#aiTabResults');
+  await expect(page.locator('.hf-card')).toHaveCount(40);
+  await expect(page.locator('#hfMore')).toContainText('더 보기');
+  await page.locator('#hfMore').scrollIntoViewIfNeeded();
+  await expect(page.locator('.hf-card')).toHaveCount(100);
+  await expect(page.locator('#hfMore')).toContainText('최근 100개까지만');
+  expect(st.listQueries).toContain('?size=100');
+  await expect(page.locator('.hf-card').first()).toHaveAttribute('data-id', 'v-000');   // 앞의 카드는 그대로 (다시 그리지 않는다)
+  // 새로고침해도 큰 목록을 유지한다
+  const before = st.listQueries.length;
+  await page.click('#hfRefresh');
+  await expect.poll(() => st.listQueries.length).toBeGreaterThan(before);
+  expect(st.listQueries.at(-1)).toBe('?size=100');
+  await expect(page.locator('.hf-card')).toHaveCount(100);
+});
+
+test('생성 결과: 서버가 더 있다고 하지 않으면(옛 서버·적은 목록) 큰 목록을 묻지 않고 안내도 없다', async ({ page }) => {
+  const { st } = await setup(page, { items: many(12) });
+  await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
+  await page.click('#aiTabResults');
+  await expect(page.locator('.hf-card')).toHaveCount(12);
+  await expect(page.locator('#hfMore')).toBeEmpty();
+  await page.locator('#hfList').evaluate(node => node.lastElementChild.scrollIntoView());
+  await page.waitForTimeout(600);
+  expect(st.listQueries.every(q => q === '')).toBe(true);
+});
+
+test('생성 결과: 더 불러오기에 실패하면 받아 둔 40개는 그대로 두고, 눌러서 다시 해 볼 수 있다', async ({ page }) => {
+  const all = many(100);
+  let fail = true;
+  const { st } = await setup(page, { list: (url, ok) => {
+    if (url.searchParams.get('size') !== '100') return ok({ items: all.slice(0, 40), usedToday: 3, dailyLimit: 30, more: true });
+    if (fail) return ok({ error: '잠시 뒤 다시 해 주세요.', code: 'hf_unreachable' }, 503);
+    return ok({ items: all, usedToday: 3, dailyLimit: 30 });
+  } });
+  await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
+  await page.click('#aiTabResults');
+  await expect(page.locator('.hf-card')).toHaveCount(40);
+  await page.locator('#hfMore').scrollIntoViewIfNeeded();
+  await expect.poll(() => st.listQueries.includes('?size=100')).toBe(true);
+  await expect(page.locator('#hfMore')).toContainText('더 불러오지 못했어요');
+  await expect(page.locator('.hf-card')).toHaveCount(40);
+  await page.waitForTimeout(700);
+  expect(st.listQueries.filter(q => q === '?size=100')).toHaveLength(1);   // 실패했다고 혼자 되풀이해 묻지 않는다
+  fail = false;
+  await page.click('#hfMore');
+  await expect(page.locator('.hf-card')).toHaveCount(100);
+});
+
+test('생성 결과: 최근 40개가 모두 메이커 밖에서 만든 영상이라 보이는 게 없어도, 더 있다고 하면 바로 더 받아 보여 준다 — 꽉 차지 않았으면 한도 안내는 없다', async ({ page }) => {
+  const older = many(7);
+  const { st } = await setup(page, { list: (url, ok) => (url.searchParams.get('size') === '100' ? ok({ items: older, usedToday: 3, dailyLimit: 30 }) : ok({ items: [], usedToday: 3, dailyLimit: 30, more: true })) });
+  await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
+  await page.click('#aiTabResults');
+  await expect(page.locator('.hf-card')).toHaveCount(7);
+  expect(st.listQueries).toContain('?size=100');
+  await expect(page.locator('#hfMore')).toBeEmpty();
 });
