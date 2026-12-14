@@ -48,7 +48,7 @@ for (const size of PHONES) {
     await page.setViewportSize(size);
     await openMaker(page);
     const seen = {};
-    const tabs = await page.locator('#aiTabs .ai-tab').evaluateAll(list => list.map(el => el.id));
+    const tabs = await page.locator('#aiTabs .ai-tab').evaluateAll(list => list.filter(el => getComputedStyle(el).display !== 'none').map(el => el.id));   // ✂ 편집은 휴대폰에서 내지 않는다
     expect(tabs.length).toBeGreaterThanOrEqual(5);
     for (const id of tabs) {
       await page.click('#' + id);
@@ -129,7 +129,7 @@ for (const size of PHONES) {
     const r = await page.evaluate(() => {
       const box = el => el.getBoundingClientRect();
       const shown = el => !!el && el.getBoundingClientRect().height > 0 && getComputedStyle(el).display !== 'none';
-      const tabs = Array.from(document.querySelectorAll('#aiTabs .ai-tab'));
+      const tabs = Array.from(document.querySelectorAll('#aiTabs .ai-tab')).filter(el => getComputedStyle(el).display !== 'none');   // ✂ 편집은 휴대폰에서 내지 않는다
       const menu = document.getElementById('mkMenuBtn');
       return {
         height: Math.round(box(document.querySelector('header')).height),
