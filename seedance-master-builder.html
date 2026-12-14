@@ -1630,6 +1630,13 @@
   #aiPanelChat.drop .ai-chat-log::after { content: '여기에 놓으면 사진이 첨부됩니다'; display: block; text-align: center; color: var(--accent); font-weight: 700; padding: 20px; }
   #aiPanelUpgrade.drop { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 12px; }
   #aiPanelUpgrade.drop .ai-chat-log::after { content: '여기에 놓으면 영상 A로 넣어요'; display: block; text-align: center; color: var(--accent); font-weight: 700; padding: 20px; }
+  #aiPanelBoard.drop { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 12px; }
+  #aiPanelBoard.drop .ai-chat-log::after { content: '여기에 놓으면 파일이 첨부돼요'; display: block; text-align: center; color: var(--accent); font-weight: 700; padding: 20px; }
+  .sb-doc-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 6px 4px 10px; border: 1px solid var(--color-border); border-radius: 999px; font-size: 12px; background: var(--panel2); }
+  .sb-doc-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sb-doc-chip button { appearance: none; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; }
+  .sb-mat-photo { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .sb-mat-photo img { width: 36px; height: 36px; object-fit: cover; border-radius: 5px; border: 1px solid var(--border); }
   @media (prefers-reduced-motion: reduce) { .ai-msg.typing .dots i { animation: none; opacity: .7; } }
   @media (max-width: 640px) { .chat-hint { display: none; } .chat-ready { flex-wrap: wrap; } .chat-ready #aiChatFinalizeBtn { width: 100%; justify-content: center; } }
   /* ===== 대화 정리: 안내 문구 없앰 · 상태는 오류만 · 마무리는 왼쪽 ===== */
@@ -2459,7 +2466,11 @@
             <div class="ai-chat-log" id="sbChatLog" role="log" aria-live="polite" aria-label="콘티 대화"></div>
             <div class="ai-suggest" id="sbChatSuggest" aria-label="빠른 답"></div>
             <div class="chat-composer">
+              <!-- 📎 첨부 — 따로 떨어진 스크립트(콘티 첨부)가 깨우고 채운다. 그 스크립트가 고장 나면 단추는 숨은 채로, 글 대화는 그대로 된다 -->
+              <div class="ai-attach-list" id="sbAttachList" aria-label="첨부할 파일"></div>
               <div class="ai-chat-input-row">
+                <input id="sbChatFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.mp4,.mov,.webm,.m4v,.txt,.md,.srt,.vtt,text/plain,text/markdown" multiple hidden>
+                <button class="chat-icon-btn" id="sbChatAttachBtn" type="button" title="사진·영상·음악·글 파일 첨부 (끌어다 놓기도 됨) — 사진은 AI가 보고 재료 그림의 참고 사진으로도 써요" aria-label="사진·영상·음악·글 파일 첨부" hidden>📎</button>
                 <textarea id="sbChatInput" rows="1" aria-label="메시지" aria-describedby="aiStatus" placeholder="만들 영상을 말해 주세요 — 단계마다 같이 정하고 넘어가요"></textarea>
                 <button class="btn primary" id="sbChatSendBtn" type="button" aria-label="보내기" title="보내기 (Enter) · 줄바꿈은 Shift+Enter">보내기 ↑</button>
               </div>
@@ -9577,6 +9588,12 @@ const voiceUrls = new Map();                 // 목소리 작업 번호 → 목�
 const manualFrames = new Map();              // 영상 작업 번호 → 손으로 넣은 마지막 장면 (자동으로 못 뽑을 때)
 let styleRef = '';                           // 그림체 참고 그림 (data URL — 저장하지 않는다)
 const imageCache = new Map();                // 재료 그림 작업 번호 → data URL (콘티에 붙일 때)
+/* 📎 대화에 첨부한 사진 — 사진 번호 순서대로 { id, name, size, type, data }. 대화의 말풍선은 id 만 들고(work.talk[].photos),
+   그림은 따로 저장한다(PHOTO_KEY — 안 되면 이 탭에서만). AI가 사진을 재료에 이으면(mats[].photo = id) 재료 그림을 그릴 때 참고 사진으로 붙는다.
+   첨부를 받는 칸·단추는 따로 떨어진 스크립트(콘티 첨부 — window.SeedanceBoardAttach)가 맡는다 — 그쪽이 고장 나도 이 탭은 글로 대화한다 */
+const PHOTO_KEY = 'seedanceBoardPhotos';
+const PHOTO_MAX = 8;                         // 대화 전체에 첨부할 수 있는 사진
+let photos = [];
 let work = blankWork();
 
 function blankWork() {
@@ -9603,6 +9620,55 @@ function loadWork() {
     work.step = Math.min(OPEN_STEPS, Math.max(1, Math.round(Number(saved.step)) || 1));
     work.view = Math.min(work.step, Math.max(1, Math.round(Number(saved.view)) || work.step));
   } catch (e) { work = blankWork(); }
+}
+function savePhotos() {
+  try { if (photos.length) localStorage.setItem(PHOTO_KEY, JSON.stringify(photos)); else localStorage.removeItem(PHOTO_KEY); }
+  catch (e) { /* 저장 칸이 모자라면 이 탭에서만 — 새로 고치면 사진은 이름만 남는다 */ }
+}
+function loadPhotos() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PHOTO_KEY) || '[]');
+    photos = (Array.isArray(saved) ? saved : []).filter(p => isObj(p) && typeof p.id === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(String(p.data || '')))
+      .slice(0, PHOTO_MAX).map(p => ({ id: p.id.slice(0, 40), name: txt(p.name, 120) || '사진', size: Math.max(0, Number(p.size) || 0), type: txt(p.type, 60), data: p.data }));
+  } catch (e) { photos = []; }
+}
+/* 대화에 나온 차례대로 사진 번호를 매긴다 (말풍선이 든 id 순서) — 사진N 은 AI와 화면이 같은 번호로 부른다 */
+function photoOrder() {
+  const ids = [];
+  work.talk.forEach(m => (Array.isArray(m.photos) ? m.photos : []).forEach(id => { if (!ids.includes(id)) ids.push(id); }));
+  return ids;
+}
+const photoById = id => photos.find(p => p.id === id) || null;
+const photoNo = id => photoOrder().indexOf(id) + 1;
+const photoCount = () => photoOrder().length;
+function matPhoto(m) { return m && m.photo ? photoById(m.photo) : null; }
+/* 첨부 칸에서 받은 것을 말풍선에 붙인다 — 사진은 그림을 따로 두고 id 만 */
+function takeAttach(att, userMessage) {
+  if (!isObj(att)) return;
+  const pics = (Array.isArray(att.photos) ? att.photos : []).filter(p => isObj(p) && /^data:image\//.test(String(p.data || '')));
+  const room = Math.max(0, PHOTO_MAX - photoCount());
+  if (pics.length) {
+    userMessage.photos = pics.slice(0, room).map(p => {
+      const id = `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      photos.push({ id, name: txt(p.name, 120) || '사진', size: Math.max(0, Number(p.size) || 0), type: txt(p.type, 60) || 'image/jpeg', data: p.data });
+      return id;
+    });
+    savePhotos();
+  }
+  const media = (Array.isArray(att.media) ? att.media : []).filter(m => isObj(m) && (m.kind === 'audio' || m.kind === 'video') && typeof m.text === 'string' && m.text.trim()).slice(0, 2)
+    .map(m => ({ kind: m.kind, name: txt(m.name, 120) || (m.kind === 'video' ? '영상' : '음악'), seconds: Math.max(0, Math.round(Number(m.seconds) || 0)), size: Math.max(0, Number(m.size) || 0), type: txt(m.type, 60), text: String(m.text).slice(0, 4000) }));
+  if (media.length) userMessage.media = media;
+  const docs = (Array.isArray(att.docs) ? att.docs : []).filter(d => isObj(d) && typeof d.text === 'string' && d.text.trim()).slice(0, 2)
+    .map(d => ({ name: txt(d.name, 120) || '글 파일', size: Math.max(0, Number(d.size) || 0), type: txt(d.type, 60) || 'text/plain', text: String(d.text).slice(0, 12000) }));
+  if (docs.length) userMessage.docs = docs;
+}
+/* 이 말풍선에 붙은 파일의 이름·크기·종류만 (대화 기록에는 파일 자체를 넣지 않는다) */
+function fileMeta(m) {
+  const out = [];
+  (Array.isArray(m.photos) ? m.photos : []).forEach(id => { const p = photoById(id); out.push({ name: p ? p.name : `사진${photoNo(id)}`, size: p ? p.size : 0, type: p ? p.type : 'image/jpeg' }); });
+  (Array.isArray(m.media) ? m.media : []).forEach(x => out.push({ name: x.name, size: x.size || 0, type: x.type || x.kind }));
+  (Array.isArray(m.docs) ? m.docs : []).forEach(x => out.push({ name: x.name, size: x.size || 0, type: x.type || 'text/plain' }));
+  return out;
 }
 
 /* ---------- 도우미·서버 부르기 (기존 콘티 탭과 같다) ---------- */
@@ -9739,8 +9805,14 @@ function applyPayload(payload) {
       const m = { kind: KIND_ORDER.includes(raw.kind) ? raw.kind : 'prop', name: txt(raw.name, 40), look: txt(raw.look, 500), voice: txt(raw.voice, 200) };
       if (!m.name) return;
       const at = work.mats.findIndex(old => old.name === m.name);
+      /* 참고 사진: 사진 번호가 오면 잇고, 0이면 끊고, 안 오면 그대로 둔다 (바뀐 글만 보낸 재료가 사진을 잃지 않게) */
+      const old = at === -1 ? null : work.mats[at];
+      const no = Math.round(Number(raw.photo));
+      const ids = photoOrder();
+      if (raw.photo !== undefined && raw.photo !== null && Number.isFinite(no)) { if (no >= 1 && no <= ids.length && photoById(ids[no - 1])) m.photo = ids[no - 1]; }
+      else if (old && old.photo) m.photo = old.photo;
       if (at === -1) { if (work.mats.length < 16) work.mats.push(m); }
-      else work.mats[at] = work.mats[at].job ? Object.assign(m, { job: work.mats[at].job }) : m;
+      else work.mats[at] = old.job ? Object.assign(m, { job: old.job }) : m;
     });
   }
   if (Array.isArray(payload.drop)) {
@@ -9760,7 +9832,8 @@ function usedMats(part) {
 }
 function partLines(part) { return part.shots.flatMap(shot => shot.says); }
 const storySig = () => stableJson([work.brief, work.parts]);
-const matSig = m => stableJson([work.brief.look, m.kind, m.name, m.look, m.kind === 'place' ? work.brief.ratio : '']);
+/* 참고 사진은 붙었을 때만 서명에 넣는다 — 사진 없는 지난 작업의 그림이 「다시 그려야 함」으로 바뀌지 않게 */
+const matSig = m => stableJson([work.brief.look, m.kind, m.name, m.look, m.kind === 'place' ? work.brief.ratio : ''].concat(m.photo ? [m.photo] : []));
 const boardSig = part => stableJson([work.brief.look, work.brief.ratio, part.sec, part.story, part.shots, usedMats(part).map(m => [m.name, m.job ? m.job.id : ''])]);
 const promptSig = part => {   // 그 편 + 이웃 편의 이음 샷 + 재료 이름 전체(이 편에 없어야 할 것)
   const i = work.parts.indexOf(part), prev = work.parts[i - 1], next = work.parts[i + 1];
@@ -10176,7 +10249,11 @@ function matAspect(m) { return m.kind === 'person' ? '2:3' : m.kind === 'prop' ?
 function matPrompt(m) {
   const style = `Visual style: ${work.brief.look}.`;
   const tail = 'Plain light grey seamless background, even soft studio light. No text, no letters, no labels, no watermark, no border.';
-  const ref = styleRef ? ' Follow the art style of the attached reference image (style only — do not copy its content).' : '';
+  /* 붙이는 차례: 그림체 참고 그림 → 대화에 첨부한 이 재료의 사진 (matRefs 와 같은 차례) */
+  const photo = matPhoto(m);
+  const what = m.kind === 'person' ? 'face, hairstyle, age, build and clothes' : m.kind === 'place' ? 'layout, materials, colours and light' : 'shape, colours, materials and proportions';
+  const ref = (styleRef ? ` Follow the art style of ${photo ? 'reference image 1' : 'the attached reference image'} (style only — do not copy its content).` : '')
+    + (photo ? ` ${styleRef ? 'Reference image 2' : 'The attached reference photo'} shows the real ${m.name}: match its ${what} closely, redrawn in the visual style above; do not copy its background, framing or pose.` : '');
   if (m.kind === 'person') return `Character design reference for a film production. ${style} Exactly one character: ${m.name} — ${m.look}. Full body from head to toe, standing in a relaxed neutral pose, facing the camera, neutral expression. ${tail}${ref}`;
   if (m.kind === 'place') return `Location design reference for a film production. ${style} ${m.name} — ${m.look}. A wide establishing view of the empty location: no people, no readable text or signs, no watermark, no border.${ref}`;
   return `Prop design reference for a film production. ${style} Exactly one object: ${m.name} — ${m.look}. Centered, three-quarter view, the whole object visible. Any screen or label on it is blank. ${tail}${ref}`;
@@ -10431,6 +10508,14 @@ function drawStage(locked) {
       top.appendChild(chipTone(v.text, v.tone));
       card.appendChild(top);
       card.appendChild(el('p', '', m.look + (m.voice ? ` · 목소리: ${m.voice}` : '')));
+      const pic = matPhoto(m);
+      if (pic) {
+        const line = el('div', 'sb-mat-photo');
+        const img = el('img'); img.src = pic.data; img.alt = `사진${photoNo(pic.id)}`; line.appendChild(img);
+        line.appendChild(el('span', '', `📷 사진${photoNo(pic.id)}을 참고 사진으로 붙여 그려요`));
+        line.appendChild(btn('btn ghost', '빼기', () => { delete m.photo; saveWork(); render(); }, locked));
+        card.appendChild(line);
+      }
       const btns = el('div', 'sb-row');
       btns.appendChild(btn('btn', m.job ? '다시 그리기' : '그리기', () => drawMats([m]), locked || !ready || v.text === '그리는 중'));
       if (m.job && m.job.url && m.job.sig !== matSig(m)) btns.appendChild(btn('btn ghost', '이 그림 그대로 쓰기', () => { m.job.sig = matSig(m); saveWork(); render(); }, locked));
@@ -10743,10 +10828,12 @@ async function drawJobs(title, jobs) {
   });
   if (declined) setAIStatus('default', '그리지 않았어요. 고칠 게 있으면 말씀해 주세요.');
 }
+/* 재료 그림에 붙이는 참고 그림 — 그림체 참고 그림, 대화에서 이 재료에 이은 사진 (matPrompt 가 같은 차례로 부른다) */
+function matRefs(m) { const p = matPhoto(m); return [styleRef, p ? p.data : ''].filter(Boolean); }
 function drawMats(list) {
   return drawJobs('재료 그림', list.map(m => ({
     label: `${m.name}(${KIND_KO[m.kind]})`, aspect: matAspect(m),
-    images: async () => (styleRef ? [styleRef] : []),
+    images: async () => matRefs(m),
     prompt: () => matPrompt(m),
     done(id) { m.job = { id, at: Date.now(), sig: matSig(m), url: '' }; }
   })));
@@ -11053,17 +11140,19 @@ const RULES = [
   '[2 이야기] 편마다 no, title, story(줄거리 두세 문장), feeling(그 편의 감정 흐름 한 문장), sec(그 편 길이 — 45 이하, 모든 편의 합이 total), uses(그 편에 나오는 재료 이름들), shots. shots는 0초부터 sec까지 빈틈·겹침 없이 잇고 한 샷은 3~6초다. 샷의 what에는 구도·렌즈가 아니라 화면에 보이는 행동과 감정을 쓴다 — "긴장한다" 대신 몸의 반응("침을 삼킨다"). says는 그 샷에서 하는 말 [{"who":"","text":""}]로, 한국어 그대로 쓰고 샷 길이 1초당 한글 4자 안쪽으로 한다. 내레이션은 who를 "내레이션", 노래 가사는 "노래"로 쓴다. 사용자가 준 대사·가사는 글자를 바꾸지 않는다.',
   '이야기를 쓸 때 지킬 것: 감정이 바뀌는 곳에는 그 원인이 되는 행동을 화면에 몇 초 넣는다. 대사 사이 간격을 현실적으로 둔다. 결과를 미리 보여 긴장감을 깨지 않는다. 앞 편의 끝과 다음 편의 처음이 이어지게 한다.',
   '[재료] mats: 영상에 나오는 인물·소품·장소를 하나씩. kind("person"·"prop"·"place"), name, look(그림으로 그릴 수 있게 구체적으로 — 인물은 나이·머리·옷, 소품은 색·모양·크기, 장소는 공간·빛), voice(인물만 — 목소리 특징). 휴대폰 같은 소품도 빠뜨리지 않는다. 이야기를 쓸 때 함께 채운다. mats는 새로 넣거나 바꾼 재료만 보내도 된다(name으로 구분한다). 바꾸지 않는 재료의 글은 건드리지 않는다 — 글이 바뀌면 그림을 다시 그려야 한다. 재료를 빼려면 drop에 이름을 넣는다.',
+  '[첨부] 사용자가 사진·영상·음악·글 파일을 첨부할 수 있다. 사진은 (사진N 첨부)로 번호가 붙어 함께 오고, 영상·음악은 AI가 보고 들은 내용이, 글 파일(대본·가사 등)은 그 내용이 [첨부 …] 블록으로 메시지 앞에 온다. 첨부한 것을 참고해 기획·이야기·재료를 정한다. 글 파일의 대사·가사는 글자를 바꾸지 않고 says에 그대로 쓴다. 사진 속 인물·소품·장소가 영상의 재료라면 그 재료의 photo에 사진 번호(숫자)를 적는다 — 재료 그림을 그릴 때 그 사진을 참고 사진으로 붙인다. 사진을 그 재료에서 떼려면 photo를 0으로 보낸다. 재료의 look은 사진에 보이는 모습과 맞게 쓴다. 사진·파일에 없는 것은 지어내지 않는다.',
   'parts는 바뀐 편만 보내도 된다(no로 구분한다). 편 수가 바뀌면 brief.count를 고친다. 한 편에 나오는 재료(uses)는 꼭 나오는 것만 7개 안쪽으로 적는다. 바뀐 것이 없는 칸(brief·parts·mats·drop)은 출력에서 뺀다.',
   '3단계부터 사용자가 그림을 보고 "가온 머리를 더 길게"처럼 말하면 해당 mats나 parts만 고치고, 무엇을 바꿨는지 말한 뒤 화면에서 다시 그리면 된다고 알려 준다. 콘티 그림은 영상에 붙이지 않는다 — 영상에는 재료 그림만 붙이고 콘티 내용은 프롬프트의 샷 목록 글로 옮긴다고 설명한다.',
   'reply는 일반 텍스트로 짧게 쓴다(마크다운 금지). 질문은 한 번에 한두 개. suggestions는 사용자가 바로 누를 짧은 답 0~3개.',
-  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"what":"","look":"","ratio":"16:9","total":45,"count":1},"parts":[{"no":1,"title":"","story":"","feeling":"","sec":45,"uses":["이름"],"shots":[{"from":0,"to":5,"what":"","says":[{"who":"","text":""}]}]}],"mats":[{"kind":"person","name":"","look":"","voice":""}],"drop":[]}'
+  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"what":"","look":"","ratio":"16:9","total":45,"count":1},"parts":[{"no":1,"title":"","story":"","feeling":"","sec":45,"uses":["이름"],"shots":[{"from":0,"to":5,"what":"","says":[{"who":"","text":""}]}]}],"mats":[{"kind":"person","name":"","look":"","voice":"","photo":0}],"drop":[]}'
 ].join('\n');
 function contextBlock() {
   const a = work.audit && work.audit.sig === storySig() ? work.audit : null;
   const lines = ['[컨텍스트]', `지금 단계: ${work.step} ${STEPS[work.step - 1]}`,
     `기획(brief): ${JSON.stringify(work.brief)}`,
     `이야기(parts): ${work.parts.length ? JSON.stringify(work.parts) : '없음'}`,
-    `재료(mats): ${work.mats.length ? JSON.stringify(work.mats.map(m => ({ kind: m.kind, name: m.name, look: m.look, voice: m.voice, 그림: m.job ? (m.job.url ? '그림 있음' : '그리는 중') : '아직 없음' }))) : '없음'}`];
+    `재료(mats): ${work.mats.length ? JSON.stringify(work.mats.map(m => ({ kind: m.kind, name: m.name, look: m.look, voice: m.voice, photo: matPhoto(m) ? photoNo(m.photo) : 0, 그림: m.job ? (m.job.url ? '그림 있음' : '그리는 중') : '아직 없음' }))) : '없음'}`];
+  if (photoCount()) lines.push(`첨부한 사진: ${photoCount()}장 (사진1~사진${photoCount()})`);
   const issues = work.parts.length ? storyIssues() : [];
   if (issues.length) lines.push(`화면이 찾은 문제(고쳐야 넘어갈 수 있다): ${issues.slice(0, 10).join(' / ')}`);
   if (a && a.gaps.length) lines.push(`빈 구간 점검 결과: ${JSON.stringify(a.gaps)}`);
@@ -11071,12 +11160,39 @@ function contextBlock() {
   lines.push('[사용자 메시지]');
   return lines.join('\n');
 }
-function apiMessages() {
+const MEDIA_HINT = '콘티 탭에서는 이 내용을 기획·이야기·재료(인물·소품·장소의 생김새)에 참고한다.';
+function mediaBlock(item) {
+  try { if (window.SeedanceMedia) return window.SeedanceMedia.block(item, MEDIA_HINT); } catch (e) { /* 아래 기본 모양으로 */ }
+  return `[첨부 ${item.kind === 'video' ? '영상' : '음악'} 「${item.name}」 — AI가 파일을 보고 듣고 적은 내용. ${MEDIA_HINT}]\n${item.text}\n[첨부 끝]`;
+}
+const docBlock = item => `[첨부 글 파일 「${item.name}」 — 사용자가 올린 글(대본·가사·메모 등)이다. 대사·가사는 글자를 바꾸지 않는다.]\n${item.text}\n[첨부 끝]`;
+const VISION = () => (typeof DEEPSEEK_VISION_MODEL === 'string' ? DEEPSEEK_VISION_MODEL : 'deepseek-flash');
+/* sees: 고른 모델이 사진을 볼 수 있는가 — 못 보면 사진은 번호와 이름만 글로 전한다 */
+function apiMessages(sees) {
+  const canSee = sees === undefined ? (($('aiModel') || {}).value || VISION()) === VISION() : !!sees;
   const messages = [{ role: 'system', content: RULES }];
   const turns = work.talk.filter(message => message.role === 'user' || message.role === 'assistant').slice(-30);
   turns.forEach((message, index) => {
     if (message.role === 'assistant') { messages.push({ role: 'assistant', content: JSON.stringify({ reply: message.text }) }); return; }
-    messages.push({ role: 'user', content: index === turns.length - 1 ? `${contextBlock()}\n${message.text}` : message.text });
+    let text = message.text;
+    const pics = [];
+    try {
+      const docs = (Array.isArray(message.docs) ? message.docs : []).filter(d => isObj(d) && typeof d.text === 'string');
+      const media = (Array.isArray(message.media) ? message.media : []).filter(m => isObj(m) && typeof m.text === 'string');
+      const ids = Array.isArray(message.photos) ? message.photos : [];
+      if (ids.length) {
+        const nos = ids.map(photoNo).filter(n => n > 0);
+        const label = nos.length > 1 ? `(사진${nos[0]}~사진${nos[nos.length - 1]} 첨부)` : `(사진${nos[0]} 첨부)`;
+        const missing = ids.filter(id => !photoById(id));
+        ids.forEach(id => { const p = photoById(id); if (p && canSee) pics.push(p.data); });
+        text = `${label}${!canSee ? ' — 지금 모델은 사진을 볼 수 없어 번호만 전한다' : missing.length ? ` — 그중 ${missing.map(id => `사진${photoNo(id)}`).join('·')}은 이 브라우저에 남지 않아 볼 수 없다` : ''}\n${text}`;
+      }
+      if (docs.length || media.length) text = `${media.map(mediaBlock).concat(docs.map(docBlock)).join('\n')}\n${text}`;
+    } catch (e) { /* 첨부를 못 읽어도 글은 보낸다 */ }
+    if (index === turns.length - 1) text = `${contextBlock()}\n${text}`;
+    messages.push(pics.length
+      ? { role: 'user', content: [{ type: 'text', text }].concat(pics.map(url => ({ type: 'image_url', image_url: { url } }))) }
+      : { role: 'user', content: text });
   });
   return messages;
 }
@@ -11100,11 +11216,37 @@ function convoLog() {
     if (!log) return;
     log.save('board', {
       start: convoId,
-      messages: work.talk.map(m => ({ role: m.role, text: m.text })),
-      final: { step: work.step, brief: work.brief, parts: work.parts, mats: work.mats.map(m => ({ kind: m.kind, name: m.name, look: m.look, voice: m.voice })), audit: work.audit, prompts: work.prompts },
+      /* 첨부는 이름·크기·종류만 (files) — 사진·글 파일의 내용, AI가 영상·음악을 읽고 적은 글은 넣지 않는다 */
+      messages: work.talk.map(m => { const files = fileMeta(m); return files.length ? { role: m.role, text: m.text, files } : { role: m.role, text: m.text }; }),
+      final: { step: work.step, brief: work.brief, parts: work.parts, mats: work.mats.map(m => ({ kind: m.kind, name: m.name, look: m.look, voice: m.voice, photo: matPhoto(m) ? photoNo(m.photo) : 0 })), audit: work.audit, prompts: work.prompts },
       choices: { model: ($('aiModel') || {}).value || '' }
     });
   } catch (e) { /* 기록은 덤 */ }
+}
+/* 말풍선 안의 첨부 — 사진(번호), 영상·음악(AI가 읽은 내용을 펼쳐 봄), 글 파일(내용을 펼쳐 봄) */
+function photoThumb(id) {
+  const n = photoNo(id), p = photoById(id);
+  const wrap = el('div', 'ai-thumb');
+  if (p) { const img = el('img'); img.src = p.data; img.alt = `사진${n}`; wrap.appendChild(img); }
+  else { wrap.title = '이 사진은 이 브라우저에 남지 않았어요'; wrap.appendChild(el('span', '', '📷')); }
+  wrap.appendChild(el('span', 'ai-thumb-num', String(n)));
+  return wrap;
+}
+function attachNodes(message) {
+  const out = [];
+  const ids = Array.isArray(message.photos) ? message.photos : [];
+  if (ids.length) { const row = el('div', 'ai-msg-imgs'); ids.forEach(id => row.appendChild(photoThumb(id))); out.push(row); }
+  (Array.isArray(message.media) ? message.media : []).filter(isObj).forEach(item => {
+    try { if (window.SeedanceMedia) { out.push(window.SeedanceMedia.bubble(item)); return; } } catch (e) { /* 아래 기본 모양으로 */ }
+    out.push(el('div', 'ai-media', `${item.kind === 'video' ? '🎬' : '🎵'} ${item.name}`));
+  });
+  (Array.isArray(message.docs) ? message.docs : []).filter(isObj).forEach(item => {
+    const box = el('details', 'ai-media');
+    box.appendChild(el('summary', '', `📄 ${item.name} — 첨부한 글`));
+    box.appendChild(el('div', 'ai-media-text', String(item.text || '')));
+    out.push(box);
+  });
+  return out;
 }
 function renderTalk(locked) {
   convoLog();
@@ -11113,7 +11255,12 @@ function renderTalk(locked) {
   const keepTop = log.scrollTop;
   log.textContent = '';
   if (!work.talk.length) log.appendChild(el('div', 'ai-msg assistant', OPENING));
-  work.talk.forEach(message => log.appendChild(el('div', `ai-msg ${message.role}`, message.text)));
+  work.talk.forEach(message => {
+    const bubble = el('div', `ai-msg ${message.role}`);
+    try { attachNodes(message).forEach(node => bubble.appendChild(node)); } catch (e) { /* 첨부 표시가 깨져도 글은 보인다 */ }
+    bubble.appendChild(document.createTextNode(message.text));
+    log.appendChild(bubble);
+  });
   if (!thinking && failedText !== null) {
     const note = el('div', 'ai-msg note chat-failed', '⚠ 보내지 못했습니다. 메시지는 입력칸에 그대로 있어요. ');
     const retry = el('button', 'ai-chip', '다시 보내기');
@@ -11146,11 +11293,22 @@ async function send(presetText) {
   if (busy || AITabs.isBusy()) return;
   const input = $('sbChatInput');
   const fromChip = typeof presetText === 'string';
-  const text = (fromChip ? presetText : input.value).trim();
+  /* 📎 첨부 칸(따로 떨어진 스크립트)에 넣어 둔 것 — 그 스크립트가 없거나 고장 나면 첨부 없이 보낸다 */
+  const box = window.SeedanceBoardAttach;
+  let pending = null;
+  try { pending = box && box.count() ? box.peek() : null; } catch (e) { pending = null; }
+  const has = pending ? { photos: (pending.photos || []).length, other: (pending.media || []).length + (pending.docs || []).length } : { photos: 0, other: 0 };
+  const typed = (fromChip ? '' : input.value).trim();   // 실패하면 입력칸에 되돌릴 글 (첨부만 보냈으면 빈 글)
+  let text = fromChip ? presetText.trim() : typed;
+  if (!text && (has.photos || has.other)) text = has.photos && !has.other ? '첨부한 사진을 봐 줘.' : '첨부한 파일을 참고해 줘.';
   if (!text) { setAIStatus('error', '메시지를 입력하세요.'); input.focus(); return; }
   const credentials = readDeepSeekCredentials();   // DeepSeek 키·모델 (없으면 안내하고 멈춤)
   if (!credentials) return;
+  if (has.photos && credentials.model !== VISION()) { setAIStatus('error', `사진은 ${VISION()} 모델만 볼 수 있어요. 모델을 ${VISION()}로 바꾸거나 사진을 빼고 보내 주세요.`); return; }
+  if (has.photos && photoCount() + has.photos > PHOTO_MAX) { setAIStatus('error', `사진은 대화 전체에 ${PHOTO_MAX}장까지예요. 첨부한 사진을 몇 장 빼 주세요.`); return; }
   const userMessage = { role: 'user', text };
+  let taken = null;
+  if (pending) { try { taken = box.take(); takeAttach(taken, userMessage); } catch (e) { taken = null; } }
   failedText = null;
   work.talk.push(userMessage);
   if (!fromChip) input.value = '';
@@ -11158,7 +11316,7 @@ async function send(presetText) {
   const myGen = talkGen;
   await runAIJob(async () => {
     setAIStatus('loading', '콘티 도우미가 생각하며 답하고 있습니다...');
-    const payload = await askJson(credentials, apiMessages(), note => { thinking = '답을 쓰고 있어요'; render(true); setAIStatus('loading', note); });
+    const payload = await askJson(credentials, apiMessages(credentials.model === VISION()), note => { thinking = '답을 쓰고 있어요'; render(true); setAIStatus('loading', note); });
     if (myGen !== talkGen) return;   // 기다리는 동안 대화를 비웠으면(새로 시작·로그아웃) 이 답은 버린다
     const reply = String(payload.reply == null ? '' : payload.reply).trim().slice(0, 4000);
     if (!reply) throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
@@ -11176,7 +11334,10 @@ async function send(presetText) {
       failedText = text;
       const index = work.talk.indexOf(userMessage);
       if (index !== -1) work.talk.splice(index, 1);
-      if (!fromChip) input.value = text;
+      if (!fromChip) input.value = typed;
+      /* 첨부도 첨부 칸으로 되돌린다 — 다시 보내면 같이 간다 */
+      if (userMessage.photos) { photos = photos.filter(p => !userMessage.photos.includes(p.id)); savePhotos(); }
+      if (taken) { try { box.restore(taken); } catch (e) { /* 첨부 칸이 없으면 그대로 */ } }
     },
     onFinally() { thinking = ''; saveWork(); render(); autoGrow(); input.focus(); }
   });
@@ -11188,7 +11349,9 @@ function clearWork() {
   dropVoiceUrls();
   convoId = ''; failedText = null; thinking = ''; styleRef = '';
   work = blankWork();
-  try { localStorage.removeItem(WORK_KEY); } catch (e) { /* 그대로 */ }
+  photos = [];
+  try { localStorage.removeItem(WORK_KEY); localStorage.removeItem(PHOTO_KEY); } catch (e) { /* 그대로 */ }
+  try { if (window.SeedanceBoardAttach) window.SeedanceBoardAttach.clear(); } catch (e) { /* 첨부 칸이 없으면 그대로 */ }
   $('sbChatInput').value = '';
   autoGrow();
 }
@@ -11235,7 +11398,7 @@ window.addEventListener('seedance:login', () => {
   renderList(); if (boardShown()) refresh();
 });
 // 시험·다른 스크립트에서 볼 수 있게 (만들지는 않음)
-window.SeedanceBoard = { layout: sheetLayout, steps: STEPS.slice(), work: () => JSON.parse(JSON.stringify(work)) };
+window.SeedanceBoard = { layout: sheetLayout, steps: STEPS.slice(), work: () => JSON.parse(JSON.stringify(work)), photoCount, photoMax: PHOTO_MAX };
 if (window.SeedanceTestPollMs) window.__sbTest = {
   /* 시험용: next.step 앞 단계들은 통과한 것으로 채운다 (점검 통과 · 그림 있음) */
   set(next) {
@@ -11251,20 +11414,204 @@ if (window.SeedanceTestPollMs) window.__sbTest = {
     work.voices = isObj(work.voices) ? work.voices : {}; work.dubs = isObj(work.dubs) ? work.dubs : {};
     saveWork(); render();
   },
-  get: () => work, stepOk, videoSig, dubBuild, dubInput, applyDubScript, dubJobSig, dubRules: () => DUB_RULES, lastFrame, frames: frameCache, storyIssues, shotIssues, assemblePrompt, matPrompt, sheetPrompt, writerInput, rules: () => RULES, apiMessages
+  get: () => work, photos: () => photos, matRefs, stepOk, videoSig, dubBuild, dubInput, applyDubScript, dubJobSig, dubRules: () => DUB_RULES, lastFrame, frames: frameCache, storyIssues, shotIssues, assemblePrompt, matPrompt, sheetPrompt, writerInput, rules: () => RULES, apiMessages
 };
 
 loadWork();
+loadPhotos();
 render(false);
 AITabs.register({
   key: 'board', label: '🎨 콘티', panelId: 'aiPanelBoard', buttonId: 'aiTabBoard', order: 30,
   onShow() { refresh(); },
   /* AI 컴포저가 일하는 동안(어느 탭이든) 이 탭의 입력칸도 잠근다 */
   setLocked(locked) {
-    ['sbChatInput', 'sbChatSendBtn', 'sbResetBtn'].forEach(id => { $(id).disabled = locked; });
+    ['sbChatInput', 'sbChatSendBtn', 'sbResetBtn', 'sbChatAttachBtn'].forEach(id => { if ($(id)) $(id).disabled = locked; });
     render(locked || busy);
   }
 });
+})();
+</script>
+
+<!-- ===== 🎨 콘티 탭의 📎 첨부 칸 — 독립 스크립트 (여기서 오류가 나도 콘티 탭은 글로 대화하고, 다른 탭은 그대로) ===== -->
+<script>
+(() => {
+/* 콘티 대화에 붙일 파일을 받아 두는 칸. 보내기를 누르면 콘티 탭이 take()로 가져가 말풍선에 붙인다.
+   · 사진(JPG·PNG·WebP·GIF) — 긴 변 1280의 JPEG로 줄여 둔다. AI가 보고, 재료 그림의 참고 사진으로도 쓴다
+   · 영상·음악 — 자유대화와 같이 SeedanceMedia(Gemini)가 보고 듣고 적은 글로 바꿔 둔다 (파일은 보내지 않는다)
+   · 글 파일(.txt·.md·.srt·.vtt) — 대본·가사. 내용을 그대로 AI에 넘긴다
+   대화 기록에는 콘티 탭이 이름·크기·종류만 넘긴다 */
+try {
+  const $ = id => document.getElementById(id);
+  const panel = $('aiPanelBoard'), btn = $('sbChatAttachBtn'), input = $('sbChatFile'), list = $('sbAttachList'), chat = $('sbChatInput');
+  if (!panel || !btn || !input || !list) return;
+  const PER_MSG = { photos: 4, media: 2, docs: 2 };
+  const IMAGE_SIDE = 1280;
+  const IMAGE_FILE_MAX = 20 * 1024 * 1024;
+  const DOC_FILE_MAX = 1024 * 1024;
+  const DOC_TEXT_MAX = 12000;
+  const DOC_RE = /\.(txt|md|markdown|srt|vtt)$/i;
+  let pending = { photos: [], media: [], docs: [] };
+  let reading = false;
+  const status = (tone, text) => { try { setAIStatus(tone, text); } catch (e) { /* 안내 없이 */ } };
+  const busy = () => { try { return reading || (typeof AITabs !== 'undefined' && AITabs.isBusy()); } catch (e) { return reading; } };
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const kb = size => (size >= 1048576 ? `${(size / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(size / 1024))}KB`);
+  const board = () => window.SeedanceBoard || {};
+  const photoBase = () => { try { return Number(board().photoCount()) || 0; } catch (e) { return 0; } };
+  const photoMax = () => Number(board().photoMax) || 8;
+  const isDoc = file => DOC_RE.test(file.name || '') || /^text\/(plain|markdown)$/.test(file.type || '');
+  const isImage = file => /^image\/(jpeg|png|webp|gif)$/.test(file.type || '');
+  const mediaKind = file => { try { return window.SeedanceMedia ? window.SeedanceMedia.kindOf(file) : ''; } catch (e) { return ''; } };
+
+  function shrink(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const scale = Math.min(1, IMAGE_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        } catch (e) { reject(e); } finally { URL.revokeObjectURL(url); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('사진으로 읽지 못했어요')); };
+      img.src = url;
+    });
+  }
+  async function readDoc(file) {
+    let text = String(await file.text()).replace(/\r\n?/g, '\n').replace(/^﻿/, '').trim();
+    if (text.length > DOC_TEXT_MAX) text = `${text.slice(0, DOC_TEXT_MAX)}\n…(뒷부분 ${text.length - DOC_TEXT_MAX}자는 길어서 뺐어요)`;
+    return text;
+  }
+
+  function render() {
+    list.textContent = '';
+    const base = photoBase();
+    pending.photos.forEach((p, i) => {
+      const wrap = el('div', 'ai-thumb');
+      const img = el('img'); img.src = p.data; img.alt = `사진${base + i + 1}`; wrap.appendChild(img);
+      wrap.title = `${p.name} · ${kb(p.size)}`;
+      wrap.appendChild(el('span', 'ai-thumb-num', String(base + i + 1)));
+      const del = el('button', 'ai-thumb-del', '✕'); del.type = 'button';
+      del.setAttribute('aria-label', `사진${base + i + 1} 첨부 빼기`);
+      del.addEventListener('click', () => { pending.photos.splice(i, 1); render(); });
+      wrap.appendChild(del);
+      list.appendChild(wrap);
+    });
+    pending.media.forEach((m, i) => {
+      const drop = () => { pending.media.splice(i, 1); render(); };
+      let node = null;
+      try { if (window.SeedanceMedia) node = window.SeedanceMedia.chip(m, drop); } catch (e) { node = null; }
+      if (!node) {
+        node = el('div', 'sb-doc-chip');
+        node.appendChild(el('span', '', `${m.kind === 'video' ? '🎬' : '🎵'} ${m.name}`));
+        const del = el('button', '', '✕'); del.type = 'button'; del.setAttribute('aria-label', `${m.name} 첨부 빼기`); del.addEventListener('click', drop); node.appendChild(del);
+      }
+      list.appendChild(node);
+    });
+    pending.docs.forEach((d, i) => {
+      const chip = el('div', 'sb-doc-chip');
+      chip.title = d.text.slice(0, 600);
+      chip.appendChild(el('span', '', `📄 ${d.name} · ${kb(d.size)}`));
+      const del = el('button', '', '✕'); del.type = 'button';
+      del.setAttribute('aria-label', `${d.name} 첨부 빼기`);
+      del.addEventListener('click', () => { pending.docs.splice(i, 1); render(); });
+      chip.appendChild(del);
+      list.appendChild(chip);
+    });
+  }
+
+  async function add(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return 0;
+    if (busy()) { status('error', 'AI가 일하는 동안에는 첨부할 수 없어요. 끝난 뒤 다시 넣어 주세요.'); return 0; }
+    reading = true;
+    const skipped = [];
+    let added = 0;
+    const media = [];
+    try {
+      for (const file of files) {
+        if (isImage(file)) {
+          if (pending.photos.length >= PER_MSG.photos) { skipped.push(`${file.name}(사진은 한 번에 ${PER_MSG.photos}장까지)`); continue; }
+          if (photoBase() + pending.photos.length >= photoMax()) { skipped.push(`${file.name}(사진은 대화 전체에 ${photoMax()}장까지)`); continue; }
+          if (file.size > IMAGE_FILE_MAX) { skipped.push(`${file.name}(20MB 넘음)`); continue; }
+          try { pending.photos.push({ name: String(file.name || '사진').slice(0, 120), size: file.size, type: file.type, data: await shrink(file) }); added++; }
+          catch (e) { skipped.push(`${file.name}(읽지 못함)`); }
+        } else if (isDoc(file)) {
+          if (pending.docs.length >= PER_MSG.docs) { skipped.push(`${file.name}(글 파일은 한 번에 ${PER_MSG.docs}개까지)`); continue; }
+          if (file.size > DOC_FILE_MAX) { skipped.push(`${file.name}(글 파일은 1MB까지)`); continue; }
+          try {
+            const text = await readDoc(file);
+            if (!text) { skipped.push(`${file.name}(내용이 비었음)`); continue; }
+            pending.docs.push({ name: String(file.name || '글 파일').slice(0, 120), size: file.size, type: file.type || 'text/plain', text }); added++;
+          } catch (e) { skipped.push(`${file.name}(읽지 못함)`); }
+        } else if (mediaKind(file)) media.push(file);
+        else skipped.push(`${file.name}(받지 않는 종류)`);
+      }
+      render();
+    } finally { reading = false; }
+    /* 영상·음악은 Gemini가 읽는다 — 하나씩 읽고 이름·크기·종류를 곁들여 둔다 */
+    for (const file of media) {
+      if (pending.media.length >= PER_MSG.media) { skipped.push(`${file.name}(영상·음악은 한 번에 ${PER_MSG.media}개까지)`); continue; }
+      let why = '';
+      try { why = window.SeedanceMedia.unavailable(); } catch (e) { why = '영상·음악 첨부 기능을 불러오지 못했어요.'; }
+      if (why) { skipped.push(`${file.name}(${why})`); continue; }
+      const got = [];
+      try { await window.SeedanceMedia.attach([file], { pending: got, max: 1, render() {} }); } catch (e) { /* 아래에서 알린다 */ }
+      if (!got.length) continue;   // SeedanceMedia 가 까닭을 상태줄에 적었다
+      pending.media.push(Object.assign({}, got[0], { size: file.size, type: file.type || got[0].kind }));
+      added++;
+      render();
+    }
+    if (skipped.length) status('error', `첨부하지 못한 파일: ${skipped.join(', ')}`);
+    else if (added) status('default', `파일 ${added}개를 첨부했어요. 메시지와 함께 보내져요.`);
+    return added;
+  }
+
+  const copy = att => ({ photos: att.photos.map(p => Object.assign({}, p)), media: att.media.map(m => Object.assign({}, m)), docs: att.docs.map(d => Object.assign({}, d)) });
+  const total = () => pending.photos.length + pending.media.length + pending.docs.length;
+  window.SeedanceBoardAttach = Object.freeze({
+    count: total,
+    peek: () => copy(pending),
+    take() { const out = copy(pending); pending = { photos: [], media: [], docs: [] }; render(); return out; },
+    /* 보내지 못했으면 되돌린다 (그사이 넣은 것 앞에) */
+    restore(att) {
+      if (!att || typeof att !== 'object') return;
+      ['photos', 'media', 'docs'].forEach(key => { pending[key] = (Array.isArray(att[key]) ? att[key] : []).concat(pending[key]).slice(0, PER_MSG[key]); });
+      render();
+    },
+    clear() { pending = { photos: [], media: [], docs: [] }; render(); },
+    add,
+    render
+  });
+
+  btn.addEventListener('click', () => { if (!busy()) input.click(); });
+  input.addEventListener('change', async event => { const files = Array.from(event.target.files || []); event.target.value = ''; await add(files); });
+  const hasFiles = event => !!event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files');
+  panel.addEventListener('dragover', event => { if (!hasFiles(event)) return; event.preventDefault(); panel.classList.add('drop'); });
+  panel.addEventListener('dragleave', event => { if (event.target === panel || !panel.contains(event.relatedTarget)) panel.classList.remove('drop'); });
+  panel.addEventListener('drop', event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    panel.classList.remove('drop');
+    add(event.dataTransfer.files);
+  });
+  if (chat) chat.addEventListener('paste', event => {
+    const files = Array.from((event.clipboardData && event.clipboardData.files) || []);
+    if (!files.length) return;
+    event.preventDefault();
+    add(files);
+  });
+  btn.hidden = false;
+  try { btn.disabled = typeof AITabs !== 'undefined' && AITabs.isBusy(); } catch (e) { /* 그대로 */ }
+} catch (error) {
+  console.warn('[콘티 첨부] 시작하지 못했어요 — 콘티 탭은 글로 대화해요:', error && error.message);
+}
 })();
 </script>
 
