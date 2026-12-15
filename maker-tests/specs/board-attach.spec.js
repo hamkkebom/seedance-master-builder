@@ -410,6 +410,122 @@ test('콘티 AI 자기 점검: 바꿨다고 하고 값을 안 보내면 화면�
   expect(errors).toEqual([]);
 });
 
+/* 짚은 곳만 그대로 (2026-12-15 기록: 「카드 앞면을 고쳤습니다」라며 다른 재료만 바뀌고 앞면 글은 옛 뒷면 그대로 — 그려도 계속 뒷면,
+   「2편 6번 샷을 바꿨어요」 — 그 편의 다른 칸만 바뀌어 샷은 그대로). 다른 곳이 바뀌었어도 짚은 곳이 그대로면 되묻고,
+   그래도 그대로면 무엇이 그대로인지 적으며, 옛 글로 그리지 않는다(크레딧을 쓰지 않는다) */
+const CARD = { kind: 'prop', name: '카드', look: '남색 바탕에 해와 달 무늬가 있는 카드 뒷면', voice: '' };
+const BACK = { kind: 'prop', name: '카드 뒷면', look: '남색 바탕에 해와 달 무늬', voice: '' };
+test('콘티 AI 자기 점검: 다른 곳만 바뀌고 짚은 재료·샷이 그대로면 되묻고, 그래도 그대로면 그대로인 곳을 적고 그리지 않는다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const claim = { reply: '카드 앞면을 사진처럼 고쳤어요. 1편 2번 샷도 바꿨어요. 다시 그릴게요.', suggestions: [], mats: [{ ...BACK, look: '진한 남색 바탕에 해와 달 무늬' }], parts: [{ no: 1, title: '전화 한 통' }], do: 'draw', targets: ['카드'] };
+  const st = await openServerMode(page, [claim, claim]);
+  await page.click('#aiTabBoard');
+  await page.evaluate(([brief, part, mats]) => window.__sbTest.set({ step: 3, view: 3, brief, parts: [part], mats }), [BRIEF, { ...PART, uses: ['순자', '카드'] }, [SUNJA, CARD, BACK]]);
+  const asked = [];
+  page.on('dialog', d => { asked.push(d.message()); d.accept(); });
+
+  await page.fill('#sbChatInput', '카드 앞면을 사진처럼 바꿔 줘');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('말한 고침이 실제 값에 들어가지 않았어요 — 그대로인 곳: 재료 「카드」 모습 글, 1편 2번 샷');
+  await expect(page.locator('#sbChatLog')).toContainText('그래서 그리기는 하지 않았어요');
+  expect(st.chats).toHaveLength(2);
+  const ask = st.chats[1].messages[st.chats[1].messages.length - 1].content;
+  expect(ask).toContain('값이 그대로인 곳이 있다: 재료 「카드」 모습 글, 1편 2번 샷');
+  await page.waitForTimeout(400);
+  expect(asked).toEqual([]);              // 값 확인 창도 없다
+  expect(st.boards).toHaveLength(0);      // 옛 글로 그리지 않았다
+  expect(await page.evaluate(() => window.__sbTest.get().mats.find(m => m.name === '카드').look)).toBe(CARD.look);
+  expect(errors).toEqual([]);
+});
+
+test('콘티 AI 자기 점검: 되물어 짚은 재료의 글을 받으면 값 확인 뒤 새 글로 그린다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const FRONT = '흰 바탕에 금색 테두리, 가운데에 웃는 여인이 그려진 카드 앞면';
+  const st = await openServerMode(page, [
+    { reply: '카드 앞면을 고쳤어요. 다시 그릴게요.', suggestions: [], mats: [{ ...BACK, look: '진한 남색 바탕' }], do: 'draw', targets: ['카드'] },
+    { reply: '카드의 모습 글을 앞면으로 고쳤어요. 값을 먼저 보여 드릴게요.', suggestions: [], mats: [{ name: '카드', look: FRONT }], do: 'draw', targets: ['카드'] }
+  ]);
+  await page.click('#aiTabBoard');
+  await page.evaluate(([brief, part, mats]) => window.__sbTest.set({ step: 3, view: 3, brief, parts: [part], mats }), [BRIEF, PART, [SUNJA, CARD, BACK]]);
+  const asked = [];
+  page.on('dialog', d => { asked.push(d.message()); d.accept(); });
+  await page.fill('#sbChatInput', '카드 앞면으로 다시 그려 줘');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect.poll(() => st.boards.length).toBe(1);
+  expect(st.chats).toHaveLength(2);
+  expect(asked[0]).toContain('카드(소품)');
+  expect(st.boards[0].prompt).toContain(FRONT);                  // 방금 고친 글로 그린다
+  expect(st.boards[0].prompt).not.toContain('해와 달');
+  await expect(page.locator('#sbChatLog')).not.toContainText('말한 고침이 실제 값에 들어가지 않았어요');
+  expect(errors).toEqual([]);
+});
+
+/* 사진 그대로·단추 미루기·지우고 새로 (2026-12-15 기록: 「사진 그대로 쓰는 건 제 쪽에서 안 돼요」, 「다시 그리기를 몇 번 누르세요」,
+   「기존 재료 지우고 사진3번으로 새로 만들어」) */
+test('콘티 대화: 「그대로 쓸게요」만 하고 asis가 없으면 되물어 사진 그대로 넣고, 그리기 단추를 누르라고 하면 되물어 do로 여러 장 그린다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const st = await openServerMode(page, [
+    { reply: '사진을 그대로 순자 재료 그림으로 쓸게요.', suggestions: [] },
+    { reply: '사진1을 그리지 않고 그대로 순자 재료 그림으로 넣었어요.', suggestions: [], mats: [{ name: '순자', photo: 1, asis: true }] },
+    { reply: '카드를 여러 버전으로 보려면 「다시 그리기」를 몇 번 누르세요.', suggestions: [] },
+    { reply: '카드를 세 장 그릴게요. 값을 먼저 보여 드릴게요.', suggestions: [], do: 'draw', targets: ['카드'], versions: 3 }
+  ]);
+  await page.click('#aiTabBoard');
+  await page.evaluate(([brief, part, mats]) => window.__sbTest.set({ step: 3, view: 3, brief, parts: [part], mats }), [BRIEF, PART, [SUNJA, CARD]]);
+  const asked = [];
+  page.on('dialog', d => { asked.push(d.message()); d.accept(); });
+
+  await page.setInputFiles('#sbChatFile', [photo('얼굴.png')]);
+  await expect(page.locator('#sbAttachList .ai-thumb')).toHaveCount(1);
+  await page.fill('#sbChatInput', '그리는 게 아니고 이 사진 그대로 사용해');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('📷 순자 ← 사진1 연결됨 — 그리지 않고 그대로 재료 그림으로 써요');
+  expect(st.chats).toHaveLength(2);
+  expect(st.chats[1].messages[st.chats[1].messages.length - 1].content).toContain('사진을 그대로 재료 그림으로 쓴다고 말했지만 그렇게 된 재료가 없다');
+  expect(st.chats[0].messages[0].content).toContain('「이 사진 그대로 쓰기」');
+  expect(await page.evaluate(() => !!window.__sbTest.get().mats[0].job.photo)).toBe(true);
+  expect(st.boards).toHaveLength(0);       // 사진 그대로는 크레딧 없음
+
+  await page.fill('#sbChatInput', '카드 여러가지 버전으로');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect.poll(() => st.boards.length).toBe(3);
+  expect(st.chats).toHaveLength(4);
+  expect(st.chats[3].messages[st.chats[3].messages.length - 1].content).toContain('그리기 단추를 누르라고 했다');
+  expect(st.chats[2].messages[0].content).toContain('그리기 단추를 누르라고 하지 말고 do를 적는다');
+  expect(asked[0]).toContain('카드(소품) 1/3, 카드(소품) 2/3, 카드(소품) 3/3');
+  await expect(page.locator('#sbChatLog')).not.toContainText('몇 번 누르세요');
+  expect(errors).toEqual([]);
+});
+
+test('콘티 대화: 같은 답에 drop과 mats로 같은 재료를 보내면 옛 글·그림을 버리고 새로 만들고, drop만 보내면 그 재료와 그 사진을 지운다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const FRONT = '흰 바탕에 금색 테두리 카드 앞면';
+  const st = await openServerMode(page, [
+    { reply: '옛 카드 재료를 지우고 사진1로 새로 만들었어요.', suggestions: [], drop: ['카드'], mats: [{ kind: 'prop', name: '카드', look: FRONT, photo: 1, asis: true }] },
+    { reply: '카드 뒷면 재료를 지웠어요.', suggestions: [], drop: ['카드 뒷면'] }
+  ]);
+  await page.click('#aiTabBoard');
+  await page.evaluate(([brief, part, mats, gif]) => window.__sbTest.set({ step: 3, view: 3, brief, parts: [part], mats: [mats[0], { ...mats[1], job: { id: 'old-card', at: 1, sig: '', url: gif }, alts: [{ id: 'older', at: 1, sig: '', url: gif }] }, mats[2]] }), [BRIEF, PART, [SUNJA, CARD, BACK], GIF]);
+
+  await page.setInputFiles('#sbChatFile', [photo('앞면.png')]);
+  await expect(page.locator('#sbAttachList .ai-thumb')).toHaveCount(1);
+  await page.fill('#sbChatInput', '기존 카드 재료 지우고 이 사진으로 앞면 새로 만들어');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('📷 카드 ← 사진1 연결됨');
+  const card = await page.evaluate(() => { const m = window.__sbTest.get().mats.find(x => x.name === '카드'); return m ? { look: m.look, photo: !!m.job.photo, alts: m.alts || [] } : null; });
+  expect(card).toEqual({ look: FRONT, photo: true, alts: [] });
+  expect(st.chats).toHaveLength(1);        // 말한 대로 바뀌었으니 되묻지 않는다
+
+  await page.fill('#sbChatInput', '카드 뒷면 재료는 지워');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect(page.locator('#sbChatLog')).toContainText('재료 「카드 뒷면」 뺌');
+  expect(await page.evaluate(() => window.__sbTest.get().mats.map(m => m.name))).toEqual(['순자', '카드']);
+  expect(st.chats).toHaveLength(2);
+  expect(st.chats[0].messages[0].content).toContain('drop과 mats에 같은 이름을 함께 보낸다');
+  expect(errors).toEqual([]);
+});
+
 /* ---------- 내 키 로그인 ---------- */
 async function openKeyMode(page, answer) {
   await openMaker(page);
