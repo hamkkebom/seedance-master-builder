@@ -243,7 +243,7 @@ test('콘티 말로 행동: 「넘어가」는 점검을 돌려 통과하면 넘
   /* 그림이 아직이라 못 넘어간다 — 까닭을 말한다 */
   await page.fill('#sbChatInput', '넘어가');
   await page.locator('#sbChatInput').press('Enter');
-  await expect(page.locator('#sbChatLog')).toContainText('아직 4단계로 넘어갈 수 없어요 — 재료 그림을 모두 그리면 넘어갈 수 있어요');
+  await expect(page.locator('#sbChatLog')).toContainText('아직 4단계로 넘어갈 수 없어요 — 재료 그림을 모두 그리거나 「재료 그림 없이 진행」을 고르면 넘어갈 수 있어요');
   expect(await page.evaluate(() => window.__sbTest.get().step)).toBe(3);
   expect(errors).toEqual([]);
 });

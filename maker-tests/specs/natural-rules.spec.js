@@ -64,7 +64,8 @@ test('불릿타임 프리셋은 정지·회전을 첫 컷에만 쓴다', async (
   expect(cuts.filter(line => line.includes('子弹时间')).length).toBe(1);
 });
 
-test('작은 연기는 최대 3개이고, 강한 감정과 「힘 뺀 말투」는 함께 나오지 않는다', async ({ page }) => {
+/* 2026-12-15 자유 기획 결정(D4): 사용자가 고른 작은 연기는 감정과 부딪혀 보여도 코드가 몰래 지우지 않는다 */
+test('작은 연기는 최대 3개이고, 강한 감정과 함께 골라도 「힘 뺀 말투」를 지우지 않는다', async ({ page }) => {
   await openMaker(page);
   const size = await page.evaluate(() => {
     ['latesmile', 'blink', 'breath', 'pause'].forEach(k => toggleOpt('microact', k));
@@ -74,7 +75,7 @@ test('작은 연기는 최대 3개이고, 강한 감정과 「힘 뺀 말투」�
   const out = await build(page, { microact: ['relaxed', 'blink'], emotion: ['burst'] });
   const line = out.split('\n').find(l => l.startsWith('【表演】'));
   expect(line).toContain('偶尔自然眨眼');
-  expect(line).not.toContain('语气放松');
+  expect(line).toContain('语气放松');
 });
 
 test('한국어 보기에서 새 블록 제목이 온전히 번역된다', async ({ page }) => {
@@ -136,7 +137,9 @@ test('말하는 주체를 비워도 여성 주체면 她说, 남성이면 他说
   expect(result.other).not.toContain('她说');
 });
 
-test('사람 사진을 참조로 넣으면 부정 블록에 「现实人脸」이 빠진다', async ({ page }) => {
+/* 2026-12-15 자유 기획 결정(D2): 「现实人脸·现实品牌·水印」 같은 결함 막기 부정문은 늘 붙이지 않는다 — 기획이 원할 때 제약 칸으로.
+   그래서 사진 참조가 있든 없든 「现实人脸」은 나오지 않는다 (사진 참조와 부딪히던 문제도 함께 사라짐) */
+test('사람 사진 참조가 있든 없든 「现实人脸」 고정 부정문을 붙이지 않는다', async ({ page }) => {
   await openMaker(page);
   const result = await page.evaluate(() => {
     const run = (refmat) => {
@@ -147,7 +150,8 @@ test('사람 사진을 참조로 넣으면 부정 블록에 「现实人脸」�
     return { photo: run(['imgchar', 'audiovoice']), voiceOnly: run(['audiovoice']) };
   });
   expect(result.photo).not.toContain('现实人脸');
-  expect(result.voiceOnly).toContain('现实人脸');
+  expect(result.voiceOnly).not.toContain('现实人脸');
+  expect(result.voiceOnly).not.toContain('不要生成水印');
 });
 
 test('상담사 프리셋 2개: 모든 키가 유효하고 사진(얼굴만)+음성 참조·카메라 몸체가 나간다', async ({ page }) => {
