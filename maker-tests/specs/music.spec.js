@@ -1412,7 +1412,7 @@ test('음악감독 S5: 기획이 없으면 쓸모 있는 시작 칩 3개 · 안�
   await expect(chips).toHaveText(['잔잔한 영상 배경음악', '신나는 광고 배경음악', '가사 있는 노래']);
   await expect(page.locator('#muChatLog')).toContainText('한 줄만 말해 주세요');
   await expect(page.locator('#muChatLog')).not.toContainText('수노 최신 모델');
-  await expect(page.locator('#muChatInput')).toHaveAttribute('placeholder', '예: 엄마 생신 영상에 쓸 따뜻한 노래');
+  await expect(page.locator('#muChatInput')).toHaveAttribute('placeholder', '예: 여행 영상에 깔 경쾌한 노래');
 });
 
 test('음악감독 S5: 메이커에 기획이 있으면 시작 칩은 기획 칩 2개', async ({ page }) => {
