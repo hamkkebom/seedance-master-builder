@@ -956,6 +956,12 @@
   .format-warn { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: rgba(240, 194, 75, .12); border: 1px solid var(--warn); color: var(--text); font-size: 12px; }
   .format-memo { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--panel3); font-size: 11.5px; color: var(--muted); }
   .format-memo .fm-red { color: var(--danger); font-weight: 600; }
+  /* 만들기 창: 「이 툴 형식으로 다시 쓸까요?」 */
+  .hf-retool { margin: 8px 0; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel3); font-size: 13px; line-height: 1.5; }
+  .hf-retool.ask { border-color: var(--warn); }
+  .hf-retool.same { color: var(--muted); font-size: 12px; padding: 6px 10px; }
+  .hf-retool .hf-retool-btns { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .hf-retool details pre { white-space: pre-wrap; max-height: 180px; overflow: auto; font-size: 11px; margin: 6px 0 0; }
   /* 📘 공식 가이드 창 */
   .tp-guide { font-size: 12px; padding: 4px 8px; white-space: nowrap; }
   .tool-guide-bg { position: fixed; inset: 0; z-index: 9000; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -2822,6 +2828,7 @@
         <span class="hf-model-top"><b>MAGI-2</b><span class="hf-model-cost" id="hfCostMagi">…</span></span>
         <small>훨씬 저렴 · 1080p만 · 초안 없음</small></label>
     </div>
+    <div class="hf-retool" id="hfRetool" role="status" hidden></div>
     <p class="hf-balance" id="hfBalance"></p>
     <div class="hf-parts" id="hfPartsBox" hidden>
       <div class="hf-parts-head"><b>🎬 편 나눠 만들기</b> <span id="hfPartsNote"></span></div>
@@ -6883,6 +6890,15 @@ try {
   /* 고른 뒤 할 일 (마무리한 편 다시 쓰기 질문 등) — 다른 단계가 덧붙인다 */
   function afterPick(next) {
     try { window.dispatchEvent(new CustomEvent('seedance:tool-picked', { detail: { tool: next.id } })); } catch (error) { /* 알림은 덤 */ }
+    /* 마무리해 둔 편이 다른 형식이면 묻는다 — 「나중에」면 편 글은 그대로 (만들기 창에서 다시 물음) */
+    try {
+      const info = window.SeedanceChatPartsInfo ? window.SeedanceChatPartsInfo() : null;
+      const differ = info && info.count ? info.tools.filter(t => toolFormatGroup(t || DEFAULT_TOOL) !== toolFormatGroup(next.id)).length : 0;
+      if (differ) openAsk(`<p>마무리한 편 <b>${info.count}개</b>도 <b>${esc(next.name)}</b> 형식으로 다시 쓸까요?</p><p class="tool-ask-sub">나중에 만들기 창에서 다시 쓸 수도 있어요.</p>`, [
+        ['✍️ 다시 쓰기', () => window.dispatchEvent(new CustomEvent('seedance:rewrite-parts', { detail: { tool: next.id } })), true],
+        ['나중에', null]
+      ], 'tool-ask-parts');
+    } catch (error) { /* 질문은 덤 */ }
   }
   if (box) box.addEventListener('click', e => { const b = e.target.closest('.tp-btn'); if (b) pick(b.dataset.tool); });
   /* 형식 칩: 휴대폰처럼 헤더가 좁을 때도 같은 고르기를 연다 */
@@ -6890,7 +6906,8 @@ try {
     e.stopPropagation();
     if (ask && ask.classList.contains('tool-ask-chip')) { closeAsk(); return; }
     const now = getMakerTool();
-    const pop = openAsk(`<p><b>🎬 영상 도구</b> — 프롬프트를 이 도구 형식으로 써요</p><div class="tool-ask-pick">${VIDEO_TOOLS.map(tool => `<button type="button" class="btn ${tool.id === now ? 'primary' : 'ghost'}" data-tool="${tool.id}" aria-pressed="${tool.id === now}">${esc(tool.name)} · ${esc(noteFor(tool) || tool.hint)}</button>`).join('')}</div>`, [['닫기', null]], 'tool-ask-chip');
+    const pop = openAsk(`<p><b>🎬 영상 도구</b> — 프롬프트를 이 도구 형식으로 써요</p><div class="tool-ask-pick">${VIDEO_TOOLS.map(tool => `<button type="button" class="btn ${tool.id === now ? 'primary' : 'ghost'}" data-tool="${tool.id}" aria-pressed="${tool.id === now}">${esc(tool.name)} · ${esc(noteFor(tool) || tool.hint)}</button>`).join('')}</div>`,
+      [...(window.SeedanceToolGuide ? [['📘 공식 가이드', () => window.SeedanceToolGuide.open()]] : []), ['닫기', null]], 'tool-ask-chip');
     pop.querySelectorAll('.tool-ask-pick button').forEach(b => b.addEventListener('click', () => pick(b.dataset.tool)));
   });
   window.addEventListener('seedance:tool-change', render);
@@ -7448,10 +7465,31 @@ window.SeedanceVideoPlan = () => {
     parts: chatParts.map(part => ({
       n: part.n, start: part.start, seconds: part.seconds, ratio: part.ratio || '', batch: part.batch || '',
       songFrom: part.song ? part.song.from : null,
-      prompt: live(part) ? lastPromptCn : part.prompt   // 떠 있는 편은 손으로 고친 것까지
+      prompt: live(part) ? lastPromptCn : part.prompt,   // 떠 있는 편은 손으로 고친 것까지
+      tool: live(part) && typeof lastPromptTool === 'string' ? lastPromptTool : String(part.tool || '')   // 어느 도구 형식의 글인가 ('' = 표시 없는 예전 편)
     }))
   };
 };
+/* 마무리한 편 수와 편마다의 도구 — 도구 고르기가 「편도 다시 쓸까요?」를 물을 때 본다 */
+window.SeedanceChatPartsInfo = () => ({ count: (chatParts || []).length, tools: (chatParts || []).map(part => String(part.tool || '')) });
+/* 마무리한 편을 고른 도구 형식으로 다시 쓴다 (만들기 창 「다시 쓰기」 · 도구 고르기 「다시 쓰기」). 편마다 저장한 구성을 메이커에 다시 띄워 그린다 — AI 를 부르지 않는다 */
+window.addEventListener('seedance:rewrite-parts', event => {
+  const tool = event && event.detail && event.detail.tool;
+  if (!tool || !chatParts || !chatParts.length || typeof setMakerTool !== 'function') return;
+  try {
+    const shown = chatShowsPart() ? chatShownPart : chatParts[0].n;
+    setMakerTool(tool, { source: 'dialog', render: false });
+    let count = 0;
+    chatParts.forEach(part => {
+      if (part.value && showChatPart(part.n)) { part.prompt = lastPromptCn; part.tool = typeof lastPromptTool === 'string' ? lastPromptTool : ''; count += 1; }
+    });
+    showChatPart(shown);
+    saveChatSession();
+    if (chatIsMV()) mvChanged(); else renderChatLog();
+    showToast(`✍️ 마무리한 편 ${count}개를 ${toolSpec(tool).name} 형식으로 다시 썼어요`);
+    window.dispatchEvent(new CustomEvent('seedance:parts-rewritten', { detail: { tool, count } }));
+  } catch (error) { console.warn('[자유대화] 편을 다시 쓰지 못했어요:', error && error.message); }
+});
 /* 그 기획의 n편이 지금 어느 마무리 묶음인지 — '' = 표시 없는 옛 편, null = 그 편이 없다(비웠거나 처음부터). 모르면 undefined */
 window.SeedancePartBatch = (ctx, n) => {
   let parts;
@@ -8495,7 +8533,7 @@ async function finalizeChatParts(credentials) {
       Object.entries(last.value.axes).forEach(([axisId, keys]) => { if (axisId !== 'duration' && axisId !== 'cutprinciple') firstAxes[axisId] = keys.slice(); });
     }
     if (chatPlan.total) delete chatPlan.axes.duration;
-    made.push({ n: part.n, start: part.start, seconds: part.seconds, prompt: lastPromptCn, value: last.value, song, ratio: (document.getElementById('p_ratio') || {}).value || '', batch });
+    made.push({ n: part.n, start: part.start, seconds: part.seconds, prompt: lastPromptCn, tool: typeof lastPromptTool === 'string' ? lastPromptTool : '', value: last.value, song, ratio: (document.getElementById('p_ratio') || {}).value || '', batch });
     prevPrompt = lastPromptCn;
   }
   chatParts = made;
@@ -16676,6 +16714,8 @@ function checkReady() {
   /* 앞서 누른 만들기를 아직 접수하는 중(사진을 올리면 몇 분)이면, 창을 닫았다 다시 열어도 다시 누를 수 없다 — 두 번 만들어 크레딧이 두 번 나가지 않게 */
   if (createBusy()) { go.disabled = true; warn.textContent = '앞에서 누른 만들기를 아직 접수하는 중이에요. 끝나면 알려 드릴게요.'; return; }
   if (dlg.dataset.mode === 'finalize') { go.disabled = false; return; }
+  /* 프롬프트 형식과 모델이 다르다 — 「다시 쓰기」나 「그대로 보내기」를 고르기 전에는 보내지 않는다 (말없이 고쳐 쓰지도, 그냥 보내지도 않음) */
+  if (dlg.dataset.retoolPending === '1') { go.disabled = true; warn.textContent = '위 상자에서 「✍️ 다시 쓰기」나 「그대로 보내기」를 골라 주세요.'; return; }
   /* 고른 모델을 지금 도우미 · 서버가 모르면 만들지 않는다 (모르는 모델은 Seedance 로 만들어졌다) */
   const checked = document.querySelector('input[name="hfModel"]:checked');
   const unknown = checked ? VIDEO_MODELS.find(m => m.id === checked.value && !modelAllowed(m)) : null;
@@ -16807,8 +16847,73 @@ function applyModelUI() {
   if (draftRow) draftRow.hidden = !model.draft || frames || chainOn();
   document.querySelectorAll('.hf-model').forEach(label => label.classList.toggle('on', label.querySelector('input').checked));
   if ($('hfConfirm').dataset.mode === 'parts') renderParts();
+  try { renderRetool(); } catch (e) { console.warn('[만들기 창] 형식 상자를 그리지 못했어요', e && e.name); }
 }
-document.querySelectorAll('input[name="hfModel"]').forEach(input => input.addEventListener('change', () => { applyModelUI(); updateCost(); }));
+/* ---------- 「이 툴 형식으로 다시 쓸까요?」 (tool-first) ----------
+   프롬프트를 쓴 도구와 고른 모델의 형식이 다르면(Seedance·MAGI-2 ↔ Happy Wan) 묻는다. Seedance ↔ MAGI-2 는 같은 글이라 한 줄만.
+   도구 표시가 없는 예전 편은 Seedance 형식으로 보고 제안만 한다 (그대로 보내도 막지 않음) */
+function renderRetool() {
+  const dlg = $('hfConfirm'), box = $('hfRetool');
+  if (!box) return;
+  box.textContent = '';
+  delete dlg.dataset.retoolPending;
+  if (dlg.dataset.mode === 'finalize' || typeof toolFormatGroup !== 'function') { box.hidden = true; return; }
+  const written = dlg.dataset.promptTool || '';
+  const model = chosenModel();
+  const answer = dlg.dataset.retoolAnswer || '';
+  const fromGroup = written === 'mixed' ? 'mixed' : toolFormatGroup(written || DEFAULT_TOOL);
+  const name = id => toolSpec(id).name;
+  const line = (cls, html) => { box.className = `hf-retool ${cls}`; box.hidden = false; const p = el('div'); p.innerHTML = html; box.appendChild(p); return p; };
+  const esc = text => escapeHtml(text);
+  if (fromGroup === toolFormatGroup(model)) {
+    if (answer === `${model}:done`) {
+      line('done', `✍️ <b>${esc(name(model))}</b> 형식으로 다시 썼어요.`);
+      if (dlg.dataset.mode !== 'parts') {
+        const more = document.createElement('details'); const sum = document.createElement('summary'); sum.textContent = '프롬프트 보기';
+        const pre = document.createElement('pre'); pre.textContent = dlg.dataset.prompt || ''; more.append(sum, pre); box.appendChild(more);
+      } else box.appendChild(el('small', '', '편 글이 달라져 「접수함」 표시는 지워졌어요.'));
+    } else if (written && written !== 'mixed' && written !== model) line('same', `같은 형식이에요 — ${esc(name(written))}와 ${esc(name(model))}는 같은 중국어 글을 보내요.`);
+    else box.hidden = true;
+    return;
+  }
+  if (answer === `${model}:fail`) { line('ask', `⚠ <b>${esc(name(model))}</b> 형식으로 다시 쓰지 못해 글은 그대로예요 — 프롬프트 칸의 안내를 보세요. 그대로 보낼 수 있어요.`); return; }
+  if (answer === `${model}:keep`) {
+    const p = line('same', `그대로 보내요 — 글은 ${esc(written === 'mixed' ? '쓴' : name(written || DEFAULT_TOOL))} 형식 그대로예요. `);
+    const again = el('button', 'btn ghost', '✍️ 그래도 다시 쓰기'); again.type = 'button'; again.addEventListener('click', () => retoolRewrite(model)); p.appendChild(again);
+    return;
+  }
+  const from = written === 'mixed' ? '편마다 다른 도구' : name(written || DEFAULT_TOOL);
+  line('ask', `이 프롬프트는 <b>${esc(from)}</b> 형식으로 쓰였어요. <b>${esc(name(model))}</b> 형식으로 다시 쓸까요?${written ? '' : '<br><small>도구 표시가 없는 예전 글이에요 — 그대로 보내도 돼요.</small>'}`);
+  const row = el('div', 'hf-retool-btns');
+  const yes = el('button', 'btn primary', '✍️ 다시 쓰기'); yes.type = 'button'; yes.addEventListener('click', () => retoolRewrite(model));
+  const keep = el('button', 'btn ghost', '그대로 보내기'); keep.type = 'button';
+  keep.addEventListener('click', () => { dlg.dataset.retoolAnswer = `${model}:keep`; renderRetool(); checkReady(); });
+  row.append(yes, keep); box.appendChild(row);
+  if (written) dlg.dataset.retoolPending = '1';   // 예전 글은 제안만
+}
+/* 다시 쓰기 — 한 편(메이커 글)은 고른 도구로 바꿔 다시 그리고, 마무리한 편들은 대화 스크립트가 편마다 다시 쓴다. AI 를 부르지 않는다 */
+function retoolRewrite(model) {
+  const dlg = $('hfConfirm');
+  try {
+    if (dlg.dataset.mode === 'parts') {
+      window.dispatchEvent(new CustomEvent('seedance:rewrite-parts', { detail: { tool: model } }));
+      openParts();
+      document.querySelectorAll('input[name="hfModel"]').forEach(input => { input.checked = input.value === model; });
+    } else {
+      const spec = modelSpec(model);
+      /* 그 도구가 만들 수 있는 길이로 — 창의 길이도 이미 그 모델의 끝 길이다 */
+      if (typeof currentDurationPlan === 'function' && currentDurationPlan().seconds > spec.max) setMakerDurationSeconds(spec.max, spec.max);
+      setMakerTool(model, { source: 'dialog' });
+      dlg.dataset.prompt = lastPromptCn;
+    }
+  } catch (e) { console.warn('[만들기 창] 다시 쓰지 못했어요', e && e.message); }
+  dlg.dataset.promptTool = dialogPromptTool();
+  dlg.dataset.retoolAnswer = toolFormatGroup(dlg.dataset.promptTool || DEFAULT_TOOL) === toolFormatGroup(model) && dlg.dataset.promptTool !== 'mixed' ? `${model}:done` : `${model}:fail`;
+  applyModelUI();
+  checkReady();
+  updateCost();
+}
+document.querySelectorAll('input[name="hfModel"]').forEach(input => input.addEventListener('change', () => { applyModelUI(); checkReady(); updateCost(); }));   // 형식 상자(다시 쓸까요?)에 따라 만들기 단추도
 // 현재 크레딧은 창을 열 때마다 새로 읽는다 (도우미가 CLI로 확인)
 async function refreshBalance() {
   const out = $('hfBalance');
@@ -16858,6 +16963,7 @@ function openConfirm() {
   /* 기본 모델 = 프롬프트를 쓴 영상 도구 (tool-first). 그 도구를 이 컴퓨터에서 못 쓰거나 길이가 넘으면 아래 예전 규칙으로 */
   const promptTool = dialogPromptTool();
   dlg.dataset.promptTool = promptTool;
+  delete dlg.dataset.retoolAnswer;
   const toolModel = promptTool && promptTool !== 'mixed' ? VIDEO_MODELS.find(m => m.id === promptTool && modelUsable(m) && (dlg.dataset.mode === 'parts' || m.max >= Number($('hfDur').value))) : null;
   /* 예전 규칙 (도구 표시가 없는 예전 프롬프트 · 도구를 못 쓸 때): 보통은 Seedance 2.5, 노래 영상의 편은 Happy Wan.
      메이커 길이가 30초를 넘으면(31~45초) 그 길이를 한 번에 만드는 Happy Wan 으로 시작한다 — Seedance 로 시작하면 30초로 줄어든다 (2026-12-15 사용자 결정).
@@ -16935,8 +17041,9 @@ function planJobs(plan) {
 function jobStatus(id) { const item = id ? items.find(i => i.id === id) : null; return item ? String(item.status || '') : ''; }
 /* 노래(音频1)를 붙이지 못하는 편: 마무리한 프롬프트의 音频1 줄을 빼고 보낸다 — 있지도 않은 音频1 을 가리키면 모델이 헤맨다 */
 function withoutSongLines(prompt) {
-  return String(prompt || '').split('\n').filter(line => !line.startsWith('【参考素材】音频1'))
-    .map(line => (line.startsWith('【声音】') && line.includes('音频1') ? '【声音】不加背景音乐（之后会另外配上这首歌）。' : line)).join('\n');
+  return String(prompt || '').split('\n').filter(line => !line.startsWith('【参考素材】音频1') && !line.startsWith('@音频1：'))
+    .map(line => (line.startsWith('【声音】') && line.includes('音频1') ? '【声音】不加背景音乐（之后会另外配上这首歌）。'
+      : line.startsWith('全局控制：') ? line.replace('背景音乐就是@音频1这首歌，不另加其他音乐', '不加背景音乐（之后会另外配上这首歌）') : line)).join('\n');
 }
 /* 앞 편 참고 영상(视频1)을 프롬프트에 알린다 — 노래(音频1) 줄이 있으면 그 줄 앞에, 없으면 생성 목표 다음 줄에.
    기본은 그대로 이어지게(옷·장면·빛까지 같게) 하지만, 이 편의 기획에 옷·장소·때가 바뀐다고 적혀 있으면 그것을 덮어쓰지 않고 인물만 같게 한다
@@ -17214,7 +17321,7 @@ async function generateParts() {
       try {   // 대화 기록: 그 기획의 대화에 「이 편을 만들었다(다시 만들었다)」를 붙인다
         const ctx = String(partsPlan.ctx || '');
         if (window.SeedanceConvoLog) window.SeedanceConvoLog.event(record.jobs[part.n] ? 'video_part_remake' : 'video_part', {
-          id: made && made.id, part: part.n, parts: partsPlan.parts.length, seconds: part.seconds, model, chained: !!chained, song: !!tune, prompt: body.prompt
+          id: made && made.id, part: part.n, parts: partsPlan.parts.length, seconds: part.seconds, model, prompt_tool: String(part.tool || ''), chained: !!chained, song: !!tune, prompt: body.prompt
         }, { tab: ctx.startsWith('mv:') ? 'mv' : 'chat', ctx: ctx.startsWith('mv:') ? ctx : '' });
       } catch (e) { /* 기록은 덤 */ }
       record.jobs[part.n] = String(made.id || ''); saveChain(record); rememberPartJob(part, String(made.id || ''));   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)
@@ -17468,7 +17575,7 @@ async function confirmGenerate() {
     pendingCreate = null;
     try {   // 대화 기록: 메이커에 프롬프트를 넣은 대화(없으면 마지막으로 쓴 대화)에 「영상 만들기를 눌렀다」를 붙인다 (보낸 프롬프트·모델·길이 그대로, 사진은 수만)
       if (window.SeedanceConvoLog) window.SeedanceConvoLog.event(finalize ? 'video_finalize' : 'video_make', finalize ? { id: r && r.id } : {
-        id: r && r.id, model: body.model, duration: body.duration, ratio: body.aspect_ratio, resolution: body.resolution, audio: body.generate_audio, draft: body.draft, photos: refs.length, prompt: body.prompt
+        id: r && r.id, model: body.model, prompt_tool: dlg.dataset.promptTool || '', duration: body.duration, ratio: body.aspect_ratio, resolution: body.resolution, audio: body.generate_audio, draft: body.draft, photos: refs.length, prompt: body.prompt
       }, { applied: true });
     } catch (e) { /* 기록은 덤 */ }
     dlg.hidden = true;

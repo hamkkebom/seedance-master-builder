@@ -469,3 +469,148 @@ test('Happy Wan 대사 양: 영어 대사가 컷 길이(1초 5단어)보다 많�
   expect(text).toContain(`「${long}」`);
   await expect(page.locator('#formatMemo')).toContainText('대사가 컷 길이에 비해 많아요 (1번 컷)');
 });
+
+/* ---------- 4단계: 만들기 창 「다시 쓸까요?」 · 편 다시 쓰기 · 예전 저장본 · 기록 ---------- */
+const pickModel = (page, id) => page.click(`.hf-model:has(input[value="${id}"])`);
+/* 대화에서 마무리한 편 두 개(10초씩)가 저장된 상태로 연다 — 구성 AI 없이, 편마다 메이커에 다시 띄울 구성(value)을 저장본에 직접 넣는다.
+   tool 이 없으면 도구 표시 없는 예전 편. 「📄 1편 보기」로 메이커에 1편을 띄운다 */
+function savedChatParts(tool) {
+  const value = n => ({ axes: { task: ['t2v'], duration: ['10s'], lang: ['ko'], audio: ['amb'] }, content: { subject: '撑伞的女孩', event: '女孩在雨中等人' },
+    timeline: [{ scene: `女孩镜头${n}-1`, dialog: `${n}편 첫 대사예요` }, { scene: `女孩镜头${n}-2`, dialog: '' }, { scene: `女孩镜头${n}-3`, dialog: '' }] });
+  return { v: 1, at: Date.now(), finalized: true, messages: [{ role: 'assistant', text: '2편의 프롬프트를 모두 만들었습니다.', applied: '', suggestions: ['📄 1편 보기', '📄 2편 보기'], images: [] }],
+    plan: null, overrides: [], song: null, shownPart: 0, review: null,
+    parts: [1, 2].map(n => Object.assign({ n, start: (n - 1) * 10, seconds: 10, prompt: `【任务类型】文生视频\n${n}편 Seedance 글`, value: value(n), song: null, ratio: '9:16', batch: 'b-test' }, tool ? { tool } : {})) };
+}
+async function seedChatParts(page) {
+  await page.click('#aiTabChat');
+  await page.locator('#aiChatSuggest .ai-chip', { hasText: '📄 1편 보기' }).click();
+  await page.waitForFunction(() => !!window.SeedanceVideoPlan());
+}
+const partsInit = page => page.addInitScript(data => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('seedanceChatSession', JSON.stringify(data)); sessionStorage.setItem('seeded', '1'); } }, savedChatParts('seedance_2_5'));
+const partsNow = page => page.evaluate(() => window.SeedanceVideoPlan().parts.map(p => [p.tool, p.prompt]));
+
+test('만들기 창: Seedance로 쓴 글에 Happy Wan을 고르면 「다시 쓸까요?」가 뜨고 답 전엔 만들기가 막힌다 · 「그대로 보내기」는 원래 글 그대로', async ({ page }) => {
+  let sent;
+  await openWebMaker(page, async () => { sent = await fakeHelper(page); });
+  await pair(page);
+  await useDrama(page);
+  const seedance = await page.evaluate(() => lastPromptCn);
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('input[name="hfModel"][value="seedance_2_5"]')).toBeChecked();
+  await expect(page.locator('#hfRetool')).toBeHidden();
+  await pickModel(page, 'happy_wan');
+  await expect(page.locator('#hfRetool')).toContainText('이 프롬프트는 Seedance 2.5 형식으로 쓰였어요. Happy Wan 형식으로 다시 쓸까요?');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  /* 원래 도구로 되돌리면 상자가 사라지고 다시 만들 수 있다 */
+  await pickModel(page, 'seedance_2_5');
+  await expect(page.locator('#hfRetool')).toBeHidden();
+  await expect(page.locator('#hfGo')).toBeEnabled();
+  await pickModel(page, 'happy_wan');
+  await page.click('#hfRetool button:has-text("그대로 보내기")');
+  await expect(page.locator('#hfGo')).toBeEnabled();
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  expect(sent.generate.body.model).toBe('happy_wan');
+  expect(sent.generate.body.prompt).toBe(seedance.replace(/图(?!片)\s*(\d+)/g, '图片$1'));   // 图N→图片N 만 다르다 (예전부터 정해진 동작)
+  expect(await page.evaluate(() => getMakerTool())).toBe('seedance_2_5');
+});
+
+test('만들기 창: 「✍️ 다시 쓰기」면 Happy Wan 형식(【分镜】)으로 보내고 헤더 도구도 Happy Wan이 된다', async ({ page }) => {
+  let sent;
+  await openWebMaker(page, async () => { sent = await fakeHelper(page); });
+  await pair(page);
+  await useDrama(page);
+  await page.click('#hfMakeBtn');
+  await pickModel(page, 'happy_wan');
+  await page.click('#hfRetool button:has-text("다시 쓰기")');
+  await expect(page.locator('#hfRetool')).toContainText('Happy Wan 형식으로 다시 썼어요');
+  await expect(page.locator('#hfGo')).toBeEnabled();
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  expect(sent.generate.body.prompt).toContain('【分镜】');
+  expect(sent.generate.body.prompt).not.toContain('【任务类型】');
+  expect(await page.evaluate(() => [getMakerTool(), lastPromptTool])).toEqual(['happy_wan', 'happy_wan']);
+  await expect(page.locator('#toolPicker .tp-btn[data-tool="happy_wan"]')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('만들기 창: Seedance ↔ MAGI-2는 같은 형식이라 묻지 않는다 (한 줄 안내만)', async ({ page }) => {
+  await openWebMaker(page, async () => { await fakeHelper(page); });
+  await pair(page);
+  await useDrama(page);
+  await page.click('#hfMakeBtn');
+  await pickModel(page, 'magi_2');
+  await expect(page.locator('#hfRetool')).toContainText('같은 형식이에요');
+  await expect(page.locator('#hfRetool button')).toHaveCount(0);
+  await expect(page.locator('#hfGo')).toBeEnabled();
+});
+
+test('편 여러 개: 만들기 창에서 Happy Wan으로 다시 쓰면 모든 편 글이 Happy Wan 형식, 편마다 tool 기록, 편 목록을 새로 그린다', async ({ page }) => {
+  await openWebMaker(page, async () => { await fakeHelper(page); await partsInit(page); });
+  await pair(page);
+  await seedChatParts(page);
+  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  expect((await partsNow(page)).map(([tool, prompt]) => [tool, prompt.includes('【任务类型】')])).toEqual([['seedance_2_5', true], ['seedance_2_5', true]]);
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfPartsList .hf-part')).toHaveCount(2);
+  await expect(page.locator('input[name="hfModel"][value="seedance_2_5"]')).toBeChecked();
+  await pickModel(page, 'happy_wan');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  await page.click('#hfRetool button:has-text("다시 쓰기")');
+  const parts = (await partsNow(page)).map(([tool, prompt], i) => [tool, prompt.includes('【分镜】'), prompt.includes(`${i + 1}편 첫 대사예요`)]);
+  expect(parts).toEqual([['happy_wan', true, true], ['happy_wan', true, true]]);
+  /* 저장본에도 남는다 (새로 고쳐도 Happy Wan 편) */
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession')).parts.map(p => p.tool))).toEqual(['happy_wan', 'happy_wan']);
+  await expect(page.locator('#hfPartsList .hf-part')).toHaveCount(2);
+  await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
+  await expect(page.locator('#hfRetool')).toContainText('다시 썼어요');
+  await expect(page.locator('#hfGo')).toBeEnabled();
+});
+
+test('도구 표시 없는 예전 노래 영상 편: 모델은 Happy Wan으로 열리고 상자는 제안만 — 글은 안 바뀌고 만들기도 막지 않는다', async ({ page }) => {
+  await openWebMaker(page, async () => { await fakeHelper(page); });
+  await pair(page);
+  const old = [{ n: 1, start: 0, seconds: 30, ratio: '9:16', songFrom: 12, prompt: '【生成目标】1편\n镜头 1(0-5秒)：女孩。' }, { n: 2, start: 30, seconds: 15, ratio: '9:16', songFrom: 42, prompt: '【生成目标】2편\n镜头 1(0-5秒)：女孩。' }];
+  await page.evaluate(list => {
+    window.SeedanceVideoPlan = () => ({ mv: true, total: 45, song: { title: '노을 산책', seconds: 60 }, songStart: 12, parts: list });
+    const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic });
+  }, old);
+  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
+  await expect(page.locator('#hfRetool')).toContainText('도구 표시가 없는 예전 글이에요');
+  await expect(page.locator('#hfGo')).toBeEnabled();
+  expect(await page.evaluate(() => window.SeedanceVideoPlan().parts.map(p => p.prompt))).toEqual(old.map(p => p.prompt));
+});
+
+test('헤더에서 도구를 바꾸면 마무리한 편이 있을 때 「편도 다시 쓸까요?」 · 「나중에」면 편 글 그대로 · 「다시 쓰기」면 모두 바뀐다', async ({ page }) => {
+  await partsInit(page);
+  await openMaker(page);
+  await seedChatParts(page);
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession')).parts.map(p => [p.tool, p.prompt]));
+  const before = await saved();
+  await pickTool(page, 'happy_wan');
+  const ask = page.locator('#toolAsk');
+  await expect(ask).toContainText('마무리한 편 2개도 Happy Wan 형식으로 다시 쓸까요?');
+  await ask.locator('button', { hasText: '나중에' }).click();
+  expect(await saved()).toEqual(before);
+  /* Seedance ↔ MAGI-2 는 같은 형식이라 묻지 않는다 */
+  await pickTool(page, 'magi_2');
+  await expect(page.locator('#toolAsk')).toHaveCount(0);
+  await pickTool(page, 'happy_wan');
+  await page.locator('#toolAsk button', { hasText: '다시 쓰기' }).click();
+  expect((await saved()).map(([tool, prompt]) => [tool, prompt.includes('【分镜】')])).toEqual([['happy_wan', true], ['happy_wan', true]]);
+});
+
+test('대화 기록: 만들기 이벤트에 prompt_tool 과 model 이 함께 남는다 (형식과 모델이 다른 「그대로 보내기」도 보인다)', async ({ page }) => {
+  await openWebMaker(page, async () => { await fakeHelper(page); });
+  await pair(page);
+  await useDrama(page);
+  await page.evaluate(() => { window.__events = []; window.SeedanceConvoLog = { event: (type, data) => window.__events.push([type, data]) }; });
+  await page.click('#hfMakeBtn');
+  await pickModel(page, 'happy_wan');
+  await page.click('#hfRetool button:has-text("그대로 보내기")');
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  const made = await page.evaluate(() => window.__events.find(e => e[0] === 'video_make'));
+  expect(made[1]).toMatchObject({ model: 'happy_wan', prompt_tool: 'seedance_2_5' });
+});
