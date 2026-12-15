@@ -287,6 +287,10 @@ test('노래 영상 기획: 이야기 규칙(한 줄 사건·엔진·훅·후렴
   expect(first).toContain('먼저 가사를 읽고 화자');
   expect(first).toContain('엔진: ○○');
   expect(first).toContain('가사에 없는 슬픔·부재·이별을 덧씌우지 않는다');
+  /* 흔한 장면 배척은 없앴다 — 사용자가 원하면 그대로 쓴다 (2026-12-15 자유 기획) */
+  expect(first).not.toContain('엔진이 될 수 없다');
+  expect(first).not.toContain('골목 산책');
+  expect(first).toContain('사용자가 그런 장면을 원하면 그대로 쓰고');
   await page.waitForFunction(() => !AITabs.isBusy());
   await page.fill('#mvInput', '1번으로 짜 줘');
   await page.locator('#mvInput').press('Enter');
@@ -321,7 +325,7 @@ test('노래 영상 기획: 메이커 점검 — 같은 가사 두 번·가사 �
   await expect.poll(() => chats.length).toBe(1);
   const system = chats[0].messages[0].content;
   expect(system).toContain('전환 컷은 후렴 첫 컷이거나 그 바로 다음 컷이고, plan.turn에');
-  expect(system).toContain('후주 컷은 한 컷까지이고');
+  expect(system).toContain('후주 컷은 한 컷까지');
   expect(system).toContain('26초 편도 26초로 만든다');
   expect(system).toContain('"turn":"노래 영상일 때만');
   await page.waitForFunction(() => !AITabs.isBusy());
@@ -338,7 +342,7 @@ test('노래 영상 기획: 메이커 점검 — 같은 가사 두 번·가사 �
   await page.locator('#mvSuggest button', { hasText: '🔧 점검에 걸린 곳 고쳐 줘' }).click();
   await expect.poll(() => chats.length).toBe(3);
   const asked = chats[2].messages.at(-1).content;
-  expect(asked).toContain('메이커 점검 (고쳐야 함): 같은 가사를 두 번 씀');
+  expect(asked).toContain('메이커 점검 (참고 — 사용자가 원한 구성이면 그대로): 같은 가사를 두 번 씀');
   expect(asked).toContain('전환 컷(엔진이 화면에서 일어나는 컷)이 정해지지 않음');
   await page.waitForFunction(() => !AITabs.isBusy());
   await expect(body).not.toContainText('⚠ 점검');
@@ -352,45 +356,60 @@ const fullCut = (i, more) => Object.assign(lyricCut(i), { section: i <= 6 ? '절
 const PLAN60_FULL = cuts => Object.assign({}, PLAN60, { turn: '7컷 — 연필선이 문가의 남자와 겹친다', cuts });
 const critic = (scores, fixes = []) => ({ scores, fixes });
 
-test('노래 영상 기획: 5막·시작/끝 화면 규칙이 AI 에게 가고, 컷을 다 짜면 비평 AI 가 따로 채점해 미달이면 지적을 붙여 고쳐 쓰게 한다', async ({ page }) => {
+test('노래 영상 기획: 5막·시작/끝 화면 규칙이 AI 에게 가고, 컷을 다 짜면 비평 AI 가 따로 채점한다 — 미달이어도 자동으로 고쳐 쓰지 않고, 「🛠 비평대로 고치기」를 눌러야 고친다', async ({ page }) => {
   const cuts = Array.from({ length: 13 }, (_, i) => fullCut(i + 1));
   cuts[6] = fullCut(7, { start: '연필선이 멈춰 있다', end: '연필선이 문가의 남자와 겹친다' });
   const noConflict = cuts.map((cut, i) => Object.assign({}, cut, { act: cut.act === '갈등' ? '전개' : cut.act }));
   const draft = { reply: '초안이에요.', suggestions: ['좋아요'], plan: PLAN60_FULL(noConflict) };
-  const fixed = { reply: '첫 컷을 찻잔 클로즈업으로 바꿨어요.', suggestions: ['좋아요'], plan: PLAN60_FULL(cuts) };
-  const chats = await openKeyMaker(page, Object.assign([CONCEPTS, draft, fixed], { critics: [critic({ hook: 2, turn: 4, ending: 4, repeat: 4, tail: 5 }, ['1컷: 넓은 골목 대신 찻잔 두 개 클로즈업']), critic({ hook: 5, turn: 5, ending: 4, repeat: 4, tail: 5 })] }));
+  const fixed = { reply: '첫 컷을 시계 클로즈업으로 바꿨어요.', suggestions: ['좋아요'], plan: PLAN60_FULL(cuts) };
+  const chats = await openKeyMaker(page, Object.assign([CONCEPTS, draft, fixed], { critics: [critic({ hook: 2, turn: 4, ending: 4, repeat: 4, tail: 5 }, ['1컷: 넓은 골목 대신 멈춘 시계 클로즈업']), critic({ hook: 5, turn: 5, ending: 4, repeat: 4, tail: 5 })] }));
   await openSongPlan(page, { id: 'act-song', title: '노을 산책', lyrics: '[Verse]\n노을 진 거리\n[Chorus]\n너와 함께' });
   await expect.poll(() => chats.length).toBe(1);
   const system = chats[0].messages[0].content;
-  expect(system).toContain('이야기 뼈대는 5막이다: 도입 → 전개 → 갈등 → 절정 → 해소');
+  expect(system).toContain('이야기 뼈대의 기본안은 5막이다: 도입 → 전개 → 갈등 → 절정 → 해소');
   expect(system).toContain('컷마다 cuts[].start(그 컷의 시작 화면)와 cuts[].end(끝 화면)');
   expect(system).toContain('"act":"노래 영상일 때만');
   expect(system).toContain('"start":"노래 영상일 때만');
+  expect(system).toContain('「🛠 비평대로 고치기」를 누를 때만');   // 화면 단추 이름과 AI 규칙이 같다
   expect(system).not.toContain('얼굴 클로즈업은 쓰지 않는다');   // 얼굴·입 금지는 없앴다 (2026-12-08)
   expect(system).not.toContain('얼굴·손·소품처럼');
   await page.waitForFunction(() => !AITabs.isBusy());
   await page.fill('#mvInput', '1번으로 짜 줘');
   await page.locator('#mvInput').press('Enter');
-  await expect.poll(() => (chats.critic || []).length).toBe(2);
+  await expect.poll(() => (chats.critic || []).length).toBe(1);
   await page.waitForFunction(() => !AITabs.isBusy());
-  expect(chats.length).toBe(3);
+  expect(chats.length).toBe(2);                                        // 자동 고쳐 쓰기 없음 (2026-12-15 D3)
   expect(chats.critic[0].messages[0].content).not.toContain('립싱크');   // 얼굴·입 금지 기준은 없다
+  expect(chats.critic[0].messages[0].content).toContain('감점하지 않고');   // 사용자가 원한 구성은 깎지 않는다
+  expect(chats.critic[0].messages[1].content).toContain('사용자 요청(최근): ["1번으로 짜 줘"]');
   expect(system).not.toContain('입을 맞추지 않는다');
   expect(system).not.toContain('얼굴 클로즈업과 입 움직임은 쓰지 않는다');
   expect(chats.critic[0].messages[1].content).toContain('"act":"도입"');
-  const ask = chats[2].messages.at(-1).content;
-  expect(ask).toContain('[비평 AI 채점 — 고쳐 쓰기 1/2]');
-  expect(ask).toContain('1컷: 넓은 골목 대신 찻잔 두 개 클로즈업');
-  expect(ask).toContain('5막 중 빠진 막: 갈등');
   const body = page.locator('body');
-  await expect(body).toContainText('🧐 비평 AI: 훅 5 · 전환 5 · 결말 4 · 반복 4 · 끝 여운 5 (25점 중 23점, 통과 · 고쳐 쓰기 1번)');
+  await expect(body).toContainText('🧐 비평 AI: 훅 2 · 전환 4 · 결말 4 · 반복 4 · 끝 여운 5 (25점 중 19점, 미달)');
+  await expect(body).toContainText('· 1컷: 넓은 골목 대신 멈춘 시계 클로즈업');
+  let v = await mvView(page);
+  expect(v.messages.at(-1).text).toContain('초안이에요.');
+  expect(v.messages.at(-1).text).toContain('🧐 비평 AI 채점(참고): 훅 2');
+  expect(v.messages.at(-1).text).toContain('「🛠 비평대로 고치기」을 누르면');
+  expect(v.suggestions).toEqual(['🛠 비평대로 고치기', '🔧 점검에 걸린 곳 고쳐 줘', '좋아요']);   // 빠진 막(갈등)은 메이커 점검 칩
+  /* 단추를 누르면 그때 비평·점검 내용을 컨텍스트로 받아 고친다 */
+  await page.locator('#mvSuggest button', { hasText: '🛠 비평대로 고치기' }).click();
+  await expect.poll(() => chats.length).toBe(3);
+  const ask = chats[2].messages.at(-1).content;
+  expect(ask).toContain('비평 AI 채점 (참고 — 사용자가 원한 구성이면 그대로): 훅 2');
+  expect(ask).toContain('1컷: 넓은 골목 대신 멈춘 시계 클로즈업');
+  expect(ask).toContain('5막 중 빠진 막: 갈등');
+  expect(ask).toContain('🛠 비평대로 고치기');
+  await expect.poll(() => chats.critic.length).toBe(2);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(body).toContainText('🧐 비평 AI: 훅 5 · 전환 5 · 결말 4 · 반복 4 · 끝 여운 5 (25점 중 23점, 통과)');
   await expect(body).toContainText('【절정】 컷 7');
   await expect(body).toContainText('▶ 연필선이 멈춰 있다 → 연필선이 문가의 남자와 겹친다');
   await expect(body).not.toContainText('⚠ 점검');
-  const v = await mvView(page);
-  expect(v.messages.at(-1).text).toContain('초안이에요.');   // 처음 답은 그대로
-  expect(v.messages.at(-1).text).toContain('✏ 고쳐 쓴 곳: 첫 컷을 찻잔 클로즈업으로 바꿨어요.');
-  expect(v.messages.at(-1).text).toContain('🧐 비평 AI 채점: 훅 5');
+  v = await mvView(page);
+  expect(v.suggestions).toEqual(['좋아요']);
+  expect(chats.length).toBe(3);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:act-song')));
   expect(saved.review.pass).toBe(true);
   expect(saved.plan.cuts[6]).toMatchObject({ act: '절정', start: '연필선이 멈춰 있다', end: '연필선이 문가의 남자와 겹친다' });
@@ -420,21 +439,25 @@ test('노래 영상 기획: 수노 가사 시간을 받으면 편 경계를 가�
   await page.waitForFunction(() => !AITabs.isBusy());
   await page.fill('#mvInput', '1번으로 짜 줘');
   await page.locator('#mvInput').press('Enter');
-  await expect.poll(() => (chats.critic || []).length).toBe(3);
+  await expect.poll(() => (chats.critic || []).length).toBe(1);
   await page.waitForFunction(() => !AITabs.isBusy());
   const body = page.locator('body');
   await expect(body).toContainText('60초 — 1편 27초 + 2편 33초');   // 45초가 아니라 후렴이 시작하는 27초에서 나눈다
   await expect(body).toContainText('⏱ 가사 시간: 수노에서 받음 (5줄)');
   await expect(body).toContainText('⚠ 점검: 실제 노래 시간과 가사가 어긋난 컷: 2·3·4·7·8컷');
   await expect(body).not.toContainText('가사 없는 컷이');   // 가사 없는 컷 개수는 실제 노래가 정한다
-  expect(chats.length).toBe(4);
+  expect(chats.length).toBe(2);                                        // 점검에 걸려도 자동으로 고쳐 쓰지 않는다 (2026-12-15 D3)
+  expect((await mvView(page)).suggestions[0]).toBe('🔧 점검에 걸린 곳 고쳐 줘');
+  await page.locator('#mvSuggest button', { hasText: '🔧 점검에 걸린 곳 고쳐 줘' }).click();
+  await expect.poll(() => chats.length).toBe(3);
+  await page.waitForFunction(() => !AITabs.isBusy());
   const rewrite = chats[2].messages.at(-1).content;
   expect(rewrite).toContain('컷별 가사(실제 시간');
   expect(rewrite).toContain('1컷 1편 0-4초: 「노을 진 거리」 [절]');
   expect(rewrite).toContain('7컷 2편 27-31초: 「너와 함께」 [후렴]');
-  expect(rewrite).toContain('(점수는 통과 — 메이커 점검에 걸린 곳만 고친다)');
+  expect(rewrite).toContain('메이커 점검 (참고 — 사용자가 원한 구성이면 그대로): 실제 노래 시간과 가사가 어긋난 컷');
   expect(rewrite).toContain('편 나누기: 1편 0~27초 6컷, 2편 27~60초 7컷');
-  await expect(body).toContainText('고쳐 쓰기 2번');
+  expect(chats.critic).toHaveLength(1);                                // 같은 카드를 다시 받으면 다시 채점하지 않는다
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:task123456:audio-abcdef')));
   expect(saved.song.times.map(line => line.t)).toEqual(['노을 진 거리', '너의 이름', '부르던 밤', '너와 함께', '별을 세던']);
   expect(saved.plan.breaks).toEqual([27, 33]);

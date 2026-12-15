@@ -149,8 +149,9 @@ async function openSongPlan(page, more = {}) {
 test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 한 번에 1편(45초)·2편(15초) 프롬프트를 모두 쓰고, 편마다 노래 구간이 들어간다', async ({ page }) => {
   await openMaker(page);
   const chats = [];
-  /* 카드의 시간대(밤)·장면 분리 축 — 편마다 어떻게 넘기는지 본다 */
-  const cardPlan = Object.assign({}, SONG_PLAN, { axes: Object.assign({}, SONG_PLAN.axes, { timeweather: ['night'], cutprinciple: ['apply'], lighting: ['golden'] }) });
+  /* 카드의 시간대(밤)·조명(골든아워) — 편마다 어떻게 넘기는지 본다. 2편 컷에는 「정오」 빛이 적혀 있다 (카드의 때와 어긋남) */
+  const cardPlan = Object.assign({}, SONG_PLAN, { axes: Object.assign({}, SONG_PLAN.axes, { timeweather: ['night'], lighting: ['golden'] }),
+    cuts: SONG_PLAN.cuts.map((cut, i) => (i >= 9 ? Object.assign({}, cut, { light: '정오의 강한 햇빛' }) : cut)) });
   const replies = [{ reply: '노래 12초부터 60초를 2편으로 나눠 짰어요.', suggestions: [], plan: cardPlan }, { reply: '좋아요, 그대로 두면 돼요.', suggestions: [] }];
   await page.route('https://api.deepseek.com/**', route => {
     chats.push(JSON.parse(route.request().postData() || '{}'));
@@ -200,13 +201,13 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   const composed = await page.evaluate(() => window.__composed);
   expect(composed).toHaveLength(2);                                   // 편마다 한 번
   expect(composed.map(c => [c.cuts, c.duration, c.axesDuration[0], c.total])).toEqual([[9, '45s', '45s', undefined], [4, '15s', '15s', undefined]]);   // 45초 편은 9컷 (구성 AI 가 45s 길이 키를 받는다)
-  /* 카드의 시간대는 1편에만 (2편부터는 컷마다 적힌 빛 — 진짜 AI 시험에서 아침이 오후 편에 박혔다).
-     「컷마다 옷·인물이 바뀐다」 장면 분리는 편 영상에서 쓰지 않는다 (1편 외모를 고정하므로) */
+  /* 카드의 시간대·조명은 그 편 컷에 적힌 때와 어긋날 때만 뺀다 (2026-12-15 자유 기획 — 진짜 AI 시험에서 아침이 오후 편에 박혔다).
+     2편 컷은 「정오」라 밤·골든아워를 빼고 그 편 AI 가 제 컷의 빛에 맞춘다. 장면 분리를 고르지 않았으니 편 영상에서는 「없음」 (1편 인물이 이어지는 기본) */
   expect(composed.map(c => [c.time, c.cut])).toEqual([[['night'], ['none']], [['none'], ['none']]]);
-  expect(composed.map(c => c.light)).toEqual([['golden'], undefined]);   // 조명도 2편부터는 그 편 AI 가 제 컷의 빛에 맞춰 (골든아워가 정오 편에 붙었다)
-  /* 편마다 바꾼 축은 카드에 다시 적지 않는다 — 적으면 대화로 고친 뒤 다시 마무리할 때 1편이 시간대 없이 뒤 편 조명으로 만들어진다 */
+  expect(composed.map(c => c.light)).toEqual([['golden'], undefined]);
+  /* 카드에는 사용자가 정한 축만 남는다 — 1편 구성 AI 가 고른 축(장르 등)은 카드에 잠그지 않는다 (D4) */
   const savedAxes = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:song-1')).plan.axes);
-  expect([savedAxes.timeweather, savedAxes.lighting, savedAxes.cutprinciple]).toEqual([['night'], ['golden'], ['apply']]);
+  expect([savedAxes.timeweather, savedAxes.lighting, savedAxes.cutprinciple, savedAxes.genre]).toEqual([['night'], ['golden'], undefined, undefined]);
   expect(composed[0].request).toContain('전체 60초 영상을 45초씩 나눈 2편 중 1편(0~45초, 45초)');
   expect(composed[1].request).toContain('2편 중 2편(45~60초, 15초)');
   expect(composed[1].request).toContain('컷의 lyric은 그 컷 동안 나오는 노래 가사다');
@@ -219,7 +220,7 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   expect(composed[1].request).toContain('名叫徐妍的二十多岁女生');
   expect(composed[1].request).toContain('[앞 편(1편) 프롬프트');
   expect(composed[1].request).toContain('女生镜头1-1');
-  expect(composed[0].request).toContain('胡同');                        // 한국 골목은 小巷/窄巷 (胡同 금지) 안내
+  expect(composed[0].request).not.toContain('小巷 또는 窄巷');            // 胡同→小巷 강제 안내는 없앴다 (2026-12-15 D11)
   /* 끝맺음은 마지막 편에만 — 1편 카드에서는 비운다 */
   expect(composed[0].request).toContain('"ending":""');
   expect(composed[1].request).toContain('"ending":"뒤돌아 웃는다"');
@@ -237,11 +238,11 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   expect(plan.parts[1].prompt).toContain('女生镜头2-1');
   expect(plan.parts[1].prompt).toContain('（整首歌的第57秒到第72秒）。');
   expect(plan.parts[1].prompt).toContain('全片故事是徐妍在冬夜的小巷里等人，最后回头微笑。本段是全片2段中的第2段');
-  /* 2편 AI 가 다르게 쓴 이름·소품·장소는 1편 글로 덮이고, 한국 골목의 胡同 은 小巷 으로 */
+  /* 2편 AI 가 다르게 쓴 이름·소품·장소는 1편 글로 덮인다. 컷 장면의 낱말은 고쳐 쓰지 않는다 (胡同→小巷 치환 없음) */
   expect(plan.parts[1].prompt).toContain('名叫徐妍的二十多岁女生');
   expect(plan.parts[1].prompt).toContain('【主体设定】黑色长大衣，灰色短靴。');
-  for (const word of ['书延', '胡同', '斜挎包', '围巾', '雪夜']) expect(plan.parts[1].prompt).not.toContain(word);
-  expect(plan.parts[1].prompt).toContain('女生镜头2-1，走进小巷');
+  for (const word of ['书延', '斜挎包', '围巾', '雪夜']) expect(plan.parts[1].prompt).not.toContain(word);
+  expect(plan.parts[1].prompt).toContain('女生镜头2-1，走进胡同');
   /* 장소 글(content.scene)은 이 프리셋 프롬프트에 자리가 없어도 메이커 칸에는 1편 글이 들어 있다 (다른 프리셋의 <人物/场景/初始状态>) */
   await expect(page.locator('#ci_scene')).toHaveValue('冬夜的首尔窄巷，干燥的柏油路');
   expect(plan.parts[1].prompt).toMatch(/\[0-\d+秒\] 가사 10번 줄/);
@@ -309,6 +310,47 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   await page.click('#mvReset');
   await page.waitForFunction(() => !AITabs.isBusy());
   expect(await page.evaluate(() => [window.SeedanceVideoPlan(), makerSongPart])).toEqual([null, null]);
+});
+
+/* 2026-12-15 자유 기획 결정: 편이 여럿이어도 사용자가 고른 축은 지우지 않는다 · 옴니버스(장면 분리)면 1편 글을 뒤 편에 덮어쓰지 않는다 */
+test('음악 탭 영상 기획: 장면 분리를 고른 옴니버스는 편마다 그대로 — 1편 글을 덮어쓰지 않고, 컷과 어긋나지 않는 시간대·조명도 2편에 남는다', async ({ page }) => {
+  await openMaker(page);
+  const cardPlan = Object.assign({}, SONG_PLAN, { kind: '옴니버스 뮤직비디오', axes: Object.assign({}, SONG_PLAN.axes, { timeweather: ['night'], cutprinciple: ['apply'], lighting: ['neon'] }) });
+  await page.route('https://api.deepseek.com/**', route => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '편마다 다른 사람으로 짰어요.', suggestions: [], plan: cardPlan }) } }] }) }));
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.evaluate(() => {
+    window.__composed = [];
+    window.runAIComposer = async (apiKey, model, request, opts) => {
+      const plan = opts.plan;
+      const n = window.__composed.push({ request, time: plan.axes.timeweather, cut: plan.axes.cutprinciple, light: plan.axes.lighting, genre: plan.axes.genre });
+      const axes = Object.assign({}, BUILTIN_PRESETS.find(item => item.id === 'kdrama').full, plan.axes, { duration: [plan.duration], lang: ['none'] });
+      const content = {}; AI_CONTENT_FIELDS.forEach(f => { content[f] = ''; });
+      content.subject = n === 1 ? '名叫徐妍的二十多岁女生' : '名叫敏俊的三十多岁男人';
+      content.scene = n === 1 ? '冬夜的首尔窄巷' : '海边的夜市';
+      const value = { axes, content, timeline: plan.cuts.map((cut, i) => ({ scene: `镜头${n}-${i + 1}`, dialog: '', cam: '中景', narration: false, light: '', sfx: '', hands: '' })) };
+      applyAIComposition(value);
+      return { task: 't2v', value };
+    };
+  });
+  await page.click('#aiTabMusic');
+  await openSongPlan(page);
+  await expect(page.locator('#mvLog')).toContainText('편마다 다른 사람으로 짰어요');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.click('#mvFinalize');
+  await expect(page.locator('#mvLog')).toContainText('2편의 프롬프트를 모두 만들었습니다');
+  const composed = await page.evaluate(() => window.__composed);
+  /* 사용자가 고른 장면 분리·시간대·조명이 2편에도 그대로 (컷에 때가 적혀 있지 않아 어긋나지 않는다) */
+  expect(composed.map(c => [c.time, c.cut, c.light])).toEqual([[['night'], ['apply'], ['neon']], [['night'], ['apply'], ['neon']]]);
+  /* 카드에 없는 축은 1편이 고른 값을 뒤 편에 이어 준다 (같은 스타일 — 카드에는 적지 않는다) */
+  expect(composed[1].genre).toEqual(await page.evaluate(() => BUILTIN_PRESETS.find(item => item.id === 'kdrama').full.genre));
+  expect(composed[1].request).not.toContain('[고정된 글');
+  expect(composed[1].request).toContain('편마다 인물·장소가 다른 기획이다');
+  const plan = await page.evaluate(() => window.SeedanceVideoPlan());
+  expect(plan.parts[1].prompt).toContain('名叫敏俊的三十多岁男人');          // 2편 글이 1편 글로 덮이지 않는다
+  expect(plan.parts[1].prompt).not.toContain('名叫徐妍');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:song-1')).plan.axes);
+  expect(saved.genre).toBeUndefined();
 });
 
 test('음악 탭 영상 기획: 「🎬 마무리」가 2편에서 실패하면 편 목록도, 메이커의 노래 구간도 남기지 않는다 (보통 만들기로 노래 글이 나가지 않게)', async ({ page }) => {
