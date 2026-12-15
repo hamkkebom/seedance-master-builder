@@ -10685,7 +10685,7 @@ function photoNum(value) {
 let linkNotes = [];   // 이번 답에서 화면이 실제로 바꾼 사진 연결 — AI 말이 아니라 결과를 말풍선에 적는다
 let dropNotes = [];   // 받았지만 넣지 못한 값
 /* 고치기 전과 뒤를 견주어 실제로 바뀐 글을 적는다 (2026-12-14: 「2-6을 바꿨어요」라 두 번 말했지만 값은 그대로였다) */
-function snapStory() { return { brief: JSON.stringify(work.brief), parts: work.parts.map(part => JSON.parse(JSON.stringify(part))), mats: work.mats.map(m => ({ name: m.name, look: m.look || '', voice: m.voice || '', kind: m.kind, photo: m.photo || '', job: m.job ? m.job.id : '' })) }; }
+function snapStory() { return { brief: JSON.stringify(work.brief), parts: work.parts.map(part => JSON.parse(JSON.stringify(part))), mats: work.mats.map(m => matSnap(m)) }; }
 function diffStory(before) {
   const out = [];
   if (before.brief !== JSON.stringify(work.brief)) out.push('기획');
@@ -10717,44 +10717,73 @@ function diffStory(before) {
 /* 답이 말한 것과 실제로 한 것이 어긋나는지 — 어긋나면 한 번 되물어 고친다 */
 const CLAIM_EDIT = /(바꿨|바꾸었|고쳤|고치었|다시 (적|썼|쓰|짰|만들었)|맞췄|맞추었|넣었|뺐|반영했|덧붙였|새로 (적|썼|만들었)|지웠|없앴)/;
 const CLAIM_DRAW = /(다시 그릴게요|그릴게요|그려 드릴게요|그리겠습니다|다시 그리겠|그려 볼게요)/;
-const CLAIM_NOT = /(않았|않고|안 (바꿨|고쳤)|못 (바꿨|고쳤|했)|그대로 (두|뒀|둡|둘))/;
+/* 「그대로 두고」·「안 바꿨어요」처럼 바꾸지 않았다는 마디 — 그 마디만 잘라 내고 나머지(「앞면만 바꿨어요」)는 본다 */
+const CLAIM_NOT = /[^,]*?(?:그대로\s*(?:두|뒀|둡|둘)[가-힣]*|않았[가-힣]*|않고|안\s*(?:바꿨|고쳤)[가-힣]*|못\s*(?:바꿨|고쳤|했)[가-힣]*)/g;
 /* 사진을 그대로 쓴다고 말했나 (카드 단추 이름 「이 사진 그대로 쓰기」를 알려 주는 말은 빼고) */
 const CLAIM_ASIS = /사진[^.\n]{0,20}그대로[^.\n]{0,24}(쓸게요|썼어요|썼습니다|쓰겠|넣었|넣을게요|넣어 뒀|바꿨|올렸)/;
-/* 그리기를 do로 하지 않고 사용자에게 단추를 누르라고 했나 (2026-12-15 기록: 「다시 그리기를 몇 번 누르세요」) */
-const PRESS_DRAW = /(그리기|그려 고르기)[^.\n]{0,20}(누르|눌러)/;
+/* 그리기를 do로 하지 않고 사용자에게 단추를 누르라고 시켰나 (2026-12-15 기록: 「다시 그리기를 몇 번 누르세요」).
+   단추가 어디 있는지 설명하는 말(「누르면 …」)은 빼고 시키는 말만 */
+const PRESS_DRAW = /(그리기|그려 고르기)[^.\n]{0,20}(누르세요|눌러\s?주세요|눌러\s?보세요|누르십시오)/;
+/* 바꾼 대상 뒤에 오는 말 — 조사(을·를·의·이·가·도·만·은·는)가 바로, 또는 낱말 하나(「앞면」) 뒤에 온다. 「에 나오는」·「에 맞게」·「중」·「처럼」은 대상이 아니다 */
+const CLAIM_OBJ = /^(?:\s+[가-힣A-Za-z]{1,6})?\s*(?:을|를|의|이|가|도|만|은|는)(?![가-힣])/;
+/* 재료 하나를 견줄 모양 — 저장 전 값(snapStory)과 지금 값을 같은 모양으로 */
+const matSnap = m => ({ name: m.name, look: m.look || '', voice: m.voice || '', kind: m.kind, photo: m.photo || '', job: m.job ? m.job.id : '' });
+const sameMat = (a, b) => !!a && !!b && ['look', 'kind', 'voice', 'photo', 'job'].every(k => a[k] === b[k]);
 /* 답이 「고쳤다」고 짚은 재료·편·샷 가운데 값이 그대로인 것 (2026-12-15 기록: 「앞면을 고쳤습니다」·「2편 6번 샷을 바꿨어요」 — 다른 곳만 바뀌고 짚은 곳은 그대로).
-   before 는 이번 말을 받기 전의 값 — 되물은 뒤에도 같은 before 와 견준다 */
+   바꾼 대상(목적어)으로 쓴 것만 센다 — 「3편에 나오는 열쇠를 고쳤어요」의 3편은 대상이 아니다. before 는 이번 말을 받기 전의 값 — 되물은 뒤에도 같은 before 와 견준다 */
 function missedClaims(reply, before) {
   const out = [];
   const names = Array.from(new Set(before.mats.map(m => m.name).concat(work.mats.map(m => m.name)))).filter(Boolean).sort((x, y) => y.length - x.length);
-  const matKey = m => (m ? JSON.stringify([m.look || '', m.kind, m.voice || '', m.photo || '', m.job ? (m.job.id || m.job) : '']) : 'none');
-  String(reply || '').split(/(?<=[.!?。])\s+|\n+/).forEach(line => {
-    if (!CLAIM_EDIT.test(line) || CLAIM_NOT.test(line)) return;
-    let rest = line;
+  const asTarget = (text, at, len) => !/[가-힣A-Za-z0-9]/.test(text[at - 1] || '') && CLAIM_OBJ.test(text.slice(at + len)) && CLAIM_EDIT.test(text.slice(at + len, at + len + 40));
+  String(reply || '').split(/(?<=[.!?。~…])\s*|\n+|(?<=요,)\s*|[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u).forEach(line => {
+    let rest = String(line || '').replace(CLAIM_NOT, ' ');
+    if (!CLAIM_EDIT.test(rest)) return;
+    const missed = [];
+    let moved = false;   // 이 문장에서 대상으로 짚은 것 가운데 실제로 바뀐 것이 있나
     names.forEach(name => {
-      if (!rest.includes(name)) return;
-      rest = rest.split(name).join(' ');   // 긴 이름부터 — 「○○ 뒷면」을 찾았으면 「○○」로 다시 세지 않는다
-      const old = before.mats.find(m => m.name === name), now = work.mats.find(m => m.name === name);
-      if (old && now && matKey(old) === matKey({ look: now.look, kind: now.kind, voice: now.voice, photo: now.photo, job: now.job ? now.job.id : '' })) out.push(`재료 「${name}」 모습 글`);
+      for (let at = rest.indexOf(name); at !== -1; at = rest.indexOf(name, at + 1)) {
+        if (!asTarget(rest, at, name.length)) continue;
+        const old = before.mats.find(m => m.name === name), now = work.mats.find(m => m.name === name);
+        if (old && now && sameMat(old, matSnap(now))) missed.push(`재료 「${name}」 모습 글`); else moved = true;
+        break;
+      }
+      rest = rest.split(name).join(' '.repeat(name.length));   // 긴 이름부터 — 「○○ 뒷면」을 찾았으면 「○○」로 다시 세지 않는다
     });
     const shots = [];
-    rest.replace(/(\d+)\s*편[^.\n\d]{0,8}(\d+)\s*번\s*(?:째\s*)?(?:샷|컷)/g, (all, p, s) => { shots.push([+p, +s]); return ' '; })
-      .replace(/(\d+)\s*-\s*(\d+)(?!\s*초)(?=\s*(?:번|샷|컷|을|를|은|는|의|에|도|$|\s))/g, (all, p, s) => { shots.push([+p, +s]); return ' '; });
+    const shotHit = (all, p, s, at, text) => { if (asTarget(text, at, all.length)) shots.push([+p, +s]); return ' '.repeat(all.length); };
+    rest = rest.replace(/(?<!\d)(\d+)\s*편[^.\n\d]{0,8}(\d+)\s*번\s*(?:째\s*)?(?:샷|컷)/g, shotHit)
+      .replace(/(?<!\d)(\d+)\s*-\s*(\d+)(?=\s*(?:번\s*(?:째\s*)?)?(?:샷|컷)|(?:을|를|은|는|의|도|만)(?![가-힣]))/g, shotHit);
     shots.forEach(([p, s]) => {
       const old = before.parts.find(x => x.no === p), now = work.parts.find(x => x.no === p);
-      if (old && now && s >= 1 && old.shots[s - 1] && JSON.stringify(old.shots[s - 1]) === JSON.stringify(now.shots[s - 1] || null)) out.push(`${p}편 ${s}번 샷`);
+      if (old && now && s >= 1 && old.shots[s - 1] && JSON.stringify(old.shots[s - 1]) === JSON.stringify(now.shots[s - 1] || null)) missed.push(`${p}편 ${s}번 샷`); else moved = true;
     });
-    if (!shots.length) (rest.match(/(\d+)\s*편/g) || []).forEach(hit => {
-      const p = +hit.replace(/\D/g, ''), old = before.parts.find(x => x.no === p), now = work.parts.find(x => x.no === p);
-      if (old && now && JSON.stringify(old) === JSON.stringify(now)) out.push(`${p}편`);
+    const bare = [];
+    rest.replace(/(?<!\d)(\d+)\s*편/g, (all, p, at, text) => { if (asTarget(text, at, all.length)) bare.push(+p); return all; });
+    bare.forEach(p => {
+      const old = before.parts.find(x => x.no === p), now = work.parts.find(x => x.no === p);
+      if (old && now && JSON.stringify(old) === JSON.stringify(now)) { if (!moved) missed.push(`${p}편`); }
     });
+    out.push(...missed);
   });
   return Array.from(new Set(out));
+}
+/* 이 그리기가 「고쳤다」면서 그대로인 글로 그리려는가 — 그 그리기의 대상이 그대로일 때만 멈춘다 */
+function staleDraw(what, targets, stale) {
+  if (what === 'draw') {
+    const mats = stale.map(x => (x.match(/^재료 「(.+)」/) || [])[1]).filter(Boolean);
+    return targets.length ? targets.some(t => mats.includes(t)) : mats.length > 0;
+  }
+  if (what === 'boards') {
+    const nos = stale.map(x => (x.match(/^(\d+)편/) || [])[1]).filter(Boolean).map(Number);
+    const want = targets.map(x => Math.round(Number(String(x).replace(/[^0-9]/g, '')))).filter(Boolean);
+    return want.length ? want.some(n => nos.includes(n)) : nos.length > 0;
+  }
+  return false;
 }
 /* 글 말고 사진 연결·사진 그대로·빼기만 바뀐 것도 「바뀐 것」으로 센다 */
 function matsMoved(before) {
   if (!before) return false;
-  return before.mats.length !== work.mats.length || work.mats.some(m => { const o = before.mats.find(x => x.name === m.name); return !o || o.photo !== (m.photo || '') || o.job !== (m.job ? m.job.id : ''); });
+  return before.mats.length !== work.mats.length || work.mats.some(m => !sameMat(before.mats.find(x => x.name === m.name), matSnap(m)));
 }
 function claimGaps(payload, changed, before) {
   const reply = String(payload.reply || '');
@@ -10768,7 +10797,7 @@ function claimGaps(payload, changed, before) {
     gaps.push('reply에서 사진을 그대로 재료 그림으로 쓴다고 말했지만 그렇게 된 재료가 없다 — 그 재료를 mats에 name·photo(사진 번호 숫자)·"asis":true로 보낸다');
   if (dropNotes.length) gaps.push(`parts의 no를 알아듣지 못했다 (${dropNotes.length}곳) — no는 편 번호 숫자 하나로 적는다`);
   if (CLAIM_DRAW.test(reply) && !ACTS.includes(payload.do)) gaps.push('reply에서 그리겠다고 말했지만 do가 비었다 — 그리려면 do("draw" 또는 "boards")와 targets를 적는다');
-  else if (PRESS_DRAW.test(reply) && !ACTS.includes(payload.do)) gaps.push('reply에서 사용자에게 그리기 단추를 누르라고 했다 — 그리기는 do로 한다: 재료 그림은 do:"draw"·targets(여러 장이면 "versions"), 콘티는 do:"boards"·targets. 화면이 값을 먼저 보여 주고 사용자가 확인해야 그린다');
+  else if (PRESS_DRAW.test(reply) && !ACTS.includes(payload.do)) gaps.push('reply에서 사용자에게 그리기 단추를 누르라고 했다 — 사용자가 그리기를 부탁했을 때만, 단추를 미루지 말고 do로 한다: 재료 그림은 do:"draw"·targets(여러 장이면 "versions"), 콘티는 do:"boards"·targets. 화면이 값을 먼저 보여 주고 사용자가 확인해야 그린다. 사용자가 단추 위치만 물었으면 do 없이 설명만 한다');
   return gaps;
 }
 function applyPayload(payload) {
@@ -10813,10 +10842,10 @@ function applyPayload(payload) {
   if (b.count) work.parts = work.parts.filter(part => part.no <= b.count);
   /* 빼기를 먼저 한다 — 같은 답에서 「지우고 새로 만들어」(drop 과 mats 에 같은 이름)를 보내면 옛 글·그림·다른 그림을 버리고 새 재료로 넣는다
      (2026-12-15 기록: 「기존 재료 지우고 사진3번으로 새로 만들어」 — 빼기를 나중에 해서 새로 넣은 재료까지 지워졌다) */
+  const ids0 = photoOrder();   // AI가 본 화면의 사진 번호 — 빼기 전에 잡아 둔다(빼고 나면 번호가 당겨져 다른 사진을 가리킨다)
   if (Array.isArray(payload.drop)) {
     const gone = payload.drop.map(name => txt(name, 40));
     work.mats = work.mats.filter(m => !gone.includes(m.name));
-    prunePhotos();
   }
   /* 재료는 이름으로 합친다 — AI가 바뀐 재료만 보내도 나머지와 이미 그린 그림이 사라지지 않게. 빼는 것은 drop 으로만 */
   if (Array.isArray(payload.mats)) {
@@ -10833,7 +10862,7 @@ function applyPayload(payload) {
       /* 참고 사진: 사진 번호가 오면 잇고, 0이면 끊고, 안 오면 그대로 둔다 (바뀐 글만 보낸 재료가 사진을 잃지 않게) */
       const old = at === -1 ? null : work.mats[at];
       const no = photoNum(raw.photo);
-      const ids = photoOrder();
+      const ids = ids0;
       if (Number.isFinite(no)) {
         if (no >= 1 && no <= ids.length && photoById(ids[no - 1])) m.photo = ids[no - 1];
         else if (no >= 1) { if (old && old.photo) m.photo = old.photo; linkNotes.push(`⚠ ${m.name}: 사진${no}을 찾지 못해 잇지 못했어요 (이 브라우저에 남은 사진 ${ids.filter(photoById).length}장)`); }
@@ -10854,6 +10883,7 @@ function applyPayload(payload) {
       }
     });
   }
+  if (Array.isArray(payload.drop)) prunePhotos();   // 빼고 새로 만든 재료가 사진을 다시 이은 뒤에 지운다
 }
 function stableJson(value) {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
@@ -12684,7 +12714,7 @@ async function send(presetText) {
           const missed = missedClaims(again.reply, before);
           stale = missed;
           const nothing = !diffStory(before).length && !matsMoved(before) && CLAIM_EDIT.test(String(again.reply || ''));
-          fixedNote = `⚠ 화면 확인: 말한 고침이 실제 값에 들어가지 않았어요${missed.length ? ` — 그대로인 곳: ${missed.join(', ')}` : nothing ? ' — 바뀐 글이 하나도 없어요' : ''}. 고칠 곳을 「2편 6번 샷을 ○○로」처럼 짚어 다시 말해 주세요.`;
+          fixedNote = `⚠ 화면 확인: 말한 고침이 실제 값에 들어가지 않았어요${missed.length ? ` — 그대로인 곳: ${missed.join(', ')}` : nothing ? ' — 바뀐 글이 하나도 없어요' : ''}. 고칠 곳(재료 이름이나 몇 편 몇 번 샷)과 바꿀 내용을 짚어 다시 말해 주세요.`;
         }
       } else {
         /* 되묻기가 답을 못 받았으면 첫 답의 말을 그대로 믿지 않게 적는다 */
@@ -12694,7 +12724,7 @@ async function send(presetText) {
       }
     }
     /* 고친다던 글이 그대로면 그리지 않는다 — 옛 글로 다시 그리면 같은 그림에 크레딧만 든다 (2026-12-15 기록: 앞면을 고쳤다며 그렸지만 계속 뒷면) */
-    const hold = stale.length > 0 && (payload.do === 'draw' || payload.do === 'boards');
+    const hold = stale.length > 0 && staleDraw(payload.do, (Array.isArray(payload.targets) ? payload.targets : []).map(x => txt(String(x), 40)).filter(Boolean), stale);
     if (hold) fixedNote += ' 그래서 그리기는 하지 않았어요.';
     const changedNow = diffStory(before);
     const reply = String(payload.reply == null ? '' : payload.reply).trim().slice(0, 4000);
