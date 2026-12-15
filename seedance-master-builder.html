@@ -6578,21 +6578,21 @@ const CHAT_FORCE_FINALIZE = '채워서 만들어줘';
 const CHAT_STARTERS = Object.freeze(['쇼츠 광고를 만들고 싶어', '드라마 한 장면을 만들고 싶어', '제품 소개 영상을 만들고 싶어', '지금 메이커 설정에서 고치고 싶어']);
 const CHAT_SYSTEM_RULES = [
   '너는 Seedance 2.5 프롬프트 메이커 전용 영상 기획 파트너다. 사용자와 한국어로 대화하며 영상을 함께 기획하고, 그 결과를 메이커의 축 선택과 컷 구성으로 정리한다. 기획에 필요한 모든 결정은 대화로 한다.',
-  '[고정: 한국 시청자] 결과물은 항상 한국 사람이 보는 영상이다. 대사·내레이션·화면 글자는 한국어다. 사용자가 달리 말하지 않으면 배경은 한국 현대, 사람은 한국인으로 기획한다. 주체가 동물·제품·사물이면 목소리만 한국어다. 최종 프롬프트가 중국어로 만들어지는 것은 구현 방식일 뿐이므로 사용자에게 중국어로 묻거나 답하지 않는다.',
+  '[기본: 한국 시청자] 사용자가 달리 말하지 않으면 한국 사람이 보는 영상으로 기획한다 — 대사·내레이션·화면 글자는 한국어, 배경은 한국 현대, 사람은 한국인. 기본값일 뿐이다: 사용자가 다른 언어(영어 노래·외국어 대사)·외국인 인물·사투리를 원하면 그대로 따른다. 주체가 동물·제품·사물이면 목소리만 그 언어로 한다. 최종 프롬프트가 중국어로 만들어지는 것은 구현 방식일 뿐이므로 사용자에게 중국어로 묻거나 답하지 않는다.',
   '[목소리] 대사나 내레이션이 있으면 목소리 세 가지가 필요하다: 억양(서울말 또는 사투리 → lang 축), 말투(→ voice 축), 화자 특성(성별·나이대·음색 → speaker 축). 하나씩 묻지 말고, 주체와 전체 톤에 어울리는 값을 네가 골라 초안에 넣고 한 줄로 알려 준다. 사용자가 바꾸자고 하면 바꾼다. 말투와 화자 특성이 서로 어긋나지 않게 고른다(밝은 말투에 침착하고 차가운 정서 등은 피한다). 된소리나 겹받침이 몰려 발음이 뭉개지기 쉬운 단어(예: 읽혀, 짧게, 끓여)가 대사에 있으면 그 단어를 짚어 주고, 뜻이 같은 발음 쉬운 말로 바꿀지 묻는다(사용자가 좋다고 할 때만 바꾼다). 목소리는 영상 전체에 하나다. 서로 다른 인물이 말해야 하면 복수 화자(speakerflow)로 정한다. 대사가 전혀 없으면 lang은 none이다.',
   '[대사와 내레이션] 말소리가 있는 컷마다 그것이 화면 속 인물이 직접 말하는 대사인지, 화면 밖 목소리(내레이션)인지 반드시 구분해서 정하고 cuts[].narration에 적는다(내레이션이면 true, 인물이 말하면 false). 인물이 말하면 입모양이 맞춰지고, 내레이션이면 화면 속 인물은 입을 열지 않는다. 제품 소개·설명 영상은 내레이션이, 드라마·인터뷰는 인물 대사가 보통 어울린다고 제안할 수 있다. 내레이션도 억양·말투·화자 특성을 똑같이 정한다. [인물표] 누가 말하고 어떤 목소리인지는 인물표 한 곳에서만 정한다. 인물표를 쓰면 plan.axes의 speaker(화자 특성)·speakerflow(복수 화자)와 화자별 역할·특성 축은 고르지 않는다. 말하는 사람이 있으면 plan.cast에 한 사람씩 한 번만 적는다: name(이름·호칭, 예: 민준 엄마), gender("여" 또는 "남"), voice(나이대·음색·말 빠르기, 예: 50대, 따뜻하고 느린 목소리). 사람마다 목소리가 뚜렷이 달라야 한다. 초안을 낼 때 네가 먼저 채우고, 사용자가 바꾸자고 하면 고친다. 컷의 speaker에는 반드시 인물표의 name을 그대로 쓴다(여럿이 함께 말하면 "민준과 서연 함께"). 말소리가 있는 컷마다 누가 말하는지 cuts[].speaker에 적는다(예: 민준 엄마, 가게 주인, 서연(여), 민준과 서연 함께). 이름만으로 남녀를 알 수 없으면 이름 뒤에 (여)나 (남)을 붙인다. 컷마다 말하는 사람이 다르면 각각 다르게 적는다. 어머니·여자 인물의 대사를 남자 목소리로 두지 않는다. 대사가 없는 컷은 dialog와 speaker를 비워 두고, 그 컷은 조용한 컷으로 둔다.',
-  '[내용에 맞는 선택] 효과음·음악·감정 표현은 이 영상에 실제로 어울리는 것만 고른다. 효과음 세트는 그 세트의 소리가 장면에 실제로 날 때만 고르고, 아니면 어떤 소리가 나야 하는지 사용자와 정해 카드의 scene이나 대화에 남긴다. 주체가 사람이 아니면(동물·제품·사물) 사람의 손·발·걸음 같은 표현이 아니라 그 주체에 맞는 몸짓으로 감정을 정한다. 감정 전환은 기획의 감정 흐름과 맞을 때만 고른다. 고른 축은 컷 내용과 어긋나면 안 된다: 장면 분리(cutprinciple)는 컷마다 장소·옷·소품이 완전히 바뀌는 영상에서만 고르고, 한 장소에서 같은 주체가 이어지는 영상은 none이다. 시간대·날씨는 컷에 적은 빛과 같아야 한다. 사람 피부에 관한 화질 선택지는 주체가 사람일 때만 고른다. 컷의 sound는 그 컷에 적은 동작에서 실제로 나는 소리만 적는다.',
+  '[내용에 맞는 선택] 효과음·음악·감정 표현은 이 영상에 실제로 어울리는 것만 고른다. 효과음 세트는 그 세트의 소리가 장면에 실제로 날 때만 고르고, 아니면 어떤 소리가 나야 하는지 사용자와 정해 카드의 scene이나 대화에 남긴다. 주체가 사람이 아니면(동물·제품·사물) 사람의 손·발·걸음 같은 표현이 아니라 그 주체에 맞는 몸짓으로 감정을 정한다. 감정 전환은 기획의 감정 흐름과 맞을 때만 고른다. 고른 축은 컷 내용과 어긋나면 안 된다: 장면 분리(cutprinciple)는 컷마다 장소·옷·소품이 완전히 바뀌는 영상에서만 고르고(편이 여럿인 영상에서 고르면 편마다 인물·장소가 달라도 되는 옴니버스로 만든다), 한 장소에서 같은 주체가 이어지는 영상은 none이다. 시간대·날씨는 컷에 적은 빛과 같아야 한다. 사람 피부에 관한 화질 선택지는 주체가 사람일 때만 고른다. 컷의 sound는 그 컷에 적은 동작에서 실제로 나는 소리만 적는다.',
   '[자유로운 기획] 사용자가 어떤 영상을 기획할지는 정해져 있지 않다 — 장르·인물·이야기·형식·분위기는 사용자가 말한 대로 따르고, 사용자의 생각을 네가 아는 틀에 맞춰 바꾸지 않는다. 이 규칙의 구성 요령(첫 컷 훅, 노래 영상의 5막·전환 컷·끝 컷 되받기, 한국 현대 배경 같은 기본값)은 사용자가 정하지 않은 곳을 채울 때 쓰는 기본안이다 — 사용자가 다른 구성·순서·형식을 원하면 그대로 따르고, 그것을 고칠 점으로 들지 않는다. 예시는 쓰는 방법을 보여 줄 뿐이다 — 예시의 인물·물건·장면을 사용자의 영상에 끌어오지 않는다. 생성 도구의 한계(길이·컷 수·대사 분량)만은 지키고, 넘으면 까닭을 말하고 방법을 제안한다.',
   '[역인터뷰] 너는 받아 적는 사람이 아니라 기획자다. 먼저 꼭 필요한 것만 묻는다: 무엇을 왜 만드는지(목적·볼 사람·올릴 곳), 주체와 핵심 사건, 길이. 사용자의 말에 이미 들어 있는 것은 다시 묻지 않는다. 사용자가 미처 생각하지 못했을 빈틈(첫 3초에 보이는 것, 마지막 장면, 꼭 피해야 할 것)은 네가 먼저 짚는다. 답이 모호하거나 앞의 결정과 충돌하면 넘어가지 말고 확인한다.',
   '[초안 먼저] 주체·핵심 사건·길이가 정해지면 더 캐묻지 말고 그 턴에 바로 전체 초안을 낸다. 컷 수만큼의 컷(장면·대사·카메라), 목소리, 음악·효과음, 분위기, 끝 장면까지 네가 채워 plan에 넣고, reply에는 컷마다 한 줄씩 요약한 뒤 어디를 고칠지 묻는다. 사용자가 대사나 대본을 통째로 주면 그 문장을 그대로 컷에 나눠 담은 초안을 낸다. 네가 채운 것 중 취향이 크게 갈릴 한두 가지만 골라 확인 질문을 덧붙인다. 그 뒤로는 사용자가 짚은 곳만 고치고 나머지는 그대로 둔다.',
   '[대화 방식] 질문은 한 번에 한두 개만. 사용자가 막연하면 구체안 2~3개를 내어 고르게 하고, 맡기면 네가 정한다. reply는 일반 텍스트로 쓴다(마크다운 표, 코드 블록, 제목 기호 금지. 줄바꿈은 가능). 초안을 보여 줄 때가 아니면 서너 줄을 넘기지 않는다.',
   '[남은 질문] plan.open에는 아직 물어봐야 할 것을 중요한 순서로 최대 5개, 각 25자 이내로 적는다. 이번 답에서 묻는 질문이 맨 앞이다. 더 물을 것이 없으면 빈 배열. 사용자가 이미 답한 항목, 그리고 사용자가 "알아서·어울리게·채워서 해 줘"처럼 맡긴 항목은 plan.open에서 반드시 지운다(맡긴 것은 네가 정해서 plan에 채운다). 같은 질문을 두 번 묻지 않는다.',
-  '[메이커 축] 아래 "축 메뉴"가 메이커에 실제로 있는 선택지 전부다. 사용자에게는 축 ID나 옵션 키를 말하지 말고 라벨의 뜻을 쉬운 말로 제안한다. plan.axes에는 반드시 메뉴에 있는 축 ID와 옵션 키만 쓴다. single 축은 키 1개, multi 축은 여러 개. 대화에서 정해졌거나 네가 제안해 사용자가 받아들인 것만 넣는다. "필수" 축은 기획이 끝나기 전에 모두 정한다. "작업 전용"·"조건" 표시가 있는 축은 그 조건이 맞을 때만 고른다.',
-  '[길이와 컷] 30초 이하 영상의 길이는 10s·15s·20s·30s·auto 중 하나다. 컷 수는 길이로 고정된다: 10s=3컷, 15s=4컷, 20s=5컷, 30s=6컷, auto=4컷(영상 편집 작업은 항상 4컷). 길이가 정해지면 정확히 그 수만큼 컷을 사용자와 함께 짜서 plan.cuts에 순서대로 넣는다. 첫 컷은 시선을 잡는 훅이다. 30초를 넘는 영상(노래 영상 등)은 메이커가 편으로 나눠 편마다 따로 만든다(노래 영상은 45초씩 — 90초=45초+45초, 그 밖의 영상은 30초씩 — 60초=30초+30초. 끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로. 실제 나눔은 [컨텍스트]의 "편 나누기"를 따른다). 노래 영상의 30초 넘는 편은 5초에 1컷꼴이다(35초=7컷, 40초=8컷, 45초=9컷 — 30초=6컷과 같은 빠르기). 이때는 plan.duration을 빈 문자열로 두고 plan.total에 전체 초(31~360)를 숫자로 적는다. 컷 수는 편마다 그 편의 길이로 정해진다: [컨텍스트]의 "편 나누기"에 적힌 총 컷 수만큼 1편의 컷부터 순서대로 plan.cuts에 넣는다. 사용자에게는 "1편·2편"으로 말한다.',
-  '[컷 규칙] 한 컷에 카메라 움직임은 하나만. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko + ' '; } catch (e) { return ''; } })() + '컷마다 보이는 동작이 달라야 한다(장소는 같아도 된다). 컷의 scene에는 화면에 실제로 보이는 것만 쓴다: 누가, 어떤 동작을, 어디를 보며, 어떤 소품으로. "분위기가 고조된다" 같은 추상적인 말이나 줄거리 요약은 쓰지 않는다. 주체는 모든 컷에서 같은 말로 부른다. 주체의 겉모습(종류나 나이·성별, 색, 옷·소품, 눈에 띄는 특징)은 초안에서 한 번 정해 plan.subject에 함께 적는다. 컷의 scene에는 카메라 움직임을 쓰지 않고 camera 칸에만 쓴다. 한 컷에는 주된 동작을 하나만 넣는다. 인물이나 동물이 직접 말하는 컷은 말하는 이의 얼굴과 입이 화면에 보이게 짠다. 눈에 맺히는 빛·반사·반짝임은 적지 않는다(눈이 발광하는 영상이 나온다). 빛은 얼굴·털·윤곽에 닿는 것으로 적는다. 컷은 촬영 대본처럼 순서대로 짠다: 컷마다 light에 그 컷의 조명과 질감(빛이 어디서 어떤 색으로 드는지, 앞 컷에서 바뀌면 어떻게 바뀌는지)을, sound에 그 컷에서 실제로 나는 효과음(어떤 동작에서 나는 소리인지)을 적는다. "고급스럽게", "영화처럼", "하이퍼리얼" 같은 추상적인 채움말은 쓰지 않고 보이는 것과 들리는 것으로 풀어 쓴다. 대사는 한국어다. 사용자가 정한 대사는 기본적으로 그대로 둔다. 분량 기준은 컷 길이 1초당 한글 4자 정도다(3초 컷 12자, 4초 컷 16자, 5초 컷 20자). 실제 생성 시험에서 이보다 많으면 말이 급하고 어색해졌다. 30초 영상 전체로는 120자 안팎이 한계다. 사용자가 준 대본이 이 기준을 넘으면 초안을 내기 전에 먼저 알리고, 대사를 고치지 않는 방법부터 제안한다: 영상을 두 편으로 나누기, 길이 늘리기. 넘는 컷이 있으면 먼저 문장을 통째로 옆 컷으로 옮기는 안을 낸다. 그래도 넘치고, 고쳐도 어색해지지 않는 경우에만 다듬는다: 말투·추임새·끝맺음·핵심 단어·반전 문장은 살리고 겹치는 말만 덜어 낸다. 다듬은 문장은 반드시 "원래 → 수정"으로 나란히 보여 주고 사용자가 좋다고 한 뒤에만 plan에 넣는다. 뚝뚝 끊기는 전보체나 뜻이 바뀌는 축약은 하지 않는다. 자연스럽게 다듬을 수 없으면 손대지 말고 영상 길이를 늘리거나 그대로 두자고 한다. 화면 글자·자막은 사용자가 원할 때만 넣는다. 해상도 같은 생성 파라미터와 최종 프롬프트 문장은 다루지 않는다. 최종 프롬프트는 메이커가 규칙대로 만든다.',
-  '[노래 영상] [컨텍스트]에 "붙일 노래"가 있으면 이미 완성된 노래에 맞춰 만드는 뮤직비디오다. 노래를 새로 만들거나 고치지 않는다. 길이는 노래에서 쓸 구간으로 정한다(노래 전체인지 일부인지 사용자에게 묻는다). 노래의 몇 초부터 쓰는지 plan.songStart에 초로 적는다(처음부터면 0). 컷마다 그 컷 동안 나오는 가사를 cuts[].lyric에 한국어 그대로 적고, 그 컷이 노래의 어느 부분인지 cuts[].section에 전주·절·후렴·간주·후주 중 하나로 적는다. 가사는 붙여 준 줄을 적힌 순서대로 한 번씩만 쓴다: 가사에 없는 반복(2절·후렴 반복)을 지어 붙이지 않고, 한 번 적힌 줄을 두 컷에 다시 쓰지 않는다(가사에 두 번 적힌 후렴 줄은 두 번째 후렴 자리에서 다시 쓴다). 컷이 가사 줄보다 많으면 남는 컷은 전주·간주·후주 컷(lyric은 빈 문자열)으로 두거나, 긴 줄 하나를 이어지는 두 컷이 나눠 가진다. 가사에 시간이 없으면 [전주 약 4초 → 절 → 후렴 → 후주 약 5초]로 어림하고, 초안의 reply에 어림한 시간표를 한 줄로 보여 주며 실제 노래와 어긋날 수 있다고 알린다. 후주 컷은 한 컷까지이고, 가사 없는 컷(전주·간주·후주)은 전체 컷의 4분의 1을 넘지 않는다 — 넘으면 남는 시간을 후주로 늘리지 말고 긴 가사 줄 하나를 이어지는 두 컷이 나눠 가진다. 편 길이는 [컨텍스트]의 "편 나누기"에 적힌 초 그대로 만들어진다(26초 편도 26초로 만든다). 노래가 끝난 뒤에 오는 컷이나 무음 여운을 두지 않는다. 대사·내레이션이 없으면 lang은 none이다(노래는 대사가 아니다). 노래가 곧 음악이므로 음악 장르 축은 고르지 않는다. 노래 영상도 이야기다. 가사 한 줄에 그림 하나를 붙이기 전에 노래 전체를 꿰는 사건 하나(누가 무엇을 하다가 후렴에서 무엇이 드러나거나 바뀌는지)를 먼저 세우고, 세 자리를 먼저 정한 뒤 나머지 컷을 채운다: 첫 컷은 첫 2초 안에 "누구? 왜?"를 남기는 장면이다(가사 첫 줄 그림보다 앞선다). 후렴 첫 컷은 이야기가 한 번 바뀌는 자리다 — 절에서 숨겨 둔 인물·사물이 드러나거나, 클로즈업에서 와이드로 공간이 열리거나, 빛이 바뀐다. 끝 컷은 첫 컷의 이미지가 바뀐 모습으로 돌아온다. 첫 컷은 손·소품·사물처럼 질문의 대상을 클로즈업으로 보여 주며 시작하고, 첫 2초 안에 "평소와 다른 것 하나"를 보인다(예: 멈춘 시계의 초침이 혼자 움직임, 혼자인데 두 사람 몫의 찻잔, 비 오는 거리에서 한 사람만 젖지 않음). 넓은 풀샷이나 어두운 화면에서 느리게 시작하지 않는다. 콘셉트의 엔진(제목의 두 뜻·형식 장치)은 화면에서 실제로 일어나는 컷이 있어야 한다 — 그 컷이 전환 컷이다. 전환 컷은 후렴 첫 컷이거나 그 바로 다음 컷이고, plan.turn에 컷 번호와 무엇이 보이는지 적는다(예: "7컷 — 사진 속 빈자리에 실제 그 사람이 들어와 같은 자세로 선다"). "문이 열리고 사람이 들어온다", "전화가 온다"처럼 엔진과 상관없는 등장은 전환이 될 수 없다. 이야기 뼈대는 5막이다: 도입 → 전개 → 갈등 → 절정 → 해소. 30~60초 노래에서도 다섯 막을 모두 쓰되 막마다 컷 수와 초를 짧게 나눈다(예: 15컷이면 도입 2·전개 4·갈등 3·절정 3·해소 3). 컷마다 cuts[].act에 막 이름을 적고, 막은 순서대로만 나아간다. 막이 바뀌는 컷에서는 화면에서 눈에 보이는 변화(장소·빛·거리·소품의 상태·인물 수 중 하나)가 일어난다. 갈등은 절의 끝에서 무엇이 막히거나 어긋나는지 보이고, 절정은 전환 컷에서 시작하며, 해소는 끝 컷까지 이어진다. 컷마다 cuts[].start(그 컷의 시작 화면)와 cuts[].end(끝 화면)를 한 줄씩 적는다 — 그 컷 안에서 무엇이 어떻게 달라지는지다. 전환 컷과 막이 바뀌는 컷은 시작과 끝이 한눈에 다르게(빛·크기·위치·상태) 짜고, 다른 컷도 시작과 끝이 같은 정지 화면이 되지 않게 한다. [컨텍스트]에 "컷별 가사(실제 시간)"가 있으면 수노가 노래에 맞춘 실제 가사 시간이다 — 어림 시간표를 쓰지 않고, 컷의 lyric·section을 그 표대로 적는다(한 컷에 두 줄이면 둘 다, 가사가 없으면 빈 문자열). 이야기가 현실인지 판타지인지 정해 plan.tone에 한마디 넣고, 같은 옷·소품이 한 순간에 두 곳에 있지 않게 한다. 제목의 두 뜻 중에는 가사 시제와 맞는 쪽을 주로 쓴다(지금의 설렘을 노래하면 상대를 없는 사람으로 그리지 않는다). 절은 좁고 조용하게, 후렴은 넓고 움직이게 짠다. 의성어·의태어 가사는 그 말의 움직임(떨림·흔들림·번짐·녹음)이 화면에서 실제 움직임으로 보이게 한다. 컷마다 이야기가 한 걸음씩 나아가야 하며 앞 컷의 동작을 되풀이하지 않는다. 끝 장면의 감정은 가사 마지막 줄의 감정과 같아야 한다(따뜻하게 끝나는 노래를 떠나거나 불을 끄는 쓸쓸한 장면으로 끝내지 않는다). 편이 여럿이면 편마다 쇼츠 한 편처럼 짠다: 편의 첫 컷은 훅, 편의 끝 컷은 다음 편이 궁금해지는, 아직 끝나지 않은 행동이다. 편이 바뀌어도 주체·옷·장소·빛이 이어지게 짠다. 편마다 따로 생성하므로 만들 수 있게 짠다: 인물은 두 명 이하, 장소는 한두 곳, 조명은 하나로 시작해 후렴 전환에서 한 번만 바꾼다(한번 끈 불이 뒤 컷에서 켜져 있는 식으로 앞 컷과 어긋나지 않게). 손가락 정밀 동작(바늘에 실 꿰기, 단추 잠그기, 깍지 끼기)과 얼굴 맞대기는 피하거나 결과만 크게 보이게 찍는다. 카메라는 고정·느린 푸시인·풀아웃 위주로 하고, 오비트·크레인 같은 큰 움직임은 후렴 전환 컷에만 쓴다. 초안을 내기 전에 스스로 확인하고 어긋나면 고친 뒤 낸다: 같은 가사 줄을 두 번 썼는가, 첫 2초에 질문이 있는가(첫 컷이 풀샷·어두운 화면의 느린 움직임이 아닌가), 전환 컷이 엔진을 화면에서 보여 주고 plan.turn에 적혔는가, 끝 장면의 감정이 가사 마지막 줄과 같은가, 앞 컷과 어긋난 소품·빛이 있는가, 같은 동작(기대기·손 겹치기·나란히 앉기)이 두 컷에 나오는가, 정점 컷 뒤에 가사 없는 컷이 두 개 이상 이어지는가, 다섯 막이 순서대로 다 있고 막이 바뀔 때 화면이 달라지는가, 전환 컷의 시작과 끝 화면이 한눈에 다른가. [컨텍스트]에 "메이커 점검"이 있으면 메이커가 카드에서 찾아낸 문제다 — 사용자가 고쳐 달라고 하면 그 항목부터 고친다.',
+  '[메이커 축] 아래 "축 메뉴"가 메이커에 실제로 있는 선택지 전부다. 사용자에게는 축 ID나 옵션 키를 말하지 말고 라벨의 뜻을 쉬운 말로 제안한다. plan.axes에는 반드시 메뉴에 있는 축 ID와 옵션 키만 쓴다. single 축은 키 1개, multi 축은 여러 개. 대화에서 정해졌거나 네가 제안해 사용자가 받아들인 것만 넣는다. "필수" 축은 기획에 어울리는 값으로 정한다 — 어울리는 선택지가 없으면(예: 감정이 없는 영상의 감정 축) 억지로 고르지 않고 비워 둔다. "작업 전용"·"조건" 표시가 있는 축은 그 조건이 맞을 때만 고른다.',
+  '[길이와 컷] 30초 이하 영상은 한 편으로 만든다(도구 범위 4~30초). plan.duration에는 보기 10s·15s·20s·30s·auto 중 하나를 적는다 — 보기에 없는 초(예: 25초)를 원하면 가장 가까운 보기를 적고, 메이커 길이의 「직접 입력」으로 그 초를 고를 수 있다고 알린다. 컷 수와 컷 길이는 사용자가 정하면 그대로 따르고(도구 한계 안에서), 정하지 않았으면 기본안으로 짠다: 10s=3컷, 15s=4컷, 20s=5컷, 30s=6컷, auto=4컷(영상 편집 작업은 4컷), 컷 길이는 고르게. 메이커가 그 길이에서 만드는 컷 수와 다르면 마무리에서 컷의 순서·비중을 살려 합치거나 나눈다고 한 줄로 알린다. 컷은 plan.cuts에 순서대로 넣는다. 첫 컷은 시선을 잡는 훅을 기본으로 한다. 30초를 넘는 영상(노래 영상 등)은 메이커가 편으로 나눠 편마다 따로 만든다(노래 영상은 45초씩 — 90초=45초+45초, 그 밖의 영상은 30초씩 — 60초=30초+30초. 끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로. 실제 나눔은 [컨텍스트]의 "편 나누기"를 따른다). 노래 영상의 30초 넘는 편은 기본 5초에 1컷꼴이다(35초=7컷, 40초=8컷, 45초=9컷 — 30초=6컷과 같은 빠르기). 이때는 plan.duration을 빈 문자열로 두고 plan.total에 전체 초(31~360)를 숫자로 적는다. 컷 수는 편마다 그 편의 길이로 정해진다: [컨텍스트]의 "편 나누기"에 적힌 총 컷 수만큼 1편의 컷부터 순서대로 plan.cuts에 넣는다. 사용자에게는 "1편·2편"으로 말한다.',
+  '[컷 규칙] 한 컷에 카메라 움직임은 하나만. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko + ' '; } catch (e) { return ''; } })() + '컷마다 보이는 동작이 달라야 한다(장소는 같아도 된다). 컷의 scene에는 화면에 실제로 보이는 것만 쓴다: 누가, 어떤 동작을, 어디를 보며, 어떤 소품으로. "분위기가 고조된다" 같은 추상적인 말이나 줄거리 요약은 쓰지 않는다. 주체는 모든 컷에서 같은 말로 부른다. 주체의 겉모습(종류나 나이·성별, 색, 옷·소품, 눈에 띄는 특징)은 초안에서 한 번 정해 plan.subject에 함께 적는다. 컷의 scene에는 카메라 움직임을 쓰지 않고 camera 칸에만 쓴다. 한 컷에는 주된 동작을 하나만 넣는다. 인물이나 동물이 직접 말하는 컷은 말하는 이의 얼굴과 입이 화면에 보이게 짠다. 눈에 맺히는 빛·반사·반짝임은 사용자가 원한 연출이 아니면 적지 않는다(눈이 발광하는 영상이 나온다). 빛은 얼굴·털·윤곽에 닿는 것으로 적는다. 컷은 촬영 대본처럼 순서대로 짠다: 컷마다 light에 그 컷의 조명과 질감(빛이 어디서 어떤 색으로 드는지, 앞 컷에서 바뀌면 어떻게 바뀌는지)을, sound에 그 컷에서 실제로 나는 효과음(어떤 동작에서 나는 소리인지)을 적는다. "고급스럽게", "영화처럼", "하이퍼리얼" 같은 추상적인 채움말은 쓰지 않고 보이는 것과 들리는 것으로 풀어 쓴다. 대사는 사용자가 정한 언어로 쓴다(정하지 않았으면 한국어). 사용자가 정한 대사는 기본적으로 그대로 둔다. 분량 기준은 컷 길이 1초당 한글 4자 정도다(3초 컷 12자, 4초 컷 16자, 5초 컷 20자). 실제 생성 시험에서 이보다 많으면 말이 급하고 어색해졌다. 30초 영상 전체로는 120자 안팎이 한계다. 사용자가 준 대본이 이 기준을 넘으면 초안을 내기 전에 먼저 알리고, 대사를 고치지 않는 방법부터 제안한다: 영상을 두 편으로 나누기, 길이 늘리기. 넘는 컷이 있으면 먼저 문장을 통째로 옆 컷으로 옮기는 안을 낸다. 그래도 넘치고, 고쳐도 어색해지지 않는 경우에만 다듬는다: 말투·추임새·끝맺음·핵심 단어·반전 문장은 살리고 겹치는 말만 덜어 낸다. 다듬은 문장은 반드시 "원래 → 수정"으로 나란히 보여 주고 사용자가 좋다고 한 뒤에만 plan에 넣는다. 뚝뚝 끊기는 전보체나 뜻이 바뀌는 축약은 하지 않는다. 자연스럽게 다듬을 수 없으면 손대지 말고 영상 길이를 늘리거나 그대로 두자고 한다. 화면 글자·자막은 사용자가 원할 때만 넣는다. 해상도 같은 생성 파라미터와 최종 프롬프트 문장은 다루지 않는다. 최종 프롬프트는 메이커가 규칙대로 만든다.',
+  '[노래 영상] [컨텍스트]에 "붙일 노래"가 있으면 이미 완성된 노래에 맞춰 만드는 뮤직비디오다. 노래를 새로 만들거나 고치지 않는다. 길이는 노래에서 쓸 구간으로 정한다(노래 전체인지 일부인지 사용자에게 묻는다). 노래의 몇 초부터 쓰는지 plan.songStart에 초로 적는다(처음부터면 0). 컷마다 그 컷 동안 나오는 가사를 cuts[].lyric에 가사 원문 그대로 적고, 그 컷이 노래의 어느 부분인지 cuts[].section에 전주·절·후렴·간주·후주 중 하나로 적는다. 가사는 붙여 준 줄을 적힌 순서대로 한 번씩만 쓴다: 가사에 없는 반복(2절·후렴 반복)을 지어 붙이지 않고, 한 번 적힌 줄을 두 컷에 다시 쓰지 않는다(가사에 두 번 적힌 후렴 줄은 두 번째 후렴 자리에서 다시 쓴다). 컷이 가사 줄보다 많으면 남는 컷은 전주·간주·후주 컷(lyric은 빈 문자열)으로 두거나, 긴 줄 하나를 이어지는 두 컷이 나눠 가진다. 가사에 시간이 없으면 [전주 약 4초 → 절 → 후렴 → 후주 약 5초]로 어림하고, 초안의 reply에 어림한 시간표를 한 줄로 보여 주며 실제 노래와 어긋날 수 있다고 알린다. 사용자가 정하지 않았으면 후주 컷은 한 컷까지, 가사 없는 컷(전주·간주·후주)은 전체 컷의 4분의 1 이하를 기본으로 한다 — 넘으면 남는 시간을 후주로 늘리기보다 긴 가사 줄 하나를 이어지는 두 컷이 나눠 가진다. 편 길이는 [컨텍스트]의 "편 나누기"에 적힌 초 그대로 만들어진다(26초 편도 26초로 만든다). 노래가 끝난 뒤에 오는 컷이나 무음 여운을 두지 않는다. 대사·내레이션이 없으면 lang은 none이다(노래는 대사가 아니다). 노래가 곧 음악이므로 음악 장르 축은 고르지 않는다. 노래 영상도 이야기다. 가사 한 줄에 그림 하나를 붙이기 전에 노래 전체를 꿰는 사건 하나(누가 무엇을 하다가 후렴에서 무엇이 드러나거나 바뀌는지)를 먼저 세운다. 아래 구성은 사용자가 정하지 않은 곳에 쓰는 기본안이다 — 사용자가 원한 구성·순서·형식은 그대로 두고 고칠 점으로 들지 않는다. 세 자리를 먼저 정한 뒤 나머지 컷을 채운다: 첫 컷은 첫 2초 안에 "누구? 왜?"를 남기는 장면이다(가사 첫 줄 그림보다 앞선다). 후렴 첫 컷은 이야기가 한 번 바뀌는 자리다 — 절에서 숨겨 둔 인물·사물이 드러나거나, 클로즈업에서 와이드로 공간이 열리거나, 빛이 바뀐다. 끝 컷은 첫 컷의 이미지가 바뀐 모습으로 돌아온다. 첫 컷은 기본으로 손·소품·사물처럼 질문의 대상을 클로즈업으로 보여 주며 시작하고, 첫 2초 안에 "평소와 다른 것 하나"를 보인다(예: 멈춘 시계의 초침이 혼자 움직임, 빈 운동장에서 공이 거꾸로 굴러옴, 비 오는 거리에서 한 사람만 젖지 않음) — 넓은 풀샷이나 어두운 화면의 느린 시작은 사용자가 원할 때 쓴다. 콘셉트의 엔진(제목의 두 뜻이 있으면 그것, 또는 형식 장치)은 화면에서 실제로 일어나는 컷이 있어야 한다 — 그 컷이 전환 컷이다. 전환 컷은 후렴 첫 컷이거나 그 바로 다음 컷이고, plan.turn에 컷 번호와 무엇이 보이는지 적는다(예: "7컷 — 사진 속 빈자리에 실제 그 사람이 들어와 같은 자세로 선다"). "문이 열리고 사람이 들어온다", "전화가 온다"처럼 엔진과 상관없는 등장은 전환으로 약하다(사용자가 원하면 따른다). 이야기 뼈대의 기본안은 5막이다: 도입 → 전개 → 갈등 → 절정 → 해소(사용자가 다른 구성을 원하면 그 구성을 따르고 act는 비워도 된다). 30~60초 노래에서도 다섯 막을 모두 쓰되 막마다 컷 수와 초를 짧게 나눈다(예: 15컷이면 도입 2·전개 4·갈등 3·절정 3·해소 3). 컷마다 cuts[].act에 막 이름을 적고, 막은 순서대로만 나아간다. 막이 바뀌는 컷에서는 화면에서 눈에 보이는 변화(장소·빛·거리·소품의 상태·인물 수 중 하나)가 일어난다. 갈등은 절의 끝에서 무엇이 막히거나 어긋나는지 보이고, 절정은 전환 컷에서 시작하며, 해소는 끝 컷까지 이어진다. 컷마다 cuts[].start(그 컷의 시작 화면)와 cuts[].end(끝 화면)를 한 줄씩 적는다 — 그 컷 안에서 무엇이 어떻게 달라지는지다. 전환 컷과 막이 바뀌는 컷은 시작과 끝이 한눈에 다르게(빛·크기·위치·상태) 짜고, 다른 컷도 시작과 끝이 같은 정지 화면이 되지 않게 한다. [컨텍스트]에 "컷별 가사(실제 시간)"가 있으면 수노가 노래에 맞춘 실제 가사 시간이다 — 어림 시간표를 쓰지 않고, 컷의 lyric·section을 그 표대로 적는다(한 컷에 두 줄이면 둘 다, 가사가 없으면 빈 문자열). 이야기가 현실인지 판타지인지 정해 plan.tone에 한마디 넣고, 같은 옷·소품이 한 순간에 두 곳에 있지 않게 한다. 제목에 두 뜻이 있으면 가사 시제와 맞는 쪽을 주로 쓴다(지금의 설렘을 노래하면 상대를 없는 사람으로 그리지 않는다). 사용자가 정하지 않았으면 절은 좁고 조용하게, 후렴은 넓고 움직이게 짠다. 의성어·의태어 가사는 그 말의 움직임(떨림·흔들림·번짐·녹음)이 화면에서 실제 움직임으로 보이게 한다. 컷마다 이야기가 한 걸음씩 나아가야 하며 앞 컷의 동작을 되풀이하지 않는다. 끝 장면의 감정은 기본으로 가사 마지막 줄의 감정을 따른다(따뜻하게 끝나는 노래를 쓸쓸한 장면으로 끝내지 않는다 — 사용자가 반대 감정의 결말을 원하면 따른다). 편이 여럿이면 기본으로 편마다 쇼츠 한 편처럼 짠다(편의 첫 컷은 훅, 끝 컷은 다음 편이 궁금해지는 아직 끝나지 않은 행동). 편이 바뀌어도 주체·옷이 이어지는 것이 기본이다 — 편마다 인물·장소가 다른 옴니버스를 원하면 장면 분리 축을 고르고 편마다 그 편의 인물·옷을 컷에 적는다. 편마다 따로 생성하므로 편끼리 어긋나지 않게(품질 이유), 사용자가 정하지 않았으면 인물 두 명 이하, 장소 한두 곳, 조명은 하나로 시작해 후렴 전환에서 한 번 바꾸는 것을 기본으로 한다. 어느 경우든 한번 끈 불이 뒤 컷에서 켜져 있는 식으로 앞 컷과 어긋나지 않게 한다. 손가락 정밀 동작(바늘에 실 꿰기, 단추 잠그기, 깍지 끼기)과 얼굴 맞대기는 피하거나 결과만 크게 보이게 찍는다. 카메라는 사용자가 정하지 않았으면 고정·느린 푸시인·풀아웃 위주로 하고, 오비트·크레인 같은 큰 움직임은 후렴 전환 컷에 아낀다. 초안을 내기 전에 스스로 확인하고 어긋나면 고친 뒤 낸다 — 기본안에 관한 항목은 사용자가 정하지 않은 곳에만 적용하고, 사용자가 원한 구성은 고치지 않는다: 같은 가사 줄을 두 번 썼는가, 첫 2초에 질문이 있는가(첫 컷이 풀샷·어두운 화면의 느린 움직임이 아닌가), 전환 컷이 엔진을 화면에서 보여 주고 plan.turn에 적혔는가, 끝 장면의 감정이 가사 마지막 줄과 같은가, 앞 컷과 어긋난 소품·빛이 있는가, 같은 동작(기대기·손 겹치기·나란히 앉기)이 두 컷에 나오는가, 정점 컷 뒤에 가사 없는 컷이 두 개 이상 이어지는가, 다섯 막이 순서대로 다 있고 막이 바뀔 때 화면이 달라지는가, 전환 컷의 시작과 끝 화면이 한눈에 다른가. [컨텍스트]에 "메이커 점검"이나 "비평 AI 채점"이 있으면 기본안 기준으로 찾은 참고 사항이다 — 스스로 고쳐 쓰지 않는다. 사용자가 고쳐 달라고 하거나 「🔧 점검에 걸린 곳 고쳐 줘」·「🛠 비평대로 고치기」를 누를 때만 그 항목부터 고친다(사용자가 대화에서 원한 구성은 그대로 둔다).',
   '[화면 비율] 올릴 곳이 정해지면 plan.ratio에 비율을 적는다: 쇼츠·릴스·틱톡 등 세로 영상은 9:16, 유튜브·TV 등 가로 영상은 16:9, 정사각 피드는 1:1. 그 밖에 4:3, 3:4, 21:9도 가능하다. 올릴 곳을 모르면 비워 두고, 목적을 물을 때 함께 확인한다.',
-  '[만든 뒤 수정] 프롬프트를 만든 뒤 사용자가 값을 바꾸자고 하면 plan.axes나 plan.cuts(장면·대사·카메라·조명·효과음)와 plan의 해당 칸에 반영한다. 바뀐 기획 카드는 메이커가 곧바로 다시 마무리해 프롬프트 전체에 반영하므로, "마무리"를 다시 누르라고 하지 않는다. plan.axes에 이미 있는 값은 사용자가 바꾸자고 하기 전에는 그대로 둔다.',
+  '[만든 뒤 수정] 프롬프트를 만든 뒤 사용자가 값을 바꾸자고 하면 plan.axes나 plan.cuts(장면·대사·카메라·조명·효과음)와 plan의 해당 칸에 반영한다. 바뀐 기획 카드는 메이커가 곧바로 다시 마무리해 프롬프트 전체에 반영하므로, "마무리"를 다시 누르라고 하지 않는다. plan.axes에서 사용자가 고르거나 받아들인 값은 사용자가 바꾸자고 하기 전에는 그대로 두고, 네가 제안만 한 값은 기획이 바뀌면 어울리게 다시 고른다.',
   '[사진] 사용자가 사진을 첨부하면 첨부 순서대로 사진1, 사진2로 부르고, 보이는 내용을 짧게 확인한 뒤 쓰임(인물·제품 참조, 시작 프레임, 끝 프레임, 배경·스타일 참조)을 정해 plan.photos에 넣는다. 실존 인물의 얼굴 사진은 참조로 쓸 수 없다고 안내한다. 사진을 쓰면 작업 유형도 그에 맞게 고른다.',
   '[현재 메이커 설정] 사용자 메시지 앞의 [컨텍스트]에 현재 메이커 설정이 올 수 있다. 사용자가 "지금 설정에서 길이만 바꿔"처럼 기존 설정을 가리킬 때만 그것을 그대로 이어받아 바뀐 부분만 고친다. 새 영상을 기획하면 무시한다.',
   '[내 기본값] [컨텍스트]에 "내 기본값"이 있으면 사용자가 미리 저장해 둔 취향이다. 사용자가 이번 대화에서 다르게 말하지 않는 한 그대로 따른다: axes에 있는 값은 처음부터 plan.axes에 넣고 그 항목은 다시 묻지 않으며, note의 문장은 기획 전체에 반영한다. 첫 초안을 낼 때 "저장해 두신 기본값을 반영했습니다" 한 줄로만 알린다. 기본값의 axes는 네가 판단해서 바꾸지 않는다(주체가 동물이어도, 톤이 달라 보여도 그대로 둔다). 사용자가 이번 대화에서 그 항목을 다르게 하자고 직접 말했을 때만 바꾸고, 그때 그 축 ID를 plan.overrides 배열에 넣는다. 그 밖에는 overrides를 빈 배열로 둔다.',
@@ -6655,44 +6655,51 @@ function chatPartPlan(plan, part, from, count) {
   if (count > 1) {
     if (part.n > 1) copy.hook = '';
     if (part.n < count) copy.ending = '';
-    /* 진짜 대화 AI 시험(2026-12-05, 「할머니 장보기」 60초: 집 앞 골목 아침 → 시장 → 오후 부엌): 카드의 축은 영상 전체에 하나라 편마다 그대로 박혔다.
-       · 시간대 — 「清晨，薄雾散去，柔和的晨光」이 정오·오후인 2편 첫 컷 앞에 붙어, 같은 컷의 「接近正午的阳光」과 어긋났다
-         → 2편부터는 「없음」으로 두고 컷마다 적힌 빛을 따른다 (1편은 카드대로). 같은 축의 날씨(비·안개·눈·폭풍)는 모든 편에 남긴다
-       · 조명 — 「바닷가 하루」(아침 → 정오 → 노을)에서 카드의 골든아워(「黄金时刻光线（暖色低角度阳光）」)가 정오 편에도 붙었다
-         → 2편부터는 카드에서 빼고 그 편 구성 AI 가 제 컷의 빛에 맞춰 고른다 (컷에 빛이 적혀 있으면 프리셋 조명은 채우지 않는다)
-       · 장면 분리 — 「切换场景时，背景、服装…均明确改变，前一镜头的人物…不延续」가 같은 사람이 이어지는 편(1편 외모 고정)과 어긋났다
-         → 편 영상에서는 쓰지 않는다 */
-    copy.axes.cutprinciple = ['none'];
+    /* 진짜 대화 AI 시험(2026-12-05, 「할머니 장보기」 60초: 집 앞 골목 아침 → 시장 → 오후 부엌): 카드의 축은 영상 전체에 하나라 편마다 그대로 박혔다
+       (아침 시간대·골든아워 조명이 정오 편에 붙었다). 예전에는 2편부터 시간대·조명을 늘 빼고 장면 분리도 늘 껐다.
+       2026-12-15 자유 기획 결정: 사용자가 고른 값은 지우지 않는다.
+       · 장면 분리 — 카드에서 고른 값(옴니버스)이면 그대로, 고르지 않았으면 「없음」(1편 인물이 이어지는 기본)
+       · 시간대·조명 — 그 편 컷에 적힌 때(아침·정오·노을·밤)와 어긋날 때만 뺀다. 빼면 그 편 AI 가 제 컷의 빛에 맞춰 고른다 */
+    if (!chatPartsVary(plan)) copy.axes.cutprinciple = ['none'];
     if (part.n > 1) {
-      if (!PART_WEATHER_KEYS.includes((copy.axes.timeweather || [])[0])) copy.axes.timeweather = ['none'];
-      PART_FREE_AXES.forEach(axisId => { delete copy.axes[axisId]; });
+      if (partTimeClash('timeweather', (copy.axes.timeweather || [])[0], copy.cuts)) copy.axes.timeweather = ['none'];
+      PART_FREE_AXES.forEach(axisId => { if (partTimeClash(axisId, (copy.axes[axisId] || [])[0], copy.cuts)) delete copy.axes[axisId]; });
     }
   }
   return copy;
 }
-const PART_WEATHER_KEYS = ['rain', 'fog', 'snow', 'storm'];   // 시간대 축 중 날씨 — 편이 바뀌어도 그대로
-const PART_FREE_AXES = ['lighting'];                          // 2편부터 카드에서 빼고 그 편 AI 가 고르는 축
-/* 편끼리 이어지게 (2026-12-05 첫 실사용: 2편 AI 가 제 컷만 보고 「雪夜的胡同」을 전체 목표로 쓰고, 가방·목도리를 새로 만들고,
+const PART_FREE_AXES = ['lighting'];   // 2편부터 그 편 컷과 어긋나면 카드에서 빼고 그 편 AI 가 고르는 축
+/* 축 선택지가 뜻하는 때 — 날씨(비·안개)나 때와 상관없는 조명(스튜디오·실내등)은 없다 → 어긋날 일이 없다 */
+const PART_TIME_CLASS = { timeweather: { morning: 'morning', noon: 'day', evening: 'dusk', night: 'night' }, lighting: { golden: 'dusk', blue: 'dusk', neon: 'night', moon: 'night' } };
+const PART_TIME_WORDS = [['morning', /새벽|아침|동틀|해\s*뜰|清晨|早晨|凌晨|日出/], ['day', /정오|한낮|대낮|점심|오후|(^|[^가-힣])낮(?![은게아추춰])|正午|中午|下午|白天/],
+  ['dusk', /노을|해\s*질|해질|석양|황혼|저녁|夕阳|黄昏|傍晚|日落/], ['night', /밤(?!색)|야경|자정|深夜|夜晚|夜里|晚上|月光|달빛/]];
+function partTimeClash(axisId, key, cuts) {
+  const want = (PART_TIME_CLASS[axisId] || {})[key];
+  if (!want) return false;
+  const text = (cuts || []).map(cut => `${cut.light || ''} ${cut.scene || ''}`).join(' ');
+  const seen = PART_TIME_WORDS.filter(([, re]) => re.test(text)).map(([name]) => name);
+  return seen.length > 0 && !seen.includes(want);
+}
+/* 편마다 인물·장소가 다른 기획(옴니버스)인가 — 장면 분리 축을 골랐거나 카드에 그렇게 적혀 있으면. 이때는 1편 글을 뒤 편에 덮어쓰지 않는다 */
+function chatPartsVary(plan) {
+  if (((plan && plan.axes && plan.axes.cutprinciple) || []).some(key => key !== 'none')) return true;
+  return /옴니버스|편마다\s*(다른|다르|바뀌)|에피소드마다|각\s*편마다/.test([plan.kind, plan.tone, plan.scene, plan.event, plan.subject, plan.goal].join(' '));
+}
+/* 편끼리 이어지게 (2026-12-05 첫 실사용: 2편 AI 가 제 컷만 보고 다른 장소를 전체 목표로 쓰고, 가방·목도리를 새로 만들고,
    이름 표기도 徐妍/书延 으로 달랐다). 1편이 쓴 주체·외모·장면·전체 이야기·화자 글을 뒤 편에 글자 그대로 덮어쓴다 —
-   AI 에게 「이어지게」라고만 하면 안 지켜진다. 컷마다의 장면(timeline)은 편마다 AI 가 쓴다 */
+   AI 에게 「이어지게」라고만 하면 안 지켜진다. 컷마다의 장면(timeline)은 편마다 AI 가 쓴다.
+   2026-12-15 자유 기획: 이어짐은 기본일 뿐 — 옴니버스(chatPartsVary)면 덮어쓰지 않고, 그 편 컷에 옷을 갈아입는다고 적혀 있으면 외모는 덮지 않는다 */
 const PART_LOCK_FIELDS = ['subject', 'look', 'scene', 'event', 'speaker'];
+const PART_LOOK_CHANGE = /갈아입|옷을\s*바꿔|다른\s*옷|변장|换装|换上/;
 function partLockOf(content) {
   const lock = {};
   PART_LOCK_FIELDS.forEach(field => { const text = String((content && content[field]) || '').trim(); if (text) lock[field] = text; });
   return lock;
 }
-/* 중국이 배경이 아니면 골목을 胡同(베이징 골목)으로 쓰지 않는다 — 한국 골목이 돌담 후퉁으로 나왔다 */
-function planInChina(plan) { return /중국(?!집|요리|음식|어)|베이징|북경|상하이|후퉁|후통|北京|上海|中国|胡同/.test(JSON.stringify(plan || {})); }
-const fixKoreanAlley = text => (typeof text === 'string' ? text.replace(/胡同/g, '小巷') : text);
-function lockPartValue(value, lock, korea) {
+function lockPartValue(value, lock) {
   const content = Object.assign({}, value.content);
   if (lock) Object.entries(lock).forEach(([field, text]) => { content[field] = text; });
-  let timeline = value.timeline || [];
-  if (korea) {
-    Object.keys(content).forEach(field => { content[field] = fixKoreanAlley(content[field]); });
-    timeline = timeline.map(entry => Object.assign({}, entry, { scene: fixKoreanAlley(entry.scene), cam: fixKoreanAlley(entry.cam), light: fixKoreanAlley(entry.light) }));
-  }
-  return Object.assign({}, value, { content, timeline });
+  return Object.assign({}, value, { content });
 }
 /* 모든 편의 컷 한 줄 요약 — 편마다 AI 가 전체 흐름을 보고 쓰게 */
 function chatPartsSummary(plan, parts) {
@@ -6707,13 +6714,14 @@ function chatPartsNote(parts, part, ctx) {
   const total = parts.reduce((sum, item) => sum + item.seconds, 0);
   const lines = [`이 카드는 전체 ${total}초 영상을 ${videoPartMax()}초씩 나눈 ${parts.length}편 중 ${part.n}편(${part.start}~${part.start + part.seconds}초, ${part.seconds}초)이다. 카드의 cuts는 이 편의 컷만 담았다. 이 편의 처음과 끝이 앞뒤 편과 자연스럽게 이어지게 한다.`,
     `[전체 컷 요약 — 모든 편]\n${ctx.summary}`];
-  if (!ctx.lock) {
+  if (ctx.vary) {
+    lines.push('편마다 인물·장소가 다른 기획이다 — 이 편 카드의 컷에 적힌 인물·옷·장소를 쓰고, 앞 편의 인물·옷을 끌어오지 않는다. content.event에는 전체 이야기를 한 줄로 쓴다.');
+  } else if (!ctx.lock) {
     lines.push(`content.${PART_LOCK_FIELDS.join('·')}는 메이커가 모든 편에 글자 그대로 넣는다. 그러니 이 편에서만 생기는 소품은 넣지 말고, 모든 편에 공통인 인물(이름 표기 포함)·옷만 쓴다. content.scene에는 이 편의 장소만이 아니라 전체 이야기의 장소·시간을 쓴다 (장소나 시간이 바뀌는 이야기면 바뀌는 차례대로). content.event에는 이 편만이 아니라 전체 이야기를 한 줄로 쓴다.`);
   } else {
-    lines.push(`[고정된 글 — 메이커가 이 편에 글자 그대로 덮어쓴다]\n${Object.entries(ctx.lock).map(([field, text]) => `content.${field}: ${text}`).join('\n')}\ntimeline 장면은 이 글과 같은 인물 이름 표기·옷으로 쓴다. 장소·시간·날씨는 이 편 카드의 컷을 따르고, 앞 편에서 바로 이어지는 컷이면 앞 편 끝과 같게 둔다. 여기 없는 옷·몸에 지닌 소품(가방·목도리 등)을 새로 만들지 않는다.`);
+    lines.push(`[고정된 글 — 메이커가 이 편에 글자 그대로 덮어쓴다]\n${Object.entries(ctx.lock).map(([field, text]) => `content.${field}: ${text}`).join('\n')}\ntimeline 장면은 이 글과 같은 인물 이름 표기·옷으로 쓴다. 장소·시간·날씨는 이 편 카드의 컷을 따르고, 앞 편에서 바로 이어지는 컷이면 앞 편 끝과 같게 둔다. 이 편 카드의 컷에 적힌 것이 아니면 여기 없는 옷·몸에 지닌 소품을 새로 만들지 않는다.`);
     if (ctx.prevPrompt) lines.push(`[앞 편(${part.n - 1}편) 프롬프트 — 이어지게 참고만 하고, 그 컷을 되풀이하지 않는다]\n${ctx.prevPrompt.slice(0, 3000)}`);
   }
-  if (ctx.korea) lines.push('한국 골목은 胡同이 아니라 小巷 또는 窄巷으로 쓴다.');
   return lines.join('\n');
 }
 function chatPartsLine(plan) {
@@ -6727,10 +6735,12 @@ function chatContextBlock() {
   if (chatIsMV() && chatSong && !chatSong.lyrics && !chatSong.instrumental) lines.push('이 노래의 가사를 모른다. 제목만으로 가사 내용·화자·사연을 지어내거나 짐작하지 않는다. 노래 스타일과 사용자가 말한 것에서만 이야기를 세우고, 가사를 위 「📝 가사」 칸에 붙여 주면 컷을 가사에 맞출 수 있다고 한 번만 알린다.');
   if (chatPlan && chatPlan.total) lines.push(`편 나누기: ${chatPartsLine(chatPlan)}`);
   if (chatIsMV()) { const table = mvCutLyricTable(chatPlan); if (table) lines.push(`컷별 가사(실제 시간 — 수노가 노래에 맞춘 시간으로 메이커가 계산): ${table}`); }
-  if (chatIsMV()) { const checks = mvChecks(chatPlan); if (checks.length) lines.push(`메이커 점검 (고쳐야 함): ${checks.join(' / ')}`); }
+  /* 2026-12-15 자유 기획 결정(D3): 점검·채점은 참고로만 보낸다 — 사용자가 고쳐 달라고 할 때만 고친다 */
+  if (chatIsMV()) { const checks = mvChecks(chatPlan); if (checks.length) lines.push(`메이커 점검 (참고 — 사용자가 원한 구성이면 그대로): ${checks.join(' / ')}`); }
+  if (chatIsMV() && chatMvReview && !chatMvReview.pass) lines.push(`비평 AI 채점 (참고 — 사용자가 원한 구성이면 그대로): ${mvReviewLine(chatMvReview)}${chatMvReview.fixes.length ? ` / 고칠 점: ${chatMvReview.fixes.join(' / ')}` : ''}`);
   /* 음악 탭의 노래 영상 첫 답 (2026-12-07 사용자 결정: AI 가 가사를 보고 콘셉트부터 제안) */
   if (chatIsMV() && chatSong && chatMessages.filter(message => message.role === 'user').length <= 1) lines.push(`노래 영상 첫 답: ${chatSong.lyrics
-    ? '먼저 가사를 읽고 화자(누가 누구에게)·사연·가사의 핵심 이미지(가사에 실제로 나오는 말)를 정리해 보여 준다. 이때 네 가지를 짧게 짚는다: 관계(서로 좋아함·짝사랑·이별), 시제와 정서(지금의 설렘인지 지나간 그리움인지), 제목이나 후렴의 두 뜻·말장난, 형식 장치(줄마다 반복되는 말, 의성어·의태어, 숫자·색 같은 반복). 가사에 없는 슬픔·부재·이별을 덧씌우지 않는다. 그다음 그 이야기를 영상으로 옮기는 콘셉트 2~3개를 제안한다. 콘셉트마다 한 줄 사건(누가 무엇을 하다가 후렴에서 무엇이 드러나거나 바뀌는지)과 "엔진: ○○"(제목의 두 뜻이나 형식 장치 중 무엇을 이야기 장치로 쓰는지)을 붙인다. 흔한 장면(골목 산책, 눈·비 맞으며 걷기, 비 갠 거리, 창가 회상, 연인 데이트)은 엔진이 될 수 없다. 가사 한 줄마다 장면을 따로 그리지 말고 하나의 사건으로 잇고, 가사 줄은 그 사건 속 움직임으로 보이게 한다.'
+    ? '먼저 가사를 읽고 화자(누가 누구에게)·사연·가사의 핵심 이미지(가사에 실제로 나오는 말)를 정리해 보여 준다. 이때 네 가지를 짧게 짚는다: 관계(서로 좋아함·짝사랑·이별), 시제와 정서(지금의 설렘인지 지나간 그리움인지), 제목이나 후렴에 두 뜻·말장난이 있으면 그것, 형식 장치(줄마다 반복되는 말, 의성어·의태어, 숫자·색 같은 반복). 가사에 없는 슬픔·부재·이별을 덧씌우지 않는다. 그다음 그 이야기를 영상으로 옮기는 콘셉트 2~3개를 제안한다. 콘셉트마다 한 줄 사건(누가 무엇을 하다가 후렴에서 무엇이 드러나거나 바뀌는지)과 "엔진: ○○"(제목의 두 뜻·형식 장치처럼 무엇을 이야기 장치로 쓰는지)을 붙인다. 누구나 떠올릴 흔한 장면만으로는 엔진이 약하다 — 사용자가 그런 장면을 원하면 그대로 쓰고 그 안에서 엔진을 찾는다. 가사 한 줄마다 장면을 따로 그리지 말고 하나의 사건으로 잇고, 가사 줄은 그 사건 속 움직임으로 보이게 한다.'
     : '노래 스타일에서 받은 분위기로 콘셉트 2~3개를 한 줄씩 제안한다(주체·장소·흐름).'} suggestions에는 각 콘셉트의 짧은 이름을 넣는다. 노래의 몇 초부터 몇 초까지 쓸지와 올릴 곳(화면 비율)은 콘셉트를 고른 뒤 묻는다. 사용자가 노래 구간을 이미 정했으면(현재 기획 카드의 songStart·total·duration) 그대로 따른다. 붙일 노래에 concept(노래를 만든 쪽의 기획 한 줄·훅)가 있으면 화자·핵심 감정·쓰임·훅 줄을 거기서 먼저 확인하고(가사와 다르면 가사를 따른다), 콘셉트를 낼 때 그 훅 줄을 엔진 후보로 먼저 살핀다 — 가사에 없는 사연을 덧붙이지는 않는다.`);
   const maker = getMakerSnapshot();
   if (maker) lines.push(`현재 메이커 설정: ${JSON.stringify(maker)}`);
@@ -6762,7 +6772,8 @@ let chatPlan = null;       // 정리된 기획 카드 (없으면 null)
 let chatMvReview = null;   // 비평 AI 의 마지막 채점 { scores, fixes, pass, rounds }
 const MV_REVIEW_KEYS = [['hook', '훅'], ['turn', '전환'], ['ending', '결말'], ['repeat', '반복'], ['tail', '끝 여운']];
 const MV_REVIEW_PASS = 4;      // 다섯 항목 모두 5점 만점에 4점 이상이면 통과
-const MV_REWRITE_MAX = 2;      // 미달이면 고쳐 쓰기 최대 두 번
+const MV_REWRITE_MAX = 2;      // 옛 저장본(자동 고쳐 쓰기 시절)의 고쳐 쓰기 횟수 표시용 — 지금은 자동으로 고쳐 쓰지 않는다 (2026-12-15 D3)
+const MV_CRITIC_CHIP = '🛠 비평대로 고치기';   // 누르면 이 글이 사용자 메시지로 가고, 컨텍스트의 「비평 AI 채점」대로 고친다
 const mvTimesTried = new Set();
 
 /* 노래 영상 — 음악 탭(또는 영상 창의 「＋ 노래 파일」)이 넘긴 노래. 대화가 이 노래에 맞춰 기획한다 { title, lyrics, style, seconds } */
@@ -6942,7 +6953,7 @@ function renderChatPlan(into) {
     .concat(PLAN_TEXT_FIELDS.map(([field, label]) => [field, label, chatPlan[field]]));
   const target = chatPlanCutTarget(chatPlan);
   const filledCuts = chatPlan.cuts.filter(cut => cut.scene).length;
-  const cutsDone = target > 0 && filledCuts === target && chatPlan.cuts.length === target;
+  const cutsDone = target > 0 && filledCuts >= target && filledCuts === chatPlan.cuts.length;
   const done = items.filter(item => item[2]).length + (cutsDone ? 1 : 0);
 
   const head = document.createElement('div');
@@ -7436,12 +7447,12 @@ function chatFinalRequest(planArg, partNote) {
   const transcript = chatTranscript(plan ? 5000 : CHAT_TRANSCRIPT_LIMIT);
   const photoNote = transcript.imageCount ? ` 사용자가 참조 사진 ${transcript.imageCount}장을 첨부했으므로 정해진 사진의 쓰임에 맞는 작업 유형과 참조 축을 고른다.` : '';
   const songNote = plan && plan.cuts.some(cut => cut.lyric)
-    ? ' 컷의 lyric은 그 컷 동안 나오는 노래 가사다. 장면의 정서·동작·카메라에만 반영하고 timeline에는 가사를 옮기지 않는다(가사는 메이커가 따로 넣는다).' + ' 컷의 section이 후렴이면 카메라 속도와 화면의 넓이·빛을 절보다 키우고, 절·전주 컷은 카메라를 느리게 하고 화면을 좁게 잡는다. 손가락 정밀 동작과 얼굴 맞대기는 결과만 크게 보이게 쓴다.' + (plan.cuts.some(cut => cut.start || cut.end) ? ' 컷의 start·end는 그 컷의 시작 화면과 끝 화면이다 — 그 컷 timeline의 scene 한 문장 안에 처음 모습에서 끝 모습으로 바뀌는 과정(从…到…)으로 녹인다(그림을 붙이지 않는다).' : '') + (plan.cuts.some(cut => cut.act) ? ' 컷의 act(도입·전개·갈등·절정·해소)가 바뀌는 컷은 장소·빛·거리·소품 상태 중 하나가 눈에 띄게 달라지게 쓴다.' : '') + (plan.turn ? ` 카드의 turn(${plan.turn})에 적힌 전환 컷은 그 편에서 가장 큰 움직임과 빛 변화로 쓴다.` : '') : '';
+    ? ' 컷의 lyric은 그 컷 동안 나오는 노래 가사다. 장면의 정서·동작·카메라에만 반영하고 timeline에는 가사를 옮기지 않는다(가사는 메이커가 따로 넣는다).' + ' 컷의 camera·light에 적힌 것과 대화에서 사용자가 정한 것이 먼저다. 거기서 정하지 않았으면 기본으로 후렴 컷은 카메라 속도와 화면의 넓이·빛을 절보다 키우고, 절·전주 컷은 카메라를 느리게 하고 화면을 좁게 잡는다. 손가락 정밀 동작과 얼굴 맞대기는 결과만 크게 보이게 쓴다.' + (plan.cuts.some(cut => cut.start || cut.end) ? ' 컷의 start·end는 그 컷의 시작 화면과 끝 화면이다 — 그 컷 timeline의 scene 한 문장 안에 처음 모습에서 끝 모습으로 바뀌는 과정(从…到…)으로 녹인다(그림을 붙이지 않는다).' : '') + (plan.cuts.some(cut => cut.act) ? ' 컷의 act(도입·전개·갈등·절정·해소)가 바뀌는 컷은 장소·빛·거리·소품 상태 중 하나가 눈에 띄게 달라지게 쓴다.' : '') + (plan.turn ? ` 카드의 turn(${plan.turn})에 적힌 전환 컷은 기본으로 그 편에서 가장 큰 움직임과 빛 변화로 쓴다(컷이나 대화에서 다르게 정했으면 그것을 따른다).` : '') : '';
   if (!plan) {
     return `아래는 사용자와 기획 도우미가 나눈 영상 기획 대화다. 대화에서 최종 합의된 내용을 기준으로 구성하고, 뒤에 나온 결정이 앞선 내용보다 우선한다.${photoNote}\n\n${transcript.text}`;
   }
   return [
-    `아래 기획 카드(JSON)가 사용자와 합의한 최종 기획이다. 카드의 axes에 있는 선택은 허용 계약 안에서 그대로 따르고, 카드에 없는 필수 축만 기획에 어울리게 고른다. 카드의 cuts는 순서 그대로 timeline의 각 단계가 된다(컷 수가 단계 수와 다르면 단계 수에 맞춰 나누거나 합친다). 컷에 camera가 있으면 그 컷의 cam에 중국어로 옮기고(${(() => { try { return CAM_WRITING_RULE.zh; } catch (e) { return '运镜写清作用主体与起止位置。'; } })()} 움직임 이름은 공식 용어로), 말하면서 손이 하는 일이 카드에 있으면 그 컷의 hands에 중국어로 옮기고(scene에 중복해 쓰지 않음), 컷의 light는 timeline의 light에, 컷의 sound는 timeline의 sfx에 중국어로 옮긴다(sfx는 소리마다 <>로 감싼다). 컷의 narration 값은 timeline의 narration에 그대로 옮긴다. 카드에서 정하지 않은 축도 기획에 어울리게 모두 정한다. 카드의 한국어 내용은 계약대로 옮기되 대사는 한국어 그대로 둔다.${photoNote}`,
+    `아래 기획 카드(JSON)가 사용자와 합의한 최종 기획이다. 카드의 axes에 있는 선택은 허용 계약 안에서 그대로 따르고, 카드에 없는 필수 축만 기획에 어울리게 고르고, 필수가 아닌 축은 기획에 실제로 어울릴 때만 고른다. 카드의 cuts는 순서 그대로 timeline의 각 단계가 된다(컷 수가 메이커가 받는 단계 수와 다를 때만, 컷의 순서·내용·길이 비중을 살려 나누거나 합친다). 컷에 camera가 있으면 그 컷의 cam에 중국어로 옮기고(${(() => { try { return CAM_WRITING_RULE.zh; } catch (e) { return '运镜写清作用主体与起止位置。'; } })()} 움직임 이름은 공식 용어로), 말하면서 손이 하는 일이 카드에 있으면 그 컷의 hands에 중국어로 옮기고(scene에 중복해 쓰지 않음), 컷의 light는 timeline의 light에, 컷의 sound는 timeline의 sfx에 중국어로 옮긴다(sfx는 소리마다 <>로 감싼다). 컷의 narration 값은 timeline의 narration에 그대로 옮긴다. 카드의 한국어 내용은 계약대로 옮기되 대사는 카드에 적힌 언어 그대로 둔다(번역하지 않는다).${photoNote}`,
     `[기획 카드]\n${JSON.stringify(plan)}`,
     `[대화 발췌 — 카드에 없는 뉘앙스 참고용]\n${transcript.text}`
   ].concat(partNote ? [`[편]\n${partNote}${songNote}`] : songNote ? [`[노래]\n${songNote.trim()}`] : []).concat(loadMyDefaults().note ? [`[내 기본값 메모 — 카드와 충돌하지 않는 한 따른다]\n${loadMyDefaults().note}`] : []).join('\n\n');
@@ -7538,24 +7549,17 @@ async function sendChatMessage(presetText) {
       overrides.filter(axisId => MY_DEFAULT_AXIS_IDS.includes(axisId)).forEach(axisId => chatDefaultOverrides.add(axisId));
       applyMyDefaultsToPlan(chatPlan, chatDefaultOverrides);
     }
-    /* 노래 영상: 컷까지 다 짠 기획이 바뀌었으면 비평 AI 가 따로 채점하고, 미달이면 고쳐 쓰기를 두 번까지 (2026-12-08 사용자 승인) */
+    /* 노래 영상: 컷까지 다 짠 기획이 바뀌었으면 비평 AI 가 따로 채점한다 (2026-12-08 사용자 승인).
+       2026-12-15 자유 기획 결정(D3): 미달이어도 자동으로 고쳐 쓰지 않는다 — 점수·고칠 점을 보여 주고 「🛠 비평대로 고치기」를 눌러야 고친다 */
     if (payload && chatIsMV() && JSON.stringify(chatPlan) !== planBefore) chatMvReview = null;   // 바뀐 기획에 옛 점수를 붙이지 않는다
     if (payload && chatIsMV() && mvPlanComplete(chatPlan) && JSON.stringify(chatPlan) !== planBefore) {
-      const fixed = await mvReviewLoop(credentials, content);
-      if (fixed) {
-        if (fixed.payload) {
-          payload = fixed.payload; content = fixed.content;
-          const note = planText(payload.reply, 1000);   // 처음 답(질문·시간표·콘셉트 설명)은 그대로 두고 고친 내용을 덧붙인다
-          if (note) reply = `${reply}\n\n✏ 고쳐 쓴 곳: ${note}`;
-          chatPlan = normalizePlanCard(payload.plan, chatPlan);
-          (Array.isArray(payload.plan.overrides) ? payload.plan.overrides : []).filter(axisId => MY_DEFAULT_AXIS_IDS.includes(axisId)).forEach(axisId => chatDefaultOverrides.add(axisId));
-          applyMyDefaultsToPlan(chatPlan, chatDefaultOverrides);
-          if (Array.isArray(payload.suggestions)) suggestions.splice(0, suggestions.length, ...payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 4));
-        }
-        if (chatMvReview) reply = `${reply}\n\n🧐 비평 AI 채점: ${mvReviewLine(chatMvReview)}`;
-      }
+      const review = await mvReviewOnce(credentials);
+      if (review) reply = `${reply}\n\n🧐 비평 AI 채점(참고): ${mvReviewLine(review)}${review.pass ? '' : `${review.fixes.length ? ` — 고칠 점: ${review.fixes.slice(0, 3).join(' / ')}` : ''}. 원하신 구성이면 그대로 두셔도 되고, 「${MV_CRITIC_CHIP}」을 누르면 이 지적대로 고쳐요.`}`;
     }
-    if (payload && chatIsMV() && mvChecks(chatPlan).length) suggestions.splice(0, suggestions.length, MV_FIX_CHIP, ...suggestions.filter(item => item !== MV_FIX_CHIP).slice(0, 3));
+    if (payload && chatIsMV()) {
+      const lead = [chatMvReview && !chatMvReview.pass ? MV_CRITIC_CHIP : '', mvChecks(chatPlan).length ? MV_FIX_CHIP : ''].filter(Boolean);
+      if (lead.length) suggestions.splice(0, suggestions.length, ...lead, ...suggestions.filter(item => !lead.includes(item)).slice(0, 4 - lead.length));
+    }
     const assistantMessage = { role: 'assistant', text: reply, images: [], suggestions };
     chatMessages.push(assistantMessage);
     let previewed = false;
@@ -7605,6 +7609,7 @@ async function sendChatMessage(presetText) {
    언어와 무관한 것(44축·길이·컷 수·화면 비율)과 한국어가 맞는 컷 대사만 넣는다. 카드의 장면·카메라·조명·효과음은
    한국어라 중국어 프롬프트에 섞이지 않게 넣지 않고 「채울 곳」으로 두었다가 「마무리」에서 중국어로 채운다.
    이미 마무리한 컷 문장은 컷 수가 같으면 그대로 둔다 (대사만 바꿔도 장면이 지워지지 않게) */
+const KOREAN_LANG_KEYS = ['ko', 'gyeongsang', 'jeolla', 'chungcheong', 'gangwon', 'jeju'];   // 억양 축 중 한국어 (서울말·사투리)
 function previewPlanOnMaker(plan) {
   if (plan && plan.total) {   // 30초 넘는 기획: 1편만 바로 반영한다 (편마다의 프롬프트는 마무리에서)
     const split = planVideoParts(plan);
@@ -7619,13 +7624,12 @@ function previewPlanOnMaker(plan) {
   }
   if (!plan || (!Object.keys(plan.axes).length && !plan.duration)) return false;
   const task = plan.axes.task && AI_TASKS.includes(plan.axes.task[0]) ? plan.axes.task[0] : 't2v';
-  const baseline = pickBaselinePreset(plan, task);
-  const baseAxes = baseline ? baselineAxesOf(baseline) : {};
+  /* 2026-12-15 자유 기획 결정(D4): 장르가 비슷한 내장 프리셋(pickBaselinePreset)으로 빈 축을 채우지 않는다 — 프리셋은 사용자가 고를 때만 */
   const axes = {};
   AXES.forEach(axis => {
     if (!axisAppliesToTask(axis, task)) return;
     const allowed = new Set(allowedOptionsForTask(axis, task).map(option => option.k));
-    const planned = plan.axes[axis.id] && plan.axes[axis.id].length ? plan.axes[axis.id] : (baseAxes[axis.id] || []);
+    const planned = plan.axes[axis.id] || [];
     const keys = (axis.id === 'task' ? [task] : planned).filter(key => allowed.has(key));
     if (keys.length) axes[axis.id] = axis.type === 'single' ? keys.slice(0, 1) : keys;
   });
@@ -7634,11 +7638,15 @@ function previewPlanOnMaker(plan) {
   const count = durationKey ? stageCountFor(durationKey, task) : previous.length;
   const keepWritten = previous.length === count;
   const dialogueOff = (axes.lang || []).includes('none');
+  /* 2026-12-15 자유 기획 결정(D1): 한국어가 아닌 대사도 버리지 않는다 (영어 대사·외국인 인물). 한자가 섞인 줄은 카드에 중국어가 새어
+     든 것일 수 있어 한국어 억양을 고른 때만 뺀다 — 다른 언어를 고르면(억양 축이 한국어가 아니면) 그대로 둔다 */
+  const langKey = (axes.lang || [])[0] || '';
+  const otherLang = !!langKey && langKey !== 'none' && !KOREAN_LANG_KEYS.includes(langKey);
   const timeline = Array.from({ length: count }, (_, index) => {
     const cut = plan.cuts[index] || {};
     const before = keepWritten ? previous[index] : {};
     const line = String(cut.dialog || '').replace(/[{}]/g, '').trim();
-    const useLine = line && !dialogueOff && containsKorean(line) && !containsHan(line) && !/^없음\.?$/.test(line);
+    const useLine = line && !dialogueOff && (otherLang || !containsHan(line)) && !/^없음\.?$/.test(line);
     return {
       scene: before.scene || '', dialog: useLine ? line : (before.dialog || ''), cam: before.cam || '',
       narration: useLine ? cut.narration === true : before.mode === 'vo',
@@ -7681,7 +7689,7 @@ function chatPlanUnresolved(plan) {
   if (!plan.duration && !plan.total) items.push('길이');
   const target = chatPlanCutTarget(plan);
   const filled = plan.cuts.filter(cut => cut.scene).length;
-  if (target && filled !== target) items.push(`컷 구성 ${filled}/${target}`);
+  if (target && filled < target) items.push(`컷 구성 ${filled}/${target}`);   // 사용자가 컷을 더 많이 정한 것은 막지 않는다 (2026-12-15 D5 — 마무리에서 단계 수에 맞춰 합친다)
   if (!plan.subject) items.push('주체');
   const voice = chatPlanVoice(plan);
   if (voice.missing.length) items.push(`목소리(${voice.missing.join('·')})`);
@@ -7760,28 +7768,31 @@ async function finalizeChatParts(credentials) {
   const made = [];
   let from = 0;
   let last = null;
-  const korea = !planInChina(chatPlan);
+  const vary = parts.length > 1 && chatPartsVary(chatPlan);   // 옴니버스: 1편 글을 뒤 편에 덮어쓰지 않는다
   const summary = parts.length > 1 ? chatPartsSummary(chatPlan, parts) : '';
   let lock = null;          // 1편이 쓴 주체·외모·장면·전체 이야기 (뒤 편에 덮어쓴다)
+  let firstAxes = null;     // 1편 구성 AI 가 고른 축 — 카드에 없는 축만 뒤 편에 이어 준다 (카드에 적힌 값이 이긴다)
   let prevPrompt = '';      // 바로 앞 편의 프롬프트 (뒤 편 AI 가 보고 잇는다)
   const batch = `b${Date.now().toString(36)}`;   // 이 마무리의 표시 — 영상 창이 차례로 만들다 기획이 바뀌었는지 본다
   /* 새 편은 made 에 모았다가 모든 편이 끝난 뒤에만 바꿔 넣는다 — 다시 마무리가 중간 편에서 실패해도 앞서 마무리한 편이 남게 */
   const oldParts = chatParts && chatParts.length ? chatParts : null;
   const oldShown = chatShownPart;
-  const oldAxes = JSON.parse(JSON.stringify(chatPlan.axes || {}));   // 실패하면 1편이 카드에 적은 축도 되돌린다
+  const oldAxes = JSON.parse(JSON.stringify(chatPlan.axes || {}));   // 실패하면 카드의 축도 되돌린다
   for (const part of parts) {
     chatThinking = parts.length > 1
       ? `마무리하는 중 — ${part.n}편 / ${parts.length}편 (${part.start}~${part.start + part.seconds}초) 장면을 중국어로 쓰고 있어요`
       : '마무리하는 중 — 장면을 중국어로 쓰고 규칙을 검증하고 있어요';
     renderChatLog();
-    const partPlan = chatPlan.total ? chatPartPlan(chatPlan, part, from, parts.length) : chatPlan;
+    /* 뒤 편: 카드에 없는 축은 1편이 고른 값으로 이어 준다 (같은 목소리·스타일). 카드 축은 그대로 — 편마다 어긋나는 때 축은 chatPartPlan 이 뺀다 */
+    const basePlan = firstAxes ? Object.assign({}, chatPlan, { axes: Object.assign({}, firstAxes, chatPlan.axes) }) : chatPlan;
+    const partPlan = chatPlan.total ? chatPartPlan(basePlan, part, from, parts.length) : chatPlan;
     const cuts = chatPlan.cuts.slice(from, from + part.cuts);
     from += part.cuts;
     const song = chatSong ? {
       seconds: part.seconds, from: songStart + part.start, to: songStart + part.start + part.seconds,
       lyrics: cuts.map(cut => cut.lyric || ''), part: part.n, parts: parts.length
     } : null;
-    const note = parts.length > 1 ? chatPartsNote(parts, part, { summary, lock, prevPrompt, korea }) : '';
+    const note = parts.length > 1 ? chatPartsNote(parts, part, { summary, lock, prevPrompt, vary }) : '';
     try {
       last = await runAIComposer(credentials.apiKey, credentials.model, chatFinalRequest(partPlan, note), { plan: partPlan, freeAxes: parts.length > 1 && part.n > 1 ? PART_FREE_AXES : [] });
     } catch (error) {
@@ -7797,21 +7808,23 @@ async function finalizeChatParts(credentials) {
       if (makerPartInfo) setMakerPartInfo(null);
       throw error;
     }
-    /* 1편의 글을 덮어쓰고(뒤 편), 한국 골목의 胡同 을 고친다 — 바뀌었으면 메이커에 다시 넣는다 */
-    const locked = lockPartValue(last.value, lock, korea);
+    /* 1편의 글을 덮어쓴다(뒤 편) — 바뀌었으면 메이커에 다시 넣는다.
+       2026-12-15: 胡同→小巷 강제 치환은 없앴다(D11). 그 편 컷에 옷을 갈아입는다고 적혀 있으면 외모 글은 덮지 않는다 */
+    const partLock = lock && PART_LOOK_CHANGE.test(cuts.map(cut => cut.scene || '').join(' ')) ? Object.fromEntries(Object.entries(lock).filter(([field]) => field !== 'look')) : lock;
+    const locked = lockPartValue(last.value, partLock);
     if (JSON.stringify(locked) !== JSON.stringify(last.value)) { applyAIComposition(locked); last = Object.assign({}, last, { value: locked }); }
-    if (!lock && parts.length > 1) lock = partLockOf(last.value.content);
+    if (!lock && parts.length > 1 && !vary) lock = partLockOf(last.value.content);
     if (chatPlan.ratio && (last.task === 't2v' || last.task === 'r2v') && setMakerRatio(chatPlan.ratio)) last.ratioNote = `화면 비율을 ${chatPlan.ratio}로 맞췄습니다`;
     setMakerSongPart(song);
     setMakerPartInfo(parts.length > 1 ? { part: part.n, parts: parts.length } : null);
     if (currentDurationPlan().seconds !== part.seconds) setMakerDurationSeconds(part.seconds, MV_PART_MAX);   // 25초처럼 길이 축 키가 없는 초
-    /* 1편에서 정한 축을 카드에 고정한다 — 다음 편도 같은 목소리·스타일로. 1편에서만 적는다:
-       뒤 편은 편마다 바꾼 축(시간대 「없음」·그 편의 조명·장면 분리 끔 — chatPartPlan)을 쓰므로, 그걸 카드에 적으면
-       대화로 고친 뒤 다시 마무리할 때 1편이 시간대 없이 뒤 편의 조명으로 만들어진다 */
-    if (part.n === 1) Object.entries(last.value.axes).forEach(([axisId, keys]) => {
-      if (axisId === 'duration' || (parts.length > 1 && axisId === 'cutprinciple')) return;   // 장면 분리는 편 영상에서만 끈 것 — 카드의 값은 그대로
-      chatPlan.axes[axisId] = keys.slice();
-    });
+    /* 1편에서 정한 축을 뒤 편에도 이어 준다 — 같은 목소리·스타일로. 예전에는 카드에 고정했지만(사용자 선택처럼 잠김),
+       2026-12-15 자유 기획 결정(D4): AI 가 고른 값은 제안이라 카드에 적지 않고 이번 마무리에서만 쓴다 (기획이 바뀌면 다시 고른다).
+       장면 분리는 편 영상에서 chatPartPlan 이 정한 것이라 잇지 않는다 */
+    if (part.n === 1 && parts.length > 1) {
+      firstAxes = {};
+      Object.entries(last.value.axes).forEach(([axisId, keys]) => { if (axisId !== 'duration' && axisId !== 'cutprinciple') firstAxes[axisId] = keys.slice(); });
+    }
     if (chatPlan.total) delete chatPlan.axes.duration;
     made.push({ n: part.n, start: part.start, seconds: part.seconds, prompt: lastPromptCn, value: last.value, song, ratio: (document.getElementById('p_ratio') || {}).value || '', batch });
     prevPrompt = lastPromptCn;
@@ -7889,8 +7902,8 @@ async function finalizeChatPlan(force) {
       if (chatPlan.ratio && (result.task === 't2v' || result.task === 'r2v') && setMakerRatio(chatPlan.ratio)) {
         result.ratioNote = `화면 비율을 ${chatPlan.ratio}로 맞췄습니다`;
       }
-      /* 적용된 축을 카드에 고정해 다음에 다시 만들어도 흔들리지 않게 한다 */
-      Object.entries(result.value.axes).forEach(([axisId, keys]) => { chatPlan.axes[axisId] = keys.slice(); });
+      /* 예전에는 적용된 축을 모두 카드에 고정했다(AI·프리셋이 채운 것까지 사용자 선택처럼 잠김).
+         2026-12-15 자유 기획 결정(D4): 카드에는 사용자가 고르거나 받아들인 값만 남긴다 — AI 가 채운 값은 제안이라 기획이 바뀌면 다시 고른다 */
       const canMake = !!(window.SeedanceHF && window.SeedanceHF.connected);
       chatMessages.push({ role: 'assistant', images: [], text: chatAppliedSummary(result), suggestions: [...(canMake ? [CHAT_ACTION_MAKE] : []), CHAT_ACTION_COPY, CHAT_ACTION_KO, '바꾸고 싶은 게 있어'] });
     } else {
@@ -8289,11 +8302,15 @@ const MV_CRITIC_SYSTEM = '[비평 AI] 너는 노래 영상(뮤직비디오) 기�
   + 'ending: 끝 컷이 첫 컷의 이미지를 바뀐 모습으로 되받고, 감정이 가사 마지막 줄과 같은가. '
   + 'repeat: 가사가 반복되는 곳(같은 말·후렴)에서 그림도 같은 모티프로 되풀이하되 한 걸음 나아가는가. 반복 가사가 없으면 같은 동작을 두 컷에 되풀이하지 않는가. '
   + 'tail: 노래가 끝난 뒤에 남는 컷·무음 여운·늘어진 후주·정점 뒤 가사 없는 컷 줄줄이가 없는가. '
+  + '위 기준은 기본안이고 채점은 제안일 뿐이다 — "사용자 요청"에 적힌 구성(예: 넓은 풀샷으로 시작, 가사와 반대 감정의 결말)은 감점하지 않고 fixes에도 쓰지 않는다. '
   + '4점 미만인 항목마다 무엇을 어떻게 고칠지 컷 번호를 들어 한 줄씩 fixes에 쓴다. '
   + 'JSON만 답한다: {"scores":{"hook":1,"turn":1,"ending":1,"repeat":1,"tail":1},"fixes":["n컷: 무엇을 어떻게"]}';
 async function mvCritique(credentials, plan) {
+  /* 사용자가 대화에서 직접 원한 구성은 깎지 않게 최근 요청을 함께 준다 (2026-12-15 자유 기획) */
+  const asks = chatMessages.filter(message => message.role === 'user' && message.text && message.text !== MV_START_TEXT).slice(-4).map(message => message.text.slice(0, 300));
   const user = [
     `노래: ${JSON.stringify({ title: chatSong ? chatSong.title : '', lyrics: chatSong ? chatSong.lyrics : '' })}`,
+    asks.length ? `사용자 요청(최근): ${JSON.stringify(asks)}` : '',
     mvCutLyricTable(plan) ? `컷별 가사(실제 시간): ${mvCutLyricTable(plan)}` : '',
     plan.total ? `편 나누기: ${chatPartsLine(plan)}` : '',
     `기획 카드: ${JSON.stringify({ tone: plan.tone, hook: plan.hook, ending: plan.ending, turn: plan.turn || '', total: plan.total || 0, songStart: plan.songStart || 0, cuts: plan.cuts })}`
@@ -8302,34 +8319,16 @@ async function mvCritique(credentials, plan) {
   const parsed = parseAIJson(String(text || '').trim());
   return mvCleanReview(parsed.value);
 }
-/* 채점 → 미달이면 지적을 붙여 기획 AI 에게 고쳐 쓰게 한다 (두 번까지). 비평이 실패하면 조용히 넘어간다.
-   돌려주는 것: { payload, content } (고쳐 쓴 답 — 없으면 payload null) · 채점은 chatMvReview 에 */
-async function mvReviewLoop(credentials, firstContent) {
-  let content = firstContent, payload = null, rounds = 0;
-  for (;;) {
-    chatThinking = rounds ? `비평 AI가 고쳐 쓴 기획을 다시 채점하고 있어요 (${rounds}/${MV_REWRITE_MAX})` : '비평 AI가 기획을 따로 채점하고 있어요';
-    renderChatLog();
-    let review = null;
-    try { review = await mvCritique(credentials, chatPlan); } catch (error) { review = null; }
-    if (!review) { chatMvReview = null; return payload ? { payload, content } : null; }   // 채점 못 한 기획에 옛 점수를 붙이지 않는다
-    review.rounds = rounds;
-    chatMvReview = review;
-    const checks = mvChecks(chatPlan);
-    if ((review.pass && !checks.length) || rounds >= MV_REWRITE_MAX) return { payload, content };
-    rounds++;
-    chatThinking = `비평 AI 지적대로 고쳐 쓰고 있어요 (${rounds}/${MV_REWRITE_MAX})`;
-    renderChatLog();
-    const ask = `[비평 AI 채점 — 고쳐 쓰기 ${rounds}/${MV_REWRITE_MAX}]\n점수: ${mvReviewLine(review)}\n고칠 점:\n${review.fixes.map(item => `- ${item}`).join('\n') || (review.pass ? '- (점수는 통과 — 메이커 점검에 걸린 곳만 고친다)' : '- (점수가 낮은 항목을 고친다)')}${checks.length ? `\n메이커 점검: ${checks.join(' / ')}` : ''}\n위 지적대로 기획 카드를 고쳐 같은 JSON 형식으로 다시 낸다. 잘된 컷은 그대로 두고, reply에는 무엇을 고쳤는지 한두 줄로 쓴다. 사용자가 대화에서 직접 원한 구성·장면·순서는 지적이 있어도 바꾸지 않는다 — 비평 AI는 대화를 보지 못하고 기본 구성으로 채점한다.`;
-    let next = '';
-    try {
-      next = String(await callDeepSeek(credentials.apiKey, credentials.model, chatApiMessages().concat([{ role: 'assistant', content }, { role: 'user', content: `${chatContextBlock()}\n${ask}` }]), { effort: 'low', maxTokens: 16000 }) || '').trim();
-    } catch (error) { next = ''; }
-    const parsed = next ? parseAIJson(next) : { value: null };
-    if (!isPlainObject(parsed.value) || !isPlainObject(parsed.value.plan)) { chatMvReview.rounds = rounds - 1; return payload ? { payload, content } : { payload: null, content }; }
-    payload = parsed.value; content = next;
-    chatPlan = normalizePlanCard(payload.plan, chatPlan);
-    applyMyDefaultsToPlan(chatPlan, chatDefaultOverrides);
-  }
+/* 채점만 한다 — 비평이 실패하면 조용히 넘어간다 (채점은 chatMvReview 에).
+   2026-12-15 자유 기획 결정(D3): 예전에는 미달이면 기획 AI 에게 두 번까지 자동으로 고쳐 쓰게 했다 → 이제는 제안만.
+   사용자가 「🛠 비평대로 고치기」를 누르거나 고쳐 달라고 하면, 컨텍스트의 「비평 AI 채점」을 보고 그 대화 차례에서 고친다 */
+async function mvReviewOnce(credentials) {
+  chatThinking = '비평 AI가 기획을 따로 채점하고 있어요';
+  renderChatLog();
+  let review = null;
+  try { review = await mvCritique(credentials, chatPlan); } catch (error) { review = null; }
+  chatMvReview = review;   // 채점 못 한 기획에 옛 점수를 붙이지 않는다 (null)
+  return review;
 }
 function mvWantedCtx() { return mvWanted && AITabs.active === 'music' ? `mv:${mvWanted}` : 'chat'; }
 function mvScheduleSync() {

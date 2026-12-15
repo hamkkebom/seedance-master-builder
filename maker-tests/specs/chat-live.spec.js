@@ -40,6 +40,45 @@ test('자유대화 답을 받으면 축·길이·컷 대사가 프롬프트에 �
   expect(r.prompt).toContain('<镜头1画面>');
 });
 
+/* 2026-12-15 자유 기획 결정: 바로 반영에서 장르가 비슷한 내장 프리셋으로 빈 축을 채우지 않는다(D4) · 한국어가 아닌 대사도 버리지 않는다(D1) */
+test('자유대화 바로 반영: 카드에 없는 축은 프리셋으로 채우지 않고, 영어 대사도 그대로 넣는다 (한자가 섞인 줄만 뺀다)', async ({ page }) => {
+  await openMaker(page);
+  const plan = Object.assign({}, PLAN, { cuts: PLAN.cuts.map((cut, i) => Object.assign({}, cut, { dialog: i === 1 ? 'See you tomorrow!' : i === 2 ? '我们走吧' : cut.dialog })) });
+  await page.route('https://api.deepseek.com/**', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '이렇게 짜 봤어요.', suggestions: [], plan }) } }] })
+  }));
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.fill('#aiChatInput', '15초 드라마, 둘째 컷 대사는 영어로');
+  await page.click('#aiChatSendBtn');
+  await expect(page.locator('#aiStatus')).toContainText('프롬프트에 바로 반영');
+  const r = await page.evaluate(card => ({
+    baseline: !!pickBaselinePreset(card, 't2v'),   // 예전에는 이 프리셋의 촬영·화질 축이 채워졌다
+    filled: BASELINE_AXIS_IDS.filter(id => !(card.axes[id]) && state[id] && state[id].size),
+    lines: contentInput.timeline.map(entry => entry.dialog)
+  }), plan);
+  expect(r.baseline).toBe(true);
+  expect(r.filled).toEqual([]);
+  expect(r.lines[1]).toBe('See you tomorrow!');
+  expect(r.lines[2]).toBe('');                      // 한국어 억양을 골랐는데 한자로 된 줄은 카드에 중국어가 새어 든 것 — 뺀다
+  expect(r.lines[3]).toBe('역시 사주천궁이네');
+});
+
+/* 2026-12-15 자유 기획 결정: 기획 규칙에 「항상」 박는 문장이 다시 들어오지 않게 (언어·구성·컷 수·흔한 장면 배척) */
+test('기획 규칙: 한국어·5막·첫 컷 클로즈업·컷 수는 기본안으로만 적혀 있고, 사용자가 원하면 따른다', async ({ page }) => {
+  await openMaker(page);
+  const rules = await page.evaluate(() => window.SeedancePlanningRules());
+  for (const old of ['[고정: 한국 시청자]', '결과물은 항상 한국 사람이 보는 영상이다', '대사는 한국어다.', '컷 수는 길이로 고정된다', '넓은 풀샷이나 어두운 화면에서 느리게 시작하지 않는다',
+    '큰 움직임은 후렴 전환 컷에만 쓴다', '끝 장면의 감정은 가사 마지막 줄의 감정과 같아야 한다', '전환이 될 수 없다', '이야기 뼈대는 5막이다', '"필수" 축은 기획이 끝나기 전에 모두 정한다',
+    'plan.axes에 이미 있는 값은 사용자가 바꾸자고 하기 전에는 그대로 둔다', '골목 산책', '두 사람 몫의 찻잔', '胡同']) expect(rules).not.toContain(old);
+  expect(rules).toContain('[기본: 한국 시청자]');
+  expect(rules).toContain('사용자가 다른 언어(영어 노래·외국어 대사)·외국인 인물·사투리를 원하면 그대로 따른다');
+  expect(rules).toContain('컷 수와 컷 길이는 사용자가 정하면 그대로 따르고');
+  expect(rules).toContain('보기에 없는 초(예: 25초)');
+  expect(rules).toContain('사용자가 원한 구성은 고치지 않는다');
+  expect(rules).toContain('스스로 고쳐 쓰지 않는다');
+});
+
 test('입력창: 보내기 전 쓰던 글은 새로고침해도 남고, 비었을 때 ↑로 마지막 보낸 말을 불러온다', async ({ page }) => {
   await openMaker(page);
   await page.route('https://api.deepseek.com/**', route => route.fulfill({
