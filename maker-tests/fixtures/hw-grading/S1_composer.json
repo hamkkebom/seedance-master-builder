@@ -1,0 +1,174 @@
+{
+  "axes": {
+    "task": [
+      "t2v"
+    ],
+    "extra": [],
+    "genre": [
+      "drama"
+    ],
+    "duration": [
+      "30s"
+    ],
+    "shotseq": [],
+    "lang": [
+      "ko"
+    ],
+    "voice": [
+      "soft"
+    ],
+    "speaker": [],
+    "speakerflow": [],
+    "sp1_role": [],
+    "sp1_char": [],
+    "sp2_role": [],
+    "sp2_char": [],
+    "sp3_role": [],
+    "sp3_char": [],
+    "sp4_role": [],
+    "sp4_char": [],
+    "emotion": [
+      "embarrassed",
+      "flutter"
+    ],
+    "microact": [
+      "latesmile",
+      "breathin"
+    ],
+    "emotionflow": [
+      "arc"
+    ],
+    "shotsize": [],
+    "timeweather": [
+      "rain"
+    ],
+    "cutprinciple": [],
+    "camera": [
+      "B"
+    ],
+    "cambody": [],
+    "angle": [],
+    "optical": [],
+    "composition": [],
+    "transition": [],
+    "audio": [
+      "fx",
+      "amb",
+      "mus"
+    ],
+    "musicgenre": [
+      "ballad"
+    ],
+    "fxpreset": [],
+    "quality": [
+      "hd",
+      "nat",
+      "skin"
+    ],
+    "negaudio": [],
+    "stylepreset": [
+      "docu"
+    ],
+    "stylelock": [],
+    "lighting": [],
+    "lightlock": [],
+    "textgen": [
+      "none"
+    ]
+  },
+  "content": {
+    "subject": "智勋和秀雅",
+    "event": "雨夜公交站，分手的恋人偶然重逢，起初尴尬，智勋递出雨伞，秀雅认出那把伞后笑了",
+    "scene": "下雨的傍晚，韩国城市街头的公交车站，透明顶棚，线路图广告牌，湿漉漉的柏油路面映着路灯和车灯",
+    "dialog": "아직도 이 우산 쓰네",
+    "ending": "",
+    "constraint": "两人的服装与那把藏青色长柄伞全程保持一致",
+    "cta": "",
+    "hook": "",
+    "amb": "持续的雨声与远处的车流声",
+    "fx": "",
+    "emo": "",
+    "speaker": "",
+    "look": "智勋：近三十岁的韩国男人，黑色大衣，手里拿着一把旧的藏青色长柄伞；秀雅：近三十岁的韩国女人，米色风衣，齐肩短发，没有带伞"
+  },
+  "cast": [
+    {
+      "name": "秀雅",
+      "gender": "f",
+      "voice": "近三十岁，声音清亮略带颤抖，语速适中"
+    },
+    {
+      "name": "智勋",
+      "gender": "m",
+      "voice": "近三十岁，声音低沉温柔，语速缓慢略带迟疑"
+    }
+  ],
+  "timeline": [
+    {
+      "scene": "秀雅跑进公交站顶棚下甩着湿头发，看到站在旁边的智勋后手停在半空僵住",
+      "dialog": "",
+      "light": "路灯的橙色光透过流着雨水的透明顶棚，在秀雅脸上投下斑驳光影",
+      "sfx": "<雨点敲打透明顶棚的噼啪声><湿运动鞋踩在地面的声音>",
+      "cam": "缓慢推近，从秀雅的中景推到她停住的手与面部近景",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "sec": 0
+    },
+    {
+      "scene": "智勋握着折起的藏青色长柄伞站着，两人隔着半步并排而立，各自避开视线只看前方马路",
+      "dialog": "",
+      "light": "驶过的公交车车灯从一侧扫到另一侧掠过两人",
+      "sfx": "<公交车轮碾过积水路面的声音>",
+      "cam": "固定全景，从站台立柱后方拍下两人和他们之间的空隙",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "sec": 0
+    },
+    {
+      "scene": "秀雅微微侧过头看向智勋，先开口说话",
+      "dialog": "오랜만이야.",
+      "light": "同样的橙色路灯光落在秀雅的侧脸轮廓上",
+      "sfx": "",
+      "cam": "过肩中近景，从智勋肩后拍秀雅，缓慢摇向智勋的侧脸",
+      "hands": "手指捻着大衣袖口",
+      "speaker": "秀雅",
+      "narration": false,
+      "sec": 0
+    },
+    {
+      "scene": "智勋慢半拍地轻轻一笑，点了点头回答",
+      "dialog": "응… 잘 지냈어?",
+      "light": "玻璃顶棚上的雨珠影子从智勋脸上缓缓滑落",
+      "sfx": "<伞柄在手中摩擦的细小声音>",
+      "cam": "智勋面部特写固定，握伞柄的手露在画面下方",
+      "hands": "重新握紧伞柄",
+      "speaker": "智勋",
+      "narration": false,
+      "sec": 0
+    },
+    {
+      "scene": "远处公交车驶来时，智勋把折起的藏青色长柄伞递向秀雅",
+      "dialog": "이거 써.",
+      "light": "驶近的公交车车灯越来越亮地照在两人的侧脸上",
+      "sfx": "<远处驶近的公交车引擎声><持续的雨声>",
+      "cam": "横移跟随递出的雨伞，中景从智勋的手移到秀雅的手前",
+      "hands": "",
+      "speaker": "智勋",
+      "narration": false,
+      "sec": 0
+    },
+    {
+      "scene": "秀雅接过雨伞，看到伞柄上那张旧贴纸，抬头望着智勋笑了",
+      "dialog": "아직도 이 우산 쓰네.",
+      "light": "停下的公交车车厢白光照亮秀雅的半边脸",
+      "sfx": "<公交车停靠时的刹车气流声><秀雅短促的笑声>",
+      "cam": "上摇，从伞柄特写缓缓摇到秀雅笑着的面部特写停住",
+      "hands": "",
+      "speaker": "秀雅",
+      "narration": false,
+      "sec": 0
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+{
+  "axes": {
+    "task": [
+      "r2v"
+    ],
+    "extra": [],
+    "genre": [
+      "tvc"
+    ],
+    "duration": [
+      "20s"
+    ],
+    "shotseq": [],
+    "lang": [
+      "ko"
+    ],
+    "voice": [
+      "warm"
+    ],
+    "speaker": [],
+    "speakerflow": [],
+    "sp1_role": [],
+    "sp1_char": [],
+    "sp2_role": [],
+    "sp2_char": [],
+    "sp3_role": [],
+    "sp3_char": [],
+    "sp4_role": [],
+    "sp4_char": [],
+    "emotion": [
+      "joy"
+    ],
+    "microact": [],
+    "emotionflow": [],
+    "shotsize": [],
+    "timeweather": [
+      "morning"
+    ],
+    "cutprinciple": [],
+    "camera": [
+      "B"
+    ],
+    "cambody": [],
+    "angle": [],
+    "optical": [],
+    "composition": [],
+    "transition": [],
+    "audio": [
+      "fx",
+      "amb",
+      "mus"
+    ],
+    "musicgenre": [
+      "indie"
+    ],
+    "fxpreset": [],
+    "quality": [
+      "hd",
+      "clean",
+      "skin"
+    ],
+    "negaudio": [],
+    "stylepreset": [],
+    "stylelock": [],
+    "lighting": [],
+    "lightlock": [],
+    "textgen": [
+      "none"
+    ],
+    "refmat": [
+      "imgmulti",
+      "imgface"
+    ],
+    "storyboard": [],
+    "subjectdef": [
+      "multisub"
+    ],
+    "whitemodel": [],
+    "keyframe": []
+  },
+  "content": {
+    "subject": "模特和保温杯",
+    "event": "清晨上班路上，模特用保温杯喝一口热咖啡，说出一句话，最后以保温杯特写收尾",
+    "scene": "晴朗的清晨，韩国城市的公寓玄关和上班路上的人行横道",
+    "dialog": "하루가 따뜻해져요",
+    "ending": "",
+    "constraint": "不采用参考图片中的背景；保温杯的外形、颜色与标志保持原样，不做改动",
+    "cta": "",
+    "hook": "",
+    "amb": "清晨街道上稀疏的车流声",
+    "fx": "",
+    "emo": "",
+    "speaker": "",
+    "look": "模特：近三十岁的韩国女人，米色针织衫配浅灰色大衣，肩上背着小包；保温杯的外形、颜色与标志以图1为准"
+  },
+  "cast": [
+    {
+      "name": "模特",
+      "gender": "f",
+      "voice": "近三十岁，声音明亮温暖，语速适中"
+    }
+  ],
+  "timeline": [
+    {
+      "scene": "模特的手在玄关鞋柜上拧开保温杯盖，白色热气随即升起",
+      "dialog": "",
+      "light": "清晨阳光透过玄关玻璃门照在保温杯侧面",
+      "sfx": "<杯盖咔哒拧开的声音>",
+      "cam": "缓慢推近，从保温杯与手部特写推到升起的热气",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "sec": 4
+    },
+    {
+      "scene": "模特单手拿着保温杯走出公寓大门，沿上班路的人行道前行",
+      "dialog": "",
+      "light": "低角度晨光从模特身后照亮发丝轮廓",
+      "sfx": "<公寓门关上的声音><皮鞋踩在人行道上的脚步声>",
+      "cam": "后退跟拍，在模特前方后移，保持中景",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "sec": 4
+    },
+    {
+      "scene": "模特停在人行横道前，用保温杯喝了一口咖啡，闭上眼微笑",
+      "dialog": "",
+      "light": "阳光暖暖地落在模特的半边脸上",
+      "sfx": "<远处驶过的车声><轻轻啜饮的声音>",
+      "cam": "四分之三侧角中近景，固定",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "sec": 4
+    },
+    {
+      "scene": "信号灯变绿前，模特看着镜头笑着开口",
+      "dialog": "하루가 따뜻해져요.",
+      "light": "同样的晨光柔和地照在模特正脸",
+      "sfx": "",
+      "cam": "缓慢推近，从模特中景推到脸和保温杯同框的近景",
+      "hands": "双手把保温杯捧在胸前",
+      "speaker": "模特",
+      "narration": false,
+      "sec": 5
+    },
+    {
+      "scene": "保温杯独自立在洒满阳光的窗边桌上，标志朝向正前方",
+      "dialog": "",
+      "light": "窗外晨光在保温杯表面形成柔和高光",
+      "sfx": "<音乐最后一个音符收住>",
+      "cam": "环绕，绕保温杯缓慢转动，停在标志正面的特写",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "sec": 3
+    }
+  ]
+}

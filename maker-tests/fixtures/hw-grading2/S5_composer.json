@@ -1,0 +1,227 @@
+{
+  "axes": {
+    "task": [
+      "t2v"
+    ],
+    "extra": [],
+    "genre": [
+      "drama"
+    ],
+    "duration": [
+      "45s"
+    ],
+    "shotseq": [],
+    "lang": [
+      "ko"
+    ],
+    "voice": [
+      "warm"
+    ],
+    "speaker": [],
+    "speakerflow": [],
+    "sp1_role": [],
+    "sp1_char": [],
+    "sp2_role": [],
+    "sp2_char": [],
+    "sp3_role": [],
+    "sp3_char": [],
+    "sp4_role": [],
+    "sp4_char": [],
+    "emotion": [
+      "joy"
+    ],
+    "microact": [],
+    "emotionflow": [],
+    "shotsize": [],
+    "timeweather": [
+      "evening"
+    ],
+    "cutprinciple": [],
+    "camera": [
+      "B"
+    ],
+    "cambody": [],
+    "angle": [],
+    "optical": [],
+    "composition": [],
+    "transition": [],
+    "audio": [
+      "fx",
+      "amb",
+      "mus"
+    ],
+    "musicgenre": [
+      "acoustic"
+    ],
+    "fxpreset": [],
+    "quality": [
+      "hd",
+      "warm",
+      "skin"
+    ],
+    "negaudio": [],
+    "stylepreset": [
+      "docu"
+    ],
+    "stylelock": [],
+    "lighting": [
+      "golden"
+    ],
+    "lightlock": [],
+    "textgen": [
+      "none"
+    ]
+  },
+  "content": {
+    "subject": "奶奶和孙子",
+    "event": "乡村集市上，奶奶第一次给孙子买鲫鱼饼，孙子也递给奶奶一个",
+    "scene": "深秋晚霞时分的韩国乡村五日集，帐篷摊位排列的土路，鲫鱼饼摊的铁板与热气，来往赶集的人",
+    "dialog": "천천히 먹어라",
+    "ending": "",
+    "constraint": "赶集的人各自动作不同，互不同步；奶奶和孙子的服装全程一致",
+    "cta": "",
+    "hook": "",
+    "amb": "集市人群熙攘的嘈杂声与讨价还价声",
+    "fx": "",
+    "emo": "",
+    "speaker": "",
+    "look": "奶奶：七十多岁的韩国老奶奶，白发盘成发髻，紫红色绗缝马甲，手拿碎花布钱包；孙子：七岁的韩国男孩，黄色羽绒服，红色毛线帽",
+    "refbind": ""
+  },
+  "cast": [
+    {
+      "name": "摊主",
+      "gender": "m",
+      "voice": "鲫鱼饼摊主，男性，五十多岁，声音洪亮沙哑，韩语，集市小贩的口吻"
+    },
+    {
+      "name": "奶奶",
+      "gender": "f",
+      "voice": "带孙子赶集的奶奶，女性，七十多岁，声音缓慢温暖略带沙哑，韩语，亲切的乡下口音"
+    },
+    {
+      "name": "孙子",
+      "gender": "m",
+      "voice": "牵着奶奶手的孙子，七岁男孩，声音清亮偏高，韩语，标准首尔话"
+    }
+  ],
+  "timeline": [
+    {
+      "scene": "鲫鱼饼摊铁板上，摊主的手把鲫鱼饼模具咔地翻过来，烤得金黄的鲫鱼饼露出来冒着热气",
+      "dialog": "",
+      "light": "晚霞的橙光和铁板升起的热气落在鲫鱼饼表面",
+      "sfx": "<面糊在铁板上的滋滋声><模具咔嗒翻转声>",
+      "cam": "缓慢推近，从模具特写推到冒热气的鲫鱼饼",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 4
+    },
+    {
+      "scene": "奶奶牵着孙子的手沿集市土路走来，周围的人各自动作：讨价还价的大婶、提着塑料袋的大叔、跑过去的孩子",
+      "dialog": "",
+      "light": "低垂的晚霞从帐篷间照进来，落在两人的侧脸轮廓上",
+      "sfx": "<集市人群的嘈杂声><讨价还价的说话声><脚步声>",
+      "cam": "后退跟拍，从全景移到两人的中景",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 6
+    },
+    {
+      "scene": "鲫鱼饼摊主朝路过的人吆喝",
+      "dialog": "따끈따끈해요!",
+      "light": "摊位白炽灯泡的黄光和晚霞一起照在摊主脸上",
+      "sfx": "<铁板的滋滋声>",
+      "cam": "摊主中景，缓慢摇到走近的奶奶和孙子",
+      "hands": "用夹子夹起一个鲫鱼饼晃动",
+      "speaker": "摊主",
+      "narration": false,
+      "inner": false,
+      "delivery": "热情招揽；大声吆喝；语速快；音量大",
+      "sec": 5
+    },
+    {
+      "scene": "孙子停在摊前直盯着鲫鱼饼模具，奶奶低头看着他眯眼笑了",
+      "dialog": "",
+      "light": "白炽灯泡的黄光落在孙子脸上和奶奶布满皱纹的脸颊上",
+      "sfx": "<集市的嘈杂声>",
+      "cam": "上摇，从孙子视线高度的面部特写摇到奶奶笑着的脸",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 5
+    },
+    {
+      "scene": "奶奶从碎花布钱包里掏出皱巴巴的纸币递给摊主，摊主把鲫鱼饼装进纸袋递过来",
+      "dialog": "",
+      "light": "晚霞把纸币和纸袋染成橙色",
+      "sfx": "<纸袋的沙沙声>",
+      "cam": "手部、纸币和纸袋的特写，固定",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 5
+    },
+    {
+      "scene": "奶奶从纸袋里拿出一个鲫鱼饼放进孙子的双手里，开口说话",
+      "dialog": "천천히 먹어라.",
+      "light": "同样的晚霞光暖暖地照在奶奶的正脸",
+      "sfx": "",
+      "cam": "两人中景，缓慢推近到奶奶的脸和孙子握着鲫鱼饼的手",
+      "hands": "",
+      "speaker": "奶奶",
+      "narration": false,
+      "inner": false,
+      "delivery": "慈爱又心疼；轻声叮嘱；语速慢；音量轻",
+      "sec": 5
+    },
+    {
+      "scene": "孙子第一次咬了一口鲫鱼饼，烫得呼呼吹气，眼睛瞪得圆圆的",
+      "dialog": "",
+      "light": "晚霞中鲫鱼饼冒出的热气从孙子脸前飘过",
+      "sfx": "<酥脆的咬下声><孙子呼呼的吹气声>",
+      "cam": "孙子面部特写，固定",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 5
+    },
+    {
+      "scene": "孙子从纸袋里拿出一个鲫鱼饼，用双手递给奶奶，开口说话",
+      "dialog": "할머니도 하나 드세요.",
+      "light": "太阳更低，泛红的晚霞照进两人之间",
+      "sfx": "",
+      "cam": "过肩中景，从孙子肩后拍奶奶，缓慢摇向孙子的脸",
+      "hands": "",
+      "speaker": "孙子",
+      "narration": false,
+      "inner": false,
+      "delivery": "开心又懂事；撒娇地递过去；语速稍快；音量清亮",
+      "sec": 5
+    },
+    {
+      "scene": "奶奶和孙子并排坐在集市尽头的木平床上吃鲫鱼饼，孙子把头靠在奶奶肩上",
+      "dialog": "",
+      "light": "贴近地平线的红色晚霞把两人勾勒成逆光剪影",
+      "sfx": "<渐渐远去的集市嘈杂声>",
+      "cam": "后拉，从两人背后的全景极缓慢拉到晚霞中的整个集市",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 5
+    }
+  ]
+}

@@ -141,7 +141,9 @@ test('D5: 구성본의 컷 수가 기본안과 달라도 통과하고, 컷별 �
   expect(r.even).toEqual(['0-6', '6-13', '13-20']);
 });
 
-test('D5: 사용자가 길이를 손으로 바꾸면 컷 수는 다시 기본안 · 정해 준 편 길이는 4초 편도 그대로', async ({ page }) => {
+/* 2026-12-15 2회차 채점 3: 채운 컷이 있으면 길이를 손으로 바꿔도 컷 수는 채운 컷 수 그대로 (기본안으로 늘려 빈 컷을 덧붙이지 않는다).
+   빈 타임라인이면 예전처럼 기본안 */
+test('D5: 사용자가 길이를 손으로 바꾸면 채운 컷은 그대로(빈 컷 덧붙이지 않음), 비었으면 기본안 · 정해 준 편 길이는 4초 편도 그대로', async ({ page }) => {
   await openMaker(page);
   const r = await page.evaluate(light => {
     const c = {}; AI_CONTENT_FIELDS.forEach(f => { c[f] = ''; });
@@ -149,11 +151,15 @@ test('D5: 사용자가 길이를 손으로 바꾸면 컷 수는 다시 기본안
     const before = currentDurationPlan().count;
     toggleOpt('duration', '15s');
     const after = currentDurationPlan().count;
+    contentInput.timeline = [];
+    toggleOpt('duration', '20s');
+    const empty = currentDurationPlan().count === stageCountForSeconds(20);
     const parts = splitVideoParts(49, [45, 4], MV_PART_MAX).map(p => p.seconds);
-    return { before, after, parts };
+    return { before, after, empty, parts };
   }, LIGHT);
   expect(r.before).toBe(2);
-  expect(r.after).toBe(4);
+  expect(r.after).toBe(2);
+  expect(r.empty).toBe(true);
   expect(r.parts).toEqual([45, 4]);
 });
 
