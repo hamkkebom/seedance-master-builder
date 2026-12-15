@@ -939,6 +939,25 @@
   header .badge { color: var(--muted); -webkit-text-fill-color: var(--muted); border-color: var(--border); background: transparent; box-shadow: none; font-weight: 600; }
   .header-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
   .header-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  /* 영상 도구 고르기 (헤더) · 형식 칩 (프롬프트 칸) */
+  .tool-picker { display: flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 10px; }
+  .tool-picker:empty { display: none; }
+  .tool-picker .tp-label { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .tool-picker .tp-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 3px 8px; border: 1px solid transparent; border-radius: 8px; background: none; cursor: pointer; font: inherit; color: inherit; line-height: 1.2; }
+  .tool-picker .tp-btn b { font-size: 12px; white-space: nowrap; }
+  .tool-picker .tp-btn small { font-size: 10px; color: var(--muted); white-space: nowrap; }
+  .tool-picker .tp-btn[aria-checked="true"] { border-color: var(--accent); background: rgba(var(--ac-rgb), .12); }
+  .tool-picker .tp-btn small.tp-off { color: var(--warn); }
+  .tool-ask { position: fixed; z-index: 60; top: 64px; right: 16px; max-width: 360px; padding: 12px 14px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0,0,0,.18); font-size: 13px; }
+  .tool-ask p { margin: 0 0 8px; }
+  .tool-ask .tool-ask-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tool-ask .tool-ask-pick { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+  .format-chip { margin-left: 6px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel2); font-size: 11px; cursor: pointer; color: inherit; white-space: nowrap; }
+  .format-warn { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: rgba(240, 194, 75, .12); border: 1px solid var(--warn); color: var(--text); font-size: 12px; }
+  .format-memo { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--panel3); font-size: 11.5px; color: var(--muted); }
+  .format-memo .fm-red { color: var(--danger); font-weight: 600; }
+  /* 좁은 화면: 헤더의 세 칸은 감추고 프롬프트 칸의 형식 칩으로 고른다 */
+  @media (max-width: 1000px) { .tool-picker { display: none; } .tool-ask { top: auto; bottom: 96px; left: 12px; right: 12px; max-width: none; } .format-chip, .tool-ask button { min-height: 44px; } }
   .header-actions .btn { padding: 6px 11px; font-size: 12px; text-decoration: none; }
 
   /* ---- 버튼 ---- */
@@ -2239,6 +2258,8 @@
     <div class="ai-tabs" id="aiTabs" role="tablist" aria-label="AI 구성 방식"></div>
   </nav>
   <div class="header-actions">
+    <!-- 영상 도구 고르기 — 독립 스크립트(도구 고르기)가 채운다. 그 스크립트가 고장 나도 메이커는 저장된 도구로 동작 -->
+    <div class="tool-picker" id="toolPicker" role="radiogroup" aria-label="영상 도구"></div>
     <button class="btn ghost" id="summaryToggleBtn" title="현재 선택 요약 표시/숨김">👁️ 현재 선택</button>
     <div class="preset-wrap">
         <button class="btn ghost" id="presetBtn">📁 프리셋</button>
@@ -2738,15 +2759,18 @@
   <aside class="out-col" id="outCol" aria-label="프롬프트">
     <div class="out-head">
       <h2 class="out-title">프롬프트</h2>
+      <button type="button" class="format-chip" id="formatChip" title="이 프롬프트를 어느 영상 도구 형식으로 썼는지 — 눌러서 도구 바꾸기">✍️ Seedance 2.5 형식</button>
       <button class="btn ghost" id="langToggleBtn" title="작성된 프롬프트를 한국어로 번역해서 봅니다. 복사는 항상 중국어 원문으로 됩니다.">🇰🇷 한글로 보기</button>
     </div>
     <div class="out-warn" id="placeholderWarn"></div>
+    <div class="format-warn" id="formatWarn" role="status" hidden></div>
     <div class="empty-hint" id="emptyHint">
       <span class="eh-icon">✨</span>
       <div><b>💬 자유대화</b>로 만들고 싶은 영상을 말하면 프롬프트가 여기에 바로 조립됩니다. 직접 고르려면 왼쪽 <b>⚙ 세부 조정</b>에서 축을 고르세요.</div>
     </div>
     <div id="promptOut" contenteditable="false"></div>
     <details class="rule-note"><summary>✓ 공식 규칙 적용됨 · 영상미 규칙 적용됨</summary><div class="rn-body">⚠️ 공식 규칙 자동 적용: 파라미터(비율·fps·길이)는 프롬프트에 미포함 · 대사는 대사언어 명시 · 효과음 &lt;&gt; / 음악 () / 대사 {} 기호 · 네거티브 최소화<br>🎬 영상미 연출 규칙: 컷마다 다른 카메라 움직임 1개 · 운경 이름은 공식 용어로</div></details>
+    <div class="format-memo" id="formatMemo" hidden></div>
     <div class="meta-bar" id="metaBar"></div>
     <div class="copy-bar" id="copyBar">
       <div class="copy-row">
@@ -3576,6 +3600,39 @@ const DURATION_MAX = 30;
 /* 한 번에 만들 수 있는 가장 긴 길이 — Happy Wan 45초 (Seedance 2.5 · MAGI-2 는 30초까지: Higgsfield 모델 표, 2026-12-15 확인).
    2026-12-15 사용자 결정: Happy Wan 을 고르면 일반 영상도 한 번에 45초까지 — 31~45초는 만들기 창에서 Happy Wan 만 고를 수 있다 */
 const GEN_MAX = 45;
+/* ---- 영상 도구 먼저 고르기 (tool-first) ----
+   시작할 때 영상 도구를 고르고 그 도구 형식으로 프롬프트를 쓴다. id·max 는 결과 탭의 VIDEO_MODELS 와 같아야 한다 (테스트로 묶음 — 탭 격리라 표는 따로 둔다).
+   format: 쓰기 조각 이름 — seedance(지금 형식) · magi_2(지금은 Seedance 와 같은 글, 2026-11-30 결정) · happy_wan(공식 가이드 형식).
+   고른 값은 이 브라우저에 남긴다 (없으면 Seedance 2.5). 노래 영상 맥락의 도구는 대화 스크립트가 곡마다 따로 정한다 */
+const VIDEO_TOOLS = Object.freeze([
+  Object.freeze({ id: 'seedance_2_5', name: 'Seedance 2.5', max: 30, format: 'seedance', hint: '30초까지' }),
+  Object.freeze({ id: 'magi_2', name: 'MAGI-2', max: 30, format: 'magi_2', hint: '30초 · 1080p · 싸게' }),
+  Object.freeze({ id: 'happy_wan', name: 'Happy Wan', max: 45, format: 'happy_wan', hint: '45초까지' })
+]);
+const DEFAULT_TOOL = 'seedance_2_5';
+const VIDEO_TOOL_KEY = 'seedance.videoTool.v1';
+const toolKnown = id => VIDEO_TOOLS.some(tool => tool.id === id);
+const toolSpec = id => VIDEO_TOOLS.find(tool => tool.id === id) || VIDEO_TOOLS[0];
+/* 같은 글을 쓰는 도구끼리 묶음 — Seedance·MAGI-2 는 같은 형식, Happy Wan 은 다른 형식 */
+const toolFormatGroup = id => (toolSpec(id || DEFAULT_TOOL).format === 'happy_wan' ? 'happy_wan' : 'seedance');
+function readSavedTool() { try { const saved = localStorage.getItem(VIDEO_TOOL_KEY); return toolKnown(saved) ? saved : DEFAULT_TOOL; } catch (error) { return DEFAULT_TOOL; } }
+let makerTool = readSavedTool();
+function getMakerTool() { return makerTool; }
+function toolMax(id) { return toolSpec(id || makerTool).max; }
+/* source: 'picker'(헤더에서 고름) · 'dialog'(만들기 창에서 다시 쓰기) · 'ctx'(맥락이 바뀜 — 노래 영상 곡 등).
+   노래 영상 맥락에서 고른 도구는 그 곡의 것이라 전역 값으로 남기지 않는다 (persist:false 이거나 노래 영상 맥락이면 저장 안 함) */
+function setMakerTool(id, opts) {
+  const o = opts || {};
+  if (!toolKnown(id)) return false;
+  const inMV = (() => { try { return !!(window.SeedanceChatIsMV && window.SeedanceChatIsMV()); } catch (error) { return false; } })();
+  if (o.persist !== false && !inMV) { try { localStorage.setItem(VIDEO_TOOL_KEY, id); } catch (error) { /* 이 탭에서만 기억 */ } }
+  const prev = makerTool;
+  if (prev === id) return true;
+  makerTool = id;
+  try { window.dispatchEvent(new CustomEvent('seedance:tool-change', { detail: { tool: id, prev, source: o.source || '' } })); } catch (error) { /* 알림은 덤 */ }
+  if (o.render !== false) { try { renderSlots(); } catch (error) { renderPrompt(); } }   // 직접 입력 길이 칸의 상한도 새 도구로
+  return true;
+}
 const STAGE_MAX = 6;
 const AUTO_STAGE_COUNT = 4;
 let customDurationSeconds = 12;
@@ -3642,10 +3699,10 @@ function currentDurationPlan() {
 }
 function onCustomDurationInput(input, commit) {
   const n = Math.round(Number(input.value));
-  const valid = input.value !== '' && Number.isFinite(n) && n >= DURATION_MIN && n <= GEN_MAX;   // 31~45초는 Happy Wan 으로 (만들기 창이 고른다)
+  const valid = input.value !== '' && Number.isFinite(n) && n >= DURATION_MIN && n <= toolMax();   // 상한은 고른 영상 도구의 한계 (Happy Wan 45초 · Seedance·MAGI-2 30초)
   if (!valid && !commit) return;                // 입력 도중(예: "1")에는 건드리지 않음
   makerCutPlan = null;                          // 길이를 손으로 바꾸면 컷 수는 기본안으로
-  customDurationSeconds = clampDuration(input.value, GEN_MAX);
+  customDurationSeconds = clampDuration(input.value, toolMax());
   if (commit) input.value = String(customDurationSeconds);
   const info = document.getElementById('durCustomInfo');
   if (info) info.textContent = `${stageCountForSeconds(customDurationSeconds)}단계`;
@@ -3663,7 +3720,8 @@ const MV_PART_MAX = GEN_MAX;
 const VIDEO_PART_MIN = 10;
 const VIDEO_TOTAL_MAX = 360;   // 6분 — 노래 한 곡이 넉넉히 들어간다 (12편)
 /* 지금 대화가 노래 영상(음악 탭)인가 — 대화 스크립트가 window.SeedanceChatIsMV 로 알려 준다 (그 스크립트의 chatIsMV 는 밖에서 안 보인다) */
-function videoPartMax() { try { return window.SeedanceChatIsMV && window.SeedanceChatIsMV() ? MV_PART_MAX : VIDEO_PART_MAX; } catch (error) { return VIDEO_PART_MAX; } }
+/* 노래 영상의 편은 고른 도구가 한 번에 만드는 길이까지 (Happy Wan 45초 · Seedance·MAGI-2 30초) */
+function videoPartMax() { try { return window.SeedanceChatIsMV && window.SeedanceChatIsMV() ? Math.min(MV_PART_MAX, toolMax()) : VIDEO_PART_MAX; } catch (error) { return VIDEO_PART_MAX; } }
 function splitVideoParts(total, breaks, max = VIDEO_PART_MAX) {
   const t = Math.min(VIDEO_TOTAL_MAX, Math.round(Number(total)));
   if (!Number.isFinite(t) || t < DURATION_MIN) return [];
@@ -3689,8 +3747,8 @@ function splitVideoParts(total, breaks, max = VIDEO_PART_MAX) {
   });
 }
 /* 기획 카드의 편 — 가사 시간에 맞춘 편 길이(plan.breaks)가 있으면 그것으로 나눈다 */
-/* 45초 이하 영상은 나누지 않고 한 번에 (Happy Wan — 2026-12-15 사용자 결정). 그보다 길면 예전처럼 편으로 */
-function planVideoParts(plan) { return plan && plan.total ? splitVideoParts(plan.total, plan.breaks, plan.total <= GEN_MAX ? GEN_MAX : videoPartMax()) : []; }
+/* 고른 도구가 한 번에 만드는 길이 이하면 나누지 않고 한 번에 (Happy Wan 45초 — 2026-12-15 사용자 결정 · Seedance·MAGI-2 30초). 그보다 길면 편으로 */
+function planVideoParts(plan) { return plan && plan.total ? splitVideoParts(plan.total, plan.breaks, plan.total <= toolMax() ? toolMax() : videoPartMax()) : []; }
 /* 그 초에 맞는 길이 축 키: 같은 초의 키가 있으면 그것, 없으면 단계 수가 같은 키 (25초 → 30s 와 같은 6단계).
    구성 AI 는 길이 축 키만 고를 수 있어서 이 키로 구성한 뒤 setMakerDurationSeconds 로 정확한 초를 넣는다 */
 function durationKeyForSeconds(seconds) {
@@ -4596,9 +4654,9 @@ function renderDurationExtra(curTask) {
   if (!state.duration.has('custom')) return '';
   return `<div class="dur-extra">
     <label for="durCustomInput">길이(초)</label>
-    <input id="durCustomInput" type="number" inputmode="numeric" min="${DURATION_MIN}" max="${GEN_MAX}" step="1" value="${customDurationSeconds}"
+    <input id="durCustomInput" type="number" inputmode="numeric" min="${DURATION_MIN}" max="${toolMax()}" step="1" value="${customDurationSeconds}"
            oninput="onCustomDurationInput(this)" onchange="onCustomDurationInput(this, true)" onclick="event.stopPropagation()">
-    <span>→ <b id="durCustomInfo">${stageCountForSeconds(customDurationSeconds)}단계</b> · ${DURATION_MIN}~${GEN_MAX}초 정수 (31초부터는 Happy Wan만)</span>
+    <span>→ <b id="durCustomInfo">${stageCountForSeconds(customDurationSeconds)}단계</b> · ${DURATION_MIN}~${toolMax()}초 정수 (${toolSpec().name} 한계${toolMax() < GEN_MAX ? ' — 31~45초는 위에서 Happy Wan을 고르면 돼요' : ''})</span>
   </div>`;
 }
 
@@ -5481,6 +5539,8 @@ function translateToKorean(cn) {
 
 /* 한글로 보기: DeepSeek 키가 있으면 프롬프트 본문을 문장 단위로 번역한다 (화면 표시용, 복사는 항상 중국어 원문) */
 let lastPromptCn = '';
+/* lastPromptCn 을 어느 도구로 만들려고 쓴 글인가 — 만들기 창의 기본 모델과 「다시 쓸까요?」가 본다 */
+let lastPromptTool = DEFAULT_TOOL;
 const koTranslationCache = new Map();
 let koTranslationTimer = null;
 const KO_TRANSLATE_SYSTEM = '너는 번역기다. 사용자가 주는 중국어 영상 생성 프롬프트를 자연스러운 한국어로 번역한다. 줄 구조와 순서, 기호(【】 <> {} （） 「」)와 숫자는 그대로 유지한다. {} 안과 「」 안의 한국어 문장은 한 글자도 바꾸지 않는다. 내용을 더하거나 빼지 않는다. 번역문만 출력하고 설명은 붙이지 않는다.';
@@ -5755,6 +5815,16 @@ function naturalnessWarnings(timeline, slots) {
   return out;
 }
 
+/* 프롬프트 칸 머리의 형식 칩 — 지금 보이는 글이 어느 도구 형식인지 (말없이 다른 형식으로 바꿔치지 않는다) */
+function renderFormatState(writtenTool, wantedTool) {
+  const chip = document.getElementById('formatChip');
+  if (!chip) return;
+  const wanted = toolSpec(wantedTool);
+  chip.dataset.tool = wanted.id;
+  chip.textContent = wanted.format === 'happy_wan'
+    ? '✍️ Seedance 형식 · Happy Wan 형식은 준비 중'
+    : wanted.format === 'magi_2' ? '✍️ MAGI-2 형식 (Seedance와 같은 글)' : '✍️ Seedance 2.5 형식';
+}
 function renderPrompt() {
   const out = document.getElementById('promptOut');
   /* ✍️ 콘텐츠 입력 읽기 (DOM 입력 먼저 읽고 → 아래에서 렌더 재생성) */
@@ -5807,6 +5877,8 @@ function renderPrompt() {
   if (durParamEl) durParamEl.value = currentDurationPlan().param;
   const cn = buildPrompt();
   lastPromptCn = cn;
+  lastPromptTool = getMakerTool();
+  renderFormatState(lastPromptTool, getMakerTool());
   if (promptLang === 'ko') {
     /* 번역해 둔 것이 있으면 그것을, 없으면 단어 단위 해석을 먼저 보여 주고 문장 번역을 요청한다 */
     out.textContent = koTranslationCache.get(cn) || translateToKorean(cn);
@@ -6642,6 +6714,95 @@ document.querySelectorAll('.btn').forEach(b => b.addEventListener('click', e => 
 
 renderSlots();
 </script>
+<!-- ===== 🎬 영상 도구 고르기 — 독립 스크립트 (여기서 오류가 나도 메이커는 저장된 도구로 동작) ===== -->
+<script>
+(() => {
+/* 헤더의 세 칸(Seedance 2.5 · MAGI-2 · Happy Wan)과 프롬프트 칸의 형식 칩. 고르면 본체의 setMakerTool 로 넘기기만 한다.
+   지금 길이가 새 도구의 한계보다 길면 먼저 묻는다 — 답하기 전에는 도구도 길이도 바꾸지 않는다 */
+try {
+  if (typeof VIDEO_TOOLS === 'undefined' || typeof setMakerTool !== 'function') return;
+  const box = document.getElementById('toolPicker');
+  const chip = document.getElementById('formatChip');
+  let hfModels = null;   // { connected, allowed: [...] } — 결과 탭이 알려 준다
+  let ask = null;        // 떠 있는 질문 상자
+  const closeAsk = () => { if (ask) { ask.remove(); ask = null; } };
+  /* 질문 상자 — 단추마다 [글, 할 일]. 바깥을 누르거나 Esc 로 닫으면 아무것도 바꾸지 않는다 */
+  function openAsk(html, buttons, extraClass) {
+    closeAsk();
+    ask = document.createElement('div');
+    ask.className = `tool-ask${extraClass ? ' ' + extraClass : ''}`;
+    ask.id = 'toolAsk';
+    ask.setAttribute('role', 'dialog');
+    ask.setAttribute('aria-label', '영상 도구');
+    ask.innerHTML = html;
+    const row = document.createElement('div'); row.className = 'tool-ask-btns';
+    buttons.forEach(([label, act, primary]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = `btn ${primary ? 'primary' : 'ghost'}`; b.textContent = label;
+      b.addEventListener('click', () => { closeAsk(); if (act) act(); });
+      row.appendChild(b);
+    });
+    ask.appendChild(row);
+    document.body.appendChild(ask);
+    const first = ask.querySelector('button'); if (first) first.focus();
+    return ask;
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && ask) closeAsk(); });
+  document.addEventListener('click', e => { if (ask && !ask.contains(e.target) && !e.target.closest('#toolPicker') && !e.target.closest('#formatChip')) closeAsk(); }, true);
+  const esc = text => (typeof escapeHtml === 'function' ? escapeHtml(text) : String(text));
+  const noteFor = tool => (hfModels && hfModels.connected && !hfModels.allowed.includes(tool.id)
+    ? `${hfModels.server ? '팀 영상 서버' : 'PC 도우미'} 새 판이 있어야 만들 수 있어요` : '');
+  function render() {
+    if (!box) return;
+    const now = getMakerTool();
+    box.innerHTML = `<span class="tp-label">🎬 영상 도구</span>${VIDEO_TOOLS.map(tool => {
+      const off = noteFor(tool);
+      return `<button type="button" class="tp-btn" role="radio" data-tool="${tool.id}" aria-checked="${tool.id === now}" title="${esc(tool.name)} — ${esc(off || tool.hint)}"><b>${esc(tool.name)}</b><small${off ? ' class="tp-off"' : ''}>${esc(off || tool.hint)}</small></button>`;
+    }).join('')}`;
+    box.dispatchEvent(new CustomEvent('tool-picker:render', { bubbles: true }));   // 공식 가이드 단추가 다시 붙는다
+  }
+  /* 도구를 고른다 — 사용자가 직접 고른 것이라 지금 빌더 글은 묻지 않고 그 형식으로 다시 그린다 */
+  function pick(id) {
+    closeAsk();
+    if (id === getMakerTool()) return;
+    const next = VIDEO_TOOLS.find(tool => tool.id === id);
+    if (!next) return;
+    let seconds = 0;
+    try { seconds = Number(currentDurationPlan().seconds) || 0; } catch (error) { seconds = 0; }
+    const apply = () => {
+      setMakerTool(id, { source: 'picker' });
+      showToast(`🎬 ${next.name}로 바꿨어요`);
+      afterPick(next);
+    };
+    if (seconds > next.max) {
+      /* 지금 길이가 새 도구의 한계보다 길다 — 묻기 전에는 아무것도 바꾸지 않는다 */
+      openAsk(`<p><b>${esc(next.name)}</b>는 한 번에 <b>${next.max}초</b>까지예요 (지금 ${seconds}초).</p><p class="tool-ask-sub">편으로 나누려면 대화에서 "${seconds}초를 편으로 나눠 줘"라고 말해 주세요.</p>`, [
+        [`${next.max}초로 줄이기`, () => { setMakerTool(id, { source: 'picker', render: false }); setMakerDurationSeconds(next.max, next.max); showToast(`🎬 ${next.name} · ${next.max}초로 줄였어요`); afterPick(next); }, true],
+        ['도구 그대로 두기', null]
+      ]);
+      return;
+    }
+    apply();
+  }
+  /* 고른 뒤 할 일 (마무리한 편 다시 쓰기 질문 등) — 다른 단계가 덧붙인다 */
+  function afterPick(next) {
+    try { window.dispatchEvent(new CustomEvent('seedance:tool-picked', { detail: { tool: next.id } })); } catch (error) { /* 알림은 덤 */ }
+  }
+  if (box) box.addEventListener('click', e => { const b = e.target.closest('.tp-btn'); if (b) pick(b.dataset.tool); });
+  /* 형식 칩: 휴대폰처럼 헤더가 좁을 때도 같은 고르기를 연다 */
+  if (chip) chip.addEventListener('click', e => {
+    e.stopPropagation();
+    if (ask && ask.classList.contains('tool-ask-chip')) { closeAsk(); return; }
+    const now = getMakerTool();
+    const pop = openAsk(`<p><b>🎬 영상 도구</b> — 프롬프트를 이 도구 형식으로 써요</p><div class="tool-ask-pick">${VIDEO_TOOLS.map(tool => `<button type="button" class="btn ${tool.id === now ? 'primary' : 'ghost'}" data-tool="${tool.id}" aria-pressed="${tool.id === now}">${esc(tool.name)} · ${esc(noteFor(tool) || tool.hint)}</button>`).join('')}</div>`, [['닫기', null]], 'tool-ask-chip');
+    pop.querySelectorAll('.tool-ask-pick button').forEach(b => b.addEventListener('click', () => pick(b.dataset.tool)));
+  });
+  window.addEventListener('seedance:tool-change', render);
+  window.addEventListener('seedance:hf-models', e => { const d = (e && e.detail) || {}; hfModels = { connected: !!d.connected, allowed: Array.isArray(d.allowed) ? d.allowed : [], server: !!d.server }; render(); });
+  window.SeedanceToolPicker = { pick, openAsk, closeAsk, render };
+  render();
+} catch (error) { console.warn('[영상 도구 고르기] 고르기를 그리지 못했어요 — 메이커는 저장된 도구로 동작합니다:', error && error.name); }
+})();
+</script>
 <!-- ===== AI 컴포저 탭: 💬 자유대화로 기획하기 — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
 <script>
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다 (다른 스크립트와 이름이 겹쳐도 안전)
@@ -7189,6 +7350,32 @@ let chatCtx = 'chat';
 const chatIsMV = () => chatCtx !== 'chat';
 window.SeedanceChatIsMV = chatIsMV;   // 편 길이(노래 영상 45초 · 그 밖 30초)를 정하는 videoPartMax 가 읽는다
 function chatStoreKey() { return chatIsMV() ? MV_KEY_PREFIX + chatCtx.slice(3) : CHAT_SESSION_KEY; }
+/* 영상 도구는 맥락마다: 노래 영상은 곡마다 따로(처음 여는 곡은 Happy Wan), 자유대화는 전역 값(헤더에서 마지막으로 고른 도구).
+   곡별 값은 기획을 아직 저장하지 않은 곡도 남도록 작은 표 하나에 둔다 (최근 30곡) */
+const MV_TOOL_KEY = 'seedance.videoTool.mv.v1';
+function readMvTools() { try { const saved = JSON.parse(localStorage.getItem(MV_TOOL_KEY) || '{}'); return saved && typeof saved === 'object' ? saved : {}; } catch (error) { return {}; } }
+function saveMvTool(id, tool) {
+  try {
+    const all = readMvTools(); delete all[id]; all[id] = tool;
+    const keys = Object.keys(all); keys.slice(0, Math.max(0, keys.length - 30)).forEach(key => { delete all[key]; });
+    localStorage.setItem(MV_TOOL_KEY, JSON.stringify(all));
+  } catch (error) { /* 이 탭에서만 기억 */ }
+}
+function syncToolForCtx() {
+  if (typeof setMakerTool !== 'function' || typeof readSavedTool !== 'function') return;
+  if (!chatIsMV()) { setMakerTool(readSavedTool(), { source: 'ctx', persist: false }); return; }
+  const id = chatCtx.slice(3);
+  const saved = readMvTools()[id];
+  if (saved && typeof toolKnown === 'function' && toolKnown(saved)) { setMakerTool(saved, { source: 'ctx', persist: false }); return; }
+  setMakerTool('happy_wan', { source: 'ctx', persist: false });
+  saveMvTool(id, 'happy_wan');
+  showToast('🎬 노래 영상은 Happy Wan으로 시작해요 — 위에서 바꿀 수 있어요');
+}
+/* 노래 영상 맥락에서 사용자가 고른 도구는 그 곡에 남긴다 */
+window.addEventListener('seedance:tool-change', event => {
+  const d = (event && event.detail) || {};
+  if (chatIsMV() && d.source !== 'ctx' && d.tool) saveMvTool(chatCtx.slice(3), d.tool);
+});
 /* 곡별 기획은 최근 12곡만 남긴다 (저장 공간) — 단, 마무리한 편이 있는 곡은 지우지 않는다
    (만든 영상 연결·편 이어 만들기가 그 기록을 본다). 넘치면 그 밖의 곡을 오래된 것부터 지운다 */
 function touchMVIndex(id, drop, parts, tight) {   // parts: 이 곡에 마무리한 편이 있나 · tight: 저장 공간이 차서 더 줄인다
@@ -8426,6 +8613,7 @@ function mvSyncCtx() {
   chatCtx = target;
   let restored = false;
   try { restored = restoreChatSession({ skipMaker: !!makerShelf[target] }); } catch (error) { restored = false; }
+  try { syncToolForCtx(); } catch (error) { console.warn('[자유대화] 영상 도구를 맥락에 맞추지 못했습니다:', error && error.name); }   // 메이커를 되살리기 전에 — 편 길이(도구 한계)를 그 도구로 계산
   if (makerShelf[target]) applyChatMaker(makerShelf[target]);
   else if (!restored) clearMakerForNewChat();   // 처음 여는 곡: 빈 메이커 (자유대화의 프롬프트가 섞이지 않게)
   if (makerShelf[target] || restored) try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.claim({ tab: chatIsMV() ? 'mv' : 'chat', ctx: chatIsMV() ? chatCtx : '' }); } catch (e) { /* 기록은 덤 */ }   // 대화 기록: 메이커의 주인이 이 대화로
@@ -8464,7 +8652,8 @@ function mvForgetAll() {
   } catch (error) { /* 무시 */ }
   mvWanted = ''; mvSongInfo = null;
   Object.keys(makerShelf).forEach(key => { if (key !== 'chat') delete makerShelf[key]; });
-  if (chatIsMV()) { clearChatMemory(); chatCtx = 'chat'; mvChanged(); }
+  if (chatIsMV()) { clearChatMemory(); chatCtx = 'chat'; try { syncToolForCtx(); } catch (error) { /* 도구는 그대로 */ } mvChanged(); }
+  try { localStorage.removeItem(MV_TOOL_KEY); } catch (error) { /* 무시 */ }
 }
 const mvClean = (value, max) => String(value == null ? '' : value).slice(0, max);
 window.addEventListener('seedance:mv-open', event => {
@@ -15642,6 +15831,8 @@ function renderHelper() {
     const allowed = VIDEO_MODELS.filter(modelAllowed).map(m => m.id).join(',');
     if (dlg && !dlg.hidden && dlg.dataset.mode !== 'finalize' && dlg.dataset.models !== allowed) { applyModelUI(); checkReady(); updateCost(); }
   } catch (e) { /* 창 · 모델 표가 아직 없음 */ }
+  /* 영상 도구 고르기에 알린다 — 지금 도우미 · 서버가 아는 모델 (연결 안 됐으면 알리지 않음: 모른다고 안내할 수 없다) */
+  try { window.dispatchEvent(new CustomEvent('seedance:hf-models', { detail: { connected: !!(helper.server || helper.paired), allowed: VIDEO_MODELS.filter(modelAllowed).map(m => m.id), server: !!helper.server } })); } catch (e) { /* 알림은 덤 */ }
   const box = $('hfHelper');
   if (!box) return;
   box.textContent = '';
@@ -16222,6 +16413,14 @@ async function refreshBalance() {
   updateCost();
 }
 
+/* 창에 띄운 프롬프트를 어느 도구로 쓰려고 썼는가 — 편이면 편들의 도구(섞였으면 'mixed'), 도구 표시가 없는 예전 편이면 '' */
+function dialogPromptTool() {
+  if ($('hfConfirm').dataset.mode === 'parts' && partsPlan) {
+    const tools = Array.from(new Set(partsPlan.parts.map(part => String(part.tool || ''))));
+    return tools.length === 1 ? tools[0] : tools.includes('') ? '' : 'mixed';
+  }
+  return typeof lastPromptTool === 'string' ? lastPromptTool : '';
+}
 function openConfirm() {
   const dlg = $('hfConfirm');
   if (!dlg || !canUse()) return;
@@ -16248,11 +16447,15 @@ function openConfirm() {
   songAudioFor = null;   // 창을 열 때마다 처음부터 — 노래가 붙어 있으면 한 번 꺼 둔다
   dlg.dataset.prompt = text;
   openParts();
-  /* 기본 모델: 보통은 Seedance 2.5, 노래 영상의 편은 Happy Wan (창을 열 때마다 이 값으로 시작) */
-  /* 메이커 길이가 30초를 넘으면(31~45초) 그 길이를 한 번에 만드는 Happy Wan 으로 시작한다 — Seedance 로 시작하면 30초로 줄어든다 (2026-12-15 사용자 결정).
+  /* 기본 모델 = 프롬프트를 쓴 영상 도구 (tool-first). 그 도구를 이 컴퓨터에서 못 쓰거나 길이가 넘으면 아래 예전 규칙으로 */
+  const promptTool = dialogPromptTool();
+  dlg.dataset.promptTool = promptTool;
+  const toolModel = promptTool && promptTool !== 'mixed' ? VIDEO_MODELS.find(m => m.id === promptTool && modelUsable(m) && (dlg.dataset.mode === 'parts' || m.max >= Number($('hfDur').value))) : null;
+  /* 예전 규칙 (도구 표시가 없는 예전 프롬프트 · 도구를 못 쓸 때): 보통은 Seedance 2.5, 노래 영상의 편은 Happy Wan.
+     메이커 길이가 30초를 넘으면(31~45초) 그 길이를 한 번에 만드는 Happy Wan 으로 시작한다 — Seedance 로 시작하면 30초로 줄어든다 (2026-12-15 사용자 결정).
      Seedance · MAGI-2 도 고를 수 있다 (그때는 30초로) */
   const wan = VIDEO_MODELS.find(m => m.max >= Number($('hfDur').value) && modelUsable(m));
-  const startModel = dlg.dataset.mode === 'new' && Number($('hfDur').value) > DEFAULT_MODEL.max && wan ? wan.id : defaultModelId();
+  const startModel = toolModel ? toolModel.id : dlg.dataset.mode === 'new' && Number($('hfDur').value) > DEFAULT_MODEL.max && wan ? wan.id : defaultModelId();
   document.querySelectorAll('input[name="hfModel"]').forEach(input => { input.checked = input.value === startModel; });
   applyModelUI();
   checkReady();

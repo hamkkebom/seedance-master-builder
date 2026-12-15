@@ -515,9 +515,11 @@ test('영상 만들기: 메이커 길이가 31~45초면 창이 Happy Wan 으로 
   await expect(page.locator('#hfDur')).toHaveValue('30');
 });
 
-test('길이: 직접 입력은 4~45초 · 45초 이하 긴 기획은 나누지 않고 한 편 · 그보다 길면 예전처럼 30초씩', async ({ page }) => {
+/* tool-first(2026-12-15): 길이 상한은 고른 영상 도구를 따른다 — 이 시험은 Happy Wan 을 고른 경우다 (Seedance 30초 상한은 tool-first.spec.js) */
+test('길이: Happy Wan 이면 직접 입력은 4~45초 · 45초 이하 긴 기획은 나누지 않고 한 편 · 그보다 길면 예전처럼 30초씩', async ({ page }) => {
   await openMaker(page);
   const r = await page.evaluate(() => {
+    setMakerTool('happy_wan', { source: 'picker' });
     const box = document.createElement('input'); box.value = '42';
     onCustomDurationInput(box, true);
     return {
