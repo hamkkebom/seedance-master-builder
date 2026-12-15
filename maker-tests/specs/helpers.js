@@ -25,6 +25,12 @@ export async function blockNetwork(page) {
   await page.route(/^https?:\/\//, route => route.abort());
 }
 
+/* 영상 도구로 Seedance 2.5 를 골라 둔 사람으로 연다 (기본 도구는 2026-12-15 부터 Happy Wan).
+   Seedance 흐름을 시험하는 곳에서 openMaker 전에 부른다. 이미 고른 값이 있으면(새로고침 뒤 등) 건드리지 않는다 */
+export async function chooseSeedance(page) {
+  await page.addInitScript(() => { try { if (localStorage.getItem('seedance.videoTool.v1') === null) localStorage.setItem('seedance.videoTool.v1', 'seedance_2_5'); } catch (error) { /* 저장소 없음 */ } });
+}
+
 export async function openMaker(page) {
   await blockNetwork(page);
   await page.goto(MAKER_URL);

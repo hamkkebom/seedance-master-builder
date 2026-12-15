@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { blockNetwork, passGate, writeVariant } from './helpers.js';
+import { blockNetwork, passGate, writeVariant, chooseSeedance } from './helpers.js';
+/* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
+test.beforeEach(({ page }) => chooseSeedance(page));
 
 /* 탭 스크립트 하나를 일부러 고장 내도 메이커 본체와 다른 탭은 그대로 동작해야 한다 */
 async function expectMakerAlive(page) {

@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { collectErrors, openMaker } from './helpers.js';
+import { collectErrors, openMaker, chooseSeedance } from './helpers.js';
+/* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
+test.beforeEach(({ page }) => chooseSeedance(page));
 
 test('메이커가 오류 없이 열리고 탭 5개(자유대화·업그레이드·콘티·음악·생성 결과)가 순서대로 등록된다', async ({ page }) => {
   const errors = collectErrors(page);
