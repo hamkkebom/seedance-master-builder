@@ -133,7 +133,8 @@ test('결함5: 감정 축 문장을 主体 에 넣지 않고(알림만), 概要 
   expect(s5own.notes).toContain('직접 적은 감정');
   const s1 = await apply(page, comp('S1'));
   expect(s1.text).not.toContain('一到三个');
-  expect(s1.text).toContain('笑意慢半拍才浮现');
+  expect(s1.text).toContain('慢半拍');                  // 3회차 채점 5: 컷에 이미 「慢半拍」이 있어 작은 반응은 한 번만 (원문 p4:1610)
+  expect(s1.text).not.toContain('笑意慢半拍才浮现');
   expect(s1.seedance).toContain('一到三个');   // Seedance 글은 그대로
 });
 
@@ -175,7 +176,7 @@ test('결함9: 노래 편 가사는 컷 안에 「」로, 【歌曲】 묶음·�
   expect(warns.filter(w => /쓰기 조각을 불러오지 못했어요|Happy Wan 쓰기/.test(w))).toEqual([]);
   const text = await page.evaluate(() => {
     applySelection({ axes: { task: ['t2v'], duration: ['30s'], lang: ['none'] } });
-    setMakerSongPart({ seconds: 30, from: 12, to: 42, lyrics: ['노을 진 거리', '', '너를 기다려'], part: 1, parts: 2 });
+    setMakerSongPart({ seconds: 30, from: 12, to: 42, lyrics: ['노을 진 거리', '', '너를 기다려'], part: 1, parts: 2, timed: true });   // 수노 가사 시간을 받은 노래 (3회차 채점 7: 어림 가사는 컷에 넣지 않는다)
     setMakerTool('happy_wan', { source: 'picker' }); renderPrompt();
     return lastPromptCn;
   });

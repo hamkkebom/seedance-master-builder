@@ -237,7 +237,9 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   expect(plan.parts[0].prompt).toContain('@音频1：本段背景音乐，用这首歌的第12秒到第57秒（共45秒）');
   expect(plan.parts[0].prompt).toContain('\n分镜设计\n');
   expect(plan.parts[0].prompt).toContain('全片故事是徐妍在冬夜的小巷里等人，最后回头微笑，本段是全片2段中的第1段');
-  expect(plan.parts[0].prompt).toMatch(/镜头 1（0:00–[^\n]*「가사 1번 줄」/);   // 2026-12-15 독립 채점 결함9: 가사는 컷 안에 「」로
+  /* 3회차 채점 7 (원문 p2:602): 수노 가사 시간을 받지 않은 노래는 컷 가사가 어림이라 컷에 넣지 않고 노래만 묶는다 */
+  expect(plan.parts[0].prompt).not.toContain('가사 1번 줄');
+  expect(plan.parts[0].prompt).not.toContain('此处歌词');
   expect(plan.parts[1].prompt).toContain('女生镜头2-1');
   expect(plan.parts[1].prompt).toContain('的第57秒到第72秒（共15秒）');
   expect(plan.parts[1].prompt).toContain('全片故事是徐妍在冬夜的小巷里等人，最后回头微笑，本段是全片2段中的第2段');
@@ -249,10 +251,7 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   expect(plan.parts[1].prompt).toContain('女生镜头2-1，走进胡同');
   /* 장소 글(content.scene)은 이 프리셋 프롬프트에 자리가 없어도 메이커 칸에는 1편 글이 들어 있다 (다른 프리셋의 <人物/场景/初始状态>) */
   await expect(page.locator('#ci_scene')).toHaveValue('冬夜的首尔窄巷，干燥的柏油路');
-  expect(plan.parts[1].prompt).toMatch(/镜头 1（0:00–[^\n]*「가사 10번 줄」/);
-  expect(plan.parts[1].prompt).toMatch(/–0:15）[^\n]*「가사 13번 줄」/);           // 2편의 가사는 10~13번 줄 (편 안의 시간으로)
-  expect(plan.parts[1].prompt).not.toContain('가사 9번 줄');
-  expect(plan.parts[0].prompt).toMatch(/–0:45）[^\n]*「가사 9번 줄」/);
+  expect(plan.parts[1].prompt).not.toContain('가사 10번 줄');
   expect(plan.parts[0].prompt).toContain('镜头 9');                         // 45초 편은 9컷
   expect(plan.parts[0].prompt).not.toContain('镜头 10');
   expect(plan.parts[1].prompt).toMatch(/^概要：/m);

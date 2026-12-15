@@ -219,7 +219,7 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   await expect(page.locator('#sbStage .sb-prompt em', { hasText: '점검 통과' })).toHaveCount(2);
   const p1 = await page.locator('#sbStage .sb-prompt[data-part="1"] textarea').inputValue();
   const p2 = await page.locator('#sbStage .sb-prompt[data-part="2"] textarea').inputValue();
-  const order = ['概要：一段12秒的三维动画电影场景，顺子接到孙女的电话，孤独转为温暖的惊喜。\n', '\n参考素材绑定\n', '顺子的外貌参考@图片1，只参考外貌，不参考原图的姿势、构图和纯色背景。', '\n整体设定\n', '主体：顺子：七十出头的韩国奶奶，声音低沉温暖；', '全局控制：台词全部用韩语按原文逐字说出；音效：手机在木桌上震动；配乐：结尾轻柔钢琴淡入。', '\n分镜设计\n', '镜头 1（0:00–0:04）顺子的动作。', '镜头 3（0:08–0:12）顺子的动作。'];
+  const order = ['概要：一段12秒的三维动画电影场景，顺子接到孙女的电话，孤独转为温暖的惊喜。\n', '\n参考素材绑定\n', '顺子的外貌参考@图片1，只参考外貌，不参考原图的姿势、构图和纯色背景。', '\n整体设定\n', '主体：顺子：七十出头的韩国奶奶，声音低沉温暖；', '全局控制：台词全部用韩语按原文逐字说出；音效：手机在木桌上震动；配乐：结尾轻柔钢琴淡入；方括号内为表演指令，只念引号内的台词。', '\n分镜设计\n', '镜头 1（0:00–0:04）顺子的动作。', '镜头 3（0:08–0:12）顺子的动作。'];
   order.reduce((at, piece) => { const next = p1.indexOf(piece, at); expect(next, piece).toBeGreaterThan(-1); return next; }, 0);
   expect(p1.split('\n')[0].slice(0, -1)).not.toMatch(/[。！？]/);               // 概要은 한 문장
   for (const old of ['Reference images:', 'Overall:', 'Shot 1 [', 'Sound:', 'Choose all camera angles']) expect(p1).not.toContain(old);
@@ -234,7 +234,8 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   for (const forced of ['seen from the front', 'completely blank', 'no on-screen text', 'natural room sounds', 'lips move only']) { expect(p1).not.toContain(forced); expect(p2).not.toContain(forced); }
   expect(p2).toContain('@图片1：上一段成片的最后一帧。本段从这一帧开始');   // 편 이음
   expect(p2).toContain('顺子的外貌参考@图片2');
-  expect(p2).toContain('不要出现：거실。');                                     // 2편에 안 나오는 재료
+  expect(p2).toContain('不要出现：거실；');                                     // 2편에 안 나오는 재료
+  expect(p2).toContain('方括号内为表演指令，只念引号内的台词。');               // ［…］를 쓰면 안내 줄 (3회차 채점 9, 원문 p5:1966)
   expect(p2).toContain('「아이고, 우리 강아지!」');
   expect(p2).toContain('「밥은 먹었고?」');
   expect(JSON.parse(ai.writer[0].messages[1].content).part.shots[2].says[0]).toEqual({ who: '순자', tag: '{L1}', text: '여보세요…' });
@@ -822,4 +823,26 @@ test('콘티 탭 Happy Wan 글: 整体设定 에 场景·美学 칸 · 효과음
   expect(out).toContain('「<轻笑>어서 와요」');
   const rules = await page.evaluate(() => window.__sbTest.WRITER_RULES || '');
   if (rules) { expect(rules).toContain('"scene"'); expect(rules).toContain('"aesthetic"'); }
+});
+
+/* 2026-12-15 3회차 채점 9: 장소 재료는 主体 가 아니라 场景 · ［…］ 끝은 발성 종류(说)로, ［］를 쓰면 「方括号内为表演指令…」 · 자막은 사용자가 정했을 때만.
+   원문 p1:80 场景 · p1:81 主体 · p5:1966 发声类型 · p5:1970 方括号内为表演指令 */
+test('콘티 탭 Happy Wan 글: 장소 재료는 场景 으로 · ［…］ 끝은 说 · 방괄호 안내 줄 · 자막은 정했을 때만', async ({ page }) => {
+  await openWebMaker(page);
+  const run = extra => page.evaluate(({ brief, mats, extra }) => {
+    const t = window.__sbTest;
+    const p1 = { no: 1, title: '아침', story: '손님이 문을 연다.', sec: 8, uses: ['순자', '거실'], shots: [{ from: 0, to: 4, what: 'a', says: [] }, { from: 4, to: 8, what: 'b', says: [{ who: '순자', text: '어서 와요' }] }] };
+    t.set({ step: 5, view: 5, brief: { ...brief, total: 8, count: 1 }, parts: [p1], mats });
+    const part = t.get().parts[0];
+    return t.assemblePrompt(part, Object.assign({ grade: '一段8秒的三维动画', overall: '顺子开门', scene: '清晨', refs: [{ name: '거실', zh: '客厅', look: '老公寓的客厅，晨光照进窗户' }],
+      shots: [{ from: 0, to: 4, text: '顺子走向门口。' }, { from: 4, to: 8, text: '顺子（韩语）［温和；招呼］：「{L1}」' }] }, extra)).text;
+  }, { brief: BRIEF, mats: MATS, extra });
+  const out = await run({});
+  const line = word => out.split('\n').find(l => l.startsWith(word)) || '';
+  expect(line('主体：')).not.toContain('客厅');
+  expect(line('场景：')).toContain('老公寓的客厅');
+  expect(out).toContain('［温和；招呼；说］：「어서 와요」');
+  expect(line('全局控制：')).toContain('方括号内为表演指令，只念引号内的台词');
+  expect(out).not.toContain('字幕');
+  expect(await run({ subtitle: '无字幕' })).toContain('无字幕');
 });

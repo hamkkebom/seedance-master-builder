@@ -152,7 +152,7 @@ test('Happy Wan 형식: 노래 영상 편 (가사 시간·@音频1)', async ({ p
     applySelection({ axes: preset.full });
     setMakerTool('happy_wan', { source: 'picker', persist: false });
     setMakerDurationSeconds(40, 45);
-    setMakerSongPart({ seconds: 40, from: 12, to: 52, lyrics: ['노을 진 거리', '너를 기다려', '', '다시 만날 날'], part: 1, parts: 2 });
+    setMakerSongPart({ seconds: 40, from: 12, to: 52, lyrics: ['노을 진 거리', '너를 기다려', '', '다시 만날 날'], part: 1, parts: 2, timed: true });
     setMakerPartInfo({ part: 1, parts: 2 });
     renderPrompt();
     return lastPromptCn;

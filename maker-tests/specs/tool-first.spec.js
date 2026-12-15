@@ -445,7 +445,7 @@ test('Happy Wan 노래 편: @音频1 · 가사 시간 목록 · 얼굴·입·립
   await openMaker(page);
   const text = await page.evaluate(() => {
     applySelection({ axes: { task: ['t2v'], duration: ['30s'], lang: ['none'] } });
-    setMakerSongPart({ seconds: 30, from: 12, to: 42, lyrics: ['노을 진 거리', '', '너를 기다려'], part: 1, parts: 2 });
+    setMakerSongPart({ seconds: 30, from: 12, to: 42, lyrics: ['노을 진 거리', '', '너를 기다려'], part: 1, parts: 2, timed: true });
     setMakerPartInfo({ part: 1, parts: 2 });
     setMakerTool('happy_wan', { source: 'picker' }); renderPrompt();
     return lastPromptCn;
