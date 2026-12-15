@@ -5197,6 +5197,7 @@ function buildPrompt() {
 
   let stages = '';
   let usedCutSfx = false;
+  const factCuts = [];   // 컷마다 재료 (Happy Wan 쓰기가 쓴다 — Seedance 글은 아래 stages 그대로)
   const timelineHasGlobalDialog = contentInput.timeline.some(entry => entry.dialog === contentInput.dialog);
   for (let i = 0; i < stageCount; i++) {
     const tl = (contentInput.timeline && contentInput.timeline[i]) || {};
@@ -5255,6 +5256,11 @@ function buildPrompt() {
     const spokenHere = (ownDialog && tl.mode !== 'vo') || (globalHere && !globalNarration);
     const handsText = trimTailPunct(tl.hands || '');
     const handsHere = handsText ? (spokenHere ? `，一边${handsText}一边开口，动作不中断` : `，${handsText}`) : '';
+    factCuts.push({
+      slot: timeSlots ? timeSlots[i] : '', arc: arcHere, angle: angleHere, cam: camHere, scene: sceneText, emo: emoHere, hands: handsHere, ending: endingHere,
+      dialog: ownDialog ? { text: tl.dialog, narration: tl.mode === 'vo', who: speakerName(tl.speaker) } : globalHere ? { text: contentInput.dialog, narration: globalNarration, who: '' } : null,
+      light: lightHere, sfx: sfxHere, trans: transHere
+    });
     stages += `${hookHere}镜头 ${seqNames(i)}${timeTag}：${shotHead ? shotHead + '。' : ''}${sceneText}${emoHere}${handsHere}${endingHere}${dialogHere ? '，' + dialogHere : ''}。${lightHere ? `光线与质感：${lightHere}。` : ''}${sfxHere ? `音效：${sfxHere}。` : ''}${transHere}\n`;
   }
 
@@ -5421,6 +5427,32 @@ ${paramBlock}` : ''}
     .replace(/，。/g, '。')
     .replace(/：，/g, '：')
     .replace(/\n{3,}/g, '\n\n');
+  /* 재료 목록 — 위 글을 만들 때 쓴 값을 그대로 담는다 (Seedance 글은 바꾸지 않는다). 다른 도구의 쓰기 조각이 이것으로 쓴다.
+     자리표시자(<主体> 등)는 비어 있으면 같은 글자 그대로 남겨 「채울 곳」 경고가 그 글에서도 잡히게 한다 */
+  const langValue = lang !== 'none' ? optVal('lang', lang).replace(/^台词语言：/, '') : '';
+  lastPromptFacts = {
+    task, lang, langValue, langName: langValue.split('，')[0] || '', genreVal, seconds: durPlan.seconds || 0,
+    subject: contentInput.subject, event: contentInput.event, scene: contentInput.scene, look: contentInput.look,
+    hook: contentInput.hook, cta: contentInput.cta, constraint: contentInput.constraint, dialogfmt: contentInput.dialogfmt,
+    partInfo: makerPartInfo ? { part: makerPartInfo.part, parts: makerPartInfo.parts } : null,
+    emoText, flowText: flowLine.replace(/^【[^】]+】/, ''),
+    speakerLine, lineVoice, sayName: sayVerb.replace(/说$/, ''),
+    speedTexts: multiSpeaker || castList.length ? [] : speaker.map(k => optVal('speaker', k)).filter(v => /语速/.test(v || '')),
+    usedSpeech, usedNarration, fx, amb, mus, qText, styleText, lightText, styleLock: stylelock,
+    styleExclude: stylelock === 'both' && stylepreset !== 'none' ? (styleExcludes[stylepreset] || '') : '',
+    camBody: camBodyKey && camBodyKey !== 'none' ? optVal('cambody', camBodyKey) : '',
+    micro: microKeys.length ? `${microKeys.map(k => optVal('microact', k)).join('，')}；每个情绪节拍只保留一到三个可见细节，不同时堆满所有微表情` : '',
+    lightLock: lightLockKey && lightLockKey !== 'none' ? optVal('lightlock', lightLockKey) : '',
+    textgen, textWord, noMusic: negaudio === 'nobgm' && !makerSongPart,
+    negAudioLine: negaudio !== 'nobgm' && negaudio !== 'none' ? optVal('negaudio', negaudio) : '',
+    twText, compText, optLine, cutLine,
+    refCount: parseInt(contentInput.refcount, 10) || 0,
+    subjects: (contentInput.subjects || []).filter(s => s.name && s.img).map(s => ({ name: s.name, img: s.img, aud: s.aud, role: s.role })),
+    refLines: refLines.slice(), refExtras: [sbLine, subjLine, wmLine, kfLine].filter(Boolean),
+    song: songPart ? { seconds: songPart.seconds, from: songPart.from, to: songPart.to } : null, songLyrics: songLyrics.slice(),
+    extraName: extra !== 'none' && (task === 't2v' || task === 'r2v') ? extraNames[extra] : '', includeParams,
+    cuts: factCuts
+  };
   return out;
 }
 /* ================================================================
@@ -5430,6 +5462,8 @@ let promptLang = 'cn';   // 'cn' = 중국어 원문 (복사용) / 'ko' = 한국�
 const contentInput = { look:'', dialogfmt:'brace', amb:'', fx:'', emo:'', dialogmode:'say', subject:'', event:'', scene:'', dialog:'', ending:'', constraint:'', cta:'', refcount:'', hook:'', timeline:[], subjects:[] };   // ✍️ 콘텐츠 입력 (자리표시자 채움)
 
 const CN_KO_MAP = [
+  /* Happy Wan 형식의 머리말 (공식 가이드의 고급 공식 차례) */
+  ['【概述】', '【개요】'], ['【参考对应】', '【참조 대응】'], ['【全局设定】', '【전체 설정】'], ['【分镜】', '【샷】'],
   /* 새 블록 제목 — 일반 단어(光线·机位)보다 먼저 치환해야 제목이 반만 번역되지 않는다 */
   ['【机位设定】', '【카메라 몸체】'],
   ['【表演】', '【작은 연기】'],
@@ -5546,13 +5580,17 @@ const CN_KO_MAP = [
   ['人物', '인물'],
 ];
 function translateToKorean(cn) {
-  let out = cn;
+  /* Happy Wan 형식의 줄 머리 (Seedance 글에는 이런 줄 머리가 없어 Seedance 보기는 그대로) */
+  let out = cn.replace(/镜头 (\d+)（/g, '컷 $1（')
+    .replace(/^场景：/gm, '장소: ').replace(/^主体：/gm, '주체: ').replace(/^美感：/gm, '미감: ').replace(/^全局控制：/gm, '전체 통제: ');
   CN_KO_MAP.forEach(([a, b]) => { out = out.split(a).join(b); });
   return out;
 }
 
 /* 한글로 보기: DeepSeek 키가 있으면 프롬프트 본문을 문장 단위로 번역한다 (화면 표시용, 복사는 항상 중국어 원문) */
 let lastPromptCn = '';
+/* buildPrompt 가 남기는 재료 목록 (Happy Wan 등 다른 형식의 쓰기 조각이 읽는다) */
+let lastPromptFacts = null;
 /* lastPromptCn 을 어느 도구로 만들려고 쓴 글인가 — 만들기 창의 기본 모델과 「다시 쓸까요?」가 본다 */
 let lastPromptTool = DEFAULT_TOOL;
 const koTranslationCache = new Map();
@@ -5829,15 +5867,58 @@ function naturalnessWarnings(timeline, slots) {
   return out;
 }
 
-/* 프롬프트 칸 머리의 형식 칩 — 지금 보이는 글이 어느 도구 형식인지 (말없이 다른 형식으로 바꿔치지 않는다) */
-function renderFormatState(writtenTool, wantedTool) {
+/* ---- 도구별 쓰기 조각 (격리) ----
+   Seedance · MAGI-2 는 본체의 buildPrompt 글 그대로 (MAGI-2 는 따로 등록하지만 지금은 같은 글 — 나중에 달라져도 서로 안 엉킨다).
+   Happy Wan 은 따로 떨어진 스크립트가 등록한다. 조각이 없거나 오류가 나면 Seedance 글을 보이고 경고 띠로 알린다 (말없이 바꾸지 않음) */
+window.PromptWriters = (() => {
+  const writers = new Map();
+  return Object.freeze({
+    register(format, fn) { if (typeof fn === 'function') writers.set(String(format), fn); },
+    get(format) { return writers.get(String(format)) || null; }
+  });
+})();
+window.PromptWriters.register('seedance', () => buildPrompt());
+window.PromptWriters.register('magi_2', () => buildPrompt());
+/* 고른 도구의 형식으로 쓴다 → { text, tool(실제로 쓴 형식의 도구), warn, notes } */
+function writeForTool(toolId, seedanceText) {
+  const tool = toolSpec(toolId);
+  if (tool.format !== 'happy_wan') return { text: seedanceText, tool: tool.id, warn: '', notes: [] };
+  try {
+    const fn = window.PromptWriters.get('happy_wan');
+    if (!fn) throw new Error('Happy Wan 쓰기 조각을 불러오지 못했어요');
+    const result = fn(lastPromptFacts);
+    const text = typeof result === 'string' ? result : result && result.text;
+    if (!text || !String(text).trim()) throw new Error('빈 글이 나왔어요');
+    return { text: String(text), tool: tool.id, warn: '', notes: (result && Array.isArray(result.notes)) ? result.notes : [] };
+  } catch (error) {
+    if (!(error && error.unsupported)) console.warn('[Happy Wan 쓰기] Seedance 형식으로 보입니다:', error && error.message);
+    return {
+      text: seedanceText, tool: DEFAULT_TOOL, notes: [],
+      warn: error && error.unsupported
+        ? '⚠ 이 작업(영상 편집·영상 연장)은 아직 Happy Wan 형식으로 못 써요 — Seedance로 만들거나 작업을 바꿔 주세요. 지금은 Seedance 형식으로 보여요.'
+        : '⚠ Happy Wan 형식 쓰기에 문제가 생겨 Seedance 형식으로 보여요. 만들기 창에서 Happy Wan을 고르면 다시 묻습니다.'
+    };
+  }
+}
+/* 프롬프트 칸 머리의 형식 칩 · 경고 띠 · 형식 메모 — 지금 보이는 글이 어느 도구 형식인지 늘 보인다 */
+function renderFormatState(written, wantedTool) {
   const chip = document.getElementById('formatChip');
-  if (!chip) return;
-  const wanted = toolSpec(wantedTool);
-  chip.dataset.tool = wanted.id;
-  chip.textContent = wanted.format === 'happy_wan'
-    ? '✍️ Seedance 형식 · Happy Wan 형식은 준비 중'
-    : wanted.format === 'magi_2' ? '✍️ MAGI-2 형식 (Seedance와 같은 글)' : '✍️ Seedance 2.5 형식';
+  const tool = toolSpec(written.tool);
+  if (chip) {
+    chip.dataset.tool = tool.id;
+    chip.dataset.wanted = toolSpec(wantedTool).id;
+    chip.textContent = written.warn ? `✍️ Seedance 형식 (${toolSpec(wantedTool).name} 형식 아님)`
+      : tool.format === 'happy_wan' ? '✍️ Happy Wan 형식'
+      : tool.format === 'magi_2' ? '✍️ MAGI-2 형식 (Seedance와 같은 글)' : '✍️ Seedance 2.5 형식';
+  }
+  const warn = document.getElementById('formatWarn');
+  if (warn) { warn.hidden = !written.warn; warn.textContent = written.warn || ''; }
+  const memo = document.getElementById('formatMemo');
+  if (memo) {
+    const notes = written.notes || [];
+    memo.hidden = !notes.length;
+    memo.innerHTML = notes.map(note => (typeof note === 'string' ? `<div>${escapeHtml(note)}</div>` : `<div class="${note.red ? 'fm-red' : ''}">${escapeHtml(note.text || '')}</div>`)).join('');
+  }
 }
 function renderPrompt() {
   const out = document.getElementById('promptOut');
@@ -5889,10 +5970,12 @@ function renderPrompt() {
   }
   const durParamEl = document.getElementById('p_dur');
   if (durParamEl) durParamEl.value = currentDurationPlan().param;
-  const cn = buildPrompt();
+  const seedanceText = buildPrompt();
+  const written = writeForTool(getMakerTool(), seedanceText);
+  const cn = written.text;
   lastPromptCn = cn;
-  lastPromptTool = getMakerTool();
-  renderFormatState(lastPromptTool, getMakerTool());
+  lastPromptTool = written.tool;
+  renderFormatState(written, getMakerTool());
   if (promptLang === 'ko') {
     /* 번역해 둔 것이 있으면 그것을, 없으면 단어 단위 해석을 먼저 보여 주고 문장 번역을 요청한다 */
     out.textContent = koTranslationCache.get(cn) || translateToKorean(cn);
@@ -6916,6 +6999,210 @@ try {
   attach();
   window.SeedanceToolGuide = { open, close };
 } catch (error) { console.warn('[공식 가이드] 창을 준비하지 못했어요 — 메이커는 그대로 동작합니다:', error && error.name); }
+})();
+</script>
+<!-- ===== ✍️ Happy Wan 형식 쓰기 — 독립 스크립트 (여기서 오류가 나면 본체가 Seedance 글을 경고 띠와 함께 보인다) ===== -->
+<script>
+(() => {
+/* 빌더가 남긴 재료(lastPromptFacts)로 Happy Wan 공식 가이드(중국어판) 형식의 글을 쓴다.
+   【概述】→【参考对应】→【全局设定】→【分镜】. 들어가는 중국어 문구는 빌더가 Seedance 글에 쓰는 것과 같고, 틀·기호만 다르다.
+   늘 붙는 문장은 없다 — 사용자가 고른 것(또는 Seedance 글에 같은 조건이 있는 것)만 쓴다.
+   한국어 등 중국어가 아닌 대사는 줄마다 （韩语）를 달고 한글 그대로 「」 안에 둔다 (2026-12-15 사용자 결정: 「」).
+   뒤의 중국어 뜻풀이 （意为：…）는 AI 로 한 번에 옮겨 붙인다 (2026-12-15 사용자 결정) — 없거나 실패해도 글은 쓰고, 빠졌다고 알린다 */
+try {
+  if (!window.PromptWriters || typeof window.PromptWriters.register !== 'function') return;
+  const HW_TEXT_MAX = 25000;
+  /* 뜻풀이: 대사 원문 → 중국어 뜻 (이 탭에서만 기억) */
+  const glossCache = new Map();
+  const glossFailed = new Map();   // 원문 묶음 → 실패 까닭 (같은 묶음을 계속 다시 묻지 않게)
+  let glossBusy = '';
+  let glossTimer = null;
+  const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  /* 참조 번호를 Happy Wan 이름으로 — 图 1 → @图片1, 视频 1 → @视频1, 音频 1 → @音频1 (이미 @ 가 붙은 것은 그대로) */
+  const hwRefs = text => String(text || '')
+    .replace(/@?图片\s*(\d+)/g, '@图片$1').replace(/@?图\s*(\d+)/g, '@图片$1')
+    .replace(/@?视频\s*(\d+)/g, '@视频$1').replace(/@?音频\s*(\d+)/g, '@音频$1');
+  const stripHead = text => String(text || '').replace(/^【[^】]+】/, '');
+  const tidy = text => text
+    .replace(/([。！？])[，。]+/g, '$1').replace(/，{2,}/g, '，').replace(/，。/g, '。').replace(/：，/g, '：').replace(/\n{3,}/g, '\n\n');
+  /* 효과음: <손뼉> → {손뼉}. 꺾쇠가 없으면 통째로 { } */
+  const sfxBraces = text => {
+    const t = String(text || '').trim();
+    if (!t) return '';
+    return /<[^<>]+>/.test(t) ? t.replace(/<([^<>]+)>/g, '{$1}') : `{${t.replace(/[{}]/g, '')}}`;
+  };
+
+  function write(f) {
+    if (!f) throw new Error('빌더 재료가 없습니다');
+    if (f.task === 'edit' || f.task === 'ext') {
+      const e = new Error('이 작업은 아직 Happy Wan 형식으로 못 써요'); e.unsupported = true; throw e;
+    }
+    const notes = [];
+    const subject = f.subject || '<主体>';
+    const event = f.event || '<事件概要>';
+    const foreign = f.lang !== 'none' && f.lang !== 'zh';
+    const missingGloss = [];
+    let usedDirection = false;
+
+    /* 대사 한 줄 */
+    const dialogLine = d => {
+      const tag = foreign ? f.langName : '';
+      const gloss = foreign ? glossCache.get(d.text) : '';
+      if (foreign && !gloss) missingGloss.push(d.text);
+      const tail = gloss ? `（意为：${gloss}）` : '';
+      if (d.narration) return `旁白（画外音${tag ? `，${tag}` : ''}${d.who ? `，${d.who}` : ''}）：「${d.text}」${tail}`;
+      const direction = [f.lineVoice, ...(f.speedTexts || [])].filter(Boolean);
+      if (direction.length) usedDirection = true;
+      return `${d.who || f.sayName}${tag ? `（${tag}）` : ''}${direction.length ? `［${direction.join('；')}；说］` : ''}：「${d.text}」${tail}`;
+    };
+
+    /* 【分镜】 */
+    const cutLines = f.cuts.map((c, i) => {
+      const time = c.slot ? (() => { const [a, b] = c.slot.split('-').map(Number); return `（${clock(a)}–${clock(b)}）`; })() : '';
+      const head = [c.arc, c.angle, c.cam].filter(Boolean).join('，');
+      const parts = [
+        i === 0 && f.hook ? `开头钩子：${f.hook}。` : '',
+        head ? `${head}。` : '',
+        `${c.scene}${c.emo}${c.hands}${c.ending}。`,
+        c.dialog ? `${dialogLine(c.dialog)}。` : '',
+        c.light ? `光线：${c.light}。` : '',
+        c.sfx ? `${sfxBraces(c.sfx)}。` : '',
+        c.trans || ''
+      ];
+      return `镜头 ${i + 1}${time}：${parts.join('')}`;
+    });
+
+    /* 【参考对应】 */
+    const refs = [];
+    if (f.task === 'r2v') {
+      if (f.refCount) refs.push(`参考图片共${f.refCount}张，按上传顺序为${Array.from({ length: Math.min(f.refCount, 30) }, (_, i) => `@图片${i + 1}`).join('、')}。`);
+      (f.subjects || []).forEach(s => {
+        const imgs = String(s.img).split(/[-至]/).map(n => parseInt(n, 10)).filter(Number.isFinite);
+        const list = imgs.length === 2 && imgs[1] > imgs[0] ? Array.from({ length: imgs[1] - imgs[0] + 1 }, (_, k) => `@图片${imgs[0] + k}`) : imgs.map(n => `@图片${n}`);
+        if (list.length) refs.push(`${list.join('、')}：${s.name}${s.role ? `（${s.role}）` : ''}的外貌参考${s.aud ? `，声音参考@音频${s.aud}` : ''}。`);
+      });
+      (f.refLines || []).concat(f.refExtras || []).forEach(line => refs.push(hwRefs(stripHead(line))));
+    }
+    if (f.task === 'fl') refs.push('@图片1作为首帧，@图片2作为尾帧。');
+    if (f.song) refs.push(`@音频1：这首歌在本段的${f.song.seconds}秒${f.song.to > f.song.from ? `（整首歌的第${f.song.from}秒到第${f.song.to}秒）` : ''}，画面情绪、剪辑点和镜头运动跟着歌走。`);
+
+    /* 【全局设定】 */
+    const scene = [f.scene, f.twText].filter(Boolean).join('，');
+    const voiceBody = f.speakerLine ? stripHead(f.speakerLine).split('\n').map(s => s.trim()).filter(Boolean).join('；').replace(/。；/g, '；') : '';
+    const hasDialog = f.cuts.some(c => c.dialog);
+    const subjectBits = [
+      f.look ? `${f.look}，全片保持这一外貌不变` : '',
+      voiceBody ? `人物声音：${voiceBody}` : '',
+      hasDialog && f.langValue ? `台词语言：${f.langValue}` : ''
+    ].filter(Boolean).map(bit => bit.replace(/[。；]+$/, ''));
+    const beauty = [f.qText, f.styleText, f.lightText, f.compText, f.optLine, f.lightLock ? stripHead(f.lightLock) : '',
+      f.styleLock === 'refimg' ? '风格以参考图片或视频为准' : ''].filter(Boolean);
+    /* 화면 글자: " " 안에 글자, 괄호에 위치·모양 (Seedance 의 【文字生成】과 같은 내용) */
+    const tw = f.textWord || '韩文';
+    const textHw = f.textgen === 'slogan' ? '画面文字"<CTA 문구>"（广告语，清晰易读）'
+      : f.textgen === 'cta' ? '画面文字"<CTA 문구>"（以点击引导按钮的形式显示，清晰易读）'
+      : f.textgen === 'subtitle' ? `画面底部显示${tw}字幕，字幕内容与每句台词逐字一致，并与音频节奏完全同步`
+      : f.textgen === 'bubble' ? `角色说话时身旁出现气泡，气泡里写着与该句台词逐字一致的${tw}`
+      : f.textgen === 'both' ? `画面底部显示与台词逐字一致的${tw}字幕（与音频节奏同步），同时角色身旁出现写着同一句${tw}台词的气泡` : '';
+    const sound = f.song ? ['背景音乐就是@音频1这首歌，不另加其他音乐']
+      : [f.fx ? `音效：${f.fx}` : '', f.amb, f.mus].filter(Boolean);
+    const control = [
+      ...sound,
+      f.camBody ? stripHead(f.camBody).replace(/^机位设定：?/, '机位：') : '',
+      f.micro ? `表演：${stripHead(f.micro)}` : '',
+      f.cutLine ? stripHead(f.cutLine) : '',
+      f.usedSpeech ? '说话人物口型与台词对齐' : '',
+      f.usedNarration && !f.usedSpeech ? '旁白为画外音，画面内人物不开口' : '',
+      f.usedNarration && f.usedSpeech ? '旁白为画外音，此时画面内人物不开口' : '',
+      textHw,
+      f.textgen === 'none' ? '不生成任何文字或字幕' : (textHw ? '除上述画面文字外，不生成其他文字或字幕' : ''),
+      f.noMusic ? '不要背景音乐，只保留环境音和动作音' : (f.negAudioLine || ''),
+      f.styleExclude ? `不要出现这些风格：${f.styleExclude}` : '',
+      f.constraint || ''
+    ].filter(Boolean).map(s => s.replace(/[。；]+$/, ''));
+    const global = [
+      scene ? `场景：${scene}。` : '',
+      subjectBits.length ? `主体：${subjectBits.join('；')}。` : '',
+      beauty.length ? `美感：${beauty.map(s => s.replace(/[。；]+$/, '')).join('，')}。` : '',
+      control.length ? `全局控制：${control.join('；')}。` : ''
+    ].filter(Boolean);
+
+    /* 【概述】 */
+    const overview = `【概述】${f.genreVal ? `${f.genreVal}，` : ''}${f.seconds ? `${f.seconds}秒` : ''}短视频：${subject}，${f.partInfo ? `全片故事是${event}。本段是全片${f.partInfo.parts}段中的第${f.partInfo.part}段，只拍下面镜头里的内容` : event}。${f.emoText || ''}${f.flowText || ''}`;
+
+    const blocks = [
+      usedDirection ? '［］内为表演提示，只朗读「」内的台词。' : '',
+      overview,
+      refs.length ? `【参考对应】\n${refs.join('\n')}` : '',
+      global.length ? `【全局设定】\n${global.join('\n')}` : '',
+      `【分镜】\n${cutLines.join('\n')}`,
+      f.songLyrics && f.songLyrics.length ? `【歌曲】歌词与时间（只用来理解情绪和节奏，不生成字幕）：\n${f.songLyrics.join('\n')}` : ''
+    ].filter(Boolean);
+    let out = tidy(blocks.join('\n') + '\n');
+    out = out.split('<CTA 문구>').join(f.cta || '<CTA 문구>');
+    out = hwRefs(out);   // 컷·참조 글 어디에 있든 참조 번호는 Happy Wan 이름으로 (@图片N)
+
+    /* 형식 메모: Happy Wan 형식에 없어 뺀 것 */
+    const dropped = [];
+    if (f.extraName) dropped.push(`추가 능력(${f.extraName})`);
+    if (f.includeParams) dropped.push('생성 파라미터 블록 (만들기 창에서 정해요)');
+    if (f.dialogfmt === 'official' || f.dialogfmt === 'kodef') dropped.push('대사 표기 방식 선택 (Happy Wan 대사 형식으로 씀)');
+    if (dropped.length) notes.push(`형식 메모 — Happy Wan 형식에 없어 뺀 것: ${dropped.join(', ')}`);
+    if (out.length > HW_TEXT_MAX) notes.push({ red: true, text: `글이 ${out.length.toLocaleString('ko-KR')}자예요 — Happy Wan은 ${HW_TEXT_MAX.toLocaleString('ko-KR')}자까지라 만들 수 없어요. 컷·문장을 줄여 주세요.` });
+    /* 대사 양 알림 — 공식 기준이 있는 언어만 (중국어 1초 10자, 영어 1초 5단어). 알림만 하고 글은 그대로 */
+    if (f.lang === 'zh' || f.lang === 'en') {
+      const crowded = f.cuts.map((c, i) => {
+        if (!c.dialog || !c.slot) return '';
+        const [a, b] = c.slot.split('-').map(Number);
+        const sec = Math.max(1, b - a);
+        const amount = f.lang === 'zh' ? c.dialog.text.replace(/[\s，。！？、,.!?]/g, '').length : c.dialog.text.split(/\s+/).filter(Boolean).length;
+        return amount > sec * (f.lang === 'zh' ? 10 : 5) ? `${i + 1}번 컷` : '';
+      }).filter(Boolean);
+      if (crowded.length) notes.push(`대사가 컷 길이에 비해 많아요 (${crowded.join('·')}) — Happy Wan 공식 기준은 ${f.lang === 'zh' ? '1초에 중국어 10자' : '1초에 영어 5단어'}예요.`);
+    }
+    if (missingGloss.length) notes.push(...glossNotes(Array.from(new Set(missingGloss))));
+    return { text: out, notes };
+  }
+
+  /* ---- 중국어 뜻풀이 （意为：…） ---- */
+  const GLOSS_SYSTEM = '너는 번역기다. 사용자가 JSON 배열로 주는 영상 대사(한국어 등)를 각각 자연스러운 중국어 뜻으로 옮긴다. 순서와 개수를 그대로 지키고 {"items":["뜻1","뜻2"]} 형태의 JSON 객체 하나만 출력한다. 설명을 붙이지 않는다.';
+  function glossKey() { const el = document.getElementById('aiApiKey'); return el ? el.value.trim() : ''; }
+  function glossNotes(lines) {
+    const sig = lines.join('\u0001');
+    if (glossBusy === sig) return ['⏳ 대사의 중국어 뜻풀이（意为）를 붙이는 중이에요 — 없어도 만들 수 있어요'];
+    if (glossFailed.has(sig)) return [`⚠ 대사 ${lines.length}줄의 중국어 뜻풀이（意为）가 빠졌어요 — ${glossFailed.get(sig)}. 뜻풀이 없이도 만들 수 있어요.`];
+    if (!glossKey() || typeof callDeepSeek !== 'function') return [`⚠ 대사 ${lines.length}줄의 중국어 뜻풀이（意为）가 빠졌어요 — AI 연결(키)이 없어요. 뜻풀이 없이도 만들 수 있어요.`];
+    scheduleGloss(lines, sig);
+    return ['⏳ 대사의 중국어 뜻풀이（意为）를 붙이는 중이에요 — 없어도 만들 수 있어요'];
+  }
+  function scheduleGloss(lines, sig) {
+    clearTimeout(glossTimer);
+    glossTimer = setTimeout(() => runGloss(lines, sig), Number(window.SeedanceGlossDelayMs) || 900);
+  }
+  async function runGloss(lines, sig) {
+    if (glossBusy) return;
+    glossBusy = sig;
+    try {
+      const model = typeof DEEPSEEK_VISION_MODEL === 'string' ? DEEPSEEK_VISION_MODEL : 'deepseek-flash';
+      const text = await callDeepSeek(glossKey(), model, [{ role: 'system', content: GLOSS_SYSTEM }, { role: 'user', content: JSON.stringify(lines) }], { effort: 'none', maxTokens: 2000 });
+      const parsed = JSON.parse(String(text || '').trim());
+      const items = parsed && Array.isArray(parsed.items) ? parsed.items : null;
+      if (!items || items.length !== lines.length) throw new Error('뜻풀이 개수가 대사와 맞지 않아요');
+      lines.forEach((line, i) => { const g = String(items[i] || '').replace(/[（）()\n]/g, ' ').trim().slice(0, 200); if (g) glossCache.set(line, g); });
+      if (lines.some(line => !glossCache.has(line))) throw new Error('빈 뜻풀이가 있어요');
+    } catch (error) {
+      const msg = String(error && error.message || error || '').replace(/sk-[A-Za-z0-9-]+/g, '[키]').slice(0, 60);
+      glossFailed.set(sig, `AI가 답하지 못했어요 (${msg || '알 수 없는 오류'})`);
+    } finally {
+      glossBusy = '';
+      try { if (typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan') renderPrompt(); } catch (e) { /* 다음에 그릴 때 */ }
+    }
+  }
+  window.PromptWriters.register('happy_wan', write);
+  /* 본체는 이 조각보다 먼저 한 번 그린다 — Happy Wan 이 골라져 있으면 이제 제 형식으로 다시 그린다 */
+  if (typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan' && typeof renderPrompt === 'function') renderPrompt();
+  window.SeedanceHappyWan = { glossCache, write };
+} catch (error) { console.warn('[Happy Wan 쓰기] 쓰기 조각을 준비하지 못했어요 — Seedance 글로 보입니다:', error && error.name); }
 })();
 </script>
 <!-- ===== AI 컴포저 탭: 💬 자유대화로 기획하기 — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
@@ -16393,6 +16680,12 @@ function checkReady() {
   const checked = document.querySelector('input[name="hfModel"]:checked');
   const unknown = checked ? VIDEO_MODELS.find(m => m.id === checked.value && !modelAllowed(m)) : null;
   if (unknown) { go.disabled = true; warn.textContent = `${unknown.name}은 지금 연결된 ${helper.server ? '팀 영상 서버' : 'PC 도우미'}가 몰라요 — 다른 모델을 골라 주세요.`; return; }
+  /* 도구 한계: Happy Wan 프롬프트는 25,000자까지 (공식 가이드) — 넘으면 보내지 않는다 */
+  if (checked && checked.value === 'happy_wan') {
+    const texts = dlg.dataset.mode === 'parts' ? pickedParts().map(part => part.prompt) : [dlg.dataset.prompt || ''];
+    const long = texts.map(t => String(t || '')).find(t => t.length > 25000);
+    if (long) { go.disabled = true; warn.textContent = `프롬프트가 ${long.length.toLocaleString('ko-KR')}자예요 — Happy Wan은 25,000자까지라 만들 수 없어요. 컷·문장을 줄여 주세요.`; return; }
+  }
   /* 45초 편을 만들 수 있는 모델이 없다 (Happy Wan 을 모르는 예전 서버 · 도우미) — Seedance 로 보내면 CLI 가 거절한다 */
   if (dlg.dataset.mode === 'parts' && !VIDEO_MODELS.some(modelUsable)) {
     go.disabled = true;
