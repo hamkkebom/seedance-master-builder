@@ -404,7 +404,8 @@ test('Happy Wan 대사: 한국어는 글자 그대로 「」 안 · 줄마다 �
   expect(vo).not.toContain('口型');
 });
 
-test('Happy Wan 대사 언어: 영어는 （英语）, 중국어는 언어 표시 없음 · 말투·빠르기를 안 고르면 ［］·첫머리 선언이 없고 고르면 둘 다 있다', async ({ page }) => {
+/* 2026-12-15 독립 채점 결함3: 말투·빠르기 축 한 문장을 모든 대사 ［］에 복사하던 것을 고쳤다 — 그 사람의 말하는 방식은 主体 에 한 번, ［］는 줄마다의 delivery 만 (원문 p5:1966–1967) */
+test('Happy Wan 대사 언어: 영어는 （英语）, 중국어는 언어 표시 없음 · 말투·빠르기 축은 대사마다 ［］로 복사하지 않고 主体 에 한 번', async ({ page }) => {
   await openMaker(page);
   const r = await page.evaluate(() => {
     const setup = (lang, extra) => {
@@ -425,8 +426,9 @@ test('Happy Wan 대사 언어: 영어는 （英语）, 중국어는 언어 표�
   expect(r.zh).not.toMatch(/（[^）]*语）：/);
   expect(r.plain).not.toContain('［');
   expect(r.plain).not.toContain('表演提示');
-  expect(r.directed).toMatch(/［[^］]*；说］：「/);
-  expect(r.directed.startsWith('［］内为表演提示，只朗读「」内的台词。')).toBe(true);
+  expect(r.directed).not.toContain('［');
+  expect(r.directed.startsWith('概要：')).toBe(true);
+  expect(r.directed.split('\n').find(l => l.startsWith('主体：'))).toContain('说话方式：');
 });
 
 test('Happy Wan: 축을 최소로(작업·길이만) 고르면 늘 붙는 문장(不要·口型·字幕)이 하나도 없다', async ({ page }) => {
@@ -450,7 +452,7 @@ test('Happy Wan 노래 편: @音频1 · 가사 시간 목록 · 얼굴·입·립
   });
   expect(text).toContain('@音频1：本段背景音乐，用这首歌的第12秒到第42秒（共30秒）');
   expect(text).toContain('背景音乐就是@音频1这首歌');
-  expect(text).toMatch(/\[0-\d+秒\] 노을 진 거리/);
+  expect(text).toMatch(/镜头 1（0:00–[^\n]*「노을 진 거리」/);   // 2026-12-15 독립 채점 결함9: 가사는 컷 안에 「」로 (예전 【歌曲】 시간 목록 대신)
   expect(text).toContain('本段是全片2段中的第1段');
   for (const ban of ['不唱歌', '不对口型', '不开口说话', '面部特写', '不张嘴', '【禁止】']) expect(text).not.toContain(ban);
 });
@@ -830,7 +832,7 @@ test('편 이어 만들기: Happy Wan 2편은 공식 차례를 지켜 参考素�
   expect(withoutSongLines('【概述】短视频。\n【参考对应】\n@音频1：这首歌。\n【全局设定】\n场景：街道。')).not.toContain('【参考对应】');
 });
 
-test('Happy Wan 쓰기 고침: 전체 효과음 {…} · 말하는 사람 없으면 대명사 대신 说话人 + 메모 · 지도2는 그대로 · 사진 50장 · 노래 있으면 목소리 @音频2 · 【歌曲】 메모', async ({ page }) => {
+test('Happy Wan 쓰기 고침: 전체 효과음 {…} · 말하는 사람 없으면 대명사 대신 说话人 + 메모 · 지도2는 그대로 · 사진 50장 · 노래 있으면 목소리 @音频2 · 【歌曲】 묶음 없음', async ({ page }) => {
   await openMaker(page);
   await fillSaju(page);
   const r = await page.evaluate(() => {
@@ -851,7 +853,7 @@ test('Happy Wan 쓰기 고침: 전체 효과음 {…} · 말하는 사람 없으
   expect(r.text).toContain('女孩看着地图2号线和插图3');
   expect(r.text).not.toContain('地@图片');
   expect(r.text).toContain('女孩的外貌参考@图片1，说话音色参考@音频2');
-  expect(r.notes).toContain('【歌曲】(가사와 시간) 묶음은 공식 순서에 없는');
+  expect(r.text).not.toContain('【歌曲】');   // 2026-12-15 독립 채점 결함9: 가사는 컷 안에 (공식 차례 밖 묶음을 없앴다)
   /* 노래가 없으면 전체 효과음이 { } 로 */
   const g = await page.evaluate(() => { const f = JSON.parse(JSON.stringify(lastPromptFacts)); f.fx = '<门铃声><脚步声>'; return window.SeedanceHappyWan.write(f).text; });
   expect(g).toContain('音效：{门铃声}{脚步声}');

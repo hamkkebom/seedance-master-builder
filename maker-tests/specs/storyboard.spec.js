@@ -796,3 +796,27 @@ test('자유 기획: 최종 프롬프트를 손으로 고칠 수 있다 — 고�
   await expect(card).toContainText('점검 1건');
   expect(await card.locator('textarea').inputValue()).toBe(before);
 });
+
+/* 2026-12-15 독립 채점 결함7: 콘티 탭 Happy Wan 글의 整体设定 에 场景·美学 이 빠졌고(장면이 主体 에 들어감), 효과음 <…> 를 { } 로 바꾸지 않았다.
+   원문 p1:66–90 整体设定=场景+主体+美学+全局控制, p5:1857 音效用 { }, p5:1861 「< >」는 「」 안의 말 아닌 소리만 */
+test('콘티 탭 Happy Wan 글: 整体设定 에 场景·美学 칸 · 효과음 <…> 는 { } 로 (대사 「」 안의 <…> 는 그대로)', async ({ page }) => {
+  await openWebMaker(page);
+  const out = await page.evaluate(({ brief, mats }) => {
+    const t = window.__sbTest;
+    const p1 = { no: 1, title: '아침', story: '손님이 문을 연다.', sec: 8, uses: ['순자'], shots: [{ from: 0, to: 4, what: 'a', says: [] }, { from: 4, to: 8, what: 'b', says: [{ who: '순자', text: '어서 와요' }] }] };
+    t.set({ step: 5, view: 5, brief: { ...brief, total: 8, count: 1 }, parts: [p1], mats });
+    const part = t.get().parts[0];
+    return t.assemblePrompt(part, { grade: '一段8秒的三维动画', overall: '顺子开门', scene: '清晨，老公寓的门口，走廊灯光昏黄', aesthetic: '温暖的三维动画质感，柔和暖光', sfx: '<门铃声>响一次', shots: [{ from: 0, to: 4, text: '顺子走向门口。<脚步声>' }, { from: 4, to: 8, cut: '硬切', text: '顺子（韩语）：「<轻笑>{L1}」' }] }).text;
+  }, { brief: BRIEF, mats: MATS });
+  const head = out.slice(out.indexOf('整体设定\n'), out.indexOf('分镜设计'));
+  expect(head).toContain('场景：清晨，老公寓的门口，走廊灯光昏黄。');
+  expect(head).toContain('美学：温暖的三维动画质感，柔和暖光。');
+  expect(head.indexOf('场景：')).toBeLessThan(head.indexOf('主体：'));
+  expect(head.indexOf('主体：')).toBeLessThan(head.indexOf('美学：'));
+  expect(head.indexOf('美学：')).toBeLessThan(head.indexOf('全局控制：'));
+  expect(out).toContain('音效：{门铃声}响一次');
+  expect(out).toContain('顺子走向门口。{脚步声}');
+  expect(out).toContain('「<轻笑>어서 와요」');
+  const rules = await page.evaluate(() => window.__sbTest.WRITER_RULES || '');
+  if (rules) { expect(rules).toContain('"scene"'); expect(rules).toContain('"aesthetic"'); }
+});
