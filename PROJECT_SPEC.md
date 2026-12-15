@@ -491,3 +491,22 @@ content.role + 프롬프트 키워드로 5종 판정:
 - ✅ 한국어 자리표시자 0 · 메타 주석 0 · 라벨 0 · 대사 밖 한글 유출 0
 - ✅ 감정 중국어화 · constraint 기본값 · 20s秒 중복 제거 · 镜头 아라비아 숫자
 - ✅ 무효 키 0 · 백업 17/17 · 커밋 28e47d7
+
+---
+
+## 16. 영상 도구별 형식 (tool-first — 2026-12-15)
+
+계획: `.omc/plans/tool-first-prompt.md`. 시험: `maker-tests/specs/tool-first.spec.js` + Happy Wan 스냅샷(`hw-*.txt`).
+
+| 도구 | 한 번에 | 프롬프트 형식 | 비고 |
+|---|---|---|---|
+| Seedance 2.5 (`seedance_2_5`) | 4~30초 | 지금 `buildPrompt()` 글 그대로 (스냅샷 무변경) | 기본값 |
+| MAGI-2 (`magi_2`) | 4~30초 | Seedance 글과 한 글자도 같다 | 1080p만 · 초안 없음 |
+| Happy Wan (`happy_wan`) | 4~45초 | 공식 가이드(중국어판 기준) 형식 — 따로 떨어진 쓰기 조각 | 25,000자 · 참조 70개 |
+
+- **상태**: 본체의 `VIDEO_TOOLS` · `getMakerTool()` · `setMakerTool(id, {source, persist, render})` · `toolMax()` · `toolFormatGroup()`. 저장 `seedance.videoTool.v1`, 노래 영상 곡별 `seedance.videoTool.mv.v1`. 결과 탭 `VIDEO_MODELS` 와 id·max 가 같아야 한다.
+- **쓰기 조각**: `window.PromptWriters.register(format, fn)`. `buildPrompt()` 는 글을 만들며 재료를 `lastPromptFacts` 에 담기만 한다. `renderPrompt()` 가 고른 도구의 조각으로 쓰고, 실패하면 Seedance 글 + `#formatWarn`. 지금 보이는 글의 도구는 `lastPromptTool`.
+- **Happy Wan 글**: 늘 붙는 문장 없음 — 사용자가 고른 것(또는 Seedance 글에 같은 조건이 있는 것)만. 지문 ［…；说］은 말투·빠르기를 고른 때만(첫머리 선언 함께). 입 모양 문장은 Seedance 와 같은 조건에서만. 금지는 `全局控制` 의 `不要…`. edit·ext 작업은 미지원(안내 + Seedance 글). 뺀 것은 「형식 메모」에.
+- **뜻풀이** `（意为：…）`: 메이커의 DeepSeek 키·호출로 한 프롬프트의 대사를 한 번에 옮기고 줄 글로 기억. 없거나 실패해도 생성은 막지 않고 형식 메모에 알린다.
+- **만들기 창**: 기본 모델 = 프롬프트를 쓴 도구(편이면 편의 `tool`). 형식이 다른 모델을 고르면 `#hfRetool` 상자 — 답하기 전에는 `hfGo` 막힘. 다시 쓰기는 결정적(AI 없음). 도구 표시 없는 예전 편은 제안만. 기록 이벤트에 `prompt_tool` · `model`.
+- **AI 기획 규칙**: `CHAT_SYSTEM_RULES`(공통) + `TOOL_RULES[도구]`(길이·편 나누기·그 도구에서 쓸 수 있는 것). 캐시는 도구별, 컨텍스트에 `영상 도구:` 줄. `window.SeedancePlanningRules(tool)`.

@@ -614,3 +614,52 @@ test('대화 기록: 만들기 이벤트에 prompt_tool 과 model 이 함께 남
   const made = await page.evaluate(() => window.__events.find(e => e[0] === 'video_make'));
   expect(made[1]).toMatchObject({ model: 'happy_wan', prompt_tool: 'seedance_2_5' });
 });
+
+/* ---------- 5단계: AI 기획 규칙을 도구별로 ---------- */
+
+test('기획 규칙: Happy Wan 조각엔 45초 · Seedance 조각엔 30초와 「Happy Wan으로 바꾸면」 · 공통부에 「Seedance 2.5 프롬프트 메이커 전용」 없음', async ({ page }) => {
+  await openMaker(page);
+  const r = await page.evaluate(() => ({ wan: window.SeedancePlanningRules('happy_wan'), sd: window.SeedancePlanningRules('seedance_2_5'), magi: window.SeedancePlanningRules('magi_2') }));
+  expect(r.wan).toContain('[영상 도구: Happy Wan] 한 편은 4~45초로 한 번에 만든다');
+  expect(r.wan).toContain('중국어 1초 10자·영어 1초 5단어');
+  expect(r.wan).not.toContain('[영상 도구: Seedance 2.5]');
+  expect(r.sd).toContain('[영상 도구: Seedance 2.5] 한 편은 4~30초로 한 번에 만든다');
+  expect(r.sd).toContain('영상 도구를 Happy Wan으로 바꾸면 한 번에 만들 수 있다');
+  expect(r.magi).toContain('[영상 도구: MAGI-2]');
+  for (const text of [r.wan, r.sd, r.magi]) {
+    expect(text).not.toContain('Seedance 2.5 프롬프트 메이커 전용');
+    expect(text).not.toContain('{{영상 도구}}');
+  }
+});
+
+test('기획 규칙: 도구를 바꾸면 다음 요청의 시스템 프롬프트가 바뀌고, 컨텍스트에 「영상 도구:」 줄이 있다', async ({ page }) => {
+  await openMaker(page);
+  const sent = [];
+  await page.route('https://api.deepseek.com/**', route => {
+    sent.push(JSON.parse(route.request().postData() || '{}'));
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '네, 어떤 영상인가요?', suggestions: [] }) } }] }) });
+  });
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.click('#aiTabChat');
+  const say = async text => {
+    const before = sent.length;
+    await page.fill('#aiChatInput', text); await page.click('#aiChatSendBtn');
+    await expect.poll(() => sent.length).toBeGreaterThan(before);
+    await page.waitForFunction(() => !AITabs.isBusy());
+  };
+  await say('비 오는 날 우산 광고를 만들고 싶어');
+  await pickTool(page, 'happy_wan');
+  await say('40초로 해 줘');
+  const sys = sent.map(body => body.messages[0].content);
+  expect(sys[0]).toContain('[영상 도구: Seedance 2.5]');
+  expect(sys[1]).toContain('[영상 도구: Happy Wan]');
+  expect(sent[0].messages.at(-1).content).toContain('영상 도구: Seedance 2.5 (한 번에 30초까지)');
+  expect(sent[1].messages.at(-1).content).toContain('영상 도구: Happy Wan (한 번에 45초까지)');
+});
+
+test('기획 규칙: 다른 탭이 쓰는 SeedancePlanningRules 는 도구를 넘기면 그 도구 조각을 준다 (안 넘기면 지금 도구)', async ({ page }) => {
+  await openMaker(page);
+  const r = await page.evaluate(() => ({ wan: window.SeedancePlanningRules('happy_wan'), now: window.SeedancePlanningRules() }));
+  expect(r.wan).toContain('[영상 도구: Happy Wan]');
+  expect(r.now).toContain('[영상 도구: Seedance 2.5]');
+});
