@@ -182,7 +182,7 @@
         },
         {
           "key": "custom",
-          "label": "직접 입력 (4~30초)",
+          "label": "직접 입력 (4~45초)",
           "manualOnly": true
         },
         {
