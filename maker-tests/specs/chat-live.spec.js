@@ -53,11 +53,11 @@ test('자유대화 바로 반영: 카드에 없는 축은 프리셋으로 채우
   await page.click('#aiChatSendBtn');
   await expect(page.locator('#aiStatus')).toContainText('프롬프트에 바로 반영');
   const r = await page.evaluate(card => ({
-    baseline: !!pickBaselinePreset(card, 't2v'),   // 예전에는 이 프리셋의 촬영·화질 축이 채워졌다
+    baseline: !!pickBaselinePreset(card, 't2v'),   // 예전에는 장르가 비슷한 프리셋을 몰래 골라 촬영·화질 축을 채웠다
     filled: BASELINE_AXIS_IDS.filter(id => !(card.axes[id]) && state[id] && state[id].size),
     lines: contentInput.timeline.map(entry => entry.dialog)
   }), plan);
-  expect(r.baseline).toBe(true);
+  expect(r.baseline).toBe(false);   // 고르지 않은 내장 프리셋은 기준으로 쓰지 않는다 (D4)
   expect(r.filled).toEqual([]);
   expect(r.lines[1]).toBe('See you tomorrow!');
   expect(r.lines[2]).toBe('');                      // 한국어 억양을 골랐는데 한자로 된 줄은 카드에 중국어가 새어 든 것 — 뺀다
