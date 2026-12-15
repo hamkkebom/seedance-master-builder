@@ -219,13 +219,16 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   await expect(page.locator('#sbStage .sb-prompt em', { hasText: '점검 통과' })).toHaveCount(2);
   const p1 = await page.locator('#sbStage .sb-prompt[data-part="1"] textarea').inputValue();
   const p2 = await page.locator('#sbStage .sb-prompt[data-part="2"] textarea').inputValue();
-  const order = ['概要：一段12秒的三维动画电影场景，顺子接到孙女的电话，孤独转为温暖的惊喜。\n', '\n参考素材绑定\n', '顺子的外貌参考@图片1，只参考外貌，不参考原图的姿势、构图和纯色背景。', '\n整体设定\n', '主体：顺子：七十出头的韩国奶奶，声音低沉温暖；', '全局控制：画面比例16:9；台词全部用韩语按原文逐字说出；音效：手机在木桌上震动；配乐：结尾轻柔钢琴淡入。', '\n分镜设计\n', '镜头 1（0:00–0:04）顺子的动作。', '镜头 3（0:08–0:12）以硬切转入。'];
+  const order = ['概要：一段12秒的三维动画电影场景，顺子接到孙女的电话，孤独转为温暖的惊喜。\n', '\n参考素材绑定\n', '顺子的外貌参考@图片1，只参考外貌，不参考原图的姿势、构图和纯色背景。', '\n整体设定\n', '主体：顺子：七十出头的韩国奶奶，声音低沉温暖；', '全局控制：台词全部用韩语按原文逐字说出；音效：手机在木桌上震动；配乐：结尾轻柔钢琴淡入。', '\n分镜设计\n', '镜头 1（0:00–0:04）顺子的动作。', '镜头 3（0:08–0:12）顺子的动作。'];
   order.reduce((at, piece) => { const next = p1.indexOf(piece, at); expect(next, piece).toBeGreaterThan(-1); return next; }, 0);
   expect(p1.split('\n')[0].slice(0, -1)).not.toMatch(/[。！？]/);               // 概要은 한 문장
   for (const old of ['Reference images:', 'Overall:', 'Shot 1 [', 'Sound:', 'Choose all camera angles']) expect(p1).not.toContain(old);
   expect(p1).toContain('顺子（韩语）［轻柔；说］：「여보세요…」');
   expect(p1).not.toContain('{L1}');
   expect(p1).not.toContain('上一段成片');
+  /* 2회차 채점 9: 화면 비율은 만들기 요청의 aspect_ratio 로 넘기므로 글에 쓰지 않고, 기본인 하드컷은 컷마다 적지 않는다 (API 문서 ratio · 원문 p1:89) */
+  expect(p1).not.toContain('画面比例');
+  expect(p1).not.toContain('以硬切转入');
   expect(p1).not.toContain('不要出现');                                         // 없어야 할 것이 없으면 그 말도 없다
   /* 기획과 상관없이 늘 붙던 문장은 기본 출력에 없다 (2026-12-15 자유 기획 결정 D2) */
   for (const forced of ['seen from the front', 'completely blank', 'no on-screen text', 'natural room sounds', 'lips move only']) { expect(p1).not.toContain(forced); expect(p2).not.toContain(forced); }

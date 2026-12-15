@@ -37,7 +37,8 @@ test('결함1: 길이를 직접 입력(25초)으로 바꿔도 컷 내용이 사�
   }
   expect(r.rows).toBeGreaterThanOrEqual(5);
   expect(r.scenes.filter(s => s === r.scene || s === r.event)).toEqual([]);
-  expect(r.warn).not.toContain('모두 채워짐');
+  /* 2회차 채점 3: 채운 컷 수 그대로 — 빈 컷을 덧붙이지 않으므로 채울 자리도 없다 */
+  for (const t of [r.text, r.seedance]) expect(t).not.toMatch(/<镜头\d+画面>/);
 });
 
 test('결함1: 컷 길이를 정한 기획은 영상 길이를 바꾸면 컷 길이를 그 비율대로 늘이고 줄인다 (박자 유지)', async ({ page }) => {
@@ -125,7 +126,11 @@ test('결함5: 감정 축 문장을 主体 에 넣지 않고(알림만), 概要 
   expect(subjectLine).not.toContain('情绪');
   expect(subjectLine).not.toContain('嘴角止不住地上扬');
   expect(lineOf(s5.text, '概要：')).toMatch(/整体调性[^，。]*欢快/);
-  expect(s5.notes).toContain('감정');
+  /* 2회차 채점 8: 고른 감정이 모두 概要 톤으로 들어가면 메모하지 않고, 직접 적은 감정 문장을 뺄 때만 알린다 */
+  expect(s5.notes).not.toContain('감정');
+  const own = comp('S5'); own.content.emo = '眼眶微红，嘴角带笑';
+  const s5own = await apply(page, own);
+  expect(s5own.notes).toContain('직접 적은 감정');
   const s1 = await apply(page, comp('S1'));
   expect(s1.text).not.toContain('一到三个');
   expect(s1.text).toContain('笑意慢半拍才浮现');

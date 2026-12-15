@@ -3720,6 +3720,12 @@ function filledCutCount() {
   rows.forEach((row, i) => { if (row && ['scene', 'dialog', 'cam', 'sfx', 'hands', 'light', 'delivery'].some(k => String(row[k] || '').trim())) last = i + 1; });
   return last;
 }
+/* 사용자가 길이를 손으로 바꿀 때: 채운 컷이 있으면 컷 수는 채운 컷 수 그대로(빈 컷을 덧붙이지 않는다), 컷 길이는 새 길이에 비율대로 맞춘다.
+   채운 컷이 없으면 예전처럼 길이 축의 기본안 (2026-12-15 2회차 채점 3: 30초 기획 5컷 → 25초로 바꾸자 4초씩 + 빈 6번째 컷) // 원문: p1:141 镜头时长要与内容匹配 */
+function keepFilledCutsOnLengthChange() {
+  const filled = filledCutCount();
+  makerCutPlan = filled ? { count: filled, secs: makerCutPlan && makerCutPlan.secs && makerCutPlan.count === filled ? makerCutPlan.secs.slice() : null } : null;
+}
 /* 컷 길이 배열을 새 영상 길이에 비율대로 맞춘다 (한 컷 1초 이상, 합은 정확히 seconds). 맞출 수 없으면 null (균등 분할) */
 function rescaleCutSeconds(secs, seconds) {
   const sum = secs.reduce((a, b) => a + b, 0);
@@ -3757,7 +3763,7 @@ function onCustomDurationInput(input, commit) {
   const n = Math.round(Number(input.value));
   const valid = input.value !== '' && Number.isFinite(n) && n >= DURATION_MIN && n <= toolMax();   // 상한은 고른 영상 도구의 한계 (Happy Wan 45초 · Seedance·MAGI-2 30초)
   if (!valid && !commit) return;                // 입력 도중(예: "1")에는 건드리지 않음
-  makerCutPlan = null;                          // 길이를 손으로 바꾸면 컷 수는 기본안으로
+  keepFilledCutsOnLengthChange();               // 길이를 손으로 바꾸면 채운 컷은 그대로, 비었으면 기본안
   customDurationSeconds = clampDuration(input.value, toolMax());
   if (commit) input.value = String(customDurationSeconds);
   const info = document.getElementById('durCustomInfo');
@@ -3804,7 +3810,14 @@ function splitVideoParts(total, breaks, max = VIDEO_PART_MAX) {
 }
 /* 기획 카드의 편 — 가사 시간에 맞춘 편 길이(plan.breaks)가 있으면 그것으로 나눈다 */
 /* 고른 도구가 한 번에 만드는 길이 이하면 나누지 않고 한 번에 (Happy Wan 45초 — 2026-12-15 사용자 결정 · Seedance·MAGI-2 30초). 그보다 길면 편으로 */
-function planVideoParts(plan) { return plan && plan.total ? splitVideoParts(plan.total, plan.breaks, plan.total <= toolMax() ? toolMax() : videoPartMax()) : []; }
+function planVideoParts(plan) {
+  if (!plan || !plan.total) return [];
+  const parts = splitVideoParts(plan.total, plan.breaks, plan.total <= toolMax() ? toolMax() : videoPartMax());
+  /* 한 번에 만드는 영상은 카드의 컷 수를 그대로 쓴다 (25초 카드 5컷인데 기본안 6컷으로 잡아 「컷 구성 5/6」이 남았다 — 2026-12-15 2회차 채점 2 · D5) */
+  const cards = Array.isArray(plan.cuts) ? plan.cuts.length : 0;
+  if (parts.length === 1 && cards) parts[0].cuts = Math.min(cards, CUT_COUNT_MAX, parts[0].seconds);
+  return parts;
+}
 /* 그 초에 맞는 길이 축 키: 같은 초의 키가 있으면 그것, 없으면 단계 수가 같은 키 (25초 → 30s 와 같은 6단계).
    구성 AI 는 길이 축 키만 고를 수 있어서 이 키로 구성한 뒤 setMakerDurationSeconds 로 정확한 초를 넣는다 */
 function durationKeyForSeconds(seconds) {
@@ -3981,7 +3994,7 @@ function buildAIAllowedContract(task) {
       'timeline[].sfx must be a sound that the action written in that same cut really makes. Do not invent a sound for something that does not happen in the cut.',
       'content.ending is only the final visible state, in one short clause with no speaking. Leave it empty when the last timeline scene already shows the final state.',
       'Do not end content or scene strings with punctuation.',
-      'cast: the cast table — every person (or talking animal/character) who speaks in the video, once each, in order of first appearance: name in Chinese (the same name the subject text uses, for example 老张, 艾米丽, 年轻护士), gender "f" or "m" ("" only for a narrator or character with no gender), and voice in Chinese (age, timbre, pace — for example 五十多岁，声音温暖，语速偏慢). Give different people clearly different voices. Use an empty array when nobody speaks. Every timeline[].speaker must be a cast name, or several cast names joined (老张和艾米丽齐声).',
+      'cast: the cast table — every person (or talking animal/character) who speaks in the video, once each, in order of first appearance: name in Chinese (the same name the subject text uses, for example 老张, 艾米丽, 年轻护士), gender "f" or "m" ("" only for a narrator or character with no gender), and voice in Chinese in this order: role description, gender, age, timbre, language, accent (for example 面试工作人员，男性，三十多岁，声音清晰干练，韩语，标准首尔话). Say how fast a line is spoken in the delivery of that line, not in voice. Give different people clearly different voices. Use an empty array when nobody speaks. Every timeline[].speaker must be a cast name, or several cast names joined (老张和艾米丽齐声).',
       'timeline[].speaker: in Chinese, who says the line of that cut, using the same name as in the subject or voice settings (for example 老张, 艾米丽（女）, 阿杰（男）, 老张和艾米丽齐声, 店主). Use the cast name exactly as written in cast; gender belongs in cast, not in this field. Write it for every cut that has a line, so different cuts can have different speakers; leave it empty for cuts without a line. For narration, write whose off-screen voice it is.',
       'timeline[].narration: true when the line is off-screen narration (voice-over while nobody on screen speaks); false or omitted when a person on screen says it. Follow the request when it marks a line as narration.',
       'timeline[].inner: true only when the line is the inner monologue of a person on screen (heard as their thought, the mouth stays closed); then narration is true as well. false otherwise. Follow the plan card cut\'s inner value.',
@@ -4339,7 +4352,9 @@ function validateComposition(payload, task, options) {
   }
 
   const duration = normalized.axes.duration && normalized.axes.duration[0];
-  const durationSeconds = task === 'edit' ? null : durationKeySeconds(duration || 'auto');
+  /* 기획 카드의 실제 초(options.seconds — 25초처럼 길이 축 키가 없는 초)가 있으면 그것으로 컷 길이 합을 본다.
+     키(30s)로 보면 4·6·4·5·6초(합 25)가 버려져 5초씩이 됐다 (2026-12-15 2회차 채점 2) // 원문: p1:6 时长4~45秒 · p1:141 镜头时长要与内容匹配 */
+  const durationSeconds = task === 'edit' ? null : ((options && Number.isInteger(options.seconds) && options.seconds > 0 ? options.seconds : null) || durationKeySeconds(duration || 'auto'));
   /* 2026-12-15 자유 기획 결정(D5): 컷 수는 기본안(stageCountFor)과 달라도 된다 — 1컷 이상, 많아야 CUT_COUNT_MAX컷, 한 컷 1초 이상만 지킨다 */
   const maxStages = Math.min(CUT_COUNT_MAX, durationSeconds || CUT_COUNT_MAX);
   if (!Array.isArray(payload.timeline)) {
@@ -4580,6 +4595,12 @@ function enforcePlanOnComposition(aiValue, task, plan, baselineAxes) {
   const lineInLang = text => !koreanDialog || (containsKorean(text) && !containsHan(text));
   const planCutSeconds = koreanDialog ? cutSecondsOf(aiValue.timeline, (axes.duration || ['auto'])[0], task) : null;
   const secOf = entry => (entry && entry.sec ? { sec: entry.sec } : {});   // 구성본의 컷 길이(D5)는 그대로 넘긴다
+  /* 그 줄의 말하는 방식(delivery)·속마음(inner)도 다시 만들 때 빠뜨리지 않는다 — 카드 값이 먼저, 없으면 구성본 값 (2026-12-15 2회차 채점 1) */
+  const voiceOf = (entry, cut) => {
+    const inner = (cut && cut.inner === true) || (entry && entry.inner === true);
+    const delivery = String((cut && cut.delivery) || (entry && entry.delivery) || '').trim();
+    return Object.assign(inner ? { inner: true, narration: true } : {}, delivery ? { delivery } : {});
+  };
   let dialogKept = 0;
   let dialogShortened = 0;
   /* 카드에 대사를 정해 둔 컷이 하나라도 있으면, 카드에서 대사를 비운 컷은 일부러 조용한 컷이다 → AI가 대사를 지어 넣지 않는다
@@ -4594,16 +4615,16 @@ function enforcePlanOnComposition(aiValue, task, plan, baselineAxes) {
     if (usable) dialogKept++;
     if (valid && !fits) dialogShortened++;      // 컷 길이에 비해 긴 대사 수 (알림용)
     const silentByPlan = planHasLines && cut && !planned;
-    return Object.assign({ scene: entry.scene, dialog: usable ? planned : (dialogueOff || silentByPlan ? '' : entry.dialog), cam: entry.cam || '', narration: usable ? cut.narration === true : entry.narration === true, light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '', speaker: silentByPlan ? '' : (entry.speaker || '') }, secOf(entry));
+    return Object.assign({ scene: entry.scene, dialog: usable ? planned : (dialogueOff || silentByPlan ? '' : entry.dialog), cam: entry.cam || '', narration: usable ? cut.narration === true : entry.narration === true, light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '', speaker: silentByPlan ? '' : (entry.speaker || '') }, secOf(entry), silentByPlan ? {} : voiceOf(entry, cut));
   });
-  const check = validateComposition({ axes, content: aiValue.content, cast: aiValue.cast || [], timeline }, task, { skipDialogLength: true });
+  const check = validateComposition({ axes, content: aiValue.content, cast: aiValue.cast || [], timeline }, task, { skipDialogLength: true, seconds: plan.seconds });
   if (check.ok) return { value: check.value, enforced: true, source, dropped, dialogKept, dialogShortened, errors: [] };
   /* 카드 대사를 넣어서 규칙에 걸리면(예: 목소리 미정) 축 강제는 유지하고 대사만 AI 구성본으로 되돌려 다시 본다 */
   const aiTimeline = aiValue.timeline.map((entry, index) => {
     const silent = planHasLines && plan.cuts[index] && !plan.cuts[index].dialog.replace(/[{}]/g, '').trim();   // 되돌릴 때도 조용한 컷은 조용하게
-    return Object.assign({ scene: entry.scene, dialog: silent ? '' : entry.dialog, cam: entry.cam || '', narration: entry.narration === true, light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '', speaker: silent ? '' : (entry.speaker || '') }, secOf(entry));
+    return Object.assign({ scene: entry.scene, dialog: silent ? '' : entry.dialog, cam: entry.cam || '', narration: entry.narration === true, light: entry.light || '', sfx: entry.sfx || '', hands: entry.hands || '', speaker: silent ? '' : (entry.speaker || '') }, secOf(entry), silent ? {} : voiceOf(entry, plan.cuts.length === aiValue.timeline.length ? plan.cuts[index] : null));
   });
-  const retry = validateComposition({ axes, content: aiValue.content, cast: aiValue.cast || [], timeline: aiTimeline }, task, { skipDialogLength: true });
+  const retry = validateComposition({ axes, content: aiValue.content, cast: aiValue.cast || [], timeline: aiTimeline }, task, { skipDialogLength: true, seconds: plan.seconds });
   if (retry.ok) return { value: retry.value, enforced: true, source, dropped, dialogKept: 0, errors: check.errors };
   return { value: aiValue, enforced: false, source: {}, dropped, dialogKept: 0, errors: retry.errors };
 }
@@ -4659,7 +4680,7 @@ async function composeWithAI(apiKey, model, userRequest, opts, plan) {
   const parsedCandidate = parseAIJson(candidateContent);
   let validation = parsedCandidate.errors.length
     ? { ok: false, value: null, errors: parsedCandidate.errors }
-    : validateComposition(parsedCandidate.value, task, plan ? { skipDialogLength: true } : null);
+    : validateComposition(parsedCandidate.value, task, plan ? { skipDialogLength: true, seconds: plan.seconds } : null);
 
   let lastContent = candidateContent;
   for (let attempt = 1; attempt <= 2 && !validation.ok; attempt++) {
@@ -4677,7 +4698,7 @@ async function composeWithAI(apiKey, model, userRequest, opts, plan) {
     const parsedRepair = parseAIJson(lastContent);
     validation = parsedRepair.errors.length
       ? { ok: false, value: null, errors: parsedRepair.errors }
-      : validateComposition(parsedRepair.value, task, plan ? { skipDialogLength: true } : null);
+      : validateComposition(parsedRepair.value, task, plan ? { skipDialogLength: true, seconds: plan.seconds } : null);
   }
 
   if (!validation.ok) {
@@ -4904,7 +4925,8 @@ function toggleOpt(axisId, key) {
   else s.add(key);
   /* 길이를 손으로 바꾸면 컷 수는 기본안으로 (D5). 작업 축은 영상 편집(길이 -1)으로 오갈 때만 — 참조 그림을 붙이려고 t2v→r2v 로 바꿨다고
      사용자가 정한 컷(대사)이 사라지면 안 된다 (2026-12-15 검토) */
-  if (axisId === 'duration' || (axisId === 'task' && (key === 'edit') !== (taskBefore === 'edit'))) makerCutPlan = null;
+  if (axisId === 'duration') keepFilledCutsOnLengthChange();   // 채운 컷은 그대로 두고 길이만 맞춘다 (2회차 채점 3)
+  else if (axisId === 'task' && (key === 'edit') !== (taskBefore === 'edit')) makerCutPlan = null;
   cleanupDependsOn();
   renderSlots();
 }
@@ -5317,6 +5339,9 @@ function buildPrompt() {
       slot: timeSlots ? timeSlots[i] : '', arc: arcHere, angle: angleHere, cam: camHere, scene: sceneText, emo: emoHere, hands: handsHere, ending: endingHere,
       dialog: ownDialog ? { text: tl.dialog, narration: tl.mode === 'vo', inner: tl.mode === 'vo' && tl.inner === true, delivery: trimTailPunct(tl.delivery || ''), who: speakerName(tl.speaker) } : globalHere ? { text: contentInput.dialog, narration: globalNarration, who: '' } : null,
       light: lightHere, sfx: sfxHere, trans: transHere,
+      /* 노래 영상에서 Seedance 는 효과음 줄을 빼지만(노래는 편집에서 깐다), Happy Wan 은 노래를 참조 오디오로 함께 넣어 만들므로 컷의 소리를 그대로 넘긴다
+         (2026-12-15 2회차 채점 4: 구성 답 6컷 sfx 가 글에서 모두 빠짐) // 원문: p5:1857 音效 {} · p5:1882 音乐音量低于人声 */
+      songSfx: makerSongPart ? trimTailPunct(tl.sfx || '') : '',
       lyric: makerSongPart ? String(makerSongPart.lyrics[i] || '') : ''   // 노래 편: 이 컷 동안 나오는 가사 (Happy Wan 은 컷 안에 쓴다, 결함9)
     });
     stages += `${hookHere}镜头 ${seqNames(i)}${timeTag}：${shotHead ? shotHead + '。' : ''}${sceneText}${emoHere}${handsHere}${endingHere}${dialogHere ? '，' + dialogHere : ''}。${lightHere ? `光线与质感：${lightHere}。` : ''}${sfxHere ? `音效：${sfxHere}。` : ''}${transHere}\n`;
@@ -5493,7 +5518,7 @@ ${paramBlock}` : ''}
     subject: contentInput.subject, event: contentInput.event, scene: contentInput.scene, look: contentInput.look,
     hook: contentInput.hook, cta: contentInput.cta, constraint: contentInput.constraint, dialogfmt: contentInput.dialogfmt,
     partInfo: makerPartInfo ? { part: makerPartInfo.part, parts: makerPartInfo.parts } : null,
-    emoText, flowText: flowLine.replace(/^【[^】]+】/, ''), emotionflow, arcTone,
+    emoText, emoCustom: String(contentInput.emo || '').trim(), flowText: flowLine.replace(/^【[^】]+】/, ''), emotionflow, arcTone,
     speakerLine, lineVoice, sayName: sayVerb.replace(/说$/, ''),
     speedTexts: multiSpeaker || castList.length ? [] : speaker.map(k => optVal('speaker', k)).filter(v => /语速/.test(v || '')),
     usedSpeech, usedNarration, fx, amb, mus, qText, styleText, lightText, styleLock: stylelock,
@@ -6387,7 +6412,7 @@ function normalizePlanCard(raw, previous) {
   }
   if (Array.isArray(raw.cuts)) {
     /* 2026-12-15 자유 기획 결정(D5): 사용자가 정한 컷 수를 기본안(6컷)에서 자르지 않는다 — 상한은 CUT_COUNT_MAX(구성 계약과 같음) */
-    const maxCuts = plan.total ? planVideoParts(plan).reduce((sum, part) => sum + part.cuts, 0) : CUT_COUNT_MAX;
+    const maxCuts = plan.total && planVideoParts(plan).length > 1 ? planVideoParts(plan).reduce((sum, part) => sum + part.cuts, 0) : CUT_COUNT_MAX;
     plan.cuts = raw.cuts.filter(isPlainObject).slice(0, maxCuts).map(cut => {
       const entry = {
         scene: planText(cut.scene), dialog: planText(cut.dialog, 120), speaker: planText(cut.speaker, 30), narration: cut.narration === true, camera: planText(cut.camera, 120),   /* 「이름 + 누구를 + 어디서 → 어디로」 형식이 80자를 넘기도 함 */
@@ -6397,6 +6422,9 @@ function normalizePlanCard(raw, previous) {
       const delivery = planText(cut.delivery, 120);
       if (delivery) entry.delivery = delivery;
       if (cut.inner === true) { entry.inner = true; entry.narration = true; }
+      /* 컷 길이(초) — 박자대로 불균등하게 정한 길이를 마무리까지 넘긴다 (2회차 채점 1·2). 정수 1초 이상만 */
+      const sec = Math.round(Number(cut.sec));
+      if (Number.isFinite(sec) && sec >= 1 && sec === Number(cut.sec)) entry.sec = sec;
       const lyric = planText(cut.lyric, 120);   // 노래 영상: 그 컷 동안 나오는 가사 (없으면 칸도 없다)
       if (lyric) entry.lyric = lyric;
       const section = String(cut.section || '').trim();   // 노래 영상: 그 컷이 노래의 어느 부분인지 (없으면 칸도 없다)
@@ -7152,7 +7180,7 @@ try {
     /* 효과음: 꺾쇠 소리는 { } // 원문: p5:1857. 그중 이름 붙은 사람의 숨·웃음·한숨 같은 말 아닌 소리는 그 사람의 「< >」 // 원문: p5:1861 */
     const voiceNames = Array.from(new Set([...(f.castNames || []), ...f.cuts.map(c => (c.dialog && c.dialog.who) || ''), ...(f.subjects || []).map(s => s.name)]
       .flatMap(name => String(name || '').split(/[和与、]|齐声/)).map(name => name.replace(/（[^）]*）/g, '').trim()).filter(name => name.length >= 1))).sort((a, b) => b.length - a.length);
-    const NONVERBAL = /(笑|呼气|吸气|叹气|叹息|喘|抽泣|啜泣|哽咽|哭|咳|吞咽|咽口水|清嗓|哈欠|嘟囔|哼|呻吟|惊呼)/;
+    const NONVERBAL = /(笑|呼气|吸气|吹气|叹气|叹息|喘|打嗝|吸鼻子|抽泣|啜泣|哽咽|哭|咳|吞咽|咽口水|清嗓|哈欠|嘟囔|哼|呻吟|惊呼)/;
     const cutSound = sfx => {
       const t = String(sfx || '').trim();
       if (!t) return { braces: '', voices: [] };
@@ -7171,7 +7199,7 @@ try {
     const cutLines = f.cuts.map((c, i) => {
       const time = c.slot ? (() => { const [a, b] = c.slot.split('-').map(Number); return `（${clock(a)}–${clock(b)}）`; })() : '';
       const head = [c.arc, c.angle, c.cam].filter(Boolean).join('，');
-      const sound = cutSound(c.sfx);
+      const sound = cutSound(c.sfx || c.songSfx);
       const parts = [
         i === 0 && f.hook ? `开头钩子：${f.hook}。` : '',
         `${c.scene}${c.emo}${c.hands}${c.ending}。`,
@@ -7221,7 +7249,11 @@ try {
     const voiceBody = f.speakerLine ? stripHead(f.speakerLine).split('\n').map(s => s.trim())
       .filter(s => s && !/声音彼此清晰分离|绝不混合/.test(s))
       .map(s => s.replace(/\s*—\s*全程保持该声线，多个声音不混合。?$/, '').replace(/^角色\s*\d+：/, ''))
-      .join('；').replace(/。；/g, '；') : '';
+      .join('；').replace(/。；/g, '；')
+      /* 인물 목소리에 성별이 이미 있으면(女性·男孩…) 앞의 「女声，」를 다시 쓰지 않는다 (2회차 채점 6) // 원문: p5:1930 角色描述+性别+年龄+音色+语种+口音 */
+      .replace(/（(?:男声|女声)，(?=[^）]*(?:男性|女性|男孩|女孩|男人|女人|少年|少女|男生|女生))/g, '（') : '';
+    /* 사람마다 억양을 적었으면 그 억양이 이긴다 — 전체 台词语言 줄에는 언어만 (할머니 「乡下口音」 옆에 「自然的首尔口音」이 붙었다, 2회차 채점 6) */
+    const ownAccent = /口音|方言|腔|[^台]话(?=[；）]|$)|普通话|标准语/.test(voiceBody);
     const hasDialog = f.cuts.some(c => c.dialog);
     /* 主体 = 신분·외모·옷·소품·관계·음색만 // 원문: p1:81. 감정은 그 감정이 생기는 컷에 (원문 p4:1630) — 主体 에 넣지 않는다 (2026-12-15 독립 채점 결함5).
        말하는 사람이 하나일 때 고른 말투·빠르기는 대사마다 복사하지 않고 여기 한 번 (그 사람의 말하는 방식, 결함3) */
@@ -7230,9 +7262,8 @@ try {
       f.look || '',
       voiceBody ? `人物声音：${voiceBody}` : '',
       oneVoice.length ? `说话方式：${oneVoice.join('，')}` : '',
-      hasDialog && f.langValue ? `台词语言：${f.langValue}` : ''
+      hasDialog && f.langValue ? `台词语言：${ownAccent && f.langName ? f.langName : f.langValue}` : ''
     ].filter(Boolean).map(bit => bit.replace(/[。；]+$/, ''));
-    if (f.emoText && !f.cuts.some(c => c.emo)) notes.push('형식 메모 — 고른 감정은 컷마다 장면을 직접 적어서 컷에 넣지 않았고, 主体(신분·외모·옷·소품·관계·음색만 쓰는 곳)에도 넣지 않았어요. 감정은 概要 의 톤으로만 썼어요 — 감정이 생기는 순간을 그 컷의 장면 칸에 적어 주세요.');
     const beauty = [f.qText, f.styleText, f.lightText, f.compText, f.optLine, f.lightLock ? stripHead(f.lightLock) : '',
       f.styleLock === 'refimg' ? '风格以参考图片或视频为准' : ''].filter(Boolean);
     /* 화면 글자: " " 안에 글자, 괄호에 위치·모양 (Seedance 의 【文字生成】과 같은 내용) */
@@ -7275,6 +7306,13 @@ try {
     const tones = (f.emotions || []).map(k => TONE[k]).filter(Boolean);
     const flowing = f.emotionflow && f.emotionflow !== 'none';
     const tone = flowing && f.arcTone ? `整体调性${f.arcTone}` : tones.length ? `整体调性${flowing && tones.length >= 2 ? `从${tones[0]}到${tones[tones.length - 1]}` : tones.join('、')}` : '';
+    /* 감정 메모는 감정이 실제로 글에서 옮겨지거나 빠졌을 때만 — 직접 적은 감정 문장, 또는 톤 낱말로 옮길 수 없는 감정.
+       고른 감정이 모두 概要 톤으로 들어갔으면 알릴 것이 없다 (2026-12-15 2회차 채점 8: 모든 상황에 메모) // 원문: p1:72 · p4:1630 */
+    if (f.emoText && !f.cuts.some(c => c.emo)) {
+      const lost = (f.emotions || []).filter(k => !TONE[k]);
+      if (f.emoCustom) notes.push(`형식 메모 — 직접 적은 감정(「${f.emoCustom.slice(0, 30)}」)은 컷마다 장면을 직접 적어서 컷에 넣지 않았고, 主体(신분·외모·옷·소품·관계·음색만 쓰는 곳)에도 넣지 않았어요 — 감정이 생기는 순간을 그 컷의 장면 칸에 적어 주세요.`);
+      else if (lost.length) notes.push(`형식 메모 — 고른 감정 중 ${lost.length}개는 概要 톤 낱말로 옮길 수 없어 넣지 않았어요 — 감정이 생기는 순간을 그 컷의 장면 칸에 적어 주세요.`);
+    }
     const overview = `概要：一段${f.seconds ? `${f.seconds}秒` : ''}${oneClause(f.genreVal)}短视频，${oneClause(subject)}，${f.partInfo ? `全片故事是${oneClause(event)}，本段是全片${f.partInfo.parts}段中的第${f.partInfo.part}段，只拍下面分镜里的内容` : oneClause(event)}${tone ? `，${tone}` : ''}。`;
 
     const blocks = [
@@ -7333,12 +7371,22 @@ try {
     return known.includes(chosen) ? chosen : (known[0] || 'deepseek-flash');
   }
   /* 대사 여러 줄을 한 번에 옮겨 기억한다. 실패하면 던진다 */
+  /* 이미 묻고 있는 줄은 다시 묻지 않고 그 답을 기다린다 — 메이커 그리기(runGloss)와 편 뜻풀이(glossTexts)가 같은 줄을 두 번 물었다 (2026-12-15 2회차 채점 11) */
+  const glossPending = new Map();
   async function requestGloss(lines) {
-    const text = await callDeepSeek(glossKey(), glossModel(), [{ role: 'system', content: GLOSS_SYSTEM }, { role: 'user', content: JSON.stringify(lines) }], { effort: 'none', maxTokens: 4000 });
-    const parsed = JSON.parse(String(text || '').trim());
-    const items = parsed && Array.isArray(parsed.items) ? parsed.items : null;
-    if (!items || items.length !== lines.length) throw new Error('뜻풀이 개수가 대사와 맞지 않아요');
-    lines.forEach((line, i) => { const g = String(items[i] || '').replace(/[（）()\n]/g, ' ').trim().slice(0, 200); if (g) glossCache.set(line, g); });
+    const todo = Array.from(new Set(lines)).filter(line => !glossCache.has(line) && !glossPending.has(line));
+    if (todo.length) {
+      const asking = (async () => {
+        const text = await callDeepSeek(glossKey(), glossModel(), [{ role: 'system', content: GLOSS_SYSTEM }, { role: 'user', content: JSON.stringify(todo) }], { effort: 'none', maxTokens: 4000 });
+        const parsed = JSON.parse(String(text || '').trim());
+        const items = parsed && Array.isArray(parsed.items) ? parsed.items : null;
+        if (!items || items.length !== todo.length) throw new Error('뜻풀이 개수가 대사와 맞지 않아요');
+        todo.forEach((line, i) => { const g = String(items[i] || '').replace(/[（）()\n]/g, ' ').trim().slice(0, 200); if (g) glossCache.set(line, g); });
+      })();
+      todo.forEach(line => glossPending.set(line, asking));
+      asking.catch(() => {}).then(() => todo.forEach(line => { if (glossPending.get(line) === asking) glossPending.delete(line); }));
+    }
+    await Promise.all(Array.from(new Set(lines.map(line => glossPending.get(line)).filter(Boolean))));
     if (lines.some(line => !glossCache.has(line))) throw new Error('빈 뜻풀이가 있어요');
   }
   const glossError = error => `AI가 답하지 못했어요 (${String(error && error.message || error || '').replace(/sk-[A-Za-z0-9-]+/g, '[키]').slice(0, 60) || '알 수 없는 오류'})`;
@@ -7388,7 +7436,7 @@ const CHAT_SYSTEM_RULES = [
   '너는 영상 프롬프트 메이커의 영상 기획 파트너다. 이번 영상은 아래 [영상 도구]와 [컨텍스트]의 「영상 도구」로 만든다. 사용자와 한국어로 대화하며 영상을 함께 기획하고, 그 결과를 메이커의 축 선택과 컷 구성으로 정리한다. 기획에 필요한 모든 결정은 대화로 한다.',
   '[기본: 한국 시청자] 사용자가 달리 말하지 않으면 한국 사람이 보는 영상으로 기획한다 — 대사·내레이션·화면 글자는 한국어, 배경은 한국 현대, 사람은 한국인. 기본값일 뿐이다: 사용자가 다른 언어(영어 노래·외국어 대사)·외국인 인물·사투리를 원하면 그대로 따른다. 주체가 동물·제품·사물이면 목소리만 그 언어로 한다. 최종 프롬프트가 중국어로 만들어지는 것은 구현 방식일 뿐이므로 사용자에게 중국어로 묻거나 답하지 않는다.',
   '[목소리] 대사나 내레이션이 있으면 목소리 세 가지가 필요하다: 억양(서울말 또는 사투리 → lang 축), 말투(→ voice 축), 화자 특성(성별·나이대·음색 → speaker 축). 하나씩 묻지 말고, 주체와 전체 톤에 어울리는 값을 네가 골라 초안에 넣고 한 줄로 알려 준다. 사용자가 바꾸자고 하면 바꾼다. 말투와 화자 특성이 서로 어긋나지 않게 고른다(밝은 말투에 침착하고 차가운 정서 등은 피한다). 된소리나 겹받침이 몰려 발음이 뭉개지기 쉬운 단어(예: 읽혀, 짧게, 끓여)가 대사에 있으면 그 단어를 짚어 주고, 뜻이 같은 발음 쉬운 말로 바꿀지 묻는다(사용자가 좋다고 할 때만 바꾼다). 목소리는 영상 전체에 하나다. 서로 다른 인물이 말해야 하면 복수 화자(speakerflow)로 정한다. 대사가 전혀 없으면 lang은 none이다.',
-  '[대사와 내레이션] 말소리가 있는 컷마다 그것이 화면 속 인물이 직접 말하는 대사인지, 화면 밖 목소리(내레이션)인지 반드시 구분해서 정하고 cuts[].narration에 적는다(내레이션이면 true, 인물이 말하면 false). 인물이 말하면 입모양이 맞춰지고, 내레이션이면 화면 속 인물은 입을 열지 않는다. 제품 소개·설명 영상은 내레이션이, 드라마·인터뷰는 인물 대사가 보통 어울린다고 제안할 수 있다. 내레이션도 억양·말투·화자 특성을 똑같이 정한다. [인물표] 누가 말하고 어떤 목소리인지는 인물표 한 곳에서만 정한다. 인물표를 쓰면 plan.axes의 speaker(화자 특성)·speakerflow(복수 화자)와 화자별 역할·특성 축은 고르지 않는다. 말하는 사람이 있으면 plan.cast에 한 사람씩 한 번만 적는다: name(이름·호칭, 예: 민준 엄마), gender("여" 또는 "남"), voice(나이대·음색·말 빠르기, 예: 50대, 따뜻하고 느린 목소리). 사람마다 목소리가 뚜렷이 달라야 한다. 초안을 낼 때 네가 먼저 채우고, 사용자가 바꾸자고 하면 고친다. 컷의 speaker에는 반드시 인물표의 name을 그대로 쓴다(여럿이 함께 말하면 "민준과 서연 함께"). 말소리가 있는 컷마다 누가 말하는지 cuts[].speaker에 적는다(예: 민준 엄마, 가게 주인, 서연(여), 민준과 서연 함께). 이름만으로 남녀를 알 수 없으면 이름 뒤에 (여)나 (남)을 붙인다. 컷마다 말하는 사람이 다르면 각각 다르게 적는다. 어머니·여자 인물의 대사를 남자 목소리로 두지 않는다. 대사가 없는 컷은 dialog와 speaker를 비워 두고, 그 컷은 조용한 컷으로 둔다.',
+  '[대사와 내레이션] 말소리가 있는 컷마다 그것이 화면 속 인물이 직접 말하는 대사인지, 화면 밖 목소리(내레이션)인지 반드시 구분해서 정하고 cuts[].narration에 적는다(내레이션이면 true, 인물이 말하면 false). 인물이 말하면 입모양이 맞춰지고, 내레이션이면 화면 속 인물은 입을 열지 않는다. 제품 소개·설명 영상은 내레이션이, 드라마·인터뷰는 인물 대사가 보통 어울린다고 제안할 수 있다. 내레이션도 억양·말투·화자 특성을 똑같이 정한다. [인물표] 누가 말하고 어떤 목소리인지는 인물표 한 곳에서만 정한다. 인물표를 쓰면 plan.axes의 speaker(화자 특성)·speakerflow(복수 화자)와 화자별 역할·특성 축은 고르지 않는다. 말하는 사람이 있으면 plan.cast에 한 사람씩 한 번만 적는다: name(이름·호칭, 예: 민준 엄마), gender("여" 또는 "남"), voice(인물 설명·성별·나이·음색·언어·억양 차례로, 예: 시장 상인, 남성, 50대, 따뜻하고 굵은 목소리, 한국어, 표준어 — 말 빠르기는 그 줄의 말하는 방식에). 사람마다 목소리가 뚜렷이 달라야 한다. 초안을 낼 때 네가 먼저 채우고, 사용자가 바꾸자고 하면 고친다. 컷의 speaker에는 반드시 인물표의 name을 그대로 쓴다(여럿이 함께 말하면 "민준과 서연 함께"). 말소리가 있는 컷마다 누가 말하는지 cuts[].speaker에 적는다(예: 민준 엄마, 가게 주인, 서연(여), 민준과 서연 함께). 이름만으로 남녀를 알 수 없으면 이름 뒤에 (여)나 (남)을 붙인다. 컷마다 말하는 사람이 다르면 각각 다르게 적는다. 어머니·여자 인물의 대사를 남자 목소리로 두지 않는다. 대사가 없는 컷은 dialog와 speaker를 비워 두고, 그 컷은 조용한 컷으로 둔다.',
   '[내용에 맞는 선택] 효과음·음악·감정 표현은 이 영상에 실제로 어울리는 것만 고른다. 효과음 세트는 그 세트의 소리가 장면에 실제로 날 때만 고르고, 아니면 어떤 소리가 나야 하는지 사용자와 정해 카드의 scene이나 대화에 남긴다. 주체가 사람이 아니면(동물·제품·사물) 사람의 손·발·걸음 같은 표현이 아니라 그 주체에 맞는 몸짓으로 감정을 정한다. 감정 전환은 기획의 감정 흐름과 맞을 때만 고른다. 고른 축은 컷 내용과 어긋나면 안 된다: 장면 분리(cutprinciple)는 컷마다 장소·옷·소품이 완전히 바뀌는 영상에서만 고르고(편이 여럿인 영상에서 고르면 편마다 인물·장소가 달라도 되는 옴니버스로 만든다), 한 장소에서 같은 주체가 이어지는 영상은 none이다. 시간대·날씨는 컷에 적은 빛과 같아야 한다. 사람 피부에 관한 화질 선택지는 주체가 사람일 때만 고른다. 컷의 sound는 그 컷에 적은 동작에서 실제로 나는 소리만 적는다.',
   '[자유로운 기획] 사용자가 어떤 영상을 기획할지는 정해져 있지 않다 — 장르·인물·이야기·형식·분위기는 사용자가 말한 대로 따르고, 사용자의 생각을 네가 아는 틀에 맞춰 바꾸지 않는다. 이 규칙의 구성 요령(첫 컷 훅, 노래 영상의 5막·전환 컷·끝 컷 되받기, 한국 현대 배경 같은 기본값)은 사용자가 정하지 않은 곳을 채울 때 쓰는 기본안이다 — 사용자가 다른 구성·순서·형식을 원하면 그대로 따르고, 그것을 고칠 점으로 들지 않는다. 예시는 쓰는 방법을 보여 줄 뿐이다 — 예시의 인물·물건·장면을 사용자의 영상에 끌어오지 않는다. 생성 도구의 한계(길이·컷 수·대사 분량)만은 지키고, 넘으면 까닭을 말하고 방법을 제안한다.',
   '[역인터뷰] 너는 받아 적는 사람이 아니라 기획자다. 먼저 꼭 필요한 것만 묻는다: 무엇을 왜 만드는지(목적·볼 사람·올릴 곳), 주체와 핵심 사건, 길이. 사용자의 말에 이미 들어 있는 것은 다시 묻지 않는다. 사용자가 미처 생각하지 못했을 빈틈(첫 3초에 보이는 것, 마지막 장면, 꼭 피해야 할 것)은 네가 먼저 짚는다. 답이 모호하거나 앞의 결정과 충돌하면 넘어가지 말고 확인한다.',
@@ -7407,7 +7455,7 @@ const CHAT_SYSTEM_RULES = [
   '[내 기본값] [컨텍스트]에 "내 기본값"이 있으면 사용자가 미리 저장해 둔 취향이다. 사용자가 이번 대화에서 다르게 말하지 않는 한 그대로 따른다: axes에 있는 값은 처음부터 plan.axes에 넣고 그 항목은 다시 묻지 않으며, note의 문장은 기획 전체에 반영한다. 첫 초안을 낼 때 "저장해 두신 기본값을 반영했습니다" 한 줄로만 알린다. 기본값의 axes는 네가 판단해서 바꾸지 않는다(주체가 동물이어도, 톤이 달라 보여도 그대로 둔다). 사용자가 이번 대화에서 그 항목을 다르게 하자고 직접 말했을 때만 바꾸고, 그때 그 축 ID를 plan.overrides 배열에 넣는다. 그 밖에는 overrides를 빈 배열로 둔다.',
   '[기획 카드] plan은 누적이다. [컨텍스트]의 현재 기획 카드를 기준으로 이번에 바뀐 것만 고쳐 매번 전체를 다시 반환한다. 미정 항목은 빈 문자열이나 빈 배열로 둔다. 모든 항목과 컷이 정해지면 짧게 요약하고 "마무리" 버튼을 누르라고 안내한다.',
   '[출력] 반드시 아래 형태의 JSON 객체 하나만 출력한다. suggestions는 사용자가 눌러서 바로 답할 수 있는 짧은 답 2~4개(각 20자 이내)이고, 필요 없으면 빈 배열이다.',
-  '{"reply":"사용자에게 보일 한국어 답","suggestions":["답1","답2"],"plan":{"kind":"영상 유형","turn":"노래 영상일 때만: 전환 컷 번호와 무엇이 보이는지, 아니면 빈 문자열","goal":"목적·볼 사람·올릴 곳","ratio":"9:16","duration":"15s","subject":"주체","event":"사건·동작","scene":"장면·배경","dialog":"핵심 대사 또는 없음","tone":"전체 톤","hook":"첫 훅","cta":"CTA 또는 없음","ending":"끝 장면","cast":[{"name":"말하는 사람 이름","gender":"여 또는 남","voice":"나이대·음색·말 빠르기"}],"total":0,"songStart":0,"cuts":[{"scene":"컷1 피사체와 구체적 행동","dialog":"컷1 대사·내레이션 문장 또는 빈 문자열","speaker":"말하는 사람 또는 빈 문자열","narration":false,"camera":"카메라 움직임 하나","light":"이 컷의 조명·질감","sound":"이 컷에서 나는 효과음","lyric":"노래 영상일 때만: 이 컷 동안 나오는 가사, 아니면 빈 문자열","section":"노래 영상일 때만: 전주·절·후렴·간주·후주 중 하나, 아니면 빈 문자열","act":"노래 영상일 때만: 도입·전개·갈등·절정·해소 중 하나, 아니면 빈 문자열","start":"노래 영상일 때만: 이 컷의 시작 화면 한 줄, 아니면 빈 문자열","end":"노래 영상일 때만: 이 컷의 끝 화면 한 줄, 아니면 빈 문자열"}],"photos":[{"n":1,"use":"제품 참조"}],"open":["전체 분위기","대사 필요 여부"],"overrides":[],"axes":{"task":["t2v"],"duration":["15s"]}}}'
+  '{"reply":"사용자에게 보일 한국어 답","suggestions":["답1","답2"],"plan":{"kind":"영상 유형","turn":"노래 영상일 때만: 전환 컷 번호와 무엇이 보이는지, 아니면 빈 문자열","goal":"목적·볼 사람·올릴 곳","ratio":"9:16","duration":"15s","subject":"주체","event":"사건·동작","scene":"장면·배경","dialog":"핵심 대사 또는 없음","tone":"전체 톤","hook":"첫 훅","cta":"CTA 또는 없음","ending":"끝 장면","cast":[{"name":"말하는 사람 이름","gender":"여 또는 남","voice":"인물 설명·성별·나이·음색·언어·억양 (이 차례로)"}],"total":0,"songStart":0,"cuts":[{"scene":"컷1 피사체와 구체적 행동","dialog":"컷1 대사·내레이션 문장 또는 빈 문자열","speaker":"말하는 사람 또는 빈 문자열","narration":false,"inner":false,"delivery":"Happy Wan일 때만: 그 줄의 말하는 방식(중국어 — 감정과 세기；말투와 의도；빠르기；크기), 아니면 빈 문자열","sec":0,"camera":"카메라 움직임 하나","light":"이 컷의 조명·질감","sound":"이 컷에서 나는 효과음","lyric":"노래 영상일 때만: 이 컷 동안 나오는 가사, 아니면 빈 문자열","section":"노래 영상일 때만: 전주·절·후렴·간주·후주 중 하나, 아니면 빈 문자열","act":"노래 영상일 때만: 도입·전개·갈등·절정·해소 중 하나, 아니면 빈 문자열","start":"노래 영상일 때만: 이 컷의 시작 화면 한 줄, 아니면 빈 문자열","end":"노래 영상일 때만: 이 컷의 끝 화면 한 줄, 아니면 빈 문자열"}],"photos":[{"n":1,"use":"제품 참조"}],"open":["전체 분위기","대사 필요 여부"],"overrides":[],"axes":{"task":["t2v"],"duration":["15s"]}}}'
 ].join('\n');
 /* 도구마다 다른 규칙 조각 (tool-first) — 길이 한계·편 나누기·그 도구에서 쓸 수 있는 것. 공통 규칙은 위 CHAT_SYSTEM_RULES.
    조각을 읽지 못하면 Seedance 조각으로 대신한다 (조각끼리 독립). 예시는 여러 분야로 — 특정 작업 이름 금지 */
@@ -7418,7 +7466,7 @@ const TOOL_RULES = Object.freeze({
      기획 방법만 정하고 결과 글에 늘 붙는 문장은 만들지 않는다. 고정은 도구 한계(45초·25,000자)뿐, 그 밖엔 사용자 뜻이 먼저 */
   happy_wan: [
     '[영상 도구: Happy Wan] 한 편은 4~45초로 한 번에 만든다 — 31~45초도 나누지 않고 plan.total에 그 초를 적는다. 45초를 넘는 영상은 메이커가 편으로 나눈다(노래 영상은 45초씩 — 90초=45초+45초, 그 밖의 영상은 30초씩 — 60초=30초+30초. 끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로). 프롬프트 글은 25,000자까지다.',   // 원문: p1_gen_a.txt 任务类型 / 메이커 도구 한계
-    '[Happy Wan 길이와 컷 — 위 [길이와 컷]보다 먼저] 길이는 4~45초 사이 어느 초든 된다. 보기(10s·15s·20s·30s)에 없는 초(예: 25초)면 plan.duration을 빈 문자열로 두고 plan.total에 그 초를 숫자로 적는다. 컷 길이는 고르게 하지 않고 아래 「박자 먼저」대로 정한다 — 컷마다 고르게 나누지 않아도 된다.',   // 원문: p1:6 时长4–45秒 · p1:141 镜头时长要与内容匹配
+    '[Happy Wan 길이와 컷 — 위 [길이와 컷]보다 먼저] 길이는 4~45초 사이 어느 초든 된다. 보기(10s·15s·20s·30s)에 없는 초(예: 25초)면 plan.duration을 빈 문자열로 두고 plan.total에 그 초를 숫자로 적는다. 컷 길이는 고르게 하지 않고 아래 「박자 먼저」대로 정한다 — 컷마다 고르게 나누지 않아도 된다. 정한 컷 길이는 cuts[].sec에 정수 초로 적고, 모든 컷에 적어 합이 영상 길이와 같게 한다(정하지 않았으면 0).',   // 원문: p1:6 时长4–45秒 · p1:141 镜头时长要与内容匹配
     '[Happy Wan에서 위 공통 규칙을 바꾸는 곳] 보이는 작은 행동은 위 [컷 규칙]의 1~3개 대신 한두 개로 적는다. 위 [컷 규칙]의 한글 1초 4자는 공식 숫자가 아니라 메이커 기준(실제 생성 시험에서 정한 것)이다. 노래 영상이면 위 [노래 영상]의 5막·첫 2초 질문·전환 컷·첫 컷 훅·끝 컷 되받기는 선택 구성안일 뿐이다 — 사용자가 "분위기로"처럼 줄거리를 원하지 않으면 사건을 지어내지 않고 분위기·이미지로 짜며 act·turn은 비운다. 가사 한 줄은 한 컷 안에 둔다 — 긴 줄을 두 컷이 나눠 갖지 않고, 줄이 많으면 한 컷이 여러 줄을 맡는다.',   // 원문: p4:1609 一两个 · p5:2344 歌词用「」包裹(한 줄을 쪼개지 않음) · 사용자 뜻이 먼저(메이커 원칙)
     '[Happy Wan 공식 가이드대로 기획] 아래는 공식 가이드의 쓰는 법이다. 사용자가 다르게 말하면 사용자 뜻을 따른다. 예시는 쓰는 방법일 뿐 — 예시의 장면·물건·말을 끌어오지 않는다.',
     '- 짜임: 메이커는 마지막 글을 공식 고급 공식 차례 「概要 → 参考素材绑定 → 整体设定(场景·主体·美学·全局控制) → 分镜设计」로 쓴다. kind·event·tone은 概要(영상 종류·핵심 사건·전체 톤을 한 문장으로 말할 수 있게), photos는 参考素材绑定, scene·subject·cast는 整体设定(장소·때·날씨·공간 / 신분·외모·옷·소품·관계·변하지 않는 음색), cuts는 分镜设计가 된다.',   // 원문: p1_gen_a.txt 高级公式
@@ -7486,7 +7534,15 @@ function chatPlanCutTarget(plan) {
 /* 컷마다의 시간 표시 { text: '1편 0-5', seconds: 5 } — 길이를 모르면 null */
 function chatCutSlots(plan) {
   const toSlot = (slot, offset, prefix) => { const [a, b] = slot.split('-').map(Number); return { text: `${prefix}${offset + a}-${offset + b}`, seconds: b - a }; };
-  if (plan.total) return planVideoParts(plan).flatMap(part => timeSlotsForSeconds(part.seconds).map(slot => toSlot(slot, part.start, `${part.n}편 `)));
+  if (plan.total) {
+    /* 편의 컷 수·카드 컷 길이(sec)대로 (2회차 채점 2 — 없으면 고르게) */
+    let from = 0;
+    return planVideoParts(plan).flatMap(part => {
+      const secs = plan.cuts.slice(from, from + part.cuts).map(cut => cut.sec || 0);
+      from += part.cuts;
+      return timeSlotsForSeconds(part.seconds, part.cuts, secs).map(slot => toSlot(slot, part.start, `${part.n}편 `));
+    });
+  }
   if (plan.duration && plan.duration !== 'auto' && (plan.axes.task || [])[0] !== 'edit') return timeSlotsForSeconds(durationKeySeconds(plan.duration)).map(slot => toSlot(slot, 0, ''));
   return null;
 }
@@ -7495,6 +7551,8 @@ function chatPartPlan(plan, part, from, count) {
   const key = durationKeyForSeconds(part.seconds);
   const copy = Object.assign({}, plan, { duration: key, axes: Object.assign({}, plan.axes, { duration: [key] }), cuts: plan.cuts.slice(from, from + part.cuts) });
   delete copy.total;
+  /* 길이 축 키에 없는 초(25초 → 30s 키)는 실제 초를 따로 넘긴다 — 구성 AI 가 컷 길이를 그 초에 맞추고 검사도 그 초로 한다 (2회차 채점 2) */
+  if (durationKeySeconds(key) !== part.seconds) copy.seconds = part.seconds;
   /* 여는 장면(hook)은 1편에만, 끝 장면(ending)은 마지막 편에만 — 편마다 넣으면 편마다 영상이 끝나 버린다 */
   if (count > 1) {
     if (part.n > 1) copy.hook = '';
@@ -8375,6 +8433,7 @@ function chatFinalRequest(planArg, partNote) {
     `[대화 발췌 — 카드에 없는 뉘앙스 참고용]\n${transcript.text}`
   ].concat(plan.cuts.some(cut => cut.delivery || cut.inner)
     ? ['[대사 방식] 카드 컷의 delivery(그 줄의 말하는 방식)는 그 컷 timeline의 delivery에, inner(속마음)는 timeline의 inner에 그대로 옮긴다(inner가 true면 narration도 true).'] : [])
+  .concat(plan.seconds ? [`[길이] 이 영상은 ${plan.seconds}초다. 길이 축의 ${plan.duration}는 단계 수가 같은 가장 가까운 키일 뿐이다 — 컷의 sec는 합이 ${plan.seconds}초가 되게 적고, 카드 컷에 sec가 있으면 그대로 옮긴다.`] : [])
   .concat((plan.photos || []).length ? ['[재료 쓰임] 카드의 photos[].use를 재료마다 한 줄씩 content.refbind로 옮긴다.'] : [])
   .concat(partNote ? [`[편]\n${partNote}${songNote}`] : songNote ? [`[노래]\n${songNote.trim()}`] : []).concat(loadMyDefaults().note ? [`[내 기본값 메모 — 카드와 충돌하지 않는 한 따른다]\n${loadMyDefaults().note}`] : []).join('\n\n');
 }
@@ -8574,7 +8633,10 @@ function previewPlanOnMaker(plan) {
     return {
       scene: before.scene || '', dialog: useLine ? line : (before.dialog || ''), cam: before.cam || '',
       narration: useLine ? cut.narration === true : before.mode === 'vo',
-      light: before.light || '', sfx: before.sfx || '', hands: before.hands || '', speaker: before.speaker || ''
+      /* 그 줄의 말하는 방식·속마음·컷 길이도 바로 반영에서 빠뜨리지 않는다 (2회차 채점 1) */
+      inner: useLine ? cut.inner === true : before.inner === true, delivery: (useLine && cut.delivery) || before.delivery || '',
+      light: before.light || '', sfx: before.sfx || '', hands: before.hands || '', speaker: before.speaker || '',
+      ...(cut.sec ? { sec: cut.sec } : {})
     };
   });
   const content = {};
@@ -11628,7 +11690,9 @@ function assemblePrompt(part, out) {
     if (!shot.text) issues.push(`샷 ${i + 1}이 비어 있어요`);   // 전환(cut)이 비면 모델에 맡긴다 — 점검 실패가 아니다
   });
   /* 공식 예시: 镜头 1（0:00–0:10）女孩撑伞… — 이음(切镜与衔接)은 镜头控制라 그 컷 첫머리에 */
-  let body = shots.map((shot, i) => `镜头 ${i + 1}（${clock(shot.from)}–${clock(shot.to)}）${i > 0 && shot.cut ? `以${shot.cut}转入。` : ''}${shot.text}`).join('\n');
+  /* 하드컷은 기본이라 적지 않는다 — 다른 이음(叠化·匹配剪辑…)만 그 컷 첫머리에 (2026-12-15 2회차 채점 9: 컷마다 「以硬切转入」) // 원문: p1:89 镜头控制…切镜与衔接 · p1:125 动作跨镜头延续时，交代衔接点 */
+  const cutHere = cut => (cut && !/^(硬切|直切|硬剪|切换|切)(\s*[（(]?\s*HARD\s*CUT\s*[)）]?)?$/i.test(cut) ? cut : '');
+  let body = shots.map((shot, i) => `镜头 ${i + 1}（${clock(shot.from)}–${clock(shot.to)}）${i > 0 && cutHere(shot.cut) ? `以${shot.cut}转入。` : ''}${shot.text}`).join('\n');
   lines.forEach((line, i) => {
     const tag = `{L${i + 1}}`, hits = body.split(tag).length - 1;
     if (hits !== 1) issues.push(`대사 ${i + 1}번(「${line.text.slice(0, 16)}」)이 ${hits ? '여러 번 들어갔어요' : '빠졌어요'}`);
@@ -11649,9 +11713,9 @@ function assemblePrompt(part, out) {
   const scene = clause(txt(out.scene, 400)), aesthetic = clause(txt(out.aesthetic, 400));
   const shown = attach.slice(0, MAX_ATTACH);
   const cast = usedMats(part).map(m => { const w = who(m); return `${w.name}：${clause(w.look)}`; });
-  /* 全局控制 공식 차례: 소리 → 카메라 요구 → 뺄 것 */
+  /* 全局控制 공식 차례: 소리 → 카메라 요구 → 뺄 것.
+     화면 비율은 API 의 ratio(aspect_ratio) 파라미터로 넘기므로 글에 쓰지 않는다 (2회차 채점 9) // 원문: API 문서 ratio string（可选）生成视频的宽高比 */
   const control = [
-    `画面比例${work.brief.ratio}`,
     lines.length ? `台词全部用${lang}按原文逐字说出${speech ? `，${speech}` : ''}` : '无台词',
     sfx ? `音效：${sfx}` : '', music ? `配乐：${music}` : '',
     camera ? `镜头要求：${camera}，分镜里写明的镜头照做` : '',
