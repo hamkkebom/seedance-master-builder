@@ -395,8 +395,11 @@ test('콘티 AI 자기 점검: 바꿨다고 하고 값을 안 보내면 화면�
   expect(st.chats[0].messages[0].content).toContain('[자기 점검]');
   // 2026-12-15 기록 321: look의 자세·얼룩이 그림에 박히고, 카드 한 벌에 한 장 그림을 정해 카드가 복사돼 보였다
   expect(st.chats[0].messages[0].content).toContain('[재료 글]');
-  expect(st.chats[0].messages[0].content).toContain('카드마다 앞면 그림이 서로 다르다');
+  expect(st.chats[0].messages[0].content).toContain('하나하나 겉모습(그림·무늬·표지·글자)이 서로 다르다');
   expect(st.chats[0].messages[0].content).toContain('앞선 답에서 고쳤다고 말한 것이');
+  // 범용 프로그램이다: 규칙 예시에 특정 작업의 이름이 들어가면 AI가 다른 기획에도 끌어온다
+  expect(st.chats[0].messages[0].content).toContain('[사용자 뜻이 먼저]');
+  expect(st.chats[0].messages[0].content).not.toMatch(/마담K|내담자|타로|별 카드|가온/);
   const ask = st.chats[1].messages[st.chats[1].messages.length - 1].content;
   expect(ask).toContain('[화면 확인]');
   expect(ask).toContain('바꿨다고 말했지만, 받은 값(parts·mats·brief)에는 실제로 바뀐 것이 하나도 없다');
