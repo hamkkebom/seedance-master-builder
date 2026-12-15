@@ -5446,7 +5446,7 @@ ${paramBlock}` : ''}
     subject: contentInput.subject, event: contentInput.event, scene: contentInput.scene, look: contentInput.look,
     hook: contentInput.hook, cta: contentInput.cta, constraint: contentInput.constraint, dialogfmt: contentInput.dialogfmt,
     partInfo: makerPartInfo ? { part: makerPartInfo.part, parts: makerPartInfo.parts } : null,
-    emoText, flowText: flowLine.replace(/^【[^】]+】/, ''),
+    emoText, flowText: flowLine.replace(/^【[^】]+】/, ''), emotionflow, arcTone,
     speakerLine, lineVoice, sayName: sayVerb.replace(/说$/, ''),
     speedTexts: multiSpeaker || castList.length ? [] : speaker.map(k => optVal('speaker', k)).filter(v => /语速/.test(v || '')),
     usedSpeech, usedNarration, fx, amb, mus, qText, styleText, lightText, styleLock: stylelock,
@@ -5473,7 +5473,7 @@ let promptLang = 'cn';   // 'cn' = 중국어 원문 (복사용) / 'ko' = 한국�
 const contentInput = { look:'', dialogfmt:'brace', amb:'', fx:'', emo:'', dialogmode:'say', subject:'', event:'', scene:'', dialog:'', ending:'', constraint:'', cta:'', refcount:'', hook:'', timeline:[], subjects:[] };   // ✍️ 콘텐츠 입력 (자리표시자 채움)
 
 const CN_KO_MAP = [
-  /* Happy Wan 형식의 머리말 (공식 가이드의 고급 공식 차례) */
+  /* Happy Wan 형식의 예전 머리말 (저장된 옛 글 보기용 — 지금 머리말은 translateToKorean 첫머리에서 바꾼다) */
   ['【概述】', '【개요】'], ['【参考对应】', '【참조 대응】'], ['【全局设定】', '【전체 설정】'], ['【分镜】', '【샷】'],
   /* 새 블록 제목 — 일반 단어(光线·机位)보다 먼저 치환해야 제목이 반만 번역되지 않는다 */
   ['【机位设定】', '【카메라 몸체】'],
@@ -5593,7 +5593,8 @@ const CN_KO_MAP = [
 function translateToKorean(cn) {
   /* Happy Wan 형식의 줄 머리 (Seedance 글에는 이런 줄 머리가 없어 Seedance 보기는 그대로) */
   let out = cn.replace(/镜头 (\d+)（/g, '컷 $1（')
-    .replace(/^场景：/gm, '장소: ').replace(/^主体：/gm, '주체: ').replace(/^美感：/gm, '미감: ').replace(/^全局控制：/gm, '전체 통제: ');
+    .replace(/^概要：/gm, '개요: ').replace(/^参考素材绑定$/gm, '참조 소재 연결').replace(/^整体设定$/gm, '전체 설정').replace(/^分镜设计$/gm, '샷 설계')
+    .replace(/^场景：/gm, '장소: ').replace(/^主体：/gm, '주체: ').replace(/^(?:美感|美学)：/gm, '미학: ').replace(/^全局控制：/gm, '전체 통제: ');
   CN_KO_MAP.forEach(([a, b]) => { out = out.split(a).join(b); });
   return out;
 }
@@ -6960,7 +6961,7 @@ try {
       ],
       checked: '원문 확인 2026-12-12 (중국어판 갱신 2026-12-10, 영어판 2026-12-11)',
       rules: [
-        '본문은 중국어로 써요 — 【概述】→【参考对应】→【全局设定】→【分镜】 차례',
+        '본문은 중국어로 써요 — 概要(한 문장)→参考素材绑定→整体设定(场景·主体·美学·全局控制)→分镜设计 차례, 컷 안은 주체·행동→카메라→소리',
         '한국어 대사는 줄마다 （韩语） 표시 + 한글 그대로, 뒤에 중국어 뜻풀이 （意为：…）',
         '대사 「 」, 효과음 { }, 숨·웃음 「< >」, 화면 글자 " " — Seedance와 { } 뜻이 반대예요',
         '참조는 @图片1 · @视频1 · @音频1, 모두 70개까지',
@@ -7028,8 +7029,9 @@ try {
 <script>
 (() => {
 /* 빌더가 남긴 재료(lastPromptFacts)로 Happy Wan 공식 가이드(중국어판) 형식의 글을 쓴다.
-   【概述】→【参考对应】→【全局设定】→【分镜】. 들어가는 중국어 문구는 빌더가 Seedance 글에 쓰는 것과 같고, 틀·기호만 다르다.
-   늘 붙는 문장은 없다 — 사용자가 고른 것(또는 Seedance 글에 같은 조건이 있는 것)만 쓴다.
+   공식 고급 공식(提示词 = 概要 + 参考素材绑定 + 整体设定 + 分镜设计) 차례와 낱말 그대로, 머리말은 공식 예시처럼 맨 줄로 쓴다:
+   概要：(한 문장 — 영상 종류·핵심 사건·전체 톤) → 参考素材绑定 → 整体设定(场景/主体/美学/全局控制) → 分镜设计(镜头 N（시간）주체·행동 → 카메라 → 소리).
+   늘 붙는 문장은 없다 — 사용자가 고른 것만, 공식 문형으로 쓴다. Seedance 틀에서 온 고정 문장(목소리 분리·감정 과도 등)은 옮기지 않는다 (2026-12-15 「원문대로」).
    한국어 등 중국어가 아닌 대사는 줄마다 （韩语）를 달고 한글 그대로 「」 안에 둔다 (2026-12-15 사용자 결정: 「」).
    뒤의 중국어 뜻풀이 （意为：…）는 AI 로 한 번에 옮겨 붙인다 (2026-12-15 사용자 결정) — 없거나 실패해도 글은 쓰고, 빠졌다고 알린다 */
 try {
@@ -7087,44 +7089,51 @@ try {
       return `${who || f.sayName}${tag ? `（${tag}）` : ''}${direction.length ? `［${direction.join('；')}；说］` : ''}：「${d.text}」${tail}`;
     };
 
-    /* 【分镜】 */
+    /* 分镜设计 = 主体 + 动作或事件 + 镜头控制 + 声音 (공식 차례: 누가·무엇을 → 카메라 → 대사·효과음, 끝에 다음 컷으로의 이음) */
     const cutLines = f.cuts.map((c, i) => {
       const time = c.slot ? (() => { const [a, b] = c.slot.split('-').map(Number); return `（${clock(a)}–${clock(b)}）`; })() : '';
       const head = [c.arc, c.angle, c.cam].filter(Boolean).join('，');
       const parts = [
         i === 0 && f.hook ? `开头钩子：${f.hook}。` : '',
-        head ? `${head}。` : '',
         `${c.scene}${c.emo}${c.hands}${c.ending}。`,
-        c.dialog ? `${dialogLine(c.dialog, i + 1)}。` : '',
         c.light ? `光线：${c.light}。` : '',
+        head ? `${head}。` : '',
+        c.dialog ? `${dialogLine(c.dialog, i + 1)}。` : '',
         c.sfx ? `${sfxBraces(c.sfx)}。` : '',
         c.trans || ''
       ];
-      return `镜头 ${i + 1}${time}：${parts.join('')}`;
+      return `镜头 ${i + 1}${time || '：'}${parts.join('')}`;   // 공식 예시: 镜头 1（0:00–0:10）女孩撑伞… (시간 뒤 쌍점 없음)
     });
 
-    /* 【参考对应】 */
+    /* 参考素材绑定 — 소재마다 대상 + 참고할 내용 (+ 쓰는 범위·빼는 것) */
     const refs = [];
     if (f.task === 'r2v') {
       if (f.refCount) refs.push(`参考图片共${f.refCount}张，按上传顺序为${Array.from({ length: Math.min(f.refCount, 50) }, (_, i) => `@图片${i + 1}`).join('、')}。`);
       (f.subjects || []).forEach(s => {
         const imgs = String(s.img).split(/[-至]/).map(n => parseInt(n, 10)).filter(Number.isFinite);
         const list = imgs.length === 2 && imgs[1] > imgs[0] ? Array.from({ length: imgs[1] - imgs[0] + 1 }, (_, k) => `@图片${imgs[0] + k}`) : imgs.map(n => `@图片${n}`);
-        if (list.length) refs.push(`${list.join('、')}：${s.name}${s.role ? `（${s.role}）` : ''}的外貌参考${s.aud ? `，声音参考@音频${Number(s.aud) + (f.song ? 1 : 0)}` : ''}。`);   // 노래가 @音频1 이면 인물 목소리는 한 칸씩 뒤로
+        if (list.length) refs.push(`${s.name}${s.role ? `（${s.role}）` : ''}的外貌参考${list.join('、')}${s.aud ? `，说话音色参考@音频${Number(s.aud) + (f.song ? 1 : 0)}` : ''}。`);   // 노래가 @音频1 이면 인물 목소리는 한 칸씩 뒤로
       });
-      (f.refLines || []).concat(f.refExtras || []).forEach(line => refs.push(hwRefs(stripHead(line))));
+      (f.refLines || []).concat(f.refExtras || []).forEach(line => refs.push(hwRefs(stripHead(line)).replace(/^(@(?:图片|视频|音频)\d+)\s*(?:图片|视频|音频)参考：/, '$1：')));
     }
-    if (f.task === 'fl') refs.push('@图片1作为首帧，@图片2作为尾帧。');
-    if (f.song) refs.push(`@音频1：这首歌在本段的${f.song.seconds}秒${f.song.to > f.song.from ? `（整首歌的第${f.song.from}秒到第${f.song.to}秒）` : ''}，画面情绪、剪辑点和镜头运动跟着歌走。`);
+    if (f.task === 'fl') refs.push('以@图片1为首帧，@图片2为尾帧。');
+    if (f.song) refs.push(`@音频1：本段背景音乐，用这首歌${f.song.to > f.song.from ? `的第${f.song.from}秒到第${f.song.to}秒` : ''}（共${f.song.seconds}秒），画面情绪、剪辑点和镜头运动跟着歌走。`);
 
-    /* 【全局设定】 */
+    /* 整体设定 = 场景 + 主体 + 美学 + 全局控制 */
     const scene = [f.scene, f.twText].filter(Boolean).join('，');
-    const voiceBody = f.speakerLine ? stripHead(f.speakerLine).split('\n').map(s => s.trim()).filter(Boolean).join('；').replace(/。；/g, '；') : '';
+    /* 목소리: 사람마다 음색만 (Seedance 틀의 「N 种声音彼此清晰分离，绝不混合」「全程保持该声线」 같은 고정 문장은 옮기지 않는다) */
+    const voiceBody = f.speakerLine ? stripHead(f.speakerLine).split('\n').map(s => s.trim())
+      .filter(s => s && !/声音彼此清晰分离|绝不混合/.test(s))
+      .map(s => s.replace(/\s*—\s*全程保持该声线，多个声音不混合。?$/, '').replace(/^角色\s*\d+：/, ''))
+      .join('；').replace(/。；/g, '；') : '';
     const hasDialog = f.cuts.some(c => c.dialog);
+    /* 감정은 컷마다(분경) 쓴다. 어느 컷에도 실리지 않은 감정(직접 쓴 감정·장면을 다 적은 컷)만 주체에 남겨 사용자가 고른 것이 사라지지 않게 한다 */
+    const emoLeft = f.emoText && !f.cuts.some(c => c.emo) ? stripHead(f.emoText).replace(/^整体情绪：/, '') : '';
     const subjectBits = [
-      f.look ? `${f.look}，全片保持这一外貌不变` : '',
+      f.look || '',
       voiceBody ? `人物声音：${voiceBody}` : '',
-      hasDialog && f.langValue ? `台词语言：${f.langValue}` : ''
+      hasDialog && f.langValue ? `台词语言：${f.langValue}` : '',
+      emoLeft ? `情绪：${emoLeft}` : ''
     ].filter(Boolean).map(bit => bit.replace(/[。；]+$/, ''));
     const beauty = [f.qText, f.styleText, f.lightText, f.compText, f.optLine, f.lightLock ? stripHead(f.lightLock) : '',
       f.styleLock === 'refimg' ? '风格以参考图片或视频为准' : ''].filter(Boolean);
@@ -7136,37 +7145,40 @@ try {
       : f.textgen === 'bubble' ? `角色说话时身旁出现气泡，气泡里写着与该句台词逐字一致的${tw}`
       : f.textgen === 'both' ? `画面底部显示与台词逐字一致的${tw}字幕（与音频节奏同步），同时角色身旁出现写着同一句${tw}台词的气泡` : '';
     const sound = f.song ? ['背景音乐就是@音频1这首歌，不另加其他音乐']
-      : [f.fx ? `音效：${String(f.fx).replace(/<([^<>]+)>/g, '{$1}')}` : ''   /* 꺾쇠로 적은 소리만 { } — 「자연스러운 효과음」 같은 설명은 그대로 */, f.amb, f.mus].filter(Boolean);
+      : [f.fx ? `音效：${String(f.fx).replace(/<([^<>]+)>/g, '{$1}')}` : ''   /* 꺾쇠로 적은 소리만 { } — 「자연스러운 효과음」 같은 설명은 그대로 */, f.amb,
+        f.mus ? String(f.mus).replace(/^音乐：（(.*)）$/, '音乐：$1') : ''].filter(Boolean);
+    /* 全局控制 공식 차례: 소리(음악·환경음) → 카메라 요구 → 전체에서 뺄 것(不要X / 无X, 남길 것은 함께) → 컷 사이에 같게 둘 것 */
     const control = [
       ...sound,
       f.camBody ? stripHead(f.camBody).replace(/^机位设定：?/, '机位：') : '',
       f.micro ? `表演：${stripHead(f.micro)}` : '',
       f.cutLine ? stripHead(f.cutLine) : '',
-      f.usedSpeech ? '说话人物口型与台词对齐' : '',
-      f.usedNarration && !f.usedSpeech ? '旁白为画外音，画面内人物不开口' : '',
-      f.usedNarration && f.usedSpeech ? '旁白为画外音，此时画面内人物不开口' : '',
       textHw,
-      f.textgen === 'none' ? '不生成任何文字或字幕' : (textHw ? '除上述画面文字外，不生成其他文字或字幕' : ''),
-      f.noMusic ? '不要背景音乐，只保留环境音和动作音' : (f.negAudioLine || ''),
-      f.styleExclude ? `不要出现这些风格：${f.styleExclude}` : '',
-      f.constraint || ''
+      f.textgen === 'none' ? '无字幕，不要画面文字' : (textHw ? '除上述画面文字外，不要其他文字或字幕' : ''),
+      f.noMusic ? '不要BGM，保留环境音和动作音' : (f.negAudioLine || ''),
+      f.styleExclude ? `不要这些风格：${f.styleExclude}` : '',
+      f.constraint || '',
+      f.look ? '人物外貌全片保持一致' : ''
     ].filter(Boolean).map(s => s.replace(/[。；]+$/, ''));
     const global = [
       scene ? `场景：${scene}。` : '',
       subjectBits.length ? `主体：${subjectBits.join('；')}。` : '',
-      beauty.length ? `美感：${beauty.map(s => s.replace(/[。；]+$/, '')).join('，')}。` : '',
+      beauty.length ? `美学：${beauty.map(s => s.replace(/[。；]+$/, '')).join('，')}。` : '',
       control.length ? `全局控制：${control.join('；')}。` : ''
     ].filter(Boolean);
 
-    /* 【概述】 */
-    const overview = `【概述】${f.genreVal ? `${f.genreVal}，` : ''}${f.seconds ? `${f.seconds}秒` : ''}短视频：${subject}，${f.partInfo ? `全片故事是${event}。本段是全片${f.partInfo.parts}段中的第${f.partInfo.part}段，只拍下面镜头里的内容` : event}。${f.emoText || ''}${f.flowText || ''}`;
+    /* 概要 — 공식: 「用一句话写清视频类型、核心事件和整体调性」. 한 문장이 되게 사용자 글 속 마침표는 쉼표로 바꾼다.
+       톤은 사용자가 고른 감정 흐름에서만 (감정 표현 문장은 컷으로 간다) */
+    const oneClause = text => String(text || '').trim().replace(/[。！？；，\s]+$/, '').replace(/[。！？]+/g, '，');
+    const tone = f.emotionflow && f.emotionflow !== 'none' ? (f.arcTone ? `整体调性${f.arcTone}` : '情绪随剧情逐步转变') : '';
+    const overview = `概要：一段${f.seconds ? `${f.seconds}秒` : ''}${oneClause(f.genreVal)}短视频，${oneClause(subject)}，${f.partInfo ? `全片故事是${oneClause(event)}，本段是全片${f.partInfo.parts}段中的第${f.partInfo.part}段，只拍下面分镜里的内容` : oneClause(event)}${tone ? `，${tone}` : ''}。`;
 
     const blocks = [
       usedDirection ? '［］内为表演提示，只朗读「」内的台词。' : '',
       overview,
-      refs.length ? `【参考对应】\n${refs.join('\n')}` : '',
-      global.length ? `【全局设定】\n${global.join('\n')}` : '',
-      `【分镜】\n${cutLines.join('\n')}`,
+      refs.length ? `参考素材绑定\n${refs.join('\n')}` : '',
+      global.length ? `整体设定\n${global.join('\n')}` : '',
+      `分镜设计\n${cutLines.join('\n')}`,
       f.songLyrics && f.songLyrics.length ? `【歌曲】歌词与时间（只用来理解情绪和节奏，不生成字幕）：\n${f.songLyrics.join('\n')}` : ''
     ].filter(Boolean);
     let out = tidy(blocks.join('\n') + '\n');
@@ -17272,7 +17284,7 @@ function withoutSongLines(prompt) {
   return String(prompt || '').split('\n').filter(line => !line.startsWith('【参考素材】音频1') && !line.startsWith('@音频1：'))
     .map(line => (line.startsWith('【声音】') && line.includes('音频1') ? '【声音】不加背景音乐（之后会另外配上这首歌）。'
       : line.startsWith('全局控制：') ? line.replace('背景音乐就是@音频1这首歌，不另加其他音乐', '不加背景音乐（之后会另外配上这首歌）') : line))
-    .filter((line, i, all) => !(line === '【参考对应】' && (i + 1 >= all.length || all[i + 1].startsWith('【') || !all[i + 1].trim())))   // 노래 줄만 있던 Happy Wan 참조 묶음은 머리도 뺀다
+    .filter((line, i, all) => !((line === '参考素材绑定' || line === '【参考对应】') && (i + 1 >= all.length || all[i + 1].startsWith('【') || !all[i + 1].trim() || all[i + 1] === '整体设定' || all[i + 1] === '分镜设计')))   // 노래 줄만 있던 Happy Wan 참조 묶음은 머리도 뺀다 (옛 머리 【参考对应】 포함)
     .join('\n');
 }
 /* 앞 편 참고 영상(视频1)을 프롬프트에 알린다 — 노래(音频1) 줄이 있으면 그 줄 앞에, 없으면 생성 목표 다음 줄에.
@@ -17285,12 +17297,16 @@ function withPrevLine(prompt, n, seconds) {
     ? `视频1是第${n}段成片的最后${seconds}秒。本段接在视频1之后，人物长相与视频1一致，服装、场景、光线和天气按本段描述，不重复视频1里的镜头。`
     : `视频1是第${n}段成片的最后${seconds}秒。本段紧接视频1的最后一个画面继续，人物、服装、发型、场景、光线和天气与视频1一致，不重复视频1里的镜头。`;
   const lines = text.split('\n');
-  /* Happy Wan 글: 공식 순서를 지켜 【参考对应】 묶음 첫 줄에 @视频1 로 (묶음이 없으면 【概述】 바로 뒤에 만든다) */
-  if (lines.some(row => row.startsWith('【概述】')) && lines.some(row => row.startsWith('【分镜】'))) {
+  /* Happy Wan 글: 공식 순서를 지켜 参考素材绑定 묶음 첫 줄에 @视频1 로 (묶음이 없으면 概要 바로 뒤에 만든다).
+     전에 저장한 옛 머리(【概述】【参考对应】【分镜】) 글도 같은 자리에 */
+  const hwNew = lines.some(row => row.startsWith('概要：')) && lines.includes('分镜设计');
+  const hwOld = lines.some(row => row.startsWith('【概述】')) && lines.some(row => row.startsWith('【分镜】'));
+  if (hwNew || hwOld) {
+    const [sumHead, refHead] = hwNew ? ['概要：', '参考素材绑定'] : ['【概述】', '【参考对应】'];
     const hwLine = `@视频1：${line.replace(/^视频1是/, '').replace(/视频1/g, '@视频1')}`;
-    const head = lines.findIndex(row => row === '【参考对应】');
+    const head = lines.findIndex(row => row === refHead);
     if (head >= 0) lines.splice(head + 1, 0, hwLine);
-    else lines.splice(lines.findIndex(row => row.startsWith('【概述】')) + 1, 0, '【参考对应】', hwLine);
+    else lines.splice(lines.findIndex(row => row.startsWith(sumHead)) + 1, 0, refHead, hwLine);
     return lines.join('\n');
   }
   if (text.includes('【参考素材】音频1')) return text.replace('【参考素材】音频1', `【参考素材】${line}音频1`);

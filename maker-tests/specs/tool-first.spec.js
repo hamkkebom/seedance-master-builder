@@ -69,7 +69,7 @@ test('처음 쓰는 사람은 Happy Wan으로 시작한다 (2026-12-15 기본) �
   expect(await page.evaluate(() => [getMakerTool(), localStorage.getItem('seedance.videoTool.v1')])).toEqual(['happy_wan', null]);   // 기본값일 뿐 — 저장하지 않는다
   /* 첫 화면의 글도 Happy Wan 형식 */
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  expect(await page.evaluate(() => [lastPromptTool, lastPromptCn.includes('【分镜】'), lastPromptCn.includes('【任务类型】')])).toEqual(['happy_wan', true, false]);
+  expect(await page.evaluate(() => [lastPromptTool, lastPromptCn.includes('\n分镜设计\n'), lastPromptCn.includes('【任务类型】')])).toEqual(['happy_wan', true, false]);
   await pickTool(page, 'seedance_2_5');
   await expect(page.locator('#toolPicker .tp-btn[data-tool="seedance_2_5"]')).toHaveAttribute('aria-checked', 'true');
   expect(await page.evaluate(() => localStorage.getItem('seedance.videoTool.v1'))).toBe('seedance_2_5');
@@ -129,7 +129,7 @@ test('만들기 창(처음 쓰는 사람): Happy Wan을 아는 도우미면 Happ
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden();
   expect(sent.generate.body.model).toBe('happy_wan');
-  expect(sent.generate.body.prompt).toContain('【分镜】');
+  expect(sent.generate.body.prompt).toContain('\n分镜设计\n');
   const html = readFileSync(MAKER_FILE, 'utf8');
   expect(html).toContain("if (dlg && dlg.dataset.mode === 'finalize') return DEFAULT_MODEL.id;");
   expect(html).toContain('const DEFAULT_MODEL = VIDEO_MODELS[0];');
@@ -381,9 +381,10 @@ test('Happy Wan 글: 공식 고급 공식 차례 · 시간 붙은 컷 머리 · 
   await fillSaju(page);
   const r = await writeAs(page, 'happy_wan');
   expect(r.tool).toBe('happy_wan');
-  for (const head of ['【概述】', '【全局设定】', '【分镜】']) expect(r.text).toContain(head);
+  for (const head of ['概要：', '\n整体设定\n', '\n分镜设计\n']) expect(r.text).toContain(head);
+  for (const head of ['【概述】', '【全局设定】', '【分镜】']) expect(r.text).not.toContain(head);
   for (const head of ['【任务类型】', '【负向控制】', '【生成目标】', '【声音】']) expect(r.text).not.toContain(head);
-  expect(r.text).toMatch(/镜头 1（0:00–0:0\d）：/);
+  expect(r.text).toMatch(/镜头 1（0:00–0:0\d）[^：]/);
   expect((r.text.match(/^镜头 \d+/gm) || []).length).toBe((r.seedance.match(/^镜头 \d+/gm) || []).length);
   await expect(page.locator('#formatChip')).toHaveText('✍️ Happy Wan 형식');
 });
@@ -447,7 +448,7 @@ test('Happy Wan 노래 편: @音频1 · 가사 시간 목록 · 얼굴·입·립
     setMakerTool('happy_wan', { source: 'picker' }); renderPrompt();
     return lastPromptCn;
   });
-  expect(text).toContain('@音频1：这首歌在本段的30秒（整首歌的第12秒到第42秒）');
+  expect(text).toContain('@音频1：本段背景音乐，用这首歌的第12秒到第42秒（共30秒）');
   expect(text).toContain('背景音乐就是@音频1这首歌');
   expect(text).toMatch(/\[0-\d+秒\] 노을 진 거리/);
   expect(text).toContain('本段是全片2段中的第1段');
@@ -520,14 +521,14 @@ test('격리: Happy Wan 쓰기 조각이 고장 나면 Seedance 글 + 경고 띠
   await expect(page.locator('#formatChip')).toContainText('Seedance 형식');
 });
 
-test('Happy Wan: 한국어 보기에서 【개요】【전체 설정】【샷】이 보이고, 채우지 않은 자리 경고도 그 글에서 뜬다', async ({ page }) => {
+test('Happy Wan: 한국어 보기에서 개요·전체 설정·샷 설계가 보이고, 채우지 않은 자리 경고도 그 글에서 뜬다', async ({ page }) => {
   await openMaker(page);
   await page.evaluate(() => { applySelection({ axes: { task: ['t2v'], duration: ['10s'] } }); setMakerTool('happy_wan', { source: 'picker' }); renderPrompt(); });
   expect(await page.evaluate(() => lastPromptCn)).toContain('<主体>');
   await expect(page.locator('#placeholderWarn')).toContainText('주체');
   const ko = await page.evaluate(() => { document.getElementById('ci_scene').value = '白天的客厅'; renderPrompt(); return translateToKorean(lastPromptCn); });
   expect(ko).toContain('장소: 白天的客厅');
-  for (const head of ['【개요】', '【전체 설정】', '【샷】']) expect(ko).toContain(head);
+  for (const head of ['개요: ', '\n전체 설정\n', '\n샷 설계\n']) expect(ko).toContain(head);
 });
 
 test('Happy Wan 뜻풀이: AI 로 대사를 한 번에 옮겨 （意为：…）를 붙이고, AI 가 실패하면 뜻풀이 없이 쓰고 빠졌다고 알린다', async ({ page }) => {
@@ -616,7 +617,7 @@ test('만들기 창: Seedance로 쓴 글에 Happy Wan을 고르면 「다시 쓸
   expect(await page.evaluate(() => getMakerTool())).toBe('seedance_2_5');
 });
 
-test('만들기 창: 「✍️ 다시 쓰기」면 Happy Wan 형식(【分镜】)으로 보내고 헤더 도구도 Happy Wan이 된다', async ({ page }) => {
+test('만들기 창: 「✍️ 다시 쓰기」면 Happy Wan 형식(分镜设计)으로 보내고 헤더 도구도 Happy Wan이 된다', async ({ page }) => {
   await chooseSeedance(page);   // Seedance 를 골라 둔 사람 (기본 도구는 Happy Wan — 2026-12-15)
   let sent;
   await openWebMaker(page, async () => { sent = await fakeHelper(page); });
@@ -629,7 +630,7 @@ test('만들기 창: 「✍️ 다시 쓰기」면 Happy Wan 형식(【分镜】
   await expect(page.locator('#hfGo')).toBeEnabled();
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden();
-  expect(sent.generate.body.prompt).toContain('【分镜】');
+  expect(sent.generate.body.prompt).toContain('\n分镜设计\n');
   expect(sent.generate.body.prompt).not.toContain('【任务类型】');
   expect(await page.evaluate(() => [getMakerTool(), lastPromptTool])).toEqual(['happy_wan', 'happy_wan']);
   await expect(page.locator('#toolPicker .tp-btn[data-tool="happy_wan"]')).toHaveAttribute('aria-checked', 'true');
@@ -660,7 +661,7 @@ test('편 여러 개: 만들기 창에서 Happy Wan으로 다시 쓰면 모든 �
   await pickModel(page, 'happy_wan');
   await expect(page.locator('#hfGo')).toBeDisabled();
   await page.click('#hfRetool button:has-text("다시 쓰기")');
-  const parts = (await partsNow(page)).map(([tool, prompt], i) => [tool, prompt.includes('【分镜】'), prompt.includes(`${i + 1}편 첫 대사예요`)]);
+  const parts = (await partsNow(page)).map(([tool, prompt], i) => [tool, prompt.includes('\n分镜设计\n'), prompt.includes(`${i + 1}편 첫 대사예요`)]);
   expect(parts).toEqual([['happy_wan', true, true], ['happy_wan', true, true]]);
   /* 저장본에도 남는다 (새로 고쳐도 Happy Wan 편) */
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession')).parts.map(p => p.tool))).toEqual(['happy_wan', 'happy_wan']);
@@ -703,7 +704,7 @@ test('헤더에서 도구를 바꾸면 마무리한 편이 있을 때 「편도 
   await expect(page.locator('#toolAsk')).toHaveCount(0);
   await pickTool(page, 'happy_wan');
   await page.locator('#toolAsk button', { hasText: '다시 쓰기' }).click();
-  expect((await saved()).map(([tool, prompt]) => [tool, prompt.includes('【分镜】')])).toEqual([['happy_wan', true], ['happy_wan', true]]);
+  expect((await saved()).map(([tool, prompt]) => [tool, prompt.includes('\n分镜设计\n')])).toEqual([['happy_wan', true], ['happy_wan', true]]);
 });
 
 test('대화 기록: 만들기 이벤트에 prompt_tool 과 model 이 함께 남는다 (형식과 모델이 다른 「그대로 보내기」도 보인다)', async ({ page }) => {
@@ -790,25 +791,29 @@ const glossRoute = (page, state) => page.route('https://api.deepseek.com/**', as
 });
 const partSigOf = part => { let h = 5381; const s = `${part.seconds}|${part.prompt}`; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return `${part.n}:${h}`; };
 
-test('편 이어 만들기: Happy Wan 2편은 공식 차례를 지켜 【参考对应】 첫 줄에 @视频1 · 노래 줄만 있던 참조 묶음은 머리도 뺀다', () => {
+test('편 이어 만들기: Happy Wan 2편은 공식 차례를 지켜 参考素材绑定 첫 줄에 @视频1 · 노래 줄만 있던 참조 묶음은 머리도 뺀다', () => {
   const withPrevLine = resultFn('const PART_CHANGE_RE', '/* 결과 탭 위의 한 줄', 'withPrevLine');
   const withoutSongLines = resultFn('function withoutSongLines', '/* 앞 편 참고 영상', 'withoutSongLines');
-  const hw = '【概述】30秒短视频：女孩在雨中等人。\n【参考对应】\n@音频1：这首歌在本段的30秒。\n【全局设定】\n场景：雨中的街道。\n【分镜】\n镜头 1（0:00–0:05）：女孩撑伞。\n';
+  const hw = '概要：一段30秒短视频，女孩在雨中等人。\n参考素材绑定\n@音频1：本段背景音乐（共30秒）。\n整体设定\n场景：雨中的街道。\n分镜设计\n镜头 1（0:00–0:05）女孩撑伞。\n';
   const out = withPrevLine(hw, 1, 15).split('\n');
-  expect(out[0].startsWith('【概述】')).toBe(true);
-  expect(out[1]).toBe('【参考对应】');
+  expect(out[0].startsWith('概要：')).toBe(true);
+  expect(out[1]).toBe('参考素材绑定');
   expect(out[2]).toMatch(/^@视频1：第1段成片的最后15秒。本段紧接@视频1的最后一个画面继续/);
   expect(out.join('\n')).not.toContain('【参考素材】');
-  /* 참조 묶음이 없으면 【概述】 바로 뒤에 만든다 */
-  const bare = withPrevLine('【概述】短视频。\n【分镜】\n镜头 1（0:00–0:05）：女孩。', 1, 15).split('\n');
-  expect(bare.slice(0, 3).map(l => l.slice(0, 6))).toEqual(['【概述】短视', '【参考对应】', '@视频1：第']);
+  /* 참조 묶음이 없으면 概要 바로 뒤에 만든다 */
+  const bare = withPrevLine('概要：一段短视频。\n分镜设计\n镜头 1（0:00–0:05）女孩。', 1, 15).split('\n');
+  expect(bare.slice(0, 3).map(l => l.slice(0, 6))).toEqual(['概要：一段短', '参考素材绑定', '@视频1：第']);
+  /* 전에 저장한 옛 머리(【概述】【参考对应】【分镜】) 글도 같은 자리에 */
+  const old = withPrevLine('【概述】短视频。\n【分镜】\n镜头 1（0:00–0:05）：女孩。', 1, 15).split('\n');
+  expect(old.slice(0, 3).map(l => l.slice(0, 6))).toEqual(['【概述】短视', '【参考对应】', '@视频1：第']);
   /* Seedance 글은 예전 그대로 */
   expect(withPrevLine('【生成目标】一段MV\n镜头 1(0-5秒)：女孩。', 1, 15).split('\n')[1]).toMatch(/^【参考素材】视频1是第1段/);
-  /* 노래를 못 붙이면 @音频1 줄을 빼고, 비어 버린 【参考对应】 머리도 뺀다 */
+  /* 노래를 못 붙이면 @音频1 줄을 빼고, 비어 버린 参考素材绑定 머리도 뺀다 */
   const noSong = withoutSongLines(hw);
   expect(noSong).not.toContain('@音频1');
-  expect(noSong).not.toContain('【参考对应】');
-  expect(noSong).toContain('【全局设定】');
+  expect(noSong).not.toContain('参考素材绑定');
+  expect(noSong).toContain('整体设定');
+  expect(withoutSongLines('【概述】短视频。\n【参考对应】\n@音频1：这首歌。\n【全局设定】\n场景：街道。')).not.toContain('【参考对应】');
 });
 
 test('Happy Wan 쓰기 고침: 전체 효과음 {…} · 말하는 사람 없으면 대명사 대신 说话人 + 메모 · 지도2는 그대로 · 사진 50장 · 노래 있으면 목소리 @音频2 · 【歌曲】 메모', async ({ page }) => {
@@ -831,7 +836,7 @@ test('Happy Wan 쓰기 고침: 전체 효과음 {…} · 말하는 사람 없으
   expect(r.text).toContain('@图片40');
   expect(r.text).toContain('女孩看着地图2号线和插图3');
   expect(r.text).not.toContain('地@图片');
-  expect(r.text).toContain('@图片1：女孩的外貌参考，声音参考@音频2');
+  expect(r.text).toContain('女孩的外貌参考@图片1，说话音色参考@音频2');
   expect(r.notes).toContain('【歌曲】(가사와 시간) 묶음은 공식 순서에 없는');
   /* 노래가 없으면 전체 효과음이 { } 로 */
   const g = await page.evaluate(() => { const f = JSON.parse(JSON.stringify(lastPromptFacts)); f.fx = '<门铃声><脚步声>'; return window.SeedanceHappyWan.write(f).text; });
@@ -944,7 +949,7 @@ test('편 다시 쓰기: 키가 없으면 「N편에 뜻풀이가 빠졌어요�
   await box(2).uncheck();
   await pickModel(page, 'happy_wan');
   await page.click('#hfRetool button:has-text("다시 쓰기")');
-  expect((await partsNow(page)).every(([tool, prompt]) => tool === 'happy_wan' && prompt.includes('【分镜】'))).toBe(true);
+  expect((await partsNow(page)).every(([tool, prompt]) => tool === 'happy_wan' && prompt.includes('\n分镜设计\n'))).toBe(true);
   await expect(page.locator('#hfPartsList .hf-part').nth(0)).toContainText('접수함');
   await expect(box(1)).not.toBeChecked();
   await expect(box(2)).not.toBeChecked();
