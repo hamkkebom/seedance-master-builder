@@ -739,6 +739,20 @@ test('기획 규칙: Happy Wan 조각엔 45초 · Seedance 조각엔 30초와 �
   }
 });
 
+/* 2026-12-15 「무조건 원문을 기반으로 기획」: Happy Wan 조각은 공식 가이드의 쓰는 법으로 기획하게 한다 — 줄마다 원문 자리 주석 */
+test('기획 규칙: Happy Wan 조각은 공식 가이드대로(고급 공식·박자·컷 시간·카메라·감정·대사·소리·금지·같게 둘 것·참조) — Seedance·MAGI-2 조각엔 없다', async ({ page }) => {
+  await openMaker(page);
+  const r = await page.evaluate(() => ({ wan: window.SeedancePlanningRules('happy_wan'), sd: window.SeedancePlanningRules('seedance_2_5'), magi: window.SeedancePlanningRules('magi_2') }));
+  const official = ['概要 → 参考素材绑定 → 整体设定(场景·主体·美学·全局控制) → 分镜设计', '박자(관객이 느끼는 변화 한 번', '빈틈없이 이어 붙이고', '화면 크기 + 움직임', '보이는 반응 한두 개',
+    '감정과 세기 / 말투와 의도 / 빠르기 / 크기', '입을 맞추지 않고', '한국어 숫자는 없다', '어디서 나는지와 언제', '들어오고 나가는 때', '남길 것도 함께', '같은 이름으로', '고정된 물건을 기준으로',
+    '대상 + 참고할 내용 + 쓰는 범위', '느슨한 안내', '엄격한 기준', '25,000자', '4~45초'];
+  for (const word of official) { expect(r.wan, word).toContain(word); expect(r.sd).not.toContain(word); expect(r.magi).not.toContain(word); }
+  /* 원문 자리 주석이 규칙 줄마다 있다 */
+  const html = readFileSync(MAKER_FILE, 'utf8');
+  const block = html.slice(html.indexOf('  happy_wan: ['), html.indexOf("].join('\\n')", html.indexOf('  happy_wan: [')));
+  expect((block.match(/\/\/ 원문: p\d_[a-z_]+\.txt/g) || []).length).toBeGreaterThanOrEqual(12);
+});
+
 test('기획 규칙: 도구를 바꾸면 다음 요청의 시스템 프롬프트가 바뀌고, 컨텍스트에 「영상 도구:」 줄이 있다', async ({ page }) => {
   await chooseSeedance(page);   // Seedance 를 골라 둔 사람 (기본 도구는 Happy Wan — 2026-12-15)
   await openMaker(page);

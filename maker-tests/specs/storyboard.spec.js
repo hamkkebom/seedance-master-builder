@@ -70,7 +70,7 @@ async function fakeAI(page, { chat = [], audits = [], writer = null } = {}) {
     const system = body.messages[0].content;
     let answer;
     if (system.includes('빈 구간을 찾는 점검자')) { calls.audit.push(body); answer = audits[calls.audit.length - 1] || { gaps: [] }; }
-    else if (system.includes('프롬프트의 재료를 영어로')) { calls.writer.push(body); answer = writer(JSON.parse(body.messages[1].content), calls.writer.length); }
+    else if (system.includes('프롬프트의 재료를 중국어로')) { calls.writer.push(body); answer = writer(JSON.parse(body.messages[1].content), calls.writer.length); }
     else { calls.chat.push(body); answer = chat[calls.chat.length - 1]; }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(answer) } }] }) });
   });
@@ -95,11 +95,11 @@ const PART2 = { no: 2, title: '손녀의 목소리', story: '손녀 목소리를
 const PART2_FIXED = { ...PART2, shots: [PART2.shots[0], { from: 5, to: 9, what: '순자가 창가로 걸어간다.', says: [] }, { from: 9, to: 12, what: '순자가 창가에서 웃는다.', says: [{ who: '순자', text: '밥은 먹었고?' }] }] };
 /* 프롬프트 재료 — 대사 번호표를 그대로 쓴다 (마지막 샷 hold 는 2026-12-15 자유 기획 결정으로 요구하지 않는다) */
 const goodWriter = input => ({
-  grade: `a ${input.part.sec}-second scene from a theatrical 3D animated feature film`, arc: 'Loneliness turns into warm surprise.',
-  refs: input.materials.map(m => ({ name: m.name, en: m.name === '순자' ? 'Sunja, a Korean grandmother in her early seventies; low warm voice' : m.name === '휴대폰' ? 'the phone, an old white smartphone' : 'the living room of an old apartment' })),
-  absent: input['다른 편에만 나오는 재료'], overall: 'Sunja answers a call from her granddaughter.',
-  shots: input.part.shots.map((shot, i, all) => ({ from: shot.from, to: shot.to, cut: i ? 'hard cut' : '', text: `Sunja acts.${shot.says.map(line => ` Sunja says (softly): "${line.tag}"`).join('')}` })),
-  sfx: 'A phone buzzing on a wooden table.', music: 'A soft piano enters at the end.'
+  grade: `一段${input.part.sec}秒的三维动画电影场景`, arc: '孤独转为温暖的惊喜。',
+  refs: input.materials.map(m => (m.name === '순자' ? { name: m.name, zh: '顺子', look: '七十出头的韩国奶奶，声音低沉温暖' } : m.name === '휴대폰' ? { name: m.name, zh: '手机', look: '旧的白色智能手机' } : { name: m.name, zh: '客厅', look: '老公寓的客厅' })),
+  absent: input['다른 편에만 나오는 재료'], overall: '顺子接到孙女的电话。',
+  shots: input.part.shots.map((shot, i, all) => ({ from: shot.from, to: shot.to, cut: i ? '硬切' : '', text: `顺子的动作。${shot.says.map(line => `顺子（韩语）［轻柔；说］：「${line.tag}」`).join('')}` })),
+  sfx: '手机在木桌上震动', music: '结尾轻柔钢琴淡入'
 });
 
 test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 콘티 → 프롬프트를 단계마다 확인하며 넘어간다', async ({ page }) => {
@@ -213,28 +213,29 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   await expect(page.locator('#sbGo')).toHaveText('✓ 콘티 확인 — 프롬프트로');
   await page.click('#sbGo');
 
-  /* 5 프롬프트 — 뼈대 7단, 대사는 글자 그대로, 영상에는 재료 그림만 */
+  /* 5 프롬프트 — 공식 고급 공식 차례(概要→参考素材绑定→整体设定→分镜设计), 대사는 글자 그대로, 영상에는 재료 그림만 */
   await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('5프롬프트');
   await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (2편)' }).click();
   await expect(page.locator('#sbStage .sb-prompt em', { hasText: '점검 통과' })).toHaveCount(2);
   const p1 = await page.locator('#sbStage .sb-prompt[data-part="1"] textarea').inputValue();
   const p2 = await page.locator('#sbStage .sb-prompt[data-part="2"] textarea').inputValue();
-  const order = ['a 12-second scene from a theatrical 3D animated feature film, 16:9. Loneliness turns into warm surprise.', 'Reference images:', 'never copy the pose, layout or plain background of a reference image', 'Choose all camera angles, framing and blocking yourself like a film director', 'Overall: Sunja answers a call', 'Shot 1 [0-4s]:', 'Shot 3 [8-12s] (hard cut):', 'Sound: All dialogue is spoken in Korean exactly as written'];
+  const order = ['概要：一段12秒的三维动画电影场景，顺子接到孙女的电话，孤独转为温暖的惊喜。\n', '\n参考素材绑定\n', '顺子的外貌参考@图片1，只参考外貌，不参考原图的姿势、构图和纯色背景。', '\n整体设定\n', '主体：顺子：七十出头的韩国奶奶，声音低沉温暖；', '全局控制：画面比例16:9；台词全部用韩语按原文逐字说出；音效：手机在木桌上震动；配乐：结尾轻柔钢琴淡入。', '\n分镜设计\n', '镜头 1（0:00–0:04）顺子的动作。', '镜头 3（0:08–0:12）以硬切转入。'];
   order.reduce((at, piece) => { const next = p1.indexOf(piece, at); expect(next, piece).toBeGreaterThan(-1); return next; }, 0);
-  expect(p1).toContain('Image 1 is only the appearance of Sunja, a Korean grandmother in her early seventies; low warm voice.');
-  expect(p1).toContain('Sunja says (softly): "여보세요…"');
+  expect(p1.split('\n')[0].slice(0, -1)).not.toMatch(/[。！？]/);               // 概要은 한 문장
+  for (const old of ['Reference images:', 'Overall:', 'Shot 1 [', 'Sound:', 'Choose all camera angles']) expect(p1).not.toContain(old);
+  expect(p1).toContain('顺子（韩语）［轻柔；说］：「여보세요…」');
   expect(p1).not.toContain('{L1}');
-  expect(p1).not.toContain('previous scene');
-  expect(p1).not.toContain('Must not appear');                                 // 없어야 할 것이 없으면 그 줄도 없다
+  expect(p1).not.toContain('上一段成片');
+  expect(p1).not.toContain('不要出现');                                         // 없어야 할 것이 없으면 그 말도 없다
   /* 기획과 상관없이 늘 붙던 문장은 기본 출력에 없다 (2026-12-15 자유 기획 결정 D2) */
   for (const forced of ['seen from the front', 'completely blank', 'no on-screen text', 'natural room sounds', 'lips move only']) { expect(p1).not.toContain(forced); expect(p2).not.toContain(forced); }
-  expect(p2).toContain('Image 1 is the last frame of the previous scene: start from exactly this frame');   // 편 이음
-  expect(p2).toContain('Image 2 is only the appearance of Sunja');
-  expect(p2).toContain('Must not appear: 거실.');                               // 2편에 안 나오는 재료
-  expect(p2).toContain('"아이고, 우리 강아지!"');
-  expect(p2).toContain('"밥은 먹었고?"');
+  expect(p2).toContain('@图片1：上一段成片的最后一帧。本段从这一帧开始');   // 편 이음
+  expect(p2).toContain('顺子的外貌参考@图片2');
+  expect(p2).toContain('不要出现：거실。');                                     // 2편에 안 나오는 재료
+  expect(p2).toContain('「아이고, 우리 강아지!」');
+  expect(p2).toContain('「밥은 먹었고?」');
   expect(JSON.parse(ai.writer[0].messages[1].content).part.shots[2].says[0]).toEqual({ who: '순자', tag: '{L1}', text: '여보세요…' });
-  await expect(page.locator('#sbStage .sb-prompt[data-part="2"]')).toContainText('붙일 그림: Image 1 1편의 마지막 장면 · Image 2 순자 (인물) · Image 3 휴대폰 (소품)');
+  await expect(page.locator('#sbStage .sb-prompt[data-part="2"]')).toContainText('붙일 그림: @图片1 1편의 마지막 장면 · @图片2 순자 (인물) · @图片3 휴대폰 (소품)');
   await expect(page.locator('#sbGo')).toHaveText('✓ 프롬프트 확인 — 한 편 시험으로');
   await expect(page.locator('#sbGo')).toBeEnabled();
   await expect(page.locator('#sbSteps li[data-state="done"]')).toHaveCount(4);   // 1~4단계 (5단계는 지금 보는 단계)
@@ -259,7 +260,7 @@ test('콘티 탭: 프롬프트가 점검에 걸리면 무엇이 틀렸는지 보
   await fakeHelper(page);
   const ai = await fakeAI(page, { writer: (input, n) => {
     const out = goodWriter(input);
-    if (n === 1) { out.shots[2].text = 'Sunja lifts the phone and answers.'; out.shots[1].cut = 'fade to black'; delete out.shots[2].cut; }   // 대사 번호표가 빠졌다 (전환은 무엇이든·비어도 된다)
+    if (n === 1) { out.shots[2].text = '顺子拿起手机接听。'; out.shots[1].cut = '黑场过渡'; delete out.shots[2].cut; }   // 대사 번호표가 빠졌다 (전환은 무엇이든·비어도 된다)
     return out;
   } });
   await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
@@ -272,7 +273,7 @@ test('콘티 탭: 프롬프트가 점검에 걸리면 무엇이 틀렸는지 보
   const card = page.locator('#sbStage .sb-prompt[data-part="1"]');
   await expect(card).toContainText('점검 1건');
   await expect(card.locator('.sb-issues li')).toHaveText(['대사 1번(「여보세요…」)이 빠졌어요']);   // 마지막 샷 hold·전환 셋 중 하나는 더 요구하지 않는다
-  expect(await card.locator('textarea').inputValue()).toContain('Shot 2 [4-8s] (fade to black):');
+  expect(await card.locator('textarea').inputValue()).toContain('镜头 2（0:04–0:08）以黑场过渡转入。');
   await expect(page.locator('#sbGo')).toBeDisabled();
   /* 다시 누르면 걸린 편만 다시 쓴다 */
   await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (1편)' }).click();
@@ -344,7 +345,7 @@ test('콘티 탭: 편에 나오는 재료가 너무 많으면 이야기 단계�
     return { many, text: made.text, issues: made.issues };
   }, { brief: BRIEF, part: PART1 });
   expect(out.many).toContain('1편에 나오는 재료가 9개예요 — 한 편에 8개까지라, 그 편에 꼭 나오는 것만 남겨 주세요');
-  expect(out.text).toContain('Shot 1 [0-4s]: a');
+  expect(out.text).toContain('镜头 1（0:00–0:04）a');
   expect(out.text).not.toContain('NaN');
   expect(out.issues).toContain('샷 1의 시간이 이야기와 달라요');
 });
@@ -420,7 +421,7 @@ test('콘티 탭: 한 편 시험 → 편별 생성 — 값을 확인받고 만�
   await expect.poll(() => sent.videos.length).toBe(1);
   expect(asked[0]).toContain('1편 영상을 만들까요?');
   expect(asked[0]).toContain('Happy Wan · 12초 · 16:9 · 720p');
-  expect(asked[0]).toContain('붙이는 그림 3장: Image 1 순자 (인물), Image 2 휴대폰 (소품), Image 3 거실 (장소)');
+  expect(asked[0]).toContain('붙이는 그림 3장: @图片1 순자 (인물), @图片2 휴대폰 (소품), @图片3 거실 (장소)');
   expect(asked[0]).toContain('약 150 크레딧');
   expect(sent.videoCosts[0]).toEqual({ model: 'happy_wan', duration: '12', aspect_ratio: '16:9', resolution: '720p', generate_audio: 'true', images: '3' });
   expect(sent.videos[0]).toMatchObject({ model: 'happy_wan', prompt: 'PROMPT 1', duration: 12, aspect_ratio: '16:9', resolution: '720p', generate_audio: true, draft: false, frames: false });
@@ -437,7 +438,7 @@ test('콘티 탭: 한 편 시험 → 편별 생성 — 값을 확인받고 만�
   await expect(vcard(page, 1)).toContainText('합격 취소');
   await vcard(page, 2).locator('button', { hasText: '2편 만들기' }).click();
   await expect.poll(() => sent.videos.length).toBe(2);
-  expect(asked[1]).toContain('붙이는 그림 3장: Image 1 1편의 마지막 장면, Image 2 순자 (인물), Image 3 휴대폰 (소품)');
+  expect(asked[1]).toContain('붙이는 그림 3장: @图片1 1편의 마지막 장면, @图片2 순자 (인물), @图片3 휴대폰 (소품)');
   expect(sent.videos[1].prompt).toBe('PROMPT 2');
   expect(sent.videos[1].images).toHaveLength(3);
   expect(sent.videos[1].images[0]).toMatch(/^data:image\/jpeg;base64,/);
@@ -664,21 +665,21 @@ test('자유 기획: 최종 프롬프트·재료 그림·콘티에 기획과 상
     const sign = t.matPrompt({ kind: 'prop', name: '간판', look: '나무 간판에 「OPEN」이라고 적혀 있다' });
     return { plain, cam, jump, glued, sheet, sheet2, person: t.matPrompt(w.mats[0]), place: t.matPrompt(w.mats[2]), prop: t.matPrompt(w.mats[1]), sign };
   }, { brief: BRIEF, mats: MATS });
-  for (const forced of ['seen from the front', 'hold', 'completely blank', 'no on-screen text', 'natural room sounds', 'lips move only', 'Must not appear', 'short natural pause']) expect(out.plain.text).not.toContain(forced);
+  for (const forced of ['seen from the front', 'hold', 'completely blank', 'no on-screen text', 'natural room sounds', 'lips move only', 'Must not appear', 'short natural pause', '不要出现', '自行选择']) expect(out.plain.text).not.toContain(forced);
   expect(out.plain.issues).toEqual([]);                                         // 첫 샷 뒤 전환이 비어도·match cut 이어도 점검 실패가 아니다
-  expect(out.plain.text).toContain('Shot 2 [4-8s] (match cut): two "어서 와요"');
-  expect(out.plain.text).toContain('Choose all camera angles, framing and blocking yourself');
-  expect(out.plain.text).toContain('All dialogue is spoken in Korean exactly as written.');
-  /* 사용자가 카메라를 정했으면 그대로 — 「알아서 고르라」는 말은 빠진다 */
-  expect(out.cam.text).toContain('Camera: one continuous handheld take that follows the guest.');
-  expect(out.cam.text).not.toContain('Choose all camera angles');
+  expect(out.plain.text).toContain('镜头 2（0:04–0:08）以match cut转入。two "어서 와요"');
+  expect(out.plain.text).toContain('台词全部用韩语按原文逐字说出');
+  /* 카메라를 정하지 않았으면 아무 말도 붙이지 않는다 — 공식: 内容过少会给模型留出更多发挥空间 */
+  expect(out.plain.text).not.toContain('镜头要求');
+  /* 사용자가 카메라를 정했으면 그대로 */
+  expect(out.cam.text).toContain('镜头要求：one continuous handheld take that follows the guest，分镜里写明的镜头照做');
   /* 둘째 편: 장소·시간을 넘기면 앞 편 마지막 장면은 참고로만, 이어지면 그 장면에서 시작 */
-  expect(out.jump.text).toContain('Image 1 is the last frame of the previous scene, for reference only');
-  expect(out.jump.text).not.toContain('start from exactly this frame');
-  expect(out.jump.text).toContain('All dialogue is spoken in the language it is written in exactly as written.');   // 영어 대사는 한국어로 고정하지 않는다
-  expect(out.glued.text).toContain('start from exactly this frame');
-  expect(out.glued.text).toContain('All dialogue is spoken in English with a soft Scottish accent exactly as written. she says it under her breath.');
-  expect(out.glued.text).not.toMatch(/Sound effects:|Music:/);                  // 비었으면 기본 소리를 박지 않는다
+  expect(out.jump.text).toContain('@图片1：上一段成片的最后一帧，只作参考');
+  expect(out.jump.text).not.toContain('本段从这一帧开始');
+  expect(out.jump.text).toContain('台词全部用台词原文的语言按原文逐字说出');   // 영어 대사는 한국어로 고정하지 않는다
+  expect(out.glued.text).toContain('本段从这一帧开始');
+  expect(out.glued.text).toContain('台词全部用English with a soft Scottish accent按原文逐字说出，she says it under her breath');
+  expect(out.glued.text).not.toMatch(/音效：|配乐：/);                          // 비었으면 기본 소리를 박지 않는다
   /* 콘티·재료 그림: 「빈 화면」「같은 옷·같은 장소」를 늘 붙이지 않는다 */
   expect(out.sheet).not.toMatch(/blank|Phone screens/);
   expect(out.sheet).toContain('the location');
@@ -750,7 +751,7 @@ test('자유 기획: 「재료 그림 없이 진행」·「콘티 없이 진행�
   await expect(page.locator('#sbStage .sb-prompt em', { hasText: '점검 통과' })).toHaveCount(1);
   const pr = await page.evaluate(() => window.__sbTest.get().prompts[1]);
   expect(pr.attach).toEqual([]);                                                // 그린 재료 그림이 없으니 붙일 그림도 없다
-  expect(pr.text).not.toContain('Reference images:');
+  expect(pr.text).not.toContain('参考素材绑定');
   /* 새로고침해도 고른 것이 남는다 */
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);

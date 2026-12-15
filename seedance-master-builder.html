@@ -7313,7 +7313,25 @@ const CHAT_SYSTEM_RULES = [
 const TOOL_RULES = Object.freeze({
   seedance_2_5: '[영상 도구: Seedance 2.5] 한 편은 4~30초로 한 번에 만든다. 30초를 넘는 영상은 메이커가 30초씩 편으로 나눠 편마다 따로 만든다(노래 영상도 30초씩 — 60초=30초+30초. 끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로). 사용자가 31~45초를 한 번에 원하면 "위에서 영상 도구를 Happy Wan으로 바꾸면 한 번에 만들 수 있다"고 제안한다 — 도구를 바꾸는 것은 사용자다.',
   magi_2: '[영상 도구: MAGI-2] 한 편은 4~30초로 한 번에 만든다(1080p만). 30초를 넘는 영상은 메이커가 30초씩 편으로 나눠 편마다 따로 만든다(노래 영상도 30초씩 — 60초=30초+30초. 끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로). 사용자가 31~45초를 한 번에 원하면 "위에서 영상 도구를 Happy Wan으로 바꾸면 한 번에 만들 수 있다"고 제안한다 — 도구를 바꾸는 것은 사용자다.',
-  happy_wan: '[영상 도구: Happy Wan] 한 편은 4~45초로 한 번에 만든다 — 31~45초도 나누지 않고 plan.total에 그 초를 적는다. 45초를 넘는 영상은 메이커가 편으로 나눈다(노래 영상은 45초씩 — 90초=45초+45초, 그 밖의 영상은 30초씩 — 60초=30초+30초. 끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로). 대사 분량의 공식 기준은 중국어 1초 10자·영어 1초 5단어뿐이고 한국어 기준은 없다 — 한국어는 위 기본안을 따른다. 이 도구에서 쓸 수 있는 것(꼭 쓸 필요는 없다): 화면 속 인물의 대사와 화면 밖 목소리(내레이션·속마음)를 구분해 두면 입 모양이 그대로 갈린다, 한숨·웃음·숨소리 같은 말 아닌 소리를 그 컷의 대사나 효과음에 적어도 된다(예: 운동 끝에 거친 숨, 문을 열며 짧은 웃음), 참조 사진·영상·소리는 모두 70개까지다.'
+  /* Happy Wan: 공식 가이드(중국어 원문, 2026-12-12 확인)대로 기획한다 — 줄마다 원문 자리를 적어 둔다 (2026-12-15 「무조건 원문을 기반으로 기획」).
+     기획 방법만 정하고 결과 글에 늘 붙는 문장은 만들지 않는다. 고정은 도구 한계(45초·25,000자)뿐, 그 밖엔 사용자 뜻이 먼저 */
+  happy_wan: [
+    '[영상 도구: Happy Wan] 한 편은 4~45초로 한 번에 만든다 — 31~45초도 나누지 않고 plan.total에 그 초를 적는다. 45초를 넘는 영상은 메이커가 편으로 나눈다(노래 영상은 45초씩 — 90초=45초+45초, 그 밖의 영상은 30초씩 — 60초=30초+30초. 끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로). 프롬프트 글은 25,000자까지다.',   // 원문: p1_gen_a.txt 任务类型 / 메이커 도구 한계
+    '[Happy Wan 공식 가이드대로 기획] 아래는 공식 가이드의 쓰는 법이다. 사용자가 다르게 말하면 사용자 뜻을 따른다. 예시는 쓰는 방법일 뿐 — 예시의 장면·물건·말을 끌어오지 않는다.',
+    '- 짜임: 메이커는 마지막 글을 공식 고급 공식 차례 「概要 → 参考素材绑定 → 整体设定(场景·主体·美学·全局控制) → 分镜设计」로 쓴다. kind·event·tone은 概要(영상 종류·핵심 사건·전체 톤을 한 문장으로 말할 수 있게), photos는 参考素材绑定, scene·subject·cast는 整体设定(장소·때·날씨·공간 / 신분·외모·옷·소품·관계·변하지 않는 음색), cuts는 分镜设计가 된다.',   // 원문: p1_gen_a.txt 高级公式
+    '- 박자 먼저: 컷을 쓰기 전에 영상을 박자(관객이 느끼는 변화 한 번 — 새 정보를 알게 됨, 감정이 바뀜)로 나누고, 박자마다 빠르기·컷 수·컷 길이를 정한다. 밀고 나가는 박자는 짧은 컷 여럿, 세우기·드러내기·여운은 긴 컷 적게. 긴장이 곧 빠른 컷은 아니다 — 가장 센 순간이 가장 긴 컷일 수도 있다. 사람이 많거나 대사가 있는 컷은 시간을 넉넉히.',   // 원문: p4_adv_a.txt 节奏控制
+    '- 컷 시간: 빈틈없이 이어 붙이고, 컷마다 그 행동과 대사가 다 들어갈 만큼 길게 둔다. 한 컷에 너무 많이 넣으면 동작이 눌리고 말이 빨라지거나 빠지며, 너무 적으면 모델이 마음대로 채운다.',   // 원문: p1_gen_a.txt 分镜与时间戳
+    '- 컷 한 칸 = 주체 + 행동 + 카메라 + 소리: cuts.scene에는 누가(위치·방향·시선·누구 손에 든 물건) 무엇을 하는지(시작 상태 → 동작 순서 → 계기·까닭 → 보이는 결과)를 쓰고, 카메라는 camera, 대사는 dialog, 효과음은 sound 칸에 따로 둔다. 이웃 컷의 인물 상태·위치·방향·시선·소품·장소·빛이 이어지는지 보고, 바뀌면 어떻게 바뀌는지 쓴다.',   // 원문: p1_gen_a.txt 高级公式 分镜设计 · 分镜与时间戳
+    '- 카메라: 최소 화면 크기 + 움직임으로 쓴다(예: "손 클로즈업에서 천천히 올라가 얼굴 클로즈업에서 멈춤"). 각도·초점·렌즈 같은 특수 용어는 필요할 때만.',   // 원문: p4_adv_a.txt 镜头语言 基础分镜
+    '- 감정: 형용사 대신 처지·관계 + 일어난 일 + 인물이 바라는 것(갈등도 좋다, 예: "붙잡고 싶지만 약해 보이기 싫다") + 이야기를 미는 보이는 반응 한두 개. 전체 연기 방향(절제·감춤·드러냄 같은)은 tone 끝에 한 마디로.',   // 원문: p4_adv_a.txt 情绪演绎（文戏） 基础写法·进一步控制演法
+    '- 대사: speaker를 꼭 적고, 대사는 그 언어 원문 그대로 쓴다(기본은 한국어). 말하는 방식은 감정과 세기 / 말투와 의도 / 빠르기 / 크기 순으로 cast.voice나 그 컷 scene에 적는다 — 메이커가 대사 앞 ［…］로 옮긴다. 화면 밖 목소리(내레이션·속마음)는 narration=true로 — 입을 맞추지 않고, 화면 속 대사와 섞지 않는다.',   // 원문: p5_adv_b.txt 人声 台词公式·角色内心独白·旁白
+    '- 대사 양: 공식 숫자는 중국어 1초 10자·영어 1초 5단어뿐이고 한국어 숫자는 없다 — 한국어는 짧게, 줄 수를 적게 잡는다.',   // 원문: p5_adv_b.txt 人声 (给台词留足时长)
+    '- 효과음: sound에 소리가 어디서 나는지와 언제 나는지(예: "문이 닫히는 순간 쾅", "멀리서 기차 경적이 두 번"). 숨·웃음·한숨 같은 말 아닌 소리도 그 컷의 대사나 효과음에 적어도 된다.',   // 원문: p1_gen_a.txt 台词、音效与配乐 · p5_adv_b.txt 音效
+    '- 음악: 스타일·분위기·악기·빠르기와 들어오고 나가는 때(예: "8초에 피아노가 들어와 끝에서 잦아듦")를 tone이나 끝 장면에 적는다. 음악이 없어야 하면 그렇게.',   // 원문: p1_gen_a.txt 台词、音效与配乐 · p5_adv_b.txt 音乐
+    '- 뺄 것: "~없음 / ~넣지 않음"처럼 구체적으로, 남길 것도 함께(예: "음악 없음, 빗소리와 발소리는 남김").',   // 원문: p1_gen_a.txt 负向提示
+    '- 같게 둘 것: 같은 인물·물건은 처음부터 끝까지 같은 이름으로 부른다. 위치는 문·탁자·창·계산대처럼 고정된 물건을 기준으로 쓴다(화면 왼쪽·오른쪽은 카메라가 움직이면 바뀐다). 옮겨 가면 출발 → 길 → 도착 → 방향.',   // 원문: p6_faq.txt 一致性·位置参考·移动路线
+    '- 참조(photos.use): 대상 + 참고할 내용 + 쓰는 범위 + 따를 것·바꿀 것·뺄 것(예: "주인공의 얼굴과 머리 모양만 — 옷과 배경은 따르지 않음", "2번 컷의 카메라 움직임만"). 콘티 그림(故事板)은 순서와 대략의 구도만 주는 느슨한 안내라 외모·세부는 글로 채우고, 칸 그림(宫格分镜)은 칸마다 그대로 맞추는 엄격한 기준이다. 참조 사진·영상·소리는 모두 70개까지.'   // 원문: p1_gen_a.txt 引用参考素材 · p4_adv_a.txt 镜头语言 宫格分镜/故事板 · p1_gen_a.txt 视频生成场景示例
+  ].join('\n')
 });
 function toolRulesFor(tool) {
   try { if (TOOL_RULES[tool]) return TOOL_RULES[tool]; } catch (error) { /* 아래로 */ }
@@ -10345,9 +10363,9 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다
 /* ================================================================
    🎨 콘티 — 영상 제작 순서(범용 9단계)의 앞 다섯 단계를 한 탭에서 차례로 밟는다.
-     1 기획 → 2 이야기(빈 구간 점검) → 3 재료 그림 → 4 콘티(기본안 — 「없이 진행」을 고를 수 있다) → 5 프롬프트(뼈대 7단 · 손으로 고칠 수 있다)
+     1 기획 → 2 이야기(빈 구간 점검) → 3 재료 그림 → 4 콘티(기본안 — 「없이 진행」을 고를 수 있다) → 5 프롬프트(Happy Wan 공식 차례 · 손으로 고칠 수 있다)
      (2026-12-15 자유 기획 결정: 도구 한계만 막고, 샷 길이·대사 분량·재료 그림·콘티는 기본안 — 어기면 알리기만 한다)
-     6 시험(한 편만 먼저) → 7 편별 생성(앞 편의 마지막 장면을 Image 1로 붙이고, 편마다 합격/다시)
+     6 시험(한 편만 먼저) → 7 편별 생성(앞 편의 마지막 장면을 @图片1로 붙이고, 편마다 합격/다시)
      8 목소리 교체 · 9 소리·편집은 다음 판에서 연다(단계 줄에는 보인다).
    · 영상은 Happy Wan(한 번에 45초까지)으로 만든다 — 이 순서가 검증된 조합이다. 「🎞 생성 결과」 탭과 같은 /generate 로 보낸다.
    · 한 편은 45초까지. 더 길면 45초 편 여러 개로 나눈다.
@@ -11430,28 +11448,27 @@ function sheetPrompt(part, layout, attached, followLayout) {
   ].join('\n').slice(0, 11500);
 }
 
-/* ---------- 5단계: 프롬프트 뼈대 7단 ---------- */
+/* ---------- 5단계: Happy Wan 공식 가이드 차례로 쓰는 프롬프트 ---------- */
 /* 2026-12-15 자유 기획 결정: 「마지막 샷 정면 hold」「화면·문서는 completely blank」「카메라 용어 금지」 같은 늘 붙는 지시를 뺐다 (D2).
-   사용자가 이야기에 적은 연출(카메라·전환·언어·말소리·끝맺음)은 그대로 옮기고, 정해지지 않은 곳만 모델에 맡긴다 */
+   사용자가 이야기에 적은 연출(카메라·전환·언어·말소리·끝맺음)은 그대로 옮기고, 정해지지 않은 곳은 비워 모델에 맡긴다.
+   2026-12-15 「무조건 원문을 기반으로」: 메인 쓰기와 같은 공식 중국어 고급 공식(概要 → 参考素材绑定 → 整体设定 → 分镜设计)으로 쓴다 */
 const WRITER_RULES = [
-  '너는 영상 생성 모델에 넣을 프롬프트의 재료를 영어로 쓴다. 입력은 영상 한 편(45초 이하)의 이야기와 샷 목록, 그 편에 나오는 재료(인물·소품·장소)다. json 객체 하나만 출력한다.',
-  '{"grade":"","arc":"","refs":[{"name":"","en":""}],"absent":[""],"camera":"","continues":true,"lang":"","speech":"","overall":"","shots":[{"from":0,"to":5,"cut":"","text":""}],"sfx":"","music":""}',
+  '너는 Happy Wan 영상 생성 모델에 넣을 프롬프트의 재료를 중국어로 쓴다(대사만 원문 그대로). 입력은 영상 한 편(45초 이하)의 이야기와 샷 목록, 그 편에 나오는 재료(인물·소품·장소)다. json 객체 하나만 출력한다.',
+  '{"grade":"","arc":"","refs":[{"name":"","zh":"","look":""}],"absent":[""],"camera":"","continues":true,"lang":"","speech":"","overall":"","shots":[{"from":0,"to":5,"cut":"","text":""}],"sfx":"","music":""}',
   '[사용자 뜻이 먼저] 입력의 기획·이야기·샷·재료에 적힌 사용자의 연출(카메라, 전환, 언어·억양, 말소리, 끝맺음, 화면 속 글자 등)을 그대로 따른다. 입력에 없는 설정을 덧붙이지 않는다. 아래 예시는 쓰는 방법일 뿐이다 — 예시의 장면·물건·말을 끌어오지 않는다.',
-  '- grade: 작품의 격을 한 구절로 쓴다 — 입력 look(그림체)을 그대로 따른다(예: "a 30-second live-action documentary scene", "a 20-second hand-drawn watercolor animation", "a 15-second stop-motion clay animation"). 길이와 그림체를 넣고 화면 비율은 쓰지 않는다.',
-  '- arc: 이 편의 감정 흐름 한 문장. 감정 흐름이 없는 영상(풍경·제품·정보 등)이면 이 편의 흐름을 한 문장으로.',
-  '- refs: 입력의 재료마다 하나. name은 입력의 이름 그대로, en은 영어 이름과 한 줄 설명(인물은 목소리 특징도). 샷에서는 이 영어 이름으로 부른다.',
-  '- absent: 이 편에 나오면 안 되는 인물·소품(입력의 "다른 편에만 나오는 재료" 등). 기획에 필요할 때만 더 적는다 — 예: 이야기에 화면 속 글자가 없는데 휴대폰 화면·문서·간판이 보이는 편이면 "readable text on screens or signs", 깨끗한 화면이 필요한 기획이면 "watermarks or logos". 이야기에 글자가 나와야 하면(편지 내용, 간판 이름 등) 적지 않는다. 없으면 빈 배열.',
-  '- camera: 입력의 이야기·샷에 사용자가 적은 카메라 연출(원테이크, 드론, 클로즈업, 핸드헬드, 고정 카메라 등)을 영어 한 문장으로 모은다. 적힌 것이 없으면 빈 칸 — 그러면 모델이 알아서 고른다.',
+  '- grade: 영상 종류 한 구절 — 길이와 입력 look(그림체)을 그대로(예: "一段30秒的写实纪录短片", "一段20秒的手绘水彩动画", "一段15秒的定格黏土动画"). 화면 비율은 쓰지 않는다.',   // 원문: p1_gen_a.txt 高级公式 概要(视频类型)
+  '- overall: 이 편의 핵심 사건 한 구절(마침표 없이). arc: 이 편의 전체 톤 한 구절(감정 흐름이 없는 영상이면 흐름). 메이커가 grade·overall·arc를 한 문장 概要로 잇는다.',   // 원문: p1_gen_a.txt 高级公式 概要(用一句话写清视频类型、核心事件和整体调性)
+  '- refs: 입력의 재료마다 하나. name은 입력의 이름 그대로, zh는 중국어로 부를 이름(처음부터 끝까지 이 이름만 쓴다), look은 신분·외모·옷·소품 한 구절(인물은 변하지 않는 음색도).',   // 원문: p1_gen_a.txt 高级公式 整体设定 主体 · p6_faq.txt 固定角色称呼
+  '- absent: 이 편에 나오면 안 되는 인물·소품(입력의 "다른 편에만 나오는 재료" 등)과 기획에 필요한 것만 — 예: 이야기에 화면 속 글자가 없는데 휴대폰 화면·문서·간판이 보이는 편이면 "屏幕或招牌上可读的文字", 깨끗한 화면이 필요한 기획이면 "水印或Logo". 이야기에 글자가 나와야 하면 적지 않는다. 없으면 빈 배열.',   // 원문: p1_gen_a.txt 负向提示
+  '- camera: 입력의 이야기·샷에 사용자가 적은 전체 카메라 요구(원테이크, 고정 카메라, 핸드헬드 등)를 중국어 한 구절로. 적힌 것이 없으면 빈 칸 — 모델이 알아서 고른다.',   // 원문: p1_gen_a.txt 高级公式 全局控制(一镜到底、固定机位、平稳跟拍等镜头要求)
   '- continues: 이 편이 앞 편의 마지막 샷에서 그대로 이어지면(같은 곳·같은 때) true. 이야기에서 장소나 시간을 넘기면(다음 날, 다른 곳, 앞 편 끝과 이어지지 않는다고 적힘) false. 첫 편은 true.',
-  '- lang: 대사 언어를 영어로(예: "Korean", "English", "Korean with a Gyeongsang dialect"). 이야기·재료 voice에 다른 언어·억양이 적혀 있으면 그것, 없으면 대사가 쓰인 언어. 대사가 없으면 빈 칸.',
-  '- speech: 말소리 연출이 이야기에 있을 때만 한 문장(예: "the whole crowd chants the line together", "the narrator is heard over the scene", "she whispers"). 없으면 빈 칸.',
-  '- overall: 이 편 전체 줄거리 한 문단.',
-  '- shots: 입력의 샷과 같은 수, 같은 시간. cut은 앞 샷에서 넘어오는 방법을 짧은 영어로 쓴다 — 사용자가 정한 전환이 있으면 그것(예: "hard cut", "dissolve", "seamlessly continue", "match cut", "fade to black", "whip pan"). 정해진 것이 없으면 이야기에 맞게 고르고, 시간이 흐른 곳은 dissolve가 기본안이다.',
-  '- shots의 text: 행동과 감정을 쓴다. 입력의 샷에 사용자가 적은 카메라 연출이 있으면 그 샷 text에 영어로 그대로 옮기고, 적힌 것이 없으면 구도·렌즈 용어를 지어내지 않는다. 감정은 "긴장한다"가 아니라 몸의 반응(눈동자가 작아진다, 침을 삼킨다)으로 쓴다. 수량과 등장 시점을 분명히 쓴다("one box, only in this shot"). 화면·문서·간판의 글자는 이야기에 정해진 대로 쓴다. 나중에 글자를 얹을 물건은 정면·움직임 최소로 둔다. 소리가 없어야 하는 샷은 "complete silence, no murmur"라고 쓴다.',
-  '- 대사: `이름 says (말투): "{L1}"` 꼴로 쓰고, 대사 글자 대신 입력에 붙은 번호표({L1}, {L2} …)를 그대로 넣는다. 번호표는 하나도 빠뜨리지 않고 한 번씩만 쓴다. 대사를 번역하거나 고쳐 쓰지 않는다.',
-  '- 문·창·차처럼 안팎이 나뉘는 샷은 인물마다 어느 쪽(inside / outside)에 있는지, 누가 열고 누가 들어가는지, 화면이 어느 쪽에서 보는지 못 박고, 하지 않는 움직임도 쓴다(예: "The host opens the door from inside; the guest stays outside in the hallway and does not step in").',
+  '- lang: 대사 언어를 중국어로(예: "韩语", "英语", "带庆尚道口音的韩语"). 이야기·재료 voice에 다른 언어·억양이 적혀 있으면 그것, 없으면 대사가 쓰인 언어. 대사가 없으면 빈 칸. speech: 말소리 연출이 이야기에 있을 때만 한 구절(예: "全场齐声喊出这句台词", "旁白为画外音", "她压低声音"). 없으면 빈 칸.',   // 원문: p5_adv_b.txt 人声(指定音色、语种或口音)
+  '- shots: 입력의 샷과 같은 수, 같은 시간(이어 붙은 시간 그대로). cut은 앞 샷에서 넘어오는 방법을 짧은 중국어로 — 사용자가 정한 전환이 있으면 그것(예: "硬切", "叠化", "无缝衔接", "匹配剪辑", "黑场过渡", "甩镜"). 정해진 것이 없으면 이야기에 맞게 고르고, 시간이 흐른 곳은 叠化가 기본안이다.',   // 원문: p1_gen_a.txt 分镜与时间戳(连续区间应首尾衔接)
+  '- shots의 text 차례는 주체 → 행동 → 카메라 → 소리: 누가(위치·방향·시선·누구 손의 물건) 무엇을 하는지(시작 상태 → 동작 순서 → 계기 → 보이는 결과), 그다음 카메라(사용자가 적은 연출이 있으면 그대로, 없으면 최소 화면 크기+움직임만 — 구도·렌즈 용어를 지어내지 않는다), 끝에 그 샷의 대사·효과음. 감정은 형용사가 아니라 처지·의도와 보이는 반응 한두 개(눈을 피한다, 침을 삼킨다). 수량과 등장 시점을 분명히("只有一个盒子，只在这个镜头出现"). 위치는 문·탁자·창 같은 고정된 물건을 기준으로. 소리가 없어야 하는 샷은 "完全安静，无人声".',   // 원문: p1_gen_a.txt 高级公式 分镜设计 · p4_adv_a.txt 镜头语言 基础分镜 · 情绪演绎（文戏） · p6_faq.txt 位置参考
+  '- 대사: `이름（언어）［감정과 세기；말투와 의도；빠르기；크기；说］：「{L1}」` 꼴로 쓰고, 대사 글자 대신 입력에 붙은 번호표({L1}, {L2} …)를 그대로 넣는다. 번호표는 하나도 빠뜨리지 않고 한 번씩만 쓴다. 대사를 번역하거나 고쳐 쓰지 않는다. 화면 밖 목소리는 `이름（内心独白）` 또는 `旁白（画外音）` — 입을 맞추지 않는다. 숨·웃음 같은 말 아닌 소리는 「<叹气>」처럼.',   // 원문: p5_adv_b.txt 人声 台词公式·台词符号·角色内心独白
+  '- 문·창·차처럼 안팎이 나뉘는 샷은 인물마다 어느 쪽(里面 / 外面)에 있는지, 누가 열고 누가 들어가는지, 화면이 어느 쪽에서 보는지 못 박고, 하지 않는 움직임도 쓴다(예: "主人从屋里开门，客人站在门外走廊上，没有迈进门").',   // 원문: p1_gen_a.txt 分镜与时间戳(检查相邻镜头的人物状态、位置、朝向)
   '- 끝맺음은 이야기를 따른다 — 마지막 샷에 정해진 구도·멈춤을 덧붙이지 않는다.',
-  '- sfx: 효과음 한두 문장(정할 것이 없으면 빈 칸). music: 배경음악이 들고 나는 흐름 한 문장(음악이 없어야 하면 "no music", 정할 것이 없으면 빈 칸). 효과음과 배경음악은 자유롭게 넣어도 된다.'
+  '- sfx: 효과음의 출처와 나는 때 한두 구절(정할 것이 없으면 빈 칸). music: 배경음악의 스타일·분위기·악기와 들고 나는 때 한 구절(음악이 없어야 하면 "不要BGM"과 남길 소리, 정할 것이 없으면 빈 칸). 효과음과 배경음악은 자유롭게 넣어도 된다.'   // 원문: p1_gen_a.txt 台词、音效与配乐 · p5_adv_b.txt 音效·音乐
 ].join('\n');
 function writerInput(part) {
   let n = 0;
@@ -11469,23 +11486,27 @@ function writerInput(part) {
 /* 앞 편에서 그대로 이어지는가 — AI가 continues 로 판단하고, 빠뜨렸으면 줄거리에 장소·시간을 넘긴다는 말이 있는지로 본다 (2026-12-15 자유 기획 결정 D2) */
 const JUMP = /(다음 날|이튿날|며칠 (뒤|후)|몇 (달|년) (뒤|후)|\d+\s*(일|달|년) (뒤|후)|세월이 흘|시간이 흘러|이어지지 않|장소가 바뀌|다른 곳에서|한편[,\s]|next day|days later|years later|meanwhile|elsewhere)/i;
 function continuesFrom(part, out) { return typeof out.continues === 'boolean' ? out.continues : !JUMP.test(`${part.title} ${part.story}`); }
-/* 뼈대 7단으로 엮는다: ① 격·감정 ② 첨부 그림 용도 ③ 없어야 할 것(있을 때만) ④ 카메라(사용자 연출 또는 위임) ⑤ 전체 줄거리 ⑥ 샷 목록 ⑦ 소리
+/* 공식 고급 공식 차례로 엮는다: 概要(한 문장) → 参考素材绑定(첨부 그림마다 대상+참고 내용+뺄 것) → 整体设定(主体·全局控制) → 分镜设计(镜头 N（시간）)
    2026-12-15 자유 기획 결정: 기획과 상관없이 늘 붙던 문장(글자 없음·빈 화면, 마지막 샷 hold, 같은 방·같은 빛에서 시작, 한국어 고정,
-   「말하는 사람만 입이 움직임」, 「자연스러운 방 소리」)을 뺐다 — 기획(AI가 본 이야기)에 있을 때만 들어간다 */
+   「말하는 사람만 입이 움직임」, 「자연스러운 방 소리」, 카메라를 모델에 맡긴다는 문장)을 뺐다 — 기획(AI가 본 이야기)에 있을 때만 들어간다 */
 function assemblePrompt(part, out) {
   const issues = [];
   const index = work.parts.indexOf(part);
   const used = attachMats(part);   // 그림이 있는 재료만 붙인다 (재료 그림 없이 진행했으면 나머지는 글로만)
   const lines = partLines(part);
   const refs = Array.isArray(out.refs) ? out.refs.filter(isObj) : [];
+  const clock = s => { const n = Math.max(0, Number(s) || 0), m = Math.floor(n / 60), r = Math.round((n - m * 60) * 10) / 10; return `${m}:${String(r).padStart(r % 1 ? 4 : 2, '0')}`; };
+  const clause = v => String(v || '').trim().replace(/[。.!！?？;；，,\s]+$/, '').replace(/[。！？]+/g, '，');
+  /* 재료 이름·생김새: AI가 쓴 중국어 이름(zh)·생김새(look). 예전 답(en)도 받는다 */
+  const who = m => { const ref = refs.find(r => txt(r.name, 40) === m.name) || {}; return { name: txt(ref.zh, 40) || m.name, look: txt(ref.look, 300) || txt(ref.en, 300) || `${m.look}${m.voice ? `；声音：${m.voice}` : ''}` }; };
   const attach = [];
   /* 앞 편 마지막 장면: 이어지는 편이면 그 장면에서 시작(기본안), 장소·시간을 넘기는 편이면 같은 인물·이어지는 흐름의 참고로만 */
-  if (index > 0) attach.push({ label: `${work.parts[index - 1].no}편의 마지막 장면`, line: continuesFrom(part, out)
-    ? 'the last frame of the previous scene: start from exactly this frame — same room, same light, same positions, same framing'
-    : 'the last frame of the previous scene, for reference only: the same characters and a continuing story, but this scene does not start from this frame' });
+  if (index > 0) attach.push({ label: `${work.parts[index - 1].no}편의 마지막 장면`, line: n => continuesFrom(part, out)
+    ? `@图片${n}：上一段成片的最后一帧。本段从这一帧开始，同一地点、同样光线、同样站位和构图。`
+    : `@图片${n}：上一段成片的最后一帧，只作参考：人物相同、剧情相连，本段不从这一帧开始。` });
   used.forEach(m => {
-    const ref = refs.find(r => txt(r.name, 40) === m.name);
-    attach.push({ label: `${m.name} (${KIND_KO[m.kind]})`, line: `only the appearance of ${ref && txt(ref.en, 300) ? txt(ref.en, 300) : `${m.name} — ${m.look}${m.voice ? `; voice: ${m.voice}` : ''}`}` });
+    const w = who(m);
+    attach.push({ label: `${m.name} (${KIND_KO[m.kind]})`, line: n => `${w.name}的外貌参考@图片${n}，只参考外貌，不参考原图的姿势、构图和纯色背景。` });
   });
   if (attach.length > MAX_ATTACH) issues.push(`붙일 그림이 ${attach.length}장이에요 — 한 편에 ${MAX_ATTACH}장까지라, 이 편에 나오는 재료를 줄여 주세요`);
   const shots = (Array.isArray(out.shots) ? out.shots : []).filter(isObj).map((shot, i) => ({
@@ -11497,37 +11518,40 @@ function assemblePrompt(part, out) {
     if (want && !(Math.abs(shot.given[0] - want.from) <= 0.01 && Math.abs(shot.given[1] - want.to) <= 0.01)) issues.push(`샷 ${i + 1}의 시간이 이야기와 달라요`);
     if (!shot.text) issues.push(`샷 ${i + 1}이 비어 있어요`);   // 전환(cut)이 비면 모델에 맡긴다 — 점검 실패가 아니다
   });
-  let body = shots.map((shot, i) => `Shot ${i + 1} [${shot.from}-${shot.to}s]${i > 0 && shot.cut ? ` (${shot.cut})` : ''}: ${shot.text}`).join('\n');
+  /* 공식 예시: 镜头 1（0:00–0:10）女孩撑伞… — 이음(切镜与衔接)은 镜头控制라 그 컷 첫머리에 */
+  let body = shots.map((shot, i) => `镜头 ${i + 1}（${clock(shot.from)}–${clock(shot.to)}）${i > 0 && shot.cut ? `以${shot.cut}转入。` : ''}${shot.text}`).join('\n');
   lines.forEach((line, i) => {
     const tag = `{L${i + 1}}`, hits = body.split(tag).length - 1;
     if (hits !== 1) issues.push(`대사 ${i + 1}번(「${line.text.slice(0, 16)}」)이 ${hits ? '여러 번 들어갔어요' : '빠졌어요'}`);
     body = body.split(tag).join(line.text);
   });
   if (/\{L\d+\}/.test(body + String(out.overall) + String(out.arc))) issues.push('이야기에 없는 대사 번호표가 남아 있어요');
-  const absent = (Array.isArray(out.absent) ? out.absent : []).map(item => txt(item, 120)).filter(Boolean);
-  const grade = txt(out.grade, 200), arc = txt(out.arc, 300), overall = txt(out.overall, 1500);
-  const camera = txt(out.camera, 400).replace(/[.\s]+$/, ''), speech = txt(out.speech, 300).replace(/[.\s]+$/, '');
-  if (!grade) issues.push('첫 줄(작품의 격)이 비어 있어요');
-  if (!overall) issues.push('전체 줄거리가 비어 있어요');
-  /* 대사 언어: AI가 읽은 언어(이야기·재료 voice) → 없으면 대사 글자로 (한글이면 Korean, 아니면 쓰인 언어 그대로) — 한국어는 기본값일 뿐 (D1) */
-  const lang = txt(out.lang, 80).replace(/[.\s]+$/, '') || (lines.every(line => /[가-힣]/.test(line.text)) ? 'Korean' : 'the language it is written in');
-  const sfx = txt(out.sfx, 400).replace(/[.\s]+$/, ''), music = txt(out.music, 300).replace(/[.\s]+$/, '');
-  const sound = [lines.length ? `All dialogue is spoken in ${lang} exactly as written.${speech ? ` ${speech}.` : ''}` : 'No dialogue.', sfx ? `Sound effects: ${sfx}.` : '', music ? `Music: ${music}.` : ''].filter(Boolean).join(' ');
+  const absent = (Array.isArray(out.absent) ? out.absent : []).map(item => clause(txt(item, 120))).filter(Boolean);
+  const grade = clause(txt(out.grade, 200)), arc = clause(txt(out.arc, 300)), overall = clause(txt(out.overall, 1500));
+  const camera = clause(txt(out.camera, 400)), speech = clause(txt(out.speech, 300));
+  if (!grade) issues.push('첫 줄(영상 종류)이 비어 있어요');
+  if (!overall) issues.push('핵심 사건이 비어 있어요');
+  /* 대사 언어: AI가 읽은 언어(이야기·재료 voice) → 없으면 대사 글자로 (한글이면 韩语, 아니면 원문 언어) — 한국어는 기본값일 뿐 (D1) */
+  const lang = clause(txt(out.lang, 80)) || (lines.every(line => /[가-힣]/.test(line.text)) ? '韩语' : '台词原文的语言');
+  const sfx = clause(txt(out.sfx, 400)), music = clause(txt(out.music, 300));
   const shown = attach.slice(0, MAX_ATTACH);
+  const cast = usedMats(part).map(m => { const w = who(m); return `${w.name}：${clause(w.look)}`; });
+  /* 全局控制 공식 차례: 소리 → 카메라 요구 → 뺄 것 */
+  const control = [
+    `画面比例${work.brief.ratio}`,
+    lines.length ? `台词全部用${lang}按原文逐字说出${speech ? `，${speech}` : ''}` : '无台词',
+    sfx ? `音效：${sfx}` : '', music ? `配乐：${music}` : '',
+    camera ? `镜头要求：${camera}，分镜里写明的镜头照做` : '',
+    absent.length ? `不要出现：${absent.join('、')}` : ''
+  ].filter(Boolean);
   const text = [
-    `${grade}, ${work.brief.ratio}.${arc ? ` ${arc}` : ''}`,
-    ...(shown.length ? ['', 'Reference images:', ...shown.map((item, i) => `Image ${i + 1} is ${item.line}.`),
-      'All reference images are for appearance only; never copy the pose, layout or plain background of a reference image.'] : []),
-    ...(absent.length ? ['', `Must not appear: ${absent.join('; ')}.`] : []),
-    '',
-    /* 카메라: 사용자가 이야기에 적은 연출이 있으면 그대로, 없을 때만 모델에 맡긴다 */
-    camera ? `Camera: ${camera}. Keep the camera direction written in the shots; choose anything not written there yourself, with natural continuity between shots.` : 'Choose all camera angles, framing and blocking yourself like a film director, with natural continuity between shots.',
-    '',
-    `Overall: ${overall}`,
-    '',
-    body,
-    '',
-    `Sound: ${sound}`
+    `概要：${[grade, overall, arc].filter(Boolean).join('，')}。`,
+    ...(shown.length ? ['参考素材绑定', ...shown.map((item, i) => item.line(i + 1))] : []),
+    '整体设定',
+    ...(cast.length ? [`主体：${cast.join('；')}。`] : []),
+    `全局控制：${control.join('；')}。`,
+    '分镜设计',
+    body
   ].join('\n');
   return { text, issues, attach: shown.map(item => item.label) };
 }
@@ -11777,7 +11801,7 @@ function drawStage(locked) {
       box.appendChild(card);
     });
   } else if (view === 5) {
-    head.appendChild(el('span', '', '뼈대 7단으로 편마다 프롬프트를 써요 — 영상에는 재료 그림만 붙여요'));
+    head.appendChild(el('span', '', 'Happy Wan 공식 차례(概要→参考素材绑定→整体设定→分镜设计)로 편마다 프롬프트를 써요 — 영상에는 재료 그림만 붙여요'));
     const todo = work.parts.filter(part => !promptReady(part));
     const row = el('div', 'sb-row');
     row.appendChild(btn('btn primary', todo.length ? `✍ 프롬프트 쓰기 (${todo.length}편)` : '✍ 프롬프트 다시 쓰기', () => writePrompts(todo.length ? todo : work.parts), locked));
@@ -11797,7 +11821,7 @@ function drawStage(locked) {
       }, false));
       card.appendChild(top);
       if (pr && pr.issues.length && !edited) { const ul = el('ul', 'sb-issues'); pr.issues.forEach(text => ul.appendChild(el('li', '', text))); card.appendChild(ul); }
-      if (pr && pr.attach && pr.attach.length) card.appendChild(el('p', 'sb-hint sb-pad', `붙일 그림: ${pr.attach.map((label, i) => `Image ${i + 1} ${label}`).join(' · ')}`));
+      if (pr && pr.attach && pr.attach.length) card.appendChild(el('p', 'sb-hint sb-pad', `붙일 그림: ${pr.attach.map((label, i) => `@图片${i + 1} ${label}`).join(' · ')}`));
       /* 최종 프롬프트는 손으로 고칠 수 있다 (2026-12-15 자유 기획 결정 D8) — 고친 글은 작업에 저장되고 영상 만들기·복사에 그대로 쓰인다.
          고친 글은 자동 점검이 막지 않는다. 이야기·재료를 바꿔 다시 쓰면 새 글로 바뀐다(다시 쓰기 전에 확인을 받는다) */
       if (pr && pr.text) {
@@ -11876,7 +11900,7 @@ const ENTER_TEXT = {
   2: () => '이야기 단계예요. 편마다 줄거리와 샷, 대사를 정해요. "이야기 써 줘"라고 하면 초안을 드려요. 다 되면 위의 「🔍 빈 구간 점검」을 눌러 주세요.',
   3: () => `재료 그림 단계예요. 인물·소품·장소 ${work.mats.length}개를 한 장씩 그려요(한 장 약 2크레딧). 위의 「🎨 안 그린 재료 모두 그리기」를 누르면 값을 먼저 보여 드려요. 그림을 보고 고칠 곳은 여기서 말해 주세요. 그림 없이 가려면 「재료 그림 없이 진행」을 눌러요.`,
   4: () => `콘티 단계예요. 확인한 재료 그림으로 편마다 콘티 한 장을 그려요(${work.parts.length}편 · 한 장 약 2크레딧). 콘티는 흐름·설정·구도를 같이 보는 그림이고, 영상에는 붙이지 않아요. 콘티 없이 가려면 「콘티 없이 진행」을 눌러요.`,
-  5: () => '프롬프트 단계예요. 위의 「✍ 프롬프트 쓰기」를 누르면 편마다 뼈대 7단으로 쓰고 점검해요. 크레딧은 들지 않아요. 다 쓴 프롬프트는 글 상자에서 손으로 고칠 수 있어요.',
+  5: () => '프롬프트 단계예요. 위의 「✍ 프롬프트 쓰기」를 누르면 편마다 Happy Wan 공식 차례로 쓰고 점검해요. 크레딧은 들지 않아요. 다 쓴 프롬프트는 글 상자에서 손으로 고칠 수 있어요.',
   6: () => `시험 단계예요. ${work.parts.length > 1 ? `${work.parts.length}편 가운데 1편만` : '영상을'} 먼저 만들어 방향을 확인해요. 위의 「🎬 1편 시험 만들기」를 누르면 값을 먼저 보여 드리고, 확인하신 뒤에만 만들어요.`,
   7: () => (work.parts.length > 1
     ? `편별 생성 단계예요. 시험으로 만든 1편을 보고 「✓ 합격」을 누르면, 그 마지막 장면에 이어 2편을 만들 수 있어요. 편마다 값을 먼저 보여 드려요. 마음에 안 드는 편은 「다시 만들기」로 다시 만들어요.`
@@ -12239,7 +12263,7 @@ function lastFrame(v) {
     video.src = v.url;
   });
 }
-/* 프롬프트의 Image 1·2… 순서 그대로: (둘째 편부터) 앞 편의 마지막 장면 → 그 편의 재료 그림. 하나라도 못 받으면 번호가 밀리므로 멈춘다 */
+/* 프롬프트의 @图片1·2… 순서 그대로: (둘째 편부터) 앞 편의 마지막 장면 → 그 편의 재료 그림. 하나라도 못 받으면 번호가 밀리므로 멈춘다 */
 async function attachImages(part) {
   const index = work.parts.indexOf(part), out = [];
   if (index > 0) {
@@ -12306,7 +12330,7 @@ async function makeVideo(part) {
     if (gen !== session || myTalk !== talkGen) return;
     if (!(credits > 0)) throw new Error('영상 값을 확인하지 못해 만들지 않았어요. 잠시 뒤 다시 눌러 주세요.');
     const lost = again && !work.videos[part.no].url ? '⚠ 앞서 부탁한 영상이 아직 만들어지는 중일 수 있어요 — 「🎞 생성 결과」 탭을 먼저 확인해 주세요.\n' : '';
-    const ask = `${lost}${part.no}편 영상을 ${again ? '다시 ' : ''}만들까요?\nHappy Wan · ${part.sec}초 · ${work.brief.ratio} · ${work.res}\n붙이는 그림 ${attach.length}장: ${attach.map((item, i) => `Image ${i + 1} ${item.label}`).join(', ')}\n약 ${credits.toLocaleString('ko-KR')} 크레딧 · 보통 10~20분 걸려요.`;
+    const ask = `${lost}${part.no}편 영상을 ${again ? '다시 ' : ''}만들까요?\nHappy Wan · ${part.sec}초 · ${work.brief.ratio} · ${work.res}\n붙이는 그림 ${attach.length}장: ${attach.map((item, i) => `@图片${i + 1} ${item.label}`).join(', ')}\n약 ${credits.toLocaleString('ko-KR')} 크레딧 · 보통 10~20분 걸려요.`;
     if (!window.confirm(ask)) { declined = true; return; }
     if (sig !== videoSig(part)) throw new Error('확인하는 사이 내용이 바뀌었어요. 다시 눌러 주세요.');
     setAIStatus('loading', `${part.no}편 영상 만들기를 부탁하고 있습니다...`);
@@ -12351,7 +12375,7 @@ function videoCard(part, locked, test) {
     card.appendChild(video);
   } else card.appendChild(el('div', 'sb-wait', view.text === '만드는 중' ? '만들고 있어요… (보통 10~20분 — 다른 탭을 써도 돼요)' : view.text === '확인 중' ? '영상 목록을 확인하고 있어요… 안 바뀌면 「↻ 새로고침」을 눌러 주세요.'
     : view.text === '목록에서 못 찾음' ? '영상 목록에서 찾지 못했어요. 「🎞 생성 결과」 탭에 있는지 먼저 보고, 없을 때만 다시 만들어 주세요.' : view.tone === 'bad' ? '만들지 못했어요. 다시 만들어 주세요.' : '아직 만들지 않았어요.'));
-  if (pr && pr.attach && pr.attach.length) card.appendChild(el('p', 'sb-hint sb-pad', `붙이는 그림: ${pr.attach.map((label, i) => `Image ${i + 1} ${label}`).join(' · ')}`));
+  if (pr && pr.attach && pr.attach.length) card.appendChild(el('p', 'sb-hint sb-pad', `붙이는 그림: ${pr.attach.map((label, i) => `@图片${i + 1} ${label}`).join(' · ')}`));
   const btns = el('div', 'sb-row sb-pad');
   const making = view.text === '만드는 중' || view.text === '확인 중';
   btns.appendChild(btn(v ? 'btn' : 'btn primary', v ? '다시 만들기' : test ? `🎬 ${part.no}편 시험 만들기` : `🎬 ${part.no}편 만들기`, () => makeVideo(part), locked || !videoOk() || !!block || making));
