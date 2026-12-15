@@ -504,11 +504,12 @@ function sendRequest(port, method, pathname, { headers, payload, chunked, end, t
       res.on('data', (chunk) => parts.push(chunk));
       res.on('error', reject);
       res.on('end', () => {
-        const text = Buffer.concat(parts).toString('utf8');
+        const bytes = Buffer.concat(parts);   // 파일 답(mp4)을 그대로 보려는 시험이 쓴다
+        const text = bytes.toString('utf8');
         let json = null;
         try { json = JSON.parse(text); } catch { /* JSON 이 아닌 답 */ }
         if (!end) req.destroy();   // 열어 둔 본문은 여기서 끊는다
-        resolve({ status: res.statusCode, headers: res.headers, json, text, ms: Math.round(performance.now() - started) });
+        resolve({ status: res.statusCode, headers: res.headers, json, text, body: bytes, ms: Math.round(performance.now() - started) });
       });
     });
     req.setTimeout(timeoutMs, () => req.destroy(new Error(`서버가 ${timeoutMs}ms 안에 답하지 않았어요: ${method} ${pathname}`)));

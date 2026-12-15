@@ -3,11 +3,11 @@ import { collectErrors, openMaker, chooseSeedance } from './helpers.js';
 /* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
 test.beforeEach(({ page }) => chooseSeedance(page));
 
-test('메이커가 오류 없이 열리고 탭 5개(자유대화·업그레이드·콘티·음악·생성 결과)가 순서대로 등록된다', async ({ page }) => {
+test('메이커가 오류 없이 열리고 탭 6개(자유대화·업그레이드·콘티·음악·생성 결과·편집)가 순서대로 등록된다', async ({ page }) => {
   const errors = collectErrors(page);
   await openMaker(page);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'upgrade', 'board', 'music', 'results']);
-  await expect(page.locator('#aiTabs .ai-tab')).toHaveText(['💬 자유대화로 기획하기', '🔁 영상 업그레이드 (A→B)', '🎨 콘티', '🎵 음악', '🎞 생성 결과']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'upgrade', 'board', 'music', 'results', 'edit']);
+  await expect(page.locator('#aiTabs .ai-tab')).toHaveText(['💬 자유대화로 기획하기', '🔁 영상 업그레이드 (A→B)', '🎨 콘티', '🎵 음악', '🎞 생성 결과', '✂ 편집']);
   await expect(page.locator('#aiPanelChat')).toBeVisible();   // 자유대화가 기본
   await expect(page.locator('#aiPanelUpgrade')).toBeHidden();
   expect(await page.evaluate(() => AXES.length)).toBe(44);

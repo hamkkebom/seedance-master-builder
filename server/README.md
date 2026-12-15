@@ -913,3 +913,31 @@ docker run --rm -p 8080:8080 -e PORT=8080 -e SEEDANCE_ALLOW_EPHEMERAL=1 seedance
   [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\server\scripts\make-server-login.ps1", [ref]$null, [ref]$errors)
   $errors.Count   # 0 이어야 해요
   ```
+
+---
+
+## 11. 완성본 굽기 (「✂ 편집」 탭)
+
+메이커의 「✂ 편집」 탭에서 **🎬 완성본 굽기**를 누르면, 이 서버가 편집 문서대로 영상 한 편(mp4)을 구워 줘요.
+Higgsfield 를 쓰지 않아서 **크레딧이 들지 않고 하루 한도에도 세지 않아요.** 서버의 ffmpeg 만 써요.
+
+> **아직 실제 서버에서는 돌려 보지 않았어요.** 개발 PC(Windows · ffmpeg 8.1)에서 헐버트 이어보기 4차(3분 53초 · 1280×720)를
+> CPU 2개로 65초에 구웠어요. 서버 이미지(Debian 의 ffmpeg · 나눔 글꼴)에서는 GitHub 의 `server-check` 가 이미지를 지을 때
+> 1초짜리를 실제로 구워 보는 것(`src/edit-selftest.mjs`)이 첫 확인이에요.
+
+흐름 (메이커가 알아서 해요):
+
+1. `POST /edit/begin` — 편집 문서를 보내면 서버가 검사하고, 올려야 할 재료 목록을 답해요. 들리지 않는(소리 0) 재료는 목록에 없어요.
+2. `POST /edit/asset?id=&n=` — 재료 파일을 하나씩 올려요. 서버는 파일 앞머리로 형식을 알아보고, 영상 · 소리 · 그림이 아니면 받지 않아요.
+3. `POST /edit/start?id=` — 굽기 시작. 한 번에 하나만 굽고 나머지는 줄을 서요.
+4. `GET /edit/status?id=` — 몇 % 구웠는지. `GET /edit/file?id=` — 다 구운 영상.
+
+알아 둘 것:
+
+- **한도** — 완성본 15분 · 4GB, 화면 한 변 1920, 조각 60개, 크기 배율 4배, 그림 한 변 8192, 재료 하나 600MB · 모두 합쳐 2GB. 한 사람이 동시에 2개, 서버 전체 6개까지 기억해요.
+- **보관** — 올린 재료는 다 구우면 바로 지우고, 구운 영상은 1시간 뒤 지워요. 서버가 새로 켜지면(배포 포함) 굽던 것과 구운 것이 모두 사라져요. 그때는 메이커에서 다시 누르면 돼요.
+- **저장 공간** — 볼륨(`/data`)이 아니라 임시 폴더를 써요. 서버의 임시 공간이 작으면 큰 편집은 실패할 수 있어요 (메이커에 「완성본을 굽지 못했어요」).
+- **올리는 시간** — 재료 하나를 4분 45초 안에 다 올려야 해요. 인터넷이 느린 곳에서 수백 MB 짜리 재료는 실패할 수 있어요.
+- **글꼴** — 서버에 있는 글꼴은 Pretendard(`fonts/`) · 나눔명조 · 나눔고딕이에요. 문서가 다른 글꼴(예: KoPub 바탕)을 쓰면 가까운 것으로 바꿔 굽고, 메이커가 무엇이 바뀌었는지 알려 줘요. 글꼴을 더하려면 `fonts/` 에 파일을 넣고 `src/edit-render.mjs` 의 `SERVER_FONTS` 에 이름을 더해요 (라이선스는 `fonts/NOTICE.md` 에 적어요).
+- **로그** — `edit render` 한 줄에 길이 · 조각 수 · 크기 · 걸린 시간만 남겨요. 문서의 제목 · 자막 글은 적지 않아요.
+- **개발 PC 에서** — `node src/edit-selftest.mjs` 로 이 PC 의 ffmpeg 가 구울 수 있는지 봐요. 글꼴 폴더를 따로 쓰려면 `SEEDANCE_EDIT_FONTS_DIR`.
