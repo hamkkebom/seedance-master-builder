@@ -234,14 +234,14 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   expect(plan.parts[0].prompt).toContain('女生镜头1-1');
   /* tool-first(2026-12-15): 노래 영상은 Happy Wan 도구로 시작해(45초 편이 이 도구의 한계) 편 글도 Happy Wan 형식(@音频1·主体：·分镜设计)으로 쓴다.
      노래 구간·이야기·외모 문구 자체는 같다 */
-  expect(plan.parts[0].prompt).toContain('@音频1：本段背景音乐，用这首歌的第12秒到第57秒（共45秒）');
+  expect(plan.parts[0].prompt).toContain('@音频1：使用@音频1作为整段视频的背景音乐（共45秒）');
   expect(plan.parts[0].prompt).toContain('\n分镜设计\n');
   expect(plan.parts[0].prompt).toContain('全片故事是徐妍在冬夜的小巷里等人，最后回头微笑，本段是全片2段中的第1段');
   /* 3회차 채점 7 (원문 p2:602): 수노 가사 시간을 받지 않은 노래는 컷 가사가 어림이라 컷에 넣지 않고 노래만 묶는다 */
   expect(plan.parts[0].prompt).not.toContain('가사 1번 줄');
   expect(plan.parts[0].prompt).not.toContain('此处歌词');
   expect(plan.parts[1].prompt).toContain('女生镜头2-1');
-  expect(plan.parts[1].prompt).toContain('的第57秒到第72秒（共15秒）');
+  expect(plan.parts[1].prompt).toContain('作为整段视频的背景音乐（共15秒）');
   expect(plan.parts[1].prompt).toContain('全片故事是徐妍在冬夜的小巷里等人，最后回头微笑，本段是全片2段中的第2段');
   /* 2편 AI 가 다르게 쓴 이름·소품·장소는 1편 글로 덮인다. 컷 장면의 낱말은 고쳐 쓰지 않는다 (胡同→小巷 치환 없음) */
   expect(plan.parts[1].prompt).toContain('名叫徐妍的二十多岁女生');
@@ -262,7 +262,7 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   /* 편 칸의 2편 「📄 프롬프트 보기」 → 메이커에 2편이 뜬다 (구성 AI 를 다시 부르지 않는다) */
   await page.locator('#mvParts .mv-part').nth(1).getByRole('button', { name: '📄 프롬프트 보기' }).click();
   const shown = await page.evaluate(() => ({ cn: lastPromptCn, seconds: currentDurationPlan().seconds, part: makerSongPart && makerSongPart.part, n: window.__composed.length, plan: window.SeedanceVideoPlan().parts[1].prompt }));
-  expect(shown.cn).toContain('的第57秒到第72秒（共15秒）');
+  expect(shown.cn).toContain('作为整段视频的背景音乐（共15秒）');
   expect(shown.cn).toContain('女生镜头2-1');
   expect(shown).toMatchObject({ seconds: 15, part: 2, n: 2 });
   expect(shown.plan).toBe(shown.cn);
@@ -273,7 +273,7 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   await page.click('#mvSendBtn');
   await expect(page.locator('#mvLog')).toContainText('그대로 두면 돼요');
   await page.waitForFunction(() => !AITabs.isBusy());
-  expect(await page.evaluate(() => [lastPromptCn.includes('第57秒到第72秒'), currentDurationPlan().seconds, window.__composed.length, !!window.SeedanceVideoPlan()])).toEqual([true, 15, 2, true]);
+  expect(await page.evaluate(() => [lastPromptCn.includes('女生镜头2-1'), currentDurationPlan().seconds, window.__composed.length, !!window.SeedanceVideoPlan()])).toEqual([true, 15, 2, true]);
   /* 「1편 보기」라고 써도 그 편이 뜬다 (AI 에 묻지 않는다) */
   const asked = chats.length;
   await page.fill('#mvInput', '1편 보기');
@@ -285,7 +285,7 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   await page.click('#aiTabChat');
   expect(await page.evaluate(() => [window.SeedanceVideoPlan(), lastPromptCn.includes('音频1'), makerSongPart, document.getElementById('aiChatLog').textContent.includes('노을')])).toEqual([null, false, null, false]);
   await page.click('#aiTabMusic');
-  expect(await page.evaluate(() => [lastPromptCn.includes('第12秒到第57秒'), currentDurationPlan().seconds, window.SeedanceVideoPlan().parts.length])).toEqual([true, 45, 2]);
+  expect(await page.evaluate(() => [lastPromptCn.includes('女生镜头1-1'), currentDurationPlan().seconds, window.SeedanceVideoPlan().parts.length])).toEqual([true, 45, 2]);
 
   /* 새로고침해도 편과 떠 있던 1편(노래 구간까지)이 그대로 */
   await page.reload();
@@ -296,7 +296,7 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   await expect(page.locator('#mvParts .mv-part')).toHaveCount(2);
   const restored = await page.evaluate(() => ({ plan: window.SeedanceVideoPlan(), cn: lastPromptCn }));
   expect(restored.plan && restored.plan.parts.map(p => p.seconds)).toEqual([45, 15]);
-  expect(restored.cn).toContain('的第12秒到第57秒（共45秒）');
+  expect(restored.cn).toContain('作为整段视频的背景音乐（共45秒）');
   expect(restored.plan.parts[0].prompt).toBe(restored.cn);
 
   /* 메이커를 다른 기획(프리셋)으로 바꾸면 편이 아니다 — 보통 만들기로, 지난 노래도 프롬프트에서 빠진다 */

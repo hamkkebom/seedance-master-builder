@@ -450,7 +450,8 @@ test('Happy Wan 노래 편: @音频1 · 가사 시간 목록 · 얼굴·입·립
     setMakerTool('happy_wan', { source: 'picker' }); renderPrompt();
     return lastPromptCn;
   });
-  expect(text).toContain('@音频1：本段背景音乐，用这首歌的第12秒到第42秒（共30秒）');
+  expect(text).toContain('@音频1：使用@音频1作为整段视频的背景音乐（共30秒）');   // 새 이야기 채점 D: 잘라 붙인 소리라 「第12秒到第42秒」를 쓰지 않는다 (원문 p2:555·p2:563)
+  expect(text).not.toContain('第12秒到第42秒');
   expect(text).toContain('背景音乐就是@音频1这首歌');
   expect(text).toMatch(/镜头 1（0:00–[^\n]*「노을 진 거리」/);   // 2026-12-15 독립 채점 결함9: 가사는 컷 안에 「」로 (예전 【歌曲】 시간 목록 대신)
   expect(text).toContain('本段是全片2段中的第1段');

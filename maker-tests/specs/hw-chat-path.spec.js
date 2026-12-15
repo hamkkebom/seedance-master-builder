@@ -146,7 +146,7 @@ test('3회차 S1: 기획의 톤·음악·소리 주차·전체 연기·미학이
   const beauty = lineOf(r.text, '美学：');
   expect(beauty.startsWith('美学：雨夜冷蓝色调')).toBe(true);
   expect(beauty).not.toMatch(/高清|细节丰富|电影质感|照片级/);
-  expect(beauty).toContain('真人实拍彩色电影正片');
+  expect(beauty).not.toContain('真人实拍彩色电影正片');   // 새 이야기 채점 A: 기획 미학이 있으면 축 문장은 채우지 않는다
   /* 전체 연기는 분镜 끝 — 컷에 이미 있는 「慢半拍」은 다시 쓰지 않는다 */
   const last = r.text.trim().split('\n').pop();
   expect(last).toBe('整体表演：生活化、克制；开口前短短吸一口气。');
