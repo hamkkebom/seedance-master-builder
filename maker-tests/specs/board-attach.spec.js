@@ -393,6 +393,10 @@ test('콘티 AI 자기 점검: 바꿨다고 하고 값을 안 보내면 화면�
   expect(st.chats).toHaveLength(2);
   expect(st.chats[0].reasoning_effort).toBe('high');                 // 깊게 생각한다
   expect(st.chats[0].messages[0].content).toContain('[자기 점검]');
+  // 2026-12-15 기록 321: look의 자세·얼룩이 그림에 박히고, 카드 한 벌에 한 장 그림을 정해 카드가 복사돼 보였다
+  expect(st.chats[0].messages[0].content).toContain('[재료 글]');
+  expect(st.chats[0].messages[0].content).toContain('카드마다 앞면 그림이 서로 다르다');
+  expect(st.chats[0].messages[0].content).toContain('앞선 답에서 고쳤다고 말한 것이');
   const ask = st.chats[1].messages[st.chats[1].messages.length - 1].content;
   expect(ask).toContain('[화면 확인]');
   expect(ask).toContain('바꿨다고 말했지만, 받은 값(parts·mats·brief)에는 실제로 바뀐 것이 하나도 없다');
