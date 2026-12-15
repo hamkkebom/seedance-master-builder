@@ -792,3 +792,35 @@ test('영상 창: 노래 없이 마무리한 편에는 노래를 붙이지 않�
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfSongNote')).toHaveText('「노을 산책」 — 노래 파일을 넣어 주세요 (음악 탭에서 넘긴 곡이 아니면)');
 });
+
+/* 2026-12-15 자유 기획 D2: 편마다 1편의 옷·장면을 강제로 덮어쓰지 않고, 노래를 붙여도 사용자가 다시 켠 영상 소리는 그대로 둔다 */
+test('영상 창: 노래가 붙으면 영상 소리를 한 번 꺼 두지만, 사용자가 다시 켜면 노래 시작점을 바꿔도 그대로 둔다', async ({ page }) => {
+  await openServerMaker(page);
+  await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 60 } })), SONG_URL);
+  await seedParts(page, TWO_PARTS);
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfAudio')).not.toBeChecked();          // 처음엔 노래가 곧 소리
+  await page.locator('#hfAudio').check();
+  await page.fill('#hfSongStart', '5');
+  await expect(page.locator('#hfSongRange')).toHaveText('→ 노래의 0:05~0:50');
+  await expect(page.locator('#hfAudio')).toBeChecked();              // 다시 그려도 사용자가 고른 값 그대로
+  await page.click('#hfCancel');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfAudio')).not.toBeChecked();          // 창을 새로 열면 다시 한 번 꺼 둔다
+});
+
+test('영상 창: 편 이어 만들기 — 다음 편 기획에 옷·때가 바뀐다고 적혀 있으면 앞 편 영상은 인물만 같게 알린다', async ({ page }) => {
+  const st = await openServerMaker(page, CHAIN_FEATURES);
+  const changed = [TWO_PARTS[0], Object.assign({}, TWO_PARTS[1], { prompt: '第二天，她换上新的衣服 【参考素材】音频1' })];
+  await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 60 } })), SONG_URL);
+  await seedParts(page, changed);
+  await page.click('#hfMakeBtn');
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
+  st.list.find(item => item.id === 'job-1').status = 'completed';
+  await expect.poll(() => st.generate.length).toBe(2);
+  const prompt = st.generate[1].body.prompt;
+  expect(prompt).toContain('人物长相与视频1一致，服装、场景、光线和天气按本段描述');
+  expect(prompt).not.toContain('人物、服装、发型、场景、光线和天气与视频1一致');
+  expect(prompt.startsWith('第二天，她换上新的衣服 【参考素材】视频1是第1段成片的最后15秒。')).toBe(true);
+});

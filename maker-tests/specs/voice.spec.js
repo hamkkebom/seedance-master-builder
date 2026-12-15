@@ -98,6 +98,8 @@ test('🎙 목소리 변경: 원본 프롬프트에서 화자·대사·시간을
   const prompt = await box.locator('.vc-prompt').inputValue();
   const lines = prompt.split('\n');
   expect(lines[0]).toContain('30 seconds');
+  expect(lines[0]).toMatch(/^Korean dubbing for the reference video/);     // 광고 말(commercial)은 빼고 (2026-12-15 자유 기획 D9·D11)
+  expect(lines[0]).not.toContain('commercial');
   expect(lines[0]).toContain('Speak only the dialogue');
   expect(lines[0]).toContain('Do not read character names, timecodes, or instructions aloud.');
   expect(lines[1]).toBe('[Speakers]');
@@ -109,10 +111,13 @@ test('🎙 목소리 변경: 원본 프롬프트에서 화자·대사·시간을
   expect(prompt).toContain('"팀장님, 삼월엔 계약 미루세요. 문서운이 약하세요."');   // 숫자는 한글로
   expect(prompt).toContain('"사월 둘째 주로 다시 잡아뒀어요."');
   expect(prompt).toContain('组长 (tense, hurried)');
+  expect(prompt).not.toContain('calm, normal pace');                        // 감정 낱말이 없는 줄에 차분을 고정으로 박지 않는다 (D9)
+  expect(prompt).toContain('女职员 (normal pace): "팀장님');                  // 모르면 감정은 비우고 빠르기만
   expect(prompt).toMatch(/\[Ending\]/);
   expect(prompt).not.toMatch(/\[Music\]|\[Sound Effect\]/);                // 쓰지 않는 소리 종류는 뺀다
   await expect(box.locator('.vc-check li.bad')).toHaveCount(0);
-  await expect(box.locator('.vc-check li.good')).toHaveCount(8);
+  await expect(box.locator('.vc-check li.good')).toHaveCount(6);            // 나이대·성별·억양과 [Ending] 은 필수 점검이 아니다 (D9)
+  await expect(box.locator('.vc-check li.warn')).toHaveCount(0);
   const go = box.locator('button:has-text("이대로 만들기")');
   await expect(go).toBeDisabled();                                          // 견적을 보기 전에는 못 누른다
   await box.locator('button:has-text("견적 보기")').click();
@@ -136,11 +141,14 @@ test('프롬프트를 고쳐 점검표를 어기면 ⚠ 가 뜨고 견적·만�
   await expect(box.locator('button:has-text("이대로 만들기")')).toBeEnabled();
   const good = await area.inputValue();
   await area.fill(good.replace(/\n[^\n]*\[Ending\][^\n]*$/, ''));
-  await expect(box.locator('.vc-check li.bad', { hasText: '[Ending]' })).toHaveCount(1);
+  await expect(box.locator('.vc-check li', { hasText: '[Ending]' })).toHaveCount(0);   // [Ending] 은 필수가 아니다 — 대신 끝까지 빈틈없이는 지킨다
+  await expect(box.locator('.vc-check li.bad', { hasText: '[Timeline]' })).toHaveCount(1);
   await expect(box.locator('button:has-text("견적 보기")')).toBeDisabled();
   await expect(box.locator('button:has-text("이대로 만들기")')).toBeDisabled();
   await area.fill(good.replace('"사월 둘째 주로', '"4월 둘째 주로'));
-  await expect(box.locator('.vc-check li.bad')).toHaveText(/숫자/);
+  await expect(box.locator('.vc-check li.bad')).toHaveCount(0);              // 한국어 대사의 숫자는 막지 않고 알린다 (D1)
+  await expect(box.locator('.vc-check li.warn')).toHaveText(/숫자/);
+  await expect(box.locator('button:has-text("견적 보기")')).toBeEnabled();
   await box.locator('button:has-text("처음 프롬프트로")').click();
   await expect(box.locator('.vc-check li.bad')).toHaveCount(0);
   await expect(box.locator('button:has-text("이대로 만들기")')).toBeDisabled();   // 고친 적이 있으면 견적을 다시 받는다
@@ -187,4 +195,34 @@ test('숫자 읽기와 목소리 어림 (화면 없이)', async ({ page }) => {
   expect(out.c).toBe('삼월엔 첫 번째');
   expect(out.d).toBe('일, 이, 삼 시작! 십삼 시에 10000000000000000원');
   expect(out.g).toEqual(['f20b', 'm40', 'm60', 'girl']);
+});
+
+/* 2026-12-15 자유 기획 D1·D9: 언어·억양은 대사·인물을 따르고, 성별을 모르면 중립 목소리, 로봇·동물 목소리도 점검을 지난다 */
+test('목소리 바꾸기: 영어 대사는 영어로(숫자는 그대로) · 사투리 인물은 그 억양 · 성별 모르면 중립 · 성별 없는 목소리도 통과', async ({ page }) => {
+  await setup(page);
+  const out = await page.evaluate(() => {
+    const t = window.SeedanceVoice._test;
+    const en = '【人物设定】\n- Tom：美国男性，30 多岁\n- Robot：一个小机器人\n【镜头 1｜0–10 秒｜中景】\nTom：“We leave at 3, okay?”\nRobot：“Beep. I am ready.”';
+    const plan = t.analyse(en, 10);
+    const prompt = t.buildPrompt(plan);
+    const ko = t.analyse('【人物设定】\n- 철수：釜山出身的男性，40 多岁，说庆尚道方言\n【镜头 1｜0–8 秒｜中景】\n철수：“밥 뭇나? 같이 가자.”', 8);
+    const robot = 'English dubbing for the reference video, 10 seconds. Speak only the dialogue, in English. Do not read character names, timecodes, or instructions aloud.\n[Speakers]\nRobot: the on-screen robot. A small metallic robot voice, buzzing, flat, slightly brisk.\n[Timeline]\n00:00–00:10 Robot (flat, slightly brisk): "Beep. I am ready."';
+    return {
+      first: prompt.split('\n')[0], prompt,
+      voices: plan.speakers.map(sp => [sp.name, sp.voice, sp.accent]),
+      koAccent: ko.speakers[0].accent, koFirst: t.buildPrompt(ko).split('\n')[0],
+      robot: t.check(robot, 10).filter(r => !r.ok).map(r => r.label),
+      lang: [t.langOf('안녕하세요'), t.langOf('Hello there'), t.langOf('こんにちは'), t.langOf('你好')],
+      neutral: [t.guessVoice('一个人', true), t.guessVoice('一个人'), t.guessVoice('小孩', true)],
+    };
+  });
+  expect(out.first).toMatch(/^English dubbing for the reference video, 10 seconds\. Speak only the dialogue, in English with a natural English accent\./);
+  expect(out.prompt).toContain('"We leave at 3, okay?"');                     // 영어 대사의 숫자는 한글로 바꾸지 않는다
+  expect(out.prompt).not.toContain('Seoul');
+  expect(out.voices).toEqual([['Tom', 'm30', 'natural English accent'], ['Robot', 'adult', 'natural English accent']]);
+  expect(out.koAccent).toBe('natural Gyeongsang Korean dialect');
+  expect(out.koFirst).toContain('in Korean with a natural Gyeongsang Korean dialect');
+  expect(out.robot).toEqual([]);                                              // 나이대·성별·억양·[Ending] 없이도 통과
+  expect(out.lang).toEqual(['Korean', 'English', 'Japanese', 'Chinese']);
+  expect(out.neutral).toEqual(['adult', 'f20b', 'kid']);                      // 콘티 탭(두 번째 인자 없음)은 예전 그대로
 });
