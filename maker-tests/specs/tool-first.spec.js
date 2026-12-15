@@ -183,3 +183,58 @@ test('격리: 도구 고르기 스크립트가 고장 나도 프롬프트가 그
   expect(await page.evaluate(() => lastPromptCn)).toContain('【任务类型】');
   expect(await page.evaluate(() => getMakerTool())).toBe('seedance_2_5');
 });
+
+/* ---------- 2단계: 📘 공식 가이드 창 ---------- */
+
+test('공식 가이드: Happy Wan 공식 주소 둘이 정확하고 새 창(noopener)으로 · 확인한 날과 「번역본이 아닙니다」 · 창 글자 수 3,000자 이하', async ({ page }) => {
+  await openMaker(page);
+  await page.click('#toolGuideBtn');
+  const dlg = page.locator('#toolGuide');
+  await expect(dlg).toBeVisible();
+  await dlg.locator('.tg-tab[data-tool="happy_wan"]').click();
+  const links = dlg.locator('.tg-body a');
+  const hrefs = await links.evaluateAll(as => as.map(a => [a.getAttribute('href'), a.target, a.rel]));
+  expect(hrefs.slice(0, 2).map(h => h[0])).toEqual([
+    'https://help.aliyun.com/zh/model-studio/happywan-video-generation-prompt-guide',
+    'https://www.alibabacloud.com/help/en/model-studio/happywan-video-generation-prompt-guide'
+  ]);
+  for (const [, target, rel] of hrefs) { expect(target).toBe('_blank'); expect(rel).toContain('noopener'); }
+  await expect(dlg).toContainText('2026-12-12');
+  await expect(dlg).toContainText('번역본이 아닙니다');
+  /* 세 칸 모두 합쳐도 상한 이하 (공식 예시·표를 옮기지 않는다) */
+  let total = 0;
+  for (const id of ['seedance_2_5', 'magi_2', 'happy_wan']) { await dlg.locator(`.tg-tab[data-tool="${id}"]`).click(); total += (await dlg.innerText()).length; }
+  expect(total).toBeLessThanOrEqual(3000);
+  /* Seedance 칸은 링크 없이 요약만 (사용자 결정) */
+  await dlg.locator('.tg-tab[data-tool="seedance_2_5"]').click();
+  await expect(dlg.locator('.tg-body a')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dlg).toHaveCount(0);
+  /* 바깥을 눌러도 닫힌다 */
+  await page.click('#toolGuideBtn');
+  await page.mouse.click(5, 5);
+  await expect(page.locator('#toolGuide')).toHaveCount(0);
+});
+
+test('공식 가이드: Happy Wan을 고른 채 열면 Happy Wan 칸이 먼저 · 도구 칸을 다시 그려도 단추가 남는다', async ({ page }) => {
+  await openMaker(page);
+  await pickTool(page, 'happy_wan');
+  await expect(page.locator('#toolGuideBtn')).toHaveCount(1);
+  await page.click('#toolGuideBtn');
+  await expect(page.locator('#toolGuide .tg-tab').first()).toHaveAttribute('data-tool', 'happy_wan');
+  await expect(page.locator('#toolGuide .tg-tab[data-tool="happy_wan"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#toolGuide')).toContainText('（韩语）');
+});
+
+test('격리: 공식 가이드 스크립트가 고장 나도 도구 고르기와 메이커는 동작한다', async ({ page }, testInfo) => {
+  const url = writeVariant(testInfo, 'guide-broken', html => html.replace('const GUIDE_INFO = Object.freeze({', "throw new Error('가이드 고장 시험'); const GUIDE_INFO = Object.freeze({"));
+  await blockNetwork(page);
+  await page.goto(url);
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await passGate(page);
+  await expect(page.locator('#toolGuideBtn')).toHaveCount(0);
+  await pickTool(page, 'happy_wan');
+  expect(await page.evaluate(() => getMakerTool())).toBe('happy_wan');
+  await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
+  expect(await page.evaluate(() => lastPromptCn.length)).toBeGreaterThan(100);
+});

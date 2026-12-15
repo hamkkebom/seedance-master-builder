@@ -956,6 +956,20 @@
   .format-warn { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: rgba(240, 194, 75, .12); border: 1px solid var(--warn); color: var(--text); font-size: 12px; }
   .format-memo { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--panel3); font-size: 11.5px; color: var(--muted); }
   .format-memo .fm-red { color: var(--danger); font-weight: 600; }
+  /* 📘 공식 가이드 창 */
+  .tp-guide { font-size: 12px; padding: 4px 8px; white-space: nowrap; }
+  .tool-guide-bg { position: fixed; inset: 0; z-index: 9000; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .tool-guide { background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; width: min(560px, 100%); max-height: 86vh; overflow: auto; padding: 14px 16px; color: var(--text); }
+  .tool-guide .tg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tool-guide h3 { margin: 0; font-size: 16px; }
+  .tool-guide .tg-tabs { display: flex; gap: 6px; margin: 10px 0; flex-wrap: wrap; }
+  .tool-guide .tg-tab { border: 1px solid var(--border); background: var(--panel3); color: var(--muted); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  .tool-guide .tg-tab[aria-selected="true"] { border-color: var(--accent); color: var(--text); background: rgba(var(--ac-rgb), .15); }
+  .tool-guide .tg-sec { margin: 8px 0; font-size: 13px; line-height: 1.6; }
+  .tool-guide .tg-sec ul { margin: 4px 0 0; padding-left: 18px; }
+  .tool-guide .tg-sec a { color: var(--accent); }
+  .tool-guide .tg-date, .tool-guide .tg-nolink, .tool-guide .tg-foot { color: var(--muted); font-size: 12px; }
+  @media (max-width: 1000px) { .tool-guide .tg-tab, .tool-guide .tg-close, .tp-guide { min-height: 44px; } }
   /* 좁은 화면: 헤더의 세 칸은 감추고 프롬프트 칸의 형식 칩으로 고른다 */
   @media (max-width: 1000px) { .tool-picker { display: none; } .tool-ask { top: auto; bottom: 96px; left: 12px; right: 12px; max-width: none; } .format-chip, .tool-ask button { min-height: 44px; } }
   .header-actions .btn { padding: 6px 11px; font-size: 12px; text-decoration: none; }
@@ -6801,6 +6815,107 @@ try {
   window.SeedanceToolPicker = { pick, openAsk, closeAsk, render };
   render();
 } catch (error) { console.warn('[영상 도구 고르기] 고르기를 그리지 못했어요 — 메이커는 저장된 도구로 동작합니다:', error && error.name); }
+})();
+</script>
+<!-- ===== 📘 공식 가이드 창 — 독립 스크립트 (여기서 오류가 나도 메이커·도구 고르기는 동작) ===== -->
+<script>
+(() => {
+/* 도구별: 공식 문서 주소 + 확인한 날 + 메이커가 지키는 규칙의 짧은 한국어 요약 (우리 말로 쓴 것 — 공식 문구·예시를 옮기지 않는다).
+   Seedance 는 메이커가 인용하는 공식 주소가 없어 요약만 둔다 (2026-12-15 사용자 결정) */
+try {
+  const GUIDE_INFO = Object.freeze({
+    seedance_2_5: {
+      name: 'Seedance 2.5',
+      links: [],
+      checked: '',
+      rules: [
+        '지금 메이커 형식 그대로 써요 — 【任务类型】【生成目标】… 칸과 镜头 1(0-5秒) 컷 줄',
+        '대사는 { } 로 감싸고, 대사마다 언어·억양을 붙여요',
+        '효과음은 < >, 하지 말 것은 【负向控制】 칸에',
+        '참조 그림은 图1·图2 … 올린 순서대로 불러요',
+        '한 번에 30초까지 (더 길면 편으로)'
+      ]
+    },
+    magi_2: {
+      name: 'MAGI-2',
+      links: [['공식 저장소 (영어)', 'https://github.com/SandAI-org/MAGI-2-preview']],
+      checked: '주소 확인 2026-12-15',
+      rules: [
+        'Seedance와 같은 중국어 글을 그대로 보내요 (2026-11-30 네 방식 비교 후 결정 — 자동 보강·영어 변환 없음)',
+        '한 번에 30초까지, 1080p만, 초안 없음'
+      ]
+    },
+    happy_wan: {
+      name: 'Happy Wan',
+      links: [
+        ['공식 가이드 (중국어 · 기준본)', 'https://help.aliyun.com/zh/model-studio/happywan-video-generation-prompt-guide'],
+        ['공식 가이드 (영어)', 'https://www.alibabacloud.com/help/en/model-studio/happywan-video-generation-prompt-guide'],
+        ['우리 말 정리 (이 저장소)', '가이드/HappyWan_프롬프트가이드_한국어정리.md']
+      ],
+      checked: '원문 확인 2026-12-12 (중국어판 갱신 2026-12-10, 영어판 2026-12-11)',
+      rules: [
+        '본문은 중국어로 써요 — 【概述】→【参考对应】→【全局设定】→【分镜】 차례',
+        '한국어 대사는 줄마다 （韩语） 표시 + 한글 그대로, 뒤에 중국어 뜻풀이 （意为：…）',
+        '대사 「 」, 효과음 { }, 숨·웃음 「< >」, 화면 글자 " " — Seedance와 { } 뜻이 반대예요',
+        '참조는 @图片1 · @视频1 · @音频1, 모두 70개까지',
+        '컷은 镜头 1（0:00–0:05）처럼 시간을 붙여요',
+        '금지 칸이 없어서 본문 全局控制에 "不要…"로, 남길 것도 함께',
+        '연기 지시 ［…］는 대사 앞에 — 쓰면 첫머리에 한 번 알려요',
+        '내레이션·속마음은 입 모양을 맞추지 않아요',
+        '글은 25,000자까지, 한 번에 45초까지',
+        '대사 양 공식 기준은 중국어 1초 10자 · 영어 1초 5단어뿐 (한국어는 메이커 기본안 1초 4자)'
+      ]
+    }
+  });
+  const esc = text => String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  let dlg = null, lastFocus = null;
+  function close() { if (!dlg) return; dlg.remove(); dlg = null; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+  function show(id) {
+    if (!dlg) return;
+    dlg.querySelectorAll('.tg-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tool === id)));
+    const info = GUIDE_INFO[id] || GUIDE_INFO.seedance_2_5;
+    dlg.querySelector('.tg-body').innerHTML = `
+      ${info.links.length ? `<div class="tg-sec"><b>공식 문서</b><ul>${info.links.map(([label, href]) => `<li><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a></li>`).join('')}</ul></div>` : '<div class="tg-sec tg-nolink">메이커가 인용하는 공식 주소가 없어 요약만 보여 드려요.</div>'}
+      ${info.checked ? `<div class="tg-sec tg-date">📅 ${esc(info.checked)}</div>` : ''}
+      <div class="tg-sec"><b>메이커가 지키는 규칙</b><ul>${info.rules.map(rule => `<li>${esc(rule)}</li>`).join('')}</ul></div>`;
+  }
+  function open() {
+    close();
+    lastFocus = document.activeElement;
+    dlg = document.createElement('div');
+    dlg.className = 'tool-guide-bg';
+    dlg.id = 'toolGuide';
+    const now = typeof getMakerTool === 'function' ? getMakerTool() : 'seedance_2_5';
+    const order = [now].concat(Object.keys(GUIDE_INFO).filter(id => id !== now));
+    dlg.innerHTML = `<div class="tool-guide" role="dialog" aria-modal="true" aria-labelledby="toolGuideTitle">
+      <div class="tg-head"><h3 id="toolGuideTitle">📘 영상 도구 공식 가이드</h3><button type="button" class="btn ghost tg-close" aria-label="닫기">✕</button></div>
+      <div class="tg-tabs" role="tablist">${order.map(id => `<button type="button" class="tg-tab" role="tab" data-tool="${id}">${esc(GUIDE_INFO[id].name)}</button>`).join('')}</div>
+      <div class="tg-body" role="tabpanel"></div>
+      <p class="tg-foot">공식 문서를 우리 말로 정리한 것이며 번역본이 아닙니다. 정확한 문구는 원문을 보세요.</p>
+    </div>`;
+    document.body.appendChild(dlg);
+    dlg.addEventListener('click', e => {
+      if (e.target === dlg || e.target.closest('.tg-close')) { close(); return; }
+      const tab = e.target.closest('.tg-tab'); if (tab) show(tab.dataset.tool);
+    });
+    show(now);
+    const first = dlg.querySelector('.tg-tab[aria-selected="true"]'); if (first) first.focus();
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && dlg) close(); });
+  /* 도구 고르기 옆에 단추를 붙인다 — 고르기가 다시 그려지면 다시 붙인다. 고르기가 없으면 형식 칩 옆에 */
+  function attach() {
+    if (document.getElementById('toolGuideBtn')) return;
+    const host = document.getElementById('toolPicker');
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'btn ghost tp-guide'; btn.id = 'toolGuideBtn'; btn.textContent = '📘 공식 가이드';
+    btn.addEventListener('click', e => { e.stopPropagation(); open(); });
+    if (host && host.children.length) host.appendChild(btn);
+    else { const chip = document.getElementById('formatChip'); if (chip) chip.after(btn); }
+  }
+  document.addEventListener('tool-picker:render', attach);
+  attach();
+  window.SeedanceToolGuide = { open, close };
+} catch (error) { console.warn('[공식 가이드] 창을 준비하지 못했어요 — 메이커는 그대로 동작합니다:', error && error.name); }
 })();
 </script>
 <!-- ===== AI 컴포저 탭: 💬 자유대화로 기획하기 — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
