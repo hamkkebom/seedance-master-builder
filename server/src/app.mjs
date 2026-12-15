@@ -325,7 +325,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   // happy-wan = Happy Wan 모델을 받는다 (예전 서버는 모르는 모델을 Seedance 로 만들었다 — 메이커는 이 표시가 있을 때만 고르게 한다)
   // prev-ref = 앞 편 영상의 끝부분을 참조 영상으로 이어 받을 수 있다 (서버에만 — 켤 때 자르는 프로그램이 실행될 때만)
   // voice = 만든 영상의 목소리를 바꿀 수 있다 (서버에만 — 같은 프로그램이 실행될 때만)
-  const features = () => [...FEATURES, 'happy-wan', ...(prevClips.usable() ? ['prev-ref', 'voice'] : []), ...(accounts.multi() ? ['accounts'] : [])];
+  const features = () => [...FEATURES, 'happy-wan', 'ref-video', ...(prevClips.usable() ? ['prev-ref', 'voice'] : []), ...(accounts.multi() ? ['accounts'] : [])];
 
   // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다. 준비 상태는 지금 고른 계정의 것이다
   async function health(token, ip) {

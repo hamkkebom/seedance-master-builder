@@ -13,8 +13,8 @@ import { jpegBytes, pngBytes, webpBytes } from './parity-cases.mjs';
 export const G = Object.freeze(['--json', '--no-color']);   // CLI 를 부를 때 늘 뒤에 붙는 두 인자 (spec 6.3)
 export const MB = 1024 * 1024;
 export const PHOTO_MAX = 10 * MB;                            // 사진 한 장 (spec 6.6)
-// 본문 크기 한도 (spec 7.1): 사진 9장 · 4장을 base64 로 담은 크기 + 256KB
-export const MAX_GEN_BODY = Math.ceil((9 * PHOTO_MAX * 4) / 3) + 256 * 1024;
+// 본문 크기 한도 (spec 7.1): 사진 9장 · 4장을 base64 로 담은 크기 + 256KB (영상은 참고 영상 40MB 도 base64 로)
+export const MAX_GEN_BODY = Math.ceil((9 * PHOTO_MAX * 4) / 3) + Math.ceil((40 * MB * 4) / 3) + 256 * 1024;
 export const MAX_BOARD_BODY = Math.ceil((4 * PHOTO_MAX * 4) / 3) + 256 * 1024;
 
 /* ---------- spec 4.4: 코드 → 상태 · 문장 · Retry-After ---------- */

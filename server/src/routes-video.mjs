@@ -4,7 +4,7 @@
 // ctx 는 이 요청이 쓰는 계정의 것이다 (ctx.slot · ctx.cli · ctx.reader · ctx.login) — 한도 · 같은 요청 표는 모든 계정이 함께 쓴다.
 import { creditsOf } from './accounts.mjs';
 import { BusyError, errorLine, parseJson, reasonLine } from './cli.mjs';
-import { MAX_IMAGE_BYTES, saveImages, saveSong } from './images.mjs';
+import { MAX_IMAGE_BYTES, MAX_REF_VIDEO_BYTES, saveImages, saveRefVideos, saveSong } from './images.mjs';
 import { describeError } from './log.mjs';
 import { maskEmail } from './login.mjs';
 import { AppError, badInput, fail, INPUT } from './messages.mjs';
@@ -36,7 +36,9 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export const MAX_IMAGES = 9;
 export const MAX_SONGS = 1;   // 영상 하나에 노래 조각 하나
 export const MAX_VIDEOS = 1;  // 영상 하나에 앞 편 영상 하나
-const MAX_GEN_BODY = Math.ceil((MAX_IMAGES * MAX_IMAGE_BYTES * 4) / 3) + 256 * 1024;   // 사진 9장(base64) + 여유
+export const MAX_REF_VIDEOS = 10;   // 참고 영상 — 앞 편 영상까지 10개 (Happy Wan 공식 한계)
+// 사진 9장(base64) + 참고 영상 모두 40MB(base64) + 여유
+const MAX_GEN_BODY = Math.ceil((MAX_IMAGES * MAX_IMAGE_BYTES * 4) / 3) + Math.ceil((MAX_REF_VIDEO_BYTES * 4) / 3) + 256 * 1024;
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -193,7 +195,7 @@ export function videoCostArgs({ model, duration, aspect, resolution, audio, draf
   if (fromDraft && seed) extra.push('--draft=false', `--draft_job_id=${fromDraft}`);
   const refs = Math.min(MAX_IMAGES, Math.max(0, Math.round(Number(images) || 0)));
   const tunes = Math.min(MAX_SONGS, Math.max(0, Math.round(Number(songs) || 0)));
-  const clips = Math.min(MAX_VIDEOS, Math.max(0, Math.round(Number(videos) || 0)));
+  const clips = Math.min(model === 'happy_wan' ? MAX_REF_VIDEOS : MAX_VIDEOS, Math.max(0, Math.round(Number(videos) || 0)));   // 앞 편 영상 + 참고 영상 (여러 개는 Happy Wan 만)
   if ((refs || tunes || clips) && seed) extra.push('--mode=omni_reference');
   for (let i = 0; i < refs; i += 1) extra.push(`--image-references=${placeholder(i)}`);
   for (let i = 0; i < clips; i += 1) extra.push(`--video-references=${placeholder(MAX_IMAGES + MAX_SONGS + i)}`);
@@ -274,7 +276,7 @@ async function prepareVideo(ctx, body, job) {
   let draftJob = null;
   if (fromDraft) {
     if (!UUID.test(fromDraft)) throw badInput(400, INPUT.draft_id);
-    b = { ...b, images: [], audio: '', prev: null };   // 초안 확정은 보낸 사진 · 노래 · 앞 편 영상을 쓰지 않는다 → 기다리기 전에 놓는다
+    b = { ...b, images: [], audio: '', prev: null, refVideos: null };   // 초안 확정은 보낸 사진 · 노래 · 앞 편 영상 · 참고 영상을 쓰지 않는다 → 기다리기 전에 놓는다
     draftJob = await confirmDraft(ctx, fromDraft, job);
     const dp = draftJob.params || {};
     b = { ...b, prompt: dp.prompt, duration: dp.duration, aspect_ratio: dp.aspect_ratio, generate_audio: dp.generate_audio !== false && dp.generate_audio !== 'False', images: [], audio: '' };
@@ -307,20 +309,29 @@ async function prepareVideo(ctx, body, job) {
     if (sent && !seed && frames) throw badInput(400, INPUT.song_frames);   // MAGI-2 · Happy Wan 은 첫·끝 장면 사진과 참조를 함께 받지 않는다
     song = saveSong(fromDraft ? '' : b.audio, { maxSeconds: duration });
   } catch (e) { photos.cleanup(); throw e; }
+  // 참고 영상 (Happy Wan @视频N — 도우미 9판과 같은 칸 · 같은 문장). 앞 편 영상이 붙으면 그것이 @视频1, 참고 영상은 그 뒤에.
+  // 개수 · 길이(45초)는 앞 편 영상까지 센다. 앞 편 영상을 받기(오래 걸림) 전에 본다
+  let reels;
+  try {
+    const sentRefs = !fromDraft && b.refVideos !== undefined && b.refVideos !== null && b.refVideos !== '' && !(Array.isArray(b.refVideos) && !b.refVideos.length);
+    if (sentRefs && model !== 'happy_wan') throw badInput(400, INPUT.ref_video_model);
+    if (sentRefs && frames) throw badInput(400, INPUT.ref_video_frames);   // 공식: first_frame/last_frame 与 reference_* 互斥
+    reels = saveRefVideos(sentRefs ? b.refVideos : null, { max: MAX_REF_VIDEOS - (prev ? 1 : 0), usedSeconds: prev ? prev.seconds : 0 });
+  } catch (e) { photos.cleanup(); song.cleanup(); throw e; }
   // 앞 편 영상의 끝 N초 (서버에만 있는 칸). 초안 확정은 보낸 칸 대신 초안에 붙었던 영상을 그대로 쓴다.
-  // 다른 검사가 다 끝난 뒤에 받고 자른다 — 실패하면 먼저 풀어 둔 사진 · 노래도 지운다
+  // 다른 검사가 다 끝난 뒤에 받고 자른다 — 실패하면 먼저 풀어 둔 사진 · 노래 · 참고 영상도 지운다
   let clip = { path: '', cleanup: () => true };
   if (prev) {
     try {
       if (!seed && frames) throw badInput(400, INPUT.prev_frames);   // MAGI-2 · Happy Wan 은 첫·끝 장면 사진과 참조를 함께 받지 않는다
       clip = await prevClip(ctx, prev, job);
-    } catch (e) { photos.cleanup(); song.cleanup(); throw e; }
+    } catch (e) { photos.cleanup(); song.cleanup(); reels.cleanup(); throw e; }
   }
   const tunes = song.path ? [song.path] : draftJob ? songIds(draftJob.params || {}) : [];
-  const clips = clip.path ? [clip.path] : draftJob ? videoIds(draftJob.params || {}) : [];
+  const clips = clip.path || reels.paths.length ? [clip.path, ...reels.paths].filter(Boolean) : draftJob ? videoIds(draftJob.params || {}) : [];
   const saved = {
     paths: photos.paths,
-    cleanup: () => { const a = photos.cleanup(); const c = song.cleanup(); const v = clip.cleanup(); return a && c && v; },
+    cleanup: () => { const a = photos.cleanup(); const c = song.cleanup(); const v = clip.cleanup(); const r = reels.cleanup(); return a && c && v && r; },
   };
   const args = ['generate', 'create', model, `--prompt=${prompt}`, `--duration=${duration}`,
     `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`];
@@ -337,7 +348,8 @@ async function prepareVideo(ctx, body, job) {
   if (fromDraft) args.push('--draft=false', `--draft_job_id=${fromDraft}`);
   const audit = { model, seconds: duration, resolution, draft, fromDraft: !!fromDraft, refs: refs.length };
   if (tunes.length) audit.song = true;   // 노래가 없으면 칸도 없다 (로그 모양이 예전과 같게)
-  if (clips.length) audit.prev = true;   // 앞 편 영상도 같다
+  if (clip.path || (draftJob && clips.length)) audit.prev = true;   // 앞 편 영상도 같다
+  if (reels.paths.length) audit.refVideos = reels.paths.length;   // 참고 영상 수 (없으면 칸도 없다)
   return {
     args, saved, seconds: duration,
     costArgs: videoCostArgs({ model, duration, aspect, resolution, audio, draft, fromDraft, images: refs.length, songs: tunes.length, videos: clips.length }),

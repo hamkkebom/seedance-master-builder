@@ -3,7 +3,7 @@
 import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { badInput, INPUT, photoCountText } from './messages.mjs';
+import { badInput, INPUT, photoCountText, refVideoCountText } from './messages.mjs';
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;   // 한 장 10MB
 export const TMP_PREFIX = 'seedance-server-';
@@ -95,6 +95,80 @@ export function saveSong(audio, { maxSeconds }) {
     const file = join(dir, 'song.wav');
     writeFileSync(file, buf, { flag: 'wx', mode: 0o600 });
     return { path: file, seconds: info.seconds, cleanup };
+  } catch (e) { cleanup(); throw e; }
+}
+
+/* ---------- 참고 영상 (Happy Wan @视频N) ----------
+   메이커가 사용자가 붙인 영상(MP4 · MOV)을 base64 로 보낸다 → 임시 파일 → --video-references.
+   공식 API 한계 (reference_video): 한 개 2~45초 · 앞 편 영상까지 모두 합쳐 45초 이하 · 10개까지.
+   길이는 파일 앞머리(moov 안의 mvhd)로 잰다 — 영상을 풀지 않는다 (메이커 · PC 도우미와 같은 방법). 사진과 같은 임시 폴더 규칙을 따른다 */
+export const MAX_REF_VIDEO_BYTES = 40 * 1024 * 1024;   // 참고 영상 모두 합쳐 40MB (base64 로 요청에 담긴다)
+export const REF_VIDEO_SECONDS = Object.freeze([2, 45]);
+export const REF_VIDEO_TOTAL_SECONDS = 45;
+const VIDEO_DATA_URL = /^data:video\/(mp4|quicktime);base64,([A-Za-z0-9+/=]+)$/;
+const FIRST_BOXES = ['ftyp', 'moov', 'wide', 'free', 'skip', 'mdat'];
+
+// MP4 · MOV 의 길이(초) — 맨 위 상자에서 moov → mvhd 의 timescale · duration. 못 읽으면 null
+export function mp4Seconds(buf) {
+  const len = buf.length;
+  const type = (at) => buf.toString('latin1', at, at + 4);
+  const sizeAt = (at) => {
+    const small = buf.readUInt32BE(at);
+    if (small === 1) return at + 16 <= len ? buf.readUInt32BE(at + 8) * 2 ** 32 + buf.readUInt32BE(at + 12) : -1;
+    return small === 0 ? len - at : small;
+  };
+  const find = (from, to, name) => {
+    for (let at = from; at + 8 <= to;) {
+      const size = sizeAt(at);
+      if (size < 8 || at + size > to) return null;
+      if (type(at + 4) === name) return { at, size, body: at + (buf.readUInt32BE(at) === 1 ? 16 : 8) };
+      at += size;
+    }
+    return null;
+  };
+  if (len < 16 || !FIRST_BOXES.includes(type(4))) return null;
+  const moov = find(0, len, 'moov');
+  if (!moov) return null;
+  const mvhd = find(moov.body, moov.at + moov.size, 'mvhd');
+  if (!mvhd || mvhd.body + 32 > len) return null;
+  const v1 = buf[mvhd.body] === 1;
+  const scale = buf.readUInt32BE(mvhd.body + (v1 ? 20 : 12));
+  const dur = v1 ? buf.readUInt32BE(mvhd.body + 24) * 2 ** 32 + buf.readUInt32BE(mvhd.body + 28) : buf.readUInt32BE(mvhd.body + 16);
+  return scale > 0 && dur > 0 ? dur / scale : null;
+}
+
+// 참고 영상 → 임시 파일들. max = 이번에 받을 수 있는 개수, usedSeconds = 먼저 붙는 앞 편 영상의 길이 (모두 합쳐 45초에 든다)
+// 도우미의 saveRefVideos 와 같은 검사 · 같은 문장. 모두 검사한 뒤에 쓴다
+export function saveRefVideos(list, { max = 10, usedSeconds = 0 } = {}) {
+  if (list === undefined || list === null || list === '' || (Array.isArray(list) && !list.length)) return { paths: [], seconds: 0, cleanup: () => true };
+  if (!Array.isArray(list)) throw badInput(400, INPUT.ref_video_type);
+  if (list.length > max) throw badInput(400, refVideoCountText(max));
+  const [min, most] = REF_VIDEO_SECONDS;
+  let bytes = 0, seconds = 0;
+  const files = list.map((src) => {
+    let m = null;
+    try { m = typeof src === 'string' ? VIDEO_DATA_URL.exec(src) : null; } catch { /* 글이 아니다 */ }
+    if (!m) throw badInput(400, INPUT.ref_video_type);
+    const buf = Buffer.from(m[2], 'base64');
+    bytes += buf.length;
+    if (!buf.length || bytes > MAX_REF_VIDEO_BYTES) throw badInput(413, INPUT.ref_video_size);
+    const s = mp4Seconds(buf);
+    if (!s) throw badInput(400, INPUT.ref_video_broken);
+    if (s < min || s > most + 0.05) throw badInput(400, INPUT.ref_video_length);
+    seconds += s;
+    if (seconds + usedSeconds > REF_VIDEO_TOTAL_SECONDS + 0.05) throw badInput(400, INPUT.ref_video_total);
+    return { buf, ext: m[1] === 'quicktime' ? 'mov' : 'mp4' };
+  });
+  const dir = mkdtempSync(join(tmpdir(), `${TMP_PREFIX}${process.pid}-`));
+  let gone = false;
+  const cleanup = () => { if (!gone) gone = removeFolder(dir); return gone; };
+  try {
+    const paths = files.map((f, i) => {
+      const file = join(dir, `video${i + 1}.${f.ext}`);
+      writeFileSync(file, f.buf, { flag: 'wx', mode: 0o600 });
+      return file;
+    });
+    return { paths, seconds, cleanup };
   } catch (e) { cleanup(); throw e; }
 }
 
