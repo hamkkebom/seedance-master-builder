@@ -5924,7 +5924,9 @@ function renderFormatState(written, wantedTool) {
   if (memo) {
     const notes = written.notes || [];
     memo.hidden = !notes.length;
-    memo.innerHTML = notes.map(note => (typeof note === 'string' ? `<div>${escapeHtml(note)}</div>` : `<div class="${note.red ? 'fm-red' : ''}">${escapeHtml(note.text || '')}</div>`)).join('');
+    memo.innerHTML = notes.map((note, i) => (typeof note === 'string' ? `<div>${escapeHtml(note)}</div>`
+      : `<div class="${note.red ? 'fm-red' : ''}">${escapeHtml(note.text || '')}${note.action ? ` <button type="button" class="btn ghost fm-action" data-i="${i}">${escapeHtml(note.action.label)}</button>` : ''}</div>`)).join('');
+    memo.querySelectorAll('.fm-action').forEach(button => button.addEventListener('click', () => { const note = notes[Number(button.dataset.i)]; try { note.action.run(); } catch (e) { console.warn('[형식 메모] 단추가 동작하지 못했어요', e && e.name); } }));
   }
 }
 function renderPrompt() {
@@ -7036,8 +7038,9 @@ try {
   let glossTimer = null;
   const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   /* 참조 번호를 Happy Wan 이름으로 — 图 1 → @图片1, 视频 1 → @视频1, 音频 1 → @音频1 (이미 @ 가 붙은 것은 그대로) */
+  /* 地图2·插图3 같은 낱말 속 「图+숫자」는 참조가 아니다 — 그 앞 글자가 낱말을 이루면 건드리지 않는다 */
   const hwRefs = text => String(text || '')
-    .replace(/@?图片\s*(\d+)/g, '@图片$1').replace(/@?图\s*(\d+)/g, '@图片$1')
+    .replace(/@?图片\s*(\d+)/g, '@图片$1').replace(/(?<![地插草构视蓝截贴制绘拼意企试版力宏海挂附])@?图\s*(\d+)/g, '@图片$1')
     .replace(/@?视频\s*(\d+)/g, '@视频$1').replace(/@?音频\s*(\d+)/g, '@音频$1');
   const stripHead = text => String(text || '').replace(/^【[^】]+】/, '');
   const tidy = text => text
@@ -7060,9 +7063,14 @@ try {
     const foreign = f.lang !== 'none' && f.lang !== 'zh';
     const missingGloss = [];
     let usedDirection = false;
+    /* 등장인물이 둘 이상인데 말하는 사람이 비어 있으면 他/她 로 쓰지 않는다 — 누구 입이 움직일지 모델이 짐작하게 된다.
+       이름을 지어내지도 않는다: 중립 표시(说话人)로 두고 형식 메모로 알린다 */
+    const roleCount = Math.max((String(f.speakerLine || '').match(/角色\s*\d+/g) || []).length,
+      new Set(f.cuts.map(c => c.dialog && !c.dialog.narration ? c.dialog.who : '').filter(Boolean)).size, (f.subjects || []).length);
+    const unnamedCuts = [];
 
     /* 대사 한 줄 */
-    const dialogLine = d => {
+    const dialogLine = (d, cutNo) => {
       const tag = foreign ? f.langName : '';
       const gloss = foreign ? glossCache.get(d.text) : '';
       if (foreign && !gloss) missingGloss.push(d.text);
@@ -7070,7 +7078,9 @@ try {
       if (d.narration) return `旁白（画外音${tag ? `，${tag}` : ''}${d.who ? `，${d.who}` : ''}）：「${d.text}」${tail}`;
       const direction = [f.lineVoice, ...(f.speedTexts || [])].filter(Boolean);
       if (direction.length) usedDirection = true;
-      return `${d.who || f.sayName}${tag ? `（${tag}）` : ''}${direction.length ? `［${direction.join('；')}；说］` : ''}：「${d.text}」${tail}`;
+      let who = d.who;
+      if (!who && roleCount >= 2) { who = '说话人'; unnamedCuts.push(cutNo); }
+      return `${who || f.sayName}${tag ? `（${tag}）` : ''}${direction.length ? `［${direction.join('；')}；说］` : ''}：「${d.text}」${tail}`;
     };
 
     /* 【分镜】 */
@@ -7081,7 +7091,7 @@ try {
         i === 0 && f.hook ? `开头钩子：${f.hook}。` : '',
         head ? `${head}。` : '',
         `${c.scene}${c.emo}${c.hands}${c.ending}。`,
-        c.dialog ? `${dialogLine(c.dialog)}。` : '',
+        c.dialog ? `${dialogLine(c.dialog, i + 1)}。` : '',
         c.light ? `光线：${c.light}。` : '',
         c.sfx ? `${sfxBraces(c.sfx)}。` : '',
         c.trans || ''
@@ -7092,11 +7102,11 @@ try {
     /* 【参考对应】 */
     const refs = [];
     if (f.task === 'r2v') {
-      if (f.refCount) refs.push(`参考图片共${f.refCount}张，按上传顺序为${Array.from({ length: Math.min(f.refCount, 30) }, (_, i) => `@图片${i + 1}`).join('、')}。`);
+      if (f.refCount) refs.push(`参考图片共${f.refCount}张，按上传顺序为${Array.from({ length: Math.min(f.refCount, 50) }, (_, i) => `@图片${i + 1}`).join('、')}。`);
       (f.subjects || []).forEach(s => {
         const imgs = String(s.img).split(/[-至]/).map(n => parseInt(n, 10)).filter(Number.isFinite);
         const list = imgs.length === 2 && imgs[1] > imgs[0] ? Array.from({ length: imgs[1] - imgs[0] + 1 }, (_, k) => `@图片${imgs[0] + k}`) : imgs.map(n => `@图片${n}`);
-        if (list.length) refs.push(`${list.join('、')}：${s.name}${s.role ? `（${s.role}）` : ''}的外貌参考${s.aud ? `，声音参考@音频${s.aud}` : ''}。`);
+        if (list.length) refs.push(`${list.join('、')}：${s.name}${s.role ? `（${s.role}）` : ''}的外貌参考${s.aud ? `，声音参考@音频${Number(s.aud) + (f.song ? 1 : 0)}` : ''}。`);   // 노래가 @音频1 이면 인물 목소리는 한 칸씩 뒤로
       });
       (f.refLines || []).concat(f.refExtras || []).forEach(line => refs.push(hwRefs(stripHead(line))));
     }
@@ -7122,7 +7132,7 @@ try {
       : f.textgen === 'bubble' ? `角色说话时身旁出现气泡，气泡里写着与该句台词逐字一致的${tw}`
       : f.textgen === 'both' ? `画面底部显示与台词逐字一致的${tw}字幕（与音频节奏同步），同时角色身旁出现写着同一句${tw}台词的气泡` : '';
     const sound = f.song ? ['背景音乐就是@音频1这首歌，不另加其他音乐']
-      : [f.fx ? `音效：${f.fx}` : '', f.amb, f.mus].filter(Boolean);
+      : [f.fx ? `音效：${String(f.fx).replace(/<([^<>]+)>/g, '{$1}')}` : ''   /* 꺾쇠로 적은 소리만 { } — 「자연스러운 효과음」 같은 설명은 그대로 */, f.amb, f.mus].filter(Boolean);
     const control = [
       ...sound,
       f.camBody ? stripHead(f.camBody).replace(/^机位设定：?/, '机位：') : '',
@@ -7165,6 +7175,8 @@ try {
     if (f.includeParams) dropped.push('생성 파라미터 블록 (만들기 창에서 정해요)');
     if (f.dialogfmt === 'official' || f.dialogfmt === 'kodef') dropped.push('대사 표기 방식 선택 (Happy Wan 대사 형식으로 씀)');
     if (dropped.length) notes.push(`형식 메모 — Happy Wan 형식에 없어 뺀 것: ${dropped.join(', ')}`);
+    if (f.songLyrics && f.songLyrics.length) notes.push('형식 메모 — 끝의 【歌曲】(가사와 시간) 묶음은 공식 순서에 없는 메이커 덧붙임이에요. 컷을 가사에 맞추려고 맨 끝에 둬요.');
+    if (unnamedCuts.length) notes.push(`${unnamedCuts.join('·')}번 컷 대사의 말하는 사람이 정해지지 않았어요 — 「说话人」으로 썼어요. 컷의 말하는 사람 칸을 채우면 그 이름으로 써요.`);
     if (out.length > HW_TEXT_MAX) notes.push({ red: true, text: `글이 ${out.length.toLocaleString('ko-KR')}자예요 — Happy Wan은 ${HW_TEXT_MAX.toLocaleString('ko-KR')}자까지라 만들 수 없어요. 컷·문장을 줄여 주세요.` });
     /* 대사 양 알림 — 공식 기준이 있는 언어만 (중국어 1초 10자, 영어 1초 5단어). 알림만 하고 글은 그대로 */
     if (f.lang === 'zh' || f.lang === 'en') {
@@ -7187,38 +7199,61 @@ try {
   function glossNotes(lines) {
     const sig = lines.join('\u0001');
     if (glossBusy === sig) return ['⏳ 대사의 중국어 뜻풀이（意为）를 붙이는 중이에요 — 없어도 만들 수 있어요'];
-    if (glossFailed.has(sig)) return [`⚠ 대사 ${lines.length}줄의 중국어 뜻풀이（意为）가 빠졌어요 — ${glossFailed.get(sig)}. 뜻풀이 없이도 만들 수 있어요.`];
+    if (glossFailed.has(sig)) return [{ text: `⚠ 대사 ${lines.length}줄의 중국어 뜻풀이（意为）가 빠졌어요 — ${glossFailed.get(sig)}. 뜻풀이 없이도 만들 수 있어요.`, action: { label: '다시 시도', run: () => { glossFailed.delete(sig); try { renderPrompt(); } catch (e) { /* 다음에 그릴 때 */ } } } }];
     if (!glossKey() || typeof callDeepSeek !== 'function') return [`⚠ 대사 ${lines.length}줄의 중국어 뜻풀이（意为）가 빠졌어요 — AI 연결(키)이 없어요. 뜻풀이 없이도 만들 수 있어요.`];
     scheduleGloss(lines, sig);
     return ['⏳ 대사의 중국어 뜻풀이（意为）를 붙이는 중이에요 — 없어도 만들 수 있어요'];
   }
   function scheduleGloss(lines, sig) {
     clearTimeout(glossTimer);
-    glossTimer = setTimeout(() => runGloss(lines, sig), Number(window.SeedanceGlossDelayMs) || 900);
+    /* 입력하는 동안에는 묻지 않는다 — 손을 멈추고 2초 뒤에 한 번 */
+    glossTimer = setTimeout(() => runGloss(lines, sig), Number(window.SeedanceGlossDelayMs) || 2000);
   }
+  /* 뜻풀이에 쓰는 모델 = 대화 탭이 쓰는 글 모델(#aiModel). 고를 수 있는 값이 아니면 기본 모델 */
+  function glossModel() {
+    const chosen = (document.getElementById('aiModel') || {}).value || '';
+    const known = typeof AI_MODELS !== 'undefined' && Array.isArray(AI_MODELS) ? AI_MODELS : [];
+    return known.includes(chosen) ? chosen : (known[0] || 'deepseek-flash');
+  }
+  /* 대사 여러 줄을 한 번에 옮겨 기억한다. 실패하면 던진다 */
+  async function requestGloss(lines) {
+    const text = await callDeepSeek(glossKey(), glossModel(), [{ role: 'system', content: GLOSS_SYSTEM }, { role: 'user', content: JSON.stringify(lines) }], { effort: 'none', maxTokens: 4000 });
+    const parsed = JSON.parse(String(text || '').trim());
+    const items = parsed && Array.isArray(parsed.items) ? parsed.items : null;
+    if (!items || items.length !== lines.length) throw new Error('뜻풀이 개수가 대사와 맞지 않아요');
+    lines.forEach((line, i) => { const g = String(items[i] || '').replace(/[（）()\n]/g, ' ').trim().slice(0, 200); if (g) glossCache.set(line, g); });
+    if (lines.some(line => !glossCache.has(line))) throw new Error('빈 뜻풀이가 있어요');
+  }
+  const glossError = error => `AI가 답하지 못했어요 (${String(error && error.message || error || '').replace(/sk-[A-Za-z0-9-]+/g, '[키]').slice(0, 60) || '알 수 없는 오류'})`;
   async function runGloss(lines, sig) {
     if (glossBusy) return;
     glossBusy = sig;
-    try {
-      const model = typeof DEEPSEEK_VISION_MODEL === 'string' ? DEEPSEEK_VISION_MODEL : 'deepseek-flash';
-      const text = await callDeepSeek(glossKey(), model, [{ role: 'system', content: GLOSS_SYSTEM }, { role: 'user', content: JSON.stringify(lines) }], { effort: 'none', maxTokens: 2000 });
-      const parsed = JSON.parse(String(text || '').trim());
-      const items = parsed && Array.isArray(parsed.items) ? parsed.items : null;
-      if (!items || items.length !== lines.length) throw new Error('뜻풀이 개수가 대사와 맞지 않아요');
-      lines.forEach((line, i) => { const g = String(items[i] || '').replace(/[（）()\n]/g, ' ').trim().slice(0, 200); if (g) glossCache.set(line, g); });
-      if (lines.some(line => !glossCache.has(line))) throw new Error('빈 뜻풀이가 있어요');
-    } catch (error) {
-      const msg = String(error && error.message || error || '').replace(/sk-[A-Za-z0-9-]+/g, '[키]').slice(0, 60);
-      glossFailed.set(sig, `AI가 답하지 못했어요 (${msg || '알 수 없는 오류'})`);
-    } finally {
+    try { await requestGloss(lines); } catch (error) { glossFailed.set(sig, glossError(error)); } finally {
       glossBusy = '';
       try { if (typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan') renderPrompt(); } catch (e) { /* 다음에 그릴 때 */ }
+      /* 만들기 창이 이미 열려 있으면 새 글로 바꿔 끼우게 알린다 */
+      try { window.dispatchEvent(new CustomEvent('seedance:prompt-glossed')); } catch (e) { /* 무시 */ }
     }
+  }
+  /* 다 쓴 Happy Wan 글들(마무리한 편들)에 빠진 뜻풀이를 한 번에 붙인다 — 편마다 따로 그리면 마지막 편만 붙었다.
+     （韩语）등 언어 표시가 달린 「대사」 바로 뒤에 （意为：…）가 없으면 붙인다 (쓰기 조각이 붙이는 자리와 같다) */
+  const FOREIGN_LINE = /（[^）\n]*语[^）\n]*）(?:［[^］\n]*］)?：「([^」\n]+)」(?!（意为)/g;
+  const missingIn = text => Array.from(String(text || '').matchAll(FOREIGN_LINE), m => m[1]);
+  const withGloss = text => String(text || '').replace(FOREIGN_LINE, (all, line) => (glossCache.has(line) ? `${all}（意为：${glossCache.get(line)}）` : all));
+  async function glossTexts(texts) {
+    const lines = Array.from(new Set(texts.flatMap(missingIn))).filter(line => !glossCache.has(line));
+    if (lines.length) {
+      if (!glossKey() || typeof callDeepSeek !== 'function') return null;
+      const sig = lines.join('\u0001');
+      if (glossFailed.has(sig)) return null;
+      try { await requestGloss(lines); } catch (error) { glossFailed.set(sig, glossError(error)); return null; }
+    }
+    return texts.map(withGloss);
   }
   window.PromptWriters.register('happy_wan', write);
   /* 본체는 이 조각보다 먼저 한 번 그린다 — Happy Wan 이 골라져 있으면 이제 제 형식으로 다시 그린다 */
   if (typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan' && typeof renderPrompt === 'function') renderPrompt();
-  window.SeedanceHappyWan = { glossCache, write };
+  window.SeedanceHappyWan = { glossCache, write, glossTexts, missingGloss: text => missingIn(text).length };
 } catch (error) { console.warn('[Happy Wan 쓰기] 쓰기 조각을 준비하지 못했어요 — Seedance 글로 보입니다:', error && error.name); }
 })();
 </script>
@@ -7485,12 +7520,37 @@ window.SeedanceVideoPlan = () => {
     }))
   };
 };
+/* Happy Wan 으로 쓴 편들의 대사 뜻풀이（意为）를 한 번에 붙인다 — 편마다 그리면 마지막 편만 붙었다. 실패해도 편은 그대로 (만들기 창이 빠졌다고 알린다) */
+function glossChatParts() {
+  const hw = window.SeedanceHappyWan;
+  const targets = (chatParts || []).filter(part => part.tool === 'happy_wan' && part.prompt);
+  if (!hw || typeof hw.glossTexts !== 'function' || !targets.length) return;
+  const asked = targets.map(part => part.prompt);
+  hw.glossTexts(asked).then(texts => {
+    if (!texts) return;
+    /* 그사이 편 목록이 다시 읽혔어도 — 같은 글인 편에만 붙인다 (그사이 바뀐 편은 건드리지 않는다) */
+    let changed = 0;
+    (chatParts || []).forEach(part => { const i = asked.indexOf(part.prompt); if (i >= 0 && texts[i] !== part.prompt) { part.prompt = texts[i]; changed += 1; } });
+    if (!changed) return;
+    try { renderPrompt(); } catch (error) { /* 메이커에 떠 있는 편은 다음에 그릴 때 */ }   // 메이커에 떠 있는 편도 같은 뜻풀이로
+    saveChatSession();
+    if (chatIsMV()) mvChanged(); else renderChatLog();
+    window.dispatchEvent(new CustomEvent('seedance:parts-glossed', { detail: { count: changed } }));
+  }).catch(error => console.warn('[자유대화] 편 뜻풀이를 붙이지 못했어요:', error && error.message));
+}
 /* 마무리한 편 수와 편마다의 도구 — 도구 고르기가 「편도 다시 쓸까요?」를 물을 때 본다 */
 window.SeedanceChatPartsInfo = () => ({ count: (chatParts || []).length, tools: (chatParts || []).map(part => String(part.tool || '')) });
 /* 마무리한 편을 고른 도구 형식으로 다시 쓴다 (만들기 창 「다시 쓰기」 · 도구 고르기 「다시 쓰기」). 편마다 저장한 구성을 메이커에 다시 띄워 그린다 — AI 를 부르지 않는다 */
 window.addEventListener('seedance:rewrite-parts', event => {
   const tool = event && event.detail && event.detail.tool;
   if (!tool || !chatParts || !chatParts.length || typeof setMakerTool !== 'function') return;
+  /* 편이 그 도구의 한 번 길이보다 길면 다시 쓰지 않는다 — 편 나누기부터 달라져야 한다 */
+  const max = toolSpec(tool).max;
+  if (chatParts.some(part => Number(part.seconds) > max)) {
+    showToast(`편을 ${max}초씩 다시 나눠야 해요 — 대화에서 다시 마무리해 주세요`, true);
+    window.dispatchEvent(new CustomEvent('seedance:parts-rewritten', { detail: { tool, count: 0, blocked: true } }));
+    return;
+  }
   try {
     const shown = chatShowsPart() ? chatShownPart : chatParts[0].n;
     setMakerTool(tool, { source: 'dialog', render: false });
@@ -7503,6 +7563,7 @@ window.addEventListener('seedance:rewrite-parts', event => {
     if (chatIsMV()) mvChanged(); else renderChatLog();
     showToast(`✍️ 마무리한 편 ${count}개를 ${toolSpec(tool).name} 형식으로 다시 썼어요`);
     window.dispatchEvent(new CustomEvent('seedance:parts-rewritten', { detail: { tool, count } }));
+    glossChatParts();
   } catch (error) { console.warn('[자유대화] 편을 다시 쓰지 못했어요:', error && error.message); }
 });
 /* 그 기획의 n편이 지금 어느 마무리 묶음인지 — '' = 표시 없는 옛 편, null = 그 편이 없다(비웠거나 처음부터). 모르면 undefined */
@@ -8552,6 +8613,7 @@ async function finalizeChatParts(credentials) {
     prevPrompt = lastPromptCn;
   }
   chatParts = made;
+  glossChatParts();
   const canMake = !!(window.SeedanceHF && window.SeedanceHF.connected);
   const songLine = chatSong ? `· 🎵 노래 「${chatSong.title}」의 ${songStart}초부터 ${made.length > 1 ? '편마다 그 구간을' : '영상 길이만큼'} 붙여 만듭니다.` : '';
   let lines;
@@ -16886,7 +16948,7 @@ function renderRetool() {
       if (dlg.dataset.mode !== 'parts') {
         const more = document.createElement('details'); const sum = document.createElement('summary'); sum.textContent = '프롬프트 보기';
         const pre = document.createElement('pre'); pre.textContent = dlg.dataset.prompt || ''; more.append(sum, pre); box.appendChild(more);
-      } else box.appendChild(el('small', '', '편 글이 달라져 「접수함」 표시는 지워졌어요.'));
+      } else box.appendChild(el('small', '', '이미 접수한 편은 그대로 「접수함」이에요 — 다시 만들지 않아요.'));
     } else if (written && written !== 'mixed' && written !== model) line('same', `같은 형식이에요 — ${esc(name(written))}와 ${esc(name(model))}는 같은 중국어 글을 보내요.`);
     else box.hidden = true;
     return;
@@ -16894,25 +16956,61 @@ function renderRetool() {
   if (answer === `${model}:fail`) { line('ask', `⚠ <b>${esc(name(model))}</b> 형식으로 다시 쓰지 못해 글은 그대로예요 — 프롬프트 칸의 안내를 보세요. 그대로 보낼 수 있어요.`); return; }
   if (answer === `${model}:keep`) {
     const p = line('same', `그대로 보내요 — 글은 ${esc(written === 'mixed' ? '쓴' : name(written || DEFAULT_TOOL))} 형식 그대로예요. `);
-    const again = el('button', 'btn ghost', '✍️ 그래도 다시 쓰기'); again.type = 'button'; again.addEventListener('click', () => retoolRewrite(model)); p.appendChild(again);
+    const shrinkAgain = retoolShrink(model);
+    const again = el('button', 'btn ghost', shrinkAgain ? `✍️ ${shrinkAgain.max}초로 줄이고 다시 쓰기` : '✍️ 그래도 다시 쓰기'); again.type = 'button'; again.addEventListener('click', () => retoolRewrite(model)); p.appendChild(again);
     return;
   }
-  const from = written === 'mixed' ? '편마다 다른 도구' : name(written || DEFAULT_TOOL);
-  line('ask', `이 프롬프트는 <b>${esc(from)}</b> 형식으로 쓰였어요. <b>${esc(name(model))}</b> 형식으로 다시 쓸까요?${written ? '' : '<br><small>도구 표시가 없는 예전 글이에요 — 그대로 보내도 돼요.</small>'}`);
+  const spec = modelSpec(model);
+  /* 편이 그 모델의 한 번 길이보다 길면 다시 쓸 수 없다 — 편 나누기부터 다시 (대화에서) */
+  if (dlg.dataset.mode === 'parts' && partsPlan && partsPlan.parts.some(part => Number(part.seconds) > spec.max)) {
+    line('ask', `⚠ 편을 ${spec.max}초씩 다시 나눠야 해요 — 대화에서 다시 마무리해 주세요. (지금 편은 ${esc(name(written === 'mixed' ? DEFAULT_TOOL : written || DEFAULT_TOOL))} 형식이에요)`);
+    return;
+  }
+  const oldParts = written === 'mixed' && partsPlan && partsPlan.parts.some(part => !part.tool);
+  const from = written === 'mixed' ? (oldParts ? '편마다 다른 도구(도구 표시 없는 예전 편 포함)' : '편마다 다른 도구') : name(written || DEFAULT_TOOL);
+  /* 한 편: 그 모델이 만들 수 있는 길이보다 길면 다시 쓰면서 줄인다 — 미리 말한다 (말없이 줄이지 않는다) */
+  const shrink = retoolShrink(model);
+  line('ask', `이 프롬프트는 <b>${esc(from)}</b> 형식으로 쓰였어요. <b>${esc(name(model))}</b> 형식으로 다시 쓸까요?${shrink ? `<br>다시 쓰면 <b>${shrink.max}초로 줄여요 (컷 ${shrink.from}개 → ${shrink.to}개)</b>.` : ''}${written ? '' : '<br><small>도구 표시가 없는 예전 글이에요 — 그대로 보내도 돼요.</small>'}`);
   const row = el('div', 'hf-retool-btns');
-  const yes = el('button', 'btn primary', '✍️ 다시 쓰기'); yes.type = 'button'; yes.addEventListener('click', () => retoolRewrite(model));
+  const yes = el('button', 'btn primary', shrink ? `✍️ ${shrink.max}초로 줄이고 다시 쓰기` : '✍️ 다시 쓰기'); yes.type = 'button'; yes.addEventListener('click', () => retoolRewrite(model));
   const keep = el('button', 'btn ghost', '그대로 보내기'); keep.type = 'button';
   keep.addEventListener('click', () => { dlg.dataset.retoolAnswer = `${model}:keep`; renderRetool(); checkReady(); });
   row.append(yes, keep); box.appendChild(row);
   if (written) dlg.dataset.retoolPending = '1';   // 예전 글은 제안만
 }
 /* 다시 쓰기 — 한 편(메이커 글)은 고른 도구로 바꿔 다시 그리고, 마무리한 편들은 대화 스크립트가 편마다 다시 쓴다. AI 를 부르지 않는다 */
+/* 한 편 다시 쓰기가 길이를 줄이는가 — { max, from, to } (컷 수는 빌더가 그 길이에서 쓸 컷 수) */
+function retoolShrink(model) {
+  if ($('hfConfirm').dataset.mode === 'parts' || typeof currentDurationPlan !== 'function') return null;
+  const plan = currentDurationPlan(), max = modelSpec(model).max;
+  if (!plan.seconds || plan.seconds <= max) return null;
+  const cut = typeof makerCutPlan !== 'undefined' ? makerCutPlan : null;
+  const to = cut && cut.count <= max ? cut.count : (typeof stageCountForSeconds === 'function' ? stageCountForSeconds(max) : plan.count);
+  return { max, from: plan.count, to };
+}
+/* 편 글이 바뀐 뒤(다시 쓰기·뜻풀이) 편 목록을 새로 읽는다 — 이미 접수한 편의 작업 번호와 「접수함」, 사용자가 고른 체크는 편 번호로 이어 준다
+   (편 서명이 글로 정해져, 그냥 다시 읽으면 접수한 편을 몰라 두 번 만들 수 있었다) */
+function reloadPartsKeeping() {
+  if (!partsPlan) { openParts(); return; }
+  const jobs = planJobs(partsPlan).jobs;
+  const made = new Set(partsPlan.parts.filter(part => madeParts.has(partSig(part))).map(part => part.n));
+  const checked = new Map(Array.from(document.querySelectorAll('#hfPartsList input[type=checkbox]')).map(box => [Number(box.dataset.n), box.checked]));
+  openParts();
+  if (!partsPlan) return;
+  partsPlan.parts.forEach(part => {
+    if (jobs[part.n]) rememberPartJob(part, jobs[part.n]);
+    if (made.has(part.n)) madeParts.add(partSig(part));
+  });
+  renderParts();
+  document.querySelectorAll('#hfPartsList input[type=checkbox]').forEach(box => { const n = Number(box.dataset.n); if (checked.has(n)) box.checked = checked.get(n); });
+}
 function retoolRewrite(model) {
   const dlg = $('hfConfirm');
   try {
     if (dlg.dataset.mode === 'parts') {
+      if (partsPlan && partsPlan.parts.some(part => Number(part.seconds) > modelSpec(model).max)) { renderRetool(); return; }
       window.dispatchEvent(new CustomEvent('seedance:rewrite-parts', { detail: { tool: model } }));
-      openParts();
+      reloadPartsKeeping();
       document.querySelectorAll('input[name="hfModel"]').forEach(input => { input.checked = input.value === model; });
     } else {
       const spec = modelSpec(model);
@@ -16928,7 +17026,19 @@ function retoolRewrite(model) {
   checkReady();
   updateCost();
 }
-document.querySelectorAll('input[name="hfModel"]').forEach(input => input.addEventListener('change', () => { applyModelUI(); checkReady(); updateCost(); }));   // 형식 상자(다시 쓸까요?)에 따라 만들기 단추도
+document.querySelectorAll('input[name="hfModel"]').forEach(input => input.addEventListener('change', () => { applyModelUI(); checkReady(); updateCost(); }));
+/* 뜻풀이（意为）가 창을 연 뒤에 오면 — 아직 보내지 않은 창의 글을 새 글로 바꾼다 (예전 글이 그대로 나가지 않게) */
+window.addEventListener('seedance:prompt-glossed', () => {
+  const dlg = $('hfConfirm');
+  if (!dlg || dlg.hidden || dlg.dataset.mode !== 'new' || createBusy()) return;
+  if (typeof lastPromptTool !== 'string' || lastPromptTool !== 'happy_wan' || dlg.dataset.promptTool !== 'happy_wan') return;
+  if (typeof lastPromptCn === 'string' && lastPromptCn && dlg.dataset.prompt !== lastPromptCn) { dlg.dataset.prompt = lastPromptCn; renderRetool(); checkReady(); }
+});
+window.addEventListener('seedance:parts-glossed', () => {
+  const dlg = $('hfConfirm');
+  if (!dlg || dlg.hidden || dlg.dataset.mode !== 'parts' || createBusy() || (chainRun && chainRun.session === session)) return;
+  reloadPartsKeeping(); checkReady(); updateCost();
+});   // 형식 상자(다시 쓸까요?)에 따라 만들기 단추도
 // 현재 크레딧은 창을 열 때마다 새로 읽는다 (도우미가 CLI로 확인)
 async function refreshBalance() {
   const out = $('hfBalance');
@@ -16945,7 +17055,7 @@ async function refreshBalance() {
 function dialogPromptTool() {
   if ($('hfConfirm').dataset.mode === 'parts' && partsPlan) {
     const tools = Array.from(new Set(partsPlan.parts.map(part => String(part.tool || ''))));
-    return tools.length === 1 ? tools[0] : tools.includes('') ? '' : 'mixed';
+    return tools.length === 1 ? tools[0] : 'mixed';   // 예전 편(표시 없음)이 섞여도 섞인 것 — 묻는다
   }
   return typeof lastPromptTool === 'string' ? lastPromptTool : '';
 }
@@ -17058,7 +17168,9 @@ function jobStatus(id) { const item = id ? items.find(i => i.id === id) : null; 
 function withoutSongLines(prompt) {
   return String(prompt || '').split('\n').filter(line => !line.startsWith('【参考素材】音频1') && !line.startsWith('@音频1：'))
     .map(line => (line.startsWith('【声音】') && line.includes('音频1') ? '【声音】不加背景音乐（之后会另外配上这首歌）。'
-      : line.startsWith('全局控制：') ? line.replace('背景音乐就是@音频1这首歌，不另加其他音乐', '不加背景音乐（之后会另外配上这首歌）') : line)).join('\n');
+      : line.startsWith('全局控制：') ? line.replace('背景音乐就是@音频1这首歌，不另加其他音乐', '不加背景音乐（之后会另外配上这首歌）') : line))
+    .filter((line, i, all) => !(line === '【参考对应】' && (i + 1 >= all.length || all[i + 1].startsWith('【') || !all[i + 1].trim())))   // 노래 줄만 있던 Happy Wan 참조 묶음은 머리도 뺀다
+    .join('\n');
 }
 /* 앞 편 참고 영상(视频1)을 프롬프트에 알린다 — 노래(音频1) 줄이 있으면 그 줄 앞에, 없으면 생성 목표 다음 줄에.
    기본은 그대로 이어지게(옷·장면·빛까지 같게) 하지만, 이 편의 기획에 옷·장소·때가 바뀐다고 적혀 있으면 그것을 덮어쓰지 않고 인물만 같게 한다
@@ -17069,8 +17181,16 @@ function withPrevLine(prompt, n, seconds) {
   const line = PART_CHANGE_RE.test(text)
     ? `视频1是第${n}段成片的最后${seconds}秒。本段接在视频1之后，人物长相与视频1一致，服装、场景、光线和天气按本段描述，不重复视频1里的镜头。`
     : `视频1是第${n}段成片的最后${seconds}秒。本段紧接视频1的最后一个画面继续，人物、服装、发型、场景、光线和天气与视频1一致，不重复视频1里的镜头。`;
-  if (text.includes('【参考素材】音频1')) return text.replace('【参考素材】音频1', `【参考素材】${line}音频1`);
   const lines = text.split('\n');
+  /* Happy Wan 글: 공식 순서를 지켜 【参考对应】 묶음 첫 줄에 @视频1 로 (묶음이 없으면 【概述】 바로 뒤에 만든다) */
+  if (lines.some(row => row.startsWith('【概述】')) && lines.some(row => row.startsWith('【分镜】'))) {
+    const hwLine = `@视频1：${line.replace(/^视频1是/, '').replace(/视频1/g, '@视频1')}`;
+    const head = lines.findIndex(row => row === '【参考对应】');
+    if (head >= 0) lines.splice(head + 1, 0, hwLine);
+    else lines.splice(lines.findIndex(row => row.startsWith('【概述】')) + 1, 0, '【参考对应】', hwLine);
+    return lines.join('\n');
+  }
+  if (text.includes('【参考素材】音频1')) return text.replace('【参考素材】音频1', `【参考素材】${line}音频1`);
   const goal = lines.findIndex(row => row.startsWith('【生成目标】'));
   lines.splice(goal >= 0 ? goal + 1 : 0, 0, `【参考素材】${line}`);
   return lines.join('\n');
@@ -17182,9 +17302,11 @@ function renderParts() {
       ? `🔗 편 이어 만들기: 앞 편이 완성되면 그 끝 ${PREV_SECONDS}초를 다음 편에 붙여 차례로 보내요. 한 편에 보통 10~20분 (${count}편이면 약 ${count * 10}~${count * 20}분). 이 페이지는 열어 두세요 — 닫았다 다시 열면 남은 편부터 이어 만들어요.${modelSpec(chosenModel()).prevDoubles ? ` ${modelSpec(chosenModel()).name}은 앞 편 영상을 붙인 편(2편부터)의 값이 두 배예요.` : ''}`
       : '팀 영상 서버가 앞 편 이어 붙이기를 몰라 편을 한꺼번에 보내요 — 편 사이 장면이 끊길 수 있어요 (서버를 새 판으로 올리면 돼요).';
   }
-  $('hfPartsNote').textContent = partsPlan.parts.length > 1
+  const hw = window.SeedanceHappyWan;
+  const noGloss = hw && typeof hw.missingGloss === 'function' ? partsPlan.parts.filter(part => hw.missingGloss(part.prompt)).map(part => `${part.n}편`) : [];
+  $('hfPartsNote').textContent = (partsPlan.parts.length > 1
     ? `전체 ${partsPlan.total}초 = ${partsPlan.parts.map(part => `${part.seconds}초`).join(' + ')} · 편마다 크레딧이 들어요`
-    : `${partsPlan.total}초 한 편`;
+    : `${partsPlan.total}초 한 편`) + (noGloss.length ? ` · ${noGloss.join('·')}에 뜻풀이（意为）가 빠졌어요 (그대로 만들 수 있어요)` : '');
 }
 function renderSong() {
   const note = $('hfSongNote'), add = $('hfSongAdd'), file = $('hfSongFile'), start = $('hfSongStart'), range = $('hfSongRange');

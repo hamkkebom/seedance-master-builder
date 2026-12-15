@@ -663,3 +663,198 @@ test('기획 규칙: 다른 탭이 쓰는 SeedancePlanningRules 는 도구를 �
   expect(r.wan).toContain('[영상 도구: Happy Wan]');
   expect(r.now).toContain('[영상 도구: Seedance 2.5]');
 });
+
+/* ---------- 리뷰 고침 (2026-12-15) ---------- */
+/* 결과 탭 스크립트 안의 작은 함수는 페이지 밖에서 꺼내 시험한다 (IIFE 안이라 페이지에서 못 부른다) */
+function resultFn(startMark, endMark, name) {
+  const html = readFileSync(MAKER_FILE, 'utf8');
+  const from = html.indexOf(startMark), to = html.indexOf(endMark, from);
+  return new Function(`${html.slice(from, to)}\nreturn ${name};`)();
+}
+const glossRoute = (page, state) => page.route('https://api.deepseek.com/**', async route => {
+  const body = JSON.parse(route.request().postData() || '{}');
+  if (!Array.isArray(body.messages) || !String(body.messages[0] && body.messages[0].content).startsWith('너는 번역기다')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{}' } }] }) });
+  state.calls.push(body);
+  if (state.wait) await new Promise(r => setTimeout(r, state.wait));
+  if (state.fail) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"message":"boom"}}' });
+  const lines = JSON.parse(body.messages.at(-1).content);
+  route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ items: lines.map((l, i) => `意思${i + 1}`) }) } }] }) });
+});
+const partSigOf = part => { let h = 5381; const s = `${part.seconds}|${part.prompt}`; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return `${part.n}:${h}`; };
+
+test('편 이어 만들기: Happy Wan 2편은 공식 차례를 지켜 【参考对应】 첫 줄에 @视频1 · 노래 줄만 있던 참조 묶음은 머리도 뺀다', () => {
+  const withPrevLine = resultFn('const PART_CHANGE_RE', '/* 결과 탭 위의 한 줄', 'withPrevLine');
+  const withoutSongLines = resultFn('function withoutSongLines', '/* 앞 편 참고 영상', 'withoutSongLines');
+  const hw = '【概述】30秒短视频：女孩在雨中等人。\n【参考对应】\n@音频1：这首歌在本段的30秒。\n【全局设定】\n场景：雨中的街道。\n【分镜】\n镜头 1（0:00–0:05）：女孩撑伞。\n';
+  const out = withPrevLine(hw, 1, 15).split('\n');
+  expect(out[0].startsWith('【概述】')).toBe(true);
+  expect(out[1]).toBe('【参考对应】');
+  expect(out[2]).toMatch(/^@视频1：第1段成片的最后15秒。本段紧接@视频1的最后一个画面继续/);
+  expect(out.join('\n')).not.toContain('【参考素材】');
+  /* 참조 묶음이 없으면 【概述】 바로 뒤에 만든다 */
+  const bare = withPrevLine('【概述】短视频。\n【分镜】\n镜头 1（0:00–0:05）：女孩。', 1, 15).split('\n');
+  expect(bare.slice(0, 3).map(l => l.slice(0, 6))).toEqual(['【概述】短视', '【参考对应】', '@视频1：第']);
+  /* Seedance 글은 예전 그대로 */
+  expect(withPrevLine('【生成目标】一段MV\n镜头 1(0-5秒)：女孩。', 1, 15).split('\n')[1]).toMatch(/^【参考素材】视频1是第1段/);
+  /* 노래를 못 붙이면 @音频1 줄을 빼고, 비어 버린 【参考对应】 머리도 뺀다 */
+  const noSong = withoutSongLines(hw);
+  expect(noSong).not.toContain('@音频1');
+  expect(noSong).not.toContain('【参考对应】');
+  expect(noSong).toContain('【全局设定】');
+});
+
+test('Happy Wan 쓰기 고침: 전체 효과음 {…} · 말하는 사람 없으면 대명사 대신 说话人 + 메모 · 지도2는 그대로 · 사진 50장 · 노래 있으면 목소리 @音频2 · 【歌曲】 메모', async ({ page }) => {
+  await openMaker(page);
+  await fillSaju(page);
+  const r = await page.evaluate(() => {
+    setMakerTool('happy_wan', { source: 'picker' }); renderPrompt();
+    const shown = lastPromptCn;
+    const f = JSON.parse(JSON.stringify(lastPromptFacts));
+    f.fx = '<门铃声><脚步声>';
+    f.cuts[2].scene = '女孩看着地图2号线和插图3';
+    f.task = 'r2v'; f.refCount = 40; f.subjects = [{ name: '女孩', img: '1', aud: '1' }];
+    f.song = { seconds: 23, from: 0, to: 23 }; f.songLyrics = ['0:01 노을이 지면'];
+    const out = window.SeedanceHappyWan.write(f);
+    return { shown, text: out.text, notes: out.notes.map(n => (typeof n === 'string' ? n : n.text)).join('\n') };
+  });
+  expect(r.shown).toContain('说话人（韩语）：「이 결혼 절대 허락 못한다!」');
+  expect(r.shown).not.toMatch(/[他她]（韩语）/);
+  await expect(page.locator('#formatMemo')).toContainText('1번 컷 대사의 말하는 사람이 정해지지 않았어요');
+  expect(r.text).toContain('@图片40');
+  expect(r.text).toContain('女孩看着地图2号线和插图3');
+  expect(r.text).not.toContain('地@图片');
+  expect(r.text).toContain('@图片1：女孩的外貌参考，声音参考@音频2');
+  expect(r.notes).toContain('【歌曲】(가사와 시간) 묶음은 공식 순서에 없는');
+  /* 노래가 없으면 전체 효과음이 { } 로 */
+  const g = await page.evaluate(() => { const f = JSON.parse(JSON.stringify(lastPromptFacts)); f.fx = '<门铃声><脚步声>'; return window.SeedanceHappyWan.write(f).text; });
+  expect(g).toContain('音效：{门铃声}{脚步声}');
+  expect(g).not.toContain('<门铃声>');
+});
+
+test('뜻풀이: 대화 탭의 글 모델로 묻고, 실패하면 형식 메모의 「다시 시도」로 다시 묻는다', async ({ page }) => {
+  await openMaker(page);
+  const state = { calls: [], fail: true };
+  await glossRoute(page, state);
+  await page.evaluate(() => { window.SeedanceGlossDelayMs = 10; document.getElementById('aiApiKey').value = 'sk-test-live-0000'; document.getElementById('aiModel').value = 'deepseek-v4-pro'; });
+  await fillSaju(page);
+  await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker' }); renderPrompt(); });
+  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  const retry = page.locator('#formatMemo button', { hasText: '다시 시도' });
+  await expect(retry).toBeVisible();
+  expect(state.calls[0].model).toBe('deepseek-v4-pro');
+  state.fail = false;
+  await retry.click();
+  await page.waitForFunction(() => lastPromptCn.includes('（意为：'));
+  expect(state.calls.length).toBe(2);
+});
+
+test('만들기 창: 뜻풀이가 창을 연 뒤에 와도 보내는 글에는 뜻풀이가 들어간다', async ({ page }) => {
+  let sent;
+  const state = { calls: [], wait: 1500 };
+  await openWebMaker(page, async () => { sent = await fakeHelper(page); await glossRoute(page, state); });
+  await pair(page);
+  await page.evaluate(() => { window.SeedanceGlossDelayMs = 10; document.getElementById('aiApiKey').value = 'sk-test-live-0000'; });
+  await fillSaju(page);
+  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker' }); renderPrompt(); });
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
+  expect(await page.evaluate(() => document.getElementById('hfConfirm').dataset.prompt)).not.toContain('（意为：');
+  await page.waitForFunction(() => document.getElementById('hfConfirm').dataset.prompt.includes('（意为：'));
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  expect(sent.generate.body.prompt).toContain('「이 결혼 절대 허락 못한다!」（意为：');
+});
+
+test('만들기 창: 다시 쓰면 길이가 줄어들 때 미리 말하고 단추 이름도 「30초로 줄이고 다시 쓰기」', async ({ page }) => {
+  await openWebMaker(page, async () => { await fakeHelper(page); });
+  await pair(page);
+  await page.evaluate(() => setMakerTool('happy_wan', { source: 'picker' }));
+  await useDrama(page, 40);
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
+  await pickModel(page, 'seedance_2_5');
+  await expect(page.locator('#hfRetool')).toContainText('다시 쓰면 30초로 줄여요 (컷 8개 → 6개)');
+  const yes = page.locator('#hfRetool button', { hasText: '30초로 줄이고 다시 쓰기' });
+  await expect(yes).toBeVisible();
+  await yes.click();
+  expect(await page.evaluate(() => [currentDurationPlan().seconds, currentDurationPlan().count, getMakerTool()])).toEqual([30, 6, 'seedance_2_5']);
+});
+
+/* 편 저장본을 바꿔 넣는다 (길이·도구) */
+const partsInitWith = (page, edit) => page.addInitScript(data => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('seedanceChatSession', JSON.stringify(data)); sessionStorage.setItem('seeded', '1'); } }, edit(savedChatParts('seedance_2_5')));
+
+test('편 다시 쓰기: 편이 그 도구의 한 번 길이보다 길면 막고 「편을 30초씩 다시 나눠야 해요」 — 편 글은 그대로', async ({ page }) => {
+  await openWebMaker(page, async () => {
+    await fakeHelper(page);
+    await partsInitWith(page, data => { data.parts.forEach((p, i) => { p.tool = 'happy_wan'; p.seconds = 40; p.start = i * 40; p.prompt = `【概述】${p.n}편\n【分镜】\n镜头 1（0:00–0:05）：女孩。`; }); return data; });
+  });
+  await pair(page);
+  await seedChatParts(page);
+  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession')).parts.map(p => p.prompt));
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
+  await expect(page.locator('input[name="hfModel"][value="seedance_2_5"]')).toBeDisabled();   // 창에서는 40초 편에 Seedance 를 아예 못 고른다
+  await page.click('#hfCancel').catch(() => page.keyboard.press('Escape'));
+  /* 헤더 도구 고르기의 「편도 다시 쓰기」 길: 막고 알린다 */
+  const detail = await page.evaluate(() => new Promise(resolve => {
+    window.addEventListener('seedance:parts-rewritten', e => resolve(e.detail), { once: true });
+    window.dispatchEvent(new CustomEvent('seedance:rewrite-parts', { detail: { tool: 'seedance_2_5' } }));
+  }));
+  expect(detail).toMatchObject({ count: 0, blocked: true });
+  await expect(page.getByText('편을 30초씩 다시 나눠야 해요 — 대화에서 다시 마무리해 주세요')).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession')).parts.map(p => p.prompt))).toEqual(before);
+});
+
+test('편 도구가 섞이면(예전 편 포함) 늘 묻는다 — 「예전 편 포함」 · 답 전엔 만들기 막힘', async ({ page }) => {
+  await openWebMaker(page, async () => { await fakeHelper(page); });
+  await pair(page);
+  await page.evaluate(() => {
+    window.SeedanceVideoPlan = () => ({ total: 20, parts: [{ n: 1, start: 0, seconds: 10, ratio: '9:16', tool: 'happy_wan', prompt: '【概述】1\n【分镜】\n镜头 1：女孩。' }, { n: 2, start: 10, seconds: 10, ratio: '9:16', prompt: '【生成目标】2\n镜头 1(0-5秒)：女孩。' }] });
+    const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic });
+  });
+  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfRetool')).toContainText('도구 표시 없는 예전 편 포함');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+});
+
+test('편 다시 쓰기: 키가 없으면 「N편에 뜻풀이가 빠졌어요」 · 이미 접수한 편은 다시 써도 「접수함」 · 고른 체크도 그대로', async ({ page }) => {
+  await openWebMaker(page, async () => { await fakeHelper(page); await partsInit(page); });
+  await pair(page);
+  await seedChatParts(page);
+  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  /* 1편은 이미 접수한 편 (편 서명으로 적힌 작업 번호) */
+  const first = await page.evaluate(() => window.SeedanceVideoPlan().parts[0]);
+  await page.evaluate(([sig]) => localStorage.setItem('seedance.partJobs.v1', JSON.stringify({ [sig]: { id: 'job-old', at: Date.now() } })), [partSigOf(first)]);
+  await page.click('#hfMakeBtn');
+  const box = n => page.locator(`#hfPartsList input[data-n="${n}"]`);
+  await expect(page.locator('#hfPartsList .hf-part').nth(0)).toContainText('접수함');
+  await expect(box(1)).not.toBeChecked();
+  await expect(box(2)).toBeChecked();
+  await box(2).uncheck();
+  await pickModel(page, 'happy_wan');
+  await page.click('#hfRetool button:has-text("다시 쓰기")');
+  expect((await partsNow(page)).every(([tool, prompt]) => tool === 'happy_wan' && prompt.includes('【分镜】'))).toBe(true);
+  await expect(page.locator('#hfPartsList .hf-part').nth(0)).toContainText('접수함');
+  await expect(box(1)).not.toBeChecked();
+  await expect(box(2)).not.toBeChecked();
+  await expect(page.locator('#hfPartsNote')).toContainText('1편·2편에 뜻풀이（意为）가 빠졌어요 (그대로 만들 수 있어요)');
+});
+
+test('편 뜻풀이: 마무리한 편 모두의 대사를 한 번에 옮겨 모든 편에 （意为）가 붙는다 (마지막 편만이 아니라)', async ({ page }) => {
+  const state = { calls: [] };
+  await openWebMaker(page, async () => { await fakeHelper(page); await partsInit(page); await glossRoute(page, state); });
+  await pair(page);
+  await page.evaluate(() => { window.SeedanceGlossDelayMs = 60000; document.getElementById('aiApiKey').value = 'sk-test-live-0000'; });
+  await seedChatParts(page);
+  await pickTool(page, 'happy_wan');
+  await page.locator('#toolAsk button', { hasText: '다시 쓰기' }).click();
+  await page.waitForFunction(() => window.SeedanceVideoPlan().parts.every(p => p.prompt.includes('（意为：')));
+  const parts = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession')).parts.map(p => p.prompt));
+  expect(parts[0]).toContain('「1편 첫 대사예요」（意为：');
+  expect(parts[1]).toContain('「2편 첫 대사예요」（意为：');
+  expect(state.calls.length).toBe(1);
+  expect(JSON.parse(state.calls[0].messages.at(-1).content)).toEqual(['1편 첫 대사예요', '2편 첫 대사예요']);
+});
