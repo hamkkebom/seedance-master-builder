@@ -349,6 +349,8 @@ test('영상 만들기: Happy Wan — 아는 도우미(8판)에서만 고르고,
   /* 다른 모델에서는 31초 넘는 길이가 없다 */
   await expect(page.locator('#hfDur option[value="45"]')).toHaveAttribute('disabled', '');
   await page.click('.hf-model:has(input[value="happy_wan"])');
+  /* tool-first(2026-12-15): Seedance 도구로 쓴 글이라 「다시 쓸까요?」가 뜬다 — 이 시험은 글 그대로 보낸다 */
+  await page.click('#hfRetool button:has-text("그대로 보내기")');
   await expect(page.locator('#hfDraftRow')).toBeHidden();
   await expect(page.locator('#hfRes')).toBeEnabled();
   await page.selectOption('#hfRes', '720p');
@@ -382,6 +384,9 @@ test('영상 만들기: Happy Wan 으로 보낼 때만 첨부를 「图片1」�
     await page.click('#hfMakeBtn');
     await page.evaluate((p) => { document.getElementById('hfConfirm').dataset.prompt = p; }, text);
     await page.click(`.hf-model:has(input[value="${model}"])`);
+    /* tool-first(2026-12-15): 글(Seedance 도구)과 형식이 다른 모델이면 「다시 쓸까요?」 — 이 시험은 그대로 보낸다 */
+    const keep = page.locator('#hfRetool button:has-text("그대로 보내기")');
+    if (await keep.isVisible()) await keep.click();
     await page.click('#hfGo');
     await expect(page.locator('#hfConfirm')).toBeHidden();
     return sent.generate.body.prompt;
@@ -506,6 +511,9 @@ test('영상 만들기: 메이커 길이가 31~45초면 창이 Happy Wan 으로 
   await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
   await expect(page.locator('#hfDur')).toHaveValue('40');
   await expect(page.locator('input[name="hfModel"][value="seedance_2_5"]')).toBeEnabled();   // 다른 모델도 고를 수 있다
+  /* tool-first(2026-12-15): 글은 Seedance 도구로 썼고 모델은 Happy Wan — 「다시 쓸까요?」에 답하기 전에는 보내지 않는다. 여기서는 그대로 보낸다 */
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  await page.click('#hfRetool button:has-text("그대로 보내기")');
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden();
   expect(sent.generate.body).toMatchObject({ model: 'happy_wan', duration: 40 });
@@ -515,9 +523,11 @@ test('영상 만들기: 메이커 길이가 31~45초면 창이 Happy Wan 으로 
   await expect(page.locator('#hfDur')).toHaveValue('30');
 });
 
-test('길이: 직접 입력은 4~45초 · 45초 이하 긴 기획은 나누지 않고 한 편 · 그보다 길면 예전처럼 30초씩', async ({ page }) => {
+/* tool-first(2026-12-15): 길이 상한은 고른 영상 도구를 따른다 — 이 시험은 Happy Wan 을 고른 경우다 (Seedance 30초 상한은 tool-first.spec.js) */
+test('길이: Happy Wan 이면 직접 입력은 4~45초 · 45초 이하 긴 기획은 나누지 않고 한 편 · 그보다 길면 예전처럼 30초씩', async ({ page }) => {
   await openMaker(page);
   const r = await page.evaluate(() => {
+    setMakerTool('happy_wan', { source: 'picker' });
     const box = document.createElement('input'); box.value = '42';
     onCustomDurationInput(box, true);
     return {

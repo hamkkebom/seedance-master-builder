@@ -232,15 +232,18 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   expect(plan.song).toEqual({ title: '노을 산책', seconds: 95 });
   expect(plan.parts.map(p => [p.n, p.start, p.seconds, p.songFrom, p.ratio])).toEqual([[1, 0, 45, 12, '9:16'], [2, 45, 15, 57, '9:16']]);
   expect(plan.parts[0].prompt).toContain('女生镜头1-1');
-  expect(plan.parts[0].prompt).toContain('（整首歌的第12秒到第57秒）。');
+  /* tool-first(2026-12-15): 노래 영상은 Happy Wan 도구로 시작해(45초 편이 이 도구의 한계) 편 글도 Happy Wan 형식(@音频1·主体：·【分镜】)으로 쓴다.
+     노래 구간·이야기·외모 문구 자체는 같다 */
+  expect(plan.parts[0].prompt).toContain('@音频1：这首歌在本段的45秒（整首歌的第12秒到第57秒）');
+  expect(plan.parts[0].prompt).toContain('【分镜】');
   expect(plan.parts[0].prompt).toContain('全片故事是徐妍在冬夜的小巷里等人，最后回头微笑。本段是全片2段中的第1段');
   expect(plan.parts[0].prompt).toMatch(/\[0-\d+秒\] 가사 1번 줄/);
   expect(plan.parts[1].prompt).toContain('女生镜头2-1');
-  expect(plan.parts[1].prompt).toContain('（整首歌的第57秒到第72秒）。');
+  expect(plan.parts[1].prompt).toContain('（整首歌的第57秒到第72秒）');
   expect(plan.parts[1].prompt).toContain('全片故事是徐妍在冬夜的小巷里等人，最后回头微笑。本段是全片2段中的第2段');
   /* 2편 AI 가 다르게 쓴 이름·소품·장소는 1편 글로 덮인다. 컷 장면의 낱말은 고쳐 쓰지 않는다 (胡同→小巷 치환 없음) */
   expect(plan.parts[1].prompt).toContain('名叫徐妍的二十多岁女生');
-  expect(plan.parts[1].prompt).toContain('【主体设定】黑色长大衣，灰色短靴。');
+  expect(plan.parts[1].prompt).toContain('主体：黑色长大衣，灰色短靴，全片保持这一外貌不变');
   for (const word of ['书延', '斜挎包', '围巾', '雪夜']) expect(plan.parts[1].prompt).not.toContain(word);
   expect(plan.parts[1].prompt).toContain('女生镜头2-1，走进胡同');
   /* 장소 글(content.scene)은 이 프리셋 프롬프트에 자리가 없어도 메이커 칸에는 1편 글이 들어 있다 (다른 프리셋의 <人物/场景/初始状态>) */
@@ -251,7 +254,7 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   expect(plan.parts[0].prompt).toMatch(/\[\d+-45秒\] 가사 9번 줄/);
   expect(plan.parts[0].prompt).toContain('镜头 9');                         // 45초 편은 9컷
   expect(plan.parts[0].prompt).not.toContain('镜头 10');
-  expect(plan.parts[1].prompt).toContain('生成一段');
+  expect(plan.parts[1].prompt).toContain('【概述】');
   expect(await page.evaluate(() => [lastPromptCn === window.SeedanceVideoPlan().parts[0].prompt, currentDurationPlan().seconds])).toEqual([true, 45]);   // 45초 편도 메이커 길이가 30초로 잘리지 않는다
 
   /* 마무리한 뒤 빠른 답에는 「편 보기·바로 만들기·복사」가 없다 (편 칸·아래 단추와 겹치지 않게) */
