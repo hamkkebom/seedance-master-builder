@@ -2,7 +2,9 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { openMaker, blockNetwork, passGate, MAKER_FILE } from './helpers.js';
+import { openMaker, blockNetwork, passGate, MAKER_FILE, chooseSeedance } from './helpers.js';
+/* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
+test.beforeEach(({ page }) => chooseSeedance(page));
 
 /* Higgsfield 바로 생성: 각자 자기 컴퓨터의 로컬 도우미(127.0.0.1:8766)가 자기 CLI로 만든다.
    짝맞춤 코드 → 복사하면 「바로 생성할까요?」 → 도우미 /generate 로 프롬프트·길이·비율을 보낸다 → 「생성 결과」 탭.

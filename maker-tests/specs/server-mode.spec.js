@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, passGate, MAKER_FILE } from './helpers.js';
+import { blockNetwork, passGate, MAKER_FILE, chooseSeedance } from './helpers.js';
+/* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
+test.beforeEach(({ page }) => chooseSeedance(page));
 
 /* 팀 영상 서버: 비밀번호로 로그인하면 「🎞 생성 결과」·「🎨 콘티」가 이 컴퓨터의 도우미 대신 팀 영상 서버(Railway)로 만든다.
    통행증(mk1.…)으로 들어가고 설치·연결은 없다. 「내 키로 로그인」은 예전처럼 이 컴퓨터의 도우미.

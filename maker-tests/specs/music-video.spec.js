@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, openMaker, passGate, MAKER_FILE } from './helpers.js';
+import { blockNetwork, openMaker, passGate, MAKER_FILE, chooseSeedance } from './helpers.js';
 
 /* 🎵 노래 영상 (2026-12-04~05 사용자 결정): 노래를 먼저 완성하고, 기획에서 길이를 정하고, 30초씩 편으로 나눠 만든다.
    「🎬 마무리」 한 번에 모든 편의 프롬프트, 「🎞 만들기」 한 번에 모든 편 — 편마다 노래 구간(WAV)을 잘라 붙인다 (팀 영상 서버만).
@@ -727,6 +727,7 @@ test('영상 창: 편 이어 만들기 — 1편이 실패하면 2편을 보내�
 });
 
 test('영상 창: 편 목록이 없으면(보통 기획) 예전 창 그대로 — 편·노래 칸이 없다', async ({ page }) => {
+  await chooseSeedance(page);   // Seedance 로 쓴 글 (이 서버는 Happy Wan 을 모른다 — 기본 도구 Happy Wan 이면 「다시 쓸까요?」가 먼저 뜬다)
   const st = await openServerMaker(page);
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
   await page.click('#aiTabChat');

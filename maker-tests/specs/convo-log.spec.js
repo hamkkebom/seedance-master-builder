@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, collectErrors, openMaker, MAKER_FILE } from './helpers.js';
+import { blockNetwork, collectErrors, openMaker, MAKER_FILE, chooseSeedance } from './helpers.js';
+/* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
+test.beforeEach(({ page }) => chooseSeedance(page));
 
 /* 대화 기록 (2026-12-09): 비밀번호로 로그인한 팀원이 메이커 AI와 나눈 대화·최종 결과·만들기 기록을 중계 서버(/convo/log)에 남긴다.
    이름 없음(브라우저 번호) · 비밀처럼 보이는 글자·사진 데이터는 빼고 · 「내 키로 로그인」은 기록 안 함 · 실패해도 메이커는 그대로.
