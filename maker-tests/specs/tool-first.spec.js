@@ -454,7 +454,7 @@ test('Happy Wan 노래 편: @音频1 · 가사 시간 목록 · 얼굴·입·립
   expect(text).not.toContain('第12秒到第42秒');
   expect(text).toContain('背景音乐就是@音频1这首歌');
   expect(text).toMatch(/镜头 1（0:00–[^\n]*「노을 진 거리」/);   // 2026-12-15 독립 채점 결함9: 가사는 컷 안에 「」로 (예전 【歌曲】 시간 목록 대신)
-  expect(text).toContain('本段是全片2段中的第1段');
+  expect(text).toContain('是全片2段中的第1段');   // 5회차 채점 2: 편 概要 은 그 편 이야기만
   for (const ban of ['不唱歌', '不对口型', '不开口说话', '面部特写', '不张嘴', '【禁止】']) expect(text).not.toContain(ban);
 });
 

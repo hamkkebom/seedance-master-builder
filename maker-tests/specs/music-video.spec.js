@@ -236,16 +236,17 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
      노래 구간·이야기·외모 문구 자체는 같다 */
   expect(plan.parts[0].prompt).toContain('@音频1：使用@音频1作为整段视频的背景音乐（共45秒）');
   expect(plan.parts[0].prompt).toContain('\n分镜设计\n');
-  expect(plan.parts[0].prompt).toContain('全片故事是徐妍在冬夜的小巷里等人，最后回头微笑，本段是全片2段中的第1段');
+  expect(plan.parts[0].prompt).toContain('是全片2段中的第1段');
+  expect(plan.parts[0].prompt.split('\n')[0]).not.toContain('最后回头微笑');   // 5회차 채점 2: 1편 概要 에 전체 결말을 쓰지 않는다
   /* 3회차 채점 7 (원문 p2:602): 수노 가사 시간을 받지 않은 노래는 컷 가사가 어림이라 컷에 넣지 않고 노래만 묶는다 */
   expect(plan.parts[0].prompt).not.toContain('가사 1번 줄');
   expect(plan.parts[0].prompt).not.toContain('此处歌词');
   expect(plan.parts[1].prompt).toContain('女生镜头2-1');
   expect(plan.parts[1].prompt).toContain('作为整段视频的背景音乐（共15秒）');
-  expect(plan.parts[1].prompt).toContain('全片故事是徐妍在冬夜的小巷里等人，最后回头微笑，本段是全片2段中的第2段');
+  expect(plan.parts[1].prompt).toContain('是全片2段中的第2段');
   /* 2편 AI 가 다르게 쓴 이름·소품·장소는 1편 글로 덮인다. 컷 장면의 낱말은 고쳐 쓰지 않는다 (胡同→小巷 치환 없음) */
   expect(plan.parts[1].prompt).toContain('名叫徐妍的二十多岁女生');
-  expect(plan.parts[1].prompt).toContain('主体：黑色长大衣，灰色短靴');
+  expect(plan.parts[1].prompt).toContain('主体：名叫徐妍的二十多岁女生，黑色长大衣，灰色短靴');   // 5회차: 주체 글은 概要 대신 主体 맨 앞에
   expect(plan.parts[1].prompt).toContain('人物外貌全片保持一致');
   for (const word of ['书延', '斜挎包', '围巾', '雪夜']) expect(plan.parts[1].prompt).not.toContain(word);
   expect(plan.parts[1].prompt).toContain('女生镜头2-1，走进胡同');

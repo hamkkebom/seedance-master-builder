@@ -140,9 +140,99 @@ test('새 이야기 N4: 잘라 붙인 노래는 「第30秒到第60秒」 없이
   expect(out.text).toContain('@音频1：使用@音频1作为整段视频的背景音乐（共30秒），以原速原音驱动可见主唱口型');   // 원문 p2:563 · p2:601
   expect(out.text).not.toContain('第30秒到第60秒');
   expect(out.text).not.toContain('歌词只用于对齐画面情绪与节奏');
-  expect(out.text).toMatch(/@音频1此处歌词（用韩语演唱）：「불빛 아래 너를 봐」/);   // 원문 p5:2343
+  expect(out.text).toMatch(/歌手（@音频1的原声，用韩语演唱）：「불빛 아래 너를 봐」/);   // 원문 p5:2340 演唱者+声线与唱法+语种+歌词 · p5:2343
   expect(lineOf(out.text, '场景：')).not.toContain('城市灯光');
   expect(out.notes).toContain('30~60초를 잘라 붙여요');
   /* F: 카드 8컷(4·4·4·4·3.5×4초) 그대로 — 길이 키(30s)로 6컷×5초를 만들지 않는다 */
   expect(out.slots).toEqual(['0-4', '4-8', '8-12', '12-16', '16-19.5', '19.5-23', '23-26.5', '26.5-30']);
+});
+
+/* ===== 2026-12-16 5회차 채점 (대체로 따름) — out5 답 그대로 ===== */
+const FIX5 = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'hw-grading5');
+
+test('5회차 1: 「不对口型·不唱歌」 부정은 입 맞추기가 아니다 — S2 에 「以原速原音驱动可见主唱口型」 없음 · 숨소리는 그 사람의 「<…>」', async ({ page }) => {
+  await openMaker(page);
+  const composer = JSON.parse(readFileSync(join(FIX5, 'S2_composer.json'), 'utf8'));
+  const text = await page.evaluate(composer => {
+    applyAIComposition(composer);
+    setMakerSongPart({ seconds: 40, from: 0, to: 40, lyrics: ['하얀 눈이 내려와', '네 이름을 불러 봐', '대답 없는 골목에', '발자국만 남았어'], part: 1, parts: 1 });
+    setMakerTool('happy_wan', { source: 'picker' }); renderPrompt();
+    return lastPromptCn;
+  }, composer);
+  expect(lineOf(text, '全局控制：')).toContain('不对口型');
+  expect(text).not.toContain('以原速原音驱动可见主唱口型');
+  expect(text).toContain('@音频1：使用@音频1作为整段视频的背景音乐（共40秒），画面情绪');
+  expect(text).toContain('年轻女人：「<长长的呼气声>」');   // 원문 p5:1861
+  expect(text).not.toContain('{年轻女人长长的呼气声}');
+});
+
+test('5회차 2·3·4·5: N1 편마다 概要 은 그 편 사건만 · 영어 줄의 한국어 자막 글을 컷에 " " 로 · 2편 저장 글에 @视频1 · 음악 없는 편엔 음악 주차 없음', async ({ page }) => {
+  const r = await runStory(page, 'N1', { composers: ['N1_part1_composer.json', 'N1_part2_composer.json'] });
+  await page.waitForFunction(() => !(window.SeedanceVideoPlan() || { parts: [] }).parts.some(p => p.prompt.includes('<台词字幕译文>')), null, { timeout: 15000 });
+  const [p1, p2] = await page.evaluate(() => window.SeedanceVideoPlan().parts.map(p => p.prompt));
+  /* 2: 구성이 편 사건을 적지 않은 답(out5) — 1편 概要 에 2편의 결말·전체 톤이 없다 // 원문 p1:72 */
+  const o1 = lineOf(p1, '概要：');
+  expect(o1).not.toContain('一起笑了起来');
+  expect(o1).not.toContain('从尴尬到温暖');
+  expect(o1).toContain('本段从丹尼尔站在木大门前到两人在廊台上面对面坐着');
+  expect(o1).toContain('是全片2段中的第1段');
+  expect(o1).not.toContain('画面主体是');
+  /* 3: 번역 자막 글 (가짜 번역기 답 「译文N」) — 영어 줄 뒤에만, 한국어 줄 뒤엔 없음 // 원문 p5:1864 */
+  expect(lineOf(p1, '镜头 1（')).toMatch(/「Okay… this is it\.」（意为：[^）]+）。画面底部字幕："译文\d"。/);
+  expect(lineOf(p1, '镜头 2（')).not.toContain('画面底部字幕');
+  expect(lineOf(p2, '镜头 3（')).toMatch(/「That's… me\? No way\.」（意为：[^）]+）。画面底部字幕："译文\d"。/);
+  /* 4: 2편 저장 글 = 보내는 글 — @视频1 줄이 들어 있고, 보낼 때 다시 붙이지 않으며, 앞 편 영상 없이 보내면 뺀다 */
+  expect(p2.split('\n')[1]).toBe('参考素材绑定');
+  expect(p2.split('\n')[2]).toMatch(/^@视频1：第1段成片的最后15秒。本段接在@视频1之后/);
+  expect(p1).not.toContain('@视频1');
+  const sent = await page.evaluate(text => ({ chained: window.SeedancePartChain.withPrevLine(text, 1, 15), alone: window.SeedancePartChain.withoutPrevLine(text) }), p2);
+  expect(sent.chained).toBe(p2);
+  expect(sent.alone).not.toContain('@视频1');
+  expect(sent.alone).not.toContain('参考素材绑定');
+  /* 5: 1편은 음악이 없다 — 「音乐和蝉鸣低于人声」 대신 「蝉鸣低于人声」 */
+  expect(lineOf(p1, '全局控制：')).toContain('本段不加音乐；台词清晰，蝉鸣低于人声');
+  expect(lineOf(p2, '全局控制：')).toContain('音乐和蝉鸣低于人声');
+});
+
+test('5회차 2: 구성이 편 사건·톤(partEvent·partTone)을 적으면 그것으로 — 요청에 그 칸이 있다', async ({ page }) => {
+  const extra = [
+    { partEvent: '丹尼尔时隔十五年回到乡下老家见奶奶，两人语言不通，气氛越来越尴尬', partTone: '尴尬又小心翼翼' },
+    { partEvent: '奶奶拿出丹尼尔小时候的照片，两人看着照片一起笑了起来', partTone: '从惊讶到温暖的笑声' }
+  ];
+  const r = await runStory(page, 'N1', { composers: ['N1_part1_composer.json', 'N1_part2_composer.json'], patch: (value, i) => Object.assign(value.content, extra[i]) });
+  expect(lineOf(r.parts[0], '概要：')).toBe('概要：一段30秒短剧叙事风格短视频，丹尼尔时隔十五年回到乡下老家见奶奶，两人语言不通，气氛越来越尴尬，整体调性尴尬又小心翼翼，是全片2段中的第1段，只拍下面分镜里的内容。');
+  expect(lineOf(r.parts[1], '概要：')).toContain('奶奶拿出丹尼尔小时候的照片，两人看着照片一起笑了起来，整体调性从惊讶到温暖的笑声，是全片2段中的第2段');
+  const sys = String((r.seen.requests[1].messages.find(m => m.role === 'system') || {}).content || '');
+  const user = String((r.seen.requests[1].messages.find(m => m.role === 'user') || {}).content || '');
+  expect(sys).toContain('content.partEvent and content.partTone');
+  expect(user).toContain('content.partEvent');
+});
+
+test('5회차 3: 번역 자막 글이 아직 없으면 자리표시자로 두고 막는다 (모델이 지어내지 않게)', async ({ page }) => {
+  await openMaker(page);
+  await page.route('https://api.deepseek.com/**', route => route.fulfill({ status: 500, body: 'down' }));   // 번역기가 답하지 못함
+  await page.evaluate(() => { window.SeedanceGlossDelayMs = 50; });
+  const composer = JSON.parse(read('N1_part1_composer.json'));
+  await page.evaluate(composer => {
+    applyAIComposition(composer);
+    setMakerTool('happy_wan', { source: 'picker' }); renderPrompt();
+  }, composer);
+  await expect(page.locator('#formatMemo')).toContainText('옮기지 못했어요', { timeout: 15000 });
+  const out = await page.evaluate(() => ({ text: lastPromptCn, memo: document.getElementById('formatMemo').innerText, warn: document.getElementById('placeholderWarn').innerText, missing: window.SeedanceHappyWan.missingSub(lastPromptCn) }));
+  expect(lineOf(out.text, '镜头 1（')).toContain('画面底部字幕："<台词字幕译文>"');
+  expect(out.missing).toBe(true);
+  expect(out.memo).toContain('한국어 자막 글을 옮기지 못했어요');
+  expect(out.warn).toContain('번역 자막 글');
+});
+
+test('5회차 5: 「不要BGM」이 있으면 「不加音乐」을 겹쳐 쓰지 않는다 (N2) · 「画面主体是…」 조각 없음 (N5)', async ({ page }) => {
+  const r = await runStory(page, 'N2');
+  const control = lineOf(r.text, '全局控制：');
+  expect(control).toContain('不要BGM，保留环境音和动作音');
+  expect(control).not.toContain('不加音乐');
+});
+
+test('5회차 5: N5 概要 에 「画面主体是…」 조각 없음', async ({ page }) => {
+  const r = await runStory(page, 'N5');
+  expect(lineOf(r.text, '概要：')).not.toContain('画面主体是');
 });
