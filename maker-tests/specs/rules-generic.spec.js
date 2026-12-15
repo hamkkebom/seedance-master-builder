@@ -7,8 +7,10 @@ import { MAKER_FILE } from './helpers.js';
    새 규칙을 쓸 때 예시는 여러 분야로 섞어 쓴다 — 이 시험은 지난 작업에서 나온 이름이 다시 들어오는 것만 막는다 */
 const BLOCKS = ['const AI_SYSTEM_CONTRACT', 'const KO_TRANSLATE_SYSTEM', 'const CHAT_SYSTEM_RULES', 'function chatSystemPrompt',
   'const MV_CRITIC_SYSTEM', 'function upChatSystem', 'const DUB_RULES', 'const WRITER_RULES', 'const AUDIT_RULES', 'const RULES = [',
-  'const MU_CRITIC_SYSTEM', 'const MU_RULES', 'const MU_SLOTS'];
-const JOB_WORDS = /마담K|Madame K|내담자|타로|별 카드|가온|할머니께|할머니와|보리차|연필선|습식|쫀득|팀장님|도장」/;
+  'const MU_CRITIC_SYSTEM', 'const MU_RULES', 'const MU_SLOTS',
+  /* 2026-12-15 자유 기획: 음악 탭 보기 답(코드가 넣는 것 포함)과 🎙 목소리 바꾸기 첫 줄도 본다 */
+  'const MU_SONG_STARTERS', 'async function muSend', 'function buildPrompt(plan)'];
+const JOB_WORDS = /마담K|Madame K|내담자|타로|별 카드|가온|할머니께|할머니와|보리차|연필선|습식|쫀득|팀장님|도장」|엄마 생신|commercial dubbing/;
 
 test('AI 규칙 예시에 특정 작업의 이름·물건이 없다', () => {
   const html = readFileSync(MAKER_FILE, 'utf8');
