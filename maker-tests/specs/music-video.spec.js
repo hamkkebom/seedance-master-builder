@@ -112,8 +112,10 @@ test('노래 구간을 붙이면 프롬프트에 音频1·가사 시간이 들�
   expect(out.withSong).not.toContain('<脚步声>');                     // 노래 영상: 효과음 줄을 넣지 않는다
   expect(out.withSong).not.toContain('音效');
   expect(out.before).toContain('主要事件是女生在冬夜的小巷里等人。');
-  /* 장소·시간이 바뀌는 이야기도 있다 (진짜 AI 시험 「할머니 장보기」: 아침 골목 → 시장 → 오후 부엌) — 같게 두는 건 인물과 옷만 */
-  expect(out.withPart).toContain('全片故事是女生在冬夜的小巷里等人。本段是全片3段中的第2段，只拍下面镜头里的内容，人物和服装与其他各段相同，场景、时间和天气以下面镜头的描述为准。');
+  /* 장소·시간이 바뀌는 이야기도 있다 (진짜 AI 시험 「할머니 장보기」: 아침 골목 → 시장 → 오후 부엌).
+     2026-12-15 자유 기획 결정(D2): 「인물과 옷은 다른 편과 같다」도 박지 않는다 — 옷이 바뀌는 기획도 있다 */
+  expect(out.withPart).toContain('全片故事是女生在冬夜的小巷里等人。本段是全片3段中的第2段，只拍下面镜头里的内容，场景、时间和天气以下面镜头的描述为准。');
+  expect(out.withPart).not.toContain('人物和服装与其他各段相同');
   expect(out.withPart).not.toContain('主要事件是');
   expect(out.withSong).toContain('【歌曲】画面情绪、剪辑点和镜头运动跟着歌走');
   expect(out.withSong).toMatch(/\[0-\d+秒\] 노을 진 거리/);
