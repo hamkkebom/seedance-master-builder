@@ -90,15 +90,15 @@ const PART1 = { no: 1, title: '혼자 먹는 아침', story: '순자가 혼자 �
 ] };
 const PART2 = { no: 2, title: '손녀의 목소리', story: '손녀 목소리를 듣고 순자가 웃는다.', feeling: '놀람에서 기쁨으로', sec: 12, uses: ['순자', '휴대폰'], shots: [
   { from: 0, to: 5, what: '순자의 눈이 커지고 입꼬리가 올라간다.', says: [{ who: '순자', text: '아이고, 우리 강아지!' }] },
-  { from: 5, to: 12, what: '순자가 창가로 걸어가 웃는다.', says: [] }   // 7초 — 한 샷 3~6초를 넘는다
+  { from: 5, to: 10, what: '순자가 창가로 걸어가 웃는다.', says: [] }   // 10초에서 끝나는데 편 길이는 12초 — 샷 시간이 이어지지 않으면 막는다
 ] };
 const PART2_FIXED = { ...PART2, shots: [PART2.shots[0], { from: 5, to: 9, what: '순자가 창가로 걸어간다.', says: [] }, { from: 9, to: 12, what: '순자가 창가에서 웃는다.', says: [{ who: '순자', text: '밥은 먹었고?' }] }] };
-/* 프롬프트 재료 — 대사 번호표를 그대로 쓰고 마지막 샷은 hold */
+/* 프롬프트 재료 — 대사 번호표를 그대로 쓴다 (마지막 샷 hold 는 2026-12-15 자유 기획 결정으로 요구하지 않는다) */
 const goodWriter = input => ({
   grade: `a ${input.part.sec}-second scene from a theatrical 3D animated feature film`, arc: 'Loneliness turns into warm surprise.',
   refs: input.materials.map(m => ({ name: m.name, en: m.name === '순자' ? 'Sunja, a Korean grandmother in her early seventies; low warm voice' : m.name === '휴대폰' ? 'the phone, an old white smartphone' : 'the living room of an old apartment' })),
   absent: input['다른 편에만 나오는 재료'], overall: 'Sunja answers a call from her granddaughter.',
-  shots: input.part.shots.map((shot, i, all) => ({ from: shot.from, to: shot.to, cut: i ? 'hard cut' : '', text: `Sunja acts.${shot.says.map(line => ` Sunja says (softly): "${line.tag}"`).join('')}${i === all.length - 1 ? ' She is seen from the front, hold.' : ''}` })),
+  shots: input.part.shots.map((shot, i, all) => ({ from: shot.from, to: shot.to, cut: i ? 'hard cut' : '', text: `Sunja acts.${shot.says.map(line => ` Sunja says (softly): "${line.tag}"`).join('')}` })),
   sfx: 'A phone buzzing on a wooden table.', music: 'A soft piano enters at the end.'
 });
 
@@ -141,10 +141,10 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('2이야기');
   await expect(page.locator('#sbChatLog')).toContainText('이야기 단계예요');
 
-  /* 2 이야기 — 샷 시간이 틀리면 점검도, 넘어가기도 막힌다 */
+  /* 2 이야기 — 샷 시간이 이어지지 않으면 점검도, 넘어가기도 막힌다 */
   await page.locator('#sbChatSuggest .ai-chip', { hasText: '이야기 써 줘' }).click();
   await expect(page.locator('#sbChatLog')).toContainText('2편으로 이야기를 썼어요');
-  await expect(page.locator('#sbStage .sb-issues')).toContainText('2편 샷 2: 길이가 7초예요 (한 샷은 3~6초)');
+  await expect(page.locator('#sbStage .sb-issues')).toContainText('2편: 샷이 10초에서 끝나는데 편 길이는 12초예요');
   await expect(page.locator('#sbStage .sb-audit button', { hasText: '빈 구간 점검' })).toBeDisabled();
   await expect(page.locator('#sbGo')).toBeDisabled();
   expect(ai.chat[1].messages.at(-1).content).toContain('지금 단계: 2 이야기');
@@ -219,12 +219,15 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   await expect(page.locator('#sbStage .sb-prompt em', { hasText: '점검 통과' })).toHaveCount(2);
   const p1 = await page.locator('#sbStage .sb-prompt[data-part="1"] textarea').inputValue();
   const p2 = await page.locator('#sbStage .sb-prompt[data-part="2"] textarea').inputValue();
-  const order = ['a 12-second scene from a theatrical 3D animated feature film, 16:9. Loneliness turns into warm surprise.', 'Reference images:', 'never copy the pose, layout or plain background of a reference image', 'Must not appear:', 'Choose all camera angles, framing and blocking yourself like a film director', 'Overall: Sunja answers a call', 'Shot 1 [0-4s]:', 'Shot 3 [8-12s] (hard cut):', 'Sound: All dialogue is spoken in Korean exactly as written'];
+  const order = ['a 12-second scene from a theatrical 3D animated feature film, 16:9. Loneliness turns into warm surprise.', 'Reference images:', 'never copy the pose, layout or plain background of a reference image', 'Choose all camera angles, framing and blocking yourself like a film director', 'Overall: Sunja answers a call', 'Shot 1 [0-4s]:', 'Shot 3 [8-12s] (hard cut):', 'Sound: All dialogue is spoken in Korean exactly as written'];
   order.reduce((at, piece) => { const next = p1.indexOf(piece, at); expect(next, piece).toBeGreaterThan(-1); return next; }, 0);
   expect(p1).toContain('Image 1 is only the appearance of Sunja, a Korean grandmother in her early seventies; low warm voice.');
   expect(p1).toContain('Sunja says (softly): "여보세요…"');
   expect(p1).not.toContain('{L1}');
   expect(p1).not.toContain('previous scene');
+  expect(p1).not.toContain('Must not appear');                                 // 없어야 할 것이 없으면 그 줄도 없다
+  /* 기획과 상관없이 늘 붙던 문장은 기본 출력에 없다 (2026-12-15 자유 기획 결정 D2) */
+  for (const forced of ['seen from the front', 'completely blank', 'no on-screen text', 'natural room sounds', 'lips move only']) { expect(p1).not.toContain(forced); expect(p2).not.toContain(forced); }
   expect(p2).toContain('Image 1 is the last frame of the previous scene: start from exactly this frame');   // 편 이음
   expect(p2).toContain('Image 2 is only the appearance of Sunja');
   expect(p2).toContain('Must not appear: 거실.');                               // 2편에 안 나오는 재료
@@ -256,7 +259,7 @@ test('콘티 탭: 프롬프트가 점검에 걸리면 무엇이 틀렸는지 보
   await fakeHelper(page);
   const ai = await fakeAI(page, { writer: (input, n) => {
     const out = goodWriter(input);
-    if (n === 1) { out.shots[2].text = 'Sunja lifts the phone and answers.'; out.shots[1].cut = 'fade'; }   // 대사 번호표가 빠지고, 마지막 샷 hold가 없고, 전환이 틀렸다
+    if (n === 1) { out.shots[2].text = 'Sunja lifts the phone and answers.'; out.shots[1].cut = 'fade to black'; delete out.shots[2].cut; }   // 대사 번호표가 빠졌다 (전환은 무엇이든·비어도 된다)
     return out;
   } });
   await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
@@ -267,10 +270,9 @@ test('콘티 탭: 프롬프트가 점검에 걸리면 무엇이 틀렸는지 보
   }, { brief: BRIEF, part: PART1, mats: MATS });
   await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (1편)' }).click();
   const card = page.locator('#sbStage .sb-prompt[data-part="1"]');
-  await expect(card).toContainText('점검 3건');
-  await expect(card.locator('.sb-issues')).toContainText('샷 2에 넘어가는 방법(hard cut·dissolve·seamlessly continue)이 없어요');
-  await expect(card.locator('.sb-issues')).toContainText('대사 1번(「여보세요…」)이 빠졌어요');
-  await expect(card.locator('.sb-issues')).toContainText('마지막 샷에 "정면에서 잡고 유지(hold)"가 없어요');
+  await expect(card).toContainText('점검 1건');
+  await expect(card.locator('.sb-issues li')).toHaveText(['대사 1번(「여보세요…」)이 빠졌어요']);   // 마지막 샷 hold·전환 셋 중 하나는 더 요구하지 않는다
+  expect(await card.locator('textarea').inputValue()).toContain('Shot 2 [4-8s] (fade to black):');
   await expect(page.locator('#sbGo')).toBeDisabled();
   /* 다시 누르면 걸린 편만 다시 쓴다 */
   await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (1편)' }).click();
@@ -369,7 +371,7 @@ test('콘티 탭: 샷 시간 점검과 칸 배치', async ({ page }) => {
     return {
       ok: t.shotIssues(part([[0, 5], [5, 9], [9, 12]], 12)),
       gap: t.shotIssues(part([[0, 5], [6, 10]], 10)),
-      short: t.shotIssues(part([[0, 2], [2, 6]], 6)),
+      short: t.shotIssues(part([[0, 2], [2, 6]], 6)), shortNote: t.shotNotes(part([[0, 2], [2, 6]], 6)),
       end: t.shotIssues(part([[0, 5], [5, 10]], 12)),
       v7: SeedanceBoard.layout(7, '9:16'), h4: SeedanceBoard.layout(4, '16:9'), h12: SeedanceBoard.layout(12, '16:9'),
       steps: SeedanceBoard.steps.length
@@ -377,7 +379,8 @@ test('콘티 탭: 샷 시간 점검과 칸 배치', async ({ page }) => {
   });
   expect(out.ok).toEqual([]);
   expect(out.gap).toEqual(['1편 샷 2: 5초에서 이어져야 하는데 6초에 시작해요']);
-  expect(out.short).toEqual(['1편 샷 1: 길이가 2초예요 (한 샷은 3~6초)']);
+  expect(out.short).toEqual([]);                                                // 2초 훅도 막지 않는다 (2026-12-15 자유 기획 결정 D5)
+  expect(out.shortNote).toEqual(['1편 샷 1: 길이가 2초예요 (기본안은 한 샷 3~6초 — 원하신 길이면 그대로 둬도 돼요)']);
   expect(out.end).toEqual(['1편: 샷이 10초에서 끝나는데 편 길이는 12초예요']);
   expect(out.h4).toMatchObject({ cols: 2, rows: 2 });
   expect(out.v7.cols * out.v7.rows).toBeGreaterThanOrEqual(7);
@@ -638,4 +641,157 @@ test('콘티 탭: 대화 기록 번호는 작업과 함께 남아 새로 고쳐�
   await page.locator('#sbChatInput').press('Enter');
   await expect(page.locator('#sbChatLog')).toContainText('네.');
   expect(await page.evaluate(() => window.__starts.filter(Boolean).at(-1))).toBe(first);
+});
+
+/* ---------- 2026-12-15 자유 기획 결정: 늘 붙는 문장 없애기 · 막지 않고 알리기 · 프롬프트 손으로 고치기 ---------- */
+test('자유 기획: 최종 프롬프트·재료 그림·콘티에 기획과 상관없는 강제 문장이 다시 들어오지 않는다 — 카메라·언어·편 이음은 기획을 따른다', async ({ page }) => {
+  await openWebMaker(page);
+  const out = await page.evaluate(({ brief, mats }) => {
+    const t = window.__sbTest;
+    const p1 = { no: 1, title: '아침', story: '손님이 문을 연다.', sec: 8, uses: ['순자'], shots: [{ from: 0, to: 4, what: 'a', says: [] }, { from: 4, to: 8, what: 'b', says: [{ who: '순자', text: '어서 와요' }] }] };
+    const p2 = { no: 2, title: '다음 날', story: '다음 날 순자가 시장에 간다.', sec: 8, uses: ['순자'], shots: [{ from: 0, to: 4, what: 'c', says: [] }, { from: 4, to: 8, what: 'd', says: [{ who: '순자', text: 'Good morning' }] }] };
+    t.set({ step: 5, view: 5, brief: { ...brief, total: 16, count: 2 }, parts: [p1, p2], mats });
+    const w = t.get(), [a, b] = w.parts;
+    const base = { grade: 'a 8-second scene', overall: 'x', shots: [{ from: 0, to: 4, text: 'one' }, { from: 4, to: 8, cut: 'match cut', text: 'two "{L1}"' }] };
+    const plain = t.assemblePrompt(a, base);
+    const cam = t.assemblePrompt(a, { ...base, camera: 'one continuous handheld take that follows the guest' });
+    const jump = t.assemblePrompt(b, base);                                     // continues 가 없으면 줄거리(「다음 날」)로 본다
+    const glued = t.assemblePrompt(b, { ...base, continues: true, lang: 'English with a soft Scottish accent', speech: 'she says it under her breath', sfx: '', music: '' });
+    const place2 = { kind: 'place', name: '시장', look: '아침 시장 골목', voice: '' };
+    const sheet = t.sheetPrompt({ ...a, uses: [] }, { cols: 2, rows: 1 }, [], false);
+    w.mats.push(place2); t.set(w);
+    const sheet2 = t.sheetPrompt({ ...t.get().parts[0], uses: [] }, { cols: 2, rows: 1 }, [], false);   // 장소 재료가 둘 → 「같은 장소」로 묶지 않는다
+    const sign = t.matPrompt({ kind: 'prop', name: '간판', look: '나무 간판에 「OPEN」이라고 적혀 있다' });
+    return { plain, cam, jump, glued, sheet, sheet2, person: t.matPrompt(w.mats[0]), place: t.matPrompt(w.mats[2]), prop: t.matPrompt(w.mats[1]), sign };
+  }, { brief: BRIEF, mats: MATS });
+  for (const forced of ['seen from the front', 'hold', 'completely blank', 'no on-screen text', 'natural room sounds', 'lips move only', 'Must not appear', 'short natural pause']) expect(out.plain.text).not.toContain(forced);
+  expect(out.plain.issues).toEqual([]);                                         // 첫 샷 뒤 전환이 비어도·match cut 이어도 점검 실패가 아니다
+  expect(out.plain.text).toContain('Shot 2 [4-8s] (match cut): two "어서 와요"');
+  expect(out.plain.text).toContain('Choose all camera angles, framing and blocking yourself');
+  expect(out.plain.text).toContain('All dialogue is spoken in Korean exactly as written.');
+  /* 사용자가 카메라를 정했으면 그대로 — 「알아서 고르라」는 말은 빠진다 */
+  expect(out.cam.text).toContain('Camera: one continuous handheld take that follows the guest.');
+  expect(out.cam.text).not.toContain('Choose all camera angles');
+  /* 둘째 편: 장소·시간을 넘기면 앞 편 마지막 장면은 참고로만, 이어지면 그 장면에서 시작 */
+  expect(out.jump.text).toContain('Image 1 is the last frame of the previous scene, for reference only');
+  expect(out.jump.text).not.toContain('start from exactly this frame');
+  expect(out.jump.text).toContain('All dialogue is spoken in the language it is written in exactly as written.');   // 영어 대사는 한국어로 고정하지 않는다
+  expect(out.glued.text).toContain('start from exactly this frame');
+  expect(out.glued.text).toContain('All dialogue is spoken in English with a soft Scottish accent exactly as written. she says it under her breath.');
+  expect(out.glued.text).not.toMatch(/Sound effects:|Music:/);                  // 비었으면 기본 소리를 박지 않는다
+  /* 콘티·재료 그림: 「빈 화면」「같은 옷·같은 장소」를 늘 붙이지 않는다 */
+  expect(out.sheet).not.toMatch(/blank|Phone screens/);
+  expect(out.sheet).toContain('the location');
+  expect(out.sheet2).not.toContain('the location');
+  for (const p of [out.person, out.place, out.prop]) expect(p).not.toMatch(/No text|no readable text|is blank|no watermark/);
+  expect(out.place).toContain('no people');
+  expect(out.sign).toContain('Any writing on it is exactly as described above.');
+});
+
+test('자유 기획: 사진을 이은 인물도 옷은 재료 글을 따른다 — 글에 옷이 없을 때만 사진의 옷', async ({ page }) => {
+  await openWebMaker(page);
+  const out = await page.evaluate(() => {
+    const t = window.__sbTest;
+    t.photos().push({ id: 'pface', name: 'face.jpg', size: 10, type: 'image/jpeg', data: 'data:image/jpeg;base64,AAAA' });
+    return {
+      dressed: t.matPrompt({ kind: 'person', name: '지우', look: '30대 여성, 단발, 남색 정장을 입었다', photo: 'pface' }),
+      bare: t.matPrompt({ kind: 'person', name: '지우', look: '30대 여성, 단발', photo: 'pface' })
+    };
+  });
+  expect(out.dressed).toContain('keep the exact face');
+  expect(out.dressed).toContain('the clothes and accessories come from the description, not from the photo');
+  expect(out.dressed).not.toContain('Match the clothes and accessories in the photo');
+  expect(out.dressed).not.toContain('From the knees up');
+  expect(out.bare).toContain('Match the clothes and accessories in the photo');
+});
+
+test('자유 기획: 샷 길이·대사 분량·재료 없음은 알리기만 하고 막지 않는다', async ({ page }) => {
+  await openWebMaker(page);
+  await fakeHelper(page);
+  await fakeAI(page, { audits: [{ gaps: [] }] });
+  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
+  await page.click('#aiTabBoard');
+  const hook = { ...PART1, shots: [{ from: 0, to: 2, what: '휴대폰이 번쩍 울린다.', says: [] }, { from: 2, to: 12, what: '순자가 한참 망설이다 받는다.', says: [{ who: '순자', text: '여보세요, 누구세요? 아, 너구나, 그래 잘 지냈어? 밥은 먹고 다니니? 감기는 다 나았고?' }] }] };
+  await page.evaluate(({ brief, part }) => window.__sbTest.set({ step: 2, view: 2, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats: [] }), { brief: BRIEF, part: { ...hook, uses: [] } });
+  await expect(page.locator('#sbStage .sb-issues')).toHaveCount(0);
+  const notes = page.locator('#sbStage .sb-notes');
+  await expect(notes).toContainText('1편 샷 1: 길이가 2초예요 (기본안은 한 샷 3~6초');
+  await expect(notes).toContainText('1편 샷 2: 길이가 10초예요');
+  await expect(notes).toContainText('재료(인물·소품·장소) 목록이 아직 없어요');
+  await page.locator('#sbStage .sb-audit button', { hasText: '빈 구간 점검' }).click();
+  await expect(page.locator('#sbStage .sb-audit')).toContainText('빈 구간 없음');
+  await expect(page.locator('#sbGo')).toBeEnabled();
+  /* 재료가 없으면 재료 그림 단계도 그대로 넘어간다 */
+  await page.click('#sbGo');
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('3재료 그림');
+  await expect(page.locator('#sbGo')).toBeEnabled();
+});
+
+test('자유 기획: 「재료 그림 없이 진행」·「콘티 없이 진행」을 고르면 넘어가고, 영상에는 그린 그림만 붙는다', async ({ page }) => {
+  await openWebMaker(page);
+  await fakeHelper(page);
+  await fakeAI(page, { writer: goodWriter });
+  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
+  await page.click('#aiTabBoard');
+  await page.evaluate(({ brief, part, mats }) => window.__sbTest.set({ step: 3, view: 3, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats }), { brief: BRIEF, part: PART1, mats: MATS });
+  await expect(page.locator('#sbGo')).toBeDisabled();
+  await expect(page.locator('#sbCost')).toContainText('재료 그림 없이 진행');
+  await page.locator('#sbStage button', { hasText: '재료 그림 없이 진행' }).click();
+  await expect(page.locator('#sbStage')).toContainText('재료 그림 없이 진행하기로 했어요');
+  await expect(page.locator('#sbGo')).toBeEnabled();
+  await page.click('#sbGo');
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('4콘티');
+  await expect(page.locator('#sbGo')).toBeDisabled();
+  await page.locator('#sbStage button', { hasText: '콘티 없이 진행' }).click();
+  await expect(page.locator('#sbGo')).toBeEnabled();
+  await page.click('#sbGo');
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('5프롬프트');
+  await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (1편)' }).click();
+  await expect(page.locator('#sbStage .sb-prompt em', { hasText: '점검 통과' })).toHaveCount(1);
+  const pr = await page.evaluate(() => window.__sbTest.get().prompts[1]);
+  expect(pr.attach).toEqual([]);                                                // 그린 재료 그림이 없으니 붙일 그림도 없다
+  expect(pr.text).not.toContain('Reference images:');
+  /* 새로고침해도 고른 것이 남는다 */
+  await page.reload();
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await passGate(page);
+  await page.click('#aiTabBoard');
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('5프롬프트');
+  expect(await page.evaluate(() => window.__sbTest.get().skip)).toEqual({ mats: true, boards: true });
+});
+
+test('자유 기획: 최종 프롬프트를 손으로 고칠 수 있다 — 고친 글이 저장되고 점검이 막지 않으며, 다시 쓰기 전에 확인받는다', async ({ page }) => {
+  await openWebMaker(page);
+  await fakeHelper(page);
+  const ai = await fakeAI(page, { writer: (input, n) => { const out = goodWriter(input); if (n === 1) out.shots[2].text = 'Sunja answers.'; return out; } });
+  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
+  await page.click('#aiTabBoard');
+  await page.evaluate(({ brief, part, mats }) => window.__sbTest.set({ step: 5, view: 5, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats }), { brief: BRIEF, part: PART1, mats: MATS });
+  await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (1편)' }).click();
+  const card = page.locator('#sbStage .sb-prompt[data-part="1"]');
+  await expect(card).toContainText('점검 1건');
+  await expect(page.locator('#sbGo')).toBeDisabled();
+  const box = card.locator('textarea');
+  await expect(box).toBeEditable();
+  const before = await box.inputValue();
+  await box.fill(before.replace('Sunja answers.', 'Sunja answers: "여보세요…" and smiles.'));
+  await box.blur();
+  await expect(card).toContainText('손으로 고침');
+  await expect(card.locator('.sb-issues')).toHaveCount(0);
+  await expect(page.locator('#sbGo')).toBeEnabled();                            // 고친 글은 자동 점검이 막지 않는다
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceBoardWork')).prompts[1]);
+  expect(saved.edited).toBe(true);
+  expect(saved.text).toContain('Sunja answers: "여보세요…" and smiles.');
+  expect(saved.auto).toBe(before);
+  /* 다시 쓰기는 확인받는다 — 취소하면 고친 글 그대로 */
+  let asked = '';
+  page.once('dialog', d => { asked = d.message(); d.dismiss(); });
+  await page.locator('#sbStage button', { hasText: '프롬프트 다시 쓰기' }).click();
+  await expect.poll(() => asked).toContain('손으로 고친 1편 프롬프트가 새로 쓴 글로 바뀌어요');
+  expect(ai.writer.length).toBe(1);
+  expect(await box.inputValue()).toContain('and smiles.');
+  /* 되돌리기 */
+  await card.locator('button', { hasText: '자동으로 쓴 글로 되돌리기' }).click();
+  await expect(card).toContainText('점검 1건');
+  expect(await card.locator('textarea').inputValue()).toBe(before);
 });
