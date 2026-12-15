@@ -96,3 +96,29 @@ test('입력창: 보내기 전 쓰던 글은 새로고침해도 남고, 비었�
   await page.waitForFunction(() => typeof AITabs !== 'undefined');
   await expect(page.locator('#aiChatInput')).toHaveValue('아직 안 보낸 글');
 });
+
+/* 2026-12-15 자유 기획 결정(D5) 검토: 사용자가 기본안(15초=4컷)보다 많은 컷을 정하면 바로 반영에서도 컷 수를 따르고,
+   참조 그림을 붙이려고 작업을 t2v→r2v 로 바꿔도 넘친 컷의 대사가 사라지지 않는다 */
+test('자유대화 바로 반영: 카드의 컷이 기본안보다 많으면 그대로 받고, 작업을 바꿔도 넘친 컷 대사가 남는다', async ({ page }) => {
+  await openMaker(page);
+  const extra = [
+    { scene: '문을 나선다', dialog: '다녀올게', narration: false, camera: '고정', light: '', sound: '' },
+    { scene: '거리를 걷는다', dialog: '', narration: false, camera: '고정', light: '', sound: '' },
+    { scene: '하늘을 본다', dialog: '오늘은 괜찮겠다', narration: false, camera: '고정', light: '', sound: '' }
+  ];
+  const plan = Object.assign({}, PLAN, { cuts: PLAN.cuts.concat(extra) });
+  await page.route('https://api.deepseek.com/**', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '7컷으로 짜 봤어요.', suggestions: [], plan }) } }] })
+  }));
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.fill('#aiChatInput', '15초에 7컷으로');
+  await page.click('#aiChatSendBtn');
+  await expect(page.locator('#aiStatus')).toContainText('프롬프트에 바로 반영');
+  const before = await page.evaluate(() => ({ rows: document.querySelectorAll('#timelineWrap .tl-row').length, last: (contentInput.timeline[6] || {}).dialog }));
+  expect(before.rows).toBe(7);
+  expect(before.last).toBe('오늘은 괜찮겠다');
+  const after = await page.evaluate(() => { toggleOpt('task', 'r2v'); renderPrompt(); return { rows: document.querySelectorAll('#timelineWrap .tl-row').length, prompt: buildPrompt() }; });
+  expect(after.rows).toBe(7);
+  expect(after.prompt).toContain('오늘은 괜찮겠다');
+});

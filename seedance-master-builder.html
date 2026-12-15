@@ -4771,11 +4771,14 @@ function cleanupDependsOn() {
 function toggleOpt(axisId, key) {
   const a = AXES.find(x => x.id === axisId);
   const s = state[axisId];
+  const taskBefore = (sel('task')[0] || 't2v');
   if (a.type === 'single') { s.clear(); s.add(key); }
   else if (s.has(key)) s.delete(key);
   else if (a.maxPick && s.size >= a.maxPick) { showToast(`「${a.title}」은 최대 ${a.maxPick}개까지 고를 수 있어요`, true); return; }
   else s.add(key);
-  if (axisId === 'duration' || axisId === 'task') makerCutPlan = null;   // 길이를 손으로 바꾸면 컷 수는 기본안으로 (D5)
+  /* 길이를 손으로 바꾸면 컷 수는 기본안으로 (D5). 작업 축은 영상 편집(길이 -1)으로 오갈 때만 — 참조 그림을 붙이려고 t2v→r2v 로 바꿨다고
+     사용자가 정한 컷(대사)이 사라지면 안 된다 (2026-12-15 검토) */
+  if (axisId === 'duration' || (axisId === 'task' && (key === 'edit') !== (taskBefore === 'edit'))) makerCutPlan = null;
   cleanupDependsOn();
   renderSlots();
 }
@@ -5813,7 +5816,7 @@ function renderPrompt() {
   meta.innerHTML = `
     <span>작업: <b>${sel('task')[0] || 't2v'}</b></span>
     <span>길이: <b>${sel('duration')[0] || '20s'}</b></span>
-    <span>언어: <b>${(() => { const lk = sel('lang')[0] || 'ko'; const lo = AXES.find(a=>a.id==='lang').options.find(o=>o.k===lk); return lk === 'none' ? '대사 없음' : (lo ? lo.label.replace(' (권장)','') : lk); })()}</b></span>
+    <span>언어: <b>${(() => { const lk = sel('lang')[0] || 'ko'; const lo = AXES.find(a=>a.id==='lang').options.find(o=>o.k===lk); return lk === 'none' ? '대사 없음' : (lo ? lo.label.replace(/\s*\((권장|기본)\)/, '') : lk); })()}</b></span>
     <span>운경: <b>${sel('camera')[0] || '없음'}</b></span>
     <span>감정: <b>${sel('emotion').join(',') || '없음'}</b></span>
     <span>분기: <b>${sel('shotseq')[0] || 'ts'}</b></span>
@@ -7521,7 +7524,7 @@ function chatFinalRequest(planArg, partNote) {
     return `아래는 사용자와 기획 도우미가 나눈 영상 기획 대화다. 대화에서 최종 합의된 내용을 기준으로 구성하고, 뒤에 나온 결정이 앞선 내용보다 우선한다.${photoNote}\n\n${transcript.text}`;
   }
   return [
-    `아래 기획 카드(JSON)가 사용자와 합의한 최종 기획이다. 카드의 axes에 있는 선택은 허용 계약 안에서 그대로 따르고, 카드에 없는 필수 축만 기획에 어울리게 고르고, 필수가 아닌 축은 기획에 실제로 어울릴 때만 고른다. 카드의 cuts는 순서 그대로 timeline의 각 단계가 된다(컷 수가 메이커가 받는 단계 수와 다를 때만, 컷의 순서·내용·길이 비중을 살려 나누거나 합친다). 컷에 camera가 있으면 그 컷의 cam에 중국어로 옮기고(${(() => { try { return CAM_WRITING_RULE.zh; } catch (e) { return '运镜写清作用主体与起止位置。'; } })()} 움직임 이름은 공식 용어로), 말하면서 손이 하는 일이 카드에 있으면 그 컷의 hands에 중국어로 옮기고(scene에 중복해 쓰지 않음), 컷의 light는 timeline의 light에, 컷의 sound는 timeline의 sfx에 중국어로 옮긴다(sfx는 소리마다 <>로 감싼다). 컷의 narration 값은 timeline의 narration에 그대로 옮긴다. 카드의 한국어 내용은 계약대로 옮기되 대사는 카드에 적힌 언어 그대로 둔다(번역하지 않는다).${photoNote}`,
+    `아래 기획 카드(JSON)가 사용자와 합의한 최종 기획이다. 카드의 axes에 있는 선택은 허용 계약 안에서 그대로 따르고, 카드에 없는 필수 축만 기획에 어울리게 고르고, 필수가 아닌 축은 기획에 실제로 어울릴 때만 고른다. 카드의 cuts는 순서 그대로 timeline의 각 단계가 된다(카드의 컷 수를 그대로 쓴다 — 1~15컷, 한 컷 1초 이상. 컷 수가 기본안과 달라도 합치거나 나누지 않는다). 컷에 camera가 있으면 그 컷의 cam에 중국어로 옮기고(${(() => { try { return CAM_WRITING_RULE.zh; } catch (e) { return '运镜写清作用主体与起止位置。'; } })()} 움직임 이름은 공식 용어로), 말하면서 손이 하는 일이 카드에 있으면 그 컷의 hands에 중국어로 옮기고(scene에 중복해 쓰지 않음), 컷의 light는 timeline의 light에, 컷의 sound는 timeline의 sfx에 중국어로 옮긴다(sfx는 소리마다 <>로 감싼다). 컷의 narration 값은 timeline의 narration에 그대로 옮긴다. 카드의 한국어 내용은 계약대로 옮기되 대사는 카드에 적힌 언어 그대로 둔다(번역하지 않는다).${photoNote}`,
     `[기획 카드]\n${JSON.stringify(plan)}`,
     `[대화 발췌 — 카드에 없는 뉘앙스 참고용]\n${transcript.text}`
   ].concat(partNote ? [`[편]\n${partNote}${songNote}`] : songNote ? [`[노래]\n${songNote.trim()}`] : []).concat(loadMyDefaults().note ? [`[내 기본값 메모 — 카드와 충돌하지 않는 한 따른다]\n${loadMyDefaults().note}`] : []).join('\n\n');
@@ -7704,7 +7707,10 @@ function previewPlanOnMaker(plan) {
   });
   const durationKey = plan.duration || (axes.duration || [])[0] || '';
   const previous = contentInput.timeline || [];
-  const count = durationKey ? stageCountFor(durationKey, task) : previous.length;
+  /* 2026-12-15 자유 기획 결정(D5): 카드에 컷이 기본안보다 많으면 카드의 컷 수를 따른다 (1~CUT_COUNT_MAX, 한 컷 1초 이상) — 넘친 컷의 대사를 버리지 않게 */
+  const baseCount = durationKey ? stageCountFor(durationKey, task) : previous.length;
+  const cardSeconds = durationKey && task !== 'edit' ? durationKeySeconds(durationKey) : null;
+  const count = cardSeconds && plan.cuts.length > baseCount ? Math.min(plan.cuts.length, CUT_COUNT_MAX, cardSeconds) : baseCount;
   const keepWritten = previous.length === count;
   const dialogueOff = (axes.lang || []).includes('none');
   /* 2026-12-15 자유 기획 결정(D1): 한국어가 아닌 대사도 버리지 않는다 (영어 대사·외국인 인물). 한자가 섞인 줄은 카드에 중국어가 새어
@@ -7758,7 +7764,7 @@ function chatPlanUnresolved(plan) {
   if (!plan.duration && !plan.total) items.push('길이');
   const target = chatPlanCutTarget(plan);
   const filled = plan.cuts.filter(cut => cut.scene).length;
-  if (target && filled < target) items.push(`컷 구성 ${filled}/${target}`);   // 사용자가 컷을 더 많이 정한 것은 막지 않는다 (2026-12-15 D5 — 마무리에서 단계 수에 맞춰 합친다)
+  if (target && filled < target) items.push(`컷 구성 ${filled}/${target}`);   // 사용자가 컷을 더 많이 정한 것은 막지 않는다 (2026-12-15 D5 — 마무리는 카드의 컷 수를 그대로 쓴다)
   if (!plan.subject) items.push('주체');
   const voice = chatPlanVoice(plan);
   if (voice.missing.length) items.push(`목소리(${voice.missing.join('·')})`);
@@ -7782,8 +7788,9 @@ function chatResultChecks(value) {
   if (new Set(scenes).size < scenes.length) notes.push('같은 장면 문장이 여러 컷에 반복됩니다');
   const multiSpeaker = (value.axes.speakerflow || []).some(key => key !== 'none');
   if (!multiSpeaker && !value.content.speaker && value.timeline.some(entry => entry.dialog && !entry.narration)) notes.push('말하는 주체가 비어 있어 "他说/她说"로 들어갔습니다');
-  const textgen = (value.axes.textgen || ['none'])[0];
+  const textgen = (value.axes.textgen || [])[0] || '';   // 안 고름('')과 「글자 없음」('none')은 다른 뜻 (2026-12-15 D2)
   if (value.content.cta && textgen === 'none') notes.push('CTA 문구가 있지만 화면 글자는 "글자 없음"입니다');
+  else if (value.content.cta && !textgen) notes.push('CTA 문구가 있지만 화면 글자 축을 고르지 않아 화면에 나오지 않습니다');
   if ((textgen === 'cta') && !value.content.cta) notes.push('화면 글자가 CTA인데 CTA 문구가 비어 있습니다');
   const body = buildPrompt().split('═══')[0];
   const placeholders = Array.from(new Set(Object.keys(PLACEHOLDER_MAP).filter(key => body.includes(key)).map(key => PLACEHOLDER_MAP[key])));
