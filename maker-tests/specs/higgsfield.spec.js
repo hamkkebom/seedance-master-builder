@@ -492,3 +492,42 @@ test('결과 목록을 새로 받아도 그대로인 카드는 다시 그리지 
   expect(await page.evaluate(() => document.querySelector('.hf-card[data-id="job-done"] video').__watching)).toBe(true);   // 보고 있던 영상은 그대로다
   expect(await page.evaluate(() => Array.from(document.querySelectorAll('.hf-card')).map(c => c.dataset.id))).toEqual(['job-wait', 'job-done']);
 });
+
+/* 2026-12-15 사용자 결정: 생성은 45초까지 — Happy Wan 을 고르면 일반 영상도 한 번에 45초까지 (Seedance 2.5 · MAGI-2 는 30초까지) */
+test('영상 만들기: 메이커 길이가 31~45초면 창이 Happy Wan 으로 시작해 그 길이 그대로 보내고, Seedance 로 바꾸면 30초로', async ({ page }) => {
+  let sent;
+  await openWebMaker(page, '', async () => { sent = await fakeHelper(page, { version: 8 }); });
+  await pair(page);
+  await page.click('#aiTabChat');
+  await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); setMakerDurationSeconds(40, GEN_MAX); });
+  expect(await page.evaluate(() => currentDurationPlan().seconds)).toBe(40);
+  await page.click('#outGatePeek');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
+  await expect(page.locator('#hfDur')).toHaveValue('40');
+  await expect(page.locator('input[name="hfModel"][value="seedance_2_5"]')).toBeEnabled();   // 다른 모델도 고를 수 있다
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  expect(sent.generate.body).toMatchObject({ model: 'happy_wan', duration: 40 });
+  await page.click('#aiTabChat');
+  await page.click('#hfMakeBtn');
+  await page.click('.hf-model:has(input[value="seedance_2_5"])');
+  await expect(page.locator('#hfDur')).toHaveValue('30');
+});
+
+test('길이: 직접 입력은 4~45초 · 45초 이하 긴 기획은 나누지 않고 한 편 · 그보다 길면 예전처럼 30초씩', async ({ page }) => {
+  await openMaker(page);
+  const r = await page.evaluate(() => {
+    const box = document.createElement('input'); box.value = '42';
+    onCustomDurationInput(box, true);
+    return {
+      custom: customDurationSeconds, over: (() => { box.value = '50'; onCustomDurationInput(box, true); return customDurationSeconds; })(),
+      p40: planVideoParts({ total: 40 }).map(p => p.seconds), p45: planVideoParts({ total: 45 }).map(p => p.seconds), p60: planVideoParts({ total: 60 }).map(p => p.seconds)
+    };
+  });
+  expect(r.custom).toBe(42);
+  expect(r.over).toBe(45);
+  expect(r.p40).toEqual([40]);
+  expect(r.p45).toEqual([45]);
+  expect(r.p60).toEqual([30, 30]);
+});
