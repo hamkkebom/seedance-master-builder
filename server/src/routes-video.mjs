@@ -515,14 +515,16 @@ async function createJob(ctx, call, plan, entry, job, takeBody) {
     credits = await estimate(ctx, call, order.costArgs, order.costScale);
     let { user } = call;
     // 사람의 통행증: 줄에서 차례가 온 뒤 · 띄우기 직전에 중지 · 배정 · 한도를 다시 묻는다. 확인하지 못하면 만들지 않는다
-    const confirm = user ? async () => {
+    // 공용 통행증: 그사이 공용 비밀번호가 꺼졌는지만 다시 묻는다
+    const confirm = async () => {
       if (job.abandoned) throw fail('busy');
       const pass = await call.recheck();
       if (pass.state !== 'ok') throw fail(PASS_LOST[pass.state] || 'auth_unavailable');
+      if (!user) return;
       if (!ctx.accounts.canUse(pass.user, ctx.slot)) throw fail('account_not_yours');
       if (hasLimit(pass.user) && credits === null) throw fail('hf_unreachable');   // 그사이 한도가 생겼는데 값을 모른다
       user = pass.user;
-    } : undefined;
+    };
     const beforeSpawn = () => {   // 줄에서 차례가 온 바로 그 순간, 띄우기 직전에 (같은 틱)
       if (job.abandoned) throw fail('busy');
       if (!user && ctx.accounts.activeId() !== ctx.slot.id) throw fail('account_changed');   // 접수 중에는 바꾸지 못하게 막지만, 한 번 더
@@ -538,7 +540,7 @@ async function createJob(ctx, call, plan, entry, job, takeBody) {
       job.reserved = { seconds: order.seconds, credits: credits || 0, day: got.day };
       job.usage = ctx.usage.start({
         user: user ? user.id : '', login: user ? user.login : '', account: ctx.slot.hash,
-        kind: plan.kind, model: order.audit.model, seconds: order.seconds, credits,
+        kind: plan.usageKind || plan.kind, model: order.audit.model, seconds: order.seconds, credits,
       });
       if (user && !job.usage) {
         if (!state.refund(plan.kind, job.reserved)) log.error('refund not saved', { kind: plan.kind, why: 'usage' });
@@ -608,11 +610,16 @@ export async function runCreate(ctx, call, plan) {
 async function startCreate(ctx, call, plan, track) {
   // 오늘 한도가 이미 찼으면 본문을 읽지 않고 거절. 단, 이미 접수한 요청 번호는 표가 답한다(그 요청의 결과 · 접수 중 · 먼저 확인) —
   // 마지막 자리를 쓴 요청을 다시 보냈는데 「한도를 다 썼어요」라고 하면 접수된 것을 모른다. 본문 열쇠는 본문을 읽어야 알 수 있어 그대로 둔다
-  const named = call.requestId ? ctx.replay.keyFor({ who: call.who, route: plan.route, requestId: call.requestId }) : null;
-  if (!(named && ctx.replay.has(named))) plan.room(ctx, 0);
+  // 사람의 통행증은 고른 계정마다 따로 본다 — 계정을 바꿔 다시 누른 것은 다른 만들기다
+  const who = call.user ? `${call.who}@${ctx.slot.id}` : call.who;
+  const named = call.requestId ? ctx.replay.keyFor({ who, route: plan.route, requestId: call.requestId }) : null;
+  if (!(named && ctx.replay.has(named))) {
+    plan.room(ctx, 0);
+    if (call.user) personalRoom(ctx, call.user, 0);   // 내 한도를 이미 넘었으면 사진을 다 받고 줄을 서기 전에 알려 준다
+  }
   let raw = await call.readBody(plan.maxBody, plan.tooBigText);
   let body = parseBody(raw);
-  const key = named || ctx.replay.keyFor({ who: call.who, route: plan.route, rawBody: raw });
+  const key = named || ctx.replay.keyFor({ who, route: plan.route, rawBody: raw });
   raw = null;   // 큰 본문은 여기서 놓는다
   const seen = ctx.replay.begin(key);
   if (!seen.go) {

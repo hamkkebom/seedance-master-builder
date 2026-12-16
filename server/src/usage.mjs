@@ -1,7 +1,7 @@
 // 누가 · 언제 · 어느 Higgsfield 계정으로 · 무엇을 · 예상 크레딧 얼마에 만들었는지 — <dataDir>/usage.jsonl 에 한 줄씩 덧붙인다.
 //   시작 줄 { t:'s', i, at, u, l, a, k, m, sec, c }   띄우기 바로 전에 적고 디스크까지 내린다 (적지 못하면 사람별 계정은 만들지 않는다)
 //   끝 줄   { t:'e', i, at, r, j? }                    r = made(만들었다) · none(만들어지지 않은 것이 확실하다) · unknown(모른다)
-//   u = 사용자 번호('' = 공용 비밀번호 로그인) · l = 아이디 · a = 계정 꼬리표 · k = video | board · m = 모델 · c = 예상 크레딧(null = 모름)
+//   u = 사용자 번호('' = 공용 비밀번호 로그인) · l = 아이디 · a = 계정 꼬리표 · k = video | board | voice · m = 모델 · c = 예상 크레딧(null = 모름)
 // 지키는 것
 //   · 끝 줄이 없거나 unknown 이면 「썼다」로 센다 — 모르는 채로 한도를 풀어 주지 않는다
 //   · 프롬프트 · 사진 · 이메일은 적지 않는다
@@ -12,6 +12,7 @@ import path from 'node:path';
 import { kstDay, writeFileAtomic } from './state.mjs';
 
 const KEEP_MS = 400 * 86_400_000;
+const KINDS = ['video', 'board', 'voice'];
 const ENDS = ['made', 'none', 'unknown'];
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 
@@ -38,7 +39,7 @@ export function createUsage({ dataDir, now = Date.now, log }) {
       try { j = JSON.parse(line); } catch { j = null; }
       if (j && j.t === 's' && typeof j.i === 'string' && Number.isFinite(j.at)) {
         found.set(j.i, {
-          i: j.i, at: j.at, u: text(j.u, 20), l: text(j.l, 40), a: text(j.a, 16), k: j.k === 'board' ? 'board' : 'video', m: text(j.m, 40),
+          i: j.i, at: j.at, u: text(j.u, 20), l: text(j.l, 40), a: text(j.a, 16), k: KINDS.includes(j.k) ? j.k : 'video', m: text(j.m, 40),
           sec: Number.isFinite(j.sec) ? j.sec : 0, c: Number.isFinite(j.c) && j.c >= 0 ? j.c : null, r: 'open', end: 0, j: '',
         });
       } else if (j && j.t === 'e' && found.has(j.i) && ENDS.includes(j.r)) {
@@ -57,6 +58,8 @@ export function createUsage({ dataDir, now = Date.now, log }) {
         log.warn('usage not compacted', { reason: e.code || e.name });   // 옛 파일이 그대로 있다 — 다음에 켤 때 다시 한다
       }
     }
+    // 끝을 적지 못하고 서버가 꺼졌던 것: 이제 끝날 일이 없다 → 「만드는 중」이 아니라 「모름」 (쓴 것으로 세는 것은 같다)
+    for (const row of rows.values()) if (row.r === 'open') row.r = 'unknown';
     return true;
   }
   const usable = () => rows !== null || load();

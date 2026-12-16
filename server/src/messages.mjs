@@ -19,7 +19,7 @@ export const MESSAGES = Object.freeze({
   // 사람별 계정: 관리자가 배정한 Higgsfield 계정만 쓴다
   account_none: { status: 403, text: '아직 쓸 수 있는 Higgsfield 계정이 없어요. 관리자에게 배정해 달라고 해 주세요.' },
   account_not_yours: { status: 403, text: '이 Higgsfield 계정은 쓸 수 없어요. 배정이 바뀌었을 수 있으니 계정을 다시 골라 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
-  account_choose: { status: 409, text: '어느 Higgsfield 계정으로 만들지 먼저 골라 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  account_choose: { status: 409, text: '어느 Higgsfield 계정으로 만들지 먼저 골라 주세요 (🎞 생성 결과 → 👤 내가 쓸 계정). 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
   job_not_yours: { status: 403, text: '내가 쓸 수 없는 Higgsfield 계정으로 만든 것이라 가져올 수 없어요.' },
   admin_only: { status: 403, text: '관리자만 볼 수 있어요.' },
   user_limit_day: { status: 429, text: '오늘 내가 쓸 수 있는 크레딧({limit})을 넘어요 (지금까지 {used}). 내일 다시 만들거나 관리자에게 한도를 늘려 달라고 해 주세요.' },

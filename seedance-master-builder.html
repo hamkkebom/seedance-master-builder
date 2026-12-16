@@ -1438,7 +1438,7 @@
   /* 관리자 화면 */
   .adm { position: fixed; inset: 0; z-index: 450; background: var(--bg); overflow-y: auto; padding: 20px 16px 40px; }
   .adm[hidden] { display: none; }
-  .adm-in { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .adm-in { max-width: 1500px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   .adm-in > * { min-width: 0; max-width: 100%; }
   .adm-in > .adm-in { width: 100%; margin: 0; }
   .adm-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -1446,25 +1446,44 @@
   .adm-tabs { display: flex; gap: 6px; }
   .adm-tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
   .adm-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-  .adm-card.off { opacity: .72; }
   .adm-card > .btn { align-self: flex-start; }
   .adm-card h3 { font-size: 14.5px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
   .adm-card h3 small, .adm small { color: var(--muted); font-size: 12px; font-weight: 500; line-height: 1.6; }
   .adm-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
   .adm-row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; flex: 1 1 150px; min-width: 0; }
   .adm-row input, .adm-row select { background: var(--bg); border: 1px solid #3a3d44; color: var(--text); border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 13px; font-weight: 500; min-width: 0; }
-  .adm-accts { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .adm-accts legend { font-size: 12px; font-weight: 700; padding: 0 4px; }
-  .adm-accts label { display: flex; gap: 8px; align-items: center; font-size: 13px; min-height: 32px; cursor: pointer; overflow-wrap: anywhere; }
-  .adm-accts input { accent-color: var(--accent); width: 16px; height: 16px; flex: 0 0 auto; }
   .adm-temp { border: 1px solid var(--accent); border-radius: 10px; padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .adm-temp code { font-size: 17px; font-weight: 800; letter-spacing: .04em; user-select: all; }
   .adm-msg { font-size: 12.5px; min-height: 18px; color: var(--accent2); }
   .adm-msg.err { color: var(--danger); }
   .adm-scroll { overflow-x: auto; }
-  @media (max-width: 1000px) { .gate-links button, .adm .btn, .adm-accts label { min-height: 44px; } .adm-row input, .adm-row select { font-size: 16px; min-height: 44px; } }
+  @media (max-width: 1000px) { .gate-links button, .adm .btn, .adm-grid label, .adm-sort { min-height: 44px; } .adm-row input, .adm-row select { font-size: 16px; min-height: 44px; } }
   .adm table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
   .adm th, .adm td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .adm-bar #admFind { flex: 0 1 240px; }
+  .adm-grid { max-height: 68vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+  .adm-grid table { border-collapse: separate; border-spacing: 0; }
+  .adm-grid th, .adm-grid td { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 0 8px; }
+  .adm-grid th { position: sticky; top: 0; z-index: 2; background: #23262c; padding: 4px 8px; }
+  .adm-grid th small { display: block; }
+  .adm-grid td.id, .adm-grid th:first-child { position: sticky; left: 0; background: #1d2025; font-weight: 700; }
+  .adm-grid td.id { z-index: 1; }
+  .adm-grid th:first-child { z-index: 3; background: #23262c; }
+  .adm-grid td:has(> input), .adm-grid td:has(> select), .adm-grid td.chk { padding: 0; }
+  .adm-grid td input[type=text], .adm-grid select { width: 100%; min-width: 96px; min-height: 36px; background: transparent; border: 0; border-radius: 0; color: var(--text); padding: 0 8px; font: inherit; }
+  .adm-grid select option { background: var(--panel); }
+  @media (max-width: 1000px) { .adm-grid td input[type=text], .adm-grid select { font-size: 16px; min-height: 44px; } }
+  .adm-grid td.num input[type=text] { text-align: right; min-width: 84px; }
+  .adm-grid td input:focus-visible, .adm-grid select:focus-visible, .adm-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .adm-grid .chk { text-align: center; }
+  .adm-grid td.chk label { display: flex; align-items: center; justify-content: center; min-height: 36px; cursor: pointer; }
+  .adm-grid td.chk input { width: 17px; height: 17px; accent-color: var(--accent); }
+  .adm-grid td .btn { padding: 4px 10px; }
+  .adm-sort { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; padding: 0; cursor: pointer; }
+  .adm-grid tr.off td { opacity: .6; }
+  .adm-grid tr.none td.id { color: var(--accent); }
+  .adm-grid td.changed { box-shadow: inset 0 0 0 1px var(--accent); background: #3a2f17; }
+  .adm-grid td.bad { box-shadow: inset 0 0 0 2px var(--danger); }
   .adm td.num, .adm th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .gate.leaving { opacity: 0; transition: opacity .25s ease; }
   @keyframes gateIn { from { opacity: 0; } to { opacity: 1; } }
@@ -17901,7 +17920,7 @@ function renderServer(box) {
     : me ? `🟢 팀 영상 서버 · Higgsfield ${a.account || ''}${a.credits != null ? ` · 남은 크레딧 ${Number(a.credits).toLocaleString('ko-KR')}` : ''} · 내가 쓴 크레딧 오늘 ${used(me.today, me.dailyCredits)} · 이번 달 ${used(me.month, me.monthlyCredits)}`
     : `🟢 팀 영상 서버 · Higgsfield ${a.account || ''}${a.credits != null ? ` · 크레딧 ${Number(a.credits).toLocaleString('ko-KR')}` : ''} · 오늘 팀 전체 ${a.usedToday || 0}/${a.dailyLimit || 0}개${a.dailySeconds ? ` · ${a.secondsToday || 0}/${a.dailySeconds}초` : ''}`;
   box.appendChild(el('div', 'hf-h-line', line));
-  if (!helper.ready && !a.error) box.appendChild(el('small', 'hf-h-warn', `⚠ ${helper.notice || '팀 영상 서버가 아직 준비되지 않았어요. 관리자에게 알려 주세요.'}`));
+  if (!helper.ready && !(a.error && accountKey())) box.appendChild(el('small', 'hf-h-warn', `⚠ ${helper.notice || '팀 영상 서버가 아직 준비되지 않았어요. 관리자에게 알려 주세요.'}`));
   if (accountKey()) {
     if (helper.mine && (helper.mine.items || []).length) {
       const wrap = el('div', 'hf-accts'); wrap.id = 'hfAccounts';
@@ -20339,7 +20358,7 @@ AITabs.register({
     const $ = id => document.getElementById(id);
     const PROXY = typeof MAKER_PROXY_URL === 'string' ? MAKER_PROXY_URL : '';
     // 서버 통행증(12시간)을 이 브라우저에 기억한다 — 새로고침해도 다시 넣지 않게. 비밀번호는 어디에도 적지 않는다
-    const LOGIN_KEY = 'seedanceLogin';
+    const LOGIN_KEY = 'seedanceLogin', LAST_USER = 'seedanceLastUser';   // LAST_USER = 마지막으로 들어온 사람의 번호만
     const PASS_RE = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;
     const CAN_REMEMBER = location.protocol !== 'file:';
     const readUser = u => (u && typeof u === 'object' && typeof u.name === 'string' ? { id: String(u.id || ''), login: String(u.login || ''), name: u.name, role: u.role === 'admin' ? 'admin' : 'user' } : null);
@@ -20448,9 +20467,20 @@ AITabs.register({
     function say(text, kind) { msg.textContent = text; msg.className = `gate-msg ${kind || ''}`; if (kind === 'err') { form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake'); } }
     function busy(on, label) { pending = on; go.disabled = on; form.classList.toggle('busy', on); goLabel.textContent = on ? (label || '확인 중…') : MODES[mode].go; }
     function setField(id, text) { const el = $(id); if (!el) return; el.value = text || ''; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+    function clearWork() {
+      try { localStorage.removeItem('seedanceChatSession'); localStorage.removeItem('seedanceChatDraft'); } catch (e) { /* 무시 */ }
+      /* 대화 탭이 메모리의 대화도 비우게 알린다 (대화 탭이 고장 나 있어도 로그아웃은 끝난다) */
+      try { window.dispatchEvent(new CustomEvent('seedance:logout')); } catch (e) { console.warn('[시작 화면] 로그아웃 알림 오류:', e && e.name); }
+    }
     function enter(data) {
       const user = readUser(data.user);
       held = null; clearSecrets();
+      /* 로그아웃하지 않고 「다시 로그인」에서 다른 사람이 들어왔다 → 앞 사람의 대화와 작업이 보이지 않게 로그아웃 때처럼 비운다.
+         공용 로그인에서 자기 아이디로 옮겨 온 것은 같은 사람의 작업이라 그대로 둔다 */
+      let before = '';
+      try { before = localStorage.getItem(LAST_USER) || ''; } catch (e) { /* 모르면 그대로 둔다 */ }
+      if (user && before && before !== user.id) clearWork();
+      if (user && CAN_REMEMBER) { try { localStorage.setItem(LAST_USER, user.id); } catch (e) { /* 무시 */ } }
       rememberLogin(data, user);
       window.SeedanceRoute = { proxy: PROXY, via: 'server', user };
       /* 통행증을 키 칸에 넣는다 — 서버가 Gemini 키를 갖고 있을 때만 Gemini 칸에도 */
@@ -20522,9 +20552,7 @@ AITabs.register({
       open() { forgetLogin(); gate.hidden = false; document.body.classList.add('gate-open'); setInert(true); setMode('user'); loadOptions(); },
       logout() {
         forgetLogin();
-        try { localStorage.removeItem('seedanceChatSession'); localStorage.removeItem('seedanceChatDraft'); } catch (e) { /* 무시 */ }
-        /* 대화 탭이 메모리의 대화도 비우게 알린다 (대화 탭이 고장 나 있어도 로그아웃은 끝난다) */
-        try { window.dispatchEvent(new CustomEvent('seedance:logout')); } catch (e) { console.warn('[시작 화면] 로그아웃 알림 오류:', e && e.name); }
+        clearWork();
         window.SeedanceRoute = { proxy: '', via: '' };
         setField('aiApiKey', ''); setField('upGeminiKey', '');
         this.open();
@@ -20562,6 +20590,8 @@ AITabs.register({
    · 관리자로 로그인했을 때만 「AI 연결」에 단추가 나온다. 단추는 편의일 뿐이고, 관리자인지는 두 서버가 요청마다 확인한다
    · 사용자 정보는 중계 서버(/users/…), Higgsfield 계정 목록과 사용 기록은 팀 영상 서버(/admin/…)에서 온다.
      한쪽이 안 돼도 다른 쪽은 쓸 수 있다
+   · 사용자는 엑셀처럼 한 사람이 한 줄인 표다: 칸에서 바로 고치고(고친 칸은 색으로) 「변경 저장」 한 번에 바뀐 것만 보낸다.
+     엑셀에서 복사한 칸을 붙여 넣을 수 있고, 저장하지 않은 고침은 새로고침해도 남는다
    · 배정은 계정 번호가 아니라 계정 꼬리표(tag)로 한다. 지금 서버에 없는 계정의 배정도 조용히 지우지 않고 보여 준다
    · 임시 비밀번호는 만든 그 자리에 한 번만 보인다. 저장하지도 기록하지도 않는다
    · 서버에서 온 글자는 모두 textContent 로만 넣는다
@@ -20610,24 +20640,31 @@ AITabs.register({
     const tabUsers = button('사용자', 'btn ghost', () => select('users')), tabUsage = button('사용 기록', 'btn ghost', () => select('usage'));
     tabUsers.id = 'admTabUsers'; tabUsage.id = 'admTabUsage';
     [tabUsers, tabUsage].forEach(t => { t.setAttribute('role', 'tab'); tabs.appendChild(t); });
-    const refresh = button('↻ 새로고침', 'btn ghost', () => load()), close = button('✕ 닫기', 'btn ghost', () => hide());
+    const refresh = button('↻ 새로고침', 'btn ghost', () => load()), close = button('✕ 닫기', 'btn ghost', () => leave());
     refresh.id = 'admRefresh'; close.id = 'admClose';
     head.append(title, tabs, refresh, close);
     inner.append(head, status, body);
     box.appendChild(inner);
     document.body.appendChild(box);
-    box.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+    box.addEventListener('keydown', e => { if (e.key === 'Escape' && !saving) leave(); });
 
     let view = 'users', turn = 0, month = '';
-    let list = null, accounts = null, accountsError = '', temp = null;   // temp = { login, password } — 닫거나 다시 읽으면 지운다
+    let list = null, accounts = null, accountsError = '', used = null, saving = false;
+    let temps = [];   // [{ login, password }] 이번에 만든 임시 비밀번호 — 닫으면 지운다
+    let drafts = new Map(), fresh = [];   // 저장하지 않은 고침: 사용자 번호 → { 칸: 값 } · 새 사람 줄
+    let find = '', sort = { key: '', down: false };
     function say(text, bad) { status.textContent = text || ''; status.className = bad ? 'adm-msg err' : 'adm-msg'; }
     const setInert = on => document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs').forEach(n => { n.inert = on; });
-    function show() { if (!isAdmin()) return; temp = null; month = ''; box.hidden = false; document.body.classList.add('gate-open'); setInert(true); select('users'); close.focus(); }
+    function show() { if (!isAdmin()) return; temps = []; drafts = new Map(); fresh = []; find = ''; month = ''; box.hidden = false; document.body.classList.add('gate-open'); setInert(true); select('users'); close.focus(); }
     function hide() {
       if (box.hidden) return;
-      turn++; temp = null; list = null; accounts = null; body.textContent = ''; box.hidden = true;
+      turn++; saving = false; temps = []; drafts = new Map(); fresh = []; list = null; accounts = null; body.textContent = ''; box.hidden = true; unlock();
       const gate = document.getElementById('keyGate');
       if (!gate || gate.hidden) { document.body.classList.remove('gate-open'); setInert(false); open.focus(); }
+    }
+    function leave() {
+      if (countChanges() && !confirm('저장하지 않은 고침이 있어요. 버리고 닫을까요?')) return;
+      hide();
     }
     function select(name) {
       view = name;
@@ -20639,9 +20676,13 @@ AITabs.register({
       refresh.disabled = true;
       body.textContent = ''; body.appendChild(el('small', '', '불러오는 중…'));
       try {
-        const [got, accts] = await Promise.all([users('list'), video('/admin/accounts').catch(e => ({ error: String(e.message || e) }))]);
+        const [got, accts, usage] = await Promise.all([users('list'), video('/admin/accounts').catch(e => ({ error: String(e.message || e) })), view === 'users' ? video('/admin/usage').catch(() => null) : null]);
         if (mine !== turn) return;
         list = got; accounts = Array.isArray(accts.items) ? accts.items : null; accountsError = accts.error || '';
+        if (view === 'users') {
+          used = usage && Array.isArray(usage.totals) ? new Map() : null;
+          if (used) usage.totals.forEach(r => used.set(r.user, (used.get(r.user) || 0) + Number(r.credits || 0)));
+        }
         if (view === 'users') drawUsers(); else await drawUsage(mine);
       } catch (e) {
         if (mine !== turn) return;
@@ -20655,109 +20696,260 @@ AITabs.register({
       try {
         const got = await run();
         if (mine !== turn) return;
-        if (got && got.tempPassword) temp = { login: got.user.login, password: got.tempPassword };
+        if (got && got.tempPassword) keepTemp(got);
         await load();
         say(done);
       } catch (e) { if (mine === turn) { say(String(e.message || e), true); btn.disabled = false; } }
     }
 
     const accountName = tag => { const a = (accounts || []).find(x => x.tag === tag); return a ? `${a.number}번 ${a.account || '로그인 안 됨'}` : ''; };
-    function accountBoxes(chosen) {
-      const set = el('fieldset', 'adm-accts');
-      set.appendChild(el('legend', '', '쓸 수 있는 힉스필드 계정'));
-      const add = (tag, text) => {
-        const label = el('label'), input = el('input'); input.type = 'checkbox'; input.value = tag; input.checked = chosen.includes(tag);
-        label.append(input, el('span', '', text)); set.appendChild(label);
-      };
-      (accounts || []).filter(a => a.tag).forEach(a => add(a.tag, `${accountName(a.tag)}${a.credits != null ? ` · 크레딧 ${num(a.credits)}` : ''}${a.ok ? '' : ' · ⚠ 지금 쓸 수 없음'}`));
-      const gone = chosen.filter(tag => !accountName(tag));
-      gone.forEach(tag => add(tag, accounts ? `지금 서버에 없는 계정 (${tag.slice(0, 6)})` : `배정된 계정 (${tag.slice(0, 6)})`));
-      if (!accounts) set.appendChild(el('small', '', `⚠ 힉스필드 계정 목록을 불러오지 못했어요. ${accountsError}`));
-      return { node: set, read: () => Array.from(set.querySelectorAll('input:checked'), i => i.value) };
+    function keepTemp(got) { temps = temps.filter(t => t.login !== got.user.login).concat({ login: got.user.login, password: got.tempPassword }); }
+    function copyButton(text, read) {
+      const b = button(text, 'btn ghost', async () => {
+        try { await navigator.clipboard.writeText(read()); b.textContent = '✓ 복사했어요'; } catch (e) { say('복사하지 못했어요. 글자를 직접 골라 복사해 주세요.', true); }
+      });
+      return b;
     }
-    function field(text, value, opts) {
-      const label = el('label', '', text), input = el('input');
-      Object.assign(input, { type: 'text', value: value == null ? '' : String(value), autocomplete: 'off' }, opts || {});
-      label.appendChild(input);
-      return { node: label, input };
+    /* 엑셀에서 열리는 파일(CSV)로 받기. = + - @ 로 시작하는 글자는 엑셀이 수식으로 읽지 않게 막는다 */
+    function saveSheet(name, rows) {
+      const cell = v => { let t = v == null ? '' : String(v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
+      const url = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      const a = el('a'); a.href = url; a.download = `${name}.csv`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
     }
-    const limitField = (text, value) => field(text, value, { type: 'number', min: '0', step: 'any', placeholder: '비우면 한도 없음' });
-    function readLimit(f, name) {
-      if (f.input.validity.badInput || Number(f.input.value) < 0) throw new Error(`${name}는 0 이상의 숫자로 써 주세요 (비우면 한도 없음).`);
-      return f.input.value === '' ? null : Number(f.input.value);
+
+    /* ---------- 사용자 표 ---------- */
+    const ROLES = [['user', '사용자'], ['admin', '관리자']], STATES = [['on', '사용 중'], ['off', '⛔ 중지']];
+    const BLANK = { login: '', name: '', role: 'user', state: 'on', daily: '', monthly: '', accounts: [] };
+    const limitText = v => (v == null ? '' : String(v));
+    const baseOf = u => ({ login: u.login, name: u.name, role: u.role, state: u.active ? 'on' : 'off', daily: limitText(u.dailyCredits), monthly: limitText(u.monthlyCredits), accounts: u.accounts });
+    const limitOf = text => { const t = String(text).replace(/[,\s]/g, ''); return t === '' ? null : /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
+    const isNew = r => !r.user;
+    // 줄 하나: user(없으면 새 사람) · base(서버의 값) · edit(고친 칸만)
+    const valueOf = (r, key) => (key.startsWith('@') ? (r.edit[key] ?? r.base.accounts.includes(key.slice(1))) : (r.edit[key] ?? r.base[key]));
+    function setValue(r, key, value) {
+      const was = key.startsWith('@') ? r.base.accounts.includes(key.slice(1)) : r.base[key];
+      if (value === was) delete r.edit[key]; else r.edit[key] = value;
+      if (!isNew(r)) { if (Object.keys(r.edit).length) drafts.set(r.user.id, r.edit); else drafts.delete(r.user.id); }
     }
-    function roleField(value) {
-      const label = el('label', '', '역할'), sel = el('select');
-      [['user', '사용자'], ['admin', '관리자']].forEach(([v, t]) => { const o = el('option', '', t); o.value = v; o.selected = v === value; sel.appendChild(o); });
-      label.appendChild(sel);
-      return { node: label, input: sel };
+    const touched = r => Object.keys(r.edit).length > 0;
+    const countChanges = () => drafts.size + fresh.filter(touched).length;
+    const badCell = (r, key) => ((key === 'daily' || key === 'monthly') && Number.isNaN(limitOf(valueOf(r, key)))) || (touched(r) && (key === 'name' || (key === 'login' && isNew(r))) && !valueOf(r, key).trim());
+
+    function columns() {
+      const cols = [
+        { key: 'login', text: '아이디', kind: 'text', sort: r => r.base.login },
+        { key: 'name', text: '이름', kind: 'text', sort: r => r.base.name },
+        { key: 'role', text: '역할', kind: 'pick', choices: ROLES, sort: r => r.base.role },
+        { key: 'state', text: '상태', kind: 'pick', choices: STATES, sort: r => r.base.state }
+      ];
+      const tags = (accounts || []).filter(a => a.tag).map(a => a.tag);
+      (accounts || []).filter(a => a.tag).forEach(a => cols.push({ key: `@${a.tag}`, kind: 'check', text: accountName(a.tag), note: `${a.credits != null ? `크레딧 ${num(a.credits)}` : ''}${a.ok ? '' : ' ⚠ 지금 쓸 수 없음'}` }));
+      // 지금 서버에 없는 계정의 배정도 조용히 지우지 않는다
+      [...new Set(list.users.flatMap(u => u.accounts))].filter(tag => !tags.includes(tag)).forEach(tag => cols.push({ key: `@${tag}`, kind: 'check', text: `${accounts ? '지금 서버에 없는 계정' : '배정된 계정'} (${tag.slice(0, 6)})` }));
+      cols.push({ key: 'daily', text: '하루 한도', kind: 'num' }, { key: 'monthly', text: '한 달 한도', kind: 'num' },
+        { key: 'used', text: '이번 달 사용', kind: 'show', num: true, sort: r => (used && used.get(r.user.id)) || 0, show: r => (!used ? '모름' : isNew(r) ? '' : num(used.get(r.user.id))) },
+        { key: 'last', text: '마지막 로그인', kind: 'show', sort: r => r.user.lastLoginAt || '', show: r => (isNew(r) ? '' : `${r.user.lastLoginAt ? new Date(r.user.lastLoginAt).toLocaleDateString('ko-KR') : '아직 없음'}${r.user.mustChange ? ' · 임시 비밀번호' : ''}`) });
+      return cols;
     }
-    const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
 
     function drawUsers() {
       body.textContent = '';
-      if (temp) {
+      if (temps.length) {
         const card = el('div', 'adm-temp'); card.id = 'admTemp';
-        const code = el('code', '', temp.password), secret = temp.password;
-        const copy = button('📋 복사', 'btn ghost', async () => { try { await navigator.clipboard.writeText(secret); copy.textContent = '✓ 복사했어요'; } catch (e) { say('복사하지 못했어요. 글자를 직접 골라 복사해 주세요.', true); } });
-        card.append(el('b', '', `${temp.login} 의 임시 비밀번호`), code, copy, el('small', '', '지금 한 번만 보여요. 본인에게만 전해 주세요. 처음 로그인할 때 본인이 새 비밀번호를 정해요.'));
+        card.appendChild(el('b', '', '임시 비밀번호'));
+        temps.forEach(t => { const line = el('span'); line.append(el('span', '', `${t.login} `), el('code', '', t.password)); card.append(line, copyButton('📋 복사', () => t.password)); });
+        if (temps.length > 1) card.appendChild(copyButton('📋 모두 복사', () => temps.map(t => `${t.login}\t${t.password}`).join('\n')));
+        card.appendChild(el('small', '', '지금 한 번만 보여요. 본인에게만 전해 주세요. 7일 안에 로그인해서 새 비밀번호를 정해야 해요.'));
         body.appendChild(card);
       }
-      body.appendChild(addCard());
-      list.users.forEach(user => body.appendChild(userCard(user)));
+      if (!accounts) body.appendChild(el('small', '', `⚠ 힉스필드 계정 목록을 불러오지 못했어요. ${accountsError}`));
+
+      const ids = new Set(list.users.map(u => u.id));
+      [...drafts.keys()].forEach(id => { if (!ids.has(id)) drafts.delete(id); });
+      const people = list.users.map(user => ({ user, base: baseOf(user), edit: drafts.get(user.id) || {} }));
+      const cols = columns();
+      const by = cols.find(c => c.key === sort.key && c.sort);
+      if (by) people.sort((a, b) => { const x = by.sort(a), y = by.sort(b); return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'ko')) * (sort.down ? -1 : 1); });
+
+      const bar = el('div', 'adm-row adm-bar');
+      const search = el('input'); search.id = 'admFind'; search.type = 'search'; search.placeholder = '🔍 이름·아이디 찾기'; search.value = find; search.setAttribute('aria-label', '이름이나 아이디로 찾기');
+      const save = button('', 'btn primary', () => saveAll()); save.id = 'admSave';
+      const undo = button('↩ 되돌리기', 'btn ghost', () => { if (!confirm('저장하지 않은 고침을 모두 되돌릴까요?')) return; drafts = new Map(); fresh = []; drawUsers(); say('고친 것을 되돌렸어요.'); }); undo.id = 'admUndo';
+      const sheet = button('⬇ 엑셀로 받기', 'btn ghost', () => saveSheet(`사용자_${new Date().toLocaleDateString('sv')}`, [cols.map(c => c.text), ...people.map(r => cols.map(c => {
+        if (c.kind === 'show') return c.show(r);
+        const v = valueOf(r, c.key);
+        return c.kind === 'check' ? (v ? 'O' : '') : c.kind === 'pick' ? c.choices.find(x => x[0] === v)[1] : v;
+      }))])); sheet.id = 'admSheet';
+      bar.append(search, save, undo, sheet);
+      body.appendChild(bar);
+
+      const wrap = el('div', 'adm-scroll adm-grid'), table = el('table'), thead = el('thead'), tbody = el('tbody'), hr = el('tr');
+      table.id = 'admGrid';
+      const grid = [];   // 화면의 줄: { r, tr, cells: [칸마다 { set, input, td }] }
+      cols.forEach((c, i) => {
+        const th = el('th', c.kind === 'num' || c.num ? 'num' : c.kind === 'check' ? 'chk' : '');
+        th.scope = 'col';
+        if (c.sort) {
+          const b = button(`${c.text}${sort.key === c.key ? (sort.down ? ' ▼' : ' ▲') : ''}`, 'adm-sort', () => { sort = { key: c.key, down: sort.key === c.key && !sort.down }; drawUsers(); });
+          if (sort.key === c.key) th.setAttribute('aria-sort', sort.down ? 'descending' : 'ascending');
+          b.title = '눌러서 정렬'; th.appendChild(b);
+        } else if (c.kind === 'check') {
+          const b = button(c.text, 'adm-sort', () => {   // 보이는 줄을 한 번에 켜거나 끈다 (저장 전까지는 바뀌지 않는다)
+            const rows = grid.filter(g => !isNew(g.r) && !g.tr.hidden), on = !rows.every(g => valueOf(g.r, c.key));
+            rows.forEach(g => g.cells[i].set(on)); mark();
+          });
+          b.title = '눌러서 보이는 사람 모두 켜기 / 끄기'; th.append(b, el('small', '', c.note || ''));
+        } else th.textContent = c.text;
+        hr.appendChild(th);
+      });
+      hr.appendChild(el('th', '', '비밀번호'));
+      thead.appendChild(hr); table.append(thead, tbody); wrap.appendChild(table); body.appendChild(wrap);
+
+      function addRow(r) {
+        const tr = el('tr', isNew(r) ? 'new' : ''), g = { r, tr, cells: [] };
+        const called = isNew(r) ? '새 사람' : r.user.name;
+        if (!isNew(r)) tr.dataset.user = r.user.login; else tr.dataset.fresh = '1';
+        cols.forEach((c, i) => {
+          const td = el('td', c.kind === 'num' || c.num ? 'num' : c.kind === 'check' ? 'chk' : '');
+          tr.appendChild(td);
+          if (c.kind === 'show') { td.textContent = c.show(r); g.cells.push({ td }); return; }
+          if (c.key === 'login' && !isNew(r)) { td.className = 'id'; td.textContent = r.user.login; g.cells.push({ td }); return; }
+          if (c.key === 'state' && isNew(r)) { g.cells.push({ td }); return; }
+          let input;
+          if (c.kind === 'pick') { input = el('select'); c.choices.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; input.appendChild(o); }); }
+          else { input = el('input'); input.type = c.kind === 'check' ? 'checkbox' : 'text'; input.autocomplete = 'off'; }
+          if (c.key === 'login') { input.maxLength = 32; input.placeholder = '＋ 새 아이디'; td.className = 'id'; }
+          if (c.key === 'name') input.maxLength = 40;
+          if (c.kind === 'num') { input.inputMode = 'decimal'; input.placeholder = '없음'; }
+          input.setAttribute('aria-label', `${called} ${c.text}`);
+          input.dataset.key = c.key; input.dataset.at = i;
+          const draw = () => { const v = valueOf(r, c.key); if (c.kind === 'check') input.checked = v; else input.value = v; };
+          draw();
+          const changed = v => { setValue(r, c.key, v); if (isNew(r) && touched(r) && r === fresh[fresh.length - 1]) more(); };
+          input.addEventListener(c.kind === 'check' || c.kind === 'pick' ? 'change' : 'input', () => { changed(c.kind === 'check' ? input.checked : input.value); mark(); });
+          if (c.kind === 'check') { const hit = el('label'); hit.appendChild(input); td.appendChild(hit); } else td.appendChild(input);
+          g.cells.push({ td, input, key: c.key, set: v => { changed(v); draw(); } });
+        });
+        const last = el('td'); tr.appendChild(last);
+        if (!isNew(r)) {
+          const reset = button('재설정', 'btn ghost', () => {
+            if (!confirm(`${r.user.name} 님의 비밀번호를 새 임시 비밀번호로 바꿀까요?\n지금 로그인해 있는 곳에서도 바로 나가져요.`)) return;
+            act(reset, () => users('reset', { id: r.user.id }), '새 임시 비밀번호를 만들었어요. 본인에게 전해 주세요.');
+          });
+          reset.dataset.act = 'reset'; reset.setAttribute('aria-label', `${r.user.name} 비밀번호 재설정`); last.appendChild(reset);
+        } else last.appendChild(el('small', '', '저장하면 나와요'));
+        tbody.appendChild(tr); grid.push(g);
+        return g;
+      }
+      function more() { const r = { user: null, base: BLANK, edit: {} }; fresh.push(r); addRow(r); }
+      function mark() {
+        grid.forEach(g => {
+          g.cells.forEach(c => { if (!c.input) return; c.td.classList.toggle('changed', c.key in g.r.edit); const bad = badCell(g.r, c.key); c.td.classList.toggle('bad', bad); c.input.setAttribute('aria-invalid', String(bad)); });
+          g.tr.classList.toggle('off', valueOf(g.r, 'state') === 'off');
+          g.tr.classList.toggle('none', !isNew(g.r) && !cols.some(c => c.kind === 'check' && valueOf(g.r, c.key)));
+          g.tr.hidden = !isNew(g.r) && !!find && !`${g.r.user.login} ${g.r.user.name}`.toLowerCase().includes(find.toLowerCase());
+        });
+        const n = countChanges();
+        save.textContent = n ? `💾 변경 저장 (${n}명)` : '💾 변경 저장'; save.disabled = undo.disabled = !n;
+      }
+      people.forEach(addRow);
+      fresh = fresh.filter(touched); fresh.forEach(addRow); more();
+      mark();
+      search.addEventListener('input', () => { find = search.value.trim(); mark(); });
+
+      /* 엑셀처럼: Enter · ↑ ↓ 로 위아래 칸, Esc 는 그 칸을 되돌린다 */
+      const where = node => { const row = grid.findIndex(g => g.tr.contains(node)); return row < 0 || node.dataset.at == null ? null : { row, col: Number(node.dataset.at) }; };
+      function move(at, step) {
+        for (let i = at.row + step; i >= 0 && i < grid.length; i += step) {
+          const c = grid[i].cells[at.col];
+          if (!grid[i].tr.hidden && c.input) { c.input.focus(); if (c.input.type === 'text') c.input.select(); return; }
+        }
+      }
+      table.addEventListener('keydown', e => {
+        const at = where(e.target);
+        if (!at || e.isComposing) return;   // 한글을 조합하는 중의 Enter 는 글자를 마치는 것이다
+        if (e.key === 'Enter') { e.preventDefault(); move(at, e.shiftKey ? -1 : 1); }
+        else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target.tagName !== 'SELECT') { e.preventDefault(); move(at, e.key === 'ArrowDown' ? 1 : -1); }
+        else if (e.key === 'Escape') {
+          const g = grid[at.row], key = cols[at.col].key;
+          if (key in g.r.edit) { e.stopPropagation(); g.cells[at.col].set(key.startsWith('@') ? g.r.base.accounts.includes(key.slice(1)) : g.r.base[key]); mark(); }
+        }
+      });
+      /* 엑셀에서 복사한 여러 칸 붙여 넣기: 누른 칸부터 오른쪽 · 아래로 채운다. 모자라는 줄은 새 사람이 된다 */
+      table.addEventListener('paste', e => {
+        const at = where(e.target), text = (e.clipboardData || { getData: () => '' }).getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+        if (!at || !/[\t\n]/.test(text)) return;   // 한 칸이면 브라우저가 하던 대로
+        e.preventDefault();
+        let row = at.row, skipped = 0;
+        for (const line of text.split('\n')) {
+          while (grid[row] && grid[row].tr.hidden) row++;
+          if (!grid[row]) { more(); }
+          line.split('\t').forEach((raw, i) => {
+            const c = cols[at.col + i], cell = c && grid[row].cells[at.col + i], v = raw.trim();
+            if (!cell || !cell.input) { if (v) skipped++; return; }
+            if (c.kind === 'check') {
+              if (/^(o|ㅇ|1|y|yes|true|v|✓|✔|예)$/i.test(v)) cell.set(true);
+              else if (/^(|x|0|n|no|false|아니오|아니요)$/i.test(v)) cell.set(false);
+              else skipped++;
+            } else if (c.kind === 'pick') {
+              const hit = c.choices.find(([k, t]) => k === v || t.replace(/^\S*⛔\s*/, '') === v.replace(/^⛔\s*/, ''));
+              if (hit) cell.set(hit[0]); else skipped++;
+            } else cell.set(c.key === 'login' ? v.slice(0, 32) : c.key === 'name' ? v.slice(0, 40) : v);
+          });
+          row++;
+        }
+        mark();
+        say(skipped ? `붙여 넣었어요. 넣을 수 없는 칸 ${skipped}개는 건너뛰었어요. 확인하고 저장해 주세요.` : '붙여 넣었어요. 확인하고 「변경 저장」을 눌러 주세요.');
+      });
+
+      async function saveAll() {
+        const rows = grid.map(g => g.r).filter(touched);
+        if (!rows.length || saving) return;
+        const bad = grid.find(g => g.cells.some(c => c.input && badCell(g.r, c.key)));
+        if (bad) { bad.tr.hidden = false; bad.cells.find(c => c.input && badCell(bad.r, c.key)).input.focus(); say('빨간 칸을 고쳐 주세요. 아이디와 이름은 꼭 있어야 하고, 한도는 0 이상의 숫자예요 (비우면 한도 없음).', true); return; }
+        const stops = rows.filter(r => !isNew(r) && r.edit.state === 'off').map(r => r.user.name);
+        if (stops.length && !confirm(`${stops.join(', ')} 님의 계정을 중지할까요?\n로그인해 있어도 다음 요청부터 막혀요. 이미 시작한 만들기는 그대로 끝나요.`)) return;
+        const me = String(((window.SeedanceRoute || {}).user || {}).id || '');
+        rows.sort((a, b) => Number(!isNew(a) && a.user.id === me) - Number(!isNew(b) && b.user.id === me));   // 내 줄은 맨 뒤 (나를 관리자에서 빼도 나머지가 먼저 저장되게)
+        saving = true; body.inert = true; refresh.disabled = close.disabled = tabUsers.disabled = tabUsage.disabled = true;
+        const mine = turn, failed = [];
+        let done = 0;
+        for (const r of rows) {
+          say(`저장하는 중… (${done + failed.length + 1}/${rows.length})`);
+          const picked = () => cols.filter(c => c.kind === 'check' && valueOf(r, c.key)).map(c => c.key.slice(1));
+          try {
+            if (isNew(r)) {
+              const got = await users('add', { id: valueOf(r, 'login').trim(), name: valueOf(r, 'name').trim(), role: valueOf(r, 'role'), accounts: picked(), dailyCredits: limitOf(valueOf(r, 'daily')), monthlyCredits: limitOf(valueOf(r, 'monthly')) });
+              if (mine !== turn) return;
+              keepTemp(got); fresh = fresh.filter(x => x !== r);
+            } else {   // 바뀐 것만 보낸다 — 다른 관리자가 그사이 바꾼 것을 덮지 않게
+              const change = {}, e = r.edit;
+              if ('name' in e) change.name = e.name.trim();
+              if ('role' in e) change.role = e.role;
+              if ('state' in e) change.active = e.state === 'on';
+              if ('daily' in e) change.dailyCredits = limitOf(e.daily);
+              if ('monthly' in e) change.monthlyCredits = limitOf(e.monthly);
+              if (Object.keys(e).some(k => k.startsWith('@'))) change.accounts = picked();
+              await users('update', { id: r.user.id, ...change });
+              if (mine !== turn) return;
+              drafts.delete(r.user.id);
+            }
+            done++;
+          } catch (e) {
+            if (mine !== turn) return;
+            failed.push(`${isNew(r) ? valueOf(r, 'login') : r.user.name}: ${String(e.message || e)}`);
+          }
+        }
+        unlock();
+        await load();
+        if (failed.length) say(`${done}명을 저장했고 ${failed.length}명은 저장하지 못했어요 (고친 것은 그대로 남아 있어요). ${failed.join(' / ')}`, true);
+        else if (status.className === 'adm-msg') say(`${done}명을 저장했어요. 다음 요청부터 바로 적용돼요.${temps.length ? ' 위의 임시 비밀번호를 본인에게 전해 주세요.' : ''}`);
+      }
+      body.appendChild(el('small', '', '칸을 눌러 바로 고치고 「변경 저장」을 눌러요. 맨 아래 줄에 쓰면 새 사람이 돼요. 엑셀에서 복사한 칸도 붙여 넣을 수 있어요 (계정 칸은 O / 빈칸). 노란 글씨는 배정된 계정이 없어 아직 만들 수 없는 사람이에요.'));
       body.appendChild(teamCard());
     }
-    function addCard() {
-      const card = el('form', 'adm-card'); card.id = 'admAdd'; card.noValidate = true;
-      card.appendChild(el('h3', '', '＋ 사용자 추가'));
-      const id = field('아이디', '', { maxLength: 32, placeholder: '예: minsu' }), name = field('이름', '', { maxLength: 40, placeholder: '예: 김민수' }), role = roleField('user');
-      const daily = limitField('하루 크레딧 한도', null), monthly = limitField('한 달 크레딧 한도', null), boxes = accountBoxes([]);
-      const one = el('div', 'adm-row'), two = el('div', 'adm-row');
-      one.append(id.node, name.node, role.node); two.append(daily.node, monthly.node);
-      const go = el('button', 'btn primary', '추가하고 임시 비밀번호 받기'); go.type = 'submit';
-      card.append(one, boxes.node, two, go);
-      card.addEventListener('submit', e => {
-        e.preventDefault();
-        if (go.disabled) return;
-        act(go, async () => users('add', { id: id.input.value, name: name.input.value, role: role.input.value, accounts: boxes.read(), dailyCredits: readLimit(daily, '하루 한도'), monthlyCredits: readLimit(monthly, '한 달 한도') }), '사용자를 추가했어요. 위의 임시 비밀번호를 본인에게 전해 주세요.');
-      });
-      return card;
-    }
-    function userCard(user) {
-      const card = el('section', user.active ? 'adm-card' : 'adm-card off'); card.dataset.user = user.login;
-      const h = el('h3', '', user.name);
-      const when = user.lastLoginAt ? `마지막 로그인 ${new Date(user.lastLoginAt).toLocaleDateString('ko-KR')}` : '아직 로그인 안 함';
-      h.appendChild(el('small', '', [user.login, user.role === 'admin' ? '관리자' : '', user.active ? '' : '⛔ 중지됨', user.mustChange ? '임시 비밀번호' : '', when].filter(Boolean).join(' · ')));
-      card.appendChild(h);
-      const name = field('이름', user.name, { maxLength: 40 }), role = roleField(user.role);
-      const daily = limitField('하루 크레딧 한도', user.dailyCredits), monthly = limitField('한 달 크레딧 한도', user.monthlyCredits), boxes = accountBoxes(user.accounts);
-      const fields = el('div', 'adm-row'); fields.append(name.node, role.node, daily.node, monthly.node);
-      card.append(boxes.node, fields);
-      if (!user.accounts.length) card.appendChild(el('small', '', '⚠ 배정된 계정이 없어 영상과 그림을 만들 수 없어요.'));
-      const save = button('저장', 'btn primary', () => {
-        let change;
-        try {   // 바뀐 것만 보낸다 — 다른 관리자가 그사이 바꾼 것을 덮지 않게
-          const next = { name: name.input.value.trim(), role: role.input.value, dailyCredits: readLimit(daily, '하루 한도'), monthlyCredits: readLimit(monthly, '한 달 한도') };
-          change = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== user[k]));
-          const picked = boxes.read();
-          if (!same(picked, user.accounts)) change.accounts = picked;
-        } catch (e) { say(String(e.message || e), true); return; }
-        if (!Object.keys(change).length) { say('바꾼 것이 없어요.'); return; }
-        act(save, () => users('update', { id: user.id, ...change }), `${user.name} 님의 설정을 저장했어요. 다음 요청부터 바로 적용돼요.`);
-      });
-      const reset = button('비밀번호 재설정', 'btn ghost', () => {
-        if (!confirm(`${user.name} 님의 비밀번호를 새 임시 비밀번호로 바꿀까요?\n지금 로그인해 있는 곳에서도 바로 나가져요.`)) return;
-        act(reset, () => users('reset', { id: user.id }), '새 임시 비밀번호를 만들었어요. 본인에게 전해 주세요.');
-      });
-      const stop = button(user.active ? '⛔ 중지' : '▶ 다시 켜기', 'btn ghost', () => {
-        if (user.active && !confirm(`${user.name} 님의 계정을 중지할까요?\n로그인해 있어도 다음 요청부터 막혀요. 이미 시작한 만들기는 그대로 끝나요.`)) return;
-        act(stop, () => users('update', { id: user.id, active: !user.active }), user.active ? `${user.name} 님의 계정을 중지했어요.` : `${user.name} 님의 계정을 다시 켰어요. 다시 로그인하면 쓸 수 있어요.`);
-      });
-      save.dataset.act = 'save'; reset.dataset.act = 'reset'; stop.dataset.act = 'stop';
-      const acts = el('div', 'adm-row'); acts.append(save, reset, stop);
-      card.appendChild(acts);
-      return card;
-    }
+    function unlock() { saving = false; body.inert = false; close.disabled = tabUsers.disabled = tabUsage.disabled = false; }
     function teamCard() {
       const on = list.teamLogin, card = el('section', 'adm-card'); card.id = 'admTeam';
       card.appendChild(el('h3', '', `공용 비밀번호 로그인 — ${on ? '켜져 있음' : '꺼져 있음'}`));
@@ -20794,6 +20986,9 @@ AITabs.register({
       const move = step => { const [y, m] = month.split('-').map(Number), d = new Date(Date.UTC(y, m - 1 + step, 1)); month = d.toISOString().slice(0, 7); load(); };
       const nav = el('div', 'adm-row');
       nav.append(button('‹ 지난달', 'btn ghost', () => move(-1)), el('b', '', `${data.month.replace('-', '년 ')}월`), button('다음달 ›', 'btn ghost', () => move(1)));
+      const sheet = button('⬇ 엑셀로 받기', 'btn ghost', () => saveSheet(`사용기록_${data.month}`, [['언제', '누가', '힉스필드 계정', '종류', '모델', '길이(초)', '예상 크레딧', '결과'],
+        ...data.rows.map(r => [new Date(r.at).toLocaleString('sv'), who(r), acct(r.account), KIND[r.kind] || r.kind, r.model || '', r.seconds || '', r.credits == null ? '' : r.credits, RESULT[r.result] || '만드는 중'])]));
+      sheet.id = 'admUsageSheet'; sheet.disabled = !data.rows.length; nav.appendChild(sheet);
       body.appendChild(nav);
       const who = r => { const u = list.users.find(x => x.id === r.user); return r.user ? (u ? `${u.name} (${u.login})` : r.login || `${r.user}번 사용자`) : '공용 로그인'; };
       const acct = tag => accountName(tag) || `없는 계정 (${String(tag || '').slice(0, 6)})`;

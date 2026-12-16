@@ -170,6 +170,35 @@ test('공용 비밀번호를 끄면 기억해 둔 공용 통행증도 바로 버
   assertRefusal(await server.request('POST', '/generate', { body: body('꺼진 뒤') }), 'pass_invalid');
 });
 
+test('공용 비밀번호를 끄면 이미 접수해 줄에 선 만들기도 띄우지 않는다. 잠깐 확인하지 못하는 것으로는 막지 않는다', { timeout: 60000 }, async (t) => {
+  const { server } = await start(t);
+  ok(await server.request('GET', '/account'));   // 통행증을 기억해 둔다
+  server.resetCalls();
+  let asked = 0;
+  server.issuer.onAsk(() => { asked += 1; if (asked === 1) server.issuer.setTeamLogin(false); });
+  assertRefusal(await server.request('POST', '/generate', { body: body('끈 뒤') }), 'pass_invalid');
+  assert.deepEqual(creates(server), []);
+  assert.equal(server.app.internals.state.usage().video.count, 0);
+});
+
+test('Supabase 가 잠깐 안 돼도 확인해 둔 공용 통행증은 예전처럼 만든다', { timeout: 60000 }, async (t) => {
+  const { server } = await start(t);
+  ok(await server.request('GET', '/account'));
+  await server.issuer.setMode('error500');
+  ok(await server.request('POST', '/generate', { body: body('잠깐 안 됨') }));
+});
+
+test('계정을 바꿔 같은 것을 다시 만들면 앞 계정의 결과를 돌려주지 않는다', { timeout: 60000 }, async (t) => {
+  const { server, as } = await start(t);
+  const min = as(1, { accounts: [tagOf(MAIN), tagOf(SECOND)] });
+  const send = (id) => min('POST', '/generate', { body: body('같은 것'), headers: { 'x-request-id': 'same-request-0001', 'x-maker-account': id } });
+  ok(await send('main'));
+  ok(await send('main'));
+  assert.equal(creates(server).length, 1, '같은 계정의 같은 요청은 한 번만');
+  ok(await send('slot-2'));
+  assert.equal(creates(server).length, 2);
+});
+
 test('관리 경로: 관리자의 통행증만. 공용 통행증 · 일반 사용자 · 로그인 없음은 막힌다', { timeout: 60000 }, async (t) => {
   const { server, as } = await start(t);
   const user = as(1, { accounts: [tagOf(MAIN)] }), admin = as(2, { role: 'admin' });

@@ -157,7 +157,7 @@ async function prepareVoice(ctx, body, job) {
 }
 
 const voicePlan = {
-  kind: 'video', route: '/voice/generate', maxBody: MAX_VOICE_BODY, tooBigText: INPUT.bad_json,
+  kind: 'video', usageKind: 'voice', route: '/voice/generate', maxBody: MAX_VOICE_BODY, tooBigText: INPUT.bad_json,
   unknownCode: 'unknown_state_voice', room: videoRoom, prepare: prepareVoice, listKey: 'list:voice',
 };
 

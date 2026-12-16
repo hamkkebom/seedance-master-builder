@@ -20,6 +20,7 @@ function fakeDb() {
   const settings = { team_login: true };
   const copy = (row) => (row ? [{ ...row }] : []);
   const split = (text) => (text ? text.split(',') : []);
+  const days = (n) => new Date(Date.now() + n * 86_400_000);
   const num = (v) => (v === null ? null : String(v));   // 진짜 postgres.js 는 numeric 을 글자로 준다
   const add = (fields) => {
     if (users.some((u) => u.login === fields.login)) return [];
@@ -55,7 +56,7 @@ function fakeDb() {
     if (text.includes('from maker.users where login = ?')) return copy(users.find((u) => u.login === v[0]));
     if (text.includes('from maker.users order by')) return users.map((u) => ({ ...u }));
     if (is('insert into maker.users (login, name, pass, role, must_change)')) return add({ login: v[0], name: v[1], pass: v[2], role: 'admin', must_change: false });
-    if (is('insert into maker.users')) return add({ login: v[0], name: v[1], pass: v[2], role: v[3], accounts: split(v[4]), daily_credits: num(v[5]), monthly_credits: num(v[6]) });
+    if (is('insert into maker.users')) return add({ login: v[0], name: v[1], pass: v[2], role: v[3], accounts: split(v[4]), daily_credits: num(v[5]), monthly_credits: num(v[6]), temp_until: days(v[7]) });
     const row = users.find((u) => String(u.id) === String(text.includes('set pass = ?, ver = ver + 1, must_change = false') ? v[1] : v[v.length - 1]));
     if (is('update maker.users set pass = ?, ver = ver + 1, must_change = false')) {
       if (!row || row.ver !== v[2] || !row.active) return [];
@@ -64,7 +65,7 @@ function fakeDb() {
     }
     if (is('update maker.users set pass = ?, ver = ver + 1, must_change = true')) {
       if (!row) return [];
-      Object.assign(row, { pass: v[0], ver: row.ver + 1, must_change: true });
+      Object.assign(row, { pass: v[0], ver: row.ver + 1, must_change: true, temp_until: days(v[1]) });
       return copy(row);
     }
     if (is('update maker.users set last_login_at')) { row.last_login_at = new Date(); return []; }
@@ -80,7 +81,7 @@ function fakeDb() {
     throw new Error(`모르는 쿼리: ${text}`);
   };
   sql.begin = async (fn) => fn(sql);
-  return { sql, audit: async () => audit, passes: async () => users.map((u) => u.pass) };
+  return { sql, audit: async () => audit, passes: async () => users.map((u) => u.pass), expireTemp: async (id) => { users.find((u) => String(u.id) === String(id)).temp_until = new Date(Date.now() - 1000); } };
 }
 
 /* ---------- 진짜 Postgres (PGlite) ---------- */
@@ -107,6 +108,7 @@ async function realDb() {
     sql,
     audit: async () => (await pg.query('select actor, action, target, detail from maker.admin_audit order by id')).rows,
     passes: async () => (await pg.query('select pass from maker.users')).rows.map((r) => r.pass),
+    expireTemp: async (id) => { await pg.query(`update maker.users set temp_until = now() - interval '1 second' where id = $1`, [id]); },
   };
 }
 
@@ -195,6 +197,27 @@ test('로그인: 임시 비밀번호로는 통행증을 주지 않고, 새 비�
   for (const hash of await s.db.passes()) assert.match(hash, /^pbkdf2-sha256\$/);
   const audit = JSON.stringify(await s.db.audit());
   for (const secret of [temp, FIRST, NEXT]) assert.ok(!audit.includes(secret), '기록에 비밀번호가 남았다');
+});
+
+test('새 비밀번호 칸으로 관리자 · 공용 비밀번호를 맞혀 볼 수 없다 (같아도 다르다는 티를 내지 않는다)', async () => {
+  const s = await withAdmin();
+  await s.person('minsu');
+  for (const guess of [ROOT, 'team-password']) {
+    assert.equal((await s.login({ id: 'minsu', password: NEXT, newPassword: guess })).status, 200);
+    assert.equal((await s.login({ id: 'minsu', password: guess, newPassword: NEXT })).status, 200);
+  }
+});
+
+test('임시 비밀번호는 기한이 지나면 쓸 수 없고, 다시 재설정하면 된다', async () => {
+  const s = await withAdmin();
+  const added = await s.admin('POST', 'add', { id: 'minsu', name: '민수' });
+  await s.db.expireTemp(added.body.user.id);
+  for (const body of [{}, { newPassword: NEXT }]) {
+    const late = await s.login({ id: 'minsu', password: added.body.tempPassword, ...body });
+    assert.deepEqual([late.status, late.body.code, late.body.token], [403, 'temp_expired', undefined]);
+  }
+  const reset = await s.admin('POST', 'reset', { id: added.body.user.id });
+  assert.equal((await s.login({ id: 'minsu', password: reset.body.tempPassword, newPassword: NEXT })).status, 200);
 });
 
 test('통행증: 고친 것 · 만료된 것 · 남의 번호로 바꾼 것은 받지 않는다', async () => {

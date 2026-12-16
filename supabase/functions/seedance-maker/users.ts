@@ -20,6 +20,7 @@
 export const HASH_ROUNDS = 600_000;
 const SESSION_MS = 12 * 3600_000;
 const LOCK_MIN = 15;
+const TEMP_DAYS = 7;   // 관리자가 준 임시 비밀번호의 기한
 const MAX_FAIL_PAIR = 5;        // 한 곳에서 한 아이디
 const MAX_FAIL_CLIENT = 20;     // 한 곳에서 모든 아이디 (사무실 하나가 주소 하나를 함께 쓴다)
 const MAX_FAIL_LOGIN = 20;      // 여러 곳에서 한 아이디 → 잠그지 않고 늦춘다 (잠그면 남이 그 사람을 못 들어오게 만들 수 있다)
@@ -148,16 +149,19 @@ export function makeUsers(deps: Deps) {
     if (password.length > 128) return '새 비밀번호가 너무 길어요 (128자까지).';
     if (cleanLogin(password) === login) return '아이디와 다른 비밀번호로 정해 주세요.';
     if (/^(.)\1+$/.test(password)) return '같은 글자만 되풀이한 비밀번호는 쓸 수 없어요.';
-    if (password === deps.env('MAKER_PASSWORD') || password === deps.env('MAKER_ADMIN_PASSWORD')) return '공용 비밀번호와 다른 비밀번호로 정해 주세요.';
+    // 공용 · 관리자 비밀번호와 같은지는 견주지 않는다 — 「같아서 안 돼요」가 그 값을 맞혀 보는 길이 된다 (잠금도 걸리지 않는다)
     return '';
   }
 
+  let teamLoginSeen: boolean | null = null;   // 마지막으로 읽은 값 — DB 가 잠깐 안 될 때만 쓴다 (공용 로그인의 AI 호출까지 같이 멈추지 않게)
   async function teamLoginOn(): Promise<boolean> {
     try {
       const [row] = await db()`select team_login from maker.user_settings where id = 1`;
-      return !row || row.team_login !== false;
+      teamLoginSeen = !row || row.team_login !== false;
+      return teamLoginSeen;
     } catch (e) {
       if (noTable(e)) return true;
+      if (teamLoginSeen !== null) return teamLoginSeen;
       throw e;
     }
   }
@@ -222,7 +226,7 @@ export function makeUsers(deps: Deps) {
     if (gate.spread >= MAX_FAIL_LOGIN) await sleep(SLOWDOWN_MS);
 
     const [user] = await db()`
-      select id, login, name, pass, role, active, ver, must_change, accounts, daily_credits, monthly_credits
+      select id, login, name, pass, role, active, ver, must_change, temp_until, accounts, daily_credits, monthly_credits
       from maker.users where login = ${loginId}`;
     const ok = await checkPassword(password, user ? user.pass : dummy);   // 없는 아이디도 같은 만큼 계산한다
     if (!user || !ok) {
@@ -231,6 +235,9 @@ export function makeUsers(deps: Deps) {
     }
     await db()`update maker.login_attempts set ok = true where id = ${gate.attempt}`;
     if (!user.active) return no(req, 403, '중지된 계정이에요. 관리자에게 물어봐 주세요.', { code: 'stopped' });
+    if (user.must_change && user.temp_until && new Date(user.temp_until).getTime() <= Date.now()) {
+      return no(req, 403, `임시 비밀번호의 기한(${TEMP_DAYS}일)이 지났어요. 관리자에게 재설정을 부탁해 주세요.`, { code: 'temp_expired' });
+    }
 
     let row = user;
     if (wanted) {
@@ -277,7 +284,9 @@ export function makeUsers(deps: Deps) {
     const body = await readBody(req);
     const loginId = freshLogin(body.id), name = readName(body.name);
     const password = typeof body.password === 'string' ? body.password : '';
-    const why = weak(password, loginId);
+    // 여기까지 온 사람은 관리자 비밀번호를 이미 아니, 여기서는 견줘도 새는 것이 없다
+    const shared = password === deps.env('MAKER_PASSWORD') || password === deps.env('MAKER_ADMIN_PASSWORD');
+    const why = weak(password, loginId) || (shared ? '공용 비밀번호와 다른 비밀번호로 정해 주세요.' : '');
     if (why) throw new Refusal(400, why);
     const pass = await hashPassword(password, rounds);
     return await db().begin(async (t: any) => {
@@ -310,8 +319,8 @@ export function makeUsers(deps: Deps) {
     const pass = await hashPassword(temp, rounds);
     return await db().begin(async (t: any) => {
       const [row] = await t`
-        insert into maker.users (login, name, pass, role, accounts, daily_credits, monthly_credits)
-        values (${loginId}, ${name}, ${pass}, ${role}, string_to_array(${accounts.join(',')}::text, ','), ${daily}::numeric, ${monthly}::numeric)
+        insert into maker.users (login, name, pass, role, accounts, daily_credits, monthly_credits, temp_until)
+        values (${loginId}, ${name}, ${pass}, ${role}, string_to_array(${accounts.join(',')}::text, ','), ${daily}::numeric, ${monthly}::numeric, now() + make_interval(days => ${TEMP_DAYS}))
         on conflict (login) do nothing returning *`;
       if (!row) throw new Refusal(409, '이미 있는 아이디예요.');
       await audit(t, actor.id, 'add', row.id, { login: loginId, role, accounts, dailyCredits: daily, monthlyCredits: monthly });
@@ -366,7 +375,7 @@ export function makeUsers(deps: Deps) {
     const pass = await hashPassword(temp, rounds);
     return await db().begin(async (t: any) => {
       const [row] = await t`
-        update maker.users set pass = ${pass}, ver = ver + 1, must_change = true, updated_at = now()
+        update maker.users set pass = ${pass}, ver = ver + 1, must_change = true, temp_until = now() + make_interval(days => ${TEMP_DAYS}), updated_at = now()
         where id = ${id}::bigint returning *`;
       if (!row) throw new Refusal(404, '없는 사용자예요.');
       await audit(t, actor.id, 'reset', id, {});

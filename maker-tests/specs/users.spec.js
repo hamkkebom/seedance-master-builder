@@ -126,7 +126,7 @@ async function start(page, opts = {}, who = ['minsu', 'minsu-pass-1']) {
 const openAdmin = async page => {
   await page.evaluate(() => { document.getElementById('railTabAxes').click(); document.getElementById('aiConnect').open = true; });
   await page.click('#acAdminBtn');
-  await expect(page.locator('#admAdd')).toBeVisible();
+  await expect(page.locator('#admGrid')).toBeVisible();
 };
 
 test('아이디로 로그인: 틀리면 안내, 맞으면 이름이 보이고 새로고침해도 이어진다. 비밀번호는 브라우저에 남지 않는다', async ({ page }) => {
@@ -266,38 +266,55 @@ test('다른 사람이 같은 브라우저로 들어오면 앞 사람이 고른 
   expect(w.calls.filter(c => c.at === 'video' && c.wanted)).toEqual([]);
 });
 
-test('관리자 화면: 사용자 추가 → 임시 비밀번호 한 번 → 배정 · 한도 · 중지 · 재설정은 바뀐 것만 보낸다', async ({ page }) => {
+const cell = (page, login, name) => page.locator(`#admGrid tr[data-user=${login}]`).getByLabel(name);
+const blank = (page, name) => page.locator('#admGrid tr.new').last().getByLabel(name);
+const paste = (locator, text) => locator.evaluate((n, t) => { const d = new DataTransfer(); d.setData('text/plain', t); n.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, text);
+const people = list => list.map(([login, name, more], i) => ({ id: String(i + 1), login, name, password: `${login}-pass-1`, role: 'user', active: true, ver: 1, accounts: [], dailyCredits: null, monthlyCredits: null, ...more }));
+
+test('관리자 화면: 표에서 바로 고치고 한 번에 저장한다 — 바뀐 것만 보내고, 새 사람의 임시 비밀번호는 닫을 때까지만 보인다', async ({ page }) => {
   const errors = collectErrors(page);
   const w = await start(page, {}, ['boss', 'boss-pass-1']);
   w.people[1].accounts = [TAG1, GONE];
   await openAdmin(page);
-  const add = page.locator('#admAdd');
-  await add.locator('input').nth(0).fill('jiyu');
-  await add.locator('input').nth(1).fill('<img src=x onerror=window.__xss=1>');
-  await add.getByText('2번 tw***@example.com').click();
-  await add.getByLabel('하루 크레딧 한도').fill('50');
-  await add.locator('button[type=submit]').click();
-  await expect(page.locator('#admTemp')).toContainText('temp-aaaa-bbbb');
-  expect(w.changes[0]).toEqual({ path: '/users/add', body: { id: 'jiyu', name: '<img src=x onerror=window.__xss=1>', role: 'user', accounts: [TAG2], dailyCredits: 50, monthlyCredits: null } });
+  await expect(page.locator('#admSave')).toBeDisabled();
+  await expect(page.locator('#admGrid')).toContainText('지금 서버에 없는 계정 (999999)');
+  await expect(page.locator('tr[data-user=minsu]')).toContainText('45');   // 이번 달 사용
+
+  // 맨 아래 빈 줄에 쓰면 새 사람이 되고, 빈 줄이 또 생긴다
+  await blank(page, /아이디/).fill('jiyu');
+  await expect(page.locator('#admGrid tr.new')).toHaveCount(2);
+  const jiyu = page.locator('#admGrid tr.new').first();
+  await jiyu.getByLabel('새 사람 이름').fill('<img src=x onerror=window.__xss=1>');
+  await jiyu.getByLabel(/2번 tw/).check();
+  await jiyu.getByLabel(/하루 한도/).fill('50');
+  await cell(page, 'minsu', /2번 tw/).check();
+  await cell(page, 'minsu', /한 달 한도/).fill('1,000');
+  await expect(page.locator('#admSave')).toHaveText('💾 변경 저장 (2명)');
+  await expect(page.locator('#admGrid td.changed')).toHaveCount(6);
+  expect(w.changes).toEqual([]);   // 저장 전에는 아무것도 보내지 않는다
+  await page.click('#admSave');
+  await expect(page.locator('#admMsg')).toContainText('2명을 저장했어요');
+  expect(w.changes).toEqual([
+    { path: '/users/update', body: { id: '2', monthlyCredits: 1000, accounts: [TAG1, TAG2, GONE] } },
+    { path: '/users/add', body: { id: 'jiyu', name: '<img src=x onerror=window.__xss=1>', role: 'user', accounts: [TAG2], dailyCredits: 50, monthlyCredits: null } }
+  ]);
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+  await expect(page.locator('#admTemp')).toContainText('temp-aaaa-bbbb');
   await page.click('#admRefresh');
-  await expect(page.locator('#admTemp')).toBeVisible();   // 새로 읽어도 닫기 전까지는 보인다
+  await expect(page.locator('#admTemp')).toBeVisible();
+  await expect(page.locator('#admSave')).toBeDisabled();
 
-  const min = page.locator('[data-user=minsu]');
-  await expect(min).toContainText('지금 서버에 없는 계정 (999999)');
-  await min.locator('[data-act=save]').click();
-  await expect(page.locator('#admMsg')).toContainText('바꾼 것이 없어요');
-  await min.getByText('2번 tw***@example.com').click();
-  await min.getByLabel('한 달 크레딧 한도').fill('1000');
-  await min.locator('[data-act=save]').click();
-  await expect(page.locator('#admMsg')).toContainText('저장했어요');
-  expect(w.changes.at(-1)).toEqual({ path: '/users/update', body: { id: '2', monthlyCredits: 1000, accounts: [TAG1, TAG2, GONE] } });
-
+  // 중지는 한 번 더 묻는다
+  await cell(page, 'minsu', /상태/).selectOption('off');
+  page.once('dialog', d => d.dismiss());
+  await page.click('#admSave');
+  expect(w.changes).toHaveLength(2);
   page.on('dialog', d => d.accept());
-  await min.locator('[data-act=stop]').click();
-  await expect(min).toContainText('중지됨');
+  await page.click('#admSave');
+  await expect(page.locator('tr[data-user=minsu]')).toHaveClass(/off/);
+  await expect(page.locator('#admMsg')).toContainText('1명을 저장했어요');
   expect(w.changes.at(-1).body).toEqual({ id: '2', active: false });
-  await min.locator('[data-act=reset]').click();
+  await page.locator('tr[data-user=minsu] [data-act=reset]').click();
   await expect(page.locator('#admTemp')).toContainText('temp-cccc-dddd');
 
   await page.click('#admClose');
@@ -306,6 +323,94 @@ test('관리자 화면: 사용자 추가 → 임시 비밀번호 한 번 → 배
   await openAdmin(page);
   await expect(page.locator('#admTemp')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('관리자 표: 엑셀에서 복사한 칸을 붙여 넣으면 여러 사람이 한 번에 채워진다. 틀린 칸이 있으면 아무것도 보내지 않는다', async ({ page }) => {
+  const w = await start(page, {}, ['boss', 'boss-pass-1']);
+  await openAdmin(page);
+  await paste(blank(page, /아이디/), 'jiyu\t박지유\t사용자\t\tO\t\t100\t2000\r\nhana\t이하나\t관리자\t\t\tO\tabc\t\r\n');
+  await expect(page.locator('#admGrid tr.new')).toHaveCount(3);
+  await page.click('#admSave');
+  await expect(page.locator('#admMsg')).toContainText('빨간 칸을 고쳐 주세요');
+  await expect(page.locator('#admGrid td.bad')).toHaveCount(1);
+  expect(w.changes).toEqual([]);
+  await page.locator('#admGrid td.bad input').fill('');
+  await page.click('#admSave');
+  await expect(page.locator('#admMsg')).toContainText('2명을 저장했어요');
+  expect(w.changes.map(c => c.body)).toEqual([
+    { id: 'jiyu', name: '박지유', role: 'user', accounts: [TAG1], dailyCredits: 100, monthlyCredits: 2000 },
+    { id: 'hana', name: '이하나', role: 'admin', accounts: [TAG2], dailyCredits: null, monthlyCredits: null }
+  ]);
+  await expect(page.locator('#admTemp code')).toHaveCount(2);
+  await expect(page.locator('#admTemp')).toContainText('모두 복사');
+});
+
+test('관리자 표: 위아래 칸 옮기기 · 칸 되돌리기 · 찾기 · 정렬 · 한꺼번에 배정 · 엑셀로 받기', async ({ page }) => {
+  const w = await start(page, { people: people([['boss', '관리자', { role: 'admin' }], ['minsu', '김민수'], ['jiyu', '=박지유'], ['hana', '이하나']]) }, ['boss', 'boss-pass-1']);
+  await openAdmin(page);
+  await cell(page, 'minsu', /하루 한도/).fill('10');
+  await cell(page, 'minsu', /하루 한도/).press('Enter');
+  await expect(cell(page, 'jiyu', /하루 한도/)).toBeFocused();
+  await page.keyboard.type('20');
+  await page.keyboard.press('ArrowUp');
+  await expect(cell(page, 'minsu', /하루 한도/)).toBeFocused();
+  await page.keyboard.press('Escape');   // 그 칸만 되돌리고 창은 그대로
+  await expect(cell(page, 'minsu', /하루 한도/)).toHaveValue('');
+  await expect(page.locator('#admSave')).toHaveText('💾 변경 저장 (1명)');
+
+  await page.fill('#admFind', 'hana');
+  await expect(page.locator('tr[data-user=minsu]')).toBeHidden();
+  await page.getByRole('button', { name: /^1번 on/ }).click();   // 보이는 사람만
+  await page.fill('#admFind', '');
+  await expect(cell(page, 'hana', /1번 on/)).toBeChecked();
+  await expect(cell(page, 'minsu', /1번 on/)).not.toBeChecked();
+
+  await page.getByRole('button', { name: '아이디', exact: true }).click();
+  const order = () => page.locator('#admGrid tr[data-user]').evaluateAll(rows => rows.map(r => r.dataset.user));
+  expect(await order()).toEqual(['boss', 'hana', 'jiyu', 'minsu']);
+  await page.getByRole('button', { name: '아이디 ▲' }).click();
+  expect(await order()).toEqual(['minsu', 'jiyu', 'hana', 'boss']);
+  await expect(cell(page, 'hana', /1번 on/)).toBeChecked();   // 정렬해도 고친 것이 남는다
+
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#admSheet')]);
+  const text = readFileSync(await file.path(), 'utf8');
+  expect(text.charCodeAt(0)).toBe(0xFEFF);
+  expect(text).toContain('"hana","이하나","사용자","사용 중","O"');
+  expect(text).toContain(`"jiyu","'=박지유"`);   // 엑셀이 수식으로 읽지 않게
+
+  // 저장하지 않고 닫으려 하면 묻는다
+  page.once('dialog', d => d.dismiss());
+  await page.click('#admClose');
+  await expect(page.locator('#admin')).toBeVisible();
+  page.once('dialog', d => d.accept());
+  await page.click('#admUndo');
+  await expect(page.locator('#admSave')).toBeDisabled();
+  expect(w.changes).toEqual([]);
+});
+
+test('관리자 표: 일부만 저장되면 나머지 고침은 남고 까닭이 보인다', async ({ page }) => {
+  const w = await start(page, {}, ['boss', 'boss-pass-1']);
+  await openAdmin(page);
+  await cell(page, 'minsu', '김민수 이름').fill('김민수2');
+  await blank(page, /아이디/).fill('boss');
+  await page.locator('#admGrid tr.new').first().getByLabel('새 사람 이름').fill('겹친 아이디');
+  await page.click('#admSave');
+  await expect(page.locator('#admMsg')).toContainText('1명을 저장했고 1명은 저장하지 못했어요');
+  await expect(page.locator('#admMsg')).toContainText('이미 있는 아이디예요');
+  await expect(page.locator('#admGrid tr.new').first().getByLabel(/아이디/)).toHaveValue('boss');
+  await expect(page.locator('#admSave')).toHaveText('💾 변경 저장 (1명)');
+  expect(w.people[1].name).toBe('김민수2');
+});
+
+test('다른 사람이 「다시 로그인」으로 들어오면 앞 사람의 작업을 비우고, 같은 사람이면 그대로 둔다', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => { window.__out = 0; window.addEventListener('seedance:logout', () => { window.__out += 1; }); });
+  const again = async (id, pw) => { await page.evaluate(() => window.SeedanceGate.open()); await login(page, id, pw); await expect(page.locator('#keyGate')).toBeHidden(); };
+  await again('minsu', 'minsu-pass-1');
+  expect(await page.evaluate(() => window.__out)).toBe(0);
+  await again('boss', 'boss-pass-1');
+  expect(await page.evaluate(() => window.__out)).toBe(1);
+  await expect(page.locator('#acAdminBtn')).not.toHaveAttribute('hidden', '');
 });
 
 test('관리자 화면: 공용 비밀번호를 끄면 영상 서버도 바로 알게 하고, 사용 기록은 누가 · 어느 계정인지 보인다', async ({ page }) => {
@@ -330,10 +435,9 @@ test('관리자 화면: 영상 서버가 안 돼도 사용자는 관리할 수 �
   const w = await start(page, {}, ['boss', 'boss-pass-1']);
   w.adminDown = true;
   await openAdmin(page);
-  const min = page.locator('[data-user=minsu]');
-  await expect(min).toContainText('계정 목록을 불러오지 못했어요');
-  await min.getByLabel('이름').fill('김민수2');
-  await min.locator('[data-act=save]').click();
+  await expect(page.locator('#admin')).toContainText('계정 목록을 불러오지 못했어요');
+  await cell(page, 'minsu', '김민수 이름').fill('김민수2');
+  await page.click('#admSave');
   await expect(page.locator('#admMsg')).toContainText('저장했어요');
   expect(w.changes.at(-1).body).toEqual({ id: '2', name: '김민수2' });
   /* 그사이 관리자에서 빠졌다 → 서버가 막은 까닭이 보인다 */
@@ -363,7 +467,7 @@ for (const width of [360, 412]) {
     await page.setViewportSize({ width, height: 740 });
     await start(page, {}, ['boss', 'boss-pass-1']);
     await page.evaluate(() => document.getElementById('acAdminBtn').click());
-    await expect(page.locator('#admAdd')).toBeVisible();
+    await expect(page.locator('#admGrid')).toBeVisible();
     const look = () => page.evaluate(() => {
       const box = document.getElementById('admin');
       const parts = [...box.querySelectorAll('input:not([type=checkbox]), select, button')];
