@@ -15,7 +15,7 @@ const HOUR = 3_600_000;
 const NO_CLI = '/storyboard/list';   // 만든 콘티가 없으면 CLI 를 부르지 않는 경로
 const VIDEO = GATED_ROUTES.find((route) => route.path === '/generate');
 const BOARD = GATED_ROUTES.find((route) => route.path === '/storyboard');
-const MAX_GEN_BODY = Math.ceil((9 * 10 * 1024 * 1024 * 4) / 3) + 256 * 1024;     // spec 7.1
+const MAX_GEN_BODY = Math.ceil((9 * 10 * 1024 * 1024 * 4) / 3) + Math.ceil((40 * 1024 * 1024 * 4) / 3) + 256 * 1024;     // spec 7.1 + 참고 영상 40MB
 const MAX_BOARD_BODY = Math.ceil((4 * 10 * 1024 * 1024 * 4) / 3) + 256 * 1024;
 const TWO_WORKSPACES = [
   { id: 'd0000001-0000-4000-8000-000000000001', name: 'Maker Team', plan_type: 'team', credits: 100, is_selected: true, user_role: 'owner' },
@@ -629,7 +629,7 @@ function assertHealth(r, server, { problems, loose = false, auth, where }) {
   assert.equal(body.app, 'seedance-hf-helper', where);
   assert.equal(body.server, true, where);
   assert.equal(body.version, 6, where);
-  assert.deepEqual(body.features, ['video', 'board', 'board-ref', 'song-ref', 'happy-wan'], where);
+  assert.deepEqual(body.features, ['video', 'board', 'board-ref', 'song-ref', 'happy-wan', 'ref-video'], where);
   assert.equal(typeof body.cli, 'boolean', where);
   assert.ok(Array.isArray(body.problems), `${where}: problems 는 코드 목록`);
   if (problems && loose) {

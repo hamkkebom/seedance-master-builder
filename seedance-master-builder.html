@@ -2081,6 +2081,23 @@
   .hf-refs { border: 1px dashed var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
   .hf-refs-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
   .hf-refs-head span { color: var(--muted); font-size: 11.5px; flex: 1 1 auto; }
+  /* 🎬 참고 영상 (Happy Wan @视频N) — 독립 스크립트가 채운다 */
+  .rv-box { border: 1px dashed var(--border); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+  .rv-box[hidden] { display: none; }
+  .rv-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .rv-sub { color: var(--muted); font-size: 11.5px; flex: 1 1 auto; }
+  .rv-note { font-size: 11.5px; color: var(--muted); }
+  .rv-note.bad { color: #c0392b; }
+  .rv-offer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+  .rv-item { border-top: 1px solid var(--border); padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .rv-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .rv-name { color: var(--muted); font-size: 11.5px; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .rv-x { border: 0; background: transparent; cursor: pointer; color: var(--muted); }
+  .rv-fields, .rv-ex { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 11.5px; }
+  .rv-field { display: inline-flex; align-items: center; gap: 4px; }
+  .rv-field.rv-wide { flex: 1 1 100%; }
+  .rv-field.rv-wide textarea { flex: 1 1 auto; }
+  .rv-line { font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
   .hf-refs-add { padding: 4px 10px !important; font-size: 12px !important; cursor: pointer; }
   .hf-refs-list { display: flex; gap: 6px; flex-wrap: wrap; }
   .hf-refs-list:empty { display: none; }
@@ -2487,6 +2504,7 @@
             <div class="ai-chat-log" id="aiChatLog" role="log" aria-live="polite" aria-label="기획 대화"></div>
             <div class="ai-suggest" id="aiChatSuggest" aria-label="빠른 답"></div>
             <div class="chat-composer" id="aiChatComposer">
+            <div class="rv-box" id="rvChatBox" hidden></div>
             <div class="ai-attach-list" id="aiChatAttachList" aria-label="첨부할 파일"></div>
             <div class="ai-chat-input-row">
               <input id="aiChatFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.mp4,.mov,.webm,.m4v" multiple hidden>
@@ -2714,6 +2732,9 @@
           <div class="opt-row"><div class="opt-label">재료마다 쓰임 (Happy Wan 参考素材绑定)</div>
             <textarea id="ci_refbind" rows="2" placeholder="중국어, 재료 한 줄씩 — 예: @图片1：主角的长相，只参考脸型和发型，服装按文字" oninput="renderPrompt()"></textarea>
           </div>
+          <div class="opt-row"><div class="opt-label">참고 영상 (Happy Wan @视频 — 카메라·동작·색과 빛)</div>
+            <div class="rv-box" id="rvFormBox" hidden></div>
+          </div>
           <!-- 기획 카드의 톤·음악·연기·미학 (Happy Wan 글에 그대로 — 2026-12-15 3회차 채점 1·2). Seedance·MAGI-2 글은 쓰지 않는다 -->
           <div class="opt-row"><div class="opt-label">영상 종류 (Happy Wan 概要 — 종류·스타일)</div>
             <input id="ci_kind" type="text" placeholder="중국어 — 예: 原创恐怖短片 / 日式二维赛璐璐动画短片" oninput="renderPrompt()">
@@ -2903,6 +2924,7 @@
       <div class="hf-board-pick" id="hfBoardPick" hidden></div>
       <div class="hf-refs-list" id="hfRefsList"></div>
     </div>
+    <div class="rv-box" id="rvDialogBox" hidden></div>
     <label class="hf-draft" id="hfDraftRow"><input type="checkbox" id="hfDraft"> <span><b>✏️ 초안 먼저 (싸게)</b> 마음에 들면 결과에서 「✅ 이걸로 확정」을 눌러 고화질로 만들어요</span></label>
     <div class="hf-grid">
       <label>길이 <select id="hfDur"><option value="4">4초</option><option value="5">5초</option><option value="6">6초</option><option value="7">7초</option><option value="8">8초</option><option value="9">9초</option><option value="10">10초</option><option value="11">11초</option><option value="12">12초</option><option value="13">13초</option><option value="14">14초</option><option value="15">15초</option><option value="16">16초</option><option value="17">17초</option><option value="18">18초</option><option value="19">19초</option><option value="20">20초</option><option value="21">21초</option><option value="22">22초</option><option value="23">23초</option><option value="24">24초</option><option value="25">25초</option><option value="26">26초</option><option value="27">27초</option><option value="28">28초</option><option value="29">29초</option><option value="30">30초</option><option value="31" data-long hidden>31초</option><option value="32" data-long hidden>32초</option><option value="33" data-long hidden>33초</option><option value="34" data-long hidden>34초</option><option value="35" data-long hidden>35초</option><option value="36" data-long hidden>36초</option><option value="37" data-long hidden>37초</option><option value="38" data-long hidden>38초</option><option value="39" data-long hidden>39초</option><option value="40" data-long hidden>40초</option><option value="41" data-long hidden>41초</option><option value="42" data-long hidden>42초</option><option value="43" data-long hidden>43초</option><option value="44" data-long hidden>44초</option><option value="45" data-long hidden>45초</option></select></label>
@@ -7406,6 +7428,18 @@ try {
       }
     }
     if (f.task === 'fl') refs.push('以@图片1为首帧，@图片2为尾帧。');
+    /* 참고 영상(@视频N) — 사람이 붙이고 쓰임을 고른 영상만, 영상마다 대상 + 참고 내용 + 범위 + 따르지 않을 것 한 줄 (독립 스크립트 SeedanceRefVideos).
+       첫·끝 장면과는 함께 못 쓴다 (공식 API: first_frame/last_frame 与 reference_* 互斥). 편 이어 만들기의 2편부터는 앞 편 영상이 @视频1 이라 @视频2 부터
+       // 원문: p1 引用参考素材 只参考运镜 · 只参考动作 · 只参考风格 */
+    if (f.task !== 'fl') {
+      try {
+        const rv = window.SeedanceRefVideos;
+        const offset = f.partInfo && f.partInfo.part > 1 && window.SeedancePartChain ? 1 : 0;
+        if (rv && typeof rv.bindLines === 'function') rv.bindLines(offset).forEach(line => refs.push(line));
+      } catch (e) { /* 참고 영상 칸이 고장 나도 글은 쓴다 */ }
+    } else {
+      try { if (window.SeedanceRefVideos && window.SeedanceRefVideos.count()) notes.push({ red: true, text: '첫·끝 장면 작업에는 참고 영상을 넣지 않았어요 — Happy Wan은 첫·끝 장면과 참고 영상을 함께 받지 않아요.' }); } catch (e) { /* 무시 */ }
+    }
     /* 노래는 만들기 창이 이 편 구간만 잘라(songClip) 붙인다 — 「第30秒到第60秒」를 쓰면 잘린 소리 안에서 30초를 찾는다.
        잘린 소리 전체를 이 영상의 배경 음악으로 (영상 길이 = 소리 길이) (새 이야기 채점 D) // 원문: p2:555 视频时长需与参考音频时长相同 · p2:563–564 使用@音频1作为生成视频的背景音乐.
        화면 속 인물이 노래하게 한 기획만 원문 p2:601 「以原速原音驱动…可见主唱口型」 */
@@ -8699,6 +8733,8 @@ async function addChatFiles(fileList) {
   }
   if (!window.SeedanceMedia) { setAIStatus('error', '영상·음악 첨부 기능을 불러오지 못했어요. 페이지를 새로 고쳐 주세요 — 사진과 글은 그대로 보낼 수 있어요.'); return; }
   if (chatIsMV()) return;   // 노래 영상 기획(음악 탭)이 열려 있으면 자유대화 첨부 칸에 넣지 않는다
+  /* 영상은 Happy Wan 참고 영상(@视频)으로도 쓸지 참고 영상 칸(독립 스크립트)이 묻는다 — 칸이 없으면 아무 일도 없다 */
+  try { const videos = media.filter(file => kind(file) === 'video'); if (videos.length) window.dispatchEvent(new CustomEvent('seedance:chat-videos', { detail: { files: videos } })); } catch (error) { /* 첨부는 그대로 */ }
   await window.SeedanceMedia.attach(media, { pending: chatPendingMedia, max: CHAT_MAX_MEDIA_PER_MSG, render: renderChatAttachments });
 }
 
@@ -16355,6 +16391,392 @@ async function attach(files, opts) {
 window.SeedanceMedia = { ACCEPT, kindOf, unavailable, analyze, attach, clean, block, chip, bubble, title };
 })();
 </script>
+<!-- ===== 🎬 참고 영상 (Happy Wan @视频N) — 독립 스크립트 (여기서 오류가 나도 대화·사진·영상 만들기는 참고 영상 없이 그대로 동작) ===== -->
+<script>
+(() => {   // 이 안의 이름은 밖으로 새지 않는다 — 밖에는 window.SeedanceRefVideos 하나만 둔다
+/* ================================================================
+   🎬 참고 영상 — 2026-12-16. 독립 채점(이야기 10개)에서 「카메라 움직임만 참고 영상에서 가져오는 원테이크 공포물」을 만들 수 없었다:
+   메이커가 사용자 영상을 영상 재료로 붙이지 못했다 (📎 첨부는 Gemini 가 본 글만 남기고 파일은 버린다).
+   Happy Wan 공식 가이드 「引用参考素材」 (원문): 视频 = 动作、表情、走位、运镜、剪辑节奏、转场，以及台词、音效、环境声和配乐.
+   「写清素材对应的对象、参考内容和适用镜头 … 逐项说明沿用、调整或排除的内容」. 원문 표의 쓰는 법:
+     只参考运镜 | 镜头 2 参考 @视频1 中第 2 至 5 秒的运镜，拍摄主体换成一杯咖啡
+     只参考动作 | 女主的递伞动作参考 @视频1，不参考视频中的人物、场景和原声
+     只参考风格 | 只参考 @图2 的色调与光影，不参考图中的人物
+   API 한계 (공식 API 문서 reference_video): 한 개 2~45초 · 모두 합쳐 45초 이하 · 10개까지 · 첫·끝 장면(first_frame/last_frame)과 함께 못 쓴다.
+   · 쓰임은 사람이 고른다 (카메라만 · 동작만 · 색·빛만 · 직접 적기, 쓰는 컷 · 구간 · 빼는 것). 영상을 붙이지 않으면 줄도 없다 (늘 붙는 문장 없음)
+   · 프롬프트: Happy Wan 글의 参考素材绑定 묶음에 「@视频N：…」 한 줄씩 (메이커의 Happy Wan 쓰기 조각이 bindLines 를 부른다). Seedance · MAGI-2 글은 그대로
+   · 파일은 이 브라우저(IndexedDB)에만 두고, 「영상 만들기」를 누를 때만 팀 영상 서버 / PC 도우미로 보낸다 (payload). 로그아웃 · 새 대화에서 지운다
+   · 편 이어 만들기의 앞 편 영상(@视频1)이 붙으면 참고 영상은 @视频2 부터 — 보낼 때 번호를 맞춘다 (renumber)
+   ================================================================ */
+const MAX_COUNT = 10;            // 공식: reference_video 최대 10개 (앞 편 이음 영상 포함)
+const MIN_SEC = 2, MAX_SEC = 45; // 공식: 한 개 [2, 45]초
+const TOTAL_SEC = 45;            // 공식: 모두 합쳐 45초 이하 (앞 편 이음 영상 포함)
+const MAX_BYTES = 40 * 1024 * 1024;   // 모두 합쳐 40MB — 영상은 base64 로 요청에 담겨 간다 (팀 영상 서버 · PC 도우미도 같은 한계)
+const MIME = { mp4: 'video/mp4', mov: 'video/quicktime' };
+const USES = [
+  { id: 'camera', label: '🎥 카메라 움직임만', hint: '运镜' },
+  { id: 'motion', label: '🏃 동작만', hint: '动作' },
+  { id: 'style', label: '🎨 색·빛만', hint: '色调与光影' },
+  { id: 'free', label: '✍️ 직접 적기', hint: '' },
+];
+const EXCLUDES = [{ id: 'person', zh: '人物', label: '인물' }, { id: 'scene', zh: '场景', label: '장면' }, { id: 'sound', zh: '原声', label: '원래 소리' }];
+const BOXES = ['rvChatBox', 'rvFormBox', 'rvDialogBox'];
+/* 편 이어 만들기가 붙이는 앞 편 영상 줄 — 이 줄의 @视频1 은 참고 영상이 아니다 (결과 탭 스크립트의 HW_PREV_LINE 과 같은 모양) */
+const PREV_LINE = /^@视频1：第\d+段成片的最后\d+秒。/;
+
+let items = [];    // { id, name, kind: 'mp4'|'mov', size, seconds, blob, use, target, shots, from, to, text, ex: { person, scene, sound } }
+let offers = [];   // 대화 📎 로 붙인 영상 — 참고 영상으로도 쓸지 묻는다 { id, file }
+let seq = 0;
+let note = '';     // 상자 머리의 한 줄 (방금 일어난 일)
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const fmtSec = s => (Math.round(Number(s) * 10) / 10).toLocaleString('ko-KR');
+const clean = (v, max = 200) => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim().slice(0, max);
+
+/* ---------- 파일 알아보기 ---------- */
+function kindOf(file) {
+  const type = String((file && file.type) || '').toLowerCase();
+  if (type === 'video/mp4') return 'mp4';
+  if (type === 'video/quicktime') return 'mov';
+  const ext = (String((file && file.name) || '').toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1];
+  if (ext === 'mp4' || ext === 'm4v') return 'mp4';
+  if (ext === 'mov') return 'mov';
+  return '';
+}
+/* MP4 · MOV 앞머리(상자)에서 길이를 읽는다 — moov 안의 mvhd 의 timescale · duration. 영상을 풀지 않아 어느 브라우저에서나 같고,
+   팀 영상 서버 · PC 도우미도 같은 방법으로 다시 잰다. 못 읽으면 null */
+function mp4Seconds(buf) {
+  const view = new DataView(buf);
+  const len = buf.byteLength;
+  const type = at => String.fromCharCode(view.getUint8(at), view.getUint8(at + 1), view.getUint8(at + 2), view.getUint8(at + 3));
+  const boxSize = at => {
+    const small = view.getUint32(at);
+    if (small === 1) return at + 16 <= len ? view.getUint32(at + 8) * 2 ** 32 + view.getUint32(at + 12) : -1;
+    return small === 0 ? len - at : small;
+  };
+  const find = (from, to, name) => {
+    for (let at = from; at + 8 <= to;) {
+      const size = boxSize(at);
+      if (size < 8 || at + size > to) return null;
+      if (type(at + 4) === name) return { at, size, body: at + (view.getUint32(at) === 1 ? 16 : 8) };
+      at += size;
+    }
+    return null;
+  };
+  if (len < 16 || !['ftyp', 'moov', 'wide', 'free', 'skip', 'mdat'].includes(type(4))) return null;
+  const moov = find(0, len, 'moov');
+  if (!moov) return null;
+  const mvhd = find(moov.body, moov.at + moov.size, 'mvhd');
+  if (!mvhd || mvhd.body + 32 > len) return null;
+  const v1 = view.getUint8(mvhd.body) === 1;
+  const scale = view.getUint32(mvhd.body + (v1 ? 20 : 12));
+  const dur = v1 ? view.getUint32(mvhd.body + 24) * 2 ** 32 + view.getUint32(mvhd.body + 28) : view.getUint32(mvhd.body + 16);
+  return scale > 0 && dur > 0 ? dur / scale : null;
+}
+async function secondsOf(file) {
+  const buf = await file.arrayBuffer();
+  return mp4Seconds(buf);
+}
+
+/* ---------- 이 브라우저에 두기 (IndexedDB) — 새로 고침해도 남는다. 로그아웃 · 새 대화에서 지운다 ---------- */
+const DB_NAME = 'seedanceRefVideos', STORE = 'v', KEY = 'list';
+function openDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('no idb')); return; }
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function store(value) {
+  try {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      if (value === null) tx.objectStore(STORE).delete(KEY); else tx.objectStore(STORE).put(value, KEY);
+      tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+  } catch (e) { /* 저장하지 못하면 이 탭에서만 기억 */ }
+}
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => store(items.length ? items.map(v => ({ ...v, ex: { ...v.ex } })) : null), 200);
+}
+async function restore() {
+  try {
+    const db = await openDb();
+    const list = await new Promise((resolve, reject) => {
+      const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(KEY);
+      req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
+    });
+    db.close();
+    if (!Array.isArray(list) || items.length) return;   // 그사이 새로 붙였으면 그것이 먼저
+    items = list.filter(v => v && v.blob instanceof Blob && Number(v.seconds) >= MIN_SEC).slice(0, MAX_COUNT).map(v => ({ ...v, id: `rv${++seq}`, ex: { person: true, scene: true, sound: true, ...(v.ex || {}) } }));
+    if (items.length) changed(false);
+  } catch (e) { /* 없음 */ }
+}
+
+/* ---------- 고르기 · 빼기 ---------- */
+const total = list => list.reduce((sum, v) => sum + Number(v.seconds || 0), 0);
+async function add(file) {
+  const kind = kindOf(file);
+  if (!kind) throw new Error(`「${file.name}」 — 참고 영상은 MP4 · MOV 만 붙일 수 있어요.`);
+  if (items.length >= MAX_COUNT) throw new Error(`참고 영상은 ${MAX_COUNT}개까지예요 (Happy Wan 한계).`);
+  const used = items.reduce((sum, v) => sum + Number(v.size || 0), 0);
+  if (used + file.size > MAX_BYTES) throw new Error(`「${file.name}」이 ${Math.round(file.size / 1048576)}MB예요 — 참고 영상은 모두 합쳐 40MB까지예요. 필요한 구간만 잘라 주세요.`);
+  const seconds = await secondsOf(file);
+  if (!seconds) throw new Error(`「${file.name}」의 길이를 읽지 못했어요 — MP4(H.264)로 다시 저장해 주세요.`);
+  if (seconds < MIN_SEC || seconds > MAX_SEC + 0.05) throw new Error(`「${file.name}」이 ${fmtSec(seconds)}초예요 — 참고 영상은 한 개 ${MIN_SEC}~${MAX_SEC}초여야 해요 (Happy Wan 한계).`);
+  if (total(items) + seconds > TOTAL_SEC + 0.05) throw new Error(`참고 영상을 모두 합쳐 ${TOTAL_SEC}초까지예요 — 지금 ${fmtSec(total(items))}초에 ${fmtSec(seconds)}초를 더하면 넘어요.`);
+  const item = { id: `rv${++seq}`, name: clean(file.name, 80) || '영상', kind, size: file.size, seconds: Math.round(seconds * 100) / 100, blob: file,
+    use: 'camera', target: '', shots: '', from: '', to: '', text: '', ex: { person: true, scene: true, sound: true } };
+  items.push(item);
+  return item;
+}
+async function addFiles(files) {
+  const errors = [];
+  for (const file of Array.from(files || [])) {
+    try { const item = await add(file); note = `「${item.name}」을 @视频${items.length}로 붙였어요 — 쓰임을 골라 주세요.`; }
+    catch (e) { errors.push(String(e.message || e)); }
+  }
+  if (errors.length) note = `⚠ ${errors.join(' ')}`;
+  changed();
+  return errors;
+}
+function remove(id) {
+  items = items.filter(v => v.id !== id);
+  note = '';
+  changed();
+}
+function clearAll() {
+  items = []; offers = []; note = '';
+  store(null);
+  changed();
+}
+
+/* ---------- 프롬프트 줄 (参考素材绑定) ---------- */
+function shotsText(raw) {
+  const s = String(raw || '').replace(/[，、]/g, ',').replace(/[~～至]/g, '-').replace(/\s+/g, '');
+  if (!s) return '';
+  const range = s.match(/^(\d{1,2})-(\d{1,2})$/);
+  if (range) return Number(range[2]) > Number(range[1]) ? `镜头 ${Number(range[1])}–${Number(range[2])}` : `镜头 ${Number(range[1])}`;
+  const nums = Array.from(new Set(s.split(',').map(x => parseInt(x, 10)).filter(n => n > 0 && n < 100)));
+  return nums.length ? `镜头 ${nums.join('、')}` : '';
+}
+function rangeText(v) {
+  const a = Number(v.from), b = Number(v.to);
+  if (v.from === '' || v.to === '' || !Number.isFinite(a) || !Number.isFinite(b) || b <= a || a < 0) return '';
+  return `中第${fmtNum(a)}至${fmtNum(b)}秒`;   // 원문: @视频1 中第 2 至 5 秒
+}
+const fmtNum = n => String(Math.round(n * 10) / 10);
+function excludeText(ex) {
+  const list = EXCLUDES.filter(e => ex && ex[e.id]).map(e => e.zh);
+  if (!list.length) return '';
+  const joined = list.length > 1 ? `${list.slice(0, -1).join('、')}和${list[list.length - 1]}` : list[0];
+  return `不参考视频中的${joined}`;   // 원문: 不参考视频中的人物、场景和原声
+}
+/* 영상 하나의 줄: @视频N：대상 + 참고 내용 + 범위(컷 · 구간) + 따르지 않을 것 */
+function lineOf(v, n) {
+  const tag = `@视频${n}`;
+  const shots = shotsText(v.shots);
+  const range = rangeText(v);
+  const target = clean(v.target, 60).replace(/[。；;，,]+$/, '');
+  let body;
+  if (v.use === 'motion') body = `${shots ? `${shots}中` : ''}${target || '人物'}的动作参考${tag}${range}`;   // 원문: 女主的递伞动作参考 @视频1 · 镜头 2 的递伞动作参考 @视频1
+  else if (v.use === 'style') body = `${shots ? `${shots}` : ''}只参考${tag}${range}的色调与光影`;   // 원문: 只参考 @图2 的色调与光影
+  else if (v.use === 'free') body = clean(v.text, 300).replace(/[。；;\s]+$/, '').replace(/@?视频\s*\d+/g, tag) || `参考${tag}${range}`;
+  else body = `${shots ? `${shots} ` : ''}参考${tag}${range}的运镜${target ? `，拍摄主体换成${target}` : ''}`;   // 원문: 镜头 2 参考 @视频1 中第 2 至 5 秒的运镜，拍摄主体换成一杯咖啡
+  const ex = excludeText(v.ex);
+  return `${tag}：${body}${ex ? `，${ex}` : ''}。`;
+}
+/* offset: 앞 편 영상(@视频1)이 먼저 붙는 글이면 1 — 참고 영상은 @视频2 부터 */
+function bindLines(offset) { return items.map((v, i) => lineOf(v, i + 1 + (Number(offset) || 0))); }
+
+/* ---------- 보낼 때 ---------- */
+/* 글 속 참고 영상 번호 (앞 편 이음 줄은 빼고) */
+function userTags(text) {
+  const nums = new Set();
+  String(text || '').split('\n').filter(line => !PREV_LINE.test(line)).forEach(line => { for (const m of line.matchAll(/@视频(\d+)/g)) nums.add(Number(m[1])); });
+  return Array.from(nums).sort((a, b) => a - b);
+}
+function need(text) { return userTags(text).length; }
+/* 앞 편 영상이 붙으면 @视频2 부터, 아니면 @视频1 부터 (붙이는 차례 = 번호) */
+function renumber(text, hasPrev) {
+  const nums = userTags(text);
+  if (!nums.length) return String(text || '');
+  const delta = (hasPrev ? 2 : 1) - nums[0];
+  if (!delta) return String(text || '');
+  return String(text || '').split('\n').map(line => (PREV_LINE.test(line) ? line : line.replace(/@视频(\d+)/g, (_, n) => `@视频${Number(n) + delta}`))).join('\n');
+}
+/* 보내기 전 점검 — 문제면 글, 아니면 '' (만들기 창의 경고 줄 · 단추 막기) */
+function check(text, prevSeconds) {
+  const n = need(text);
+  if (!n) return '';
+  if (n > items.length) return `글에 참고 영상이 ${n}개 있는데 붙인 영상은 ${items.length}개예요 — 「🎬 참고 영상」에 다시 붙이거나 글을 다시 써 주세요.`;
+  const prev = Number(prevSeconds) > 0 ? Number(prevSeconds) : 0;
+  if (n + (prev ? 1 : 0) > MAX_COUNT) return `참고 영상이 앞 편 이음 영상까지 ${n + 1}개예요 — Happy Wan은 ${MAX_COUNT}개까지예요.`;
+  const sum = total(items.slice(0, n)) + prev;
+  if (sum > TOTAL_SEC + 0.05) return `참고 영상이 모두 ${fmtSec(sum)}초예요${prev ? ` (앞 편 이음 ${prev}초 포함)` : ''} — Happy Wan은 합쳐서 ${TOTAL_SEC}초까지예요. 참고 영상을 줄이거나 짧게 잘라 주세요.`;
+  return '';
+}
+function toDataUrl(v) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error(`「${v.name}」을 읽지 못했어요 — 다시 붙여 주세요.`));
+    reader.readAsDataURL(new Blob([v.blob], { type: MIME[v.kind] || 'video/mp4' }));
+  });
+}
+/* → { text: 번호를 맞춘 글, videos: [data URL…] } (글에 참고 영상이 없으면 videos 는 빈 배열 — 붙인 영상이 있어도 보내지 않는다) */
+async function payload(text, opts) {
+  const prev = Number(opts && opts.prevSeconds) > 0 ? Number(opts.prevSeconds) : 0;
+  const n = need(text);
+  if (!n) return { text: String(text || ''), videos: [] };
+  const problem = check(text, prev);
+  if (problem) throw new Error(problem);
+  const videos = await Promise.all(items.slice(0, n).map(toDataUrl));
+  return { text: renumber(text, prev > 0), videos };
+}
+
+/* ---------- 화면 ---------- */
+let promptTimer = null;
+function changed(rerender = true, skip = null) {
+  save();
+  if (rerender) render(skip);
+  clearTimeout(promptTimer);
+  promptTimer = setTimeout(() => {
+    try { if (typeof renderPrompt === 'function') renderPrompt(); } catch (e) { /* 프롬프트는 다음에 그릴 때 */ }
+    try { window.dispatchEvent(new CustomEvent('seedance:ref-videos', { detail: { count: items.length } })); } catch (e) { /* 무시 */ }
+  }, rerender ? 0 : 250);
+}
+function dialogModel() { const on = document.querySelector('input[name="hfModel"]:checked'); return on ? on.value : ''; }
+function hwTool() { try { return typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan'; } catch (e) { return false; } }
+function boxShown(id) {
+  if (id === 'rvChatBox') return items.length > 0 || offers.length > 0;
+  if (id === 'rvDialogBox') return items.length > 0 || dialogModel() === 'happy_wan';
+  return true;
+}
+function render(skip) {
+  BOXES.forEach(id => {
+    const box = $(id);
+    if (!box || box === skip) return;
+    try { renderBox(box, id); } catch (e) { console.warn('참고 영상 칸을 그리지 못했어요', e); }
+  });
+}
+function renderBox(box, id) {
+  box.hidden = !boxShown(id);
+  if (box.hidden) { box.textContent = ''; return; }
+  box.textContent = '';
+  const head = el('div', 'rv-head');
+  head.appendChild(el('b', '', '🎬 참고 영상'));
+  head.appendChild(el('span', 'rv-sub', items.length ? `${items.length}개 · ${fmtSec(total(items))}초 / ${TOTAL_SEC}초 — Happy Wan 글에 @视频 줄로 들어가요` : 'Happy Wan만 — 카메라 움직임·동작·색과 빛을 영상에서 가져와요 (한 개 2~45초 · 모두 45초 · 10개까지)'));
+  const pick = el('label', 'btn ghost rv-add', '＋ 영상');
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'video/mp4,video/quicktime,.mp4,.mov,.m4v'; input.multiple = true; input.hidden = true; input.className = 'rv-file';
+  input.addEventListener('change', event => { const files = Array.from(event.target.files || []); event.target.value = ''; addFiles(files); });
+  pick.appendChild(input);
+  head.appendChild(pick);
+  box.appendChild(head);
+  if (note) box.appendChild(el('div', `rv-note${note.startsWith('⚠') ? ' bad' : ''}`, note));
+  if (id === 'rvDialogBox' && items.length && dialogModel() && dialogModel() !== 'happy_wan') box.appendChild(el('div', 'rv-note bad', '⚠ 참고 영상은 Happy Wan만 받아요 — 다른 모델로는 보내지 않아요.'));
+  if (id === 'rvChatBox') offers.forEach(offer => box.appendChild(offerRow(offer)));
+  items.forEach((v, i) => box.appendChild(itemRow(v, i, box)));
+}
+function offerRow(offer) {
+  const row = el('div', 'rv-offer');
+  row.appendChild(el('span', '', `📎 「${offer.file.name}」을 Happy Wan 참고 영상(@视频)으로도 쓸까요?`));
+  const yes = el('button', 'btn ghost', '참고 영상으로 쓰기'); yes.type = 'button';
+  yes.addEventListener('click', async () => { offers = offers.filter(o => o !== offer); await addFiles([offer.file]); });
+  const no = el('button', 'btn ghost', '아니요'); no.type = 'button';
+  no.addEventListener('click', () => { offers = offers.filter(o => o !== offer); render(); });
+  row.append(yes, no);
+  return row;
+}
+function itemRow(v, index, box) {
+  const row = el('div', 'rv-item');
+  row.dataset.id = v.id;
+  const top = el('div', 'rv-top');
+  top.appendChild(el('b', 'rv-tag', `@视频${index + 1}`));
+  top.appendChild(el('span', 'rv-name', `${v.name} · ${fmtSec(v.seconds)}초`));
+  const use = document.createElement('select'); use.className = 'rv-use'; use.setAttribute('aria-label', '쓰임');
+  USES.forEach(u => { const o = document.createElement('option'); o.value = u.id; o.textContent = u.label; use.appendChild(o); });
+  use.value = v.use;
+  use.addEventListener('change', () => { v.use = use.value; changed(); });
+  top.appendChild(use);
+  const x = el('button', 'rv-x', '✕'); x.type = 'button'; x.title = '빼기'; x.setAttribute('aria-label', `@视频${index + 1} 빼기`);
+  x.addEventListener('click', () => remove(v.id));
+  top.appendChild(x);
+  row.appendChild(top);
+  const fields = el('div', 'rv-fields');
+  const field = (key, label, placeholder, width) => {
+    const wrap = el('label', 'rv-field');
+    wrap.appendChild(el('span', '', label));
+    const inp = document.createElement('input'); inp.type = 'text'; inp.value = v[key] || ''; inp.placeholder = placeholder; inp.className = `rv-${key}`;
+    if (width) inp.style.width = width;
+    inp.addEventListener('input', () => { v[key] = inp.value; preview.textContent = lineOf(v, index + 1); changed(false); render(box); });
+    wrap.appendChild(inp);
+    return wrap;
+  };
+  if (v.use === 'free') {
+    const wrap = el('label', 'rv-field rv-wide');
+    wrap.appendChild(el('span', '', '참고할 것 (중국어)'));
+    const area = document.createElement('textarea'); area.rows = 2; area.className = 'rv-text'; area.value = v.text || '';
+    area.placeholder = '예: 镜头 3 中女主的表情参考@视频1';
+    area.addEventListener('input', () => { v.text = area.value; preview.textContent = lineOf(v, index + 1); changed(false); render(box); });
+    wrap.appendChild(area);
+    fields.appendChild(wrap);
+  } else {
+    if (v.use === 'camera') fields.appendChild(field('target', '찍을 것 (바꿀 때)', '예: 一杯咖啡'));
+    if (v.use === 'motion') fields.appendChild(field('target', '누구의 동작', '예: 女主'));
+    fields.appendChild(field('shots', '쓰는 컷', '전체면 비움 · 예: 2', '84px'));
+    fields.appendChild(field('from', '구간 시작(초)', '전체', '60px'));
+    fields.appendChild(field('to', '끝(초)', '', '60px'));
+  }
+  row.appendChild(fields);
+  const ex = el('div', 'rv-ex');
+  ex.appendChild(el('span', '', '따르지 않을 것'));
+  EXCLUDES.forEach(e => {
+    const lab = el('label', 'rv-check');
+    const box2 = document.createElement('input'); box2.type = 'checkbox'; box2.checked = !!v.ex[e.id]; box2.dataset.ex = e.id;
+    box2.addEventListener('change', () => { v.ex[e.id] = box2.checked; changed(); });
+    lab.append(box2, document.createTextNode(` ${e.label}`));
+    ex.appendChild(lab);
+  });
+  row.appendChild(ex);
+  const preview = el('code', 'rv-line', lineOf(v, index + 1));
+  row.appendChild(preview);
+  return row;
+}
+
+/* ---------- 다른 곳과 이어지는 것 (모두 이벤트 — 이 스크립트가 없으면 아무 일도 없다) ---------- */
+/* 대화 📎 로 영상을 붙이면 (Gemini 가 보고 적는 것과 따로) 참고 영상으로도 쓸지 묻는다 — Happy Wan 으로 쓰는 중일 때만 */
+window.addEventListener('seedance:chat-videos', event => {
+  const files = Array.from((event.detail && event.detail.files) || []).filter(kindOf);
+  if (!files.length || !hwTool()) return;
+  files.forEach(file => { if (!offers.some(o => o.file.name === file.name && o.file.size === file.size)) offers.push({ id: `of${++seq}`, file }); });
+  offers = offers.slice(-3);
+  render();
+});
+document.addEventListener('change', event => { if (event.target && event.target.name === 'hfModel') render(); });
+window.addEventListener('seedance:logout', clearAll);
+window.addEventListener('seedance:chat-reset', clearAll);
+
+window.SeedanceRefVideos = {
+  MAX_COUNT, MIN_SEC, MAX_SEC, TOTAL_SEC,
+  list: () => items.map(v => ({ id: v.id, name: v.name, seconds: v.seconds, use: v.use })),
+  count: () => items.length,
+  bindLines, need, check, renumber, payload, render, mp4Seconds, lineOf,
+  add: files => addFiles(files),
+  clear: clearAll,
+};
+render();
+restore();
+})();
+</script>
 
 <!-- ===== 🎞 노래 영상 기획 (음악 탭 안) — 독립 스크립트 (여기서 오류가 나도 음악 탭·자유대화·메이커는 동작) ===== -->
 <script>
@@ -17648,6 +18070,11 @@ function checkReady() {
     const long = texts.map(t => String(t || '')).find(t => t.length > 25000);
     if (long) { go.disabled = true; warn.textContent = `프롬프트가 ${long.length.toLocaleString('ko-KR')}자예요 — Happy Wan은 25,000자까지라 만들 수 없어요. 컷·문장을 줄여 주세요.`; return; }
   }
+  /* 참고 영상(@视频): Happy Wan · 받는 곳 · 붙인 영상 · 한 개 2~45초 · 모두 45초 · 10개 (앞 편 이음 영상 포함) */
+  if (dlg.dataset.mode !== 'finalize') {
+    const rvBlock = refVideoBlock(checked ? checked.value : chosenModel());
+    if (rvBlock) { go.disabled = true; warn.textContent = rvBlock; return; }
+  }
   /* 45초 편을 만들 수 있는 모델이 없다 (Happy Wan 을 모르는 예전 서버 · 도우미) — Seedance 로 보내면 CLI 가 거절한다 */
   if (dlg.dataset.mode === 'parts' && !VIDEO_MODELS.some(modelUsable)) {
     go.disabled = true;
@@ -17950,6 +18377,7 @@ function openConfirm() {
   const startModel = toolModel ? toolModel.id : dlg.dataset.mode === 'new' && Number($('hfDur').value) > DEFAULT_MODEL.max && wan ? wan.id : defaultModelId();
   document.querySelectorAll('input[name="hfModel"]').forEach(input => { input.checked = input.value === startModel; });
   applyModelUI();
+  try { if (window.SeedanceRefVideos) window.SeedanceRefVideos.render(); } catch (e) { /* 참고 영상 칸 없이 */ }
   checkReady();
   updateCost();
   refreshBalance();
@@ -17965,6 +18393,30 @@ let song = null;                 // 붙일 노래 { title, url | file, seconds, 
 let songAudioFor = null;         // 영상 소리를 꺼 둔 노래 — 같은 노래로 다시 그릴 때는 사용자가 고른 소리 값을 두려고
 const partSig = part => { let h = 5381; const s = `${part.seconds}|${part.prompt}`; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return `${part.n}:${h}`; };
 const fmtClock = seconds => { const s = Math.max(0, Math.round(Number(seconds) || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };   // 반올림 먼저 (179.7초 → 3:00)
+/* 참고 영상(@视频)을 받는 곳 — 팀 영상 서버 'ref-video' · PC 도우미 9판 */
+const REF_VIDEO_HELPER = 9;
+function refVideoAllowed() { return helper.server ? Array.isArray(helper.features) && helper.features.includes('ref-video') : Number(helper.version) >= REF_VIDEO_HELPER; }
+function refVideoCount(text) { try { return window.SeedanceRefVideos ? window.SeedanceRefVideos.need(text) : 0; } catch (e) { return 0; } }
+/* 보낼 글마다 { text, prev(앞 편 이음 초) } */
+function refVideoTexts() {
+  const dlg = $('hfConfirm');
+  if (dlg.dataset.mode === 'finalize') return [];
+  if (dlg.dataset.mode === 'parts') return pickedParts().map(part => ({ text: String(part.prompt || ''), prev: chainOn() && part.n > 1 ? PREV_SECONDS : 0 }));
+  return [{ text: dlg.dataset.prompt || '', prev: 0 }];
+}
+/* 글에 참고 영상(@视频N — 앞 편 이음 줄 말고)이 있으면: Happy Wan · 받는 곳 · 붙인 영상 · 공식 한계를 본다. 문제면 글 */
+function refVideoBlock(model) {
+  const rv = window.SeedanceRefVideos;
+  const prevLine = /^@视频1：第\d+段成片的最后\d+秒。/;
+  const texts = refVideoTexts().filter(t => t.text.split('\n').some(line => /@视频\d/.test(line) && !prevLine.test(line)));
+  if (!texts.length) return '';
+  if (!rv) return '글에 참고 영상(@视频)이 있는데 참고 영상 기능을 불러오지 못했어요 — 페이지를 새로 고쳐 주세요.';
+  if (model !== 'happy_wan') return '이 글에는 참고 영상(@视频)이 있어요 — 참고 영상은 Happy Wan만 받아요. Happy Wan을 골라 주세요.';
+  if (!refVideoAllowed()) return helper.server ? '팀 영상 서버가 참고 영상을 아직 받지 못해요 — 관리자에게 서버를 새 판으로 올려 달라고 알려 주세요.' : '참고 영상을 보내려면 새 판 도우미가 필요해요. 설치 파일을 다시 받아 한 번 실행해 주세요.';
+  if ($('hfConfirm').dataset.mode !== 'parts' && currentTask() === 'fl' && refs.length === 2) return '첫·끝 장면 사진과 참고 영상은 함께 보낼 수 없어요 (Happy Wan 한계).';
+  for (const t of texts) { const problem = rv.check(t.text, t.prev); if (problem) return problem; }
+  return '';
+}
 function songAllowed() { return routeMode() === 'server' && !!helper.server && Array.isArray(helper.features) && helper.features.includes('song-ref'); }
 /* 노래 구간을 넣어 마무리한 편이어야 노래를 붙인다 (프롬프트의 音频1 과 짝) */
 function partsHaveSong() { return !!partsPlan && partsPlan.parts.some(part => part.songFrom != null); }
@@ -18315,6 +18767,11 @@ async function generateParts() {
       const body = Object.assign({ model, prompt: adaptPrompt(model, prev ? withPrevLine(text, part.n - 1, PREV_SECONDS) : withoutPrevLine(text)), duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
       if (prev) body.prev = prev;
       if (tune) body.audio = await songClip(tune, songFrom + part.start, part.seconds);
+      if (model === 'happy_wan' && window.SeedanceRefVideos && refVideoCount(body.prompt)) {   // 참고 영상(@视频): 앞 편 영상이 붙으면 @视频2 부터
+        const rv = await window.SeedanceRefVideos.payload(body.prompt, { prevSeconds: prev ? PREV_SECONDS : 0 });
+        body.prompt = rv.text;
+        if (rv.videos.length) body.refVideos = rv.videos;
+      }
       if (mine.session !== session) return;
       if (run.stop) throw Object.assign(new Error('멈췄어요.'), { stopped: true });
       let made;
@@ -18421,6 +18878,7 @@ async function updateCost() {
     if (finalize) { q.set('draft_job_id', dlg.dataset.draftId || ''); return q; }
     if (m.draft && $('hfDraft').checked && !frames) q.set('draft', 'true');
     if (refs.length && (m.draft || !frames)) q.set('images', String(refs.length));   // 첫·끝 장면은 참조 사진이 아니다 (Seedance 는 예전처럼 사진 수로 묻는다)
+    if (m.id === 'happy_wan' && refVideoCount(dlg.dataset.prompt || '')) q.set('videos', String(refVideoCount(dlg.dataset.prompt || '')));   // 참고 영상(@视频)
     return q;
   };
   const ask = q => (q ? call(`/cost?${q}`).then(r => r.credits).catch(() => null) : Promise.resolve(null));
@@ -18459,11 +18917,12 @@ async function updatePartsCost() {
     if (m.draft && !chained && $('hfDraft').checked) q.set('draft', 'true');
     if (refs.length) q.set('images', String(refs.length));
     if (withSong) q.set('songs', '1');
-    if (linked(part)) q.set('videos', '1');
+    const videos = (linked(part) ? 1 : 0) + (m.id === 'happy_wan' ? refVideoCount(part.prompt) : 0);   // 앞 편 영상 + 참고 영상(@视频)
+    if (videos) q.set('videos', String(videos));
     return q;
   };
   const ask = q => call(`/cost?${q}`).then(r => r.credits).catch(() => null);
-  const kindOf = part => `${part.seconds}${linked(part) ? '+v' : ''}`;
+  const kindOf = part => `${part.seconds}${linked(part) ? '+v' : ''}+r${refVideoCount(part.prompt)}`;
   const kinds = Array.from(new Map(picked.map(part => [kindOf(part), part])).values());   // 같은 길이(·참고 영상)는 한 번만 묻는다
   const prices = {};
   const models = VIDEO_MODELS.filter(m => modelAllowed(m) && picked.every(part => part.seconds <= m.max));
@@ -18577,6 +19036,20 @@ async function confirmGenerate() {
     frames: currentTask() === 'fl' && refs.length === 2
   };
   go.disabled = true; go.textContent = refs.length && !finalize ? '사진 올리고 접수하는 중…' : '접수하는 중…';
+  /* 참고 영상(@视频): 글에 있는 만큼 붙이고 번호를 맞춘다 (Happy Wan 만 — checkReady 가 다른 모델은 막았다) */
+  if (!finalize && model === 'happy_wan' && window.SeedanceRefVideos && refVideoCount(body.prompt)) {
+    try {
+      go.textContent = '참고 영상 읽는 중…';
+      const rv = await window.SeedanceRefVideos.payload(body.prompt, { prevSeconds: 0 });
+      body.prompt = rv.text;
+      if (rv.videos.length) body.refVideos = rv.videos;
+      go.textContent = '영상 올리고 접수하는 중…';
+    } catch (error) {
+      $('hfWarn').textContent = String(error.message || error);
+      go.disabled = false; go.textContent = '🎞 만들기';
+      return;
+    }
+  }
   // 완성 알림을 받을 수 있게 처음 한 번만 물어본다 (버튼을 누른 순간이라 브라우저가 허락 창을 띄울 수 있음)
   try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* 무시 */ }
   const text = JSON.stringify(body);
@@ -18618,6 +19091,12 @@ async function confirmGenerate() {
   }
 }
 let pendingCreate = null;   // 서버에서 접수됐는지 모르는 만들기 { sig, id }
+window.addEventListener('seedance:ref-videos', () => {
+  const dlg = $('hfConfirm');
+  if (!dlg || dlg.hidden || createBusy()) return;
+  if (dlg.dataset.mode === 'new' && typeof lastPromptCn === 'string' && lastPromptCn) dlg.dataset.prompt = lastPromptCn;   // 새 @视频 줄이 든 글로
+  checkReady(); updateCost();
+});
 let creating = null;        // 지금 접수하는 중인 만들기 { session } — 다시 누르기를 막는다
 function createBusy() { return !!creating && creating.session === session; }
 // 대화의 「🎞 바로 영상 만들기」 칩, 콘티 탭의 「🎞 이 콘티로 영상 만들기」 (탭끼리는 이벤트로만 이야기)

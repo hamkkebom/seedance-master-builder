@@ -24,7 +24,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 8;   // 8: Happy Wan 모델 (한 번에 45초까지 · 해상도 선택 · 초안 없음)
+const VERSION = 9;   // 9: Happy Wan 참고 영상(@视频N — refVideos: MP4·MOV, 한 개 2~45초 · 모두 45초 · 10개 · 모두 40MB)
+// 8: Happy Wan 모델 (한 번에 45초까지 · 해상도 선택 · 초안 없음)
 // 7: Higgsfield 계정 여러 개 (추가·고르기)
 // 6: 콘티 그림을 영상 참조 사진으로 가져오기(/storyboard/image)
 const PORT = Number(process.env.SEEDANCE_HF_PORT) || 8766;   // 8765는 CLI 로그인이 쓴다
@@ -48,7 +49,9 @@ const RESOLUTIONS = ['480p', '720p', '1080p'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_IMAGES = 9;                      // 참조 사진 (Seedance는 30장까지 받지만 메이커 프롬프트는 图1~图9)
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;  // 한 장 10MB
-const MAX_GEN_BODY = Math.ceil((MAX_IMAGES * MAX_IMAGE_BYTES * 4) / 3) + 256 * 1024;
+const MAX_REF_VIDEOS = 10;                 // 참고 영상 (Happy Wan 공식 한계 — 팀 영상 서버와 같다)
+const MAX_REF_VIDEO_BYTES = 40 * 1024 * 1024;   // 참고 영상 모두 합쳐 40MB
+const MAX_GEN_BODY = Math.ceil((MAX_IMAGES * MAX_IMAGE_BYTES * 4) / 3) + Math.ceil((MAX_REF_VIDEO_BYTES * 4) / 3) + 256 * 1024;
 const TMP_PREFIX = 'seedance-helper-';
 // 도우미가 갑자기 꺼져 남은 참조 사진(얼굴 사진일 수 있음)을 켤 때 지운다 (1시간 지난 것)
 try {
@@ -330,6 +333,57 @@ function saveImages(images) {
     return { paths, cleanup };
   } catch (e) { cleanup(); throw e; }
 }
+// MP4 · MOV 길이(초) — 맨 위 상자에서 moov → mvhd 의 timescale · duration (영상을 풀지 않는다). 못 읽으면 null
+function mp4Seconds(buf) {
+  const len = buf.length;
+  const type = (at) => buf.toString('latin1', at, at + 4);
+  const sizeAt = (at) => { const s = buf.readUInt32BE(at); if (s === 1) return at + 16 <= len ? buf.readUInt32BE(at + 8) * 2 ** 32 + buf.readUInt32BE(at + 12) : -1; return s === 0 ? len - at : s; };
+  const find = (from, to, name) => {
+    for (let at = from; at + 8 <= to;) {
+      const size = sizeAt(at);
+      if (size < 8 || at + size > to) return null;
+      if (type(at + 4) === name) return { at, size, body: at + (buf.readUInt32BE(at) === 1 ? 16 : 8) };
+      at += size;
+    }
+    return null;
+  };
+  if (len < 16 || !['ftyp', 'moov', 'wide', 'free', 'skip', 'mdat'].includes(type(4))) return null;
+  const moov = find(0, len, 'moov');
+  const mvhd = moov && find(moov.body, moov.at + moov.size, 'mvhd');
+  if (!mvhd || mvhd.body + 32 > len) return null;
+  const v1 = buf[mvhd.body] === 1;
+  const scale = buf.readUInt32BE(mvhd.body + (v1 ? 20 : 12));
+  const dur = v1 ? buf.readUInt32BE(mvhd.body + 24) * 2 ** 32 + buf.readUInt32BE(mvhd.body + 28) : buf.readUInt32BE(mvhd.body + 16);
+  return scale > 0 && dur > 0 ? dur / scale : null;
+}
+// 메이커가 보낸 참고 영상(data URL, Happy Wan @视频N)을 임시 폴더에 둔다 → CLI 가 올린다(--video-references) → 끝나면 지운다.
+// 팀 영상 서버의 saveRefVideos 와 같은 검사 · 같은 문장 (공식 API: 한 개 2~45초 · 모두 45초 이하 · 10개까지)
+function saveRefVideos(list) {
+  const none = { paths: [], cleanup() {} };
+  if (list === undefined || list === null || list === '' || (Array.isArray(list) && !list.length)) return none;
+  const bad = (status, text) => Object.assign(new Error(text), { status });
+  if (!Array.isArray(list)) throw bad(400, '참고 영상은 MP4·MOV만 보낼 수 있어요.');
+  if (list.length > MAX_REF_VIDEOS) throw bad(400, `참고 영상은 ${MAX_REF_VIDEOS}개까지예요.`);
+  let bytes = 0, seconds = 0;
+  const files = list.map((src) => {
+    const m = typeof src === 'string' ? /^data:video\/(mp4|quicktime);base64,([A-Za-z0-9+/=]+)$/.exec(src) : null;
+    if (!m) throw bad(400, '참고 영상은 MP4·MOV만 보낼 수 있어요.');
+    const buf = Buffer.from(m[2], 'base64');
+    bytes += buf.length;
+    if (!buf.length || bytes > MAX_REF_VIDEO_BYTES) throw bad(413, '참고 영상은 모두 합쳐 40MB까지예요.');
+    const s = mp4Seconds(buf);
+    if (!s) throw bad(400, '참고 영상 파일이 올바르지 않아요 (길이를 읽지 못했어요).');
+    if (s < 2 || s > 45.05) throw bad(400, '참고 영상은 한 개 2~45초여야 합니다.');
+    seconds += s;
+    if (seconds > 45.05) throw bad(400, '참고 영상은 모두 합쳐 45초까지예요.');
+    return { buf, ext: m[1] === 'quicktime' ? 'mov' : 'mp4' };
+  });
+  const dir = mkdtempSync(join(tmpdir(), TMP_PREFIX));
+  const cleanup = () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* 다음에 지워짐 */ } };
+  try {
+    return { paths: files.map((f, i) => { const file = join(dir, `video${i + 1}.${f.ext}`); writeFileSync(file, f.buf, { flag: 'wx' }); return file; }), cleanup };
+  } catch (e) { cleanup(); throw e; }
+}
 async function getJob(id) {
   const r = await runCli(['generate', 'get', id], 30000);
   const j = parseJson(r.out);
@@ -504,7 +558,9 @@ const server = http.createServer(async (req, res) => {
       const fromDraft = String(q.get('draft_job_id') || '');
       if (fromDraft && seed) { if (!UUID.test(fromDraft)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors); extra.push('--draft=false', `--draft_job_id=${fromDraft}`); }
       const refs = Math.min(MAX_IMAGES, Math.max(0, Math.round(Number(q.get('images')) || 0)));
-      if (refs) { if (seed) extra.push('--mode=omni_reference'); for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`); }
+      const clips = model !== 'happy_wan' ? 0 : Math.min(MAX_REF_VIDEOS, Math.max(0, Math.round(Number(q.get('videos')) || 0)));   // 참고 영상은 Happy Wan 만 (팀 영상 서버와 같은 자리 번호)
+      if (refs || clips) { if (seed) extra.push('--mode=omni_reference'); for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`); }
+      for (let i = 0; i < clips; i++) extra.push(`--video-references=00000000-0000-4000-8000-${String(MAX_IMAGES + 1 + i).padStart(12, '0')}`);
       const r = await runCli(['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
         `--resolution=${magi ? '1080p' : resolution}`, `--generate_audio=${q.get('generate_audio') !== 'false'}`, ...extra], 30000);
       const j = parseJson(r.out);
@@ -530,7 +586,7 @@ const server = http.createServer(async (req, res) => {
         const dp = (draftJob && draftJob.params) || {};
         if (!draftJob || !String(draftJob.job_type || '').startsWith('seedance') || !(dp.draft === true || dp.draft === 'true')) return send(res, 400, { error: '확정할 초안을 찾지 못했어요.' }, cors);
         if (String(draftJob.status) !== 'completed') return send(res, 409, { error: '초안이 다 만들어진 뒤에 확정할 수 있어요.' }, cors);
-        b = { ...b, prompt: dp.prompt, duration: dp.duration, aspect_ratio: dp.aspect_ratio, generate_audio: dp.generate_audio !== false && dp.generate_audio !== 'False', images: [] };
+        b = { ...b, prompt: dp.prompt, duration: dp.duration, aspect_ratio: dp.aspect_ratio, generate_audio: dp.generate_audio !== false && dp.generate_audio !== 'False', images: [], refVideos: null };
       }
       const model = fromDraft ? MODEL : pickModel(b.model);   // 초안 확정은 Seedance만
       const magi = model === 'magi_2', seed = model === MODEL;
@@ -553,6 +609,14 @@ const server = http.createServer(async (req, res) => {
       try { saved = saveImages(b.images); } catch (e) { return send(res, e.status || 400, { error: e.message }, cors); }
       const refIds = draftJob ? mediaIds(draftJob.params || {}) : [];
       const refs = [...saved.paths, ...refIds];
+      // 참고 영상 (Happy Wan @视频N) — Happy Wan 만 · 첫·끝 장면 사진과는 함께 못 쓴다 (공식: first_frame/last_frame 与 reference_* 互斥)
+      let reels;
+      try {
+        const sentRefs = b.refVideos !== undefined && b.refVideos !== null && b.refVideos !== '' && !(Array.isArray(b.refVideos) && !b.refVideos.length);
+        if (sentRefs && model !== 'happy_wan') throw Object.assign(new Error('참고 영상은 Happy Wan만 받아요.'), { status: 400 });
+        if (sentRefs && b.frames === true && saved.paths.length === 2 && !refIds.length) throw Object.assign(new Error('Happy Wan은 첫 장면·끝 장면 사진과 참고 영상을 함께 쓸 수 없어요.'), { status: 400 });
+        reels = saveRefVideos(sentRefs ? b.refVideos : null);
+      } catch (e) { saved.cleanup(); return send(res, e.status || 400, { error: e.message }, cors); }
       creating = true;
       try {
         // CLI가 접수했는지 모를 때도 한도에는 센다 (크레딧 쪽으로 안전하게). 기록을 못 남기면 만들지 않는다
@@ -564,6 +628,7 @@ const server = http.createServer(async (req, res) => {
           if (seed) args.push('--mode=omni_reference');
           args.push(`--start-image=${saved.paths[0]}`, `--end-image=${saved.paths[1]}`);
         } else if (refs.length) { if (seed) args.push('--mode=omni_reference'); refs.forEach((ref) => args.push(`--image-references=${ref}`)); }
+        reels.paths.forEach((ref) => args.push(`--video-references=${ref}`));   // 참고 영상 — 보낸 차례 = @视频1 · @视频2 …
         if (draft) args.push('--draft=true');
         if (fromDraft) args.push('--draft=false', `--draft_job_id=${fromDraft}`);
         const r = await runCli(args, 180000);   // 사진을 올리는 시간까지
@@ -571,9 +636,9 @@ const server = http.createServer(async (req, res) => {
         const first = Array.isArray(j) ? j[0] : (j && (j.jobs ? j.jobs[0] : j));
         const id = (first && (first.id || first.job_id)) || ((r.out.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [])[0]);
         if (r.code !== 0 || !id) { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
-        console.log(`[${new Date().toLocaleTimeString()}] 생성 접수 ${id} (${magi ? 'MAGI-2' : seed ? 'Seedance 2.5' : 'Happy Wan'} · ${duration}초 · ${aspect} · ${resolution}${draft ? ' · 초안' : ''}${fromDraft ? ' · 초안 확정' : ''}${refs.length ? ` · 사진 ${refs.length}장` : ''})`);
+        console.log(`[${new Date().toLocaleTimeString()}] 생성 접수 ${id} (${magi ? 'MAGI-2' : seed ? 'Seedance 2.5' : 'Happy Wan'} · ${duration}초 · ${aspect} · ${resolution}${draft ? ' · 초안' : ''}${fromDraft ? ' · 초안 확정' : ''}${refs.length ? ` · 사진 ${refs.length}장` : ''}${reels.paths.length ? ` · 참고 영상 ${reels.paths.length}개` : ''})`);
         return send(res, 200, { id: String(id), status: (first && first.status) || 'queued' }, cors);
-      } finally { creating = false; saved.cleanup(); }
+      } finally { creating = false; saved.cleanup(); reels.cleanup(); }
     }
     /* ---------- 콘티(스토리보드) ---------- */
     // 내가 만든 콘티 그림을 받아 data URL로 돌려준다 → 메이커가 영상의 참조 사진(图N)으로 넣는다.

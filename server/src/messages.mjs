@@ -104,6 +104,14 @@ export const INPUT = Object.freeze({
   prev_missing: '앞 편 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
   prev_pending: '앞 편 영상이 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 보내 주세요.',
   prev_frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 앞 편 영상을 함께 쓸 수 없어요.',
+  // 참고 영상 (Happy Wan @视频N — 도우미 9판도 같은 문장)
+  ref_video_type: '참고 영상은 MP4·MOV만 보낼 수 있어요.',
+  ref_video_size: '참고 영상은 모두 합쳐 40MB까지예요.',
+  ref_video_broken: '참고 영상 파일이 올바르지 않아요 (길이를 읽지 못했어요).',
+  ref_video_length: '참고 영상은 한 개 2~45초여야 합니다.',
+  ref_video_total: '참고 영상은 모두 합쳐 45초까지예요.',
+  ref_video_model: '참고 영상은 Happy Wan만 받아요.',
+  ref_video_frames: 'Happy Wan은 첫 장면·끝 장면 사진과 참고 영상을 함께 쓸 수 없어요.',
   // 목소리 바꾸기 (서버에만 있는 길)
   voice_id: '원본 영상 번호가 올바르지 않습니다.',
   voice_missing: '원본 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
@@ -112,6 +120,7 @@ export const INPUT = Object.freeze({
   voice_audio_pending: '새 목소리가 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 눌러 주세요.',
 });
 export const photoCountText = (max) => `참조 사진은 ${max}장까지예요.`;
+export const refVideoCountText = (max) => `참고 영상은 ${max}개까지예요.`;
 
 // 관리자용 한 줄 처방 — /diag 에만 나온다 (README의 같은 번호 절을 가리킨다)
 export const FIXES = Object.freeze({
