@@ -7743,7 +7743,7 @@ try {
     "timeweather.storm": "stormy day, dim, violent rain",
     "cutprinciple.apply": "Every stage is an independent scene that does not overlap with the previous shot. When the scene changes, background, costume, props and character positions all clearly change, and people or props from the previous shot do not carry over. On each transition (hard cut or cross dissolve) the picture is cleanly replaced by the new scene",
     "cutprinciple.strong": "Every stage is a completely independent picture; people and props never carry over across a cut. Background, lighting and costume are clearly replaced at each transition. Passages that need continuous action (seamless) explicitly call for a smooth generative transition, and all other shots stay fully separate",
-    "cambody.tripod": "Camera setup: fixed on a desktop tripod, eye level, only the faintest breathing movement; the picture looks like a real interview recording rather than operated by a cinematographer",
+    "cambody.tripod": "Camera setup: fixed on a desktop tripod, eye level, only the faintest breathing movement; the picture looks like a real recording rather than operated by a cinematographer",
     "cambody.selfie": "Camera setup: the person holds a phone at arm's length and films with the front camera; keep slight handheld shake and one occasional focus breath, slight wide-angle distortion up close, the picture always looks filmed by the person",
     "cambody.camcorder": "Camera setup: shot on a home digital camcorder, occasional slight zoom, natural exposure drift, light digital noise",
     "cambody.gimbal": "Camera setup: the operator follows with a handheld stabiliser, smooth and steady movement with only the slight rise and fall of walking",
@@ -8228,7 +8228,9 @@ try {
       const tag = lineLang(d.text), gloss = tag === 'English' ? '' : glossCache.get(`en\u0001${d.text}`);
       if (!gloss && tag !== 'English') missingGloss.push(d.text);
       if (d.delivery) usedDirection = true;
-      const direction = d.delivery ? ` [${d.delivery.replace(/[\[\]]/g, '')}${VOCAL.test(d.delivery) ? '' : '; speaking'}]` : '';
+      /* 속마음은 소리 내어 말하지 않는다 — 발성 자리(speaking)를 비운다 (공식 가이드: The character doesn't speak aloud) */
+      const how = d.delivery ? d.delivery.replace(/[\[\]]/g, '') : '', quiet = d.inner ? how.replace(/(?:^|[;,])\s*speaking(?: aloud)?\s*$/i, '') : how;
+      const direction = quiet ? ` [${quiet}${d.inner || VOCAL.test(quiet) ? '' : '; speaking'}]` : '';
       const line = `: "${d.text}"${gloss ? ` (${gloss}).` : ''}`;
       const narrator = d.who && !/^(the )?(narrat|voice-?over|VO\b|off-screen)/i.test(d.who) ? `, ${d.who}` : '';
       if (d.inner) return `${d.who ? `${cap(d.who)}, inner` : 'Inner'} monologue (${tag})${direction}${line}${subLine(d)}`;
@@ -8240,7 +8242,9 @@ try {
 
     /* ---- 효과음 { } · 그 사람의 말 아닌 소리 "< >" ---- */
     const soundNames = Array.from(new Set(people.map(p => p.name).concat(speakerNames, (f.subjects || []).map(s => ascii(s.name)), subjectName ? [subjectName] : []))).filter(n => n && !together(n)).sort((a, b) => b.length - a.length);
-    const sole = soundNames.length === 1 && roleCount <= 1 ? soundNames[0] : '';
+    /* 나레이션만 하는 목소리는 화면에 없다 — 화면 속 사람의 숨·웃음에 그 이름을 붙이지 않는다 (2026-12-17 실제 시험: 남자의 숨이 할머니 나레이터의 숨이 됐다) */
+    const offScreen = n => { const own = cuts.filter(c => c.dialog && c.dialog.who && cap(c.dialog.who) === cap(n)); return own.length > 0 && own.every(c => c.dialog.narration && !c.dialog.inner); };
+    const sole = soundNames.length === 1 && roleCount <= 1 && !offScreen(soundNames[0]) ? soundNames[0] : '';
     const NONVERBAL = /\b(laugh|chuckl|giggl|exhal|inhal|sigh|pant|gasp|breath|hiccup|sniff|sob|whimper|cry|cries|cough|swallow|gulp|yawn|groan|moan)/i;
     const cutSound = sfx => {
       const t = ascii(sfx);
@@ -8281,7 +8285,9 @@ try {
       const time = c.slot ? (() => { const [a, b] = c.slot.split('-').map(Number); return ` (${clock(a)}–${clock(b)})`; })() : '';
       const head = [c.arc, c.angle, c.cam].filter(Boolean).join(', ');
       const s = cutSound(c.sfx || c.songSfx), hr = c.handsRaw;
-      const hands = !hr || overlap(hr, c.scene) >= 0.6 ? '' : `, ${low(hr)}${c.spoken && /^\w+ing\b/i.test(hr) && !SPEAKS.test(c.scene) && !ORDERED.test(c.scene) ? ' while speaking' : ''}`;
+      /* 사람이 둘 이상이면 손 동작의 주인을 밝힌다 — 「청년이 고개를 든다, 빗자루를 쥔 채」는 청년이 빗자루를 든 것으로 읽힌다 */
+      const doer = c.spoken && roleCount >= 2 && c.dialog && c.dialog.who && !together(c.dialog.who) && /^\w+ing\b/i.test(hr || '') ? `with ${/^[a-z]/.test(c.dialog.who) && !/^(the|a|an) /.test(c.dialog.who) ? 'the ' : ''}${c.dialog.who} ` : '';
+      const hands = !hr || overlap(hr, c.scene) >= 0.6 ? '' : `, ${doer}${low(hr)}${c.spoken && /^\w+ing\b/i.test(hr) && !SPEAKS.test(c.scene) && !ORDERED.test(c.scene) ? ' while speaking' : ''}`;
       let hook = '';
       if (i === 0 && f.hook) { if (overlap(f.hook, c.scene) < 0.4) hook = `${cap(end(f.hook))}.`; else droppedHook = true; }
       const light = !c.light ? '' : /^the (light|lighting|lamp|sun|glow)\b/i.test(c.light) ? `${cap(c.light)}.` : `Lighting: ${low(c.light)}.`;
@@ -8375,7 +8381,12 @@ try {
     if (droppedHook) notes.push('형식 메모 — 여는 장면(hook)이 1번 컷 장면과 같아 따로 쓰지 않았어요.');
     if (contentInput.ending && cuts[last] && !cuts[last].ending) notes.push('형식 메모 — 끝 장면(ending)이 마지막 컷 장면과 같아 덧붙이지 않았어요.');
     const noBgm = f.noMusic ? 'No BGM, keep the ambient and action sounds' : '';
-    const control = [...sound, cap(mix), f.camBody ? pick('cambody') : '', f.cutLine ? pick('cutprinciple') : '', textHw,
+    /* 우선순위는 「컷에 쓴 움직임 > 카메라 몸체」(CAM_WRITING_RULE). 「삼각대 고정」과 「따라가며 찍기」가 한 글에 있으면 모델이 어느 쪽도 못 따른다
+       → 컷 움직임을 살리고 몸체 문장을 빼며, 뺐다고 알린다 (2026-12-17 실제 시험) */
+    const BODY_CLASH = { tripod: /\b(track(s|ing)?|follow(s|ing)?|orbit(s|ing)?|pan(s|ning)?|tilt(s|ing)?|crane|dolly|aerial|handheld)\b/i, selfie: NATURAL_CHECKS_EN.bodyMove.selfie, drone: NATURAL_CHECKS_EN.bodyMove.drone };
+    const bodyKey = sel('cambody')[0], clashCuts = f.camBody && BODY_CLASH[bodyKey] ? contentInput.timeline.slice(0, cuts.length).map((t, i) => (t && t.cam && BODY_CLASH[bodyKey].test(t.cam) ? i + 1 : 0)).filter(Boolean) : [];
+    if (clashCuts.length) notes.push(`${clashCuts.join('·')}번 컷에 적은 카메라 움직임이 카메라 몸체(${AXES.find(a => a.id === 'cambody').options.find(o => o.k === bodyKey).label.split(' — ')[0]})와 맞지 않아, 컷 움직임을 살리고 몸체 문장은 뺐어요. 몸체를 지키려면 그 컷의 카메라 칸을 바꿔 주세요.`);
+    const control = [...sound, cap(mix), f.camBody && !clashCuts.length ? pick('cambody') : '', f.cutLine ? pick('cutprinciple') : '', textHw,
       f.textgen === 'none' ? (saysNoText ? '' : 'No subtitles or added on-screen text') : textHw ? 'Apart from the text above, no other text or subtitles' : '',
       noBgm || (f.negAudioLine ? cap(pick('negaudio')) : ''), styleExclude ? `Avoid these styles: ${styleExclude.replace(/;/g, ',')}` : '', cap(constraint),
       keepLook ? "Keep every character's appearance consistent throughout" : '',
@@ -10176,6 +10187,16 @@ async function sendChatMessage(presetText) {
     const suggestions = payload && Array.isArray(payload.suggestions)
       ? payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 4)
       : [];
+    /* 컷까지 짜 놓고 기획 카드(plan)를 빠뜨린 답 — 카드가 없으면 「마무리」 단추가 뜨지 않아 막힌다 (2026-12-17 실제 시험: 1분 기획). 카드만 한 번 더 받는다 */
+    if (payload && !chatPlan && !isPlainObject(payload.plan) && /\d\s*컷/.test(reply)) {
+      setAIStatus('loading', '기획 카드가 빠져서 한 번 더 받고 있습니다...');
+      try {
+        const ask = '방금 답에 plan이 빠졌다. 지금까지 정한 기획 전체를 plan에 담아 정해진 JSON 형식으로 다시 답해라. 새로 바꾸거나 더하지 말고 이미 정한 길이·컷·대사·소리를 그대로 옮긴다.';
+        const again = parseAIJson((await callDeepSeek(credentials.apiKey, credentials.model, chatApiMessages().concat(
+          { role: 'assistant', content: JSON.stringify({ reply }) }, { role: 'user', content: ask }), { effort: 'none', temperature: 0.3, maxTokens: 16000 })).trim()).value;
+        if (isPlainObject(again) && isPlainObject(again.plan)) payload.plan = again.plan;
+      } catch (error) { console.warn('[자유대화] 기획 카드를 다시 받지 못함:', error && error.name); }
+    }
     if (payload) {
       chatPlan = normalizePlanCard(payload.plan, chatPlan);
       const overrides = isPlainObject(payload.plan) && Array.isArray(payload.plan.overrides) ? payload.plan.overrides : [];
@@ -13590,10 +13611,10 @@ const imageTag = (text, n) => `${textIsEnglish(text) ? '@Image' : '@图片'}${n}
 const videoTag = (text, n) => `${textIsEnglish(text) ? '@Video' : '@视频'}${n}`;
 const WRITER_RULES_EN = [
   '너는 Happy Wan 영상 생성 모델에 넣을 프롬프트의 재료를 영어로 쓴다(대사만 원문 그대로). 입력은 영상 한 편(45초 이하)의 이야기와 샷 목록, 그 편에 나오는 재료(인물·소품·장소)다. json 객체 하나만 출력한다.',
-  '{"grade":"","arc":"","scene":"","aesthetic":"","refs":[{"name":"","en":"","look":""}],"absent":[""],"camera":"","continues":true,"lang":"","speech":"","overall":"","shots":[{"from":0,"to":5,"cut":"","text":""}],"meanings":{"L1":""},"sfx":"","music":"","subtitle":""}',
+  '{"grade":"","arc":"","scene":"","aesthetic":"","refs":[{"name":"","en":"","look":""}],"absent":[""],"camera":"","continues":true,"lang":"","speech":"","overall":"","shots":[{"from":0,"to":5,"cut":"","text":""}],"meanings":{"L1":""},"sfx":"","music":"","mix":"","subtitle":""}',
   '- subtitle: 자막·화면 글자를 사용자가 정했을 때만 — 원하면 그 내용(예: "Korean subtitles appear at the bottom of the screen, matching the lines word for word"), 빼라고 했으면 "no subtitles"; 말이 없으면 빈 칸 (늘 붙이지 않는다). 자막 언어가 대사 언어와 다른 줄이 있으면 word for word라고 쓰지 말고 번역 자막이라고 쓰며(예: "Korean subtitles at the bottom of the screen, Korean lines word for word, lines in other languages shown as a Korean translation"), 그 줄이 있는 shots[].text 의 대사 뒤에 실제 자막 글을 Subtitle at the bottom of the screen: "…" 로 적는다 (대화 탭과 같게).',
   '[사용자 뜻이 먼저] 입력의 기획·이야기·샷·재료에 적힌 사용자의 연출(카메라, 전환, 언어·억양, 말소리, 끝맺음, 화면 속 글자 등)을 그대로 따른다. 입력에 없는 설정을 덧붙이지 않는다. 아래 예시는 쓰는 방법일 뿐이다 — 예시의 장면·물건·말을 끌어오지 않는다.',
-  '[사용자가 대화에서 한 말] 입력에 이 칸이 있으면 거기서 음악(악기·분위기·없음)·효과음·카메라·전환·자막 부탁을 찾아 music·sfx·camera·cut·subtitle에 그대로 반영한다. 나중에 한 말이 먼저이고, 이야기·샷·재료와 어긋나는 옛말은 따르지 않는다. 다른 편에만 해당하는 부탁은 쓰지 않는다.',
+  '[사용자가 대화에서 한 말] 입력에 이 칸이 있으면 거기서 음악(악기·분위기·없음)·효과음·카메라·전환·자막·나레이션 부탁을 찾아 music·sfx·mix·camera·cut·subtitle·speech에 그대로 반영한다. 빼 달라고 한 것은 빠뜨리지 말고 영어로 적는다(나레이션을 빼라고 했으면 speech에 "no narration"). 나중에 한 말이 먼저이고, 이야기·샷·재료와 어긋나는 옛말은 따르지 않는다. 다른 편에만 해당하는 부탁은 쓰지 않는다.',
   '- 영어로 쓰는 칸에는 한국어를 남기지 않는다. 화면에 보이는 글자와 대사만 원문 그대로 두고 " " 로 감싼다.',
   '- grade: 영상 종류 한 구절 — 길이와 입력 look(그림체)을 그대로(예: "A 30-second realistic documentary short", "A 20-second hand-painted watercolour animation", "A 15-second stop-motion clay animation"). 화면 비율은 쓰지 않는다.',
   '- overall: 이 편의 핵심 사건 한 구절(마침표 없이, 소문자로 시작). arc: 이 편의 전체 톤 한 구절(감정 흐름이 없는 영상이면 흐름). 메이커가 grade·overall·arc를 한 문장 Overview로 잇는다.',
@@ -13605,11 +13626,12 @@ const WRITER_RULES_EN = [
   '- lang: 대사 언어를 영어로(예: "Korean", "English", "Korean with a Gyeongsang accent"). 이야기·재료 voice에 다른 언어·억양이 적혀 있으면 그것, 없으면 대사가 쓰인 언어. 대사가 없으면 빈 칸. speech: 말소리 연출이 이야기에 있을 때만 한 구절(예: "the whole room shouts this line in unison", "the narration is an off-screen voice", "she lowers her voice"). 없으면 빈 칸.',
   '- shots: 입력의 샷과 같은 수, 같은 시간(이어 붙은 시간 그대로). cut은 앞 샷에서 넘어오는 방법을 짧은 영어로 — 사용자가 정한 전환이 있으면 그것(예: "hard cut", "cross dissolve", "match cut", "fade through black", "whip pan"). 정해진 것이 없으면 이야기에 맞게 고르고, 시간이 흐른 곳은 cross dissolve가 기본안이다.',
   '- shots의 text 차례는 주체 → 행동 → 카메라 → 소리: 누가(위치·방향·시선·누구 손의 물건) 무엇을 하는지(시작 상태 → 동작 순서 → 계기 → 보이는 결과), 그다음 카메라(사용자가 적은 연출이 있으면 그대로, 없으면 최소 화면 크기+움직임만 — 구도·렌즈 용어를 지어내지 않는다), 끝에 그 샷의 대사·효과음. 감정은 형용사가 아니라 처지·의도와 보이는 반응 한두 개(눈을 피한다, 침을 삼킨다). 수량과 등장 시점을 분명히("only one box, and it appears only in this shot"). 위치는 문·탁자·창 같은 고정된 물건을 기준으로. 소리가 없어야 하는 샷은 "completely silent, no voices".',
-  '- 대사: `이름 (언어) [감정과 세기; 말투와 의도; 빠르기; 크기; speaking]: "{L1}"` 꼴로 쓰고, 대사 글자 대신 입력에 붙은 번호표({L1}, {L2} …)를 그대로 넣는다. 이름은 refs의 en과 같게, 재료에 없는 사람이면 그 사람을 영어로 부른다. 번호표는 하나도 빠뜨리지 않고 한 번씩만 쓴다. 대사를 번역하거나 고쳐 쓰지 않는다. 화면 밖 목소리는 `이름, inner monologue (언어)` 또는 `Voiceover (VO, 언어)` — 입을 맞추지 않는다. 숨·웃음 같은 말 아닌 소리는 "<sigh>"처럼.',
+  '- 대사: `이름 (언어) [감정과 세기; 말투와 의도; 빠르기; 크기; speaking]: "{L1}"` 꼴로 쓰고, 대사 글자 대신 입력에 붙은 번호표({L1}, {L2} …)를 그대로 넣는다. 이름은 refs의 en과 같게, 재료에 없는 사람이면 그 사람을 영어로 부른다. 번호표는 하나도 빠뜨리지 않고 한 번씩만 쓴다. 대사를 번역하거나 고쳐 쓰지 않는다. 화면 밖 목소리는 `이름, inner monologue (언어)` 또는 `Voiceover (VO, 언어)` — 입을 맞추지 않고, 속마음의 대괄호에는 speaking을 쓰지 않는다. 숨·웃음 같은 말 아닌 소리는 "<sigh>"처럼.',
   '- meanings: 번호표마다 그 대사의 뜻을 짧은 영어로(예: "L1" 열쇠에 뜻 하나). 누가 누구에게 어떤 장면에서 하는 말인지 보고 장면에 맞는 뜻을 고른다 — 같은 말도 장면에 따라 뜻이 다르다. 영어 대사는 빼고, 모델이 소리 내어 읽을 말이 아니라 뜻풀이다. 번역만 한 구절로 — 설명이나 다른 말로 풀어 덧붙이지 않는다.',
   '- 문·창·차처럼 안팎이 나뉘는 샷은 인물마다 어느 쪽(inside / outside)에 있는지, 누가 열고 누가 들어가는지, 화면이 어느 쪽에서 보는지 못 박고, 하지 않는 움직임도 쓴다(예: "the owner opens the door from inside, the guest stands in the hallway outside and does not step in").',
   '- 끝맺음은 이야기를 따른다 — 마지막 샷에 정해진 구도·멈춤을 덧붙이지 않는다.',
-  '- sfx: 효과음의 출처와 나는 때 한두 구절(정할 것이 없으면 빈 칸). 효과음 이름은 {doorbell}처럼 { }로 감싼다 — < >는 대사 " " 안의 말 아닌 소리에만. music: 배경음악의 스타일·분위기·악기와 들고 나는 때 한 구절(음악이 없어야 하면 "no background music"과 남길 소리, 정할 것이 없으면 빈 칸). 효과음과 배경음악은 자유롭게 넣어도 된다.'
+  '- sfx: 효과음의 출처와 나는 때 한두 구절(정할 것이 없으면 빈 칸). 효과음 이름은 {doorbell}처럼 { }로 감싼다 — < >는 대사 " " 안의 말 아닌 소리에만. music: 배경음악의 스타일·분위기·악기와 들고 나는 때 한 구절(음악이 없어야 하면 "no background music"과 남길 소리, 정할 것이 없으면 빈 칸). 효과음과 배경음악은 자유롭게 넣어도 된다.',
+  '- mix: 대사·효과음·음악 가운데 둘 이상이 함께 들리는 편에서 무엇이 앞서고 무엇이 뒤인지 영어 한 구절(예: "dialogue clear in front, the music quieter than the voices"). 사용자가 또렷하게·작게 해 달라고 한 소리가 있으면 그대로 따른다. 이 편에 없는 소리는 적지 않고, 소리가 하나뿐이면 빈 칸.'
 ].join('\n');
 function assemblePromptEn(part, out) {
   const issues = [];
@@ -13655,7 +13677,9 @@ function assemblePromptEn(part, out) {
   const rename = text => String(text || '').split(/("[^"\n]*")/).map(piece => (piece.startsWith('"') ? piece : renames.reduce((t, [a, b]) => t.split(a).join(b), piece))).join('');
   let body = braceSfx(rename(shots.map((shot, i) => `Shot ${i + 1} (${clock(shot.from)}–${clock(shot.to)}): ${i > 0 && cutHere(shot.cut) ? cutLine(shot.cut) : ''}${cap(shot.text)}`).join('\n')));
   /* 대사의 [ … ] 끝은 대화 탭과 같게 발성 종류로 맺는다 */
-  body = body.replace(/\[([^\]\n]+)\]/g, (all, x) => { const t = x.replace(/[.;,\s]+$/, ''); return `[${t}${/\b(speaking|shouting|singing|whispering|murmuring|muttering|calling out|asking|answering|reading( aloud)?|narrating)$/i.test(t) ? '' : '; speaking'}]`; });
+  body = body.replace(/\[([^\]\n]+)\]/g, (all, x, at, whole) => { const t = x.replace(/[.;,\s]+$/, '');
+    if (/inner monologue[^"\n[\]]{0,60}$/i.test(whole.slice(0, at))) return `[${t.replace(/[;,]\s*speaking(?: aloud)?$/i, '')}]`;   // 속마음은 소리 내어 말하지 않는다
+    return `[${t}${/\b(speaking|shouting|singing|whispering|murmuring|muttering|calling out|asking|answering|reading( aloud)?|narrating)$/i.test(t) ? '' : '; speaking'}]`; });
   /* 문장 첫머리에 온 말하는 사람 이름은 대문자로 */
   body = body.replace(/([.}!?"] )([a-z])(?=[^.:"{}[\]()\n]{0,60} \([A-Z][^()\n]*\) ?(?:\[|:))/g, (all, lead, ch) => lead + ch.toUpperCase());
   const meanings = isObj(out.meanings) ? out.meanings : {};
@@ -13690,8 +13714,9 @@ function assemblePromptEn(part, out) {
   }).map(decap);
   const sceneText = [scene, ...placeBits].filter(Boolean).join(', ');
   const control = [
-    lines.length ? `All dialogue is spoken in ${lang}, word for word as written${speech ? `, ${decap(speech)}` : ''}` : 'No dialogue',
+    lines.length ? `All dialogue is spoken in ${lang}, word for word as written${speech ? `, ${decap(speech)}` : ''}` : `No dialogue${/^no\b/i.test(speech) ? `, ${decap(speech)}` : ''}`,
     sfx ? `Sound effects: ${decap(sfx)}` : '', music ? (/^no\b/i.test(music) ? cap(music) : `Music: ${decap(music)}`) : '',
+    cap(rename(clause(txt(out.mix, 600)))),
     camera ? `Camera: ${decap(camera)}, following the camera work written in the shots` : '',
     cap(subtitle),
     absent.length ? `Do not show: ${absent.map(decap).join(', ')}` : '',

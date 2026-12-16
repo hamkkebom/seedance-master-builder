@@ -246,6 +246,87 @@ test('콘티 탭: 영어 글 — 첨부 줄 · 장면에 맞는 뜻풀이 · 이
   expect(out.lost.issues.join()).toContain('빠졌어요');
 });
 
+/* 2026-12-17 공식 가이드 대조에서 나온 세 가지 */
+test('속마음 지문에는 speaking 을 붙이지 않는다 — 대화 탭 · 콘티 탭 (소리 내어 하는 말에는 그대로 붙는다)', async ({ page }) => {
+  await openBoard(page);
+  const board = await page.evaluate(mats => {
+    const t = window.__sbTest;
+    const part = { no: 1, title: 'x', story: 'x', sec: 8, uses: ['순자'], shots: [{ from: 0, to: 4, what: 'a', says: [{ who: '순자', text: '숨 쉬어.' }] }, { from: 4, to: 8, what: 'b', says: [{ who: '순자', text: '갑니다!' }] }] };
+    t.set({ step: 5, view: 5, brief: { what: 'x', look: '실사', ratio: '16:9', total: 8, count: 1 }, parts: [part], mats });
+    const out = { grade: 'An 8-second short', overall: 'Sunja calls out', arc: 'tense', scene: 'a market', refs: [{ name: '순자', en: 'Sunja', look: 'a Korean woman' }], meanings: {}, speech: 'no narration', mix: 'dialogue clear in front, the music quieter than the voices',
+      shots: [{ from: 0, to: 4, cut: '', text: 'Sunja holds her breath. Sunja, inner monologue (Korean) [afraid; slow; low; speaking]: "{L1}"' }, { from: 4, to: 8, cut: '', text: 'She shouts. Sunja (Korean) [bold; fast; loud]: "{L2}"' }] };
+    const silent = t.get().parts[0];
+    const one = t.assemblePrompt(silent, out).text;
+    return { one, plain: t.assemblePrompt(silent, { ...out, mix: '', speech: '' }).text };
+  }, MATS);
+  expect(board.one).toContain('Sunja, inner monologue (Korean) [afraid; slow; low]: "숨 쉬어."');
+  expect(board.one).toContain('Sunja (Korean) [bold; fast; loud; speaking]: "갑니다!"');
+  /* 나레이션 없음 · 소리 크기 순서는 AI 가 적었을 때만 (늘 붙는 문장 없음) */
+  expect(board.one).toContain('word for word as written, no narration;');
+  expect(board.one).toContain('; Dialogue clear in front, the music quieter than the voices;');
+  expect(board.plain).not.toMatch(/narration|clear in front/i);
+});
+
+test('속마음 · 카메라 몸체: 대화 탭 — 속마음에 speaking 이 없고, 컷 움직임과 부딪치는 「삼각대 고정」은 빼고 알린다', async ({ page }) => {
+  await openMaker(page);
+  const rows = cam => CONTENT.timeline.map((row, i) => i === 2 ? { ...row, inner: true, speaker: 'Minsu', delivery: 'restrained; slow; low; speaking', cam } : row);
+  const still = await compose(page, { axes: { cambody: ['tripod'] }, timeline: rows('very slow push in on the window, from a wide shot to a medium shot') });
+  expect(still.text).toContain('Minsu, inner monologue (Korean) [restrained; slow; low]: "그날 밤이 마지막이었다."');
+  expect(still.text).toContain('[low and flat; suspicious; slow; quiet; speaking]');
+  expect(still.text).toContain('fixed on a desktop tripod');
+  await expect(page.locator('#formatMemo')).not.toContainText('몸체 문장은 뺐어요');
+  const moving = await compose(page, { axes: { cambody: ['tripod'] }, timeline: rows('tracking follow alongside Minsu, from the table to the window') });
+  expect(moving.text).not.toContain('desktop tripod');
+  expect(moving.text).toMatch(/tracking follow alongside Minsu/i);
+  await expect(page.locator('#formatMemo')).toContainText('3번 컷에 적은 카메라 움직임이 카메라 몸체(삼각대 거치)와 맞지 않아');
+});
+
+/* 2026-12-17 새 이야기 5편 시험에서 나온 세 가지 */
+test('나레이션만 하는 사람의 이름을 화면 속 숨소리에 붙이지 않고, 손 동작은 누구의 손인지 밝힌다', async ({ page }) => {
+  await openMaker(page);
+  const row = more => Object.assign({ scene: 'The office worker drinks a glass of tea', dialog: '', speaker: '', delivery: '', cam: '', narration: false, light: 'soft daylight on his face', sfx: '', hands: '' }, more);
+  /* 기본 프리셋의 두 화자를 비워 한 사람만 있는 영상으로 만든다 */
+  const solo = Object.fromEntries(['voice', 'speaker', 'speakerflow'].concat([1, 2, 3, 4].flatMap(n => [`sp${n}_role`, `sp${n}_char`])).map(id => [id, []]));
+  await compose(page, { axes: solo, content: { subject: 'a Korean office worker in his thirties with sweat on his forehead' }, timeline: [row({ dialog: '보리차 마셔라.', speaker: 'Grandmother', narration: true }), row({ scene: 'He sets the glass down', sfx: '<glass set down><a long exhale>' })] });
+  const withCast = name => page.evaluate(n => { contentInput.cast = [{ name: n, gender: 'f', voice: 'low husky warm voice' }]; renderPrompt(); return { text: lastPromptCn }; }, name);
+  const vo = await withCast('Grandmother');
+  expect(vo.text).toContain('Voiceover (VO, Korean, Grandmother)');
+  expect(vo.text).not.toContain('Grandmother: "<');
+  expect(vo.text).toContain('{a long exhale}');
+  /* 화면에서 말하는 사람이 하나뿐이면 예전처럼 그 사람의 숨이다 */
+  await compose(page, { axes: solo, content: { subject: 'a Korean office worker in his thirties with sweat on his forehead' }, timeline: [row({ dialog: '시원하다.', speaker: 'Minsu' }), row({ scene: 'He sets the glass down', sfx: '<a long exhale>' })] });
+  const one = await withCast('Minsu');
+  expect(one.text).toContain('Minsu: "<a long exhale>"');
+  const two = await compose(page, { timeline: [row({ scene: 'The cleaner points at the collar and the young man lifts his head', dialog: '뒤집혔어.', speaker: 'cleaner', hands: 'holding the broom upright' }), row({ scene: 'The young man reties it', dialog: '처음 매 봤어요.', speaker: 'young man' })] });
+  expect(two.text).toContain('lifts his head, with the cleaner holding the broom upright while speaking.');
+});
+
+test('컷을 짜 놓고 기획 카드를 빠뜨린 답이면 카드만 한 번 더 받는다 — 1분 기획을 편으로 나눠 마무리할 수 있다', async ({ page }) => {
+  await openMaker(page);
+  const cut = i => ({ scene: `장면 ${i}`, dialog: i === 7 ? '이게 초록색이에요?' : '', narration: false, camera: '고정', light: '', sound: '' });
+  const plan = { kind: '애니메이션', ratio: '16:9', duration: '60s', total: 60, subject: '로봇과 아이', event: '마지막 편지', scene: '달 기지', dialog: '', tone: '', hook: '', cta: '', ending: '', cuts: Array.from({ length: 12 }, (_, i) => cut(i + 1)), photos: [], open: [], overrides: [], axes: { task: ['t2v'], lang: ['ko'] } };
+  const seen = [];
+  let asked = '';
+  await page.route('https://api.deepseek.com/**', route => {
+    const body = route.request().postDataJSON(), last = body.messages[body.messages.length - 1].content;
+    const kind = /방금 답에 plan이 빠졌다/.test(last) ? 'card' : /^너는 Seedance 축 선택/.test(body.messages[0].content) ? 'compose' : 'chat';
+    seen.push(kind);
+    if (kind === 'compose') asked = asked || JSON.stringify(body.messages.slice(1));
+    if (kind === 'compose') return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(kind === 'card' ? { reply: '네', plan } : { reply: '12컷을 1편과 2편으로 나눴어요.' }) } }] }) });
+  });
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.fill('#aiChatInput', '1분 애니메이션, 편을 나눠 줘');
+  await page.click('#aiChatSendBtn');
+  await expect(page.locator('#aiChatLog')).toContainText('12컷을 1편과 2편으로 나눴어요.');
+  await page.click('#aiChatFinalizeBtn');
+  await expect(page.locator('#aiChatLog')).toContainText('정해지지 않았습니다');
+  await page.click('#aiChatFinalizeBtn');   // 같은 안내를 보고 다시 누르면 채워서 만든다
+  await expect.poll(() => seen.includes('compose')).toBe(true);
+  expect(seen.slice(0, 3)).toEqual(['chat', 'card', 'compose']);
+  expect(asked).toContain('1편');
+});
+
 test('콘티 탭: 대화에서만 말한 음악 부탁도 프롬프트를 쓰는 AI 에게 간다 (영어 글만 — 중국어 글의 입력은 예전 그대로)', async ({ page }) => {
   await openMaker(page);
   const src = await page.evaluate(() => [...document.scripts].map(s => s.textContent).find(t => t.includes('function writerInput(part')) || '');
