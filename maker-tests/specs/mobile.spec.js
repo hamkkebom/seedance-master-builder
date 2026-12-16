@@ -139,7 +139,7 @@ for (const size of PHONES) {
         scrolls: document.querySelector('.top-tabs').scrollWidth > document.querySelector('.top-tabs').clientWidth + 1,
         labels: tabs.map(el => getComputedStyle(el, '::after').content.replace(/"/g, '')),
         named: tabs.every(el => (el.getAttribute('aria-label') || el.textContent).trim().length > 1),
-        gone: ['header h1', '#summaryToggleBtn', '#presetBtn', '#resetBtn', '.header-actions > a.btn', '.pane-tabs', '#aiPanelChat > .chat-top'].filter(sel => shown(document.querySelector(sel))),
+        gone: ['header h1', '#hdUser', '#hdTool', '#hdMenu', '#summaryToggleBtn', '#presetBtn', '#resetBtn', '.header-actions > a.btn', '.pane-tabs', '#aiPanelChat > .chat-top'].filter(sel => shown(document.querySelector(sel))),
         sideways: document.documentElement.scrollWidth > window.innerWidth + 1
       };
     });
@@ -149,7 +149,7 @@ for (const size of PHONES) {
     await page.click('#mkMenuBtn');
     await expect(page.locator('#mkSheet')).toBeVisible();
     await expect(page.locator('#mkMenuBtn')).toHaveAttribute('aria-expanded', 'true');
-    expect(await page.locator('#mkSheet .mk-item:visible').evaluateAll(list => list.map(el => el.dataset.mk))).toEqual(['left', 'out', 'axes', 'new', 'summary', 'preset', 'guide', 'connect', 'reset']);
+    expect(await page.locator('#mkSheet .mk-item:visible').evaluateAll(list => list.map(el => el.dataset.mk))).toEqual(['left', 'out', 'axes', 'new', 'summary', 'preset', 'guide', 'connect', 'me', 'reset']);
     const sheet = await page.locator('#mkSheet').boundingBox();
     expect(sheet.x).toBeGreaterThanOrEqual(0);
     expect(sheet.x + sheet.width).toBeLessThanOrEqual(size.width);
@@ -432,11 +432,11 @@ test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — �
       oneRow: send.top < input.bottom && send.left >= input.right - 1,
       title: parseFloat(px('header h1', 'fontSize')) > 12 && px('.header-actions > a.btn', 'fontSize') !== '0px',
       suggestMax: px('#aiChatSuggest', 'maxHeight'),
-      hud: ['#mkMenuBtn', '#mkBar', '#mkSheet', '.mk-sheet-bg'].filter(sel => px(sel, 'display') !== 'none'), srcShown: ['#upBuildBtn', '#sbGo', '#muGo'].every(sel => px(sel, 'display') !== 'none') && px('#aiPanelMusic > .chat-top', 'display') !== 'none', tabText: parseFloat(px('#aiTabChat', 'fontSize')) > 10, chatTop: px('#aiPanelChat > .chat-top', 'display') !== 'none',
+      hud: ['#mkMenuBtn', '#mkBar', '#mkSheet', '.mk-sheet-bg'].filter(sel => px(sel, 'display') !== 'none'), srcShown: ['#upBuildBtn', '#sbGo', '#muGo'].every(sel => px(sel, 'display') !== 'none') && px('#aiPanelMusic > .chat-top', 'display') !== 'none', tabText: (({ content, fontSize }) => [content.replace(/"/g, ''), fontSize].join(' '))(getComputedStyle(document.getElementById('aiTabChat'), '::after')), chatTop: px('#aiPanelChat > .chat-top', 'display') !== 'none',
       toastBottom: px('#toast', 'bottom'), toastTop: px('#toast', 'top') === 'auto' || parseFloat(px('#toast', 'top')) > 200
     };
   });
-  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true, suggestMax: 'none', hud: [], srcShown: true, tabText: true, chatTop: true });
+  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true, suggestMax: 'none', hud: [], srcShown: true, tabText: '💬 기획 13px', chatTop: true });
   /* 「콘텐츠 입력」 칸은 넓은 화면의 업그레이드 탭에서 그대로 보인다 */
   await page.click('#aiTabUpgrade');
   expect(await page.evaluate(() => getComputedStyle(document.querySelector('.params-axis[data-axis="content"]')).display)).not.toBe('none');
