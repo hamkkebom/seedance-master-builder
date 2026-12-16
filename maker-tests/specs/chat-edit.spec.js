@@ -96,11 +96,11 @@ async function chatWith(page, statusFor) {
   return bodies;
 }
 for (const status of [400, 422]) {
-  test(`대화: 생각 모드(low)로 묻고, 거부되면(${status}) 생각 없이 한 번 더 물어 답을 보여 준다`, async ({ page }) => {
-    const bodies = await chatWith(page, body => body.reasoning_effort === 'low' ? status : 200);
+  test(`대화: 생각 모드(high)로 묻고, 거부되면(${status}) 생각 없이 한 번 더 물어 답을 보여 준다`, async ({ page }) => {
+    const bodies = await chatWith(page, body => body.reasoning_effort === 'high' ? status : 200);
     await expect(page.locator('#aiChatLog')).toContainText('생각 없이 받은 답');
     expect(bodies.length).toBe(2);
-    expect(bodies[0]).toMatchObject({ reasoning_effort: 'low', max_tokens: 16000, response_format: { type: 'json_object' } });
+    expect(bodies[0]).toMatchObject({ reasoning_effort: 'high', max_tokens: 16000, response_format: { type: 'json_object' } });
     expect(bodies[0].thinking).toBeUndefined();
     expect(bodies[0].temperature).toBeUndefined();   // 생각 모드에서는 temperature가 무시된다
     expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, temperature: 0.6, max_tokens: 8000 });

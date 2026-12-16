@@ -3586,7 +3586,8 @@ function deepSeekUrl(beta) {
   if (proxy) return `${proxy}/deepseek/${beta ? 'beta/' : ''}chat/completions`;
   return beta ? DEEPSEEK_BETA_ENDPOINT : DEEPSEEK_ENDPOINT;
 }
-const DEEPSEEK_TIMEOUT_MS = 120000;
+const DEEPSEEK_TIMEOUT_MS = 300000;   // 2026-12-17 사용자 결정. 중계 서버(Supabase Pro)의 한도 400초보다 짧아야 한다
+const DEEPSEEK_CUT_MS = 100000;       // 이만큼 기다린 뒤 연결이 끊기면 중계 서버가 먼저 끊은 것으로 보고 시간 초과와 같이 다룬다
 const AI_TASKS = Object.freeze(['t2v', 'r2v', 'edit', 'ext', 'fl']);
 const AI_MODELS = Object.freeze(['deepseek-flash', 'deepseek-v4-pro']);
 const AI_CONTENT_FIELDS = Object.freeze(['subject', 'event', 'scene', 'dialog', 'ending', 'constraint', 'cta', 'hook', 'amb', 'fx', 'emo', 'speaker', 'look', 'refbind', 'tone', 'music', 'mix', 'perf', 'aesthetic', 'kind', 'partEvent', 'partTone']);   // refbind: 재료마다 쓰임 (Happy Wan 参考素材绑定, 결함4) · tone·music·mix·perf·aesthetic: 기획의 톤·음악·소리 주차·전체 연기·미학 (Happy Wan, 2026-12-15 3회차 채점 1·2)
@@ -4165,12 +4166,33 @@ function httpErrorMessage(status, detail) {
 }
 
 /* options.json   : false면 일반 텍스트 응답(자유대화), 기본은 JSON 모드
-   options.effort : 'none' | 'low' | 'high' | 'max' — V4 계열은 지정하지 않으면 생각 모드 high로 동작해 느리다 */
+   options.effort : 'none' | 'low' | 'high' | 'max' — 생각 깊이. 2026-12-17 사용자 결정: 모든 자리를 'high'로 묻는다
+   options.onNote : 다시 물을 때 화면에 알릴 말을 받는 함수
+   options.plain  : 생각 모드가 거부되거나(400·422) 생각 글 때문에 길이가 모자라 잘리면, 이 값으로 생각 없이 한 번 다시 묻는다
+                    (스스로 다시 묻는 대화 탭들은 쓰지 않는다. 형식 강제 호출의 400·422 는 callComposer 가 받는다)
+   options.noShorten : 시간이 넘어도 얕게 다시 묻지 않는다 (없어도 되는 참고용 채점이 답을 오래 막지 않게)
+   options.timeoutMs : 기다리는 한도 (안 적으면 DEEPSEEK_TIMEOUT_MS)
+   깊게(high) 생각하다 300초를 넘기면 한 번은 얕게(low) 다시 묻는다 */
 async function callDeepSeek(apiKey, model, messages, options) {
-  const opts = options || {};
+  let opts = options || {};
+  const note = text => { if (typeof opts.onNote === 'function') opts.onNote(text); };
   /* JSON 모드는 형식이 깨지면 공백만 돌려줄 수 있다(공식 문서). 한 번 더 요청한다 */
   for (let attempt = 1; ; attempt++) {
-    const content = await callDeepSeekOnce(apiKey, model, messages, opts);
+    let content;
+    try {
+      content = await callDeepSeekOnce(apiKey, model, messages, opts);
+    } catch (error) {
+      const thinking = opts.effort !== 'none', refused = !opts.tools && [400, 422].includes(error && error.status);
+      if (opts.effort === 'high' && !opts.noShorten && error && error.code === 'timeout') {
+        note('오래 걸려 조금 짧게 생각하며 다시 묻고 있습니다...');
+        opts = Object.assign({}, opts, { effort: 'low' }); attempt--; continue;
+      }
+      if (opts.plain && thinking && error && (refused || error.code === 'length')) {
+        note('생각 없이 다시 묻고 있습니다...');
+        opts = Object.assign({}, opts, opts.plain, { effort: 'none' }); attempt--; continue;
+      }
+      throw error;
+    }
     if (content.trim() || attempt >= 2 || (opts.signal && opts.signal.aborted)) return content;
   }
 }
@@ -4181,7 +4203,9 @@ async function callDeepSeek(apiKey, model, messages, options) {
    options.signal      : 부른 쪽이 기다리기를 그만두면 요청도 끊는다 (버린 답에 요금이 계속 나가지 않게) */
 async function callDeepSeekOnce(apiKey, model, messages, opts) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), DEEPSEEK_TIMEOUT_MS);
+  const limit = opts.timeoutMs || DEEPSEEK_TIMEOUT_MS, startedAt = Date.now();
+  const timeout = setTimeout(() => controller.abort(), limit);
+  let badBody = false;
   const outer = opts.signal;
   const cancelled = () => !!outer && outer.aborted;
   if (outer) { if (outer.aborted) controller.abort(); else outer.addEventListener('abort', () => controller.abort(), { once: true }); }
@@ -4212,6 +4236,7 @@ async function callDeepSeekOnce(apiKey, model, messages, opts) {
     try {
       envelope = JSON.parse(responseText);
     } catch (error) {
+      badBody = true;
       throw new Error('DeepSeek 응답 본문이 올바른 JSON API 응답이 아닙니다.');
     }
     const message = Array.isArray(envelope.choices) && envelope.choices[0] ? envelope.choices[0].message : null;
@@ -4229,7 +4254,16 @@ async function callDeepSeekOnce(apiKey, model, messages, opts) {
   } catch (error) {
     if (cancelled()) { const stop = new Error('기다리기를 그만둬 DeepSeek 요청을 끊었습니다.'); stop.code = 'aborted'; throw stop; }
     if (error && error.name === 'AbortError') {
-      throw new Error('DeepSeek 응답 시간이 120초를 초과해 요청을 중단했습니다.');
+      const late = new Error(`DeepSeek 응답 시간이 ${Math.round(limit / 1000)}초를 초과해 요청을 중단했습니다.`);
+      late.code = 'timeout';
+      throw late;
+    }
+    /* 오래 기다린 끝에 끊겼다 — 중계 서버 한도(504·546, 답 도중 끊김). 시간 초과처럼 다뤄 얕게 다시 묻게 한다 */
+    const waited = Date.now() - startedAt;
+    if (waited >= DEEPSEEK_CUT_MS && (error instanceof TypeError || badBody || [504, 546].includes(error && error.status))) {
+      const cut = new Error(`DeepSeek 답을 ${Math.round(waited / 1000)}초 기다렸지만 연결이 먼저 끊겼습니다. 다시 시도해 보세요.`);
+      cut.code = 'timeout';
+      throw cut;
     }
     if (error instanceof TypeError) {
       throw new Error('CORS 또는 네트워크 오류로 DeepSeek에 연결하지 못했습니다. DeepSeek는 브라우저 직접 호출이나 file:// 지원을 공식 보장하지 않습니다. 문서의 로컬 HTTP 서버를 시도할 수 있지만 항상 해결되지는 않으며, 계속 차단되면 프록시/백엔드가 필요합니다.');
@@ -4302,13 +4336,13 @@ async function callComposer(apiKey, model, messages, task) {
       const strictMessages = messages.map((message, index) => index === 0
         ? { role: message.role, content: `${message.content}\n결과는 반드시 submit_composition 도구를 호출해 json으로 낸다. 고르지 않는 축은 빈 배열, 쓰지 않는 글은 빈 문자열로 둔다.` }
         : message);
-      return compactComposition(await callDeepSeek(apiKey, model, strictMessages, { effort: 'low', tools: buildCompositionTool(task) }));
+      return compactComposition(await callDeepSeek(apiKey, model, strictMessages, { effort: 'high', plain: {}, onNote: note => setAIStatus('loading', note), tools: buildCompositionTool(task) }));
     } catch (error) {
       if (![400, 404, 422].includes(error && error.status)) throw error;
       aiStrictUnavailable = true;
     }
   }
-  return callDeepSeek(apiKey, model, messages, { effort: 'low' });
+  return callDeepSeek(apiKey, model, messages, { effort: 'high', plain: {}, onNote: note => setAIStatus('loading', note) });
 }
 
 /* 실사용(2026-12-05, 노래 영상 대화): json_object 로 달라고 해도 DeepSeek 가 글(reply) 안에 줄바꿈을 날것으로 넣어
@@ -4748,7 +4782,7 @@ async function composeWithAI(apiKey, model, userRequest, opts, plan) {
     const taskContent = await callDeepSeek(apiKey, model, [
       { role: 'system', content: taskSystemMessage() },
       { role: 'user', content: userRequest }
-    ], { effort: 'none' });
+    ], { effort: 'high', plain: {}, onNote: note => setAIStatus('loading', note) });
     const parsedTask = parseAIJson(taskContent);
     if (parsedTask.errors.length) throw new Error(`작업 유형 응답 검증 실패\n${formatValidationErrors(parsedTask.errors)}`);
     const taskResult = validateTaskResponse(parsedTask.value);
@@ -5852,7 +5886,7 @@ async function runKoTranslation(cn, apiKey) {
     const translated = (await callDeepSeek(apiKey, DEEPSEEK_VISION_MODEL, [
       { role: 'system', content: KO_TRANSLATE_SYSTEM },
       { role: 'user', content: cn }
-    ], { json: false, effort: 'none', temperature: 1.3, maxTokens: 8000 })).trim();
+    ], { json: false, effort: 'high', maxTokens: 16000, plain: { temperature: 1.3 }, onNote: () => showToast('번역이 오래 걸려 다시 묻고 있어요 — 조금만 기다려 주세요') })).trim();
     if (!translated) throw new Error('빈 번역이 돌아왔습니다.');
     koTranslationCache.set(cn, translated);
     if (koTranslationCache.size > 20) koTranslationCache.delete(koTranslationCache.keys().next().value);
@@ -7718,7 +7752,7 @@ try {
     const todo = Array.from(new Set(lines)).filter(line => !glossCache.has(line) && !glossPending.has(line));
     if (todo.length) {
       const asking = (async () => {
-        const text = await callDeepSeek(glossKey(), glossModel(), [{ role: 'system', content: GLOSS_SYSTEM }, { role: 'user', content: JSON.stringify(todo) }], { effort: 'none', maxTokens: 4000 });
+        const text = await callDeepSeek(glossKey(), glossModel(), [{ role: 'system', content: GLOSS_SYSTEM }, { role: 'user', content: JSON.stringify(todo) }], { effort: 'high', maxTokens: 16000, plain: {} });
         const parsed = JSON.parse(String(text || '').trim());
         const items = parsed && Array.isArray(parsed.items) ? parsed.items : null;
         if (!items || items.length !== todo.length) throw new Error('뜻풀이 개수가 대사와 맞지 않아요');
@@ -7765,7 +7799,7 @@ try {
     const todo = Array.from(new Set(lines)).filter(line => !subCache.has(key(line)) && !subPending.has(key(line)));
     if (todo.length) {
       const asking = (async () => {
-        const text = await callDeepSeek(glossKey(), glossModel(), [{ role: 'system', content: subSystem(tw) }, { role: 'user', content: JSON.stringify(todo) }], { effort: 'none', maxTokens: 4000 });
+        const text = await callDeepSeek(glossKey(), glossModel(), [{ role: 'system', content: subSystem(tw) }, { role: 'user', content: JSON.stringify(todo) }], { effort: 'high', maxTokens: 16000, plain: {} });
         const parsed = JSON.parse(String(text || '').trim());
         const items = parsed && Array.isArray(parsed.items) ? parsed.items : null;
         if (!items || items.length !== todo.length) throw new Error('자막 글 개수가 대사와 맞지 않아요');
@@ -8934,18 +8968,18 @@ async function sendChatMessage(presetText) {
     setAIStatus('loading', '기획 도우미가 생각하며 답하고 있습니다...');
     /* 가끔 AI 답 형식이 어긋난다(빈 답 · 말풍선 글 reply 빠짐 · 길이 제한으로 잘림). 서버에는 정상 응답으로 남고
        브라우저에서만 실패로 보였다. 이런 경우 사용자에게 실패를 보이기 전에 한 번 자동으로 다시 묻는다(잘렸으면 더 길게) */
-    /* 대화도 생각 모드(low)로 답한다 — 생각을 끄면 빠르지만 컷끼리 맞추기·규칙 지키기를 놓쳤다.
+    /* 대화도 생각 모드(high, 2026-12-17 사용자 결정)로 답한다 — 생각을 끄면 빠르지만 컷끼리 맞추기·규칙 지키기를 놓쳤다.
        생각 글도 출력 길이(max_tokens)에 들어가므로 16000을 준다(비밀번호 로그인은 중계 서버 상한도 16000).
        생각 모드에서는 temperature가 무시된다(공식 문서). 이 답만 예전처럼 생각 없이 다시 묻는 경우:
        · 생각 모드 요청이 거부되면(400·422) — 같은 차례로 다시 묻는다
-       · 길이 제한으로 잘리면 — 더 길게 달라고 해도 중계 서버가 16000으로 묶고 120초 안에 못 끝나므로, 생각을 빼 길이를 모두 답에 쓴다 */
+       · 길이 제한으로 잘리면 — 더 길게 달라고 해도 중계 서버가 16000으로 묶으므로, 생각을 빼 길이를 모두 답에 쓴다 */
     let content = '', payload = null, reply = '', think = true;
     const noThink = message => { think = false; chatThinking = '답을 쓰고 있어요'; renderChatLog(); setAIStatus('loading', message); };
     for (let attempt = 1; attempt <= 2; attempt++) {
       const last = attempt === 2;
       try {
         content = (await callDeepSeek(credentials.apiKey, credentials.model, chatApiMessages(), think
-          ? { effort: 'low', maxTokens: 16000 }
+          ? { effort: 'high', maxTokens: 16000, onNote: note => setAIStatus('loading', note) }
           : { effort: 'none', temperature: 0.6, maxTokens: attempt === 1 ? 8000 : 16000 })).trim();
       } catch (error) {
         if (think && error && [400, 422].includes(error.status)) { noThink('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
@@ -8983,6 +9017,7 @@ async function sendChatMessage(presetText) {
     if (payload && chatIsMV() && mvPlanComplete(chatPlan) && JSON.stringify(chatPlan) !== planBefore) {
       const review = await mvReviewOnce(credentials);
       if (review) reply = `${reply}\n\n🧐 비평 AI 채점(참고): ${mvReviewLine(review)}${review.pass ? '' : `${review.fixes.length ? ` — 고칠 점: ${review.fixes.slice(0, 3).join(' / ')}` : ''}. 원하신 구성이면 그대로 두셔도 되고, 「${MV_CRITIC_CHIP}」을 누르면 이 지적대로 고쳐요.`}`;
+      else reply = `${reply}\n\n🧐 비평 AI 채점은 답이 늦거나 오지 않아 건너뛰었어요 — 기획은 그대로 쓰셔도 돼요.`;
     }
     if (payload && chatIsMV()) {
       const lead = [chatMvReview && !chatMvReview.pass ? MV_CRITIC_CHIP : '', mvChecks(chatPlan).length ? MV_FIX_CHIP : ''].filter(Boolean);
@@ -9851,7 +9886,7 @@ async function mvCritique(credentials, plan) {
     plan.total ? `편 나누기: ${chatPartsLine(plan)}` : '',
     `기획 카드: ${JSON.stringify({ tone: plan.tone, hook: plan.hook, ending: plan.ending, turn: plan.turn || '', total: plan.total || 0, songStart: plan.songStart || 0, cuts: plan.cuts })}`
   ].filter(Boolean).join('\n');
-  const text = await callDeepSeek(credentials.apiKey, credentials.model, [{ role: 'system', content: MV_CRITIC_SYSTEM }, { role: 'user', content: user }], { effort: 'low', maxTokens: 8000 });
+  const text = await callDeepSeek(credentials.apiKey, credentials.model, [{ role: 'system', content: MV_CRITIC_SYSTEM }, { role: 'user', content: user }], { effort: 'high', maxTokens: 16000, noShorten: true, timeoutMs: 120000 });   // 참고용이라 한 번만 묻는다 (실패하면 mvReviewOnce 를 부른 쪽이 건너뛰었다고 알린다)
   const parsed = parseAIJson(String(text || '').trim());
   return mvCleanReview(parsed.value);
 }
@@ -10717,14 +10752,14 @@ async function upSend(presetText) {
   const gen = upGen;
   await runAIJob(async () => {
     upStatus('loading', '업그레이드 도우미가 생각하며 답하고 있습니다...');
-    /* 자유대화와 같은 방식: 생각 모드(low)로 묻고, 거부(400·422)되거나 잘리면 그 답만 생각 없이 다시 묻는다 */
+    /* 자유대화와 같은 방식: 생각 모드(high)로 묻고, 거부(400·422)되거나 잘리면 그 답만 생각 없이 다시 묻는다 */
     let content = '', payload = null, reply = '', think = true;
     const noThink = message => { think = false; upThinking = '답을 쓰고 있어요'; upRenderChat(); upStatus('loading', message); };
     for (let attempt = 1; attempt <= 2; attempt++) {
       const last = attempt === 2;
       try {
         content = (await callDeepSeek(credentials.apiKey, credentials.model, upApiMessages(), think
-          ? { effort: 'low', maxTokens: 16000 }
+          ? { effort: 'high', maxTokens: 16000, onNote: note => upStatus('loading', note) }
           : { effort: 'none', temperature: 0.6, maxTokens: attempt === 1 ? 8000 : 16000 })).trim();
       } catch (error) {
         if (think && error && [400, 422].includes(error.status)) { noThink('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
@@ -13236,20 +13271,19 @@ function pickImage(name, onData) {
 }
 
 /* ---------- DeepSeek 부르기 (자유대화와 같은 방식: 생각 모드로 묻고, 거부되거나 잘리면 생각 없이 다시) ---------- */
-/* effort: 생각 깊이. 콘티 대화는 'high' — 2026-12-14 기록에서 「바꿨어요」라 하고 값을 안 보내는 일이 되풀이돼 깊게 생각하게 한다.
-   깊게 생각하다 120초를 넘기면 한 번은 얕게(low) 다시 묻는다 */
-async function askJson(credentials, messages, onNote, effort) {
-  let think = true, depth = effort || 'low';
+/* 생각 깊이는 모두 'high' (2026-12-17 사용자 결정. 콘티 대화는 2026-12-14부터 — 「바꿨어요」라 하고 값을 안 보내는 일이 되풀이됐다).
+   300초를 넘기면 얕게 다시 묻는 것은 callDeepSeek 가 한다 */
+async function askJson(credentials, messages, onNote) {
+  let think = true;
   for (let attempt = 1; attempt <= 2; attempt++) {
     const last = attempt === 2;
     let content = '';
     try {
       content = (await callDeepSeek(credentials.apiKey, credentials.model, messages, think
-        ? { effort: depth, maxTokens: 16000 }
+        ? { effort: 'high', maxTokens: 16000, onNote }
         : { effort: 'none', temperature: 0.6, maxTokens: 16000 })).trim();
     } catch (error) {
       if (think && error && [400, 422].includes(error.status)) { think = false; onNote('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
-      if (think && depth !== 'low' && error && /120초를 초과/.test(String(error.message || ''))) { depth = 'low'; onNote('오래 걸려 조금 짧게 생각하며 다시 묻고 있습니다...'); attempt--; continue; }
       if (!last && error && error.code === 'length') { think = false; onNote('답이 길어 끝까지 다시 받고 있습니다...'); continue; }
       throw error;
     }
@@ -13548,7 +13582,7 @@ async function send(presetText) {
     if (myGen !== talkGen) return;
     const sent = apiMessages(sees, seen);
     const onNote = note => { thinking = '답을 쓰고 있어요'; render(true); setAIStatus('loading', note); };
-    let payload = await askJson(credentials, sent, onNote, 'high');
+    let payload = await askJson(credentials, sent, onNote);
     if (myGen !== talkGen) return;   // 기다리는 동안 대화를 비웠으면(새로 시작·로그아웃) 이 답은 버린다
     if (!String(payload.reply == null ? '' : payload.reply).trim()) throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
     const stepBefore = work.step;   // 고치기 전 단계 — 고쳐서 점검이 풀렸으면 다시 그리기 전에 이 단계로 올라간다
@@ -13563,7 +13597,7 @@ async function send(presetText) {
       const again = await askJson(credentials, sent.concat([
         { role: 'assistant', content: JSON.stringify(payload).slice(0, 12000) },
         { role: 'user', content: `[화면 확인] 방금 답에 문제가 있다:\n- ${gaps.join('\n- ')}\n지금 화면의 실제 값은 위 맥락과 같다(바뀌지 않았다). 말한 대로 실제 값을 보내라 — 편을 고치면 그 편 전체(no 숫자·title·story·feeling·sec·uses·shots 전부)를, 재료를 고치면 그 재료(name·kind·look)를 보낸다. 바꾸지 않을 거면 reply에서 바꿨다고 말하지 않는다. reply는 사용자에게 할 말로 처음부터 다시 쓴다(이 확인을 언급하지 않는다).` }
-      ]), onNote, 'high');
+      ]), onNote);
       if (myGen !== talkGen) return;
       if (isObj(again) && String(again.reply || '').trim()) {
         const mid = snapStory();
@@ -15579,12 +15613,12 @@ async function muMake(again) {   // again: 지난 곡의 「다시 만들기」 
 }
 
 /* ---------- 대화 ---------- */
-/* 생각 모드 high — 2026-12-04 사용자 결정(「1번 진행」). 다른 탭(low)보다 깊게 생각해서 가사·후렴을 다듬고, 칸을 바꿨다고 말한 것을 brief에 빠뜨리지 않게
+/* 생각 모드 high — 2026-12-04 사용자 결정(「1번 진행」, 2026-12-17부터 다른 탭도 모두 high). 깊게 생각해서 가사·후렴을 다듬고, 칸을 바꿨다고 말한 것을 brief에 빠뜨리지 않게
    (low로 써 보니 「악기 바꿨어요」라고 하고 brief에는 안 넣은 적이 있다). 고쳐 쓰기도 같은 값 */
 const MU_EFFORT = 'high';
 const MU_REVIEW_KEYS = [['concept', '기획'], ['hook', '훅'], ['sing', '부르기'], ['sound', '소리'], ['arc', '흐름']];
 const MU_REVIEW_PASS = 4;             // 다섯 항목 모두 4점 이상이면 통과 (노래 영상 검수와 같다)
-const MU_CRITIC_WAIT_MS = 45000;      // 검수 한 번 기다리는 한도
+const MU_CRITIC_WAIT_MS = 90000;      // 검수 한 번 기다리는 한도
 const MU_REVIEW_SKIP_MS = 150000;     // 첫 답에 이미 이만큼 걸렸으면 검수 없이 카드만
 /* 2026-12-15 자유 기획 결정 D3: 검수 뒤 자동 고쳐 쓰기는 하지 않는다 — 점수·고칠 점을 카드에 보이고, 사용자가 「🎧 감독 지적대로 고쳐 줘」를 누르거나 말할 때만 고친다 */
 /* start(signal) 을 ms 까지만 기다린다 — 넘으면 요청을 끊고(callDeepSeek opts.signal) null. 실패도 null (버린 답에 요금이 계속 나가지 않게) */
@@ -15760,7 +15794,7 @@ function muCriticInput(b) {
 }
 async function muCritique(credentials, b, mode, signal) {
   const text = await callDeepSeek(credentials.apiKey, credentials.model, [{ role: 'system', content: MU_CRITIC_SYSTEM }, { role: 'user', content: muCriticInput(b) }],
-    mode === 'low' ? { effort: 'low', maxTokens: 8000, signal } : { effort: 'none', temperature: 0.2, maxTokens: 4000, signal });
+    mode === 'high' ? { effort: 'high', maxTokens: 16000, plain: { temperature: 0.2 }, signal } : { effort: 'none', temperature: 0.2, maxTokens: 4000, signal });
   return muCleanReview(parseAIJson(String(text || '')).value);
 }
 /* 카드에 한 줄 — 점수(25점 중)와 가장 약한 항목. 고칠 점 목록은 카드에 따로 보인다 (자동으로 고치지 않으니 사용자가 보고 고르게) */
@@ -15777,8 +15811,8 @@ async function muReviewLoop(credentials, ctx) {
   const base = muBrief;
   const mainMs = Date.now() - started;
   if (mainMs > MU_REVIEW_SKIP_MS) return null;
-  step('초안이 나왔어요 — 음악감독이 한 번 더 보고 있어요 (길어도 1분 안쪽)');
-  const first = await muWithin(signal => muCritique(credentials, base, think && mainMs <= 60000 ? 'low' : 'none', signal), MU_CRITIC_WAIT_MS, turn);
+  step('초안이 나왔어요 — 음악감독이 한 번 더 보고 있어요 (길어도 1분 30초 안쪽)');
+  const first = await muWithin(signal => muCritique(credentials, base, think ? 'high' : 'none', signal), MU_CRITIC_WAIT_MS, turn);
   if (gen !== muTalkGen) return null;
   return first ? { review: first } : null;
 }
@@ -16072,7 +16106,7 @@ async function muSend(presetText) {
       const last = attempt === 2;
       try {
         content = (await callDeepSeek(credentials.apiKey, credentials.model, muApiMessages(), think
-          ? { effort: MU_EFFORT, maxTokens: 16000, signal: turn.signal }
+          ? { effort: MU_EFFORT, maxTokens: 16000, signal: turn.signal, onNote: note => setAIStatus('loading', note) }
           : { effort: 'none', temperature: 0.7, maxTokens: attempt === 1 ? 8000 : 16000, signal: turn.signal })).trim();
       } catch (error) {
         if (myGen !== muTalkGen) return;   // 로그아웃·새 대화로 끊었다 — 알리지 않고 끝낸다
@@ -16132,6 +16166,7 @@ async function muSend(presetText) {
         review = result.review || null;
         muLastReview = review ? Object.assign({ sig: JSON.stringify(muRequestBody(muBrief)) }, review) : null;
       }
+      if (!review) reply = `${reply}\n\n🎧 음악감독 채점은 답이 늦거나 오지 않아 건너뛰었어요 — 노래는 그대로 쓰셔도 돼요.`;
     }
     const ready = muBriefReady(muBrief);
     /* 빠른 답은 한 곳에서 짠다 (최대 4개, 「이대로 만들기」는 늘 맨 뒤): 가사 줄이기 → 감독 지적 → AI가 낸 답 → 만들기 */

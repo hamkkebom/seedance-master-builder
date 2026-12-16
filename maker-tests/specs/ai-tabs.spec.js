@@ -106,7 +106,7 @@ test('영상 업그레이드: 파일을 넣으면 바로 분석하고, 대화로
   expect(chatBodies[0].messages[0].content).toContain('이 결혼 절대 허락 못한다!');
   expect(chatBodies[0].messages.at(-1).content).toContain('[지금까지 정리한 brief]');
   expect(chatBodies[0].messages.at(-1).content).toContain('4번째에 사주천궁이라면 ok');
-  expect(chatBodies[0]).toMatchObject({ reasoning_effort: 'low', max_tokens: 16000, response_format: { type: 'json_object' } });
+  expect(chatBodies[0]).toMatchObject({ reasoning_effort: 'high', max_tokens: 16000, response_format: { type: 'json_object' } });
 
   /* 빠른 답의 「🎬 B 만들기」 → 정리한 바꿀 점·길이로 B 기획 요청 */
   await page.locator('#upChatSuggest .ai-chip', { hasText: '🎬 B 만들기' }).click();
