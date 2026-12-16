@@ -153,14 +153,14 @@ test('띄우기 직전에 한 번 더: 접수한 뒤 해제 · 중지 · 확인 
 test('발급한 곳이 이상한 사용자 정보를 주면 믿지 않는다', { timeout: 60000 }, async (t) => {
   const { server, as } = await start(t);
   for (const bad of [{ accounts: 'all' }, { accounts: ['main'] }, { role: 'root' }, { dailyCredits: '100' }, { dailyCredits: -1 }, { monthlyCredits: undefined }]) {
-    const call = as(1, { accounts: [], role: 'user', dailyCredits: null, monthlyCredits: null, ...bad });
+    const call = as(1, { accounts: [], role: 'trainee', dailyCredits: null, monthlyCredits: null, ...bad });
     assertRefusal(await call('GET', '/accounts', { ip: server.nextIp() }), 'auth_unavailable');
   }
 });
 
 test('공용 비밀번호를 끄면 기억해 둔 공용 통행증도 바로 버린다', { timeout: 60000 }, async (t) => {
   const { server, as } = await start(t);
-  const admin = as(1, { role: 'admin' });
+  const admin = as(1, { role: 'master' });
   server.issuer.setTeamLogin(true);
   ok(await server.request('GET', '/accounts'));
   ok(await server.request('GET', '/accounts'));
@@ -201,7 +201,7 @@ test('계정을 바꿔 같은 것을 다시 만들면 앞 계정의 결과를 �
 
 test('관리 경로: 관리자의 통행증만. 공용 통행증 · 일반 사용자 · 로그인 없음은 막힌다', { timeout: 60000 }, async (t) => {
   const { server, as } = await start(t);
-  const user = as(1, { accounts: [tagOf(MAIN)] }), admin = as(2, { role: 'admin' });
+  const user = as(1, { accounts: [tagOf(MAIN)] }), admin = as(2, { role: 'master' });
   for (const where of ['/admin/accounts', '/admin/usage']) {
     assertRefusal(await server.request('GET', where), 'admin_only');
     assertRefusal(await user('GET', where), 'admin_only');
@@ -218,7 +218,7 @@ test('관리 경로: 관리자의 통행증만. 공용 통행증 · 일반 사�
   // 관리자도 배정이 없으면 만들지 못한다
   assertRefusal(await admin.make('관리자'), 'account_none');
   // 관리자에서 빼면 다음 요청부터
-  server.issuer.setUser(2, { role: 'user' });
+  server.issuer.setUser(2, { role: 'trainee' });
   assertRefusal(await admin('GET', '/admin/usage'), 'admin_only');
 });
 
@@ -227,7 +227,7 @@ test('사용 기록과 사람별 한도: 동시에 눌러도 넘지 않고, 다�
   const { server, as } = await start(t, { clock, scenario: { 'generate cost': { out: { credits: 40 } } } });
   const min = as(1, { login: 'minsu', accounts: [tagOf(MAIN)], dailyCredits: 100 });
   const free = as(2, { login: 'free', accounts: [tagOf(SECOND)] });
-  const admin = as(3, { role: 'admin' });
+  const admin = as(3, { role: 'master' });
   const answers = await Promise.all(['하나', '둘', '셋', '넷'].map((prompt) => min.make(prompt)));
   assert.deepEqual(answers.map((r) => r.status).sort(), [200, 200, 429, 429]);
   assertRefusal(answers.find((r) => r.status === 429), 'user_limit_day', { vars: { limit: 100, used: 80 } });

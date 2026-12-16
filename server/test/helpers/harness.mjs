@@ -451,7 +451,7 @@ export async function startIssuer({ now = Date.now, slowMs = 1500 } = {}) {
     },
     // 사람 하나를 만들거나 고친다 (중지 · 배정 · 한도를 바꾸는 것도 이것으로)
     setUser(id, changes = {}) {
-      const before = users.get(String(id)) || { login: `user${id}`, name: `사용자 ${id}`, role: 'user', active: true, ver: 1, accounts: [], dailyCredits: null, monthlyCredits: null };
+      const before = users.get(String(id)) || { login: `user${id}`, name: `사용자 ${id}`, role: 'trainee', active: true, ver: 1, accounts: [], dailyCredits: null, monthlyCredits: null };
       users.set(String(id), { ...before, ...changes });
     },
     mintUser(id, { expInMs = 3_600_000, ver, key = keys.real } = {}) {

@@ -8,12 +8,12 @@
 //   GEMINI_API_KEY     Gemini 키 (없으면 영상 업그레이드만 못 씀)
 //   SUNO_API_KEY       sunoapi.org 키 (없으면 음악 탭만 못 씀)
 //   SUNO_DAILY_LIMIT   하루 음악 만들기 횟수 — 팀 전체, 한 번에 2곡 (없으면 20, 0이면 막음)
-//   MAKER_ADMIN_PASSWORD  대화 기록을 보는 관리자 비밀번호 — 팀 비밀번호와 다르게, 12자 이상 (없으면 기록은 쌓이고 보기만 막힘)
+//   MAKER_ADMIN_PASSWORD  대화 기록을 볼 때와 마스터가 처음 로그인할 때 쓰는 비밀번호 — 팀 비밀번호와 다르게, 12자 이상 (없으면 기록은 쌓이고 보기만 막힘)
 //
 // 경로 (함수 주소 뒤)
-//   POST /login                      { password } → { token, expiresAt, gemini } (공용 비밀번호 — 관리자가 끄면 막힌다)
+//   POST /login                      { password } → { token, expiresAt, gemini } (공용 비밀번호 — 마스터가 끄면 막힌다)
 //                                    { id, password, newPassword? } → 사람별 로그인 (users.ts)
-//   GET  /login/options · /users/... 사람별 계정 · 관리자 화면 (users.ts)
+//   GET  /login/options · /users/... 사람별 계정 · 사용자 관리 (users.ts)
 //   GET  /session                    (Authorization: Bearer <통행증>) → { ok, app, expiresAt, teamLogin, user? } — 영상 서버가 통행증을 확인할 때
 //                                    user = { id, login, name, role, accounts, dailyCredits, monthlyCredits } (사람의 통행증일 때만)
 //   POST /deepseek/chat/completions  (Authorization: Bearer <통행증>)
@@ -578,7 +578,6 @@ const users = makeUsers({
   db, json, env, clientId, teamTokenExp,
   sign: async (text: string) => hex(new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(), enc.encode(text)))),
   sameText: (a: string, b: string) => sameBytes(enc.encode(a), enc.encode(b)),
-  rootCheck: (req: Request) => convo.admin(req),
 });
 
 Deno.serve(async (req) => {

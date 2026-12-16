@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { checkPassword, hashPassword, HASH_ROUNDS, makeUsers, tempPassword } from '../functions/seedance-maker/users.ts';
+import { checkPassword, hashPassword, HASH_ROUNDS, makeUsers } from '../functions/seedance-maker/users.ts';
 
 const TAG_A = 'a'.repeat(16), TAG_B = 'b'.repeat(16);
 const ROOT = 'root-password-for-test';
@@ -49,14 +49,12 @@ function fakeDb() {
     if (is('insert into maker.login_attempts')) { attempts.push({ client: v[0], ok: false }); return [{ id: attempts.length }]; }
     if (is('update maker.login_attempts')) { attempts[v[0] - 1].ok = true; return []; }
     if (is('delete from maker.login_attempts')) return [];
-    if (is('select exists')) return [{ ready: users.some((u) => u.role === 'admin' && u.active) }];
-    if (is('select count(*)::int as n from maker.users')) return [{ n: users.filter((u) => u.role === 'admin' && u.active && String(u.id) !== String(v[0])).length }];
     if (text.includes('from maker.users where id = ?::bigint for update')) return copy(users.find((u) => String(u.id) === v[0]));
     if (text.includes('from maker.users where id = ?')) return copy(users.find((u) => String(u.id) === v[0])).map((u) => ({ ...u, ...settings }));
     if (text.includes('from maker.users where login = ?') && !text.includes('id <> ?')) return copy(users.find((u) => u.login === v[0]));
     if (text.includes('from maker.users order by')) return users.map((u) => ({ ...u }));
-    if (is('insert into maker.users (login, name, pass, role, must_change)')) return add({ login: v[0], name: v[1], pass: v[2], role: 'admin', must_change: false });
-    if (is('insert into maker.users')) return add({ login: v[0], name: v[1], pass: v[2], role: v[3], accounts: split(v[4]), daily_credits: num(v[5]), monthly_credits: num(v[6]), temp_until: days(v[7]) });
+    if (is('insert into maker.users (login, name, pass, role) values')) return add({ login: v[0], name: v[1], pass: '', role: 'master' });
+    if (is('insert into maker.users')) return add({ login: v[0], name: v[1], pass: '', role: v[2], accounts: split(v[3]), daily_credits: num(v[4]), monthly_credits: num(v[5]), temp_until: days(v[6]) });
     if (text.includes('from maker.users where login = ? and id <> ?')) return copy(users.find((u) => u.login === v[0] && String(u.id) !== v[1]));
     const row = users.find((u) => String(u.id) === String(text.includes('set pass = ?, ver = ver + 1, must_change = false') ? v[1] : v[v.length - 1]));
     if (is('update maker.users set pass = ?, ver = ver + 1, must_change = false')) {
@@ -64,9 +62,9 @@ function fakeDb() {
       Object.assign(row, { pass: v[0], ver: row.ver + 1, must_change: false });
       return copy(row);
     }
-    if (is('update maker.users set pass = ?, ver = ver + 1, must_change = true')) {
+    if (is("update maker.users set pass = '', ver = ver + 1, must_change = true")) {
       if (!row) return [];
-      Object.assign(row, { pass: v[0], ver: row.ver + 1, must_change: true, temp_until: days(v[1]) });
+      Object.assign(row, { pass: '', ver: row.ver + 1, must_change: true, temp_until: days(v[0]) });
       return copy(row);
     }
     if (is('update maker.users set last_login_at')) { row.last_login_at = new Date(); return []; }
@@ -125,7 +123,6 @@ async function setup(over = {}) {
     sign: async (text) => createHmac('sha256', KEY).update(text).digest('hex'),
     sameText: (a, b) => a === b,
     teamTokenExp: async (token) => (token === 'team-pass' ? Date.now() + 1000 : 0),
-    rootCheck: async (req) => (req.headers.get('authorization') === `Bearer ${ROOT}` ? null : json(req, 401, { error: 'no' })),
     rounds: 1000, sleep: async (ms) => { slept.push(ms); },
   });
   const open = async (res) => ({ status: res.status, headers: res.headers, body: await res.json() });
@@ -136,20 +133,21 @@ async function setup(over = {}) {
   return { db, users, call, login, slept, where, options: async () => open(await users.options(new Request('https://x.test/login/options'))) };
 }
 
-// 관리자 한 명과 그 통행증
+// 마스터 한 명(README 5-2 처럼 데이터베이스에서 만든다)과 그 통행증
+const seedMaster = (s, name = 'Boss') => s.db.sql`insert into maker.users (login, name, pass, role) values (${name.toLowerCase()}, ${name}, '', 'master') returning id`;
 async function withAdmin(over) {
   const s = await setup(over);
-  const made = await s.call('POST', 'bootstrap', { auth: ROOT, body: { name: 'Boss', password: FIRST } });
-  assert.equal(made.status, 200, JSON.stringify(made.body));
-  const boss = (await s.login({ id: 'boss', password: FIRST })).body.token;
+  await seedMaster(s);
+  const boss = (await s.login({ id: 'boss', password: ROOT, newPassword: FIRST })).body.token;
+  assert.ok(boss);
   const admin = (method, rest, body) => s.call(method, rest, { auth: boss, body });
   // 사람을 더하고 첫 로그인까지
   const person = async (id, more = {}) => {
     const added = await admin('POST', 'add', { name: id, ...more });
     assert.equal(added.status, 200, JSON.stringify(added.body));
-    const inside = await s.login({ id, password: added.body.tempPassword || '', newPassword: NEXT });
+    const inside = await s.login({ id, password: '', newPassword: NEXT });
     assert.equal(inside.status, 200, JSON.stringify(inside.body));
-    return { id: added.body.user.id, token: inside.body.token, temp: added.body.tempPassword };
+    return { id: added.body.user.id, token: inside.body.token };
   };
   return { ...s, boss, admin, person };
 }
@@ -160,30 +158,56 @@ test('비밀번호: 원문은 어디에도 없고 소금이 매번 다르다. �
   assert.ok(!one.includes(FIRST));
   assert.deepEqual([await checkPassword(FIRST, one), await checkPassword(NEXT, one), await checkPassword('', ''), await checkPassword('', 'x$1$2$3')], [true, false, false, false]);
   assert.ok(HASH_ROUNDS >= 600_000, '반복 수를 낮추지 않는다');
-  const temps = new Set(Array.from({ length: 50 }, tempPassword));
-  assert.equal(temps.size, 50);
-  for (const t of temps) assert.match(t, /^[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}$/);
 });
 
-test('첫 관리자: 관리자 비밀번호가 맞을 때 한 번만 만든다', async () => {
+test('마스터: 웹으로는 만들 수 없고, 처음에는 이름과 서버의 관리자 비밀번호로만 들어온다', async () => {
   const s = await setup();
-  assert.deepEqual((await s.options()).body, { teamLogin: true, setup: true });
-  const body = { name: 'boss', password: FIRST };
-  assert.equal((await s.call('POST', 'bootstrap', { body })).status, 401);
-  assert.equal((await s.call('POST', 'bootstrap', { auth: 'wrong', body })).status, 401);
-  for (const password of ['short', 'team-password', ROOT, 'aaaaaaaaaa', 'BOSS']) {
-    assert.equal((await s.call('POST', 'bootstrap', { auth: ROOT, body: { ...body, password } })).status, 400, password);
+  for (const auth of [undefined, ROOT, 'team-pass']) assert.notEqual((await s.call('POST', 'bootstrap', { auth, body: { name: 'boss', password: FIRST } })).status, 200);
+  await seedMaster(s);
+  // 이름만 · 공용 비밀번호 · 틀린 값으로는 정하기 화면도 나오지 않는다. 없는 이름과 답이 같다
+  const empty = await s.login({ id: 'boss', newPassword: NEXT });
+  assert.deepEqual([empty.status, empty.body], [401, (await s.login({ id: 'nobody', newPassword: NEXT })).body]);
+  const wrong = await s.login({ id: 'boss', password: 'team-password', newPassword: NEXT });
+  assert.equal(wrong.status, 401);
+  assert.deepEqual((await s.login({ id: 'boss', password: ROOT })).body, { mustChange: true, name: 'Boss' });
+  assert.equal((await s.login({ id: 'boss', password: ROOT, newPassword: ROOT })).status, 400, '관리자 비밀번호를 그대로 쓸 수 없다');
+  const done = await s.login({ id: 'boss', password: ROOT, newPassword: FIRST });
+  assert.equal(done.body.user.role, 'master');
+  // 정한 뒤에는 관리자 비밀번호로 들어올 수 없다
+  assert.equal((await s.login({ id: 'boss', password: ROOT })).body.token, undefined);
+  assert.equal((await s.login({ id: 'boss', password: FIRST })).status, 200);
+});
+
+test('마스터: 관리자 비밀번호가 없거나, 짧거나, 공용 비밀번호와 같으면 열쇠가 되지 않는다', async () => {
+  for (const root of ['', 'short', 'team-password']) {
+    const s = await setup({ MAKER_ADMIN_PASSWORD: root });
+    await seedMaster(s);
+    assert.equal((await s.login({ id: 'boss', password: root, newPassword: NEXT })).status, 401, root);
   }
-  assert.equal((await s.call('POST', 'bootstrap', { auth: ROOT, body })).status, 200);
-  assert.equal((await s.options()).body.setup, false);
-  assert.equal((await s.call('POST', 'bootstrap', { auth: ROOT, body: { ...body, name: 'boss2' } })).status, 409, '관리자가 있으면 다시 만들지 못한다');
+});
+
+test('마스터: 다른 사람은 마스터가 될 수 없고, 마스터는 중지하거나 팀을 바꿀 수 없다. 초기화하면 다시 관리자 비밀번호가 있어야 한다', async () => {
+  const s = await withAdmin();
+  const { id } = (await s.admin('GET', 'list')).body.users[0];
+  const min = await s.person('김민수', { role: 'staff' });
+  for (const role of ['master', 'admin', 'user', '']) {
+    assert.equal((await s.admin('POST', 'add', { name: '박관리', role })).status, 400, role);
+    assert.equal((await s.admin('POST', 'update', { id: min.id, role })).status, 400, role);
+  }
+  assert.equal((await s.admin('POST', 'update', { id, active: false })).status, 409);
+  assert.equal((await s.admin('POST', 'update', { id, role: 'staff' })).status, 409);
+  assert.equal((await s.admin('POST', 'update', { id, accounts: [TAG_A] })).status, 200, '자기 배정은 할 수 있다');
+  assert.equal((await s.admin('POST', 'reset', { id })).status, 200);
+  assert.equal(await s.users.passOf(s.boss), null);
+  assert.equal((await s.login({ id: 'boss', newPassword: NEXT })).status, 401, '이름만으로는 안 된다');
+  assert.equal((await s.login({ id: 'boss', password: ROOT, newPassword: NEXT })).status, 200);
+  if (process.env.MAKER_TEST_PGLITE) await assert.rejects(seedMaster(s, 'Boss2'), { code: '23505' }, '데이터베이스에서도 마스터는 한 사람뿐이다');
 });
 
 test('첫 로그인: 이름만으로 들어와 비밀번호를 정한다. 정한 뒤에는 이름만으로 못 들어온다', async () => {
   const s = await withAdmin();
   const added = await s.admin('POST', 'add', { name: ' 김 민수 ', accounts: [TAG_A, TAG_A], dailyCredits: 100, monthlyCredits: 1000.5 });
   const { user } = added.body;
-  assert.equal(added.body.tempPassword, undefined);
   assert.deepEqual([user.login, user.name, user.accounts, user.dailyCredits, user.monthlyCredits, user.password], ['김민수', '김민수', [TAG_A], 100, 1000.5, 'waiting']);
   for (const password of [undefined, '', 'whatever-typed']) {
     const first = await s.login({ id: '김민수'.normalize('NFD'), password });
@@ -194,7 +218,7 @@ test('첫 로그인: 이름만으로 들어와 비밀번호를 정한다. 정한
   assert.equal(done.status, 200);
   assert.match(done.body.token, /^mk2\.\d+\.2\.\d{13}\.[0-9a-f]{64}$/);
   assert.deepEqual(Object.keys(done.body).sort(), ['expiresAt', 'gemini', 'token', 'user']);
-  assert.deepEqual((await s.users.passOf(done.body.token)).user, { id: user.id, login: '김민수', name: '김민수', role: 'user', accounts: [TAG_A], dailyCredits: 100, monthlyCredits: 1000.5 });
+  assert.deepEqual((await s.users.passOf(done.body.token)).user, { id: user.id, login: '김민수', name: '김민수', role: 'trainee', accounts: [TAG_A], dailyCredits: 100, monthlyCredits: 1000.5 });
   // 이미 정했다 → 이름만으로는, 새 비밀번호를 붙여도 들어오지 못한다
   for (const body of [{}, { newPassword: 'other-pass-9' }, { password: '' }]) {
     const no = await s.login({ id: '김민수', ...body });
@@ -216,29 +240,15 @@ test('둘이 동시에 첫 비밀번호를 정하면 한 사람만 된다', asyn
   assert.equal(got.filter((r) => r.status === 200).length, 1, JSON.stringify(got.map((r) => r.status)));
 });
 
-test('관리자 계정은 이름만으로 열리지 않는다: 더하기 · 초기화 · 역할 바꾸기', async () => {
+test('관리팀과 교육생은 팀만 다르고 할 수 있는 일은 같다', async () => {
   const s = await withAdmin();
-  const made = await s.admin('POST', 'add', { name: '박관리', role: 'admin' });
-  const temp = made.body.tempPassword;
-  assert.ok(temp);
-  assert.equal(made.body.user.password, 'temp');
-  assert.equal((await s.login({ id: '박관리', newPassword: NEXT })).status, 401);
-  assert.deepEqual((await s.login({ id: '박관리', password: temp })).body, { mustChange: true, name: '박관리' });
-  assert.equal((await s.login({ id: '박관리', password: temp, newPassword: temp })).status, 400, '같은 비밀번호');
-  assert.equal((await s.login({ id: '박관리', password: temp, newPassword: NEXT })).status, 200);
-  const reset = await s.admin('POST', 'reset', { id: made.body.user.id });
-  assert.ok(reset.body.tempPassword);
-  assert.equal((await s.login({ id: '박관리', newPassword: NEXT })).status, 401);
-  // 관리자로 올리면 임시 비밀번호로 새로 시작한다 — 이름만 알고 먼저 정한 사람이 관리자가 되지 않게
-  const min = await s.person('김민수');
-  const up = await s.admin('POST', 'update', { id: min.id, role: 'admin' });
-  assert.ok(up.body.tempPassword);
-  assert.equal(up.body.user.password, 'temp');
-  assert.equal(await s.users.passOf(min.token), null, '올리기 전에 들어와 있던 사람');
-  assert.equal((await s.login({ id: '김민수', password: NEXT })).status, 401);
-  assert.deepEqual((await s.login({ id: '김민수', password: up.body.tempPassword })).body, { mustChange: true, name: '김민수' });
-  const same = await s.admin('POST', 'update', { id: min.id, role: 'admin', dailyCredits: 5 });
-  assert.equal(same.body.tempPassword, undefined, '이미 관리자면 비밀번호는 그대로');
+  const staff = await s.person('박관리', { role: 'staff' }), trainee = await s.person('김민수');
+  for (const [who, role] of [[staff, 'staff'], [trainee, 'trainee']]) {
+    assert.equal((await s.users.passOf(who.token)).user.role, role);
+    assert.equal((await s.call('GET', 'list', { auth: who.token })).status, 403);
+  }
+  assert.equal((await s.admin('POST', 'update', { id: trainee.id, role: 'staff' })).body.user.role, 'staff');
+  assert.equal((await s.users.passOf(trainee.token)).user.role, 'staff', '로그인은 그대로이고 팀만 바뀐다');
 });
 
 test('이름을 바꾸면 로그인하는 이름도 바뀐다. 겹치는 이름은 안 된다', async () => {
@@ -311,35 +321,28 @@ test('중지 · 비밀번호 재설정 · 배정 변경은 이미 로그인한 �
   const reset = await s.admin('POST', 'reset', { id: min.id });
   assert.equal(await s.users.passOf(again), null, '초기화하면 바로 막힌다');
   assert.equal((await s.login({ id: 'minsu', password: NEXT })).body.token, undefined, '옛 비밀번호로는 들어가지 못한다');
-  assert.equal(reset.body.tempPassword, undefined);
+  assert.equal(reset.body.user.password, 'waiting');
   assert.equal((await s.login({ id: 'minsu' })).body.mustChange, true);
 });
 
 test('관리 기능: 로그인하지 않은 사람 · 일반 사용자 · 공용 통행증은 모두 막힌다', async () => {
   const s = await withAdmin();
   const min = await s.person('minsu');
-  const routes = [['GET', 'list'], ['POST', 'add', { name: 'x1' }], ['POST', 'update', { id: min.id, role: 'admin' }], ['POST', 'reset', { id: '1' }], ['POST', 'team-login', { enabled: false }]];
+  const routes = [['GET', 'list'], ['POST', 'add', { name: 'x1' }], ['POST', 'update', { id: min.id, role: 'staff' }], ['POST', 'reset', { id: '1' }], ['POST', 'team-login', { enabled: false }]];
   for (const [method, rest, body] of routes) {
     for (const [auth, status] of [[undefined, 401], ['mk2.1.1.1.x', 401], [ROOT, 401], ['team-pass', 403], [min.token, 403]]) {
       assert.equal((await s.call(method, rest, { auth, body })).status, status, `${rest} ${auth}`);
     }
   }
-  assert.equal((await s.users.passOf(min.token)).user.role, 'user');
-  for (const rest of ['__proto__', 'constructor', 'nope']) assert.equal((await s.admin('GET', rest)).status, 404);
-  // 관리자에서 빼면 그 사람의 다음 관리 요청부터 막힌다
-  const second = await s.person('second', { role: 'admin' });
-  assert.equal((await s.call('GET', 'list', { auth: second.token })).status, 200);
-  await s.admin('POST', 'update', { id: second.id, role: 'user' });
-  assert.equal((await s.call('GET', 'list', { auth: second.token })).status, 403);
+  assert.equal((await s.users.passOf(min.token)).user.role, 'trainee');
+  for (const rest of ['__proto__', 'constructor', 'nope', 'bootstrap']) assert.equal((await s.admin('GET', rest)).status, 404);
 });
 
-test('마지막 관리자는 중지하거나 뺄 수 없다. 이상한 값은 받지 않는다', async () => {
+test('이상한 값은 받지 않는다', async () => {
   const s = await withAdmin();
   const { users: all } = (await s.admin('GET', 'list')).body;
   assert.ok(!JSON.stringify(all).includes('pbkdf2'), '목록에 해시가 나간다');
   const { id } = all[0];
-  assert.equal((await s.admin('POST', 'update', { id, active: false })).status, 409);
-  assert.equal((await s.admin('POST', 'update', { id, role: 'user' })).status, 409);
   const bad = [{ id }, { id, role: 'root' }, { id, active: 'no' }, { id, accounts: 'x' }, { id, accounts: ['main'] }, { id, dailyCredits: -1 }, { id, dailyCredits: '5' }, { id, name: '' }, { id: 'x', name: 'aa' }];
   for (const body of bad) assert.equal((await s.admin('POST', 'update', body)).status, 400, JSON.stringify(body));
   assert.equal((await s.admin('POST', 'update', { id: '999', name: 'aa' })).status, 404);
@@ -353,7 +356,7 @@ test('공용 비밀번호: 끄면 이미 내준 공용 통행증도 바로 막�
   assert.equal((await s.admin('POST', 'team-login', { enabled: 'no' })).status, 400);
   assert.deepEqual((await s.admin('POST', 'team-login', { enabled: false })).body, { teamLogin: false });
   assert.equal(await s.users.passOf('team-pass'), null);
-  assert.deepEqual((await s.options()).body, { teamLogin: false, setup: false });
+  assert.deepEqual((await s.options()).body, { teamLogin: false });
   assert.equal((await s.users.passOf(s.boss)).teamLogin, false);
   await s.admin('POST', 'team-login', { enabled: true });
   assert.ok(await s.users.passOf('team-pass'));
@@ -371,11 +374,11 @@ test('잠금: 한 사람이 5번 틀리면 그 사람만, 한 곳에서 20번이
   assert.equal((await s.login({ id: 'jiyoung', password: NEXT })).status, 200, '같은 사무실의 다른 사람은 그대로');
   s.where.client = 'home';
   assert.equal((await s.login({ id: 'minsu', password: NEXT })).status, 200, '다른 곳에서는 본인이 들어올 수 있다');
-  // 없는 이름와 틀린 비밀번호의 답이 같다
+  // 없는 이름과 틀린 비밀번호의 답이 같다
   const [a, b] = [await s.login({ id: 'nobody', password: 'wrong-one' }), await s.login({ id: 'jiyoung', password: 'wrong-one' })];
   assert.deepEqual([a.status, a.body], [b.status, b.body]);
   for (let i = 0; i < 18; i += 1) await s.login({ id: `ghost${i}`, password: 'wrong-one' });
-  assert.equal((await s.login({ id: 'jiyoung', password: NEXT })).status, 429, '한 곳에서 여러 이름를 두드리면 그 곳이 잠긴다');
+  assert.equal((await s.login({ id: 'jiyoung', password: NEXT })).status, 429, '한 곳에서 여러 이름을 두드리면 그 곳이 잠긴다');
   // 여러 곳에서 한 이름
   for (let i = 0; i < 20; i += 1) { s.where.client = `bot${i}`; await s.login({ id: 'boss', password: 'wrong-one' }); }
   s.where.client = 'clean';
@@ -394,7 +397,7 @@ test('동시에 여러 번 보내도 잠금을 건너뛰지 못한다', async ()
 test('표가 아직 없으면 예전 서버처럼, 다른 DB 오류면 아무도 들이지 않는다', async () => {
   const s = await withAdmin();
   s.db.sql.broken = '42P01';
-  assert.deepEqual((await s.options()).body, { teamLogin: true, setup: false });
+  assert.deepEqual((await s.options()).body, { teamLogin: true });
   assert.ok(await s.users.passOf('team-pass'));
   assert.equal(await s.users.passOf(s.boss), null);
   s.db.sql.broken = '08006';

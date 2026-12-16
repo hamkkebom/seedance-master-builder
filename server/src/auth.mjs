@@ -21,10 +21,10 @@ const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 // 발급한 곳이 준 사용자 → 우리가 쓰는 모양. 하나라도 이상하면 null (권한을 짐작하지 않는다)
 function readUser(v, id) {
   const limit = (x) => x === null || (typeof x === 'number' && Number.isFinite(x) && x >= 0);
-  if (!v || typeof v !== 'object' || String(v.id) !== id || typeof v.login !== 'string' || !['user', 'admin'].includes(v.role)) return null;
+  if (!v || typeof v !== 'object' || String(v.id) !== id || typeof v.login !== 'string' || !['master', 'staff', 'trainee'].includes(v.role)) return null;
   if (!Array.isArray(v.accounts) || !v.accounts.every((tag) => typeof tag === 'string' && ACCOUNT_TAG.test(tag))) return null;
   if (!limit(v.dailyCredits) || !limit(v.monthlyCredits)) return null;
-  return Object.freeze({ id, login: v.login, admin: v.role === 'admin', accounts: Object.freeze([...v.accounts]), dailyCredits: v.dailyCredits, monthlyCredits: v.monthlyCredits });
+  return Object.freeze({ id, login: v.login, admin: v.role === 'master', accounts: Object.freeze([...v.accounts]), dailyCredits: v.dailyCredits, monthlyCredits: v.monthlyCredits });
 }
 
 function keep(map, key, value, max) {

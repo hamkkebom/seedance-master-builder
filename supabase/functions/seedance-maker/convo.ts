@@ -264,7 +264,6 @@ export function makeConvo(deps: Deps) {
   }
 
   return {
-    admin,   // 첫 관리자 만들기(users.ts)도 같은 확인 · 같은 잠금을 쓴다
     async route(req: Request, rest: string, url: URL): Promise<Response> {
       if (rest === 'log' && req.method === 'POST') return save(req);
       if (rest === 'export' && req.method === 'GET') return exportLogs(req, url);
