@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { chooseSeedance, openMaker } from './helpers.js';
+import { chooseSeedance, openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 2026-12-16 사용자 결정 「업그레이드 탭도 Happy Wan 가이드대로」 — 영상 A 분석 → 대화 → B 기획(Gemini) → 구성(DeepSeek) → 프롬프트를 끝까지 돌린다 (AI 요청만 가짜 답) */
 const FIX = new URL('../fixtures/hw-grading2/', import.meta.url);

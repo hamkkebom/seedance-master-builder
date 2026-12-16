@@ -31,6 +31,12 @@ export async function chooseSeedance(page) {
   await page.addInitScript(() => { try { if (localStorage.getItem('seedance.videoTool.v2') === null) localStorage.setItem('seedance.videoTool.v2', 'seedance_2_5'); } catch (error) { /* 저장소 없음 */ } });
 }
 
+/* Happy Wan 글을 예전 중국어로 쓰게 하고 연다 — 2026-12-16 부터 Happy Wan 은 영어가 기본이다(hw-english.spec.js).
+   중국어 길은 되돌리기 스위치와 예전에 저장한 작업이 쓰므로 그 시험들은 이 스위치로 계속 돌린다. openMaker 전에 부른다 */
+export async function chooseChineseHappyWan(page) {
+  await page.addInitScript(() => { window.SeedanceHwLang = 'zh'; });
+}
+
 export async function openMaker(page) {
   await blockNetwork(page);
   await page.goto(MAKER_URL);

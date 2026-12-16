@@ -2,7 +2,10 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openMaker } from './helpers.js';
+import { openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 2026-12-16 실제 DeepSeek 12건 시험: 전체 대사 칸이 「엄마: "…" / 아들: "…"」처럼 컷 대사의 요약이면
    컷 대사와 다른 말로 보고 2번 컷에 이름표째 또 넣었다 (결말 대사가 먼저 새어 나옴) */
@@ -76,3 +79,20 @@ for (const tool of ['happy_wan', 'seedance_2_5']) {
     expect(r.memo).not.toContain('전체 대사 칸');
   });
 }
+
+/* 2026-12-17 실제 시험: 3편짜리 기획의 1편(대사 없음)에 2편 대사 두 줄이 요약째로 2번 컷에 들어갔다 */
+test('편 나누기: 대사가 다른 편에만 있으면 AI 가 끌어온 다른 편 대사를 이 편에 넣지 않는다 · 한 편짜리는 예전 그대로', async ({ page }) => {
+  await openMaker(page);
+  const r = await page.evaluate(() => {
+    const p = BUILTIN_PRESETS.find(item => item.id === 'kdrama');
+    const row = scene => ({ scene, dialog: '', speaker: '', cam: '', narration: false, light: '窗外的自然光照在脸上', sfx: '', hands: '' });
+    const ai = () => ({ axes: Object.assign({}, p.full, { duration: ['10s'] }), content: { subject: '30岁男人', event: '他看照片', scene: '照相馆', amb: '老照相馆里安静的声音', dialog: '군인: "저 사진, 저예요." / 사진사: "그럼 첫 손님이네."' }, timeline: [row('他推门进来'), Object.assign(row('他看墙'), { dialog: '저 사진, 저예요.', speaker: '军人' }), row('他坐下')] });
+    const cut = scene => ({ scene, dialog: '', narration: false, camera: '', light: '', sound: '' });
+    const plan = more => Object.assign({ axes: {}, cuts: [cut('a'), cut('b'), cut('c')] }, more);
+    const run = more => { const v = enforcePlanOnComposition(ai(), 't2v', plan(more), p.full).value; return { dialog: v.content.dialog || '', rows: v.timeline.map(t => t.dialog || '') }; };
+    return { part: run({ linesElsewhere: true }), whole: run({}) };
+  });
+  expect(r.part).toEqual({ dialog: '', rows: ['', '', ''] });
+  expect(r.whole.dialog).toContain('저 사진, 저예요.');
+  expect(r.whole.rows[1]).toBe('저 사진, 저예요.');
+});

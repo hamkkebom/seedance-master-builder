@@ -2,7 +2,10 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openMaker, blockNetwork, passGate, MAKER_URL } from './helpers.js';
+import { openMaker, blockNetwork, passGate, MAKER_URL, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 2026-12-15 독립 채점(1차)에서 나온 Happy Wan 결함을 그 채점의 실제 구성(S1·S3·S4·S5)으로 다시 만든다.
    고침마다 공식 가이드(중국어 원문) 자리를 적는다 — p1:125 처럼 원문 줄 번호 */

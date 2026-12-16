@@ -1,0 +1,13 @@
+Overview: A 30-second short-drama narrative style short video: <fill in: subject>, <fill in: event>, the overall tone moving from cheerful to relieved.
+Overall Setup
+Scene: evening, golden sunset, long shadows.
+Subject: Voices: boyfriend (man in his twenties, calm, steady voice, medium pace); counselor (woman in her forties, gentle, warm voice, slow pace); girlfriend (woman in her twenties, bright, clear voice, fairly fast pace).
+Aesthetics: natural colours, soft light and shadow, warm tones, live-action colour feature film, golden-hour light (warm low-angle sunlight), rule-of-thirds composition, shallow depth of field (background blurred into soft blocks of colour), background highlights form soft round bokeh.
+Global controls: Ambient sound: natural ambient sound that fits each scene; Music: light acoustic guitar music, very low volume; Every stage is an independent scene that does not overlap with the previous shot. When the scene changes, background, costume, props and character positions all clearly change, and people or props from the previous shot do not carry over. On each transition (hard cut or cross dissolve) the picture is cleanly replaced by the new scene; No subtitles or added on-screen text; Avoid these styles: black and white, monochrome, greyscale, desaturated, hand drawing, sketch, line art, illustration, comics, animation, plastic-looking CG, greasy overexposed CG, doll-like look, tilt-shift miniature.
+Shots
+Shot 1 (0:00–0:05): <fill in: shot 1>, the corners of the mouth keep rising, brows relax, steps turn light. Wide shot, eye level, slow push in. At second 5, cross dissolve into the next shot.
+Shot 2 (0:05–0:10): <fill in: shot 2>. Medium shot, eye level, slow orbit. At second 10, cross dissolve into the next shot.
+Shot 3 (0:10–0:15): <fill in: shot 3>, lowers the head, shoulders tremble slightly, eyes redden, tears well up; breathing quickens, eyes dart away, fingers rub together unconsciously; lets out a long breath, shoulders relax completely, a long-missed smile appears. Medium shot, eye level, static camera. At second 15, cross dissolve into the next shot.
+Shot 4 (0:15–0:20): <fill in: shot 4>. Medium shot, eye level, slow orbit. At second 20, cross dissolve into the next shot.
+Shot 5 (0:20–0:25): <fill in: shot 5>. Medium shot, eye level, static camera. At second 25, cross dissolve into the next shot.
+Shot 6 (0:25–0:30): <fill in: shot 6>. Close-up, eye level, slow pull out.

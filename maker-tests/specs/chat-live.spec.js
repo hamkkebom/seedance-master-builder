@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { openMaker } from './helpers.js';
+import { openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 자유대화: 대화할 때마다 기획 카드가 메이커(프롬프트)에 바로 반영된다.
    언어와 무관한 축·길이·컷 수와 한국어 컷 대사만 넣고, 한국어 장면 문장은 중국어 프롬프트에 넣지 않는다 */

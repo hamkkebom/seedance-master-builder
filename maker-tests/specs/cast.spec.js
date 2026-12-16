@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { openMaker } from './helpers.js';
+import { openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 👥 인물표: 말하는 사람을 한 번만 정하면 목소리 설정과 컷 대사가 같은 이름·같은 목소리로 나간다.
    인물표가 있으면 성별·목소리를 짐작하지 않는다. 비어 있으면 예전 방식 그대로 */

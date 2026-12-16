@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, MAKER_FILE } from './helpers.js';
+import { blockNetwork, MAKER_FILE, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 🎨 콘티 탭 8단계 — 목소리 교체.
    합격된 편의 대사를 인물별로 정한 목소리로 다시 입힌다 (팀 영상 서버의 /voice/* · Seed Audio 1.5).

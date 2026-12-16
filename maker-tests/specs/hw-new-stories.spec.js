@@ -2,7 +2,10 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openMaker } from './helpers.js';
+import { openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 2026-12-16 새 이야기 N1~N5 채점(안 따름): 그 채점의 기획·구성 답 그대로 대화 경로(기획 → 마무리 → 편마다 구성 → 프롬프트)를 끝까지 돌린다.
    DeepSeek 요청만 가짜 답으로 — 구성 답은 편 차례대로 (N1 은 1편·2편) */
