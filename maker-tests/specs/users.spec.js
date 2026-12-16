@@ -120,8 +120,8 @@ async function start(page, opts = {}, who = ['minsu', 'minsu-pass-1']) {
   return w;
 }
 const openAdmin = async page => {
-  await page.evaluate(() => { document.getElementById('railTabAxes').click(); document.getElementById('aiConnect').open = true; });
-  await page.click('#acAdminBtn');
+  await page.click('#hdUser');
+  await page.click('#hdMe [data-hd=admin]');
   await expect(page.locator('#admGrid')).toBeVisible();
 };
 
@@ -144,7 +144,10 @@ test('이름으로 로그인: 틀리면 안내, 맞으면 이름이 보이고 �
   await expect(page.locator('#gateDoneText')).toContainText('김민수 님');
   await expect(page.locator('#keyGate')).toBeHidden();
   await expect(page.locator('#aiConnectState')).toContainText('김민수 님');
-  await expect(page.locator('#acAdminBtn')).toBeHidden();
+  await page.click('#hdUser');
+  await expect(page.locator('#hdMe [data-hd=logout]')).toBeVisible();
+  await expect(page.locator('#hdMe [data-hd=admin]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   expect(await page.evaluate(() => document.getElementById('gatePw').value)).toBe('');
   const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
   expect(kept).toContain('mk2.2.1.');
@@ -157,7 +160,10 @@ test('이름으로 로그인: 틀리면 안내, 맞으면 이름이 보이고 �
   await expect(page.locator('#acLogoutBtn')).toBeVisible();
   await expect(page.locator('#aiApiKey')).toBeHidden();   // 펼쳐도 키 칸과 관리자 단추는 없다
   await expect(page.locator('#upGeminiKey')).toBeHidden();
-  await expect(page.locator('#acAdminBtn')).toBeHidden();
+  await page.click('#hdUser');
+  await expect(page.locator('#hdMe [data-hd=logout]')).toBeVisible();
+  await expect(page.locator('#hdMe [data-hd=admin]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   expect(w.logins).toHaveLength(3);
   expect(errors).toEqual([]);
 });
@@ -286,8 +292,10 @@ test('다른 사람이 같은 브라우저로 들어오면 앞 사람이 고른 
   expect(w.calls.filter(c => c.at === 'video' && c.wanted)).toEqual([]);
 });
 
+const dots = async (page, login, act) => { await page.locator(`tr[data-user=${login}] [data-act=more]`).click(); await page.locator(`#admMenu [data-act=${act}]`).click(); };   // 줄 끝의 「⋯」
 const cell = (page, login, name) => page.locator(`#admGrid tr[data-user=${login}]`).getByLabel(name);
 const blank = (page, name) => page.locator('#admGrid tr.new').last().getByLabel(name);
+const addPerson = async page => { await page.click('#admAdd'); await expect(blank(page, '새 사람 이름')).toBeFocused(); };
 const paste = (locator, text) => locator.evaluate((n, t) => { const d = new DataTransfer(); d.setData('text/plain', t); n.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, text);
 const people = list => list.map(([login, name, more], i) => ({ id: String(i + 1), login, name, password: `${login}-pass-1`, role: 'trainee', active: true, ver: 1, accounts: [], dailyCredits: null, monthlyCredits: null, ...more }));
 
@@ -296,20 +304,22 @@ test('관리자 화면: 표에서 바로 고치고 한 번에 저장한다 — �
   const w = await start(page, {}, ['boss', 'boss-pass-1']);
   w.people[1].accounts = [TAG1, GONE];
   await openAdmin(page);
-  await expect(page.locator('#admSave')).toBeDisabled();
+  await expect(page.locator('#admSaveBar')).toBeHidden();   // 고친 것이 있을 때만 나온다
   await expect(page.locator('#admGrid')).toContainText('지금 서버에 없는 계정 (999999)');
   await expect(page.locator('tr[data-user=minsu]')).toContainText('45');   // 이번 달 사용
 
-  // 맨 아래 빈 줄에 쓰면 새 사람이 되고, 빈 줄이 또 생긴다
+  // 「사람 추가」로 새 줄을 만든다. 비어 있는 새 줄이 있으면 또 만들지 않는다
+  await addPerson(page);
+  await page.click('#admAdd');
+  await expect(page.locator('#admGrid tr.new')).toHaveCount(1);
   await blank(page, '새 사람 이름').fill('<img src=x onerror=__xss=1>');
-  await expect(page.locator('#admGrid tr.new')).toHaveCount(2);
   const jiyu = page.locator('#admGrid tr.new').first();
-  await expect(jiyu).toContainText('첫 로그인 때 본인이 정해요');
+  await expect(jiyu).toContainText('첫 로그인 때 비밀번호를 정해요');
   await jiyu.getByLabel(/2번 tw/).check();
   await jiyu.getByLabel(/하루 한도/).fill('50');
   await cell(page, 'minsu', /2번 tw/).check();
   await cell(page, 'minsu', /한 달 한도/).fill('1,000');
-  await expect(page.locator('#admSave')).toHaveText('💾 변경 저장 (2명)');
+  await expect(page.locator('#admSaveBar')).toContainText('고친 사람 2명');
   await expect(page.locator('#admGrid td.changed')).toHaveCount(5);
   expect(w.changes).toEqual([]);   // 저장 전에는 아무것도 보내지 않는다
   await page.click('#admSave');
@@ -320,12 +330,13 @@ test('관리자 화면: 표에서 바로 고치고 한 번에 저장한다 — �
   ]);
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
   await expect(page.locator('#admMsg')).toContainText('이름으로 로그인해서 비밀번호를 정하면');
-  await expect(page.locator('#admGrid')).toContainText('첫 로그인을 기다려요');
+  await expect(page.locator('#admGrid')).toContainText('첫 로그인 전');
   await page.click('#admRefresh');
-  await expect(page.locator('#admSave')).toBeDisabled();
+  await expect(page.locator('#admSaveBar')).toBeHidden();
 
   // 중지는 한 번 더 묻는다
-  await cell(page, 'minsu', /상태/).selectOption('off');
+  await dots(page, 'minsu', 'stop');
+  await expect(page.locator('tr[data-user=minsu]')).toContainText('⛔ 중지');
   page.once('dialog', d => d.dismiss());
   await page.click('#admSave');
   expect(w.changes).toHaveLength(2);
@@ -334,9 +345,10 @@ test('관리자 화면: 표에서 바로 고치고 한 번에 저장한다 — �
   await expect(page.locator('tr[data-user=minsu]')).toHaveClass(/off/);
   await expect(page.locator('#admMsg')).toContainText('1명을 저장했어요');
   expect(w.changes.at(-1).body).toEqual({ id: '2', active: false });
-  await page.locator('tr[data-user=minsu] [data-act=reset]').click();
+  await dots(page, 'minsu', 'reset');
   await expect(page.locator('#admMsg')).toContainText('김민수 님의 비밀번호를 초기화했어요');
-  await expect(page.locator('tr[data-user=minsu]')).toContainText('첫 로그인을 기다려요');
+  await dots(page, 'minsu', 'stop');   // 다시 쓰게 하면 첫 로그인을 기다린다
+  await expect(page.locator('tr[data-user=minsu]')).toContainText('첫 로그인 전');
   expect(errors).toEqual([]);
 });
 
@@ -345,9 +357,15 @@ test('관리자 표: 팀을 고르고 팀별로 본다. 마스터는 바꿀 수�
   await openAdmin(page);
   await expect(page.locator('tr[data-user=boss]')).toContainText('⭐ 마스터');
   await expect(page.locator('tr[data-user=boss] select')).toHaveCount(0);
+  await page.locator('tr[data-user=boss] [data-act=more]').click();
+  await expect(page.locator('#admMenu button')).toHaveText(['🔑 비밀번호 초기화']);   // 마스터는 중지할 수 없다
+  await page.keyboard.press('Escape');   // 메뉴만 닫힌다
+  await expect(page.locator('#admMenu')).toHaveCount(0);
+  await expect(page.locator('#admin')).toBeVisible();
+  await addPerson(page);
   await expect(blank(page, '새 사람 팀').locator('option')).toHaveText(['관리팀', '교육생']);
-  await expect(page.locator('#admTeamPick option')).toHaveText(['모든 팀 (2명)', '관리팀 (0명)', '교육생 (1명)']);
-  await page.locator('#admTeamPick').selectOption('trainee');
+  await expect(page.locator('#admin [data-team]')).toHaveText(['모두', '관리팀 0', '교육생 1']);
+  await page.click('#admin [data-team=trainee]');
   await expect(page.locator('tr[data-user=boss]')).toBeHidden();
   await expect(page.locator('tr[data-user=minsu]')).toBeVisible();
 
@@ -360,26 +378,42 @@ test('관리자 표: 팀을 고르고 팀별로 본다. 마스터는 바꿀 수�
   expect(w.changes).toEqual([]);
   page.once('dialog', d => d.accept());
   await page.click('#admSave');
-  await expect(page.locator('#admTeamPick option')).toHaveText(['모든 팀 (2명)', '관리팀 (1명)', '교육생 (0명)']);
+  await expect(page.locator('#admin [data-team]')).toHaveText(['모두', '관리팀 1', '교육생 0']);
   expect(w.changes).toEqual([{ path: '/users/update', body: { id: '2', name: '김민수2', role: 'staff' } }]);
 });
 
 test('관리자 표: 엑셀에서 복사한 칸을 붙여 넣으면 여러 사람이 한 번에 채워진다. 틀린 칸이 있으면 아무것도 보내지 않는다', async ({ page }) => {
   const w = await start(page, {}, ['boss', 'boss-pass-1']);
   await openAdmin(page);
-  await paste(blank(page, '새 사람 이름'), '박지유\t교육생\t\tO\t\t100\t2000\r\n이하나\t관리팀\t\t\tO\tabc\t\r\n');
+  await addPerson(page);
+  await paste(blank(page, '새 사람 이름'), '박지유\t교육생\t1번\t100\t2000\r\n이하나\t관리팀\t1, 2번\tabc\t\r\n최도윤\t교육생\t7번\r\n');
   await expect(page.locator('#admGrid tr.new')).toHaveCount(3);
+  await expect(page.locator('#admMsg')).toContainText('넣을 수 없는 칸 1개');   // 7번 계정은 없다
   await page.click('#admSave');
   await expect(page.locator('#admMsg')).toContainText('빨간 칸을 고쳐 주세요');
   await expect(page.locator('#admGrid td.bad')).toHaveCount(1);
   expect(w.changes).toEqual([]);
   await page.locator('#admGrid td.bad input').fill('');
   await page.click('#admSave');
-  await expect(page.locator('#admMsg')).toContainText('2명을 저장했어요');
+  await expect(page.locator('#admMsg')).toContainText('3명을 저장했어요');
   expect(w.changes.map(c => c.body)).toEqual([
     { name: '박지유', role: 'trainee', accounts: [TAG1], dailyCredits: 100, monthlyCredits: 2000 },
-    { name: '이하나', role: 'staff', accounts: [TAG2], dailyCredits: null, monthlyCredits: null }
+    { name: '이하나', role: 'staff', accounts: [TAG1, TAG2], dailyCredits: null, monthlyCredits: null },
+    { name: '최도윤', role: 'trainee', accounts: [], dailyCredits: null, monthlyCredits: null }
   ]);
+});
+
+test('관리자 표: 붙여 넣을 때 빈 계정 칸은 그대로 두고, 지금 서버에 없는 계정의 배정은 지우지 않는다', async ({ page }) => {
+  const w = await start(page, {}, ['boss', 'boss-pass-1']);
+  w.people[1].accounts = [TAG1, GONE];
+  await openAdmin(page);
+  await paste(cell(page, 'minsu', '김민수 이름'), '김민수\t교육생\t\t70\t');
+  await page.click('#admSave');
+  await expect(page.locator('#admMsg')).toContainText('1명을 저장했어요');
+  expect(w.changes.at(-1).body).not.toHaveProperty('accounts');
+  await paste(cell(page, 'minsu', '김민수 이름'), '김민수\t교육생\t2번');
+  await page.click('#admSave');
+  await expect.poll(() => w.changes.at(-1).body.accounts).toEqual([TAG2, GONE]);
 });
 
 test('관리자 표: 위아래 칸 옮기기 · 칸 되돌리기 · 찾기 · 정렬 · 한꺼번에 배정 · 엑셀로 받기', async ({ page }) => {
@@ -393,7 +427,7 @@ test('관리자 표: 위아래 칸 옮기기 · 칸 되돌리기 · 찾기 · �
   await expect(cell(page, 'minsu', /하루 한도/)).toBeFocused();
   await page.keyboard.press('Escape');   // 그 칸만 되돌리고 창은 그대로
   await expect(cell(page, 'minsu', /하루 한도/)).toHaveValue('');
-  await expect(page.locator('#admSave')).toHaveText('💾 변경 저장 (1명)');
+  await expect(page.locator('#admSaveBar')).toContainText('고친 사람 1명');
 
   await page.fill('#admFind', '하나');
   await expect(page.locator('tr[data-user=minsu]')).toBeHidden();
@@ -412,7 +446,7 @@ test('관리자 표: 위아래 칸 옮기기 · 칸 되돌리기 · 찾기 · �
   const [file] = await Promise.all([page.waitForEvent('download'), page.click('#admSheet')]);
   const text = readFileSync(await file.path(), 'utf8');
   expect(text.charCodeAt(0)).toBe(0xFEFF);
-  expect(text).toContain('"이하나","관리팀","사용 중","O"');
+  expect(text).toContain('"이하나","관리팀","1번"');
   expect(text).toContain(`"'=박지유"`);   // 엑셀이 수식으로 읽지 않게
 
   // 저장하지 않고 닫으려 하면 묻는다
@@ -421,7 +455,7 @@ test('관리자 표: 위아래 칸 옮기기 · 칸 되돌리기 · 찾기 · �
   await expect(page.locator('#admin')).toBeVisible();
   page.once('dialog', d => d.accept());
   await page.click('#admUndo');
-  await expect(page.locator('#admSave')).toBeDisabled();
+  await expect(page.locator('#admSaveBar')).toBeHidden();
   expect(w.changes).toEqual([]);
 });
 
@@ -429,13 +463,14 @@ test('관리자 표: 일부만 저장되면 나머지 고침은 남고 까닭이
   const w = await start(page, {}, ['boss', 'boss-pass-1']);
   await openAdmin(page);
   await cell(page, 'minsu', '김민수 이름').fill('김민수2');
+  await addPerson(page);
   await blank(page, '새 사람 이름').fill('boss');
   page.once('dialog', d => d.accept());   // 이름을 바꿀까요?
   await page.click('#admSave');
   await expect(page.locator('#admMsg')).toContainText('1명을 저장했고 1명은 저장하지 못했어요');
   await expect(page.locator('#admMsg')).toContainText('이미 있는 이름이에요');
   await expect(page.locator('#admGrid tr.new').first().getByLabel('새 사람 이름')).toHaveValue('boss');
-  await expect(page.locator('#admSave')).toHaveText('💾 변경 저장 (1명)');
+  await expect(page.locator('#admSaveBar')).toContainText('고친 사람 1명');
   expect(w.people[1].name).toBe('김민수2');
 });
 
@@ -467,6 +502,8 @@ test('다른 사람이 「다시 로그인」으로 들어오면 앞 사람의 �
 test('관리자 화면: 공용 비밀번호를 끄면 영상 서버도 바로 알게 하고, 사용 기록은 누가 · 어느 계정인지 보인다', async ({ page }) => {
   const w = await start(page, {}, ['boss', 'boss-pass-1']);
   await openAdmin(page);
+  await expect(page.locator('#admTeam')).toHaveCount(0);
+  await page.click('#admTabSet');
   page.once('dialog', d => d.accept());
   w.calls.length = 0;
   await page.click('#admTeamBtn');
@@ -509,7 +546,9 @@ test('관리자 화면 스크립트가 고장 나도 로그인과 다른 탭은 
   });
   await login(page, 'boss', 'boss-pass-1');
   await expect(page.locator('#keyGate')).toBeHidden();
-  await expect(page.locator('#acAdminBtn')).toHaveCount(0);
+  await page.click('#hdUser');
+  await expect(page.locator('#hdMe [data-hd=admin]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.click('#aiTabResults');
   await expect(page.locator('#hfHelper')).toContainText('Higgsfield');
 });
@@ -518,16 +557,132 @@ for (const width of [360, 412]) {
   test(`휴대폰 ${width}px: 관리자 화면이 옆으로 넘치지 않고 입력창은 16px · 단추는 44px 이상이다`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 });
     await start(page, {}, ['boss', 'boss-pass-1']);
-    await page.evaluate(() => document.getElementById('acAdminBtn').click());
+    await page.click('#mkMenuBtn');
+    await page.click('.mk-item[data-mk=me]');
+    await expect(page.locator('#hdMe')).toContainText('마스터');
+    await page.click('#hdMe [data-hd=admin]');
     await expect(page.locator('#admGrid')).toBeVisible();
     const look = () => page.evaluate(() => {
       const box = document.getElementById('admin');
-      const parts = [...box.querySelectorAll('input:not([type=checkbox]), select, button')];
+      const parts = [...box.querySelectorAll('input:not([type=checkbox]), select, button, .adm-accts label')].filter(n => n.getClientRects().length);
       return { wide: box.scrollWidth - box.clientWidth, text: parts.filter(n => n.matches('input, select') && parseFloat(getComputedStyle(n).fontSize) < 16).length, tap: parts.filter(n => n.getBoundingClientRect().height < 43.5).map(n => n.textContent) };
     });
     expect(await look()).toEqual({ wide: 0, text: 0, tap: [] });
+    await cell(page, 'minsu', /하루 한도/).fill('10');   // 저장 막대도 같이 본다
+    await expect(page.locator('#admSave')).toBeVisible();
+    await page.locator('tr[data-user=minsu] [data-act=more]').click();
+    expect(await look()).toEqual({ wide: 0, text: 0, tap: [] });
+    const menu = await page.locator('#admMenu').boundingBox();
+    expect(menu.x).toBeGreaterThanOrEqual(0);
+    expect(menu.x + menu.width).toBeLessThanOrEqual(width);
+    await page.keyboard.press('Escape');
     await page.click('#admTabUsage');
     await expect(page.locator('#admRows')).toBeVisible();
     expect(await look()).toEqual({ wide: 0, text: 0, tap: [] });
   });
 }
+
+/* ---------- 윗줄 (2026-12-17) ---------- */
+for (const width of [1001, 1180, 1440]) {
+  test(`윗줄 ${width}px: 탭 다섯 개와 단추 셋이 잘리지 않고 한 줄에 다 보인다`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await start(page, { people: people([['minsu', '아주아주긴이름을가진사람이에요정말로', {}]]) });
+    const r = await page.evaluate(() => {
+      const box = n => n.getBoundingClientRect(), tabs = [...document.querySelectorAll('#aiTabs .ai-tab')], nav = document.querySelector('.top-tabs');
+      const all = [...tabs, ...['hdTool', 'hdMenu', 'hdUser'].map(id => document.getElementById(id))].map(box);
+      return {
+        names: tabs.map(n => getComputedStyle(n, '::after').content.replace(/"/g, '').replace(/^\S+\s+/, '')),
+        seen: all.every(b => b.width > 30 && b.left >= 0 && b.right <= innerWidth), apart: all.every((b, i) => !i || b.left >= all[i - 1].right - 1),
+        scrolls: nav.scrollWidth > nav.clientWidth + 1 || document.getElementById('aiTabs').scrollWidth > document.getElementById('aiTabs').clientWidth + 1,
+        buttons: [...document.querySelectorAll('.header-actions button, .header-actions a')].filter(n => box(n).width).map(n => n.id), high: box(document.querySelector('header')).height < 70
+      };
+    });
+    expect(r).toEqual({ names: ['기획', '업그레이드', '콘티', '음악', '결과'], seen: true, apart: true, scrolls: false, buttons: ['hdTool', 'hdMenu', 'hdUser'], high: true });
+  });
+}
+
+test('윗줄: 도구 메뉴는 원래 단추를 눌러 주고, 판은 하나만 열리며 바깥 · Esc 로 닫힌다', async ({ page }) => {
+  const errors = collectErrors(page);
+  await start(page);
+  await page.click('#hdTool');
+  await expect(page.locator('#toolPicker .tp-btn')).toHaveCount(3);
+  await page.click('#hdMenu');
+  await expect(page.locator('#toolPicker')).toBeHidden();
+  await expect(page.locator('#hdMenuPanel .hd-item')).toHaveText(['👁️ 현재 선택 보기', '📁 프리셋', '📘 공식 가이드', '📖 사용 가이드', '↺ 초기화']);
+  await page.click('#hdMenuPanel [data-hd=summary]');
+  await expect(page.locator('#summaryBar')).toHaveClass(/show/);
+  await page.click('#hdMenu');
+  await expect(page.locator('#hdMenuPanel [data-hd=summary]')).toHaveText('👁️ 현재 선택 감추기');
+  await page.click('#hdMenuPanel [data-hd=preset]');
+  await expect(page.locator('#presetPop')).toBeVisible();
+  await page.click('#hdMenu');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#hdMenuPanel')).toBeHidden();
+  await expect(page.locator('#hdMenu')).toBeFocused();
+  await page.click('#hdMenu');
+  await page.mouse.click(700, 600);
+  await expect(page.locator('#hdMenuPanel')).toBeHidden();
+  await page.click('#hdTool');
+  await page.click('#toolPicker [data-tool=magi_2]');
+  await expect(page.locator('#hdTool')).toContainText('MAGI-2');
+  await expect(page.locator('#toolPicker')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('이름 메뉴: 쓸 수 있는 계정과 오늘 · 이번 달 쓴 크레딧이 보이고, 배정이 없으면 알려 준다. 공용 로그인은 값이 없다', async ({ page }) => {
+  const w = await start(page);
+  w.people[1].dailyCredits = 80;
+  await expect(page.locator('#hdUser')).toHaveText('👤 김민수');
+  await page.click('#hdUser');
+  await expect(page.locator('#hdMe')).toContainText(`${w.people[1].accounts.length}개`);
+  await expect(page.locator('#hdMe')).toContainText('45 / 80');
+  await expect(page.locator('#hdMe')).toContainText('300 / 한도 없음');
+  await page.keyboard.press('Escape');
+  w.people[1].accounts = [];
+  await page.click('#hdUser');
+  await expect(page.locator('#hdMe')).toContainText('마스터에게 계정을 배정해 달라고');
+  await page.click('#hdMe [data-hd=logout]');
+  await expect(page.locator('#hdUser')).toHaveText('로그인');
+  await expect(page.locator('#keyGate')).toBeVisible();
+  await expect(page.locator('#hdMe')).toBeHidden();
+  await page.click('#gateTeam');
+  await page.fill('#gatePw', 'team-pass-1'); await page.click('#gateGo');
+  await expect(page.locator('#hdUser')).toHaveText('👤 공용 로그인');
+  await page.click('#hdUser');
+  await expect(page.locator('#hdMe')).toContainText('자기 이름으로 들어오면');
+  await expect(page.locator('#hdMe [data-hd=admin]')).toHaveCount(0);
+});
+
+test('관리자 화면: 위의 숫자를 누르면 그 사람들만 보이고, 고치는 동안 줄이 사라지지 않는다', async ({ page }) => {
+  await start(page, { people: people([['boss', '마스터', { role: 'master', accounts: [TAG1] }], ['minsu', '김민수', { accounts: [TAG1] }], ['jiyu', '박지유', { mustChange: true, password: '' }], ['hana', '이하나', { active: false }]]) }, ['boss', 'boss-pass-1']);
+  await openAdmin(page);
+  await expect(page.locator('.adm-cards button')).toHaveText(['전체4명', '첫 로그인 전1명', '계정 배정 필요1명']);   // 중지한 사람은 할 일로 세지 않는다
+  await expect(page.locator('#admGrid thead th')).toHaveCount(7);
+  await page.click('.adm-cards [data-only=none]');
+  await expect(page.locator('#admGrid tr[data-user]:visible')).toHaveCount(1);
+  await expect(page.locator('tr[data-user=jiyu]')).toContainText('배정 필요');
+  await cell(page, 'jiyu', /1번 on/).check();
+  await expect(page.locator('tr[data-user=jiyu]')).toBeVisible();
+  await expect(page.locator('tr[data-user=jiyu]')).not.toContainText('배정 필요', { useInnerText: true });
+  await page.click('#admSave');
+  await expect(page.locator('.adm-cards [data-only=none]')).toHaveText('계정 배정 필요0명');
+  await page.click('.adm-cards [data-only=all]');
+  await expect(page.locator('#admGrid tr[data-user]:visible')).toHaveCount(4);
+});
+
+test('윗줄 정리 스크립트가 고장 나도 예전 윗줄로 쓸 수 있고, 마스터는 「AI 연결」에서 사용자 관리를 연다', async ({ page }) => {
+  await blockNetwork(page);
+  await world(page);
+  await open(page, html => {
+    const broken = html.replace("const actions = document.querySelector('.header-actions'), picker", "throw new Error('고장 시험'); const actions = document.querySelector('.header-actions'), picker");
+    expect(broken).not.toBe(html);
+    return broken;
+  });
+  await login(page, 'boss', 'boss-pass-1');
+  await expect(page.locator('#keyGate')).toBeHidden();
+  await expect(page.locator('#presetBtn')).toBeVisible();
+  await expect(page.locator('#toolPicker .tp-btn').first()).toBeVisible();
+  await page.evaluate(() => { document.getElementById('railTabAxes').click(); document.getElementById('aiConnect').open = true; });
+  await page.click('#acAdminBtn');
+  await expect(page.locator('#admGrid')).toBeVisible();
+});

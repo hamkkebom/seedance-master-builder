@@ -64,7 +64,8 @@ test('저장 프리셋 이름의 HTML은 글자로만 보이고 실행되지 않
   await page.evaluate(() => {
     localStorage.setItem('seedance_presets_v1', JSON.stringify([{ name: '<img src=x onerror="window.__xss=1">위험', axes: {} }]));
   });
-  await page.click('#presetBtn');
+  await page.click('#hdMenu');
+  await page.click('#hdMenuPanel [data-hd=preset]');
   await expect(page.locator('#presetList .pi-name')).toHaveText('<img src=x onerror="window.__xss=1">위험');
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
 });
