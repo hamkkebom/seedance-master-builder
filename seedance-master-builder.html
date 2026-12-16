@@ -5371,11 +5371,16 @@ function buildPrompt() {
   let stages = '';
   let usedCutSfx = false;
   const factCuts = [];   // 컷마다 재료 (Happy Wan 쓰기가 쓴다 — Seedance 글은 아래 stages 그대로)
-  /* 2026-12-15 독립 채점 결함2: 글자 그대로만 견줘서 「…쓰네」와 「…쓰네.」를 다른 말로 보고 대표 대사를 2번 컷에 또 넣었다.
-     띄어쓰기·문장부호·따옴표를 빼고 견주고, 컷 대사 안에 대표 대사가 들어 있어도 이미 있는 것으로 본다 */
-  const dialogKey = text => String(text || '').replace(/[\s\p{P}\p{S}]/gu, '');
-  const globalKey = dialogKey(contentInput.dialog);
-  const timelineHasGlobalDialog = contentInput.timeline.some(entry => entry.dialog && (entry.dialog === contentInput.dialog || (globalKey && dialogKey(entry.dialog).includes(globalKey))));
+  /* 전체 대사 칸은 컷에 대사가 하나도 없을 때만 2번 컷에 넣는다 — 컷에 말이 있으면 컷 대사가 원본이고 전체 칸은 요약이다.
+     (2026-12-15 결함2 「…쓰네」/「…쓰네.」, 2026-12-16 실제 시험 「엄마: "…" / 아들: "…"」 — 글자를 견줘 같은 말인지 가리는 방식은 요약 모양이 바뀔 때마다 새어,
+     결말 대사가 이름표째 2번 컷에 먼저 나왔다.) 컷 대사에 없는 말은 몰래 버리지 않고 화면에 알린다. <숨소리> 같은 소리만 있는 컷은 말로 세지 않는다 */
+  const dialogKey = text => String(text || '').replace(/<[^<>]*>/g, '').replace(/[\s\p{P}\p{S}]/gu, '');
+  const cutDialogKeys = contentInput.timeline.slice(0, stageCount).map(entry => dialogKey(entry.dialog)).filter(Boolean);
+  const timelineHasDialog = cutDialogKeys.length > 0;
+  const dialogSlot = Math.min(1, stageCount - 1);
+  const slotTaken = Boolean((contentInput.timeline[dialogSlot] || {}).dialog);   // 2번 컷에 소리만 있어도 자리가 없다 → 넣지 못한 말을 알린다
+  const dialogLeftOut = Boolean(globalDialogLine) && (timelineHasDialog || slotTaken)
+    ? dialogPieces(contentInput.dialog).filter(piece => { const key = dialogKey(piece); return key && !cutDialogKeys.join('').includes(key); }) : [];
   const timelineHasScene = contentInput.timeline.slice(0, stageCount).some(entry => trimTailPunct(entry.scene || ''));
   for (let i = 0; i < stageCount; i++) {
     const tl = (contentInput.timeline && contentInput.timeline[i]) || {};
@@ -5401,7 +5406,7 @@ function buildPrompt() {
     /* 컷당 카메라 하나: 구간 카메라가 있으면 그것만, 장면 문장에 이미 카메라가 적혀 있으면 덧붙이지 않는다 */
     const camHere = tl.cam ? trimTailPunct(tl.cam) : (CAMERA_IN_SCENE.test(sceneText) ? '' : camForStage(i));
     const ownDialog = lang !== 'none' && tl.dialog;
-    const globalHere = !ownDialog && i === Math.min(1, stageCount - 1) && globalDialogLine && !timelineHasGlobalDialog;
+    const globalHere = !ownDialog && i === dialogSlot && globalDialogLine && !timelineHasDialog;
     const dialogHere = ownDialog
       ? spokenLine(tl.dialog, tl.mode === 'vo', true, speakerName(tl.speaker))
       : (globalHere ? globalDialogLine : '');
@@ -5640,7 +5645,7 @@ ${paramBlock}` : ''}
     refLines: refLines.slice(), refExtras: [sbLine, subjLine, wmLine, kfLine].filter(Boolean),
     song: songPart ? { seconds: songPart.seconds, from: songPart.from, to: songPart.to, timed: songPart.timed === true, ...(typeof songPart.lipSync === 'boolean' ? { lipSync: songPart.lipSync } : {}) } : null, songLyrics: songLyrics.slice(),
     extraName: extra !== 'none' && (task === 't2v' || task === 'r2v') ? extraNames[extra] : '', includeParams,
-    cuts: factCuts
+    dialogLeftOut, cuts: factCuts
   };
   return out;
 }
@@ -6071,10 +6076,26 @@ window.PromptWriters = (() => {
 })();
 window.PromptWriters.register('seedance', () => buildPrompt());
 window.PromptWriters.register('magi_2', () => buildPrompt());
+/* 전체 대사 칸을 말 한 줄씩 나눈다 — 「엄마: "…" / 아들: "…"」 같은 요약에서 이름표·따옴표를 뗀다 (컷 대사에 있는 말인지 볼 때만 쓴다) */
+function dialogPieces(text) {
+  const raw = String(text || '').trim();
+  if (/^없음\.?$/.test(raw)) return [];
+  const label = /^[\s,，]*[^:：?!.,，]{1,20}[:：]\s*/;
+  const quoted = [];
+  const rest = raw.replace(/["“「]([^"”」]+)["”」]/g, (all, line) => { quoted.push(line.trim()); return '\n'; });
+  /* 따옴표 밖: 빗금·줄바꿈, 그리고 문장이 끝난 뒤 새 이름표가 나오는 곳에서 나눈다. 따옴표를 섞어 쓴 글에서는 이름표가 붙은 것만 말로 본다 (「…라고 말한다」 같은 설명은 빼고) */
+  const loose = rest.split(/\s*\/\s*|\n|(?<=[.?!…,，])\s+(?=[^:：?!.,，]{1,20}[:：])/).filter(piece => !quoted.length || label.test(piece)).map(piece => piece.replace(label, '').trim());
+  return quoted.concat(loose).filter(Boolean);
+}
+/* 어느 도구로 쓰든 같은 알림 */
+function sharedNotes() {
+  const left = (lastPromptFacts && lastPromptFacts.dialogLeftOut) || [];
+  return left.length ? [`전체 대사 칸의 「${left.join('」·「')}」은(는) 컷 대사에 없어 넣지 않았어요 — 필요하면 그 말을 할 컷의 대사 칸에 적어 주세요.`] : [];
+}
 /* 고른 도구의 형식으로 쓴다 → { text, tool(실제로 쓴 형식의 도구), warn, notes } */
 function writeForTool(toolId, seedanceText) {
   const tool = toolSpec(toolId);
-  if (tool.format !== 'happy_wan') return { text: seedanceText, tool: tool.id, warn: '', notes: [] };
+  if (tool.format !== 'happy_wan') return { text: seedanceText, tool: tool.id, warn: '', notes: sharedNotes() };
   try {
     const fn = window.PromptWriters.get('happy_wan');
     /* 페이지를 읽는 중에는 쓰기 조각(뒤쪽 스크립트)이 아직 등록 전이다 — 그 조각이 등록하자마자 다시 그리므로 콘솔 경고를 남기지 않는다 (결함9) */
@@ -6082,11 +6103,11 @@ function writeForTool(toolId, seedanceText) {
     const result = fn(lastPromptFacts);
     const text = typeof result === 'string' ? result : result && result.text;
     if (!text || !String(text).trim()) throw new Error('빈 글이 나왔어요');
-    return { text: String(text), tool: tool.id, warn: '', notes: (result && Array.isArray(result.notes)) ? result.notes : [] };
+    return { text: String(text), tool: tool.id, warn: '', notes: sharedNotes().concat((result && Array.isArray(result.notes)) ? result.notes : []) };
   } catch (error) {
     if (!(error && (error.unsupported || error.notYet))) console.warn('[Happy Wan 쓰기] Seedance 형식으로 보입니다:', error && error.message);
     return {
-      text: seedanceText, tool: LEGACY_TOOL, notes: [],
+      text: seedanceText, tool: LEGACY_TOOL, notes: sharedNotes(),
       warn: error && error.unsupported
         ? '⚠ 이 작업(영상 편집·영상 연장)은 아직 Happy Wan 형식으로 못 써요 — Seedance로 만들거나 작업을 바꿔 주세요. 지금은 Seedance 형식으로 보여요.'
         : '⚠ Happy Wan 형식 쓰기에 문제가 생겨 Seedance 형식으로 보여요. 만들기 창에서 Happy Wan을 고르면 다시 묻습니다.'
