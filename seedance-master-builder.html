@@ -3586,7 +3586,8 @@ function deepSeekUrl(beta) {
   if (proxy) return `${proxy}/deepseek/${beta ? 'beta/' : ''}chat/completions`;
   return beta ? DEEPSEEK_BETA_ENDPOINT : DEEPSEEK_ENDPOINT;
 }
-const DEEPSEEK_TIMEOUT_MS = 120000;
+const DEEPSEEK_TIMEOUT_MS = 300000;   // 2026-12-17 사용자 결정. 중계 서버(Supabase Pro)의 한도 400초보다 짧아야 한다
+const DEEPSEEK_CUT_MS = 100000;       // 이만큼 기다린 뒤 연결이 끊기면 중계 서버가 먼저 끊은 것으로 보고 시간 초과와 같이 다룬다
 const AI_TASKS = Object.freeze(['t2v', 'r2v', 'edit', 'ext', 'fl']);
 const AI_MODELS = Object.freeze(['deepseek-flash', 'deepseek-v4-pro']);
 const AI_CONTENT_FIELDS = Object.freeze(['subject', 'event', 'scene', 'dialog', 'ending', 'constraint', 'cta', 'hook', 'amb', 'fx', 'emo', 'speaker', 'look', 'refbind', 'tone', 'music', 'mix', 'perf', 'aesthetic', 'kind', 'partEvent', 'partTone']);   // refbind: 재료마다 쓰임 (Happy Wan 参考素材绑定, 결함4) · tone·music·mix·perf·aesthetic: 기획의 톤·음악·소리 주차·전체 연기·미학 (Happy Wan, 2026-12-15 3회차 채점 1·2)
@@ -4170,7 +4171,8 @@ function httpErrorMessage(status, detail) {
    options.plain  : 생각 모드가 거부되거나(400·422) 생각 글 때문에 길이가 모자라 잘리면, 이 값으로 생각 없이 한 번 다시 묻는다
                     (스스로 다시 묻는 대화 탭들은 쓰지 않는다. 형식 강제 호출의 400·422 는 callComposer 가 받는다)
    options.noShorten : 시간이 넘어도 얕게 다시 묻지 않는다 (없어도 되는 참고용 채점이 답을 오래 막지 않게)
-   깊게(high) 생각하다 120초를 넘기면 한 번은 얕게(low) 다시 묻는다 — 중계 서버도 오래 못 기다려 시간을 늘릴 수 없다 */
+   options.timeoutMs : 기다리는 한도 (안 적으면 DEEPSEEK_TIMEOUT_MS)
+   깊게(high) 생각하다 300초를 넘기면 한 번은 얕게(low) 다시 묻는다 */
 async function callDeepSeek(apiKey, model, messages, options) {
   let opts = options || {};
   const note = text => { if (typeof opts.onNote === 'function') opts.onNote(text); };
@@ -4201,7 +4203,9 @@ async function callDeepSeek(apiKey, model, messages, options) {
    options.signal      : 부른 쪽이 기다리기를 그만두면 요청도 끊는다 (버린 답에 요금이 계속 나가지 않게) */
 async function callDeepSeekOnce(apiKey, model, messages, opts) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), DEEPSEEK_TIMEOUT_MS);
+  const limit = opts.timeoutMs || DEEPSEEK_TIMEOUT_MS, startedAt = Date.now();
+  const timeout = setTimeout(() => controller.abort(), limit);
+  let badBody = false;
   const outer = opts.signal;
   const cancelled = () => !!outer && outer.aborted;
   if (outer) { if (outer.aborted) controller.abort(); else outer.addEventListener('abort', () => controller.abort(), { once: true }); }
@@ -4232,6 +4236,7 @@ async function callDeepSeekOnce(apiKey, model, messages, opts) {
     try {
       envelope = JSON.parse(responseText);
     } catch (error) {
+      badBody = true;
       throw new Error('DeepSeek 응답 본문이 올바른 JSON API 응답이 아닙니다.');
     }
     const message = Array.isArray(envelope.choices) && envelope.choices[0] ? envelope.choices[0].message : null;
@@ -4249,9 +4254,16 @@ async function callDeepSeekOnce(apiKey, model, messages, opts) {
   } catch (error) {
     if (cancelled()) { const stop = new Error('기다리기를 그만둬 DeepSeek 요청을 끊었습니다.'); stop.code = 'aborted'; throw stop; }
     if (error && error.name === 'AbortError') {
-      const late = new Error('DeepSeek 응답 시간이 120초를 초과해 요청을 중단했습니다.');
+      const late = new Error(`DeepSeek 응답 시간이 ${Math.round(limit / 1000)}초를 초과해 요청을 중단했습니다.`);
       late.code = 'timeout';
       throw late;
+    }
+    /* 오래 기다린 끝에 끊겼다 — 중계 서버 한도(504·546, 답 도중 끊김). 시간 초과처럼 다뤄 얕게 다시 묻게 한다 */
+    const waited = Date.now() - startedAt;
+    if (waited >= DEEPSEEK_CUT_MS && (error instanceof TypeError || badBody || [504, 546].includes(error && error.status))) {
+      const cut = new Error(`DeepSeek 답을 ${Math.round(waited / 1000)}초 기다렸지만 연결이 먼저 끊겼습니다. 다시 시도해 보세요.`);
+      cut.code = 'timeout';
+      throw cut;
     }
     if (error instanceof TypeError) {
       throw new Error('CORS 또는 네트워크 오류로 DeepSeek에 연결하지 못했습니다. DeepSeek는 브라우저 직접 호출이나 file:// 지원을 공식 보장하지 않습니다. 문서의 로컬 HTTP 서버를 시도할 수 있지만 항상 해결되지는 않으며, 계속 차단되면 프록시/백엔드가 필요합니다.');
@@ -8960,7 +8972,7 @@ async function sendChatMessage(presetText) {
        생각 글도 출력 길이(max_tokens)에 들어가므로 16000을 준다(비밀번호 로그인은 중계 서버 상한도 16000).
        생각 모드에서는 temperature가 무시된다(공식 문서). 이 답만 예전처럼 생각 없이 다시 묻는 경우:
        · 생각 모드 요청이 거부되면(400·422) — 같은 차례로 다시 묻는다
-       · 길이 제한으로 잘리면 — 더 길게 달라고 해도 중계 서버가 16000으로 묶고 120초 안에 못 끝나므로, 생각을 빼 길이를 모두 답에 쓴다 */
+       · 길이 제한으로 잘리면 — 더 길게 달라고 해도 중계 서버가 16000으로 묶으므로, 생각을 빼 길이를 모두 답에 쓴다 */
     let content = '', payload = null, reply = '', think = true;
     const noThink = message => { think = false; chatThinking = '답을 쓰고 있어요'; renderChatLog(); setAIStatus('loading', message); };
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -9874,7 +9886,7 @@ async function mvCritique(credentials, plan) {
     plan.total ? `편 나누기: ${chatPartsLine(plan)}` : '',
     `기획 카드: ${JSON.stringify({ tone: plan.tone, hook: plan.hook, ending: plan.ending, turn: plan.turn || '', total: plan.total || 0, songStart: plan.songStart || 0, cuts: plan.cuts })}`
   ].filter(Boolean).join('\n');
-  const text = await callDeepSeek(credentials.apiKey, credentials.model, [{ role: 'system', content: MV_CRITIC_SYSTEM }, { role: 'user', content: user }], { effort: 'high', maxTokens: 16000, noShorten: true });   // 참고용이라 한 번만 묻는다 (실패하면 mvReviewOnce 를 부른 쪽이 건너뛰었다고 알린다)
+  const text = await callDeepSeek(credentials.apiKey, credentials.model, [{ role: 'system', content: MV_CRITIC_SYSTEM }, { role: 'user', content: user }], { effort: 'high', maxTokens: 16000, noShorten: true, timeoutMs: 120000 });   // 참고용이라 한 번만 묻는다 (실패하면 mvReviewOnce 를 부른 쪽이 건너뛰었다고 알린다)
   const parsed = parseAIJson(String(text || '').trim());
   return mvCleanReview(parsed.value);
 }
@@ -13260,7 +13272,7 @@ function pickImage(name, onData) {
 
 /* ---------- DeepSeek 부르기 (자유대화와 같은 방식: 생각 모드로 묻고, 거부되거나 잘리면 생각 없이 다시) ---------- */
 /* 생각 깊이는 모두 'high' (2026-12-17 사용자 결정. 콘티 대화는 2026-12-14부터 — 「바꿨어요」라 하고 값을 안 보내는 일이 되풀이됐다).
-   120초를 넘기면 얕게 다시 묻는 것은 callDeepSeek 가 한다 */
+   300초를 넘기면 얕게 다시 묻는 것은 callDeepSeek 가 한다 */
 async function askJson(credentials, messages, onNote) {
   let think = true;
   for (let attempt = 1; attempt <= 2; attempt++) {

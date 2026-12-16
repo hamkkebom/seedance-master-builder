@@ -30,13 +30,16 @@ test('메이커 안의 모든 딥시크 호출이 high 로 묻는다 — 낮음�
   expect(source).toContain("const MU_EFFORT = 'high'");
 });
 
-test('시간이 넘으면(120초) 한 번만 low 로 다시 묻고 알린다', async ({ page }) => {
+test('시간이 넘으면(300초) 한 번만 low 로 다시 묻고 알린다', async ({ page }) => {
   await page.clock.install();
   await openMaker(page);
   const bodies = await listen(page, body => body.reasoning_effort === 'low' ? answer('{"ok":1}') : null);
   const asking = ask(page, { effort: 'high' });
   await expect.poll(() => bodies.length).toBe(1);
-  await page.clock.fastForward(121000);
+  await page.clock.fastForward(290000);
+  await page.waitForTimeout(300);
+  expect(bodies).toHaveLength(1);                                   // 290초까지는 기다린다
+  await page.clock.fastForward(301000);
   const out = await asking;
   expect(out.text).toBe('{"ok":1}');
   expect(out.notes.join()).toContain('오래 걸려');
@@ -49,13 +52,13 @@ test('low 로도 시간이 넘으면 그만두고, 참고용 채점(noShorten)�
   const bodies = await listen(page, () => null);
   const first = ask(page, { effort: 'high' });
   await expect.poll(() => bodies.length).toBe(1);
-  await page.clock.fastForward(121000);
+  await page.clock.fastForward(301000);
   await expect.poll(() => bodies.length).toBe(2);
-  await page.clock.fastForward(121000);
+  await page.clock.fastForward(301000);
   expect((await first).code).toBe('timeout');
   const once = ask(page, { effort: 'high', noShorten: true });
   await expect.poll(() => bodies.length).toBe(3);
-  await page.clock.fastForward(121000);
+  await page.clock.fastForward(301000);
   expect((await once).code).toBe('timeout');
   expect(bodies).toHaveLength(3);
 });
@@ -74,3 +77,27 @@ test('생각 모드가 거부되거나 답이 잘리면 생각 없이 한 번 �
   bad = { status: 400, contentType: 'application/json', body: '{}' };
   expect((await ask(page, { effort: 'high', plain: {}, tools: [] })).status).toBe(400);
 });
+
+for (const item of [{ name: '504', end: route => route.fulfill({ status: 504, contentType: 'application/json', body: '{}' }) }, { name: '연결 끊김', end: route => route.abort() }, { name: '답 도중 끊김', end: route => route.fulfill({ status: 200, contentType: 'application/json', body: '\n\n' }) }]) {
+  test(`중계 서버가 오래 걸려 먼저 끊어도(${item.name}) low 로 다시 묻는다 — 바로 난 오류는 다시 묻지 않는다`, async ({ page }) => {
+    await page.clock.install();
+    await openMaker(page);
+    const bodies = []; let held = null, quick = false;
+    await page.route('https://api.deepseek.com/**', route => {
+      const body = JSON.parse(route.request().postData() || '{}');
+      bodies.push(body.reasoning_effort);
+      if (quick) return item.end(route);
+      if (body.reasoning_effort === 'low') return route.fulfill(answer('{"ok":3}'));
+      held = route;
+    });
+    const asking = ask(page, { effort: 'high' });
+    await expect.poll(() => !!held).toBe(true);
+    await page.clock.fastForward(150000);
+    await item.end(held);
+    expect((await asking).text).toBe('{"ok":3}');
+    expect(bodies).toEqual(['high', 'low']);
+    quick = true;
+    expect((await ask(page, { effort: 'high' })).code).not.toBe('timeout');
+    expect(bodies).toHaveLength(3);
+  });
+}
