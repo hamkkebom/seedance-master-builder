@@ -3809,7 +3809,7 @@ function keepFilledCutsOnLengthChange() {
 /* 컷 길이 배열을 새 영상 길이에 비율대로 맞춘다 (한 컷 1초 이상, 합은 정확히 seconds). 맞출 수 없으면 null (균등 분할) */
 function rescaleCutSeconds(secs, seconds) {
   const sum = secs.reduce((a, b) => a + b, 0);
-  if (sum === seconds) return secs.slice();
+  if (Math.abs(sum - seconds) < 0.05) return secs.slice();   // 0.1초 단위 합은 22.999…가 된다 (validCutSeconds 와 같은 오차)
   if (secs.length > seconds || !sum) return null;
   const out = secs.map(n => Math.max(1, Math.round(n * seconds / sum)));
   let diff = seconds - out.reduce((a, b) => a + b, 0);
@@ -7888,6 +7888,8 @@ function chatSystemPrompt(tool) {
 }
 /* 다른 탭도 같은 기획 규칙을 쓸 수 있다 — 도구를 넘기면 그 도구 조각으로 (안 넘기면 지금 고른 도구) */
 window.SeedancePlanningRules = tool => chatSystemPrompt(tool);
+/* 공식 가이드의 쓰는 법만 (「[… 공식 가이드대로 기획]」 줄부터) — 제 양식이 따로 있는 탭(영상 업그레이드)이 같은 규칙을 쓴다. 그런 조각이 없는 도구는 빈 글 */
+window.SeedanceToolGuideRules = tool => { const rules = String(TOOL_RULES[tool] || ''); const at = rules.search(/^\[[^\]\n]*공식 가이드대로 기획\]/m); return at < 0 ? '' : rules.slice(at); };
 
 /* 대사가 있는 기획인지, 목소리 세 가지(억양·말투·화자)가 정해졌는지 */
 function chatPlanVoice(plan) {
@@ -10092,6 +10094,18 @@ function upNode(tag, className, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
+/* 지금 고른 영상 도구 — Happy Wan 이면 공식 가이드대로 기획하고 4~45초, 다른 도구는 예전대로 10~30초 (2026-12-16) */
+function upTool() {
+  let id = '', name = 'Seedance 2.5', max = 30;
+  try { id = getMakerTool(); const spec = toolSpec(id); name = spec.name; max = spec.max; } catch (error) { /* 도구 상태가 없으면 예전대로 */ }
+  const wan = id === 'happy_wan';
+  return wan ? { id, name, wan, min: DURATION_MIN, max } : { id, name, wan, min: 10, max: 30 };
+}
+/* B 컷의 시간 칸 — Happy Wan 은 기획이 정한 컷 길이 그대로, 다른 도구는 예전대로 고르게 */
+function upCutSlots(seconds, plan, wan) {
+  const cuts = (wan && plan && Array.isArray(plan.cuts) && plan.cuts) || [];
+  return cuts.length ? timeSlotsForSeconds(seconds, cuts.length, cuts.map(cut => Number(cut && cut.sec) || 0)) : timeSlotsForSeconds(seconds);
+}
 function upStatus(stateName, message) { setAIStatus(stateName, message); }
 function upGeminiKeyValue() { return upEl('upGeminiKey').value.trim(); }
 /* AI 컴포저가 일하는 동안(어느 탭이든) 이 탭의 입력칸도 잠근다 */
@@ -10588,8 +10602,9 @@ function upNormalizeBrief(raw, previous) {
   else if (raw.seconds !== undefined) {
     const seconds = Math.round(Number(raw.seconds));
     if (Number.isFinite(seconds) && seconds > 0) {
-      brief.seconds = Math.min(30, Math.max(10, seconds));
-      brief.asked = seconds;   // 사용자가 말한 길이 — 10~30초 밖이면 B를 만들 때 줄였다고 알린다
+      const tool = upTool();
+      brief.seconds = Math.min(tool.max, Math.max(tool.min, seconds));
+      brief.asked = seconds;   // 사용자가 말한 길이 — 도구가 만들 수 있는 길이 밖이면 B를 만들 때 줄였다고 알린다
     }
   }
   if (raw.format === 'song' || raw.format === 'dialog') brief.format = raw.format;
@@ -10599,6 +10614,7 @@ function upNormalizeBrief(raw, previous) {
   return brief;
 }
 function upChatSystem() {
+  const tool = upTool();
   return [
     '너는 이미 만든 한국 숏폼 광고 영상 A를 고쳐 영상 B로 다시 만드는 일을 돕는 「업그레이드 도우미」다.',
     '사용자는 광고주 피드백이나 스스로 바꾸고 싶은 점을 말한다. 너는 대화로 바꿀 점을 정리해 B 제작 요청서(brief)를 채운다. B의 컷 기획은 나중에 따로 만든다 — 너는 컷을 직접 쓰지 않는다.',
@@ -10607,7 +10623,7 @@ function upChatSystem() {
     '1. 짧고 친근한 존댓말. 한 번에 한두 가지만 묻고, 사용자가 이미 말한 것은 다시 묻지 않는다.',
     '2. brief.feedback: 사용자가 말한 바꿀 점을 빠짐없이 모은다. 줄마다 "- "로 시작한다. 사용자가 적어 준 문장·멘트·가사는 글자 그대로 큰따옴표 안에 넣는다. 어느 컷인지 알면 "컷 2:"처럼 앞에 적는다. 앞 차례의 brief를 이어 쓰고, 사용자가 취소하거나 바꾼 것만 고친다.',
     '3. brief.keep: 바꾸지 말라고 한 것(인물·노래·장면·대사 등)을 모은다.',
-    '4. brief.seconds: 사용자가 B 길이를 정하면 10~30 사이 정수. 정하지 않았으면 null(A 길이를 따른다). B는 한 번에 30초까지만 만들 수 있다 — 30초가 넘게 원하거나 A가 30초보다 길면 30초로 만든다고 reply에서 먼저 알린다.',
+    `4. brief.seconds: 사용자가 B 길이를 정하면 ${tool.min}~${tool.max} 사이 정수. 정하지 않았으면 null(A 길이를 따른다). B는 한 번에 ${tool.max}초까지만 만들 수 있다 — ${tool.max}초가 넘게 원하거나 A가 ${tool.max}초보다 길면 ${tool.max}초로 만든다고 reply에서 먼저 알린다.`,
     '5. brief.format: "dialog"(대사 광고) 또는 "song"(CM송). 사용자가 바꾸자고 하지 않았으면 A 분석의 형식 그대로.',
     upState.source === 'file'
       ? '6. brief.keepVoice: 사용자가 A 목소리(음색)를 그대로 쓰자고 하면 true. 이때 말하는 사람은 A의 화자 한 명이 된다.'
@@ -10740,31 +10756,39 @@ function upAutoGrow() {
 
 /* ---- 3단계: 바꿀 점 반영 B 기획 → 메이커 적용 ---- */
 function upTargetSeconds() {
-  const base = upBrief.seconds || Math.round(upState.seconds || Number(upState.analysis && upState.analysis.seconds) || 20);
-  return Math.min(30, Math.max(10, base));
+  const tool = upTool();
+  /* 말한 길이(asked)에서 다시 잰다 — 대화한 뒤 영상 도구를 바꿔도 그 도구의 한계로 */
+  const base = upBrief.asked || upBrief.seconds || Math.round(upState.seconds || Number(upState.analysis && upState.analysis.seconds) || 20);
+  return Math.min(tool.max, Math.max(tool.min, base));
 }
 function upDurationKeyFor(seconds) {
   return ({ 3: '10s', 4: '15s', 5: '20s', 6: '30s' })[stageCountForSeconds(seconds)] || '20s';
 }
-function upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice, usePhoto) {
+function upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice, usePhoto, wan) {
   const slots = timeSlotsForSeconds(seconds);
+  /* Happy Wan: 대화 탭과 같은 공식 가이드 기획 규칙. 규칙을 읽지 못해도(대화 탭 고장) 아래 컷 길이·말하는 방식 칸은 남는다 */
+  const guide = wan ? (() => { try { return window.SeedanceToolGuideRules('happy_wan'); } catch (error) { return ''; } })() : '';
   return [
     '너는 한국 숏폼 광고 연출가다. 영상 A의 분석과 광고주 피드백을 받아, 피드백을 모두 반영한 새 광고 영상 B의 컷 기획을 만든다.',
     '[규칙]',
     '1. 피드백에 적힌 문장·멘트·가사는 글자 그대로 넣는다. "A → B로 바꿔"라고 하면 A 문장을 지우고 B 문장을 쓴다.',
     '2. 피드백이 말하지 않은 것(인물, 장소, 흐름, 브랜드, 분위기, 좋은 장면)은 A를 최대한 그대로 유지한다. 바꾸지 말 것으로 적힌 것은 절대 바꾸지 않는다.',
     '3. "강렬함 부족", "전달력 부족" 같은 추상 피드백은 구체적인 연출(더 과장된 반응, 또렷하고 천천히 말하기, 강한 한 문장, 클로즈업 등)로 바꿔 반영하고 무엇을 했는지 changes에 적는다.',
-    `4. B 길이는 ${seconds}초, 컷은 정확히 ${slots.length}개다. 컷 시간: ${slots.map((slot, index) => `컷${index + 1}=${slot}초`).join(', ')}. A의 흐름을 이 컷 수에 맞게 나누거나 합친다.`,
+    wan ? `4. B 길이는 ${seconds}초다. 컷 수(1~${Math.min(CUT_COUNT_MAX, seconds)}컷)와 컷 길이는 고르게 나누지 말고 박자와 대사 양에 맞춰 정한다. 피드백이 건드리지 않은 부분은 A의 컷 나눔과 빠르기를 따른다. 모든 컷의 sec에 길이를 초로 적고(1초 이상, 필요하면 0.1초 단위), 합이 정확히 ${seconds}초가 되게 한다.`
+      : `4. B 길이는 ${seconds}초, 컷은 정확히 ${slots.length}개다. 컷 시간: ${slots.map((slot, index) => `컷${index + 1}=${slot}초`).join(', ')}. A의 흐름을 이 컷 수에 맞게 나누거나 합친다.`,
     format === 'song'
       ? '5. CM송이다. 각 컷의 dialog에 그 컷에서 부르는 가사를 한국어로 적고 narration은 true(화면 밖 보컬)로 한다. 화면 속 인물은 노래하지 않는다. 피드백이 "노래는 그대로"라고 하면 가사·멜로디 느낌을 A와 같게 둔다.'
       : '5. 대사 광고다. 각 컷의 dialog에 그 컷의 한국어 대사를 한 화자 기준으로 적고(말하는 사람이 둘이면 더 중요한 대사), 화면 밖 내레이션이면 narration을 true로 한다.',
+    ...(wan && format !== 'song' ? ['   컷마다 speaker에 말하는 사람 이름(cast와 같은 이름)을 적는다. delivery에는 그 줄의 말하는 방식을 중국어로 적는다(감정과 세기；말투와 의도；빠르기；크기). 화면 속 인물의 속마음이면 inner와 narration을 둘 다 true로, 화면에 없는 해설이면 narration만 true로 한다.'] : []),
+    ...(wan && format === 'song' ? ['   노래하는 컷의 delivery는 비우고 inner는 false로 둔다. 부르는 방식은 voiceNote에 적는다.'] : []),
     '6. 대사·가사는 컷 길이 1초당 한글 4자 안쪽이 자연스럽다. 피드백이 정한 문장은 길어도 그대로 두고 대신 컷 시간을 그 문장에 맞게 배치한다.',
     '7. scene은 그 컷에 보이는 장소·인물·동작·표정을 한국어로 구체적으로, camera는 샷 크기와 카메라 움직임 하나, light는 빛, sound는 효과음을 적는다. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko; } catch (e) { return ''; } })(),
     '8. 화면 속 글자는 꼭 필요한 브랜드명만 둔다(자막은 편집에서 넣는다).',
     keepVoice ? '9. A의 목소리 음색을 그대로 쓴다(음성 참조). 말하는 사람은 A의 화자 한 명으로 두고 다른 목소리의 인물을 새로 넣지 않는다. voiceNote에는 "음성 1(A 목소리)의 음색 그대로"와 말투·속도·감정 지시만 적는다.' : '',
     usePhoto ? '10. 주인공 얼굴은 생성할 때 올리는 프로필 사진(이미지 1)을 따른다. subject와 scene에 얼굴 생김새(눈·코·얼굴형)를 새로 지어 쓰지 말고, 옷·머리 모양·자세·표정만 적는다. 옷은 A와 같게(피드백이 바꾸라면 그대로).' : '',
+    ...(guide ? [`${guide}\n위 가이드와 피드백·바꾸지 말 것·위 [규칙]이 다르면 피드백·바꾸지 말 것·[규칙]이 먼저다.`] : []),
     '[출력] JSON 객체 하나만. 형식:',
-    '{"changes":[{"feedback":"피드백 항목 원문","change":"B에서 무엇을 어떻게 바꿨는지(어느 컷)"}],"plan":{"kind":"영상 유형","goal":"광고 목적·볼 사람","subject":"주인공과 외모·옷","event":"전체 사건 흐름","scene":"주요 장소","dialog":"핵심 대사 요약","tone":"전체 톤","hook":"첫 2초 훅","cta":"마지막 화면 문구(없으면 빈 문자열)","ending":"끝 장면","cast":[{"name":"말하는 사람 이름","gender":"여 또는 남","voice":"나이대·음색·말 빠르기"}],"cuts":[{"scene":"","dialog":"","narration":false,"camera":"","light":"","sound":""}]},"voiceNote":"화자·보컬별 목소리(성별·나이·톤·말투·발음 지시)","musicNote":"음악(장르·악기·빠르기·언제 시작·끝)","editNotes":["편집 단계에서 챙길 점(효과자막 후보, 강조할 문장 등)"]}',
+    '{"changes":[{"feedback":"피드백 항목 원문","change":"B에서 무엇을 어떻게 바꿨는지(어느 컷)"}],"plan":{"kind":"영상 유형","goal":"광고 목적·볼 사람","subject":"주인공과 외모·옷","event":"전체 사건 흐름","scene":"주요 장소","dialog":"핵심 대사 요약","tone":"전체 톤","hook":"첫 2초 훅","cta":"마지막 화면 문구(없으면 빈 문자열)","ending":"끝 장면","cast":[{"name":"말하는 사람 이름","gender":"여 또는 남","voice":"나이대·음색·말 빠르기"}],"cuts":[{"scene":"","dialog":"","narration":false,' + (wan ? '"speaker":"","inner":false,"delivery":"","sec":0,' : '') + '"camera":"","light":"","sound":""}]},"voiceNote":"화자·보컬별 목소리(성별·나이·톤·말투·발음 지시)","musicNote":"음악(장르·악기·빠르기·언제 시작·끝)","editNotes":["편집 단계에서 챙길 점(효과자막 후보, 강조할 문장 등)"]}',
     '',
     `[영상 형식] ${format === 'song' ? 'CM송' : '대사 광고'}`,
     `[바꾸지 말 것] ${keep || '없음'}`,
@@ -10772,7 +10796,7 @@ function upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice, 
     `[영상 A 분석]\n${analysisText}`
   ].join('\n');
 }
-function upComposerRequest(planCard, analysisText, feedback, keep, voiceNote, musicNote, keepVoice, usePhoto) {
+function upComposerRequest(planCard, analysisText, feedback, keep, voiceNote, musicNote, keepVoice, usePhoto, seconds, wan) {
   return [
     '이 요청은 기존 광고 영상 A를 광고주 피드백대로 고친 영상 B를 만드는 것이다.',
     `아래 기획 카드(JSON)가 확정된 B 기획이다. 카드의 axes에 있는 선택은 허용 계약 안에서 그대로 따르고, 카드에 없는 필수 축만 기획에 어울리게 고른다. 카드의 cuts는 순서 그대로 timeline의 각 단계가 된다. 컷에 camera가 있으면 그 컷의 cam에 중국어로 옮기고(${(() => { try { return CAM_WRITING_RULE.zh; } catch (e) { return '运镜写清作用主体与起止位置。'; } })()} 움직임 이름은 공식 용어로), 말하면서 손이 하는 일이 카드에 있으면 그 컷의 hands에 중국어로 옮기고(scene에 중복해 쓰지 않음), 컷의 light는 timeline의 light에, 컷의 sound는 timeline의 sfx에 중국어로 옮긴다(sfx는 소리마다 <>로 감싼다). 컷의 narration 값은 timeline의 narration에 그대로 옮긴다. 대사는 한국어 그대로 둔다.`,
@@ -10789,7 +10813,13 @@ ${voiceNote || '영상 A와 같게'}`)
     `[바꾸지 말 것]\n${keep || '없음'}`,
     `[광고주 피드백 — 참고]\n${feedback || '없음'}`,
     `[영상 A 분석 — 인물 외모·장소·분위기 참고]\n${analysisText.slice(0, 4000)}`
-  ].concat(loadMyDefaults().note ? [`[내 기본값 메모 — 카드와 충돌하지 않는 한 따른다]\n${loadMyDefaults().note}`] : []).join('\n\n');
+  ].concat(wan ? [
+    /* 대화 탭의 마무리 요청과 같은 뜻 — 기획한 컷 길이·말하는 방식·속마음·톤이 구성에서 빠지지 않게 */
+    `[컷과 길이] 이 영상은 ${seconds}초다. 길이 축의 ${planCard.duration}는 가장 가까운 키일 뿐이니 그 키의 기본 컷 수·컷 길이가 아니라 이 카드를 따른다. 카드의 컷 수 ${planCard.cuts.length}컷을 그대로 쓰고(합치거나 나누지 않는다), 카드 컷의 sec를 timeline의 sec에 그대로 옮긴다 — 합은 ${seconds}초다.`,
+    '[대사 방식] 카드 컷의 speaker는 그 컷 timeline의 speaker에(인물표와 같은 중국어 이름), delivery(그 줄의 말하는 방식)는 delivery에, inner(속마음)는 inner에 그대로 옮긴다(inner가 true면 narration도 true).',
+    '[톤·음악·연기] 카드 tone의 전체 톤은 content.tone에, 음악은 content.music에, 소리 주종(무엇이 대사보다 작은지)은 content.mix에, 전체 연기 스타일은 content.perf에 중국어로 옮긴다. 카드 kind(영상 종류)는 content.kind에 중국어로 옮긴다. 음악이 위 [음악]과 다르면 [음악]이 먼저다.',
+    ...(keepVoice || usePhoto ? ['[재료 쓰임] 위 [참조 재료]를 재료마다 한 줄씩 content.refbind에 중국어로 적는다(무엇인지, 무엇만 참고하는지, 무엇은 글을 따르는지).'] : [])
+  ] : []).concat(loadMyDefaults().note ? [`[내 기본값 메모 — 카드와 충돌하지 않는 한 따른다]\n${loadMyDefaults().note}`] : []).join('\n\n');
 }
 function upRenderResult(payload, applied) {
   const wrap = upEl('upResult');
@@ -10817,7 +10847,7 @@ function upRenderResult(payload, applied) {
   const cutHead = upNode('tr');
   cutHead.append(upNode('th', '', '컷'), upNode('th', '', '장면'), upNode('th', '', '대사·가사'));
   cuts.append(cutHead);
-  const slots = timeSlotsForSeconds(payload.seconds);
+  const slots = upCutSlots(payload.seconds, payload.plan, payload.wan);
   (payload.plan.cuts || []).forEach((cut, index) => {
     const row = upNode('tr');
     row.append(upNode('td', '', `${index + 1} (${slots[index] || '?'}초)`), upNode('td', '', cut.scene || ''), upNode('td', '', cut.dialog ? `${cut.narration ? '🎙 ' : ''}${cut.dialog}` : '—'));
@@ -10827,7 +10857,7 @@ function upRenderResult(payload, applied) {
   if (payload.voiceNote) wrap.append(upNode('div', '', `🗣 목소리: ${payload.voiceNote}`));
   if (payload.keepVoice && upState.voice) {
     const box = upNode('div', 'up-voice');
-    box.append(upNode('h4', '', '🎙 음성 참조 준비물 — Seedance에 같이 올리세요'));
+    box.append(upNode('h4', '', `🎙 음성 참조 준비물 — ${payload.toolName || upTool().name}에 같이 올리세요`));
     box.append(upNode('div', 'up-help', `작업 유형은 「참조(r2v)」, 이 파일을 음성 1로 올립니다(A의 ${upState.voice.from}초 지점부터 ${upState.voice.seconds}초 길이). 배경음악이 섞여 있으면 목소리만 분리한 파일이 더 좋습니다. ${payload.usePhoto ? '이미지 1에는 주인공 프로필 사진을 올립니다(얼굴만).' : '이미지 참조는 넣지 않습니다.'}`));
     const player = upNode('audio');
     player.controls = true;
@@ -10859,7 +10889,7 @@ function upRenderResult(payload, applied) {
 function upNeedsRefs(result) { return !!(result && (result.keepVoice || result.usePhoto)); }
 function upRefsNote(result) {
   const items = [result.usePhoto ? '이미지 1 = 주인공 프로필 사진' : '', result.keepVoice ? '음성 1 = A 목소리 파일(아래 「⬇ 내려받기」)' : ''].filter(Boolean).join(', ');
-  return `이 B는 참조(r2v) — ${items}을(를) 함께 올려야 해서 메이커의 「🎞 바로 영상 만들기」로는 만들 수 없어요. 프롬프트를 복사해 Seedance에 직접 올려 주세요.`;
+  return `이 B는 참조(r2v) — ${items}을(를) 함께 올려야 해서 메이커의 「🎞 바로 영상 만들기」로는 만들 수 없어요. 프롬프트를 복사해 ${result.toolName || upTool().name}에 직접 올려 주세요.`;
 }
 function upRecordText() {
   const result = upState.result;
@@ -10872,7 +10902,7 @@ function upRecordText() {
     lines.push('', '## 피드백 → B 반영');
     (result.changes || []).forEach(item => lines.push(`- ${item.feedback} → ${item.change}`));
     lines.push('', `## B 컷 구성 (${result.seconds}초)`);
-    const slots = timeSlotsForSeconds(result.seconds);
+    const slots = upCutSlots(result.seconds, result.plan, result.wan);
     (result.plan.cuts || []).forEach((cut, index) => lines.push(`컷 ${index + 1} (${slots[index]}초) ${cut.scene}${cut.dialog ? ` / ${cut.narration ? '(화면 밖) ' : ''}"${cut.dialog}"` : ''}`));
     if (result.voiceNote) lines.push(`목소리: ${result.voiceNote}`);
     if (result.usePhoto) lines.push('사진 참조: 이미지 1 = 주인공 프로필 사진 (얼굴·머리·나이감만, 옷·배경은 글대로) — 생성할 때 함께 올리기');
@@ -10906,7 +10936,8 @@ async function upBuild() {
   const feedback = upBrief.feedback;
   const keep = upBrief.keep;
   const format = (upBrief.format || (upState.analysis && upState.analysis.format)) === 'song' ? 'song' : 'dialog';
-  const seconds = upTargetSeconds();
+  const tool = upTool();
+  let seconds = upTargetSeconds();
   const keepVoice = upBrief.keepVoice && upState.source === 'file';
   const usePhoto = upBrief.usePhoto;
   const task = keepVoice || usePhoto ? 'r2v' : 't2v';
@@ -10914,7 +10945,7 @@ async function upBuild() {
   const applied = await runAIJob(async () => {
     if (keepVoice) await upPrepareVoice();   // 목소리를 못 뽑으면 Gemini를 부르기 전에 멈춘다
     upStatus('loading', `1/2 Gemini가 피드백을 반영한 ${seconds}초 B 기획을 짜고 있습니다...`);
-    const payload = await callGemini(geminiKey, [{ text: upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice, usePhoto) }], { label: 'B 기획', temperature: 0.4 });
+    const payload = await callGemini(geminiKey, [{ text: upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice, usePhoto, tool.wan) }], { label: 'B 기획', temperature: 0.4 });
     if (gen !== upGen) return;   // 기다리는 사이 비웠다(로그아웃·새로 시작) — 메이커에 넣지 않는다
     if (!payload.plan || !Array.isArray(payload.plan.cuts) || !payload.plan.cuts.length) throw new Error('B 기획에 컷이 없습니다. 다시 시도해 주세요.');
     const durationKey = upDurationKeyFor(seconds);
@@ -10924,31 +10955,53 @@ async function upBuild() {
     const axes = Object.assign({ task: [task], duration: [durationKey] }, refmat.length ? { refmat } : {});
     const planCard = normalizePlanCard(Object.assign({}, payload.plan, { duration: durationKey, ratio, axes }), null);
     planCard.axes.task = [task];
+    if (tool.wan) {
+      /* 길이 축에 없는 초(25초 등)는 실제 초를 따로 넘긴다 — 구성 검사가 컷 길이 합을 그 초로 본다 (대화 탭의 편 카드와 같다) */
+      const key = seconds < 10 ? '10s' : durationKeyForSeconds(seconds);   // 10초 미만 키는 없다 — 30s(6컷)가 아니라 가장 짧은 키로
+      delete planCard.total;
+      planCard.duration = key;
+      planCard.axes.duration = [key];
+      if (durationKeySeconds(key) !== seconds) planCard.seconds = seconds;
+      /* 컷 길이의 합이 어긋나면 비율(박자)은 두고 영상 길이에 맞춘다. 못 맞추면 지운다 (고르게 나눔) */
+      planCard.cuts = planCard.cuts.slice(0, Math.min(CUT_COUNT_MAX, seconds));
+      const secs = planCard.cuts.map(cut => cut.sec || 0);
+      if (!validCutSeconds(secs, seconds, secs.length)) {
+        const fixed = secs.every(sec => sec > 0) ? rescaleCutSeconds(secs, seconds) : null;
+        planCard.cuts.forEach((cut, index) => { if (fixed) cut.sec = fixed[index]; else delete cut.sec; });
+      }
+    }
     applyMyDefaultsToPlan(planCard);
-    upState.result = Object.assign({}, payload, { seconds, plan: planCard, keepVoice, usePhoto });
+    upState.result = Object.assign({}, payload, { seconds, plan: planCard, keepVoice, usePhoto, toolName: tool.name, wan: tool.wan });
     upRenderResult(upState.result, false);
     upStatus('loading', '2/2 DeepSeek가 B 기획을 메이커 44축·컷 대본으로 구성하고 있습니다...');
-    await runAIComposer(credentials.apiKey, credentials.model, upComposerRequest(planCard, analysisText, feedback, keep, payload.voiceNote, payload.musicNote, keepVoice, usePhoto), { plan: planCard, shouldApply: () => gen === upGen });
+    await runAIComposer(credentials.apiKey, credentials.model, upComposerRequest(planCard, analysisText, feedback, keep, payload.voiceNote, payload.musicNote, keepVoice, usePhoto, seconds, tool.wan), { plan: planCard, shouldApply: () => gen === upGen });
     if (gen !== upGen) return;
+    /* 만드는 사이 사용자가 영상 도구를 바꿨으면 길이·안내를 지금 도구로 맞추고 알린다 (기획은 시작할 때 도구의 규칙으로 짰다) */
+    const now = upTool();
+    const switched = now.id !== tool.id;
+    if (switched) {
+      seconds = Math.min(seconds, now.max);
+      upState.result = Object.assign({}, upState.result, { seconds, toolName: now.name, wan: now.wan && tool.wan });
+    }
     /* A 목소리·사진을 쓰는 B 는 만들기 창(음성 참조 없음)으로 만들 수 없다 — 복사 단추 등 다른 입구도 막는다 */
     window.SeedanceMakerRefs = upNeedsRefs(upState.result) ? { block: upRefsNote(upState.result) } : { refs: [] };   // 기다리는 사이 비웠다(로그아웃·새로 시작) — 길이·비율·소리는 건드리지 않는다
     /* 길이·비율은 A(또는 입력한 길이)에 맞춘다. 컷 수는 구성할 때와 같다. 소리 생성은 켠다 (광고 B는 대사·노래가 있다) */
-    setMakerDurationSeconds(seconds);
+    setMakerDurationSeconds(seconds, now.max);
     setMakerRatio(ratio);
     const audio = upEl('p_audio');
     if (audio && audio.value !== 'true') { audio.value = 'true'; try { renderPrompt(); } catch (error) { /* 프롬프트는 다음 그리기 때 */ } }
     upRenderResult(upState.result, true);
     const refs = `${usePhoto ? ' · 이미지 1 = 프로필 사진(얼굴만)' : ''}${keepVoice ? ' · 음성 1 = A 목소리' : ''}`;
     const changed = (payload.changes || []).filter(item => isPlainObject(item) && item.change).slice(0, 6).map(item => `· ${planText(item.change, 200)}`);
-    /* 사용자가 원한 길이(또는 A 길이)를 10~30초에 맞춰 바꿨으면 알린다 */
+    /* 사용자가 원한 길이(또는 A 길이)를 도구가 만들 수 있는 길이에 맞춰 바꿨으면 알린다 */
     const asked = upBrief.asked || (upBrief.seconds ? 0 : Math.round(upState.seconds || Number(upState.analysis && upState.analysis.seconds) || 0));
     const trimmed = !asked || asked === seconds ? []
-      : asked > seconds ? [`⚠ ${asked}초는 한 번에 만들 수 없어 ${seconds}초로 줄였어요 (B는 10~30초).`]
-        : [`⚠ ${asked}초는 너무 짧아 ${seconds}초로 늘렸어요 (B는 10~30초).`];
+      : asked > seconds ? [`⚠ ${asked}초는 한 번에 만들 수 없어 ${seconds}초로 줄였어요 (B는 ${now.min}~${now.max}초).`]
+        : [`⚠ ${asked}초는 너무 짧아 ${seconds}초로 늘렸어요 (B는 ${now.min}~${now.max}초).`];
     upChat.push({
       role: 'assistant',
       text: [`영상 B 프롬프트를 메이커에 적용했어요 — ${seconds}초 · ${ratio} · 컷 ${planCard.cuts.length}개${refs}.`]
-        .concat(trimmed, changed.length ? changed : ['· 바꿀 점이 없어 A를 같은 내용으로 다듬었어요.'],
+        .concat(switched ? [`⚠ 만드는 사이 영상 도구가 ${now.name}로 바뀌었어요. 기획은 ${tool.name}에 맞춰 짰으니 「🎬 B 만들기」를 다시 누르면 ${now.name}에 맞춰 새로 짜요.`] : [], trimmed, changed.length ? changed : ['· 바꿀 점이 없어 A를 같은 내용으로 다듬었어요.'],
           upNeedsRefs(upState.result) ? ['', upRefsNote(upState.result)] : [],
           ['', '더 고칠 게 있으면 말씀해 주세요. 정리한 뒤 「🎬 B 만들기」를 다시 누르면 새로 반영해요. 대조표·체크리스트는 대화 아래에 있어요.'])
         .join('\n'),
