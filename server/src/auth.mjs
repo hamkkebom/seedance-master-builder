@@ -1,4 +1,6 @@
-// 통행증 확인 — 메이커 로그인(mk1.<만료 ms>.<서명>)이 진짜인지 「발급한 곳」(Supabase 함수의 /session)에 묻는다.
+// 통행증 확인 — 메이커 로그인이 진짜인지 「발급한 곳」(Supabase 함수의 /session)에 묻는다.
+//   mk1.<만료 ms>.<서명>                  공용 비밀번호 통행증 — 「맞다」를 잠깐 기억한다
+//   mk2.<사용자>.<세대>.<만료 ms>.<서명>  사람의 통행증 — 기억하지 않고 요청마다 묻는다 (중지 · 배정 · 한도를 바꾸면 다음 요청부터 듣게)
 // 이 서버는 비밀번호도 서명 열쇠도 모른다. 그래서
 //   · 「맞다」는 답은 정해진 모양(200 · ok:true · app · expiresAt 일치)일 때만 믿는다
 //   · 「틀리다」는 답도 정해진 모양(401 · ok:false · reason:'invalid')일 때만 믿는다. 그 밖은 전부 「확인 못 함」(기억하지 않는다)
@@ -7,12 +9,23 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 
 const SHAPE = /^mk1\.(\d{10,16})\.([0-9a-f]{64})$/;
+const SHAPE_USER = /^mk2\.(\d{1,15})\.\d{1,9}\.(\d{10,16})\.[0-9a-f]{64}$/;
+const ACCOUNT_TAG = /^[0-9a-f]{16}$/;
 const MAX_AHEAD_MS = 12 * 3_600_000 + 5 * 60_000;   // 12시간짜리 통행증 — 이보다 먼 만료 시각은 진짜일 수 없다
 const CLIENT_BUDGET = 10;                           // 처음 보는 통행증 확인: 접속한 곳마다 1분에 10번 (「맞다」를 받은 것은 돌려준다)
 const BUDGET_WINDOW_MS = 60_000;
 const MAX_VALID = 500, MAX_INVALID = 2000, MAX_CLIENTS = 5000;
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+
+// 발급한 곳이 준 사용자 → 우리가 쓰는 모양. 하나라도 이상하면 null (권한을 짐작하지 않는다)
+function readUser(v, id) {
+  const limit = (x) => x === null || (typeof x === 'number' && Number.isFinite(x) && x >= 0);
+  if (!v || typeof v !== 'object' || String(v.id) !== id || typeof v.login !== 'string' || !['user', 'admin'].includes(v.role)) return null;
+  if (!Array.isArray(v.accounts) || !v.accounts.every((tag) => typeof tag === 'string' && ACCOUNT_TAG.test(tag))) return null;
+  if (!limit(v.dailyCredits) || !limit(v.monthlyCredits)) return null;
+  return Object.freeze({ id, login: v.login, admin: v.role === 'admin', accounts: Object.freeze([...v.accounts]), dailyCredits: v.dailyCredits, monthlyCredits: v.monthlyCredits });
+}
 
 function keep(map, key, value, max) {
   map.delete(key);
@@ -30,6 +43,15 @@ export function createAuth({ authUrl, fetchImpl = globalThis.fetch, now = Date.n
   const clients = new Map();   // 접속한 곳(해시) → { start, count }
   const self = { state: 'pending', okAt: 0, triedAt: 0, flight: null };   // pending | ok | unsafe
   let lastIssuerOkAt = 0;
+  const met = new Map();       // 사람의 통행증 가운데 「맞다」를 받은 적이 있는 것 (예산을 쓰지 않게 — 믿는 데에는 쓰지 않는다)
+  let teamLogin = true;        // 공용 비밀번호 로그인이 켜져 있다고 마지막으로 들었는가
+
+  // 공용 비밀번호를 껐다 → 기억해 둔 공용 통행증을 바로 버린다 (다시 물으면 발급한 곳이 거절한다)
+  function noteTeamLogin(body) {
+    if (typeof body.teamLogin !== 'boolean') return;
+    teamLogin = body.teamLogin;
+    if (!teamLogin) valid.clear();
+  }
 
   // 발급한 곳에 한 번 묻는다 → { status, body } 또는 { reason } (닿지 못함)
   async function ask(token) {
@@ -66,12 +88,17 @@ export function createAuth({ authUrl, fetchImpl = globalThis.fetch, now = Date.n
     return a.status === 401 ? 'unmarked_401' : `status_${a.status}`;
   }
 
-  async function verify(token, exp) {
+  // → 'valid' · 'invalid' · 'unavailable'. 사람의 통행증이면 userId 를 주고, 맞을 때는 사용자 정보를 돌려받는다
+  async function verify(token, exp, userId = '') {
     const a = await ask(token);
     if (!a.reason) {
       if (a.status === 200 && a.body && a.body.ok === true && a.body.app === 'seedance-maker' && a.body.expiresAt === exp) {
-        lastIssuerOkAt = now();
-        return 'valid';
+        const user = userId ? readUser(a.body.user, userId) : null;
+        if (!userId || user) {
+          lastIssuerOkAt = now();
+          noteTeamLogin(a.body);
+          return userId ? user : 'valid';
+        }
       }
       if (refused(a)) { lastIssuerOkAt = now(); return 'invalid'; }
     }
@@ -137,6 +164,24 @@ export function createAuth({ authUrl, fetchImpl = globalThis.fetch, now = Date.n
     return 'valid';
   }
 
+  // 사람의 통행증: 늘 지금 묻는다 → { state, exp?, who?, user?, recheck? }
+  async function settleUser(key, token, exp, userId) {
+    const test = selfTestFresh() ? null : ensureSelfTest();
+    const verdict = await verify(token, exp, userId);
+    const trust = test ? await test : 'ok';
+    if (trust === 'unsafe') return { state: 'unsafe' };
+    if (verdict === 'invalid') {   // 중지 · 비밀번호 바꿈 → 이 통행증은 다시 살아나지 않는다
+      met.delete(key);
+      keep(invalid, key, now() + t.authNegativeMs, MAX_INVALID);
+      return { state: 'invalid' };
+    }
+    if (verdict === 'unavailable' || trust !== 'ok') return { state: 'unavailable' };
+    if (exp <= now()) return { state: 'expired' };
+    keep(met, key, true, MAX_VALID);
+    // recheck: 돈이 나가기 직전에 한 번 더 묻는다
+    return { state: 'ok', exp, who: `u${userId}`, user: verdict, recheck: () => settleUser(key, token, exp, userId) };
+  }
+
   function remote(key, token, exp) {
     let flight = flights.get(key);
     if (!flight) {
@@ -167,9 +212,10 @@ export function createAuth({ authUrl, fetchImpl = globalThis.fetch, now = Date.n
   const accepted = (key, exp) => ({ state: 'ok', exp, who: key.slice(0, 8) });
 
   async function check(token, ip) {
-    const m = typeof token === 'string' ? SHAPE.exec(token) : null;
-    if (!m) return { state: 'missing' };            // 모양이 아니면 어디에도 보내지 않는다
-    const exp = Number(m[1]);
+    const person = typeof token === 'string' ? SHAPE_USER.exec(token) : null;
+    const m = !person && typeof token === 'string' ? SHAPE.exec(token) : null;
+    if (!m && !person) return { state: 'missing' };   // 모양이 아니면 어디에도 보내지 않는다
+    const exp = Number(person ? person[2] : m[1]);
     if (exp <= now()) return { state: 'expired' };
     if (exp > now() + MAX_AHEAD_MS) return { state: 'invalid' };
     const key = sha256(token);
@@ -187,7 +233,25 @@ export function createAuth({ authUrl, fetchImpl = globalThis.fetch, now = Date.n
       invalid.delete(key);
     }
 
-    const hit = valid.get(key);
+    if (person) {
+      if (met.has(key)) return settleUser(key, token, exp, person[1]);
+      // 처음 보는 통행증: 같은 것은 한 번만 묻고, 접속한 곳마다 예산을 쓴다 (공용 통행증과 같은 규칙)
+      let flight = flights.get(key);
+      if (!flight) {
+        const spent = spend(ip);
+        if (!spent.release) {
+          if (spent.refused === 1) log.warn('pass check unavailable', { reason: 'client_budget', client: spent.id });
+          return { state: 'unavailable' };
+        }
+        flight = settleUser(key, token, exp, person[1])
+          .then((pass) => { if (pass.state === 'ok') spent.release(); return pass; })
+          .finally(() => { flights.delete(key); });
+        flights.set(key, flight);
+      }
+      return flight;
+    }
+
+    const hit = teamLogin ? valid.get(key) : undefined;
     let release = null;   // 이 확인이 예산을 썼을 때만 — 같은 통행증의 확인에 함께 기다리거나 60분 다시 확인은 쓰지도 돌려주지도 않는다
     if (hit) {
       const age = now() - hit.okAt;

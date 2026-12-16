@@ -1,7 +1,7 @@
 # seedance-maker 함수의 「플랫폼 JWT 확인」을 꺼 둔 채로 고정한다. 이 파일에는 이 설정 하나만 둔다.
 #
 # 왜 꺼야 하나
-#   · 이 함수는 Supabase JWT가 아니라 자기가 만든 통행증(mk1.…)을 직접 확인한다 (index.ts 의 tokenValid).
+#   · 이 함수는 Supabase JWT가 아니라 자기가 만든 통행증(공용 mk1.… · 사람별 mk2.…)을 직접 확인한다 (index.ts 의 tokenValid).
 #   · 메이커는 /login 을 Authorization 없이 부르고, 그 뒤로는 JWT가 아닌 통행증을 Bearer 로 보낸다.
 #   · 플랫폼 확인이 켜지면 함수 코드가 돌기도 전에 Supabase가 401로 막는다
 #     → 팀 전체가 로그인도, AI 호출도, 영상 서버의 통행증 확인(/session)도 못 하게 된다.

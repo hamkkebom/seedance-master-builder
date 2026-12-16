@@ -91,7 +91,7 @@ async function openWithPassword(page, { platform = 'Win32', restored = false } =
   await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   if (!restored) {
-    await page.fill('#gatePw', '0000');
+    await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
     await page.click('#gateGo');
   }
   await expect(page.locator('#keyGate')).toBeHidden();
@@ -382,7 +382,7 @@ test('서버 주소를 비우면(되돌리기) 비밀번호로 로그인해도 �
   await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined');
   await expect.poll(() => helper.hits).toBeGreaterThan(0);             // 예전처럼 열자마자 도우미를 찾는다
-  await page.fill('#gatePw', '0000');
+  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
   await page.click('#aiTabResults');

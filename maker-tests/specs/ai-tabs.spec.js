@@ -305,7 +305,7 @@ test('영상 업그레이드: Gemini 키 없이 넣으면 「다시 분석하기
   await page.click('#aiTabUpgrade');
   await page.fill('#upLink', 'https://www.youtube.com/shorts/AbCdEfGhI_2');
   await page.click('#upLinkBtn');
-  await expect(page.locator('#aiStatus')).toContainText('Gemini API 키가 필요해요');
+  await expect(page.locator('#aiStatus')).toContainText('영상 분석은 Gemini가 하는데');
   await expect(page.locator('#upGeminiKey')).toBeFocused();   // 왼쪽 열이 「⚙ 세부 조정」으로 바뀌고 키 칸에 커서
   await expect(page.locator('#upGeminiKey')).toBeVisible();
   expect(calls).toBe(0);

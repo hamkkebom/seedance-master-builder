@@ -1430,6 +1430,42 @@
   .hgate .hg-wait { display: flex; align-items: center; gap: 8px; justify-content: center; color: var(--muted); font-size: 12px; }
   .hgate .hg-wait::before { content: ''; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: gateSpin .8s linear infinite; }
   .hgate .hg-again { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .gate [hidden], .ai-field[hidden], .ac-actions [hidden] { display: none !important; }
+  .gate-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
+  .gate-links:empty { display: none; }
+  .gate-links button { appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; padding: 6px 4px; min-height: 32px; }
+  .gate-links button:hover { color: var(--text); }
+  /* 관리자 화면 */
+  .adm { position: fixed; inset: 0; z-index: 450; background: var(--bg); overflow-y: auto; padding: 20px 16px 40px; }
+  .adm[hidden] { display: none; }
+  .adm-in { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .adm-in > * { min-width: 0; max-width: 100%; }
+  .adm-in > .adm-in { width: 100%; margin: 0; }
+  .adm-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .adm-head h2 { font-size: 19px; margin-right: auto; }
+  .adm-tabs { display: flex; gap: 6px; }
+  .adm-tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+  .adm-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .adm-card.off { opacity: .72; }
+  .adm-card > .btn { align-self: flex-start; }
+  .adm-card h3 { font-size: 14.5px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
+  .adm-card h3 small, .adm small { color: var(--muted); font-size: 12px; font-weight: 500; line-height: 1.6; }
+  .adm-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .adm-row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; flex: 1 1 150px; min-width: 0; }
+  .adm-row input, .adm-row select { background: var(--bg); border: 1px solid #3a3d44; color: var(--text); border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 13px; font-weight: 500; min-width: 0; }
+  .adm-accts { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .adm-accts legend { font-size: 12px; font-weight: 700; padding: 0 4px; }
+  .adm-accts label { display: flex; gap: 8px; align-items: center; font-size: 13px; min-height: 32px; cursor: pointer; overflow-wrap: anywhere; }
+  .adm-accts input { accent-color: var(--accent); width: 16px; height: 16px; flex: 0 0 auto; }
+  .adm-temp { border: 1px solid var(--accent); border-radius: 10px; padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .adm-temp code { font-size: 17px; font-weight: 800; letter-spacing: .04em; user-select: all; }
+  .adm-msg { font-size: 12.5px; min-height: 18px; color: var(--accent2); }
+  .adm-msg.err { color: var(--danger); }
+  .adm-scroll { overflow-x: auto; }
+  @media (max-width: 1000px) { .gate-links button, .adm .btn, .adm-accts label { min-height: 44px; } .adm-row input, .adm-row select { font-size: 16px; min-height: 44px; } }
+  .adm table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  .adm th, .adm td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .adm td.num, .adm th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .gate.leaving { opacity: 0; transition: opacity .25s ease; }
   @keyframes gateIn { from { opacity: 0; } to { opacity: 1; } }
   .gate-card {
@@ -1443,10 +1479,6 @@
   .gate-logo .logo-mark::after { left: 15px; top: 11px; border-left-width: 13px; border-top-width: 9px; border-bottom-width: 9px; }
   .gate-title { text-align: center; font-size: 18px; font-weight: 800; }
   .gate-sub { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: -6px; }
-  .gate-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; }
-  .gate-tab { appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; padding: 9px 6px; border-radius: 7px; cursor: pointer; }
-  .gate-tab[aria-selected="true"] { background: var(--panel3); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
-  .gate-tab:disabled { opacity: .4; cursor: not-allowed; }
   .gate-pane { display: flex; flex-direction: column; gap: 10px; }
   .gate-pane[hidden] { display: none; }
   .gate-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; }
@@ -2401,7 +2433,7 @@
     <div class="rail-axes" id="railAxes">
       <div class="rail-settings">
           <details class="ai-connect" id="aiConnect">
-            <summary><span class="ac-dot" aria-hidden="true"></span><span class="ac-title">AI 연결</span> <span class="ac-state" id="aiConnectState">DeepSeek 키를 넣어 주세요</span></summary>
+            <summary><span class="ac-dot" aria-hidden="true"></span><span class="ac-title">AI 연결</span> <span class="ac-state" id="aiConnectState">로그인해 주세요</span></summary>
             <div class="ac-body">
               <div class="ac-actions">
                 <button class="btn ghost" id="acChangeBtn" type="button" onclick="window.SeedanceGate && SeedanceGate.open()">🔑 다시 로그인</button>
@@ -2426,7 +2458,7 @@
               <input id="upGeminiKey" name="gemini-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="AIza...">
             </div>
           </div>
-          <div class="ai-security-note" id="aiSecurityNote"><b>보안·연결 안내:</b> 비밀번호로 로그인하면 키는 중계 서버에만 있고 이 칸에는 12시간짜리 통행증이 들어갑니다. 내 키로 로그인하면 키는 이 탭의 입력 메모리에만 둡니다. <span class="nowrap ai-copy-token">브라우저 개발자 도구나 확장 프로그램</span>에서는 키를 볼 수 있습니다. DeepSeek는 <span class="nowrap ai-copy-token">브라우저 직접 호출과 <code>file://</code> 지원을 공식 보장하지 않습니다.</span> CORS 오류가 나면 문서의 로컬 HTTP 서버를 시도해 보세요. <span class="nowrap ai-copy-token">항상 해결되는 것은 아닙니다.</span> 계속 차단되면 <span class="nowrap ai-copy-token">프록시/백엔드가 필요합니다.</span></div>
+          <div class="ai-security-note" id="aiSecurityNote"><b>보안 안내:</b> 로그인하면 이 브라우저에는 12시간짜리 통행증만 남습니다. AI 키와 힉스필드 로그인 정보는 서버에만 있고 브라우저로 오지 않습니다. 같이 쓰는 컴퓨터에서는 다 쓴 뒤 「로그아웃」을 눌러 주세요.</div>
             </div>
           </details>
             <details class="ai-defaults" id="aiDefaults">
@@ -3577,7 +3609,8 @@ const DEEPSEEK_BETA_ENDPOINT = 'https://api.deepseek.com/beta/chat/completions';
    DeepSeek·Gemini 호출은 이 서버로 가서 서버가 진짜 키를 붙인다 (키는 브라우저에 오지 않는다) */
 const MAKER_PROXY_URL = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
 /* 팀 영상 서버(Railway) — 비밀번호로 로그인하면 「🎞 생성 결과」·「🎨 콘티」가 이 컴퓨터의 도우미 대신 이 서버로 만든다.
-   들어갈 때는 키 칸의 통행증(mk1.…)을 쓰고, Higgsfield 로그인은 서버에만 있다. 「내 키로 로그인」은 예전처럼 이 컴퓨터의 도우미.
+   들어갈 때는 키 칸의 통행증(공용 mk1.… · 사람별 mk2.…)을 쓰고, Higgsfield 로그인은 서버에만 있다.
+   (「내 키로 로그인」은 2026-12-16 사용자 결정으로 없앴다 — 이 컴퓨터의 도우미로 가는 길은 로그인 화면에 없다)
    빈 문자열로 바꾸면 모두 예전처럼 도우미를 쓴다 (되돌리기) */
 const MAKER_HF_SERVER_URL = 'https://video-server-production-48af057e.up.railway.app';
 window.SeedanceRoute = window.SeedanceRoute || { proxy: '' };
@@ -6381,7 +6414,7 @@ function readDeepSeekCredentials() {
   apiKeyInput.removeAttribute('aria-invalid');
   if (!apiKey) {
     apiKeyInput.setAttribute('aria-invalid', 'true');
-    setAIStatus('error', 'DeepSeek API 키를 입력하세요. 키는 이 탭에서만 유지됩니다.');
+    setAIStatus('error', '로그인이 필요해요. 「⚙ 세부 조정 → AI 연결」의 「🔑 다시 로그인」을 눌러 주세요.');
     /* 키 칸은 왼쪽 「⚙ 세부 조정」의 「AI 연결」 안에 있다 — 그 보기를 열고 펼친 뒤 커서를 둔다 */
     const rail = document.getElementById('leftRail'), axesTab = document.getElementById('railTabAxes'), band = document.getElementById('aiConnect');
     if (rail && axesTab && rail.dataset.view && rail.dataset.view !== 'axes') axesTab.click();
@@ -10558,7 +10591,7 @@ async function upAnalyze() {
   if (!apiKey) {
     upAnalyzeFailed = true;
     upRenderChat();
-    upStatus('error', 'Gemini API 키가 필요해요 — 위 「AI 연결」의 「Gemini API 키」 칸에 넣은 뒤 「다시 분석하기」를 누르세요. 키는 이 탭에서만 유지됩니다.');
+    upStatus('error', '영상 분석은 Gemini가 하는데 지금 연결이 없어요. 다시 로그인한 뒤 「다시 분석하기」를 누르고, 그래도 안 되면 관리자에게 물어봐 주세요.');
     upFocusGeminiKey();
     return;
   }
@@ -10929,7 +10962,7 @@ async function upBuild() {
   const geminiKey = upGeminiKeyValue();
   const analysisText = upEl('upAnalysis').value.trim();
   if (!analysisText) { upStatus('error', upState.source ? 'A 분석이 끝난 뒤 만들 수 있어요.' : '먼저 위에 영상 A를 넣어 주세요 — 유튜브 링크 또는 📎 파일 첨부.'); return; }
-  if (!geminiKey) { upStatus('error', 'Gemini API 키를 입력하세요.'); upFocusGeminiKey(); return; }
+  if (!geminiKey) { upStatus('error', '영상 분석을 맡는 Gemini 연결이 없어요. 다시 로그인해 보고, 그래도 안 되면 관리자에게 물어봐 주세요.'); upFocusGeminiKey(); return; }
   const credentials = readDeepSeekCredentials();   // DeepSeek 키·모델 (없으면 안내하고 멈춤)
   if (!credentials) return;
   /* 대화로 정리한 바꿀 점(brief)을 쓴다 — 형식은 대화에서 정하지 않았으면 A 분석대로 */
@@ -11136,7 +11169,7 @@ const HELPER = 'http://127.0.0.1:8766';
 const TOKEN_KEY = 'seedanceHfHelperToken';   // 「🎞 생성 결과」 탭에서 맺은 연결을 같이 쓴다
 const NEED_VERSION = 5;
 const SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL.replace(/\/+$/, '') : '';
-const PASS_RE = /^mk1\.\d{10,16}\.[0-9a-f]{64}$/;
+const PASS_RE = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;   // 공용 비밀번호(mk1) · 사람별 계정(mk2)
 const CLIENT_KEY = 'seedanceMakerClient';    // 이 브라우저의 표시 (서버가 「내가 만든 것」을 알아보게) — 비밀이 아니다
 const FRAMED = (() => { try { return window.top !== window.self; } catch (e) { return true; } })();
 const WORK_KEY = 'seedanceBoardWork';        // 지금 작업 (이 브라우저에만)
@@ -11357,6 +11390,18 @@ function token() { if (FILE_MODE) return ''; try { return localStorage.getItem(T
 /* 어디로 보낼지: 비밀번호 로그인 = 팀 영상 서버, 내 키 로그인 = 이 컴퓨터의 도우미 (서버 주소가 비어 있으면 늘 도우미) */
 function viaServer() { return !!SERVER && !FILE_MODE && !FRAMED && (window.SeedanceRoute || {}).via === 'server'; }
 function serverPass() { const v = String(($('aiApiKey') || {}).value || '').trim(); return PASS_RE.test(v) ? v : ''; }
+/* 사람별 계정(통행증 mk2): 배정된 Higgsfield 계정 가운데 내가 고른 것. 이 창은 처음 고른 것을 계속 쓴다(다른 창에서 바꿔도 이 창의 크레딧 계정이 몰래 바뀌지 않게).
+   고른 것이 맞는지는 서버가 요청마다 확인한다 */
+function accountKey() { const m = /^mk2\.(\d+)\./.exec(serverPass()); return m ? `seedanceHfAccount.${m[1]}` : ''; }
+function pickedAccount() {
+  const key = accountKey();
+  if (!key) return '';
+  try {
+    let id = sessionStorage.getItem(key);
+    if (id === null) { id = localStorage.getItem(key) || ''; sessionStorage.setItem(key, id); }
+    return /^(?:main|slot-\d{1,2})$/.test(id) ? id : '';
+  } catch (e) { return ''; }
+}
 let memClient = '';
 function makerClient() {
   try { const saved = localStorage.getItem(CLIENT_KEY) || ''; if (/^[A-Za-z0-9_-]{8,64}$/.test(saved)) return saved; } catch (e) { /* 아래에서 만든다 */ }
@@ -11371,6 +11416,7 @@ async function call(path, init, opts) {
   const server = viaServer();
   const headers = { 'X-Helper-Token': server ? serverPass() : token() };
   if (server) headers['X-Maker-Client'] = makerClient();
+  if (server && pickedAccount()) headers['X-Maker-Account'] = pickedAccount();
   if (server && opts && opts.requestId) headers['X-Request-Id'] = opts.requestId;
   if (init && init.body) headers['Content-Type'] = 'application/json';
   if (!server) {
@@ -11400,7 +11446,7 @@ async function call(path, init, opts) {
 }
 const PASS_TEXT = {
   expired: '로그인한 지 12시간이 지났어요. 다시 로그인해 주세요. 그린 그림은 그대로 있어요.',
-  invalid: '로그인 정보가 더는 맞지 않아요(비밀번호가 바뀌었을 수 있어요). 다시 로그인해 주세요.',
+  invalid: '로그인 정보가 더는 맞지 않아요(비밀번호가 바뀌었거나 계정이 중지되었을 수 있어요). 다시 로그인해 주세요.',
   unavailable: '로그인 확인이 잠시 안 되고 있어요. 1분 뒤 「↻ 새로고침」을 눌러 주세요.',
   none: '그림을 그리려면 비밀번호로 다시 로그인해 주세요.'
 };
@@ -12030,7 +12076,7 @@ async function loadVoiceVideo(part) {
   try {
     const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 290000);
     let res;
-    try { res = await fetch(`${SERVER}/voice/video?id=${encodeURIComponent(job.id)}`, { headers: { 'X-Helper-Token': serverPass(), 'X-Maker-Client': makerClient() }, signal: ctrl.signal }); }
+    try { res = await fetch(`${SERVER}/voice/video?id=${encodeURIComponent(job.id)}`, { headers: Object.assign({ 'X-Helper-Token': serverPass(), 'X-Maker-Client': makerClient() }, pickedAccount() ? { 'X-Maker-Account': pickedAccount() } : {}), signal: ctrl.signal }); }
     finally { clearTimeout(timer); }
     if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error(data.error || `HTTP ${res.status}`); }
     const blob = await res.blob();
@@ -16285,7 +16331,7 @@ function unavailable() {
   if (key()) return '';
   return proxy()
     ? '영상·음악 파일은 Gemini가 읽는데, 지금 서버에 Gemini 연결이 없어요. 관리자에게 물어봐 주세요 — 사진과 글은 그대로 보낼 수 있어요.'
-    : '영상·음악 파일은 Gemini가 읽어요. 비밀번호로 로그인하거나 「⚙ 세부 조정 → AI 연결」에 Gemini 키를 넣어 주세요 — 사진과 글은 그대로 보낼 수 있어요.';
+    : '영상·음악 파일은 Gemini가 읽어요. 다시 로그인해 주세요 — 사진과 글은 그대로 보낼 수 있어요.';
 }
 function hide(text) { let out = String(text || ''); const k = key(); if (k) out = out.split(k).join('[숨김]'); return out.replace(/AIza[0-9A-Za-z_\-]{20,}/g, '[숨김]'); }
 
@@ -17529,7 +17575,7 @@ window.SeedanceMVReady = true;
 const HELPER = 'http://127.0.0.1:8766';
 const TOKEN_KEY = 'seedanceHfHelperToken';
 const SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL.replace(/\/+$/, '') : '';
-const PASS_RE = /^mk1\.\d{10,16}\.[0-9a-f]{64}$/;
+const PASS_RE = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;   // 공용 비밀번호(mk1) · 사람별 계정(mk2)
 const CLIENT_KEY = 'seedanceMakerClient';   // 이 브라우저의 표시 (서버가 「내가 만든 것」을 알아보게) — 비밀이 아니다
 const HF_RATIOS = ['9:16', '16:9', '1:1', '4:3', '3:4', '21:9'];
 const STATUS_KO = { queued: '대기 중', in_progress: '만드는 중', processing: '만드는 중', pending: '대기 중', waiting: '대기 중', completed: '완료', failed: '실패', nsfw: '차단됨', canceled: '취소됨', cancelled: '취소됨' };
@@ -17622,6 +17668,25 @@ function routeMode() {
   return window.SeedanceGate ? 'none' : 'helper';
 }
 function serverPass() { const v = String(($('aiApiKey') || {}).value || '').trim(); return PASS_RE.test(v) ? v : ''; }
+let memAccount = '';
+/* 사람별 계정(통행증 mk2): 배정된 Higgsfield 계정 가운데 내가 고른 것. 이 창은 처음 고른 것을 계속 쓴다(다른 창에서 바꿔도 이 창의 크레딧 계정이 몰래 바뀌지 않게).
+   고른 것이 맞는지는 서버가 요청마다 확인한다 */
+function accountKey() { const m = /^mk2\.(\d+)\./.exec(serverPass()); return m ? `seedanceHfAccount.${m[1]}` : ''; }
+function pickedAccount() {
+  const key = accountKey();
+  if (!key) return '';
+  try {
+    let id = sessionStorage.getItem(key);
+    if (id === null) { id = localStorage.getItem(key) || ''; sessionStorage.setItem(key, id); }
+    return /^(?:main|slot-\d{1,2})$/.test(id) ? id : '';
+  } catch (e) { return memAccount; }
+}
+function pickAccount(id) {
+  const key = accountKey();
+  memAccount = id;
+  if (!key) return;
+  try { sessionStorage.setItem(key, id); localStorage.setItem(key, id); } catch (e) { /* 이 창에서만 기억한다 */ }
+}
 let memClient = '';
 function makerClient() {
   try { const saved = localStorage.getItem(CLIENT_KEY) || ''; if (/^[A-Za-z0-9_-]{8,64}$/.test(saved)) return saved; } catch (e) { /* 아래에서 만든다 */ }
@@ -17637,6 +17702,7 @@ async function call(path, init, opts) {
   const gen = session;
   const headers = { 'X-Helper-Token': server ? serverPass() : token() };
   if (server) headers['X-Maker-Client'] = makerClient();
+  if (server && pickedAccount()) headers['X-Maker-Account'] = pickedAccount();
   if (server && opts && opts.requestId) headers['X-Request-Id'] = opts.requestId;
   if (init && init.body) headers['Content-Type'] = 'application/json';
   if (!server) {
@@ -17671,7 +17737,7 @@ async function callBlob(path) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 180000);
   let res;
-  try { res = await fetch(`${SERVER}${path}`, { headers: { 'X-Helper-Token': serverPass(), 'X-Maker-Client': makerClient() }, signal: ctrl.signal }); }
+  try { res = await fetch(`${SERVER}${path}`, { headers: Object.assign({ 'X-Helper-Token': serverPass(), 'X-Maker-Client': makerClient() }, pickedAccount() ? { 'X-Maker-Account': pickedAccount() } : {}), signal: ctrl.signal }); }
   catch (error) { throw new Error(ctrl.signal.aborted ? '팀 영상 서버가 너무 오래 답하지 않아요. 잠시 뒤 다시 해 주세요.' : '팀 영상 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.'); }
   finally { clearTimeout(timer); }
   if (!res.ok) {
@@ -17718,8 +17784,18 @@ async function probeServer() {
     server: true, found: ok, paired: !!(ok && h.paired), cli: ok, version: ok ? Number(h.version) || 0 : 0, checked: true,
     ready: !!(ok && h.ready), notice: ok ? String(h.notice || '') : '', auth: ok ? String(h.auth || '') : '',
     features: ok && Array.isArray(h.features) ? h.features.map(String) : [], failure: ok ? '' : (failure || '팀 영상 서버가 답하지 않아요.'),
-    account: null, passError: ''
+    account: null, passError: '', mine: null
   };
+  if (next.found && next.paired && accountKey()) {   // 사람별 계정: 배정된 계정부터 본다. 고른 것이 배정에서 빠졌으면 잊는다
+    try {
+      next.mine = await call('/accounts');
+      if (gen !== session) return helper;
+      const ids = (Array.isArray(next.mine.items) ? next.mine.items : []).map(item => item.id);
+      if (pickedAccount() && !ids.includes(pickedAccount())) pickAccount('');
+      const again = await call('/health');   // 준비 상태는 고른 계정의 것
+      next.ready = !!again.ready; next.notice = String(again.notice || '');
+    } catch (e) { if (e.status === 401) { next.paired = false; next.passError = String(e.message || ''); } }
+  }
   if (next.found && next.paired) {
     try { next.account = await call('/account'); }
     catch (e) { next.account = { error: String(e.message || e) }; if (e.status === 401) { next.paired = false; next.passError = String(e.message || ''); } }
@@ -17796,7 +17872,7 @@ function renderHelper() {
    설치·연결하기·다시 로그인(Higgsfield)·계정 더하기는 없다 — Higgsfield 계정은 관리자가 서버에서 관리한다 */
 const PASS_TEXT = {
   expired: '로그인한 지 12시간이 지났어요. 다시 로그인해 주세요. 만들던 영상은 그대로 있어요.',
-  invalid: '로그인 정보가 더는 맞지 않아요(비밀번호가 바뀌었을 수 있어요). 다시 로그인해 주세요.',
+  invalid: '로그인 정보가 더는 맞지 않아요(비밀번호가 바뀌었거나 계정이 중지되었을 수 있어요). 다시 로그인해 주세요.',
   unavailable: '1분 뒤 「↻ 새로고침」을 눌러 주세요. 만들던 영상은 그대로 있어요.',
   none: '영상을 만들려면 메이커에 비밀번호로 다시 로그인해 주세요.'
 };
@@ -17819,10 +17895,22 @@ function renderServer(box) {
     return;
   }
   const a = helper.account || {};
+  const me = a.me;   // 사람별 계정일 때만: 내가 쓴 크레딧과 한도
+  const used = (spent, limit) => `${Number(spent || 0).toLocaleString('ko-KR')}${limit != null ? `/${Number(limit).toLocaleString('ko-KR')}` : ''}`;
   const line = a.error ? `⚠ ${a.error}`
+    : me ? `🟢 팀 영상 서버 · Higgsfield ${a.account || ''}${a.credits != null ? ` · 남은 크레딧 ${Number(a.credits).toLocaleString('ko-KR')}` : ''} · 내가 쓴 크레딧 오늘 ${used(me.today, me.dailyCredits)} · 이번 달 ${used(me.month, me.monthlyCredits)}`
     : `🟢 팀 영상 서버 · Higgsfield ${a.account || ''}${a.credits != null ? ` · 크레딧 ${Number(a.credits).toLocaleString('ko-KR')}` : ''} · 오늘 팀 전체 ${a.usedToday || 0}/${a.dailyLimit || 0}개${a.dailySeconds ? ` · ${a.secondsToday || 0}/${a.dailySeconds}초` : ''}`;
   box.appendChild(el('div', 'hf-h-line', line));
-  if (!helper.ready) box.appendChild(el('small', 'hf-h-warn', `⚠ ${helper.notice || '팀 영상 서버가 아직 준비되지 않았어요. 관리자에게 알려 주세요.'}`));
+  if (!helper.ready && !a.error) box.appendChild(el('small', 'hf-h-warn', `⚠ ${helper.notice || '팀 영상 서버가 아직 준비되지 않았어요. 관리자에게 알려 주세요.'}`));
+  if (accountKey()) {
+    if (helper.mine && (helper.mine.items || []).length) {
+      const wrap = el('div', 'hf-accts'); wrap.id = 'hfAccounts';
+      box.appendChild(wrap);
+      drawMyAccounts(wrap, helper.mine.items);
+      box.appendChild(el('small', '', '목록에는 고른 계정으로 만든 영상이 보이고, 완성 알림은 이 브라우저에서 만든 것만 와요.'));
+    }
+    return;
+  }
   if (helper.features.includes('accounts')) renderAccounts(box);
   box.appendChild(el('small', '', '팀이 같이 쓰는 서버예요. 목록에는 팀 전체가 만든 영상이 보이고, 완성 알림은 이 브라우저에서 만든 것만 와요.'));
 }
@@ -17943,6 +18031,29 @@ async function renderAccounts(box) {
   if (!wrap.isConnected) return;
   drawAccounts(wrap, data);
   if (data.adding) watchAdding();
+}
+/* 사람별 계정: 관리자가 배정해 준 계정만 나온다. 고르면 이 브라우저의 나만 바뀐다 */
+function drawMyAccounts(wrap, accts) {
+  const label = el('label', 'hf-accts-label', '👤 내가 쓸 계정 ');
+  const sel = document.createElement('select'); sel.id = 'hfAccountSel';
+  const picked = accts.length === 1 ? accts[0].id : pickedAccount();
+  if (!picked) { const o = document.createElement('option'); o.value = ''; o.textContent = '골라 주세요'; o.selected = true; o.disabled = true; sel.appendChild(o); }
+  accts.forEach(item => {
+    const o = document.createElement('option'); o.value = item.id;
+    o.textContent = `${item.account || '알 수 없는 계정'}${item.credits != null ? ` · 크레딧 ${Number(item.credits).toLocaleString('ko-KR')}` : ''}${item.ok ? '' : ' · ⚠ 지금 쓸 수 없음'}`;
+    o.selected = item.id === picked;
+    sel.appendChild(o);
+  });
+  sel.disabled = accts.length === 1;
+  sel.addEventListener('change', async () => {
+    sel.disabled = true;
+    try { await call('/accounts/select', { method: 'POST', body: JSON.stringify({ id: sel.value }) }); pickAccount(sel.value); showToast('👤 쓸 계정을 바꿨어요'); }
+    catch (e) { showToast(String(e.message || e), true); }
+    items = []; resetMore(); await probe(); load();
+  });
+  label.appendChild(sel);
+  wrap.appendChild(label);
+  wrap.appendChild(el('small', picked ? '' : 'hf-accts-err', picked ? '고른 계정의 크레딧으로 만들어요. 쓸 수 있는 계정은 관리자가 정해요.' : '⚠ 영상이나 그림을 만들기 전에 어느 계정의 크레딧을 쓸지 먼저 골라 주세요.'));
 }
 function drawAccounts(wrap, data) {
   wrap.textContent = '';
@@ -19537,8 +19648,9 @@ AITabs.register({
       const has = !!key.value.trim();
       const g = gm && gm.value.trim() ? ' · Gemini ✓' : ' · Gemini 없음';
       const viaServer = window.SeedanceRoute && window.SeedanceRoute.proxy;
+      const user = (window.SeedanceRoute || {}).user;
       const hfOn = window.SeedanceHF && window.SeedanceHF.connected ? ' · Higgsfield ✓' : '';
-      state.textContent = !has ? '로그인해 주세요' : viaServer ? `비밀번호 로그인 · 서버 경유 · DeepSeek ✓${g}${hfOn}` : `내 키 · DeepSeek ✓ ${model ? model.value : ''}${g}`;
+      state.textContent = !has ? '로그인해 주세요' : viaServer ? `${user ? `${user.name} 님` : '공용 비밀번호 로그인'} · 서버 경유 · DeepSeek ✓${g}${hfOn}` : `DeepSeek ✓ ${model ? model.value : ''}${g}`;
       box.classList.toggle('ok', has);
     };
     key.addEventListener('input', sync);
@@ -19941,7 +20053,7 @@ AITabs.register({
    팀원이 메이커 AI와 나눈 대화(자유대화·노래 영상 기획·콘티·영상 업그레이드·음악)와 최종 결과·만들기 기록을
    중계 서버(/convo/log)에 남긴다. 「이건 아니다」로 고친 과정과 마지막 선택을 보고 규칙·프롬프트를 고치는 데 쓴다.
    관리자만 본다 (tools/convo-viewer.html · MAKER_ADMIN_PASSWORD).
-   · 비밀번호로 로그인했을 때만 기록하고 안내 한 줄을 띄운다 (「내 키로 로그인」은 기록도, 이 브라우저에 적는 것도, 안내도 없다)
+   · 비밀번호로 로그인했을 때만 기록하고 안내 한 줄을 띄운다 (서버를 거치지 않으면 기록도, 이 브라우저에 적는 것도, 안내도 없다)
    · 이름은 받지 않는다 — 브라우저마다 무작위 번호 하나 (같은 사람의 대화끼리 묶는 데만)
    · 비밀번호·키·통행증처럼 보이는 글자는 지우고, 사진·파일은 이름·크기·종류만 보낸다
    · 무엇이 실패해도 조용히 넘어간다 — 이 스크립트가 고장 나도 메이커는 그대로 동작한다
@@ -19957,7 +20069,7 @@ AITabs.register({
 (function convoLog() {
   try {
     const PROXY = typeof MAKER_PROXY_URL === 'string' ? MAKER_PROXY_URL.replace(/\/+$/, '') : '';
-    const PASS_RE = /^mk1\.\d{10,16}\.[0-9a-f]{64}$/;
+    const PASS_RE = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;   // 공용 비밀번호(mk1) · 사람별 계정(mk2)
     const TABS = ['chat', 'mv', 'board', 'upgrade', 'music'];
     const BROWSER_KEY = 'seedanceConvoBrowser';
     const STORE_KEY = 'seedanceConvoSessions';
@@ -19974,7 +20086,7 @@ AITabs.register({
     const longValue = m => (/\d/.test(m) && /[A-Za-z]/.test(m) ? '[긴 값 뺌]' : m);
     const SECRET_RES = [
       [/data:[\w.+-]+\/[\w.+-]+;base64,[A-Za-z0-9+/=\s]{16,}/g, '[파일 데이터 뺌]'],
-      [/mk1\.\d{10,16}\.[0-9a-f]{16,}/gi, '[통행증 뺌]'],
+      [/mk(?:1|2\.\d{1,15}\.\d{1,9})\.\d{10,16}\.[0-9a-f]{16,}/gi, '[통행증 뺌]'],
       [/\bBearer\s+[^\s"']{8,}/gi, 'Bearer [뺌]'],
       [/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}/g, '[키 뺌]'],
       [/\bAIza[0-9A-Za-z_-]{20,}/g, '[키 뺌]'],
@@ -20212,59 +20324,49 @@ AITabs.register({
 <script>
 /* ================================================================
    시작 화면 (로그인) — 독립 스크립트
-   처음 열면 화면을 덮고, 둘 중 하나로 들어와야 메이커를 쓸 수 있다.
-   · 비밀번호: 중계 서버(Supabase)에 비밀번호를 보내 12시간 통행증을 받는다. 키는 서버에만 있고
-     브라우저에 오지 않는다. 어느 컴퓨터에서든 같은 비밀번호로 들어온다. 틀리면 서버가 잠시 잠근다.
-   · 내 키로 로그인: DeepSeek(필수)·Gemini(선택) 키를 넣고 예전처럼 직접 부른다 (키는 이 탭에서만).
-   로그인하면 기존 입력칸(#aiApiKey·#upGeminiKey)에 키(또는 통행증)를 넣는다 — AI 탭들은 그 칸을 읽는다.
+   처음 열면 화면을 덮고, 로그인해야 메이커를 쓸 수 있다.
+   · 사람별 계정: 관리자가 만들어 준 아이디와 비밀번호. 임시 비밀번호로 처음 들어올 때 새 비밀번호를 정한다 (2026-12-16 사용자 결정)
+   · 공용 비밀번호: 관리자가 끌 때까지만. 켜져 있을 때만 작은 글씨로 나온다
+   · 처음 관리자 만들기: 아직 관리자가 없을 때만. 서버의 관리자 비밀번호(MAKER_ADMIN_PASSWORD)를 아는 사람만 된다
+   서버는 12시간 통행증만 준다. AI 키와 Higgsfield 로그인은 서버에만 있고 브라우저에 오지 않는다.
+   로그인하면 기존 입력칸(#aiApiKey·#upGeminiKey)에 통행증을 넣는다 — AI 탭들은 그 칸을 읽는다. 칸 자체는 화면에서 감춘다.
+   여기의 이름·역할은 보여 주기 위한 것이다. 무엇을 할 수 있는지는 서버가 요청마다 정한다.
    이 스크립트가 고장 나면 시작 화면이 뜨지 않을 뿐 메이커는 그대로 동작한다.
    ================================================================ */
 (function loginGate() {
+  const keyFields = () => ['aiApiKey', 'upGeminiKey'].map(id => { const el = document.getElementById(id); return el && el.closest('.ai-field'); }).filter(Boolean);
   try {
     const $ = id => document.getElementById(id);
     const PROXY = typeof MAKER_PROXY_URL === 'string' ? MAKER_PROXY_URL : '';
-    async function check(url, headers) {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 6000);
-      try {
-        const res = await fetch(url, { headers, signal: ctrl.signal });
-        if (res.ok) return 'ok';
-        if (res.status === 401 || res.status === 403) return 'bad';
-        if (res.status === 400) {
-          const body = await res.text().catch(() => '');
-          return /API_KEY_INVALID|API key not valid|invalid api key/i.test(body) ? 'bad' : 'unknown';
-        }
-        return 'unknown';
-      } catch { return 'unknown'; } finally { clearTimeout(timer); }
-    }
-    const checkDeepSeek = k => check('https://api.deepseek.com/models', { Authorization: `Bearer ${k}` });
-    const checkGemini = k => check('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { 'x-goog-api-key': k });
-    // 비밀번호 로그인은 서버 통행증(12시간)을 이 브라우저에 기억한다 — 새로고침해도 다시 넣지 않게. 내 키는 저장하지 않는다
+    // 서버 통행증(12시간)을 이 브라우저에 기억한다 — 새로고침해도 다시 넣지 않게. 비밀번호는 어디에도 적지 않는다
     const LOGIN_KEY = 'seedanceLogin';
+    const PASS_RE = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;
     const CAN_REMEMBER = location.protocol !== 'file:';
-    function rememberLogin(data) {
+    const readUser = u => (u && typeof u === 'object' && typeof u.name === 'string' ? { id: String(u.id || ''), login: String(u.login || ''), name: u.name, role: u.role === 'admin' ? 'admin' : 'user' } : null);
+    function rememberLogin(data, user) {
       if (!CAN_REMEMBER) return;
-      try { localStorage.setItem(LOGIN_KEY, JSON.stringify({ token: data.token, gemini: !!data.gemini, exp: Number(data.expiresAt) || 0 })); } catch (e) { /* 기억 못 해도 로그인은 됨 */ }
+      try { localStorage.setItem(LOGIN_KEY, JSON.stringify({ token: data.token, gemini: !!data.gemini, exp: Number(data.expiresAt) || 0, user })); } catch (e) { /* 기억 못 해도 로그인은 됨 */ }
     }
     function forgetLogin() { try { localStorage.removeItem(LOGIN_KEY); } catch (e) { /* 무시 */ } }
     function recallLogin() {
       try {
         const saved = JSON.parse(localStorage.getItem(LOGIN_KEY) || 'null');
-        if (saved && /^mk1\.\d{10,16}\.[0-9a-f]{64}$/.test(saved.token || '') && saved.exp > Date.now() + 60000) return saved;
+        if (saved && PASS_RE.test(saved.token || '') && saved.exp > Date.now() + 60000) return saved;
       } catch (e) { /* 아래에서 지움 */ }
       forgetLogin();
       return null;
     }
-    async function serverLogin(password) {
+    async function ask(path, body, bearer) {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 15000);
+      const timer = setTimeout(() => ctrl.abort(), 20000);
       try {
-        const res = await fetch(`${PROXY}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }), signal: ctrl.signal });
+        const headers = body ? { 'Content-Type': 'application/json' } : {};
+        if (bearer) headers.Authorization = `Bearer ${bearer}`;
+        const res = await fetch(`${PROXY}${path}`, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: ctrl.signal });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && data.token) return { ok: true, data };
-        return { ok: false, message: typeof data.error === 'string' ? data.error : `서버가 로그인을 받지 않았습니다 (HTTP ${res.status}).` };
+        return res.ok ? { ok: true, data } : { ok: false, status: res.status, message: typeof data.error === 'string' ? data.error : `서버가 로그인을 받지 않았습니다 (HTTP ${res.status}).` };
       } catch {
-        return { ok: false, message: '중계 서버에 연결하지 못했습니다. 인터넷 연결을 확인하거나 「내 키로 로그인」을 쓰세요.' };
+        return { ok: false, status: 0, message: '중계 서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.' };
       } finally { clearTimeout(timer); }
     }
 
@@ -20275,27 +20377,26 @@ AITabs.register({
     gate.setAttribute('aria-modal', 'true');
     gate.setAttribute('aria-labelledby', 'gateTitle');
     gate.innerHTML = `
-      <form class="gate-card" id="gateForm" novalidate autocomplete="off">
+      <form class="gate-card" id="gateForm" novalidate>
         <div class="gate-logo"><span class="logo-mark" aria-hidden="true"></span></div>
         <h2 class="gate-title" id="gateTitle">시던스 2.5 프롬프트 메이커</h2>
-        <p class="gate-sub">로그인하면 AI 기능을 쓸 수 있어요</p>
-        <div class="gate-tabs" role="tablist">
-          <button type="button" role="tab" class="gate-tab" data-mode="pw" id="gateTabPw">🔒 비밀번호</button>
-          <button type="button" role="tab" class="gate-tab" data-mode="key" id="gateTabKey">🔑 내 키로 로그인</button>
-        </div>
-        <div class="gate-pane" data-pane="pw">
-          <label class="gate-field"><span>비밀번호</span><input id="gatePw" type="password" inputmode="numeric" autocomplete="current-password"></label>
-          <p class="gate-hint">어느 컴퓨터에서든 같은 비밀번호로 들어옵니다. 키는 서버에만 있어요.</p>
-        </div>
-        <div class="gate-pane" data-pane="key">
-          <label class="gate-field"><span>DeepSeek API 키 <b>필수</b></span>
-            <input id="gateDsKey" type="password" autocomplete="one-time-code" spellcheck="false" placeholder="sk-..."></label>
-          <label class="gate-field"><span>Gemini API 키 <em>선택 · 영상 업그레이드에 필요</em></span>
-            <input id="gateGmKey" type="password" autocomplete="one-time-code" spellcheck="false" placeholder="AIza..."></label>
-          <p class="gate-hint">내 키는 이 탭에서만 쓰고 어디에도 저장하지 않습니다.</p>
+        <p class="gate-sub" id="gateSub"></p>
+        <div class="gate-pane">
+          <label class="gate-field" data-in="setup"><span>관리자 비밀번호</span><input id="gateRoot" type="password" autocomplete="off"></label>
+          <label class="gate-field" data-in="user setup"><span>아이디</span><input id="gateId" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32"></label>
+          <label class="gate-field" data-in="setup"><span>이름</span><input id="gateName" type="text" autocomplete="name" maxlength="40"></label>
+          <label class="gate-field" data-in="user team"><span>비밀번호</span><input id="gatePw" type="password" autocomplete="current-password"></label>
+          <label class="gate-field" data-in="change setup"><span>새 비밀번호</span><input id="gateNew" type="password" autocomplete="new-password"></label>
+          <label class="gate-field" data-in="change setup"><span>새 비밀번호 한 번 더</span><input id="gateNew2" type="password" autocomplete="new-password"></label>
+          <p class="gate-hint" id="gateHint"></p>
         </div>
         <p class="gate-msg" id="gateMsg" role="status" aria-live="polite"></p>
         <button type="submit" class="btn primary gate-go" id="gateGo"><span class="gate-go-label">로그인</span></button>
+        <div class="gate-links">
+          <button type="button" id="gateUser">아이디로 로그인</button>
+          <button type="button" id="gateTeam">공용 비밀번호로 로그인</button>
+          <button type="button" id="gateSetup">처음 관리자 만들기</button>
+        </div>
         <div class="gate-done" aria-hidden="true"><span class="gate-check-mark">✓</span><b id="gateDoneText">연결됐어요</b></div>
       </form>`;
     document.body.appendChild(gate);
@@ -20303,60 +20404,110 @@ AITabs.register({
     document.body.classList.add('gate-open');
     setInert(true);
 
+    const MODES = {
+      user: { sub: '아이디와 비밀번호로 로그인해 주세요', hint: '계정이 없거나 비밀번호를 잊었으면 관리자에게 말해 주세요.', go: '로그인', focus: 'gateId' },
+      team: { sub: '팀이 같이 쓰는 비밀번호로 로그인해 주세요', hint: '사람별 계정이 준비되면 공용 비밀번호는 꺼져요.', go: '로그인', focus: 'gatePw' },
+      change: { sub: '처음 로그인했어요. 앞으로 쓸 비밀번호를 정해 주세요', hint: '8자 이상으로 정해 주세요. 다른 곳에서 쓰는 비밀번호는 쓰지 마세요.', go: '비밀번호 정하고 들어가기', focus: 'gateNew' },
+      setup: { sub: '첫 관리자 계정을 만들어요', hint: '관리자 비밀번호는 서버에 넣어 둔 MAKER_ADMIN_PASSWORD 값이에요. 새 비밀번호는 8자 이상으로 정해 주세요.', go: '관리자 만들고 들어가기', focus: 'gateRoot' }
+    };
     const form = $('gateForm'), msg = $('gateMsg'), go = $('gateGo'), goLabel = go.querySelector('.gate-go-label');
-    let mode = 'pw';
-    let pending = false;   // 확인 중이거나 닫히는 중 — 탭을 바꿔도 풀리지 않는다
+    const value = id => $(id).value;
+    const clearSecrets = () => ['gateRoot', 'gatePw', 'gateNew', 'gateNew2'].forEach(id => { $(id).value = ''; });
+    let mode = 'user';
+    let pending = false;   // 확인 중이거나 닫히는 중 — 방법을 바꿔도 풀리지 않는다
+    let held = null;       // 임시 비밀번호로 들어온 사람 { id, password } — 새 비밀번호를 정할 때까지 이 페이지 메모리에만
+    let options = null;    // { teamLogin, setup } — 모르면 null (그때는 공용 로그인 길을 남겨 둔다. 꺼졌으면 서버가 거절한다)
+    let asked = 0;
+    function drawLinks() {
+      $('gateUser').hidden = mode === 'user';
+      $('gateTeam').hidden = mode !== 'user' || !options || !options.teamLogin;
+      $('gateSetup').hidden = mode !== 'user' || !options || !options.setup;
+    }
+    async function loadOptions() {
+      const turn = ++asked;
+      const r = PROXY ? await ask('/login/options') : { ok: false };
+      if (turn !== asked) return;
+      options = r.ok ? { teamLogin: r.data.teamLogin !== false, setup: r.data.setup === true } : { teamLogin: true, setup: false };
+      drawLinks();
+    }
     function setMode(m) {
       if (pending) return;
-      mode = m;
-      gate.querySelectorAll('.gate-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.mode === m)));
-      gate.querySelectorAll('.gate-pane').forEach(p => { p.hidden = p.dataset.pane !== m; });
+      mode = MODES[m] ? m : 'user';
+      if (mode !== 'change') held = null;
+      clearSecrets();
+      gate.dataset.mode = mode;
+      gate.querySelectorAll('[data-in]').forEach(el => { el.hidden = !el.dataset.in.split(' ').includes(mode); });
+      $('gateSub').textContent = MODES[mode].sub;
+      $('gateHint').textContent = MODES[mode].hint;
+      $('gatePw').inputMode = mode === 'team' ? 'numeric' : 'text';
+      goLabel.textContent = MODES[mode].go;
       msg.textContent = ''; msg.className = 'gate-msg';
-      setTimeout(() => { const f = m === 'pw' ? $('gatePw') : $('gateDsKey'); if (f) f.focus(); }, 0);
+      drawLinks();
+      setTimeout(() => { if (!gate.hidden) $(MODES[mode].focus).focus(); }, 0);
     }
     function say(text, kind) { msg.textContent = text; msg.className = `gate-msg ${kind || ''}`; if (kind === 'err') { form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake'); } }
-    function busy(on, label) { pending = on; go.disabled = on; form.classList.toggle('busy', on); goLabel.textContent = on ? (label || '확인 중…') : '로그인'; }
-    function setField(id, value) { const el = $(id); if (!el) return; el.value = value || ''; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
-    function enter(route, ds, gm, note) {
-      window.SeedanceRoute = { proxy: route === 'server' ? PROXY : '', via: route };
-      setField('aiApiKey', ds);
-      setField('upGeminiKey', gm);
-      $('gateDoneText').textContent = note;
+    function busy(on, label) { pending = on; go.disabled = on; form.classList.toggle('busy', on); goLabel.textContent = on ? (label || '확인 중…') : MODES[mode].go; }
+    function setField(id, text) { const el = $(id); if (!el) return; el.value = text || ''; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+    function enter(data) {
+      const user = readUser(data.user);
+      held = null; clearSecrets();
+      rememberLogin(data, user);
+      window.SeedanceRoute = { proxy: PROXY, via: 'server', user };
+      /* 통행증을 키 칸에 넣는다 — 서버가 Gemini 키를 갖고 있을 때만 Gemini 칸에도 */
+      setField('aiApiKey', data.token);
+      setField('upGeminiKey', data.gemini ? data.token : '');
+      $('gateDoneText').textContent = user ? `${user.name} 님, 로그인했어요` : `로그인했어요 · DeepSeek${data.gemini ? '·Gemini' : ''} 연결`;
       pending = true; go.disabled = true;
       form.classList.add('done');
       setTimeout(() => {
         gate.classList.add('leaving');
         setTimeout(() => { gate.hidden = true; gate.classList.remove('leaving'); form.classList.remove('done'); document.body.classList.remove('gate-open'); setInert(false); pending = false; go.disabled = false; }, 260);
       }, 900);
-      window.dispatchEvent(new CustomEvent('seedance:login', { detail: { via: route, gemini: !!gm } }));
+      window.dispatchEvent(new CustomEvent('seedance:login', { detail: { via: 'server', gemini: !!data.gemini } }));
+    }
+    async function login(body, label) {
+      busy(true, label || '로그인 중…');
+      const r = await ask('/login', body);
+      busy(false);
+      if (!r.ok) return say(r.message, 'err');
+      if (r.data.mustChange) { setMode('change'); held = { id: body.id, password: body.password }; return undefined; }
+      if (!PASS_RE.test(r.data.token || '')) return say('서버의 답을 알아볼 수 없어요. 잠시 뒤 다시 해 주세요.', 'err');
+      return enter(r.data);
+    }
+    function newPassword() {   // 두 칸이 같은 새 비밀번호 (안 되면 빈 글 — 까닭은 이미 보였다)
+      const one = value('gateNew');
+      if (one.length < 8) { say('새 비밀번호는 8자 이상으로 정해 주세요.', 'err'); return ''; }
+      if (one !== value('gateNew2')) { say('새 비밀번호 두 칸이 서로 달라요.', 'err'); return ''; }
+      return one;
     }
     async function submit() {
-      if (mode === 'pw') {
-        const pw = $('gatePw').value;
-        if (!pw) return say('비밀번호를 넣어 주세요.', 'err');
-        if (!PROXY) return say('중계 서버 주소가 없습니다. 「내 키로 로그인」을 쓰세요.', 'err');
-        busy(true, '로그인 중…');
-        const r = await serverLogin(pw);
-        busy(false);
-        if (!r.ok) return say(r.message, 'err');
-        $('gatePw').value = '';
-        rememberLogin(r.data);
-        /* 통행증을 키 칸에 넣는다 — 서버가 Gemini 키를 갖고 있을 때만 Gemini 칸에도 */
-        return enter('server', r.data.token, r.data.gemini ? r.data.token : '', `로그인했어요 · DeepSeek${r.data.gemini ? '·Gemini' : ''} 연결`);
+      if (!PROXY) return say('중계 서버 주소가 없어 로그인할 수 없습니다. 관리자에게 알려 주세요.', 'err');
+      const id = value('gateId').trim();
+      if (mode === 'team') return value('gatePw') ? login({ password: value('gatePw') }) : say('비밀번호를 넣어 주세요.', 'err');
+      if (mode === 'user') {
+        if (!id) return say('아이디를 넣어 주세요.', 'err');
+        return value('gatePw') ? login({ id, password: value('gatePw') }) : say('비밀번호를 넣어 주세요.', 'err');
       }
-      const ds = $('gateDsKey').value.trim(), gm = $('gateGmKey').value.trim();
-      if (!ds) return say('DeepSeek API 키를 넣어 주세요.', 'err');
-      const printable = /^[\x21-\x7E]+$/;
-      if (!printable.test(ds) || (gm && !printable.test(gm))) return say('키에 한글이나 빈칸이 섞였습니다. 한/영 전환을 확인하고 다시 넣어 주세요.', 'err');
-      busy(true, '키 확인 중…');
-      const [dsState, gmState] = await Promise.all([checkDeepSeek(ds), gm ? checkGemini(gm) : Promise.resolve('none')]);
+      if (mode === 'change') {
+        if (!held) return setMode('user');
+        const next = newPassword();
+        return next ? login({ ...held, newPassword: next }, '비밀번호를 정하는 중…') : undefined;
+      }
+      if (!value('gateRoot')) return say('관리자 비밀번호를 넣어 주세요.', 'err');
+      if (!/^[\x21-\x7E]+$/.test(value('gateRoot'))) return say('관리자 비밀번호에 한글이나 빈칸이 섞였습니다. 한/영 전환을 확인해 주세요.', 'err');
+      if (!id || !value('gateName').trim()) return say('아이디와 이름을 넣어 주세요.', 'err');
+      const password = newPassword();
+      if (!password) return undefined;
+      busy(true, '관리자를 만드는 중…');
+      const made = await ask('/users/bootstrap', { id, name: value('gateName').trim(), password }, value('gateRoot'));
       busy(false);
-      if (dsState === 'bad') return say('DeepSeek 키가 맞지 않습니다. 다시 확인해 주세요.', 'err');
-      if (gmState === 'bad') return say('Gemini 키가 맞지 않습니다. 비워 두거나 다시 확인해 주세요.', 'err');
-      $('gateDsKey').value = ''; $('gateGmKey').value = '';
-      enter('key', ds, gm, dsState === 'unknown' || gmState === 'unknown' ? '키를 넣었어요 (연결 확인은 못 했어요)' : '연결됐어요');
+      if (!made.ok) return say(made.message, 'err');
+      loadOptions();
+      return login({ id, password });
     }
-    gate.querySelectorAll('.gate-tab').forEach(t => t.addEventListener('click', () => setMode(t.dataset.mode)));
+    $('gateUser').addEventListener('click', () => setMode('user'));
+    $('gateTeam').addEventListener('click', () => setMode('team'));
+    $('gateSetup').addEventListener('click', () => setMode('setup'));
     form.addEventListener('submit', async e => {
       e.preventDefault();
       if (pending || go.disabled) return;
@@ -20368,7 +20519,7 @@ AITabs.register({
       }
     });
     const api = {
-      open(m) { forgetLogin(); gate.hidden = false; document.body.classList.add('gate-open'); setInert(true); setMode(m || 'pw'); },
+      open() { forgetLogin(); gate.hidden = false; document.body.classList.add('gate-open'); setInert(true); setMode('user'); loadOptions(); },
       logout() {
         forgetLogin();
         try { localStorage.removeItem('seedanceChatSession'); localStorage.removeItem('seedanceChatDraft'); } catch (e) { /* 무시 */ }
@@ -20379,27 +20530,293 @@ AITabs.register({
         this.open();
       }
     };
-    setMode('pw');
+    setMode('user');
     window.SeedanceGate = api;
+    keyFields().forEach(el => { el.hidden = true; });
     /* 기억한 로그인이 아직 유효하면 시작 화면 없이 바로 들어간다 */
     const saved = PROXY && CAN_REMEMBER ? recallLogin() : null;
     if (saved) {
-      window.SeedanceRoute = { proxy: PROXY, via: 'server' };
+      window.SeedanceRoute = { proxy: PROXY, via: 'server', user: readUser(saved.user) };
       setField('aiApiKey', saved.token);
       setField('upGeminiKey', saved.gemini ? saved.token : '');
       gate.hidden = true;
       document.body.classList.remove('gate-open');
       setInert(false);
       window.dispatchEvent(new CustomEvent('seedance:login', { detail: { via: 'server', gemini: saved.gemini, restored: true } }));
-    }
+    } else loadOptions();
   } catch (error) {
     console.warn('[시작 화면] 꺼짐:', error);
     delete window.SeedanceGate;
     /* 시작 화면이 고장 나면 덮개를 걷어 메이커를 그대로 쓰게 한다 */
+    keyFields().forEach(el => { el.hidden = false; });
     document.body.classList.remove('gate-open');
     const left = document.getElementById('keyGate'); if (left) left.remove();
     document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs, .toast').forEach(el => { el.inert = false; });
   }
+})();
+</script>
+<script>
+/* ================================================================
+   관리자 화면 — 독립 스크립트 (2026-12-16 사용자 결정)
+   사용자 추가·중지·비밀번호 재설정, 사람마다 쓸 수 있는 Higgsfield 계정과 크레딧 한도, 사용 기록, 공용 비밀번호 끄기.
+   · 관리자로 로그인했을 때만 「AI 연결」에 단추가 나온다. 단추는 편의일 뿐이고, 관리자인지는 두 서버가 요청마다 확인한다
+   · 사용자 정보는 중계 서버(/users/…), Higgsfield 계정 목록과 사용 기록은 팀 영상 서버(/admin/…)에서 온다.
+     한쪽이 안 돼도 다른 쪽은 쓸 수 있다
+   · 배정은 계정 번호가 아니라 계정 꼬리표(tag)로 한다. 지금 서버에 없는 계정의 배정도 조용히 지우지 않고 보여 준다
+   · 임시 비밀번호는 만든 그 자리에 한 번만 보인다. 저장하지도 기록하지도 않는다
+   · 서버에서 온 글자는 모두 textContent 로만 넣는다
+   이 스크립트가 고장 나면 단추가 안 나올 뿐 메이커는 그대로 동작한다.
+   ================================================================ */
+(function adminScreen() {
+  try {
+    const PROXY = typeof MAKER_PROXY_URL === 'string' ? MAKER_PROXY_URL.replace(/\/+$/, '') : '';
+    const SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL.replace(/\/+$/, '') : '';
+    const row = document.querySelector('#aiConnect .ac-actions');
+    if (!PROXY || !row) return;
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    const button = (text, cls, run) => { const b = el('button', cls || 'btn ghost', text); b.type = 'button'; b.addEventListener('click', run); return b; };
+    const num = v => Number(v || 0).toLocaleString('ko-KR');
+    const isAdmin = () => ((window.SeedanceRoute || {}).user || {}).role === 'admin';
+    const pass = () => String((document.getElementById('aiApiKey') || {}).value || '').trim();
+
+    async function send(url, headers, body) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 60000);
+      try {
+        if (body) headers['Content-Type'] = 'application/json';
+        const res = await fetch(url, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: ctrl.signal });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) return data;
+        throw Object.assign(new Error(typeof data.error === 'string' ? data.error : `서버가 요청을 받지 않았어요 (HTTP ${res.status}).`), { status: res.status });
+      } catch (e) {
+        if (e && e.status) throw e;
+        throw new Error('서버에 연결하지 못했어요. 바뀌었는지 「↻ 새로고침」으로 확인해 주세요.');
+      } finally { clearTimeout(timer); }
+    }
+    const users = (path, body) => send(`${PROXY}/users/${path}`, { Authorization: `Bearer ${pass()}` }, body);
+    const video = path => (SERVER ? send(`${SERVER}${path}`, { 'X-Helper-Token': pass() }) : Promise.reject(new Error('팀 영상 서버 주소가 없어요.')));
+
+    const open = button('👥 사용자 관리', 'btn ghost', () => show());
+    open.id = 'acAdminBtn';
+    open.hidden = true;
+    row.appendChild(open);
+
+    const box = el('div', 'adm'); box.id = 'admin'; box.hidden = true;
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'admTitle');
+    const inner = el('div', 'adm-in'), head = el('div', 'adm-head'), tabs = el('div', 'adm-tabs'), body = el('div', 'adm-in');
+    const title = el('h2', '', '👥 사용자 관리'); title.id = 'admTitle';
+    const status = el('p', 'adm-msg'); status.id = 'admMsg'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+    tabs.setAttribute('role', 'tablist');
+    const tabUsers = button('사용자', 'btn ghost', () => select('users')), tabUsage = button('사용 기록', 'btn ghost', () => select('usage'));
+    tabUsers.id = 'admTabUsers'; tabUsage.id = 'admTabUsage';
+    [tabUsers, tabUsage].forEach(t => { t.setAttribute('role', 'tab'); tabs.appendChild(t); });
+    const refresh = button('↻ 새로고침', 'btn ghost', () => load()), close = button('✕ 닫기', 'btn ghost', () => hide());
+    refresh.id = 'admRefresh'; close.id = 'admClose';
+    head.append(title, tabs, refresh, close);
+    inner.append(head, status, body);
+    box.appendChild(inner);
+    document.body.appendChild(box);
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+
+    let view = 'users', turn = 0, month = '';
+    let list = null, accounts = null, accountsError = '', temp = null;   // temp = { login, password } — 닫거나 다시 읽으면 지운다
+    function say(text, bad) { status.textContent = text || ''; status.className = bad ? 'adm-msg err' : 'adm-msg'; }
+    const setInert = on => document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs').forEach(n => { n.inert = on; });
+    function show() { if (!isAdmin()) return; temp = null; month = ''; box.hidden = false; document.body.classList.add('gate-open'); setInert(true); select('users'); close.focus(); }
+    function hide() {
+      if (box.hidden) return;
+      turn++; temp = null; list = null; accounts = null; body.textContent = ''; box.hidden = true;
+      const gate = document.getElementById('keyGate');
+      if (!gate || gate.hidden) { document.body.classList.remove('gate-open'); setInert(false); open.focus(); }
+    }
+    function select(name) {
+      view = name;
+      tabUsers.setAttribute('aria-selected', String(name === 'users')); tabUsage.setAttribute('aria-selected', String(name === 'usage'));
+      say(''); load();
+    }
+    async function load() {
+      const mine = ++turn;
+      refresh.disabled = true;
+      body.textContent = ''; body.appendChild(el('small', '', '불러오는 중…'));
+      try {
+        const [got, accts] = await Promise.all([users('list'), video('/admin/accounts').catch(e => ({ error: String(e.message || e) }))]);
+        if (mine !== turn) return;
+        list = got; accounts = Array.isArray(accts.items) ? accts.items : null; accountsError = accts.error || '';
+        if (view === 'users') drawUsers(); else await drawUsage(mine);
+      } catch (e) {
+        if (mine !== turn) return;
+        body.textContent = ''; say(String(e.message || e), true);
+      } finally { if (mine === turn) refresh.disabled = false; }
+    }
+    /* 바꾸기 하나 — 누른 단추를 잠그고, 끝나면 목록을 다시 읽는다 */
+    async function act(btn, run, done) {
+      btn.disabled = true; say('');
+      const mine = turn;
+      try {
+        const got = await run();
+        if (mine !== turn) return;
+        if (got && got.tempPassword) temp = { login: got.user.login, password: got.tempPassword };
+        await load();
+        say(done);
+      } catch (e) { if (mine === turn) { say(String(e.message || e), true); btn.disabled = false; } }
+    }
+
+    const accountName = tag => { const a = (accounts || []).find(x => x.tag === tag); return a ? `${a.number}번 ${a.account || '로그인 안 됨'}` : ''; };
+    function accountBoxes(chosen) {
+      const set = el('fieldset', 'adm-accts');
+      set.appendChild(el('legend', '', '쓸 수 있는 힉스필드 계정'));
+      const add = (tag, text) => {
+        const label = el('label'), input = el('input'); input.type = 'checkbox'; input.value = tag; input.checked = chosen.includes(tag);
+        label.append(input, el('span', '', text)); set.appendChild(label);
+      };
+      (accounts || []).filter(a => a.tag).forEach(a => add(a.tag, `${accountName(a.tag)}${a.credits != null ? ` · 크레딧 ${num(a.credits)}` : ''}${a.ok ? '' : ' · ⚠ 지금 쓸 수 없음'}`));
+      const gone = chosen.filter(tag => !accountName(tag));
+      gone.forEach(tag => add(tag, accounts ? `지금 서버에 없는 계정 (${tag.slice(0, 6)})` : `배정된 계정 (${tag.slice(0, 6)})`));
+      if (!accounts) set.appendChild(el('small', '', `⚠ 힉스필드 계정 목록을 불러오지 못했어요. ${accountsError}`));
+      return { node: set, read: () => Array.from(set.querySelectorAll('input:checked'), i => i.value) };
+    }
+    function field(text, value, opts) {
+      const label = el('label', '', text), input = el('input');
+      Object.assign(input, { type: 'text', value: value == null ? '' : String(value), autocomplete: 'off' }, opts || {});
+      label.appendChild(input);
+      return { node: label, input };
+    }
+    const limitField = (text, value) => field(text, value, { type: 'number', min: '0', step: 'any', placeholder: '비우면 한도 없음' });
+    function readLimit(f, name) {
+      if (f.input.validity.badInput || Number(f.input.value) < 0) throw new Error(`${name}는 0 이상의 숫자로 써 주세요 (비우면 한도 없음).`);
+      return f.input.value === '' ? null : Number(f.input.value);
+    }
+    function roleField(value) {
+      const label = el('label', '', '역할'), sel = el('select');
+      [['user', '사용자'], ['admin', '관리자']].forEach(([v, t]) => { const o = el('option', '', t); o.value = v; o.selected = v === value; sel.appendChild(o); });
+      label.appendChild(sel);
+      return { node: label, input: sel };
+    }
+    const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+
+    function drawUsers() {
+      body.textContent = '';
+      if (temp) {
+        const card = el('div', 'adm-temp'); card.id = 'admTemp';
+        const code = el('code', '', temp.password), secret = temp.password;
+        const copy = button('📋 복사', 'btn ghost', async () => { try { await navigator.clipboard.writeText(secret); copy.textContent = '✓ 복사했어요'; } catch (e) { say('복사하지 못했어요. 글자를 직접 골라 복사해 주세요.', true); } });
+        card.append(el('b', '', `${temp.login} 의 임시 비밀번호`), code, copy, el('small', '', '지금 한 번만 보여요. 본인에게만 전해 주세요. 처음 로그인할 때 본인이 새 비밀번호를 정해요.'));
+        body.appendChild(card);
+      }
+      body.appendChild(addCard());
+      list.users.forEach(user => body.appendChild(userCard(user)));
+      body.appendChild(teamCard());
+    }
+    function addCard() {
+      const card = el('form', 'adm-card'); card.id = 'admAdd'; card.noValidate = true;
+      card.appendChild(el('h3', '', '＋ 사용자 추가'));
+      const id = field('아이디', '', { maxLength: 32, placeholder: '예: minsu' }), name = field('이름', '', { maxLength: 40, placeholder: '예: 김민수' }), role = roleField('user');
+      const daily = limitField('하루 크레딧 한도', null), monthly = limitField('한 달 크레딧 한도', null), boxes = accountBoxes([]);
+      const one = el('div', 'adm-row'), two = el('div', 'adm-row');
+      one.append(id.node, name.node, role.node); two.append(daily.node, monthly.node);
+      const go = el('button', 'btn primary', '추가하고 임시 비밀번호 받기'); go.type = 'submit';
+      card.append(one, boxes.node, two, go);
+      card.addEventListener('submit', e => {
+        e.preventDefault();
+        if (go.disabled) return;
+        act(go, async () => users('add', { id: id.input.value, name: name.input.value, role: role.input.value, accounts: boxes.read(), dailyCredits: readLimit(daily, '하루 한도'), monthlyCredits: readLimit(monthly, '한 달 한도') }), '사용자를 추가했어요. 위의 임시 비밀번호를 본인에게 전해 주세요.');
+      });
+      return card;
+    }
+    function userCard(user) {
+      const card = el('section', user.active ? 'adm-card' : 'adm-card off'); card.dataset.user = user.login;
+      const h = el('h3', '', user.name);
+      const when = user.lastLoginAt ? `마지막 로그인 ${new Date(user.lastLoginAt).toLocaleDateString('ko-KR')}` : '아직 로그인 안 함';
+      h.appendChild(el('small', '', [user.login, user.role === 'admin' ? '관리자' : '', user.active ? '' : '⛔ 중지됨', user.mustChange ? '임시 비밀번호' : '', when].filter(Boolean).join(' · ')));
+      card.appendChild(h);
+      const name = field('이름', user.name, { maxLength: 40 }), role = roleField(user.role);
+      const daily = limitField('하루 크레딧 한도', user.dailyCredits), monthly = limitField('한 달 크레딧 한도', user.monthlyCredits), boxes = accountBoxes(user.accounts);
+      const fields = el('div', 'adm-row'); fields.append(name.node, role.node, daily.node, monthly.node);
+      card.append(boxes.node, fields);
+      if (!user.accounts.length) card.appendChild(el('small', '', '⚠ 배정된 계정이 없어 영상과 그림을 만들 수 없어요.'));
+      const save = button('저장', 'btn primary', () => {
+        let change;
+        try {   // 바뀐 것만 보낸다 — 다른 관리자가 그사이 바꾼 것을 덮지 않게
+          const next = { name: name.input.value.trim(), role: role.input.value, dailyCredits: readLimit(daily, '하루 한도'), monthlyCredits: readLimit(monthly, '한 달 한도') };
+          change = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== user[k]));
+          const picked = boxes.read();
+          if (!same(picked, user.accounts)) change.accounts = picked;
+        } catch (e) { say(String(e.message || e), true); return; }
+        if (!Object.keys(change).length) { say('바꾼 것이 없어요.'); return; }
+        act(save, () => users('update', { id: user.id, ...change }), `${user.name} 님의 설정을 저장했어요. 다음 요청부터 바로 적용돼요.`);
+      });
+      const reset = button('비밀번호 재설정', 'btn ghost', () => {
+        if (!confirm(`${user.name} 님의 비밀번호를 새 임시 비밀번호로 바꿀까요?\n지금 로그인해 있는 곳에서도 바로 나가져요.`)) return;
+        act(reset, () => users('reset', { id: user.id }), '새 임시 비밀번호를 만들었어요. 본인에게 전해 주세요.');
+      });
+      const stop = button(user.active ? '⛔ 중지' : '▶ 다시 켜기', 'btn ghost', () => {
+        if (user.active && !confirm(`${user.name} 님의 계정을 중지할까요?\n로그인해 있어도 다음 요청부터 막혀요. 이미 시작한 만들기는 그대로 끝나요.`)) return;
+        act(stop, () => users('update', { id: user.id, active: !user.active }), user.active ? `${user.name} 님의 계정을 중지했어요.` : `${user.name} 님의 계정을 다시 켰어요. 다시 로그인하면 쓸 수 있어요.`);
+      });
+      save.dataset.act = 'save'; reset.dataset.act = 'reset'; stop.dataset.act = 'stop';
+      const acts = el('div', 'adm-row'); acts.append(save, reset, stop);
+      card.appendChild(acts);
+      return card;
+    }
+    function teamCard() {
+      const on = list.teamLogin, card = el('section', 'adm-card'); card.id = 'admTeam';
+      card.appendChild(el('h3', '', `공용 비밀번호 로그인 — ${on ? '켜져 있음' : '꺼져 있음'}`));
+      card.appendChild(el('small', '', on ? '공용 비밀번호로 들어온 사람은 계정 배정과 한도를 받지 않고, 누가 썼는지도 남지 않아요. 모두의 계정을 만든 뒤 꺼 주세요.' : '아이디가 있는 사람만 들어올 수 있어요.'));
+      const go = button(on ? '공용 비밀번호 끄기' : '공용 비밀번호 다시 켜기', on ? 'btn primary' : 'btn ghost', () => {
+        if (!confirm(on ? '공용 비밀번호 로그인을 끌까요?\n계정이 없는 사람은 바로 못 쓰게 돼요. 공용으로 로그인해 있던 사람도 나가져요.' : '공용 비밀번호 로그인을 다시 켤까요?\n공용으로 들어온 사람은 계정 배정과 한도를 받지 않아요.')) return;
+        act(go, async () => {
+          const got = await users('team-login', { enabled: !on });
+          // 영상 서버가 기억해 둔 공용 통행증을 바로 버리게 한다 (못 하면 다음에 누가 쓸 때 버린다)
+          if (on) await video('/health').catch(() => {});
+          return got;
+        }, on ? '공용 비밀번호 로그인을 껐어요.' : '공용 비밀번호 로그인을 켰어요.');
+      });
+      go.id = 'admTeamBtn';
+      card.appendChild(go);
+      return card;
+    }
+
+    const KIND = { video: '영상', board: '그림', voice: '목소리' };
+    const RESULT = { made: '만듦', none: '안 만들어짐', unknown: '확인 못 함 (쓴 것으로 셈)' };
+    function table(heads, rows) {
+      const wrap = el('div', 'adm-scroll'), t = el('table'), hr = el('tr');
+      heads.forEach(([text, isNum]) => hr.appendChild(el('th', isNum ? 'num' : '', text)));
+      const thead = el('thead'), tbody = el('tbody'); thead.appendChild(hr);
+      rows.forEach(cells => { const tr = el('tr'); cells.forEach((c, i) => tr.appendChild(el('td', heads[i][1] ? 'num' : '', c))); tbody.appendChild(tr); });
+      t.append(thead, tbody); wrap.appendChild(t);
+      return wrap;
+    }
+    async function drawUsage(mine) {
+      const data = await video(`/admin/usage${month ? `?month=${month}` : ''}`);
+      if (mine !== turn) return;
+      body.textContent = '';
+      month = data.month;
+      const move = step => { const [y, m] = month.split('-').map(Number), d = new Date(Date.UTC(y, m - 1 + step, 1)); month = d.toISOString().slice(0, 7); load(); };
+      const nav = el('div', 'adm-row');
+      nav.append(button('‹ 지난달', 'btn ghost', () => move(-1)), el('b', '', `${data.month.replace('-', '년 ')}월`), button('다음달 ›', 'btn ghost', () => move(1)));
+      body.appendChild(nav);
+      const who = r => { const u = list.users.find(x => x.id === r.user); return r.user ? (u ? `${u.name} (${u.login})` : r.login || `${r.user}번 사용자`) : '공용 로그인'; };
+      const acct = tag => accountName(tag) || `없는 계정 (${String(tag || '').slice(0, 6)})`;
+      const sum = el('section', 'adm-card'); sum.id = 'admTotals';
+      sum.appendChild(el('h3', '', '사람별 · 계정별 합계'));
+      if (data.totals.length) sum.appendChild(table([['누가'], ['힉스필드 계정'], ['만든 수', 1], ['예상 크레딧', 1], ['값 모름', 1]], data.totals.map(r => [who(r), acct(r.account), num(r.count), num(r.credits), r.unpriced ? `${num(r.unpriced)}건` : ''])));
+      else sum.appendChild(el('small', '', '이 달에는 만든 것이 없어요.'));
+      sum.appendChild(el('small', '', '크레딧은 만들기 직전에 힉스필드가 알려 준 예상 값이에요. 실제로 빠진 값과 조금 다를 수 있어요. 음악(수노)은 들어 있지 않아요.'));
+      body.appendChild(sum);
+      if (!data.rows.length) return;
+      const log = el('section', 'adm-card'); log.id = 'admRows';
+      log.appendChild(el('h3', '', data.total > data.rows.length ? `기록 (최근 ${num(data.rows.length)}건 / 모두 ${num(data.total)}건)` : `기록 ${num(data.total)}건`));
+      log.appendChild(table([['언제'], ['누가'], ['계정'], ['무엇을'], ['예상 크레딧', 1], ['결과']], data.rows.map(r => [
+        new Date(r.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }), who(r), acct(r.account),
+        `${KIND[r.kind] || r.kind}${r.model ? ` · ${r.model}` : ''}${r.seconds ? ` · ${r.seconds}초` : ''}`, r.credits == null ? '모름' : num(r.credits), RESULT[r.result] || '만드는 중'])));
+      body.appendChild(log);
+    }
+
+    const sync = () => { open.hidden = !isAdmin(); if (!isAdmin()) hide(); };
+    window.addEventListener('seedance:login', sync);
+    window.addEventListener('seedance:logout', () => { open.hidden = true; hide(); });
+    sync();
+  } catch (error) { console.warn('[관리자 화면] 꺼짐:', error && error.name); }
 })();
 </script>
 <script>
@@ -20409,7 +20826,7 @@ AITabs.register({
    화면을 덮고 설치부터 안내한다. 3초마다 저절로 찾아보고, 도우미가 뜨면 저절로 걷힌다.
    · 연결한 적이 있는 컴퓨터(코드가 저장됨)면 설치 대신 도우미를 저절로 켠다(seedance-helper://start).
    · 파일로 연 메이커·다른 페이지 안에 든 메이커·Windows가 아닌 컴퓨터는 설치할 수 없으므로 덮지 않는다.
-   · 팀 영상 서버(MAKER_HF_SERVER_URL)가 있으면 「내 키로 로그인」한 뒤에만 시작한다 — 비밀번호로 쓰는 사람은 도우미가 필요 없다.
+   · 팀 영상 서버(MAKER_HF_SERVER_URL)가 있으면 시작하지 않는다 — 서버로 만드는 사람은 도우미가 필요 없다 (도우미로 들어가는 「내 키로 로그인」은 2026-12-16 없앴다).
      로그인 전에는 이 컴퓨터에 접속하지 않는다(브라우저의 허용 창이 뜨지 않게). 서버 주소가 비었거나 시작 화면이 고장 났으면 예전처럼 바로.
    이 스크립트가 고장 나면 안내가 뜨지 않을 뿐 메이커는 그대로 동작한다.
    ================================================================ */

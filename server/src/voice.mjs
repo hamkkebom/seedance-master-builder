@@ -12,10 +12,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FetchError } from './fetch-image.mjs';
 import { removeFolder, TMP_PREFIX } from './images.mjs';
-import { maskEmail } from './login.mjs';
 import { AppError, badInput, fail, INPUT } from './messages.mjs';
 import { runProgram } from './prev-clip.mjs';
-import { asText, isVideoJob, list as videoList, parseRows, readCost, readJob, runCreate, safeUrl, scaleCredits, UUID, videoRoom, withMine } from './routes-video.mjs';
+import { asText, isVideoJob, list as videoList, parseRows, readCost, readJob, runCreate, safeUrl, sameAccount, scaleCredits, UUID, videoRoom, withMine } from './routes-video.mjs';
 
 export const VOICE_MODEL = 'seed_audio_1_5';
 /* CLI 견적은 참조 영상 없이만 잴 수 있는데, 영상을 붙이면 실제로 더 든다
@@ -63,11 +62,9 @@ function parseBody(raw) {
 }
 
 // 원본 영상 작업 — 만든 계정이 지금 계정과 다르면 받지 않는다 (초안 확정 · 앞 편 영상과 같은 규칙)
-async function sourceJob(ctx, id, job = null) {
+async function sourceJob(ctx, id, canUse, job = null) {
   if (typeof id !== 'string' || !UUID.test(id)) throw badInput(400, INPUT.voice_id);
-  const owner = ctx.accounts.ownerOf(id);
-  if (owner === null) throw fail('account_missing');
-  if (owner && owner !== ctx.slot) throw fail('voice_other_account', { account: maskEmail(owner.account) });
+  sameAccount(ctx, id, canUse, 'voice_other_account');
   const src = await readJob(ctx, id);
   if (job && job.abandoned) throw fail('busy');
   if (!src || !isVideoJob(src)) throw badInput(400, INPUT.voice_missing);
@@ -80,7 +77,7 @@ async function sourceJob(ctx, id, job = null) {
 
 /* ---------- 읽기 ---------- */
 async function source(ctx, call) {
-  const { src, seconds } = await sourceJob(ctx, String(call.query.get('id') || ''));
+  const { src, seconds } = await sourceJob(ctx, String(call.query.get('id') || ''), call.canUse);
   const p = src.params || {};
   return {
     body: {
@@ -147,7 +144,7 @@ async function prepareVoice(ctx, body, job) {
   const prompt = readPrompt(body.prompt);
   if (!ctx.prevClips.usable()) throw fail('voice_unsupported');
   videoRoom(ctx, 0);   // 한도는 영상 하나로 센다 (길이는 세지 않는다 — 새 영상을 만드는 것이 아니다)
-  const { src, seconds } = await sourceJob(ctx, sourceId, job);
+  const { src, seconds } = await sourceJob(ctx, sourceId, job.canUse, job);
   const clip = await referenceClip(ctx, src, seconds, job);
   return {
     args: voiceArgs(prompt, clip.path),
@@ -240,9 +237,7 @@ async function show(ctx, call) {
   if (!UUID.test(id)) throw badInput(400, INPUT.bad_value);
   const sourceId = ctx.state.sourceOf(id);
   if (!sourceId) throw fail('voice_not_ours');
-  const owner = ctx.accounts.ownerOf(id);
-  if (owner === null) throw fail('account_missing');
-  if (owner && owner !== ctx.slot) throw fail('voice_other_account', { account: maskEmail(owner.account) });
+  sameAccount(ctx, id, call.canUse, 'voice_other_account');
   const voice = await readJob(ctx, id);
   if (!voice || String(voice.job_type || '') !== VOICE_MODEL) throw fail('voice_not_ours');
   if (String(voice.status) !== 'completed' || !safeUrl(voice.result_url)) throw badInput(409, INPUT.voice_audio_pending);

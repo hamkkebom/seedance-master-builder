@@ -1,0 +1,140 @@
+// 누가 · 언제 · 어느 Higgsfield 계정으로 · 무엇을 · 예상 크레딧 얼마에 만들었는지 — <dataDir>/usage.jsonl 에 한 줄씩 덧붙인다.
+//   시작 줄 { t:'s', i, at, u, l, a, k, m, sec, c }   띄우기 바로 전에 적고 디스크까지 내린다 (적지 못하면 사람별 계정은 만들지 않는다)
+//   끝 줄   { t:'e', i, at, r, j? }                    r = made(만들었다) · none(만들어지지 않은 것이 확실하다) · unknown(모른다)
+//   u = 사용자 번호('' = 공용 비밀번호 로그인) · l = 아이디 · a = 계정 꼬리표 · k = video | board · m = 모델 · c = 예상 크레딧(null = 모름)
+// 지키는 것
+//   · 끝 줄이 없거나 unknown 이면 「썼다」로 센다 — 모르는 채로 한도를 풀어 주지 않는다
+//   · 프롬프트 · 사진 · 이메일은 적지 않는다
+//   · 파일을 읽지 못하면 usable() 이 false 다 — 얼마나 썼는지 모르는 채로 사람별 한도를 세지 않는다
+import { randomBytes } from 'node:crypto';
+import { closeSync, fsyncSync, openSync, readFileSync, writeSync } from 'node:fs';
+import path from 'node:path';
+import { kstDay, writeFileAtomic } from './state.mjs';
+
+const KEEP_MS = 400 * 86_400_000;
+const ENDS = ['made', 'none', 'unknown'];
+const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+
+export const kstMonth = (ms) => kstDay(ms).slice(0, 7);
+
+const startOf = (row) => ({ t: 's', i: row.i, at: row.at, u: row.u, l: row.l, a: row.a, k: row.k, m: row.m, sec: row.sec, c: row.c });
+const endOf = (row) => ({ t: 'e', i: row.i, at: row.end, r: row.r, ...(row.j ? { j: row.j } : {}) });
+
+export function createUsage({ dataDir, now = Date.now, log }) {
+  const file = path.join(dataDir, 'usage.jsonl');
+  let rows = null;        // 번호 → 한 건 (null = 아직 읽지 않았거나 읽지 못함)
+  let cutTail = false;    // 마지막 줄이 줄바꿈 없이 끝났다 → 다음에 적을 때 줄부터 바꾼다
+
+  function load() {
+    let raw = '';
+    try { raw = readFileSync(file, 'utf8'); } catch (e) {
+      if (e.code !== 'ENOENT') { log.error('usage unreadable', { reason: e.code || e.name }); return false; }
+    }
+    const found = new Map();
+    let broken = 0;
+    for (const line of raw.split('\n')) {
+      if (!line.trim()) continue;
+      let j = null;
+      try { j = JSON.parse(line); } catch { j = null; }
+      if (j && j.t === 's' && typeof j.i === 'string' && Number.isFinite(j.at)) {
+        found.set(j.i, {
+          i: j.i, at: j.at, u: text(j.u, 20), l: text(j.l, 40), a: text(j.a, 16), k: j.k === 'board' ? 'board' : 'video', m: text(j.m, 40),
+          sec: Number.isFinite(j.sec) ? j.sec : 0, c: Number.isFinite(j.c) && j.c >= 0 ? j.c : null, r: 'open', end: 0, j: '',
+        });
+      } else if (j && j.t === 'e' && found.has(j.i) && ENDS.includes(j.r)) {
+        Object.assign(found.get(j.i), { r: j.r, end: Number(j.at) || 0, j: text(j.j, 64) });
+      } else broken += 1;
+    }
+    if (broken) log.warn('usage lines skipped', { lines: broken });
+    const oldest = now() - KEEP_MS;
+    let pruned = false;
+    for (const [id, row] of found) if (row.at < oldest) { found.delete(id); pruned = true; }
+    rows = found;
+    cutTail = raw !== '' && !raw.endsWith('\n');
+    if (pruned) {
+      const lines = [...rows.values()].flatMap((row) => [startOf(row), ...(row.r === 'open' ? [] : [endOf(row)])]);
+      try { writeFileAtomic(file, lines.map((line) => `${JSON.stringify(line)}\n`).join('')); cutTail = false; } catch (e) {
+        log.warn('usage not compacted', { reason: e.code || e.name });   // 옛 파일이 그대로 있다 — 다음에 켤 때 다시 한다
+      }
+    }
+    return true;
+  }
+  const usable = () => rows !== null || load();
+
+  function append(line) {
+    let fd = null;
+    try {
+      fd = openSync(file, 'a', 0o600);
+      const out = Buffer.from(`${cutTail ? '\n' : ''}${JSON.stringify(line)}\n`);
+      cutTail = true;   // 쓰다가 멈추면 반 줄이 남는다
+      let done = 0;
+      while (done < out.length) done += writeSync(fd, out, done);
+      cutTail = false;
+      fsyncSync(fd);
+      return true;
+    } catch (e) {
+      log.error('usage save failed', { reason: e.code || e.name });
+      return false;
+    } finally {
+      if (fd !== null) { try { closeSync(fd); } catch { /* 이미 적었다 */ } }
+    }
+  }
+
+  // 만들기를 띄우기 바로 전에. 적은 번호를 준다 (적지 못하면 '')
+  function start({ user, login, account, kind, model, seconds, credits }) {
+    if (!usable()) return '';
+    const row = {
+      i: randomBytes(8).toString('hex'), at: now(), u: user || '', l: login || '', a: account || '', k: kind, m: String(model || ''),
+      sec: Number.isFinite(seconds) ? seconds : 0, c: Number.isFinite(credits) ? credits : null, r: 'open', end: 0, j: '',
+    };
+    if (!append(startOf(row))) return '';
+    rows.set(row.i, row);
+    return row.i;
+  }
+
+  // 결과를 알았을 때. 적지 못해도 시작 줄이 남아 「썼다」로 센다
+  function finish(id, result, job = '') {
+    const row = rows && id ? rows.get(id) : null;
+    if (!row) return;
+    Object.assign(row, { r: ENDS.includes(result) ? result : 'unknown', end: now(), j: String(job || '') });
+    append(endOf(row));
+  }
+
+  const counted = (row) => row.r !== 'none';
+
+  // 한 사람이 오늘 · 이번 달(한국 시간)에 쓴 예상 크레딧
+  function spent(user) {
+    const at = now(), day = kstDay(at), month = kstMonth(at);
+    const out = { day: 0, month: 0 };
+    if (!usable()) return out;
+    for (const row of rows.values()) {
+      if (row.u !== user || !counted(row) || kstMonth(row.at) !== month) continue;
+      out.month += row.c || 0;
+      if (kstDay(row.at) === day) out.day += row.c || 0;
+    }
+    return { day: Math.round(out.day * 100) / 100, month: Math.round(out.month * 100) / 100 };
+  }
+
+  // 관리자 화면: 한 달의 기록 (새것부터) 과 사람별 · 계정별 합계
+  function report(month, { max = 500 } = {}) {
+    if (!usable()) return null;
+    const mine = [...rows.values()].filter((row) => kstMonth(row.at) === month).sort((a, b) => b.at - a.at);
+    const totals = new Map();
+    for (const row of mine) {
+      if (!counted(row)) continue;
+      const key = `${row.u}|${row.a}`;
+      const sum = totals.get(key) || { user: row.u, login: row.l, account: row.a, count: 0, credits: 0, unpriced: 0 };
+      sum.count += 1;
+      if (row.c === null) sum.unpriced += 1; else sum.credits = Math.round((sum.credits + row.c) * 100) / 100;
+      totals.set(key, sum);
+    }
+    return {
+      month, total: mine.length, totals: [...totals.values()].sort((a, b) => b.credits - a.credits || b.count - a.count),
+      rows: mine.slice(0, max).map((row) => ({
+        at: row.at, user: row.u, login: row.l, account: row.a, kind: row.k, model: row.m, seconds: row.sec, credits: row.c, result: row.r, job: row.j,
+      })),
+    };
+  }
+
+  return { usable, start, finish, spent, report, file };
+}

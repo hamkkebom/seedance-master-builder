@@ -16,6 +16,15 @@ export const MESSAGES = Object.freeze({
   account_changed: { status: 409, text: '접수하는 사이에 계정이 바뀌었어요. 접수되지 않았고 크레딧도 쓰이지 않았어요. 계정을 확인하고 다시 눌러 주세요.' },
   account_missing: { status: 409, text: '이것을 만든 Higgsfield 계정이 지금 서버에 없어요. 관리자에게 알려 주세요.' },
   draft_other_account: { status: 409, text: '이 초안은 다른 Higgsfield 계정({account})으로 만들었어요. 그 계정을 고른 뒤 확정해 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  // 사람별 계정: 관리자가 배정한 Higgsfield 계정만 쓴다
+  account_none: { status: 403, text: '아직 쓸 수 있는 Higgsfield 계정이 없어요. 관리자에게 배정해 달라고 해 주세요.' },
+  account_not_yours: { status: 403, text: '이 Higgsfield 계정은 쓸 수 없어요. 배정이 바뀌었을 수 있으니 계정을 다시 골라 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  account_choose: { status: 409, text: '어느 Higgsfield 계정으로 만들지 먼저 골라 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  job_not_yours: { status: 403, text: '내가 쓸 수 없는 Higgsfield 계정으로 만든 것이라 가져올 수 없어요.' },
+  admin_only: { status: 403, text: '관리자만 볼 수 있어요.' },
+  user_limit_day: { status: 429, text: '오늘 내가 쓸 수 있는 크레딧({limit})을 넘어요 (지금까지 {used}). 내일 다시 만들거나 관리자에게 한도를 늘려 달라고 해 주세요.' },
+  user_limit_month: { status: 429, text: '이번 달 내가 쓸 수 있는 크레딧({limit})을 넘어요 (지금까지 {used}). 관리자에게 한도를 늘려 달라고 해 주세요.' },
+  usage_failed: { status: 500, text: '크레딧 사용 기록을 적지 못해 만들지 않았어요. 관리자에게 알려 주세요.' },
   // 401은 통행증 문제에만 쓴다 (다른 어떤 일에도 쓰지 않는다)
   pass_missing: { status: 401, text: '영상을 만들려면 메이커에 비밀번호로 로그인해 주세요.' },
   pass_expired: { status: 401, text: '로그인한 지 12시간이 지났어요. 다시 로그인해 주세요. 만들던 영상은 그대로 있어요.' },
