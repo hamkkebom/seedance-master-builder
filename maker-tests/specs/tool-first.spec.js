@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openMaker, blockNetwork, passGate, collectErrors, writeVariant, MAKER_FILE, chooseSeedance } from './helpers.js';
+import { openMaker, blockNetwork, passGate, collectErrors, writeVariant, MAKER_FILE, chooseSeedance, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /*
  * 영상 도구 먼저 고르기 (tool-first) — .omc/plans/tool-first-prompt.md
@@ -333,7 +336,7 @@ test('공식 가이드: Happy Wan을 고른 채 열면 Happy Wan 칸이 먼저 �
   await openGuide(page);
   await expect(page.locator('#toolGuide .tg-tab').first()).toHaveAttribute('data-tool', 'happy_wan');
   await expect(page.locator('#toolGuide .tg-tab[data-tool="happy_wan"]')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#toolGuide')).toContainText('（韩语）');
+  await expect(page.locator('#toolGuide')).toContainText('(Korean)');
 });
 
 test('격리: 공식 가이드 스크립트가 고장 나도 도구 고르기와 메이커는 동작한다', async ({ page }, testInfo) => {
@@ -980,7 +983,7 @@ test('편 다시 쓰기: 키가 없으면 「N편에 뜻풀이가 빠졌어요�
   await expect(page.locator('#hfPartsList .hf-part').nth(0)).toContainText('접수함');
   await expect(box(1)).not.toBeChecked();
   await expect(box(2)).not.toBeChecked();
-  await expect(page.locator('#hfPartsNote')).toContainText('1편·2편에 뜻풀이（意为）가 빠졌어요 (그대로 만들 수 있어요)');
+  await expect(page.locator('#hfPartsNote')).toContainText('1편·2편에 뜻풀이가 빠졌어요 (그대로 만들 수 있어요)');
 });
 
 test('편 뜻풀이: 마무리한 편 모두의 대사를 한 번에 옮겨 모든 편에 （意为）가 붙는다 (마지막 편만이 아니라)', async ({ page }) => {

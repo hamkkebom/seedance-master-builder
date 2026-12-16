@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { openMaker } from './helpers.js';
+import { openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /*
  * buildPrompt 스냅샷 — 프리셋을 적용했을 때 나오는 중국어 프롬프트 원문을 저장해 두고 비교한다.

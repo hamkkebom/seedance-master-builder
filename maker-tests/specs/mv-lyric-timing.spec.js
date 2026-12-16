@@ -2,7 +2,10 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collectErrors, openMaker } from './helpers.js';
+import { collectErrors, openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 2026-12-16 노래 영상: ⏱ 가사 시간 직접 넣기(수노가 아닌 노래) · 🎤 립싱크 고르기.
    Happy Wan 은 직접 넣은 시간으로 컷마다 가사를 넣고, 립싱크는 고른 것대로 쓴다 (기획 글을 짐작하지 않는다).

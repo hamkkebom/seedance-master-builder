@@ -2,7 +2,10 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openMaker } from './helpers.js';
+import { openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 2026-12-15 2회차 채점: 단위 시험(applyAIComposition 직접)은 통과했는데 실제 대화 경로(기획 → 마무리 → 구성 → 카드 강제 → 프롬프트)에서는
    말하는 방식·속마음·컷 길이가 사라졌다. 그 채점의 기획·구성 답 그대로 대화 경로를 끝까지 돌린다 (DeepSeek 요청만 가짜 답으로) */

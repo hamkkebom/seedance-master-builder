@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, collectErrors, openMaker, passGate, writeVariant, MAKER_FILE } from './helpers.js';
+import { blockNetwork, collectErrors, openMaker, passGate, writeVariant, MAKER_FILE, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 🎞 노래 영상 기획 (음악 탭 안) — 2026-12-07 사용자 결정 (인터뷰):
    자유대화와 완전히 따로 · 곡마다 따로 저장 · 노래 구간 막대 · 가사 붙여넣기 · 음악 탭에 남아 만들기 · 이 편만 다시 · 다 되면 내려받기/이어보기.

@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, openMaker, passGate, MAKER_FILE, chooseSeedance } from './helpers.js';
+import { blockNetwork, openMaker, passGate, MAKER_FILE, chooseSeedance, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 🎵 노래 영상 (2026-12-04~05 사용자 결정): 노래를 먼저 완성하고, 기획에서 길이를 정하고, 30초씩 편으로 나눠 만든다.
    「🎬 마무리」 한 번에 모든 편의 프롬프트, 「🎞 만들기」 한 번에 모든 편 — 편마다 노래 구간(WAV)을 잘라 붙인다 (팀 영상 서버만).

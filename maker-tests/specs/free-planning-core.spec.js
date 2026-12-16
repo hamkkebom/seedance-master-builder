@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { openMaker } from './helpers.js';
+import { openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 2026-12-15 자유 기획 결정 — 메이커 코어(축·구성 AI 계약·검증·최종 프롬프트 조립)가 사용자 기획과 상관없이 「항상」 박던 값을 없앤다.
    D1 언어는 기본값일 뿐 · D2 항상 붙는 문장 없음 · D4 안 고른 칸을 고정 문장으로 채우지 않음 · D5 컷 수·컷 길이는 기본안 · D11 지난 작업 흔적 */

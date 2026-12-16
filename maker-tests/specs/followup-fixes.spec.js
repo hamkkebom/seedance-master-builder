@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { openMaker } from './helpers.js';
+import { openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 점검에서 찾은 콘티·업그레이드 후속 문제 — 탭을 거치지 않고 공용 부분을 바로 본다 */
 

@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, passGate, MAKER_FILE } from './helpers.js';
+import { blockNetwork, passGate, MAKER_FILE, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 🎨 콘티 탭: 영상 제작 순서의 앞 다섯 단계 — 기획 → 이야기(빈 구간 점검) → 재료 그림 → 콘티 → 프롬프트(뼈대 7단).
    실제 도우미·Higgsfield·DeepSeek는 부르지 않는다 (가짜 응답) */

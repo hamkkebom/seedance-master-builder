@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { openMaker } from './helpers.js';
+import { openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 버그: 한 번 마무리한 뒤 대화로 고치면 기획 카드만 바뀌고 프롬프트(장면·카메라·조명 등)는 그대로였다.
    고친 뒤: 마무리한 뒤 대화로 기획 카드가 바뀌면 자동으로 다시 마무리한다. 카드가 그대로면 다시 하지 않는다. */

@@ -1,0 +1,10 @@
+Overview: A 15-second premium commercial film style short video: <fill in: subject>, <fill in: event>, overall tone: relieved.
+Overall Setup
+Scene: high noon, strong sunlight, crisp shadows.
+Aesthetics: natural colours, soft light and shadow, realistic skin texture, not oily, live-action colour feature film, soft studio light, centred composition, shallow depth of field (background blurred into soft blocks of colour), macro photography (extremely close magnified detail).
+Global controls: Ambient sound: natural ambient sound that fits each scene; Music: grand orchestral music, medium volume; On-screen text: "<CTA 문구>" (advertising slogan, clear and legible); Apart from the text above, no other text or subtitles; Avoid these styles: black and white, monochrome, greyscale, desaturated, hand drawing, sketch, line art, illustration, comics, animation, plastic-looking CG, greasy overexposed CG, doll-like look, tilt-shift miniature.
+Shots
+Shot 1 (0:00–0:03): <fill in: shot 1>, lets out a long breath, shoulders relax completely, a long-missed smile appears. Close-up, high angle looking down, slow push in.
+Shot 2 (0:03–0:07): <fill in: shot 2>. Medium shot, high angle looking down, slow orbit.
+Shot 3 (0:07–0:11): <fill in: shot 3>, lets out a long breath, shoulders relax completely, a long-missed smile appears. Medium shot, high angle looking down, static camera.
+Shot 4 (0:11–0:15): <fill in: shot 4>. Wide shot, high angle looking down, slow pull out.

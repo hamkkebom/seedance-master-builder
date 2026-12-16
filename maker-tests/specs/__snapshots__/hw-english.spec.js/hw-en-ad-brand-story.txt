@@ -1,0 +1,12 @@
+Overview: A 30-second brand story film style short video: <fill in: subject>, <fill in: event>, the overall tone moving from relieved to dejected.
+Overall Setup
+Scene: evening, golden sunset, long shadows.
+Aesthetics: film grain texture, warm tones, live-action colour feature film, low-key lighting (dark mood), centred composition, shallow depth of field (background blurred into soft blocks of colour), background highlights form soft round bokeh.
+Global controls: Ambient sound: natural ambient sound that fits each scene; Music: traditional Korean music in gayageum/daegeum/pansori style, medium volume; No subtitles or added on-screen text; Avoid these styles: black and white, monochrome, greyscale, desaturated, hand drawing, sketch, line art, illustration, comics, animation, plastic-looking CG, greasy overexposed CG, doll-like look, tilt-shift miniature.
+Shots
+Shot 1 (0:00–0:05): <fill in: shot 1>, lets out a long breath, shoulders relax completely, a long-missed smile appears. Wide shot, low angle looking up, slow push in. At second 5, cross dissolve into the next shot.
+Shot 2 (0:05–0:10): <fill in: shot 2>. Medium shot, low angle looking up, slow orbit. At second 10, cross dissolve into the next shot.
+Shot 3 (0:10–0:15): <fill in: shot 3>, lets out a bitter laugh, shoulders sink, gaze drifts. Close-up, low angle looking up, static camera. At second 15, cross dissolve into the next shot.
+Shot 4 (0:15–0:20): <fill in: shot 4>. Close-up, low angle looking up, slow orbit. At second 20, cross dissolve into the next shot.
+Shot 5 (0:20–0:25): <fill in: shot 5>. Close-up, low angle looking up, static camera. At second 25, cross dissolve into the next shot.
+Shot 6 (0:25–0:30): <fill in: shot 6>. Wide shot (echoing the opening), low angle looking up, slow pull out.

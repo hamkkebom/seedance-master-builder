@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { MAKER_URL, blockNetwork, openMaker, passGate } from './helpers.js';
+import { MAKER_URL, blockNetwork, openMaker, passGate, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 2026-12-02 점검에서 찾은 버그들 — 고친 것이 다시 깨지지 않게 */
 const cut = (scene, dialog = '') => ({ scene, dialog, narration: false, camera: '', light: '', sound: '' });
