@@ -26,7 +26,7 @@ const CORS = {   // spec 4.1-2
   'access-control-allow-origin': ALLOWED_ORIGIN,
   vary: 'Origin',
   'access-control-allow-methods': 'GET, POST, OPTIONS',
-  'access-control-allow-headers': 'content-type, x-helper-token, x-request-id, x-maker-client',
+  'access-control-allow-headers': 'content-type, x-helper-token, x-request-id, x-maker-client, x-maker-account',
   'access-control-expose-headers': 'retry-after',
   'access-control-max-age': '600',
 };
@@ -96,7 +96,7 @@ test('연기 시험: 씨앗으로 켜서 준비 → /health → 통행증 → �
     assertJsonHeaders(r, '/health');
     assert.equal(r.headers['access-control-allow-origin'], undefined);
     assert.deepEqual(r.json, {
-      ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: ['video', 'board', 'board-ref', 'song-ref', 'happy-wan', 'ref-video'],
+      ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: ['video', 'board', 'board-ref', 'song-ref', 'user-accounts', 'happy-wan', 'ref-video'],
       cli: true, ready: true, notice: '', problems: [], paired: false, auth: 'none', serverTime: r.json.serverTime,
     });
     assert.ok(Number.isInteger(r.json.serverTime) && r.json.serverTime >= before && r.json.serverTime <= after, `serverTime ${r.json.serverTime}`);
@@ -108,7 +108,7 @@ test('연기 시험: 씨앗으로 켜서 준비 → /health → 통행증 → �
     assert.deepEqual(pick(r.headers, Object.keys(CORS)), CORS);
     assert.equal(r.headers['access-control-allow-private-network'], undefined);
     assert.deepEqual(r.json, {
-      ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: ['video', 'board', 'board-ref', 'song-ref', 'happy-wan', 'ref-video'],
+      ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: ['video', 'board', 'board-ref', 'song-ref', 'user-accounts', 'happy-wan', 'ref-video'],
       cli: true, ready: true, notice: '', problems: [], paired: true, auth: 'ok', expiresAt: passExp(server.pass), serverTime: r.json.serverTime,
     });
     // 서버는 맞는 통행증을 믿기 전에, 발급처가 가짜 통행증 두 장(무작위 서명 · 빈 비밀 값 열쇠)을 거절하는지 본다 (spec 5)

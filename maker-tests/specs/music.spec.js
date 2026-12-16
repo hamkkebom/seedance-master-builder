@@ -98,7 +98,7 @@ async function openWithPassword(page) {
   await page.addInitScript(() => { window.SeedanceTestPollMs = 150; });
   await page.goto(MAKER_URL);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  await page.fill('#gatePw', '0000');
+  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
 }
@@ -798,7 +798,7 @@ test('음악 탭: 지난 곡을 목록에서 열어도 가사를 넘긴다 — �
   /* 새로 고치면 이 탭의 곡 기억(muJobs)은 사라진다 — 목록에서 다시 연다 */
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  if (await page.locator('#keyGate').isVisible()) { await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
+  if (await page.locator('#keyGate').isVisible()) { await page.click('#gateTeam'); await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
   await page.click('#aiTabMusic');
   const openFromList = async () => {
     await page.evaluate(() => { window.__songs = []; window.addEventListener('seedance:mv-request', event => window.__songs.push(event.detail)); });
@@ -816,7 +816,7 @@ test('음악 탭: 지난 곡을 목록에서 열어도 가사를 넘긴다 — �
   await page.evaluate(() => localStorage.removeItem('seedanceMusicLyrics'));
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  if (await page.locator('#keyGate').isVisible()) { await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
+  if (await page.locator('#keyGate').isVisible()) { await page.click('#gateTeam'); await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
   await page.click('#aiTabMusic');
   song = await openFromList();
   expect(song.lyrics).toBe('[Verse]\n수노에 남아 있던 가사');
@@ -1511,7 +1511,7 @@ test('음악감독 S3: 새로 고친 뒤 목록에서 다시 열어도 적어 �
   await page.waitForFunction(() => { try { return Object.values(JSON.parse(localStorage.getItem('seedanceMusicLyrics') || '{}')).some(v => v.concept); } catch (e) { return false; } });
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  if (await page.locator('#keyGate').isVisible()) { await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
+  if (await page.locator('#keyGate').isVisible()) { await page.click('#gateTeam'); await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
   await page.click('#aiTabMusic');
   await page.evaluate(() => { window.__songs = []; window.addEventListener('seedance:mv-request', event => window.__songs.push(event.detail)); });
   await page.locator('#muList .mu-item-btn').first().click();

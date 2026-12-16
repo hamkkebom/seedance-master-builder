@@ -33,7 +33,7 @@ test('비밀번호로 로그인하면 새로고침해도 다시 묻지 않고, �
   await page.addInitScript(() => { window.SeedanceHelperGateOff = true; });   // 이 시험들은 설치 안내 화면을 따로 보지 않는다 (helper-gate.spec.js)
   await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined');
-  await page.fill('#gatePw', '0000');
+  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
   await page.reload();
@@ -98,7 +98,7 @@ test('파일로 연 메이커는 비밀번호 로그인도 기억하지 않는�
   await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: TOKEN, expiresAt: Date.now() + 3600000, gemini: true }) }));
   await page.goto(MAKER_URL);
   await page.waitForFunction(() => typeof AITabs !== 'undefined');
-  await page.fill('#gatePw', '0000');
+  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
   expect(await page.evaluate(() => localStorage.getItem('seedanceLogin'))).toBeNull();

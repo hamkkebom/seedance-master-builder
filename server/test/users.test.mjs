@@ -1,0 +1,320 @@
+// 사람별 계정(통행증 mk2) — 관리자가 배정한 Higgsfield 계정만 쓰고, 누가 얼마를 썼는지 남는다.
+// 지키는 것 (여기서 본다)
+//   · 배정되지 않은 계정으로 온 만들기 · 읽기는 서버가 거절하고 프로그램을 띄우지 않는다. 배정이 없으면 아무것도 못 만든다
+//   · 중지 · 배정 해제 · 한도는 이미 로그인한 사람의 다음 요청부터, 줄에서 기다리던 만들기에는 띄우기 직전에 듣는다
+//   · 확인하지 못하면 만들지 않는다. 공용 비밀번호를 끄면 기억해 둔 공용 통행증도 버린다
+//   · 사용 기록(usage.jsonl): 만들기마다 한 건, 사람별 하루 · 한 달 한도는 동시에 눌러도 넘지 않는다
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+import { createUsage } from '../src/usage.mjs';
+import { assertRefusal } from './helpers/gate-util.mjs';
+import { commandOf, createClock, encodeSeed, makeCredentials, startServer, waitFor } from './helpers/harness.mjs';
+
+const MAIN = 'maker-team@example.com', SECOND = 'second-team@example.com';
+const tagOf = (email) => createHash('sha256').update(email).digest('hex').slice(0, 16);
+const SLOT2_DIR = `${path.sep}hf-2${path.sep}`;
+const SECOND_STATUS = { credits: 120, email: SECOND, subscription_plan_type: 'pro' };
+const body = (prompt) => ({ prompt, duration: 5, aspect_ratio: '9:16', resolution: '720p' });
+const ok = (r, where = '') => { assert.equal(r.status, 200, `${where} ${r.status} ${r.text}`); return r.json; };
+const creates = (server) => server.cliCalls().filter((call) => commandOf(call) === 'generate create');
+const usageLines = (server) => {
+  const file = path.join(server.dataDir, 'usage.jsonl');
+  return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+};
+
+async function start(t, { scenario, ...rest } = {}) {
+  const server = await startServer({
+    scenario: { 'account status': [{ whenEnv: { HIGGSFIELD_CREDENTIALS_PATH: SLOT2_DIR }, out: SECOND_STATUS }], ...scenario },
+    extraAccounts: [{ account: SECOND, seedSecret: encodeSeed(makeCredentials({ tag: 'second' })) }], ...rest,
+  });
+  t.after(() => server.close());
+  assert.equal(server.app.phase(), 'ready', server.logText());
+  // 한 사람이 되어 부른다
+  const as = (id, changes) => {
+    server.issuer.setUser(id, changes);
+    const token = server.issuer.mintUser(id);
+    const call = (method, where, { account, ...opts } = {}) => server.request(method, where, { token, ...opts, headers: { ...(account ? { 'x-maker-account': account } : {}), ...opts.headers } });
+    return Object.assign(call, { token, make: (prompt, account) => call('POST', '/generate', { body: body(prompt), account }) });
+  };
+  return { server, as };
+}
+
+test('배정된 계정만: 만들기 · 읽기 · 목록 · 고르기 · 상태', { timeout: 120000 }, async (t) => {
+  const { server, as } = await start(t);
+  const none = as(1), one = as(2, { accounts: [tagOf(SECOND)] }), both = as(3, { accounts: [tagOf(MAIN), tagOf(SECOND)] });
+  server.resetCalls();
+
+  // 배정이 없는 사람
+  for (const [method, where] of [['GET', '/account'], ['GET', '/list'], ['GET', '/cost'], ['GET', '/storyboard/list'], ['POST', '/generate'], ['POST', '/storyboard'], ['POST', '/voice/generate']]) {
+    assertRefusal(await none(method, where, method === 'POST' ? { body: body('x') } : {}), 'account_none');
+    assertRefusal(await none(method, where, { account: 'main', ...(method === 'POST' ? { body: body('x') } : {}) }), 'account_none');
+  }
+  assert.deepEqual(ok(await none('GET', '/accounts')).items, []);
+  const idle = ok(await none('GET', '/health'));
+  assert.deepEqual([idle.auth, idle.ready, idle.problems], ['ok', false, ['account_none']]);
+
+  // 2번 계정만 배정된 사람이 1번 계정으로
+  for (const account of ['main', 'slot-9', '__proto__', tagOf(MAIN)]) assertRefusal(await one.make('남의 계정으로', account), 'account_not_yours');
+  assertRefusal(await one('GET', '/list', { account: 'main' }), 'account_not_yours');
+  assertRefusal(await one('POST', '/accounts/select', { body: { id: 'main' } }), 'account_not_yours');
+  assert.deepEqual(creates(server), [], '거절한 요청이 프로그램을 띄웠다');
+  const seen = ok(await one('GET', '/accounts', { account: 'main' }));
+  assert.deepEqual([seen.items.map((item) => item.id), seen.active, seen.personal], [['slot-2'], 'slot-2', true]);
+  assert.ok(!JSON.stringify(seen).includes('ma***'), '배정되지 않은 계정이 보인다');
+
+  // 고르지 않아도 하나뿐이면 그 계정, 팀이 고른 계정(main)과 상관없다
+  const job = ok(await one.make('2번 계정으로'));
+  let made = creates(server);
+  assert.equal(made.length, 1);
+  assert.ok(made[0].env.HIGGSFIELD_CREDENTIALS_PATH.includes(SLOT2_DIR));
+  assert.equal(server.app.internals.accounts.activeId(), 'main');
+
+  // 둘 다 배정된 사람은 골라야 하고, 고른 대로 간다
+  assertRefusal(await both.make('안 고름'), 'account_choose');
+  ok(await both.make('1번으로', 'main'));
+  made = creates(server);
+  assert.equal(made.length, 2);
+  assert.ok(!made[1].env.HIGGSFIELD_CREDENTIALS_PATH.includes(SLOT2_DIR));
+  assert.deepEqual(ok(await both('POST', '/accounts/select', { body: { id: 'slot-2' } })), { ok: true, active: 'slot-2' });
+  assert.equal(server.app.internals.accounts.activeId(), 'main', '한 사람이 골라도 팀의 선택은 그대로');
+  const account = ok(await both('GET', '/account', { account: 'slot-2' }));
+  assert.deepEqual([account.activeAccount, account.accountCount, account.credits], ['slot-2', 2, 120]);
+
+  // 배정되지 않은 계정이 만든 것은 가져올 수 없고, 어느 계정인지도 알려 주지 않는다
+  const other = as(4, { accounts: [tagOf(MAIN)] });
+  const refused = await other('POST', '/generate', { body: { draft_job_id: job.id } });
+  assertRefusal(refused, 'job_not_yours');
+  assert.ok(!refused.text.includes('***'));
+});
+
+test('콘티 그림: 배정되지 않은 계정이 만든 콘티는 받지 못한다', { timeout: 60000 }, async (t) => {
+  const { as } = await start(t);
+  const maker = as(1, { accounts: [tagOf(SECOND)] }), other = as(2, { accounts: [tagOf(MAIN)] });
+  const job = ok(await maker('POST', '/storyboard', { body: { prompt: '콘티', aspect_ratio: '16:9' } }));
+  assertRefusal(await other('GET', `/storyboard/image?id=${job.id}`), 'job_not_yours');
+});
+
+test('중지 · 배정 해제 · 만료는 이미 로그인한 사람의 바로 다음 요청부터', { timeout: 60000 }, async (t) => {
+  const clock = createClock();
+  const { server, as } = await start(t, { clock });
+  const min = as(1, { accounts: [tagOf(MAIN), tagOf(SECOND)] });
+  ok(await min('GET', '/account', { account: 'slot-2' }));
+  server.issuer.setUser(1, { accounts: [tagOf(MAIN)] });
+  server.resetCalls();
+  assertRefusal(await min.make('해제된 계정', 'slot-2'), 'account_not_yours');
+  assertRefusal(await min('GET', '/account', { account: 'slot-2' }), 'account_not_yours');
+  ok(await min('GET', '/account', { account: 'main' }));
+  server.issuer.setUser(1, { active: false });
+  assertRefusal(await min.make('중지된 사람', 'main'), 'pass_invalid');
+  server.issuer.setUser(1, { active: true, ver: 2 });
+  assertRefusal(await min('GET', '/account'), 'pass_invalid');
+
+  const fresh = server.issuer.mintUser(1, { expInMs: 60_000 });
+  ok(await server.request('GET', '/accounts', { token: fresh }));
+  clock.advance(61_000);
+  assertRefusal(await server.request('POST', '/generate', { token: fresh, body: body('만료') }), 'pass_expired');
+  // 서명이 다른 통행증 · 남의 번호로 바꾼 통행증
+  assertRefusal(await server.request('GET', '/account', { token: server.issuer.mintUser(1, { key: 'wrong-key' }) }), 'pass_invalid');
+  server.issuer.setUser(9, { accounts: [tagOf(SECOND)] });
+  assertRefusal(await server.request('GET', '/account', { token: server.issuer.mintUser(1).replace('mk2.1.', 'mk2.9.') }), 'pass_invalid');
+  assert.deepEqual(creates(server), []);
+});
+
+test('띄우기 직전에 한 번 더: 접수한 뒤 해제 · 중지 · 확인 못 함이면 만들지 않고 자리도 남기지 않는다', { timeout: 60000 }, async (t) => {
+  const { server, as } = await start(t);
+  const min = as(1, { accounts: [tagOf(MAIN)] });
+  ok(await min('GET', '/account'));
+  server.resetCalls();
+  const second = (change) => { let asked = 0; server.issuer.onAsk(() => { asked += 1; if (asked === 2) change(); }); };
+  second(() => server.issuer.setUser(1, { accounts: [] }));
+  assertRefusal(await min.make('접수 뒤 해제'), 'account_not_yours');
+  server.issuer.setUser(1, { accounts: [tagOf(MAIN)] });
+  second(() => server.issuer.setUser(1, { active: false }));
+  assertRefusal(await min.make('접수 뒤 중지'), 'pass_invalid');
+  server.issuer.onAsk(null);
+  server.issuer.setUser(1, { active: true, ver: 2 });
+  const again = as(1);
+  let count = 0;
+  server.issuer.onAsk(() => { count += 1; if (count === 1) setImmediate(() => server.issuer.setMode('error500')); });
+  assertRefusal(await again.make('확인 못 함'), 'auth_unavailable');
+  await server.issuer.setMode('ok');
+  server.issuer.onAsk(null);
+  assert.deepEqual(creates(server), []);
+  assert.deepEqual(usageLines(server), []);
+  assert.equal(server.app.internals.state.usage().video.count, 0);
+  ok(await again.make('이제 된다'));   // 줄의 자리도 돌아왔다
+});
+
+test('발급한 곳이 이상한 사용자 정보를 주면 믿지 않는다', { timeout: 60000 }, async (t) => {
+  const { server, as } = await start(t);
+  for (const bad of [{ accounts: 'all' }, { accounts: ['main'] }, { role: 'root' }, { dailyCredits: '100' }, { dailyCredits: -1 }, { monthlyCredits: undefined }]) {
+    const call = as(1, { accounts: [], role: 'trainee', dailyCredits: null, monthlyCredits: null, ...bad });
+    assertRefusal(await call('GET', '/accounts', { ip: server.nextIp() }), 'auth_unavailable');
+  }
+});
+
+test('공용 비밀번호를 끄면 기억해 둔 공용 통행증도 바로 버린다', { timeout: 60000 }, async (t) => {
+  const { server, as } = await start(t);
+  const admin = as(1, { role: 'master' });
+  server.issuer.setTeamLogin(true);
+  ok(await server.request('GET', '/accounts'));
+  ok(await server.request('GET', '/accounts'));
+  assert.equal(server.issuer.callsFor(server.pass).length, 1, '공용 통행증은 예전처럼 기억한다');
+  server.issuer.setTeamLogin(false);
+  ok(await admin('GET', '/health'));   // 관리자 화면이 끈 뒤 한 번 부른다
+  assertRefusal(await server.request('POST', '/generate', { body: body('꺼진 뒤') }), 'pass_invalid');
+});
+
+test('공용 비밀번호를 끄면 이미 접수해 줄에 선 만들기도 띄우지 않는다. 잠깐 확인하지 못하는 것으로는 막지 않는다', { timeout: 60000 }, async (t) => {
+  const { server } = await start(t);
+  ok(await server.request('GET', '/account'));   // 통행증을 기억해 둔다
+  server.resetCalls();
+  let asked = 0;
+  server.issuer.onAsk(() => { asked += 1; if (asked === 1) server.issuer.setTeamLogin(false); });
+  assertRefusal(await server.request('POST', '/generate', { body: body('끈 뒤') }), 'pass_invalid');
+  assert.deepEqual(creates(server), []);
+  assert.equal(server.app.internals.state.usage().video.count, 0);
+});
+
+test('Supabase 가 잠깐 안 돼도 확인해 둔 공용 통행증은 예전처럼 만든다', { timeout: 60000 }, async (t) => {
+  const { server } = await start(t);
+  ok(await server.request('GET', '/account'));
+  await server.issuer.setMode('error500');
+  ok(await server.request('POST', '/generate', { body: body('잠깐 안 됨') }));
+});
+
+test('계정을 바꿔 같은 것을 다시 만들면 앞 계정의 결과를 돌려주지 않는다', { timeout: 60000 }, async (t) => {
+  const { server, as } = await start(t);
+  const min = as(1, { accounts: [tagOf(MAIN), tagOf(SECOND)] });
+  const send = (id) => min('POST', '/generate', { body: body('같은 것'), headers: { 'x-request-id': 'same-request-0001', 'x-maker-account': id } });
+  ok(await send('main'));
+  ok(await send('main'));
+  assert.equal(creates(server).length, 1, '같은 계정의 같은 요청은 한 번만');
+  ok(await send('slot-2'));
+  assert.equal(creates(server).length, 2);
+});
+
+test('관리 경로: 관리자의 통행증만. 공용 통행증 · 일반 사용자 · 로그인 없음은 막힌다', { timeout: 60000 }, async (t) => {
+  const { server, as } = await start(t);
+  const user = as(1, { accounts: [tagOf(MAIN)] }), admin = as(2, { role: 'master' });
+  for (const where of ['/admin/accounts', '/admin/usage']) {
+    assertRefusal(await server.request('GET', where), 'admin_only');
+    assertRefusal(await user('GET', where), 'admin_only');
+    assertRefusal(await server.request('GET', where, { token: '' }), 'pass_missing');
+    ok(await admin('GET', where));
+  }
+  assertRefusal(await user('GET', '/diag'), 'admin_only');
+  ok(await admin('GET', '/diag'));
+  ok(await server.request('GET', '/diag'));
+  const { items } = ok(await admin('GET', '/admin/accounts'));
+  assert.deepEqual(items.map(({ id, number, tag, account, credits }) => [id, number, tag, account, credits]), [
+    ['main', 1, tagOf(MAIN), 'ma***@example.com', items[0].credits], ['slot-2', 2, tagOf(SECOND), 'se***@example.com', 120]]);
+  assert.ok(!/refresh|access_token|second-team@/.test(JSON.stringify(items)));
+  // 관리자도 배정이 없으면 만들지 못한다
+  assertRefusal(await admin.make('관리자'), 'account_none');
+  // 관리자에서 빼면 다음 요청부터
+  server.issuer.setUser(2, { role: 'trainee' });
+  assertRefusal(await admin('GET', '/admin/usage'), 'admin_only');
+});
+
+test('사용 기록과 사람별 한도: 동시에 눌러도 넘지 않고, 다시 켜도 이어진다', { timeout: 120000 }, async (t) => {
+  const clock = createClock({ startAt: Date.parse('2026-12-16T03:00:00Z') });
+  const { server, as } = await start(t, { clock, scenario: { 'generate cost': { out: { credits: 40 } } } });
+  const min = as(1, { login: 'minsu', accounts: [tagOf(MAIN)], dailyCredits: 100 });
+  const free = as(2, { login: 'free', accounts: [tagOf(SECOND)] });
+  const admin = as(3, { role: 'master' });
+  const answers = await Promise.all(['하나', '둘', '셋', '넷'].map((prompt) => min.make(prompt)));
+  assert.deepEqual(answers.map((r) => r.status).sort(), [200, 200, 429, 429]);
+  assertRefusal(answers.find((r) => r.status === 429), 'user_limit_day', { vars: { limit: 100, used: 80 } });
+  assert.match(answers.find((r) => r.status === 429).json.error, /100.*80/);
+  assert.equal(creates(server).length, 2);
+  assert.equal(server.app.internals.state.usage().video.count, 2, '한도에 걸린 요청은 팀의 자리도 쓰지 않는다');
+  ok(await free.make('한도 없는 사람'));
+  ok(await server.request('POST', '/generate', { body: body('공용 로그인') }));
+  assert.deepEqual(ok(await min('GET', '/account')).me, { login: 'minsu', today: 80, month: 80, dailyCredits: 100, monthlyCredits: null });
+  assert.equal(ok(await server.request('GET', '/account')).me, undefined);
+
+  const report = ok(await admin('GET', '/admin/usage'));
+  assert.deepEqual([report.month, report.total], ['2026-12', 4]);
+  assert.deepEqual(report.totals.map(({ user, login, account, count, credits, unpriced }) => [user, login, account, count, credits, unpriced]), [
+    ['1', 'minsu', tagOf(MAIN), 2, 80, 0], ['2', 'free', tagOf(SECOND), 1, 40, 0], ['', '', tagOf(MAIN), 1, 0, 1]]);
+  assert.ok(report.rows.every((row) => row.result === 'made' && row.job && row.kind === 'video' && row.seconds === 5));
+  assert.ok(!readFileSync(path.join(server.dataDir, 'usage.jsonl'), 'utf8').includes('하나'), '프롬프트가 남았다');
+
+  await server.restart();
+  assertRefusal(await min.make('다시 켠 뒤'), 'user_limit_day', { vars: { limit: 100, used: 80 } });
+  clock.advance(24 * 3_600_000);   // 다음 날: 하루 한도는 새로, 한 달 한도는 이어진다
+  const next = as(1, { monthlyCredits: 100 });
+  assertRefusal(await next.make('다음 날'), 'user_limit_month', { vars: { limit: 100, used: 80 } });
+  server.issuer.setUser(1, { monthlyCredits: 500 });
+  ok(await next.make('한도를 늘린 뒤'));
+  assert.deepEqual(ok(await as(3)('GET', '/admin/usage?month=2025-01')).rows, []);
+});
+
+test('한도가 있는데 값을 모르면 만들지 않는다. 한도가 없으면 모름으로 적고 만든다', { timeout: 60000 }, async (t) => {
+  const { server, as } = await start(t, { scenario: { 'generate cost': { code: 1, err: 'Error: something odd' } } });
+  assertRefusal(await as(1, { accounts: [tagOf(MAIN)], monthlyCredits: 10 }).make('한도 있음'), 'hf_unreachable');
+  assert.equal(creates(server).length, 0);
+  ok(await as(2, { accounts: [tagOf(MAIN)] }).make('한도 없음'));
+  assert.equal(usageLines(server)[0].c, null);
+});
+
+test('결과에 따라 세기: 거절은 빼고, 모르면 쓴 것으로 세고 2분 동안 다른 계정으로 만들지 못한다', { timeout: 60000 }, async (t) => {
+  const clock = createClock();
+  const { server, as } = await start(t, { clock, scenario: { 'generate cost': { out: { credits: 10 } }, 'generate create': { code: 1, err: 'Error: insufficient credits' } } });
+  const min = as(1, { accounts: [tagOf(MAIN), tagOf(SECOND)], dailyCredits: 10 });
+  assert.equal((await min.make('거절', 'main')).status, 402);
+  assert.equal(usageLines(server).at(-1).r, 'none');
+  server.setScenario({ 'generate cost': { out: { credits: 10 } }, 'generate create': { code: 1, err: 'Error: server error (status 502)' } });
+  assertRefusal(await min.make('모름', 'main'), 'unknown_state');
+  assert.equal(usageLines(server).at(-1).r, 'unknown');
+  server.issuer.setUser(1, { dailyCredits: null });
+  server.setScenario({ 'generate cost': { out: { credits: 10 } } });
+  assertRefusal(await min.make('다른 계정으로', 'slot-2'), 'account_check_first');
+  ok(await as(2, { accounts: [tagOf(SECOND)] }).make('다른 사람은 그대로'));
+  clock.advance(121_000);
+  ok(await min.make('2분 뒤', 'slot-2'));
+});
+
+test('사용 기록을 적지 못하면 사람별 계정은 만들지 않는다 (공용 로그인은 예전대로)', { timeout: 60000 }, async (t) => {
+  const { server, as } = await start(t);
+  mkdirSync(path.join(server.dataDir, 'usage.jsonl'));   // 파일 자리에 폴더 → 읽지도 쓰지도 못한다
+  assertRefusal(await as(1, { accounts: [tagOf(MAIN)] }).make('기록 못 함'), 'usage_failed');
+  assert.deepEqual(creates(server), []);
+  assert.equal(server.app.internals.state.usage().video.count, 0);
+  ok(await server.request('POST', '/generate', { body: body('공용') }));
+});
+
+test('usage.jsonl: 끝 줄이 없으면 쓴 것으로 · 잘린 줄 · 오래된 줄', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'seedance-usage-'));
+  try {
+    const at = Date.parse('2026-12-16T03:00:00Z');
+    const make = () => createUsage({ dataDir: dir, now: () => at, log: { warn() {}, error() {} } });
+    const line = (fields) => `${JSON.stringify({ t: 's', i: randomUUID(), at, u: '1', l: 'a', a: tagOf(MAIN), k: 'video', m: 'm', sec: 5, c: 7, ...fields })}\n`;
+    writeFileSync(path.join(dir, 'usage.jsonl'), line({}) + line({ at: at - 500 * 86_400_000 }) + line({ u: '2' }) + '{"t":"s","i":"잘');
+    let usage = make();
+    assert.deepEqual(usage.spent('1'), { day: 7, month: 7 });
+    const id = usage.start({ user: '1', login: 'a', account: tagOf(MAIN), kind: 'board', model: 'x', seconds: 0, credits: 3 });
+    assert.deepEqual(usage.spent('1'), { day: 10, month: 10 });
+    usage.finish(id, 'none');
+    usage = make();
+    assert.deepEqual([usage.spent('1'), usage.report('2026-12').total], [{ day: 7, month: 7 }, 3]);
+    // 줄바꿈 없이 끊긴 파일에 이어 적어도 새 줄이 상하지 않는다
+    appendFileSync(path.join(dir, 'usage.jsonl'), '{"t":"s"');
+    usage = make();
+    usage.start({ user: '1', kind: 'video', credits: 1 });
+    assert.equal(make().spent('1').day, 8);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('CORS: 메이커가 고른 계정 머리말을 보낼 수 있다', { timeout: 60000 }, async (t) => {
+  const { server } = await start(t);
+  const r = await server.request('OPTIONS', '/generate');
+  assert.match(r.headers['access-control-allow-headers'], /x-maker-account/);
+  await waitFor(() => true);
+});
