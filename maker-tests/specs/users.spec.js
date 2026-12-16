@@ -37,6 +37,7 @@ async function world(page, opts = {}) {
     if (path === '/login/options') return reply(route, { teamLogin: w.teamLogin, setup: w.setup });
     if (path === '/login') {
       w.logins.push(body);
+      if (!('id' in body)) return reply(route, { token: `mk1.${Date.now() + 3600000}.${'a'.repeat(64)}`, expiresAt: Date.now() + 3600000, gemini: true });
       const u = w.people.find(x => x.login === body.id && (!x.password || x.password === body.password));
       if (!u && !body.password) return reply(route, { error: '비밀번호를 넣어 주세요. 이름만으로는 처음이거나 초기화한 사람만 들어올 수 있어요.', code: 'need_password' }, 401);
       if (!u) return reply(route, { error: '이름이나 비밀번호가 맞지 않습니다 (4번 더 틀리면 잠시 잠깁니다).' }, 401);
@@ -66,8 +67,9 @@ async function world(page, opts = {}) {
       const u = w.people.find(x => x.id === body.id);
       if (path === '/users/reset') { Object.assign(u, { password: u.role === 'admin' ? 'temp-cccc-dddd' : '', mustChange: true, ver: u.ver + 1 }); return reply(route, { user: view(u), ...(u.password ? { tempPassword: u.password } : {}) }); }
       const { id, ...change } = body;
-      Object.assign(u, change);
-      return reply(route, { user: view(u) });
+      const up = change.role === 'admin' && u.role !== 'admin';
+      Object.assign(u, change, up ? { password: 'temp-eeee-ffff', mustChange: true, ver: u.ver + 1 } : {});
+      return reply(route, { user: view(u), ...(up ? { tempPassword: u.password } : {}) });
     }
     return reply(route, {}, 404);
   });
@@ -354,6 +356,24 @@ test('관리자 화면: 표에서 바로 고치고 한 번에 저장한다 — �
   expect(errors).toEqual([]);
 });
 
+test('관리자 표: 이름을 바꾸거나 관리자로 올릴 때는 한 번 묻고, 올린 사람의 임시 비밀번호를 보여 준다', async ({ page }) => {
+  const w = await start(page, {}, ['boss', 'boss-pass-1']);
+  await openAdmin(page);
+  const row = page.locator('tr[data-user=minsu]');
+  await row.getByLabel(/이름/).fill('김민수2');
+  await row.getByLabel(/역할/).selectOption('admin');
+  let asked = '';
+  page.once('dialog', d => { asked = d.message(); d.dismiss(); });
+  await page.click('#admSave');
+  expect(asked).toContain('김민수 → 김민수2');
+  expect(asked).toContain('관리자로 바꿀까요?');
+  expect(w.changes).toEqual([]);
+  page.once('dialog', d => d.accept());
+  await page.click('#admSave');
+  await expect(page.locator('#admTemp')).toContainText('temp-eeee-ffff');
+  expect(w.changes).toEqual([{ path: '/users/update', body: { id: '2', name: '김민수2', role: 'admin' } }]);
+});
+
 test('관리자 표: 엑셀에서 복사한 칸을 붙여 넣으면 여러 사람이 한 번에 채워진다. 틀린 칸이 있으면 아무것도 보내지 않는다', async ({ page }) => {
   const w = await start(page, {}, ['boss', 'boss-pass-1']);
   await openAdmin(page);
@@ -421,6 +441,7 @@ test('관리자 표: 일부만 저장되면 나머지 고침은 남고 까닭이
   await openAdmin(page);
   await cell(page, 'minsu', '김민수 이름').fill('김민수2');
   await blank(page, '새 사람 이름').fill('boss');
+  page.once('dialog', d => d.accept());   // 이름을 바꿀까요?
   await page.click('#admSave');
   await expect(page.locator('#admMsg')).toContainText('1명을 저장했고 1명은 저장하지 못했어요');
   await expect(page.locator('#admMsg')).toContainText('이미 있는 이름이에요');
@@ -444,6 +465,14 @@ test('다른 사람이 「다시 로그인」으로 들어오면 앞 사람의 �
   await login(page, 'minsu', 'minsu-pass-1');
   await expect(page.locator('#keyGate')).toBeHidden();
   expect(await page.evaluate(() => window.__out)).toBe(2);
+  // 로그아웃하지 않고 공용으로 바꿔 들어오면 앞 사람의 작업을 비운다. 공용에서 자기 이름으로 옮기는 것은 그대로
+  await page.evaluate(() => window.SeedanceGate.open());
+  await page.click('#gateTeam');
+  await page.fill('#gatePw', 'team-pass-1'); await page.click('#gateGo');
+  await expect(page.locator('#keyGate')).toBeHidden();
+  expect(await page.evaluate(() => window.__out)).toBe(3);
+  await again('boss', 'boss-pass-1');
+  expect(await page.evaluate(() => window.__out)).toBe(3);
 });
 
 test('관리자 화면: 공용 비밀번호를 끄면 영상 서버도 바로 알게 하고, 사용 기록은 누가 · 어느 계정인지 보인다', async ({ page }) => {
@@ -470,6 +499,7 @@ test('관리자 화면: 영상 서버가 안 돼도 사용자는 관리할 수 �
   await openAdmin(page);
   await expect(page.locator('#admin')).toContainText('계정 목록을 불러오지 못했어요');
   await cell(page, 'minsu', '김민수 이름').fill('김민수2');
+  page.once('dialog', d => d.accept());   // 이름을 바꿀까요?
   await page.click('#admSave');
   await expect(page.locator('#admMsg')).toContainText('저장했어요');
   expect(w.changes.at(-1).body).toEqual({ id: '2', name: '김민수2' });

@@ -20499,8 +20499,9 @@ AITabs.register({
          공용 로그인에서 자기 이름으로 옮겨 온 것은 같은 사람의 작업이라 그대로 둔다 */
       let before = '';
       try { before = localStorage.getItem(LAST_USER) || ''; } catch (e) { /* 모르면 그대로 둔다 */ }
-      if (user && before && before !== user.id) clearWork();
-      try { if (user && CAN_REMEMBER) localStorage.setItem(LAST_USER, user.id); else localStorage.removeItem(LAST_USER); } catch (e) { /* 무시 */ }
+      const me = user ? user.id : 'team';
+      if (before && before !== me && before !== 'team') clearWork();
+      try { if (CAN_REMEMBER) localStorage.setItem(LAST_USER, me); } catch (e) { /* 무시 */ }
       rememberLogin(data, user);
       window.SeedanceRoute = { proxy: PROXY, via: 'server', user };
       /* 통행증을 키 칸에 넣는다 — 서버가 Gemini 키를 갖고 있을 때만 Gemini 칸에도 */
@@ -20937,8 +20938,14 @@ AITabs.register({
         if (!rows.length || saving) return;
         const bad = grid.find(g => g.cells.some(c => c.input && badCell(g.r, c.key)));
         if (bad) { bad.tr.hidden = false; bad.cells.find(c => c.input && badCell(bad.r, c.key)).input.focus(); say('빨간 칸을 고쳐 주세요. 이름은 꼭 있어야 하고, 한도는 0 이상의 숫자예요 (비우면 한도 없음).', true); return; }
-        const stops = rows.filter(r => !isNew(r) && r.edit.state === 'off').map(r => r.user.name);
-        if (stops.length && !confirm(`${stops.join(', ')} 님의 계정을 중지할까요?\n로그인해 있어도 다음 요청부터 막혀요. 이미 시작한 만들기는 그대로 끝나요.`)) return;
+        const old = rows.filter(r => !isNew(r)), asks = [];
+        const stops = old.filter(r => r.edit.state === 'off').map(r => r.user.name);
+        const renames = old.filter(r => 'name' in r.edit).map(r => `${r.user.name} → ${r.edit.name.trim()}`);
+        const raised = old.filter(r => r.edit.role === 'admin').map(r => r.user.name);
+        if (stops.length) asks.push(`${stops.join(', ')} 님의 계정을 중지할까요?\n로그인해 있어도 다음 요청부터 막혀요. 이미 시작한 만들기는 그대로 끝나요.`);
+        if (renames.length) asks.push(`로그인할 때 쓰는 이름을 바꿀까요?\n${renames.join('\n')}`);
+        if (raised.length) asks.push(`${raised.join(', ')} 님을 관리자로 바꿀까요?\n지금 로그인은 풀리고, 새로 나오는 임시 비밀번호로 다시 들어와야 해요.`);
+        if (asks.length && !confirm(asks.join('\n\n'))) return;
         const me = String(((window.SeedanceRoute || {}).user || {}).id || '');
         rows.sort((a, b) => Number(!isNew(a) && a.user.id === me) - Number(!isNew(b) && b.user.id === me));   // 내 줄은 맨 뒤 (나를 관리자에서 빼도 나머지가 먼저 저장되게)
         saving = true; body.inert = true; refresh.disabled = close.disabled = tabUsers.disabled = tabUsage.disabled = true;
@@ -20961,8 +20968,9 @@ AITabs.register({
               if ('daily' in e) change.dailyCredits = limitOf(e.daily);
               if ('monthly' in e) change.monthlyCredits = limitOf(e.monthly);
               if (Object.keys(e).some(k => k.startsWith('@'))) change.accounts = picked();
-              await users('update', { id: r.user.id, ...change });
+              const got = await users('update', { id: r.user.id, ...change });
               if (mine !== turn) return;
+              if (got.tempPassword) keepTemp(got);
               drafts.delete(r.user.id);
             }
             done++;

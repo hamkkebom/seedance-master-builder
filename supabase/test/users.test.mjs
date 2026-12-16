@@ -229,11 +229,16 @@ test('관리자 계정은 이름만으로 열리지 않는다: 더하기 · 초�
   const reset = await s.admin('POST', 'reset', { id: made.body.user.id });
   assert.ok(reset.body.tempPassword);
   assert.equal((await s.login({ id: '박관리', newPassword: NEXT })).status, 401);
-  // 아직 비밀번호가 없는 사람을 관리자로 올리면 이름만으로 관리자가 된다 → 막는다
-  const min = await s.admin('POST', 'add', { name: '김민수' });
-  const up = await s.admin('POST', 'update', { id: min.body.user.id, role: 'admin' });
-  assert.equal(up.status, 409);
-  assert.match(up.body.error, /아직 비밀번호를 정하지 않았어요/);
+  // 관리자로 올리면 임시 비밀번호로 새로 시작한다 — 이름만 알고 먼저 정한 사람이 관리자가 되지 않게
+  const min = await s.person('김민수');
+  const up = await s.admin('POST', 'update', { id: min.id, role: 'admin' });
+  assert.ok(up.body.tempPassword);
+  assert.equal(up.body.user.password, 'temp');
+  assert.equal(await s.users.passOf(min.token), null, '올리기 전에 들어와 있던 사람');
+  assert.equal((await s.login({ id: '김민수', password: NEXT })).status, 401);
+  assert.deepEqual((await s.login({ id: '김민수', password: up.body.tempPassword })).body, { mustChange: true, name: '김민수' });
+  const same = await s.admin('POST', 'update', { id: min.id, role: 'admin', dailyCredits: 5 });
+  assert.equal(same.body.tempPassword, undefined, '이미 관리자면 비밀번호는 그대로');
 });
 
 test('이름을 바꾸면 로그인하는 이름도 바뀐다. 겹치는 이름은 안 된다', async () => {

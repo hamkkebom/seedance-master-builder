@@ -12,7 +12,7 @@
 // 비밀번호 정하기 (2026-12-17 사용자 결정)
 //   · 로그인 아이디 = 관리자가 정해 준 이름(한글). 새로 더했거나 초기화한 사람은 비밀번호가 비어 있고(pass = ''),
 //     처음 이름으로 들어온 사람이 그 자리에서 비밀번호를 정한다. 7일 안에 정하지 않으면 닫히고, 관리자가 다시 초기화해야 열린다
-//   · 이름만 알면 먼저 정할 수 있다는 뜻이라, 권한이 큰 관리자 계정은 이 길로 열지 않는다 — 관리자는 임시 비밀번호를 받는다
+//   · 이름만 알면 먼저 정할 수 있다는 뜻이라, 권한이 큰 관리자 계정은 이 길로 열지 않는다 — 관리자(새로 관리자가 된 사람도)는 임시 비밀번호를 받는다
 //
 // 지키는 것
 //   · 통행증 = mk2.<사용자 번호>.<세대>.<만료 ms>.<서명>. 서명이 맞아도 매번 DB 의 지금 상태(중지 · 세대)를 본다 → 바뀐 것이 바로 듣는다
@@ -239,7 +239,7 @@ export function makeUsers(deps: Deps) {
       select id, login, name, pass, role, active, ver, must_change, temp_until, accounts, daily_credits, monthly_credits
       from maker.users where login = ${loginId}`;
     // 새로 더했거나 초기화한 사람: 비밀번호가 아직 없다 → 무엇을 넣었든 새 비밀번호를 정하게 한다
-    const first = !!user && user.active && user.pass === '';
+    const first = !!user && user.active && user.pass === '' && user.must_change && user.role !== 'admin';
     const ok = first || await checkPassword(password, user && user.pass ? user.pass : dummy);   // 없는 이름도 같은 만큼 계산한다
     if (!user || !ok) {
       if (!password) return no(req, 401, '비밀번호를 넣어 주세요. 이름만으로는 처음이거나 초기화한 사람만 들어올 수 있어요.', { code: 'need_password' });
@@ -326,6 +326,7 @@ export function makeUsers(deps: Deps) {
     const temp = role === 'admin' ? tempPassword() : '';
     const pass = temp ? await hashPassword(temp, rounds) : '';
     return await db().begin(async (t: any) => {
+      await t`select pg_advisory_xact_lock(727276)`;   // 같은 때 다른 사람의 이름을 이 이름으로 바꾸는 것과 겹치지 않게
       const [row] = await t`
         insert into maker.users (login, name, pass, role, accounts, daily_credits, monthly_credits, temp_until)
         values (${loginId}, ${name}, ${pass}, ${role}, string_to_array(${accounts.join(',')}::text, ','), ${daily}::numeric, ${monthly}::numeric, now() + make_interval(days => ${TEMP_DAYS}))
@@ -335,6 +336,11 @@ export function makeUsers(deps: Deps) {
       return json(req, 200, { user: adminView(row), ...(temp ? { tempPassword: temp } : {}) }, NO_STORE);
     });
   }
+
+  // 관리자가 비밀번호를 새로 시작하게 한다: '' 이면 다음 로그인 때 본인이 정하고, 아니면 임시 비밀번호다. 옛 통행증은 무효가 된다
+  const setPassword = (t: any, id: string, pass: string) => t`
+        update maker.users set pass = ${pass}, ver = ver + 1, must_change = true, temp_until = now() + make_interval(days => ${TEMP_DAYS}), updated_at = now()
+        where id = ${id}::bigint returning *`;
 
   async function update(req: Request, actor: MakerUser) {
     const body = await readBody(req);
@@ -351,6 +357,8 @@ export function makeUsers(deps: Deps) {
     if (has('dailyCredits')) change.dailyCredits = readLimit(body.dailyCredits);
     if (has('monthlyCredits')) change.monthlyCredits = readLimit(body.monthlyCredits);
     if (!Object.keys(change).length) throw new Refusal(400, '바꿀 것이 없어요.');
+    const temp = tempPassword();
+    const hash = change.role === 'admin' ? await hashPassword(temp, rounds) : '';
     return await db().begin(async (t: any) => {
       await t`select pg_advisory_xact_lock(727276)`;
       const [old] = await t`select * from maker.users where id = ${id}::bigint for update`;
@@ -365,21 +373,21 @@ export function makeUsers(deps: Deps) {
         const [{ n }] = await t`select count(*)::int as n from maker.users where role = 'admin' and active and id <> ${id}::bigint`;
         if (!n) throw new Refusal(409, '마지막 관리자는 중지하거나 관리자에서 뺄 수 없어요.');
       }
-      if (next.role === 'admin' && old.role !== 'admin' && old.pass === '') {
-        throw new Refusal(409, `${old.name} 님은 아직 비밀번호를 정하지 않았어요. 먼저 로그인해서 비밀번호를 정한 뒤에 관리자로 바꿔 주세요.`);
-      }
       if (next.login !== old.login) {
         const [other] = await t`select id from maker.users where login = ${next.login} and id <> ${id}::bigint`;
         if (other) throw new Refusal(409, TAKEN);
       }
       const bump = old.active && !next.active ? 1 : 0;   // 중지하면 이미 내준 통행증도 무효 — 다시 켜도 옛 통행증은 살아나지 않는다
-      const [row] = await t`
+      let [row] = await t`
         update maker.users set login = ${next.login}, name = ${next.name}, role = ${next.role}, active = ${next.active},
           accounts = string_to_array(${next.accounts.join(',')}::text, ','), daily_credits = ${next.daily}::numeric, monthly_credits = ${next.monthly}::numeric,
           ver = ver + ${bump}::int, updated_at = now()
         where id = ${id}::bigint returning *`;
-      await audit(t, actor.id, 'update', id, change);
-      return json(req, 200, { user: adminView(row) }, NO_STORE);
+      // 관리자로 올릴 때는 임시 비밀번호로 새로 시작한다 — 이름만 알고 먼저 비밀번호를 정한 다른 사람이 관리자가 되지 않게
+      const promoted = next.role === 'admin' && old.role !== 'admin';
+      if (promoted) [row] = await setPassword(t, id, hash);
+      await audit(t, actor.id, 'update', id, next.login !== old.login ? { ...change, oldLogin: old.login } : change);
+      return json(req, 200, { user: adminView(row), ...(promoted ? { tempPassword: temp } : {}) }, NO_STORE);
     });
   }
 
@@ -392,10 +400,8 @@ export function makeUsers(deps: Deps) {
       await t`select pg_advisory_xact_lock(727276)`;   // 그사이 관리자로 바뀌어 비밀번호 없는 관리자가 생기지 않게
       const [old] = await t`select * from maker.users where id = ${id}::bigint for update`;
       if (!old) throw new Refusal(404, '없는 사용자예요.');
-      const admin = old.role === 'admin', pass = admin ? hash : '';
-      const [row] = await t`
-        update maker.users set pass = ${pass}, ver = ver + 1, must_change = true, temp_until = now() + make_interval(days => ${TEMP_DAYS}), updated_at = now()
-        where id = ${id}::bigint returning *`;
+      const admin = old.role === 'admin';
+      const [row] = await setPassword(t, id, admin ? hash : '');
       await audit(t, actor.id, 'reset', id, {});
       return json(req, 200, { user: adminView(row), ...(admin ? { tempPassword: temp } : {}) }, NO_STORE);
     });
