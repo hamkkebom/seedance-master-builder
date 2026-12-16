@@ -3703,19 +3703,22 @@ const GEN_MAX = 45;
    시작할 때 영상 도구를 고르고 그 도구 형식으로 프롬프트를 쓴다. id·max 는 결과 탭의 VIDEO_MODELS 와 같아야 한다 (테스트로 묶음 — 탭 격리라 표는 따로 둔다).
    format: 쓰기 조각 이름 — seedance(지금 형식) · magi_2(지금은 Seedance 와 같은 글, 2026-11-30 결정) · happy_wan(공식 가이드 형식).
    고른 값은 이 브라우저에 남긴다 (없으면 Happy Wan — DEFAULT_TOOL). 노래 영상 맥락의 도구는 대화 스크립트가 곡마다 따로 정한다 */
+/* 늘어선 순서 = 화면 순서 — Happy Wan 이 맨 앞 (2026-12-16 사용자 결정 「Seedance 2.5 말고 Happy Wan이 앞으로」) */
 const VIDEO_TOOLS = Object.freeze([
+  Object.freeze({ id: 'happy_wan', name: 'Happy Wan', max: 45, format: 'happy_wan', hint: '45초까지' }),
   Object.freeze({ id: 'seedance_2_5', name: 'Seedance 2.5', max: 30, format: 'seedance', hint: '30초까지' }),
-  Object.freeze({ id: 'magi_2', name: 'MAGI-2', max: 30, format: 'magi_2', hint: '30초 · 1080p · 싸게' }),
-  Object.freeze({ id: 'happy_wan', name: 'Happy Wan', max: 45, format: 'happy_wan', hint: '45초까지' })
+  Object.freeze({ id: 'magi_2', name: 'MAGI-2', max: 30, format: 'magi_2', hint: '30초 · 1080p · 싸게' })
 ]);
 /* 두 뜻을 나눠 둔다:
    · DEFAULT_TOOL — 처음 쓰는 사람이 시작하는 도구. 2026-12-15 사용자 결정 「Happy Wan을 기본으로 해」 (기본값일 뿐 — 고른 값이 있으면 그것, 언제든 바꿀 수 있다)
    · LEGACY_TOOL — 도구 표시가 없는 글(예전 저장 작업·예전 편)과 Happy Wan 쓰기가 실패했을 때 대신 보이는 글의 형식. 그 글은 Seedance 형식이라 바꾸지 않는다 */
 const DEFAULT_TOOL = 'happy_wan';
 const LEGACY_TOOL = 'seedance_2_5';
-const VIDEO_TOOL_KEY = 'seedance.videoTool.v1';
+/* v2: Happy Wan 을 기본으로 바꾸기 전(v1)에 골라 둔 값은 읽지 않는다 — 예전에 한 번 고른 Seedance 가 남아 기본값이 안 보였다
+   (2026-12-16 사용자 지적 「기본으로 선택하라고 했는데 왜 선택이 안 되지」). 이제부터 고른 값은 다시 기억한다 */
+const VIDEO_TOOL_KEY = 'seedance.videoTool.v2';
 const toolKnown = id => VIDEO_TOOLS.some(tool => tool.id === id);
-const toolSpec = id => VIDEO_TOOLS.find(tool => tool.id === id) || VIDEO_TOOLS[0];
+const toolSpec = id => VIDEO_TOOLS.find(tool => tool.id === id) || VIDEO_TOOLS.find(tool => tool.id === LEGACY_TOOL);   // 모르는 id 는 예전 형식(Seedance)
 /* 같은 글을 쓰는 도구끼리 묶음 — Seedance·MAGI-2 는 같은 형식, Happy Wan 은 다른 형식 */
 const toolFormatGroup = id => (toolSpec(id || LEGACY_TOOL).format === 'happy_wan' ? 'happy_wan' : 'seedance');
 function readSavedTool() { try { const saved = localStorage.getItem(VIDEO_TOOL_KEY); return toolKnown(saved) ? saved : DEFAULT_TOOL; } catch (error) { return DEFAULT_TOOL; } }
@@ -18116,16 +18119,16 @@ function checkReady() {
    · max: 한 번에 만들 수 있는 길이(초) · fixedRes: 해상도 고정 · draft: 초안 있음 (Seedance 만 — 초안 확정도 Seedance)
    · feature / helperVersion: 이 모델을 아는 팀 영상 서버 표시 · PC 도우미 판. 예전 서버 · 도우미는 모르는 모델을 Seedance 로
      만들었다(값이 크게 다르다) → 아는 곳에서만 고르게 한다. 없으면 어디서나 */
-const VIDEO_MODELS = [
-  { id: 'seedance_2_5', name: 'Seedance 2.5', costId: 'hfCostSeedance', max: 30, draft: true },
-  { id: 'magi_2', name: 'MAGI-2', costId: 'hfCostMagi', max: 30, fixedRes: '1080p' },
+const VIDEO_MODELS = [   // 늘어선 순서 = 창의 선택지 순서 — Happy Wan 이 맨 앞 (2026-12-16 사용자 결정)
   { id: 'happy_wan', name: 'Happy Wan', costId: 'hfCostWan', labelId: 'hfModelWan', noteId: 'hfWanNote', max: 45,
     hint: '한 번에 45초까지 · 해상도 선택 · 초안 없음', feature: 'happy-wan', helperVersion: 8, prevDoubles: true, typedRefs: true, noNegative: true },   // prevDoubles: 앞 편 영상(video_references)을 붙이면 값이 두 배 (2026-12-08 견적)
+  { id: 'seedance_2_5', name: 'Seedance 2.5', costId: 'hfCostSeedance', max: 30, draft: true },
+  { id: 'magi_2', name: 'MAGI-2', costId: 'hfCostMagi', max: 30, fixedRes: '1080p' },
 ];
 /*   · typedRefs: 첨부를 종류별 순번으로 부른다 — 「图片1 / 视频1 / 音频1」(공식: Image 1 · Video 1 · Audio 1). 메이커의 「图 1」을 「图片1」로
      · noNegative: 네거티브 칸이 없다 (표시만 — 보낼 때 덧붙이는 것은 없다)
    (Happy Wan 공식 API 문서, 2026-12-08. 화면에 보이는 프롬프트는 그대로 두고 보낼 때만 바꾼다) */
-const DEFAULT_MODEL = VIDEO_MODELS[0];
+const DEFAULT_MODEL = VIDEO_MODELS.find(m => m.id === 'seedance_2_5');   // 초안 확정 · 모르는 id 의 기본 (맨 앞 줄이 아니다)
 function adaptPrompt(modelId, text) {
   const m = modelSpec(modelId);
   let out = String(text || '');
@@ -18152,6 +18155,8 @@ VIDEO_MODELS.forEach(m => {
     $('hfModels').appendChild(label);
   } catch (e) { console.warn('영상 모델 선택지를 만들지 못했어요', m.id, e); }
 });
+/* 창의 선택지를 표 순서대로 다시 늘어놓는다 (HTML 에 있던 Seedance · MAGI-2 뒤에 붙은 Happy Wan 을 맨 앞으로) */
+try { VIDEO_MODELS.forEach(m => { const input = document.querySelector(`input[name="hfModel"][value="${m.id}"]`); const label = input && input.closest('.hf-model'); if (label) $('hfModels').appendChild(label); }); } catch (e) { /* 순서는 덤 */ }
 /* 편으로 만들 때 가장 긴 편 — 그보다 짧게만 만드는 모델은 고르지 못한다 (노래 영상 45초 편: Seedance · MAGI-2 는 30초까지) */
 function longestPart() { return $('hfConfirm').dataset.mode === 'parts' && partsPlan ? Math.max(...partsPlan.parts.map(part => part.seconds)) : 0; }
 const modelFits = m => longestPart() <= m.max;
