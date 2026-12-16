@@ -164,7 +164,7 @@ export function createAuth({ authUrl, fetchImpl = globalThis.fetch, now = Date.n
     return 'valid';
   }
 
-  // 사람의 통행증: 늘 지금 묻는다 → { state, exp?, who?, user?, recheck? }
+  // 사람의 통행증: 늘 지금 묻는다 → { state, exp?, who?, user? }
   async function settleUser(key, token, exp, userId) {
     const test = selfTestFresh() ? null : ensureSelfTest();
     const verdict = await verify(token, exp, userId);
@@ -178,8 +178,7 @@ export function createAuth({ authUrl, fetchImpl = globalThis.fetch, now = Date.n
     if (verdict === 'unavailable' || trust !== 'ok') return { state: 'unavailable' };
     if (exp <= now()) return { state: 'expired' };
     keep(met, key, true, MAX_VALID);
-    // recheck: 돈이 나가기 직전에 한 번 더 묻는다
-    return { state: 'ok', exp, who: `u${userId}`, user: verdict, recheck: () => settleUser(key, token, exp, userId) };
+    return { state: 'ok', exp, who: `u${userId}`, user: verdict };
   }
 
   function remote(key, token, exp) {
@@ -209,15 +208,20 @@ export function createAuth({ authUrl, fetchImpl = globalThis.fetch, now = Date.n
     return { id, release, refused: bucket.refused };
   }
 
-  // recheck: 만들기를 띄우기 직전에 기억을 쓰지 않고 다시 묻는다 — 공용 비밀번호를 끈 뒤에는 줄에 서 있던 것도 띄우지 않게.
-  // 확인하지 못하면 예전처럼 기억한 답을 따른다 (Supabase 가 잠깐 안 된다고 만들기를 막지 않는다)
-  const accepted = (key, exp, token) => ({
-    state: 'ok', exp, who: key.slice(0, 8),
-    recheck: async () => {
-      const verdict = await remote(key, token, exp);
-      return verdict === 'invalid' || verdict === 'unsafe' ? { state: verdict } : accepted(key, exp, token);
-    },
-  });
+  // 만들기를 띄우기 직전에 (check 를 지난 통행증을) 기억을 쓰지 않고 다시 묻는다. 사람의 통행증은 중지 · 배정 · 한도를,
+  // 공용 통행증은 아직 켜져 있는지를 본다 — 공용 비밀번호를 끈 뒤에는 줄에 서 있던 것도 띄우지 않게.
+  // 공용 통행증은 확인하지 못하면 예전처럼 기억한 답을 따른다 (Supabase 가 잠깐 안 된다고 만들기를 막지 않는다)
+  async function recheck(token) {
+    const person = SHAPE_USER.exec(token);
+    if (person) return settleUser(sha256(token), token, Number(person[2]), person[1]);
+    const exp = Number(SHAPE.exec(token)[1]);
+    if (!teamLogin) return { state: 'invalid' };   // 꺼졌다고 이미 들었다
+    const verdict = await remote(sha256(token), token, exp);
+    if (exp <= now()) return { state: 'expired' };
+    return { state: verdict === 'invalid' || verdict === 'unsafe' ? verdict : 'ok' };
+  }
+
+  const accepted = (key, exp) => ({ state: 'ok', exp, who: key.slice(0, 8) });
 
   async function check(token, ip) {
     const person = typeof token === 'string' ? SHAPE_USER.exec(token) : null;
@@ -263,11 +267,11 @@ export function createAuth({ authUrl, fetchImpl = globalThis.fetch, now = Date.n
     let release = null;   // 이 확인이 예산을 썼을 때만 — 같은 통행증의 확인에 함께 기다리거나 60분 다시 확인은 쓰지도 돌려주지도 않는다
     if (hit) {
       const age = now() - hit.okAt;
-      if (age < t.authFreshMs) return accepted(key, exp, token);
+      if (age < t.authFreshMs) return accepted(key, exp);
       if (age < t.authStaleMs) {
         // 10분~60분: 바로 받고, 뒤에서 한 번 다시 묻는다 (틀림이면 지우고, 확인 못 하면 그대로 둔다)
         remote(key, token, exp).catch((e) => log.error('pass recheck failed', { reason: e && e.name }));
-        return accepted(key, exp, token);
+        return accepted(key, exp);
       }
     } else if (!flights.has(key)) {
       const spent = spend(ip);
@@ -283,7 +287,7 @@ export function createAuth({ authUrl, fetchImpl = globalThis.fetch, now = Date.n
     if (verdict === 'valid' && release) release();   // 아래에서 expired 로 답해도 「맞다」였으니 돌려준다
     if (verdict !== 'valid') return { state: verdict };
     if (exp <= now()) return { state: 'expired' };   // 기다리는 사이에 만료
-    return accepted(key, exp, token);
+    return accepted(key, exp);
   }
 
   const status = () => ({
@@ -292,5 +296,5 @@ export function createAuth({ authUrl, fetchImpl = globalThis.fetch, now = Date.n
     lastIssuerOkAt: lastIssuerOkAt || null,
   });
 
-  return { check, status };
+  return { check, recheck, status };
 }

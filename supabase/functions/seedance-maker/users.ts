@@ -1,18 +1,23 @@
 // 사람별 계정 — 로그인 · 통행증(mk2) · 관리자의 사용자 관리 (2026-12-16 사용자 결정)
 //
-//   POST /login            { id, password, newPassword? } → { token, expiresAt, gemini, user } | { mustChange: true } (임시 비밀번호 → newPassword 를 붙여 다시)
+//   POST /login            { id(이름), password?, newPassword? } → { token, expiresAt, gemini, user } | { mustChange: true, name } (비밀번호를 정할 차례 → newPassword 를 붙여 다시)
 //   GET  /login/options    → { teamLogin, setup }   setup = 아직 관리자가 없다
-//   POST /users/bootstrap  (Authorization: Bearer <관리자 비밀번호>) { id, name, password } → 첫 관리자. 활동 중인 관리자가 있으면 409
+//   POST /users/bootstrap  (Authorization: Bearer <관리자 비밀번호>) { name, password } → 첫 관리자. 활동 중인 관리자가 있으면 409
 //   GET  /users/list       (관리자 통행증) → { users, teamLogin }
-//   POST /users/add        { id, name, role?, accounts?, dailyCredits?, monthlyCredits? } → { user, tempPassword }
+//   POST /users/add        { name, role?, accounts?, dailyCredits?, monthlyCredits? } → { user, tempPassword? }
 //   POST /users/update     { id(번호), name?, role?, active?, accounts?, dailyCredits?, monthlyCredits? } → { user }
-//   POST /users/reset      { id(번호) } → { user, tempPassword }
+//   POST /users/reset      { id(번호) } → { user, tempPassword? }
 //   POST /users/team-login { enabled } → { teamLogin }
+//
+// 비밀번호 정하기 (2026-12-17 사용자 결정)
+//   · 로그인 아이디 = 관리자가 정해 준 이름(한글). 새로 더했거나 초기화한 사람은 비밀번호가 비어 있고(pass = ''),
+//     처음 이름으로 들어온 사람이 그 자리에서 비밀번호를 정한다. 7일 안에 정하지 않으면 닫히고, 관리자가 다시 초기화해야 열린다
+//   · 이름만 알면 먼저 정할 수 있다는 뜻이라, 권한이 큰 관리자 계정은 이 길로 열지 않는다 — 관리자는 임시 비밀번호를 받는다
 //
 // 지키는 것
 //   · 통행증 = mk2.<사용자 번호>.<세대>.<만료 ms>.<서명>. 서명이 맞아도 매번 DB 의 지금 상태(중지 · 세대)를 본다 → 바뀐 것이 바로 듣는다
 //   · 비밀번호는 소금 + PBKDF2 해시만 남긴다. 임시 비밀번호는 만든 답에 한 번만 나온다. 로그 · 기록에는 적지 않는다
-//   · 없는 아이디와 틀린 비밀번호는 같은 답 · 같은 계산량이다
+//   · 없는 이름와 틀린 비밀번호는 같은 답 · 같은 계산량이다
 //   · 마지막 관리자는 중지하거나 관리자에서 뺄 수 없다
 //
 // 이 파일은 Deno(Supabase)와 Node(시험) 둘 다에서 돈다 — 바깥 모듈을 불러오지 않고, 지울 수 있는 타입 표기만 쓴다
@@ -20,10 +25,10 @@
 export const HASH_ROUNDS = 600_000;
 const SESSION_MS = 12 * 3600_000;
 const LOCK_MIN = 15;
-const TEMP_DAYS = 7;   // 관리자가 준 임시 비밀번호의 기한
-const MAX_FAIL_PAIR = 5;        // 한 곳에서 한 아이디
-const MAX_FAIL_CLIENT = 20;     // 한 곳에서 모든 아이디 (사무실 하나가 주소 하나를 함께 쓴다)
-const MAX_FAIL_LOGIN = 20;      // 여러 곳에서 한 아이디 → 잠그지 않고 늦춘다 (잠그면 남이 그 사람을 못 들어오게 만들 수 있다)
+const TEMP_DAYS = 7;   // 첫 비밀번호를 정할 수 있는 (임시 비밀번호를 쓸 수 있는) 기한
+const MAX_FAIL_PAIR = 5;        // 한 곳에서 한 이름
+const MAX_FAIL_CLIENT = 20;     // 한 곳에서 모든 이름 (사무실 하나가 주소 하나를 함께 쓴다)
+const MAX_FAIL_LOGIN = 20;      // 여러 곳에서 한 이름 → 잠그지 않고 늦춘다 (잠그면 남이 그 사람을 못 들어오게 만들 수 있다)
 const SLOWDOWN_MS = 3000;
 const MAX_BODY = 8 * 1024;
 const LOGIN_RE = /^[a-z0-9가-힣][a-z0-9가-힣._-]{1,31}$/;
@@ -38,7 +43,7 @@ const unhex = (text: string) => Uint8Array.from((text.match(/../g) || []).map((h
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const bearerOf = (req: Request) => (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
 
-export const cleanLogin = (v: unknown) => (typeof v === 'string' ? v.normalize('NFC').trim().toLowerCase() : '');
+export const cleanLogin = (v: unknown) => (typeof v === 'string' ? v.normalize('NFC').replace(/\s+/g, '').toLowerCase() : '');
 
 async function derive(password: string, salt: Uint8Array, rounds: number) {
   const key = await crypto.subtle.importKey('raw', utf8.encode(password.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
@@ -92,8 +97,11 @@ const publicUser = (r: any): MakerUser => ({
   id: String(r.id), login: r.login, name: r.name, role: r.role, accounts: Array.isArray(r.accounts) ? r.accounts.map(String) : [],
   dailyCredits: limitOf(r.daily_credits), monthlyCredits: limitOf(r.monthly_credits),
 });
+// 비밀번호: set(정함) · waiting(첫 로그인을 기다림) · temp(임시 비밀번호) · expired(기한 지남 — 초기화해야 한다)
+const overdue = (r: any) => !!r.temp_until && new Date(r.temp_until).getTime() <= Date.now();
+const passState = (r: any) => (!r.must_change ? 'set' : overdue(r) ? 'expired' : r.pass === '' ? 'waiting' : 'temp');
 const adminView = (r: any) => ({
-  ...publicUser(r), active: !!r.active, mustChange: !!r.must_change,
+  ...publicUser(r), active: !!r.active, password: passState(r),
   createdAt: r.created_at ? new Date(r.created_at).getTime() : null, lastLoginAt: r.last_login_at ? new Date(r.last_login_at).getTime() : null,
 });
 
@@ -101,11 +109,13 @@ const adminView = (r: any) => ({
 const noTable = (e: unknown) => !!e && typeof e === 'object' && ((e as any).code === '42P01' || (e as any).code === '3F000');
 
 /* ---------- 관리자가 보낸 값 검사 ---------- */
+// 이름이 곧 로그인 아이디다 → { name: 보이는 이름, login: 견줄 때 쓰는 꼴(빈칸 없이 소문자로) }
 function readName(v: unknown) {
-  const name = typeof v === 'string' ? v.normalize('NFC').trim() : '';
-  if (!name || name.length > 40 || /[\u0000-\u001f\u007f]/.test(name)) throw new Refusal(400, '이름은 1~40자로 써 주세요.');
-  return name;
+  const login = cleanLogin(v);
+  if (!LOGIN_RE.test(login)) throw new Refusal(400, '이름은 2~32자의 한글·영문·숫자로 써 주세요.');
+  return { name: (v as string).normalize('NFC').replace(/\s+/g, ''), login };
 }
+const TAKEN = '이미 있는 이름이에요. 이름이 같은 사람은 「김민수2」처럼 다르게 써 주세요.';
 function readRole(v: unknown) {
   if (v !== 'user' && v !== 'admin') throw new Refusal(400, '역할이 올바르지 않아요.');
   return v;
@@ -128,7 +138,7 @@ export function makeUsers(deps: Deps) {
   const { db, json } = deps;
   const rounds = deps.rounds || HASH_ROUNDS;
   const sleep = deps.sleep || ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const dummy = `pbkdf2-sha256$${rounds}$${hex(random(16))}$${hex(random(32))}`;   // 없는 아이디일 때 견줄 것 — 맞을 수 없다
+  const dummy = `pbkdf2-sha256$${rounds}$${hex(random(16))}$${hex(random(32))}`;   // 없는 이름일 때 견줄 것 — 맞을 수 없다
 
   const no = (req: Request, status: number, error: string, more: Record<string, unknown> = {}, headers: Record<string, string> = {}) =>
     json(req, status, { error, ...more }, { ...NO_STORE, ...headers });
@@ -147,21 +157,21 @@ export function makeUsers(deps: Deps) {
   function weak(password: string, login: string) {
     if (password.length < 8) return '새 비밀번호는 8자 이상으로 정해 주세요.';
     if (password.length > 128) return '새 비밀번호가 너무 길어요 (128자까지).';
-    if (cleanLogin(password) === login) return '아이디와 다른 비밀번호로 정해 주세요.';
+    if (cleanLogin(password) === login) return '이름과 다른 비밀번호로 정해 주세요.';
     if (/^(.)\1+$/.test(password)) return '같은 글자만 되풀이한 비밀번호는 쓸 수 없어요.';
     // 공용 · 관리자 비밀번호와 같은지는 견주지 않는다 — 「같아서 안 돼요」가 그 값을 맞혀 보는 길이 된다 (잠금도 걸리지 않는다)
     return '';
   }
 
-  let teamLoginSeen: boolean | null = null;   // 마지막으로 읽은 값 — DB 가 잠깐 안 될 때만 쓴다 (공용 로그인의 AI 호출까지 같이 멈추지 않게)
+  let teamLoginSeen: { on: boolean; at: number } | null = null;   // 마지막으로 읽은 값 — DB 가 잠깐 안 될 때 5분까지만 쓴다 (공용 로그인의 AI 호출까지 같이 멈추지 않게)
   async function teamLoginOn(): Promise<boolean> {
     try {
       const [row] = await db()`select team_login from maker.user_settings where id = 1`;
-      teamLoginSeen = !row || row.team_login !== false;
-      return teamLoginSeen;
+      teamLoginSeen = { on: !row || row.team_login !== false, at: Date.now() };
+      return teamLoginSeen.on;
     } catch (e) {
       if (noTable(e)) return true;
-      if (teamLoginSeen !== null) return teamLoginSeen;
+      if (teamLoginSeen && Date.now() - teamLoginSeen.at < 300_000) return teamLoginSeen.on;
       throw e;
     }
   }
@@ -204,7 +214,7 @@ export function makeUsers(deps: Deps) {
     const loginId = cleanLogin(body.id);
     const password = typeof body.password === 'string' ? body.password.slice(0, 256) : '';
     const wanted = typeof body.newPassword === 'string' ? body.newPassword : '';
-    if (!loginId || !password) return no(req, 400, '아이디와 비밀번호를 넣어 주세요.');
+    if (!loginId) return no(req, 400, '이름을 넣어 주세요.');
     const who = `user:${await deps.clientId(req)}`;
     const mark = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', utf8.encode(`maker-login|${loginId}`)))).slice(0, 16);
     const pair = `${who}:${mark}`;
@@ -228,27 +238,31 @@ export function makeUsers(deps: Deps) {
     const [user] = await db()`
       select id, login, name, pass, role, active, ver, must_change, temp_until, accounts, daily_credits, monthly_credits
       from maker.users where login = ${loginId}`;
-    const ok = await checkPassword(password, user ? user.pass : dummy);   // 없는 아이디도 같은 만큼 계산한다
+    // 새로 더했거나 초기화한 사람: 비밀번호가 아직 없다 → 무엇을 넣었든 새 비밀번호를 정하게 한다
+    const first = !!user && user.active && user.pass === '';
+    const ok = first || await checkPassword(password, user && user.pass ? user.pass : dummy);   // 없는 이름도 같은 만큼 계산한다
     if (!user || !ok) {
+      if (!password) return no(req, 401, '비밀번호를 넣어 주세요. 이름만으로는 처음이거나 초기화한 사람만 들어올 수 있어요.', { code: 'need_password' });
       const left = Math.max(0, MAX_FAIL_PAIR - gate.mine - 1);
-      return no(req, 401, left ? `아이디나 비밀번호가 맞지 않습니다 (${left}번 더 틀리면 잠시 잠깁니다).` : '아이디나 비밀번호가 맞지 않습니다. 잠시 잠깁니다.');
+      return no(req, 401, left ? `이름이나 비밀번호가 맞지 않습니다 (${left}번 더 틀리면 잠시 잠깁니다).` : '이름이나 비밀번호가 맞지 않습니다. 잠시 잠깁니다.');
     }
     await db()`update maker.login_attempts set ok = true where id = ${gate.attempt}`;
     if (!user.active) return no(req, 403, '중지된 계정이에요. 관리자에게 물어봐 주세요.', { code: 'stopped' });
-    if (user.must_change && user.temp_until && new Date(user.temp_until).getTime() <= Date.now()) {
-      return no(req, 403, `임시 비밀번호의 기한(${TEMP_DAYS}일)이 지났어요. 관리자에게 재설정을 부탁해 주세요.`, { code: 'temp_expired' });
+    if (user.must_change && overdue(user)) {
+      return no(req, 403, `비밀번호를 정할 수 있는 기한(${TEMP_DAYS}일)이 지났어요. 관리자에게 비밀번호 초기화를 부탁해 주세요.`, { code: 'temp_expired' });
     }
 
     let row = user;
     if (wanted) {
-      const why = weak(wanted, loginId) || (wanted.normalize('NFC') === password.normalize('NFC') ? '지금 비밀번호와 다른 비밀번호로 정해 주세요.' : '');
+      const why = weak(wanted, loginId) || (!first && wanted.normalize('NFC') === password.normalize('NFC') ? '지금 비밀번호와 다른 비밀번호로 정해 주세요.' : '');
       if (why) return no(req, 400, why, { code: 'weak_password' });
       const pass = await hashPassword(wanted, rounds);
-      // 그사이 관리자가 바꿨으면(세대가 다르면) 덮지 않는다
+      // 그사이 관리자가 바꿨거나 다른 사람이 먼저 정했으면(세대가 다르면) 덮지 않는다
       [row] = await db()`
         update maker.users set pass = ${pass}, ver = ver + 1, must_change = false, updated_at = now()
         where id = ${user.id} and ver = ${user.ver} and active returning *`;
       if (!row) return no(req, 409, '그사이 계정이 바뀌었어요. 다시 로그인해 주세요.');
+      if (first) await audit(db(), String(user.id), 'first_password', user.id, {});   // 본인이 아닌 사람이 먼저 정했는지 나중에 볼 수 있게
     } else if (user.must_change) {
       return json(req, 200, { mustChange: true, name: user.name }, NO_STORE);
     }
@@ -272,17 +286,11 @@ export function makeUsers(deps: Deps) {
     insert into maker.admin_audit (actor, action, target, detail)
     values (${actor}::bigint, ${action}, ${target === null ? null : String(target)}::bigint, ${JSON.stringify(detail)}::text::jsonb)`;
 
-  function freshLogin(v: unknown) {
-    const id = cleanLogin(v);
-    if (!LOGIN_RE.test(id)) throw new Refusal(400, '아이디는 2~32자의 영문·숫자·한글과 . _ - 만 쓸 수 있어요.');
-    return id;
-  }
-
   async function bootstrap(req: Request) {
     const denied = await deps.rootCheck(req);
     if (denied) return denied;
     const body = await readBody(req);
-    const loginId = freshLogin(body.id), name = readName(body.name);
+    const { login: loginId, name } = readName(body.name);
     const password = typeof body.password === 'string' ? body.password : '';
     // 여기까지 온 사람은 관리자 비밀번호를 이미 아니, 여기서는 견줘도 새는 것이 없다
     const shared = password === deps.env('MAKER_PASSWORD') || password === deps.env('MAKER_ADMIN_PASSWORD');
@@ -296,7 +304,7 @@ export function makeUsers(deps: Deps) {
       const [row] = await t`
         insert into maker.users (login, name, pass, role, must_change) values (${loginId}, ${name}, ${pass}, 'admin', false)
         on conflict (login) do nothing returning *`;
-      if (!row) throw new Refusal(409, '이미 있는 아이디예요.');
+      if (!row) throw new Refusal(409, TAKEN);
       await audit(t, null, 'bootstrap', row.id, { login: loginId });
       return json(req, 200, { user: adminView(row) }, NO_STORE);
     });
@@ -304,27 +312,27 @@ export function makeUsers(deps: Deps) {
 
   async function list(req: Request) {
     const rows = await db()`
-      select id, login, name, role, active, must_change, accounts, daily_credits, monthly_credits, created_at, last_login_at
+      select id, login, name, pass, role, active, must_change, temp_until, accounts, daily_credits, monthly_credits, created_at, last_login_at
       from maker.users order by active desc, login`;
     return json(req, 200, { users: rows.map(adminView), teamLogin: await teamLoginOn() }, NO_STORE);
   }
 
   async function add(req: Request, actor: MakerUser) {
     const body = await readBody(req);
-    const loginId = freshLogin(body.id), name = readName(body.name);
+    const { login: loginId, name } = readName(body.name);
     const role = body.role === undefined ? 'user' : readRole(body.role);
     const accounts = body.accounts === undefined ? [] : readAccounts(body.accounts);
     const daily = readLimit(body.dailyCredits), monthly = readLimit(body.monthlyCredits);
-    const temp = tempPassword();
-    const pass = await hashPassword(temp, rounds);
+    const temp = role === 'admin' ? tempPassword() : '';
+    const pass = temp ? await hashPassword(temp, rounds) : '';
     return await db().begin(async (t: any) => {
       const [row] = await t`
         insert into maker.users (login, name, pass, role, accounts, daily_credits, monthly_credits, temp_until)
         values (${loginId}, ${name}, ${pass}, ${role}, string_to_array(${accounts.join(',')}::text, ','), ${daily}::numeric, ${monthly}::numeric, now() + make_interval(days => ${TEMP_DAYS}))
         on conflict (login) do nothing returning *`;
-      if (!row) throw new Refusal(409, '이미 있는 아이디예요.');
+      if (!row) throw new Refusal(409, TAKEN);
       await audit(t, actor.id, 'add', row.id, { login: loginId, role, accounts, dailyCredits: daily, monthlyCredits: monthly });
-      return json(req, 200, { user: adminView(row), tempPassword: temp }, NO_STORE);
+      return json(req, 200, { user: adminView(row), ...(temp ? { tempPassword: temp } : {}) }, NO_STORE);
     });
   }
 
@@ -333,7 +341,7 @@ export function makeUsers(deps: Deps) {
     const id = readUserId(body.id);
     const has = (key: string) => Object.hasOwn(body, key);
     const change: Record<string, unknown> = {};
-    if (has('name')) change.name = readName(body.name);
+    if (has('name')) change.name = readName(body.name).name;
     if (has('role')) change.role = readRole(body.role);
     if (has('active')) {
       if (typeof body.active !== 'boolean') throw new Refusal(400, '중지 값이 올바르지 않아요.');
@@ -348,7 +356,7 @@ export function makeUsers(deps: Deps) {
       const [old] = await t`select * from maker.users where id = ${id}::bigint for update`;
       if (!old) throw new Refusal(404, '없는 사용자예요.');
       const next = {
-        name: change.name ?? old.name, role: change.role ?? old.role, active: change.active ?? old.active,
+        name: (change.name ?? old.name) as string, login: change.name ? cleanLogin(change.name) : old.login, role: change.role ?? old.role, active: change.active ?? old.active,
         accounts: (change.accounts ?? old.accounts) as string[],
         daily: has('dailyCredits') ? change.dailyCredits : old.daily_credits,
         monthly: has('monthlyCredits') ? change.monthlyCredits : old.monthly_credits,
@@ -357,9 +365,16 @@ export function makeUsers(deps: Deps) {
         const [{ n }] = await t`select count(*)::int as n from maker.users where role = 'admin' and active and id <> ${id}::bigint`;
         if (!n) throw new Refusal(409, '마지막 관리자는 중지하거나 관리자에서 뺄 수 없어요.');
       }
+      if (next.role === 'admin' && old.role !== 'admin' && old.pass === '') {
+        throw new Refusal(409, `${old.name} 님은 아직 비밀번호를 정하지 않았어요. 먼저 로그인해서 비밀번호를 정한 뒤에 관리자로 바꿔 주세요.`);
+      }
+      if (next.login !== old.login) {
+        const [other] = await t`select id from maker.users where login = ${next.login} and id <> ${id}::bigint`;
+        if (other) throw new Refusal(409, TAKEN);
+      }
       const bump = old.active && !next.active ? 1 : 0;   // 중지하면 이미 내준 통행증도 무효 — 다시 켜도 옛 통행증은 살아나지 않는다
       const [row] = await t`
-        update maker.users set name = ${next.name}, role = ${next.role}, active = ${next.active},
+        update maker.users set login = ${next.login}, name = ${next.name}, role = ${next.role}, active = ${next.active},
           accounts = string_to_array(${next.accounts.join(',')}::text, ','), daily_credits = ${next.daily}::numeric, monthly_credits = ${next.monthly}::numeric,
           ver = ver + ${bump}::int, updated_at = now()
         where id = ${id}::bigint returning *`;
@@ -372,14 +387,17 @@ export function makeUsers(deps: Deps) {
     const body = await readBody(req);
     const id = readUserId(body.id);
     const temp = tempPassword();
-    const pass = await hashPassword(temp, rounds);
+    const hash = await hashPassword(temp, rounds);
     return await db().begin(async (t: any) => {
+      await t`select pg_advisory_xact_lock(727276)`;   // 그사이 관리자로 바뀌어 비밀번호 없는 관리자가 생기지 않게
+      const [old] = await t`select * from maker.users where id = ${id}::bigint for update`;
+      if (!old) throw new Refusal(404, '없는 사용자예요.');
+      const admin = old.role === 'admin', pass = admin ? hash : '';
       const [row] = await t`
         update maker.users set pass = ${pass}, ver = ver + 1, must_change = true, temp_until = now() + make_interval(days => ${TEMP_DAYS}), updated_at = now()
         where id = ${id}::bigint returning *`;
-      if (!row) throw new Refusal(404, '없는 사용자예요.');
       await audit(t, actor.id, 'reset', id, {});
-      return json(req, 200, { user: adminView(row), tempPassword: temp }, NO_STORE);
+      return json(req, 200, { user: adminView(row), ...(admin ? { tempPassword: temp } : {}) }, NO_STORE);
     });
   }
 
@@ -387,6 +405,7 @@ export function makeUsers(deps: Deps) {
     const body = await readBody(req);
     if (typeof body.enabled !== 'boolean') throw new Refusal(400, '켤지 끌지 정해 주세요.');
     const on = body.enabled;
+    teamLoginSeen = null;   // 바꾸는 중 — 옛 값으로 들이지 않는다
     return await db().begin(async (t: any) => {
       await t`insert into maker.user_settings (id, team_login) values (1, ${on}) on conflict (id) do update set team_login = excluded.team_login`;
       await audit(t, actor.id, 'team_login', null, { enabled: on });

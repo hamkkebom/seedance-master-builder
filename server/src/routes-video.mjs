@@ -611,7 +611,7 @@ async function startCreate(ctx, call, plan, track) {
   // 오늘 한도가 이미 찼으면 본문을 읽지 않고 거절. 단, 이미 접수한 요청 번호는 표가 답한다(그 요청의 결과 · 접수 중 · 먼저 확인) —
   // 마지막 자리를 쓴 요청을 다시 보냈는데 「한도를 다 썼어요」라고 하면 접수된 것을 모른다. 본문 열쇠는 본문을 읽어야 알 수 있어 그대로 둔다
   // 사람의 통행증은 고른 계정마다 따로 본다 — 계정을 바꿔 다시 누른 것은 다른 만들기다
-  const who = call.user ? `${call.who}@${ctx.slot.id}` : call.who;
+  const who = call.user ? `${call.who}@${ctx.slot.hash || ctx.slot.id}` : call.who;
   const named = call.requestId ? ctx.replay.keyFor({ who, route: plan.route, requestId: call.requestId }) : null;
   if (!(named && ctx.replay.has(named))) {
     plan.room(ctx, 0);

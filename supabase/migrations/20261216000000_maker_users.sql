@@ -3,14 +3,14 @@
 -- 공개 API(PostgREST)에 드러나지 않게 maker 스키마에 두고 권한을 뺀다.
 create table if not exists maker.users (
   id bigint generated always as identity primary key,
-  login text not null unique,                       -- 아이디 (소문자로 맞춘 것)
+  login text not null unique,                       -- 로그인할 때 쓰는 이름 (빈칸 없이, 영문은 소문자로)
   name text not null default '',
-  pass text not null,                               -- pbkdf2-sha256$<횟수>$<소금 hex>$<해시 hex>
+  pass text not null,                               -- pbkdf2-sha256$<횟수>$<소금 hex>$<해시 hex> · '' = 아직 없음 (첫 로그인 때 본인이 정한다)
   role text not null default 'user' check (role in ('user', 'admin')),
   active boolean not null default true,             -- false = 중지
   ver int not null default 1,                       -- 통행증 세대. 올리면 이미 내준 통행증이 모두 무효 (중지 · 비밀번호 바꿈)
-  must_change boolean not null default true,        -- 관리자가 준 임시 비밀번호 → 첫 로그인 때 바꿔야 한다
-  temp_until timestamptz,                           -- 임시 비밀번호의 기한 (지나면 관리자가 다시 재설정해야 한다)
+  must_change boolean not null default true,        -- 다음 로그인 때 비밀번호를 정해야 한다
+  temp_until timestamptz,                           -- 비밀번호를 정할 수 있는 기한 (지나면 관리자가 다시 초기화해야 한다)
   accounts text[] not null default '{}',            -- 쓸 수 있는 힉스필드 계정의 꼬리표 (이메일 sha256 앞 16자). 비었으면 아무것도 못 만든다
   daily_credits numeric check (daily_credits >= 0),       -- 하루 크레딧 한도 (null = 없음)
   monthly_credits numeric check (monthly_credits >= 0),   -- 한 달 크레딧 한도 (null = 없음)

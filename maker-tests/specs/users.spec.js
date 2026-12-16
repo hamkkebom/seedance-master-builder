@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { blockNetwork, collectErrors, MAKER_FILE, chooseSeedance } from './helpers.js';
 
-/* 사람별 계정: 아이디로 로그인 · 첫 비밀번호 정하기 · 배정된 Higgsfield 계정만 보이고 그 계정으로 만들기 · 관리자 화면.
+/* 사람별 계정: 이름으로 로그인 · 첫 비밀번호 정하기 · 배정된 Higgsfield 계정만 보이고 그 계정으로 만들기 · 관리자 화면.
    권한은 서버가 정한다 (server/test/users.test.mjs · supabase/test/users.test.mjs) — 여기서는 화면이 서버의 답을 제대로 쓰는지 본다.
    진짜 서버는 부르지 않는다 (가짜 응답) */
 const SRV = 'https://video-server-production-48af057e.up.railway.app';
@@ -26,7 +26,7 @@ async function world(page, opts = {}) {
       { id: '2', login: 'minsu', name: '김민수', password: 'minsu-pass-1', role: 'user', active: true, ver: 1, accounts: [TAG1, TAG2], dailyCredits: 100, monthlyCredits: null }
     ]
   };
-  const view = u => ({ id: u.id, login: u.login, name: u.name, role: u.role, active: u.active, mustChange: !!u.mustChange, accounts: u.accounts, dailyCredits: u.dailyCredits, monthlyCredits: u.monthlyCredits, lastLoginAt: null });
+  const view = u => ({ id: u.id, login: u.login, name: u.name, role: u.role, active: u.active, password: u.mustChange ? (u.password ? 'temp' : 'waiting') : 'set', accounts: u.accounts, dailyCredits: u.dailyCredits, monthlyCredits: u.monthlyCredits, lastLoginAt: null });
   const byToken = t => w.people.find(u => u.active && tokenOf(u) === t);
   const reply = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -37,8 +37,9 @@ async function world(page, opts = {}) {
     if (path === '/login/options') return reply(route, { teamLogin: w.teamLogin, setup: w.setup });
     if (path === '/login') {
       w.logins.push(body);
-      const u = w.people.find(x => x.login === body.id && x.password === body.password);
-      if (!u) return reply(route, { error: '아이디나 비밀번호가 맞지 않습니다 (4번 더 틀리면 잠시 잠깁니다).' }, 401);
+      const u = w.people.find(x => x.login === body.id && (!x.password || x.password === body.password));
+      if (!u && !body.password) return reply(route, { error: '비밀번호를 넣어 주세요. 이름만으로는 처음이거나 초기화한 사람만 들어올 수 있어요.', code: 'need_password' }, 401);
+      if (!u) return reply(route, { error: '이름이나 비밀번호가 맞지 않습니다 (4번 더 틀리면 잠시 잠깁니다).' }, 401);
       if (!u.active) return reply(route, { error: '중지된 계정이에요. 관리자에게 물어봐 주세요.', code: 'stopped' }, 403);
       if (u.mustChange && !body.newPassword) return reply(route, { mustChange: true, name: u.name });
       if (body.newPassword) { u.password = body.newPassword; u.mustChange = false; u.ver += 1; }
@@ -47,7 +48,7 @@ async function world(page, opts = {}) {
     if (path === '/users/bootstrap') {
       if (auth !== 'root-secret') return reply(route, { error: '관리자 비밀번호가 맞지 않습니다.' }, 401);
       w.setup = false;
-      w.people.push({ id: '5', login: body.id, name: body.name, password: body.password, role: 'admin', active: true, ver: 1, accounts: [], dailyCredits: null, monthlyCredits: null });
+      w.people.push({ id: '5', login: body.name, name: body.name, password: body.password, role: 'admin', active: true, ver: 1, accounts: [], dailyCredits: null, monthlyCredits: null });
       return reply(route, { user: {} });
     }
     if (path.startsWith('/users/')) {
@@ -57,13 +58,13 @@ async function world(page, opts = {}) {
       w.changes.push({ path, body });
       if (path === '/users/team-login') { w.teamLogin = body.enabled; return reply(route, { teamLogin: w.teamLogin }); }
       if (path === '/users/add') {
-        if (w.people.some(u => u.login === body.id)) return reply(route, { error: '이미 있는 아이디예요.' }, 409);
-        const u = { id: String(w.people.length + 10), login: body.id, name: body.name, password: 'temp-aaaa-bbbb', role: body.role, active: true, ver: 1, mustChange: true, accounts: body.accounts, dailyCredits: body.dailyCredits, monthlyCredits: body.monthlyCredits };
+        if (w.people.some(u => u.login === body.name)) return reply(route, { error: '이미 있는 이름이에요.' }, 409);
+        const u = { id: String(w.people.length + 10), login: body.name, name: body.name, password: body.role === 'admin' ? 'temp-aaaa-bbbb' : '', role: body.role, active: true, ver: 1, mustChange: true, accounts: body.accounts, dailyCredits: body.dailyCredits, monthlyCredits: body.monthlyCredits };
         w.people.push(u);
-        return reply(route, { user: view(u), tempPassword: u.password });
+        return reply(route, { user: view(u), ...(u.password ? { tempPassword: u.password } : {}) });
       }
       const u = w.people.find(x => x.id === body.id);
-      if (path === '/users/reset') { Object.assign(u, { password: 'temp-cccc-dddd', mustChange: true, ver: u.ver + 1 }); return reply(route, { user: view(u), tempPassword: u.password }); }
+      if (path === '/users/reset') { Object.assign(u, { password: u.role === 'admin' ? 'temp-cccc-dddd' : '', mustChange: true, ver: u.ver + 1 }); return reply(route, { user: view(u), ...(u.password ? { tempPassword: u.password } : {}) }); }
       const { id, ...change } = body;
       Object.assign(u, change);
       return reply(route, { user: view(u) });
@@ -129,7 +130,7 @@ const openAdmin = async page => {
   await expect(page.locator('#admGrid')).toBeVisible();
 };
 
-test('아이디로 로그인: 틀리면 안내, 맞으면 이름이 보이고 새로고침해도 이어진다. 비밀번호는 브라우저에 남지 않는다', async ({ page }) => {
+test('이름으로 로그인: 틀리면 안내, 맞으면 이름이 보이고 새로고침해도 이어진다. 비밀번호는 브라우저에 남지 않는다', async ({ page }) => {
   const errors = collectErrors(page);
   await blockNetwork(page);
   const w = await world(page);
@@ -138,7 +139,10 @@ test('아이디로 로그인: 틀리면 안내, 맞으면 이름이 보이고 �
   await expect(page.locator('#keyGate input:visible')).toHaveCount(2);
   await expect(page.locator('#keyGate')).not.toContainText('내 키');
   await page.click('#gateGo');
-  await expect(page.locator('#gateMsg')).toContainText('아이디를 넣어');
+  await expect(page.locator('#gateMsg')).toContainText('이름을 넣어');
+  await login(page, 'minsu', '');
+  await expect(page.locator('#gateMsg')).toContainText('비밀번호를 넣어 주세요');
+  await expect(page.locator('#gatePw')).toBeFocused();
   await login(page, 'minsu', 'wrong');
   await expect(page.locator('#gateMsg')).toContainText('4번 더 틀리면');
   await login(page, 'minsu', 'minsu-pass-1');
@@ -159,25 +163,40 @@ test('아이디로 로그인: 틀리면 안내, 맞으면 이름이 보이고 �
   await expect(page.locator('#aiApiKey')).toBeHidden();   // 펼쳐도 키 칸과 관리자 단추는 없다
   await expect(page.locator('#upGeminiKey')).toBeHidden();
   await expect(page.locator('#acAdminBtn')).toBeHidden();
-  expect(w.logins).toHaveLength(2);
+  expect(w.logins).toHaveLength(3);
   expect(errors).toEqual([]);
 });
 
-test('임시 비밀번호로 처음 들어오면 새 비밀번호를 정해야 한다', async ({ page }) => {
+test('처음이면 이름만 쓰고 들어와 「비밀번호는 무엇으로 하시겠습니까?」에서 정한다', async ({ page }) => {
   await blockNetwork(page);
   const w = await world(page);
-  Object.assign(w.people[1], { password: 'temp-1234-5678', mustChange: true });
+  Object.assign(w.people[1], { login: '김민수', password: '', mustChange: true });
   await open(page);
-  await login(page, 'minsu', 'temp-1234-5678');
-  await expect(page.locator('#gateSub')).toContainText('앞으로 쓸 비밀번호');
+  await expect(page.locator('#gateHint')).toContainText('처음이면 이름만');
+  await login(page, '김민수', '');
+  await expect(page.locator('#gateSub')).toHaveText('김민수 님, 비밀번호는 무엇으로 하시겠습니까?');
   await expect(page.locator('#gatePw')).toBeHidden();
+  await expect(page.locator('#gateNew')).toBeFocused();
   await page.fill('#gateNew', 'short'); await page.click('#gateGo');
   await expect(page.locator('#gateMsg')).toContainText('8자 이상');
   await page.fill('#gateNew', 'my-new-pass-1'); await page.fill('#gateNew2', 'my-new-pass-2'); await page.click('#gateGo');
   await expect(page.locator('#gateMsg')).toContainText('서로 달라요');
   await page.fill('#gateNew2', 'my-new-pass-1'); await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
-  expect(w.logins.at(-1)).toEqual({ id: 'minsu', password: 'temp-1234-5678', newPassword: 'my-new-pass-1' });
+  expect(w.logins.at(-1)).toEqual({ id: '김민수', password: '', newPassword: 'my-new-pass-1' });
+});
+
+test('비밀번호를 정하는 사이 다른 곳에서 먼저 정했으면 처음 화면으로 돌아가 까닭을 보여 준다', async ({ page }) => {
+  await blockNetwork(page);
+  const w = await world(page);
+  Object.assign(w.people[1], { password: '', mustChange: true });
+  await open(page);
+  await login(page, 'minsu', '');
+  await expect(page.locator('#gateNew')).toBeVisible();
+  Object.assign(w.people[1], { password: 'someone-else-1', mustChange: false });
+  await page.fill('#gateNew', 'my-new-pass-1'); await page.fill('#gateNew2', 'my-new-pass-1'); await page.click('#gateGo');
+  await expect(page.locator('#gatePw')).toBeVisible();
+  await expect(page.locator('#gateMsg')).toContainText('비밀번호를 넣어 주세요');
 });
 
 test('공용 비밀번호는 켜져 있을 때만 나오고, 처음 관리자 만들기는 관리자가 없을 때만 나온다', async ({ page }) => {
@@ -192,14 +211,14 @@ test('공용 비밀번호는 켜져 있을 때만 나오고, 처음 관리자 �
   await page.reload();
   await expect(page.locator('#gateTeam')).toBeVisible();
   await page.click('#gateSetup');
-  await page.fill('#gateRoot', 'wrong'); await page.fill('#gateId', 'boss2'); await page.fill('#gateName', '새 관리자');
+  await page.fill('#gateRoot', 'wrong'); await page.fill('#gateId', '새관리자');
   await page.fill('#gateNew', 'boss-pass-22'); await page.fill('#gateNew2', 'boss-pass-22');
   await page.click('#gateGo');
   await expect(page.locator('#gateMsg')).toContainText('관리자 비밀번호가 맞지 않습니다');
   await page.fill('#gateRoot', 'root-secret');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
-  await expect(page.locator('#aiConnectState')).toContainText('새 관리자 님');
+  await expect(page.locator('#aiConnectState')).toContainText('새관리자 님');
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('root-secret');
 });
 
@@ -271,7 +290,7 @@ const blank = (page, name) => page.locator('#admGrid tr.new').last().getByLabel(
 const paste = (locator, text) => locator.evaluate((n, t) => { const d = new DataTransfer(); d.setData('text/plain', t); n.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, text);
 const people = list => list.map(([login, name, more], i) => ({ id: String(i + 1), login, name, password: `${login}-pass-1`, role: 'user', active: true, ver: 1, accounts: [], dailyCredits: null, monthlyCredits: null, ...more }));
 
-test('관리자 화면: 표에서 바로 고치고 한 번에 저장한다 — 바뀐 것만 보내고, 새 사람의 임시 비밀번호는 닫을 때까지만 보인다', async ({ page }) => {
+test('관리자 화면: 표에서 바로 고치고 한 번에 저장한다 — 바뀐 것만 보내고, 비밀번호는 초기화할 수 있고, 관리자의 임시 비밀번호는 닫을 때까지만 보인다', async ({ page }) => {
   const errors = collectErrors(page);
   const w = await start(page, {}, ['boss', 'boss-pass-1']);
   w.people[1].accounts = [TAG1, GONE];
@@ -281,27 +300,28 @@ test('관리자 화면: 표에서 바로 고치고 한 번에 저장한다 — �
   await expect(page.locator('tr[data-user=minsu]')).toContainText('45');   // 이번 달 사용
 
   // 맨 아래 빈 줄에 쓰면 새 사람이 되고, 빈 줄이 또 생긴다
-  await blank(page, /아이디/).fill('jiyu');
+  await blank(page, '새 사람 이름').fill('<img src=x onerror=__xss=1>');
   await expect(page.locator('#admGrid tr.new')).toHaveCount(2);
   const jiyu = page.locator('#admGrid tr.new').first();
-  await jiyu.getByLabel('새 사람 이름').fill('<img src=x onerror=window.__xss=1>');
+  await expect(jiyu).toContainText('첫 로그인 때 본인이 정해요');
   await jiyu.getByLabel(/2번 tw/).check();
   await jiyu.getByLabel(/하루 한도/).fill('50');
   await cell(page, 'minsu', /2번 tw/).check();
   await cell(page, 'minsu', /한 달 한도/).fill('1,000');
   await expect(page.locator('#admSave')).toHaveText('💾 변경 저장 (2명)');
-  await expect(page.locator('#admGrid td.changed')).toHaveCount(6);
+  await expect(page.locator('#admGrid td.changed')).toHaveCount(5);
   expect(w.changes).toEqual([]);   // 저장 전에는 아무것도 보내지 않는다
   await page.click('#admSave');
   await expect(page.locator('#admMsg')).toContainText('2명을 저장했어요');
   expect(w.changes).toEqual([
     { path: '/users/update', body: { id: '2', monthlyCredits: 1000, accounts: [TAG1, TAG2, GONE] } },
-    { path: '/users/add', body: { id: 'jiyu', name: '<img src=x onerror=window.__xss=1>', role: 'user', accounts: [TAG2], dailyCredits: 50, monthlyCredits: null } }
+    { path: '/users/add', body: { name: '<img src=x onerror=__xss=1>', role: 'user', accounts: [TAG2], dailyCredits: 50, monthlyCredits: null } }
   ]);
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
-  await expect(page.locator('#admTemp')).toContainText('temp-aaaa-bbbb');
+  await expect(page.locator('#admTemp')).toHaveCount(0);   // 보통 사람은 임시 비밀번호가 없다
+  await expect(page.locator('#admMsg')).toContainText('이름으로 로그인해서 비밀번호를 정하면');
+  await expect(page.locator('#admGrid')).toContainText('첫 로그인을 기다려요');
   await page.click('#admRefresh');
-  await expect(page.locator('#admTemp')).toBeVisible();
   await expect(page.locator('#admSave')).toBeDisabled();
 
   // 중지는 한 번 더 묻는다
@@ -315,7 +335,16 @@ test('관리자 화면: 표에서 바로 고치고 한 번에 저장한다 — �
   await expect(page.locator('#admMsg')).toContainText('1명을 저장했어요');
   expect(w.changes.at(-1).body).toEqual({ id: '2', active: false });
   await page.locator('tr[data-user=minsu] [data-act=reset]').click();
-  await expect(page.locator('#admTemp')).toContainText('temp-cccc-dddd');
+  await expect(page.locator('#admMsg')).toContainText('김민수 님의 비밀번호를 초기화했어요');
+  await expect(page.locator('tr[data-user=minsu]')).toContainText('첫 로그인을 기다려요');
+  // 관리자만 임시 비밀번호를 받는다
+  await blank(page, '새 사람 이름').fill('박관리');
+  await page.locator('#admGrid tr.new').first().getByLabel('새 사람 역할').selectOption('admin');
+  await page.click('#admSave');
+  await expect(page.locator('#admTemp')).toContainText('박관리');
+  await expect(page.locator('#admTemp')).toContainText('temp-aaaa-bbbb');
+  await page.click('#admRefresh');
+  await expect(page.locator('#admTemp')).toBeVisible();
 
   await page.click('#admClose');
   await expect(page.locator('#admin')).toBeHidden();
@@ -328,7 +357,7 @@ test('관리자 화면: 표에서 바로 고치고 한 번에 저장한다 — �
 test('관리자 표: 엑셀에서 복사한 칸을 붙여 넣으면 여러 사람이 한 번에 채워진다. 틀린 칸이 있으면 아무것도 보내지 않는다', async ({ page }) => {
   const w = await start(page, {}, ['boss', 'boss-pass-1']);
   await openAdmin(page);
-  await paste(blank(page, /아이디/), 'jiyu\t박지유\t사용자\t\tO\t\t100\t2000\r\nhana\t이하나\t관리자\t\t\tO\tabc\t\r\n');
+  await paste(blank(page, '새 사람 이름'), '박지유\t사용자\t\tO\t\t100\t2000\r\n이하나\t관리자\t\t\tO\tabc\t\r\n');
   await expect(page.locator('#admGrid tr.new')).toHaveCount(3);
   await page.click('#admSave');
   await expect(page.locator('#admMsg')).toContainText('빨간 칸을 고쳐 주세요');
@@ -338,11 +367,10 @@ test('관리자 표: 엑셀에서 복사한 칸을 붙여 넣으면 여러 사�
   await page.click('#admSave');
   await expect(page.locator('#admMsg')).toContainText('2명을 저장했어요');
   expect(w.changes.map(c => c.body)).toEqual([
-    { id: 'jiyu', name: '박지유', role: 'user', accounts: [TAG1], dailyCredits: 100, monthlyCredits: 2000 },
-    { id: 'hana', name: '이하나', role: 'admin', accounts: [TAG2], dailyCredits: null, monthlyCredits: null }
+    { name: '박지유', role: 'user', accounts: [TAG1], dailyCredits: 100, monthlyCredits: 2000 },
+    { name: '이하나', role: 'admin', accounts: [TAG2], dailyCredits: null, monthlyCredits: null }
   ]);
-  await expect(page.locator('#admTemp code')).toHaveCount(2);
-  await expect(page.locator('#admTemp')).toContainText('모두 복사');
+  await expect(page.locator('#admTemp code')).toHaveCount(1);
 });
 
 test('관리자 표: 위아래 칸 옮기기 · 칸 되돌리기 · 찾기 · 정렬 · 한꺼번에 배정 · 엑셀로 받기', async ({ page }) => {
@@ -358,25 +386,25 @@ test('관리자 표: 위아래 칸 옮기기 · 칸 되돌리기 · 찾기 · �
   await expect(cell(page, 'minsu', /하루 한도/)).toHaveValue('');
   await expect(page.locator('#admSave')).toHaveText('💾 변경 저장 (1명)');
 
-  await page.fill('#admFind', 'hana');
+  await page.fill('#admFind', '하나');
   await expect(page.locator('tr[data-user=minsu]')).toBeHidden();
   await page.getByRole('button', { name: /^1번 on/ }).click();   // 보이는 사람만
   await page.fill('#admFind', '');
   await expect(cell(page, 'hana', /1번 on/)).toBeChecked();
   await expect(cell(page, 'minsu', /1번 on/)).not.toBeChecked();
 
-  await page.getByRole('button', { name: '아이디', exact: true }).click();
+  await page.getByRole('button', { name: '이름', exact: true }).click();
   const order = () => page.locator('#admGrid tr[data-user]').evaluateAll(rows => rows.map(r => r.dataset.user));
-  expect(await order()).toEqual(['boss', 'hana', 'jiyu', 'minsu']);
-  await page.getByRole('button', { name: '아이디 ▲' }).click();
-  expect(await order()).toEqual(['minsu', 'jiyu', 'hana', 'boss']);
+  expect(await order()).toEqual(['jiyu', 'boss', 'minsu', 'hana']);
+  await page.getByRole('button', { name: '이름 ▲' }).click();
+  expect(await order()).toEqual(['hana', 'minsu', 'boss', 'jiyu']);
   await expect(cell(page, 'hana', /1번 on/)).toBeChecked();   // 정렬해도 고친 것이 남는다
 
   const [file] = await Promise.all([page.waitForEvent('download'), page.click('#admSheet')]);
   const text = readFileSync(await file.path(), 'utf8');
   expect(text.charCodeAt(0)).toBe(0xFEFF);
-  expect(text).toContain('"hana","이하나","사용자","사용 중","O"');
-  expect(text).toContain(`"jiyu","'=박지유"`);   // 엑셀이 수식으로 읽지 않게
+  expect(text).toContain('"이하나","사용자","사용 중","O"');
+  expect(text).toContain(`"'=박지유"`);   // 엑셀이 수식으로 읽지 않게
 
   // 저장하지 않고 닫으려 하면 묻는다
   page.once('dialog', d => d.dismiss());
@@ -392,12 +420,11 @@ test('관리자 표: 일부만 저장되면 나머지 고침은 남고 까닭이
   const w = await start(page, {}, ['boss', 'boss-pass-1']);
   await openAdmin(page);
   await cell(page, 'minsu', '김민수 이름').fill('김민수2');
-  await blank(page, /아이디/).fill('boss');
-  await page.locator('#admGrid tr.new').first().getByLabel('새 사람 이름').fill('겹친 아이디');
+  await blank(page, '새 사람 이름').fill('boss');
   await page.click('#admSave');
   await expect(page.locator('#admMsg')).toContainText('1명을 저장했고 1명은 저장하지 못했어요');
-  await expect(page.locator('#admMsg')).toContainText('이미 있는 아이디예요');
-  await expect(page.locator('#admGrid tr.new').first().getByLabel(/아이디/)).toHaveValue('boss');
+  await expect(page.locator('#admMsg')).toContainText('이미 있는 이름이에요');
+  await expect(page.locator('#admGrid tr.new').first().getByLabel('새 사람 이름')).toHaveValue('boss');
   await expect(page.locator('#admSave')).toHaveText('💾 변경 저장 (1명)');
   expect(w.people[1].name).toBe('김민수2');
 });
@@ -411,6 +438,12 @@ test('다른 사람이 「다시 로그인」으로 들어오면 앞 사람의 �
   await again('boss', 'boss-pass-1');
   expect(await page.evaluate(() => window.__out)).toBe(1);
   await expect(page.locator('#acAdminBtn')).not.toHaveAttribute('hidden', '');
+  // 로그아웃한 뒤 다른 사람이 공용으로 일하다가 자기 이름으로 옮겨 오면, 그 사람의 작업은 지우지 않는다
+  await page.evaluate(() => window.SeedanceGate.logout());
+  expect(await page.evaluate(() => window.__out)).toBe(2);
+  await login(page, 'minsu', 'minsu-pass-1');
+  await expect(page.locator('#keyGate')).toBeHidden();
+  expect(await page.evaluate(() => window.__out)).toBe(2);
 });
 
 test('관리자 화면: 공용 비밀번호를 끄면 영상 서버도 바로 알게 하고, 사용 기록은 누가 · 어느 계정인지 보인다', async ({ page }) => {
@@ -422,7 +455,7 @@ test('관리자 화면: 공용 비밀번호를 끄면 영상 서버도 바로 �
   await expect(page.locator('#admTeam')).toContainText('꺼져 있음');
   expect(w.calls.findIndex(c => c.path === '/health')).toBeGreaterThan(w.calls.findIndex(c => c.path === '/users/team-login'));
   await page.click('#admTabUsage');
-  await expect(page.locator('#admTotals')).toContainText('김민수 (minsu)');
+  await expect(page.locator('#admTotals')).toContainText('김민수');
   await expect(page.locator('#admTotals')).toContainText('1번 on***@example.com');
   await expect(page.locator('#admTotals')).toContainText('공용 로그인');
   await expect(page.locator('#admRows')).toContainText('확인 못 함');

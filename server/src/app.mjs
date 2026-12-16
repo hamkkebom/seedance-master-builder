@@ -408,7 +408,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   /* ---------- 요청 하나 ---------- */
-  function makeCall(req, target, pass, startedAt) {
+  function makeCall(req, target, pass, token, startedAt) {
     const client = headerText(req, 'x-maker-client');
     const requestId = headerText(req, 'x-request-id');
     const rid = headerText(req, 'x-railway-request-id');
@@ -416,7 +416,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       query: target.query,
       who: pass.who,
       user: pass.user || null,        // 사람의 통행증일 때만 { id, login, admin, accounts, dailyCredits, monthlyCredits }
-      recheck: pass.recheck || null,  // 만들기를 띄우기 직전에 배정 · 중지를 한 번 더 묻는다
+      recheck: () => auth.recheck(token),  // 만들기를 띄우기 직전에 배정 · 중지를 한 번 더 묻는다
       wantedAccount: headerText(req, 'x-maker-account'),
       canUse: (slot) => !pass.user || accounts.canUse(pass.user, slot),
       clientTag: ID_HEADER.test(client) ? createHash('sha256').update(client).digest('hex').slice(0, 8) : '',   // 값 그대로는 두지 않는다
@@ -486,7 +486,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       const blocked = gateOf(route.gate, slot);
       if (blocked) { refuse(fail(blocked)); return; }
       // 8. 처리
-      call = makeCall(req, target, pass, startedAt);
+      call = makeCall(req, target, pass, token, startedAt);
       const out = await route.run(slot.ctx, call);
       if (out.file) { sendFile(req, res, cors, out.file); return; }
       send(req, res, cors, out.status || 200, out.body, { onFinish: out.onFinish });

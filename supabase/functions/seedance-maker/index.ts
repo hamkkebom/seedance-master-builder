@@ -160,7 +160,7 @@ async function login(req: Request) {
   if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) {
     return json(req, 503, { error: '서버 설정이 아직 끝나지 않았습니다 (MAKER_PASSWORD·DEEPSEEK_API_KEY 비밀 값 필요).' });
   }
-  if (!(await users.teamLoginOn())) return json(req, 403, { error: '공용 비밀번호 로그인은 끝났어요. 내 아이디와 비밀번호로 로그인해 주세요.', code: 'team_login_off' });
+  if (!(await users.teamLoginOn())) return json(req, 403, { error: '공용 비밀번호 로그인은 끝났어요. 내 이름과 비밀번호로 로그인해 주세요.', code: 'team_login_off' });
   const password = typeof body.password === 'string' ? body.password : '';
   const who = await clientId(req);
   const expected = await sha256(env('MAKER_PASSWORD'));
