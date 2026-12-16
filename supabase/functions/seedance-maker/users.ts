@@ -72,6 +72,7 @@ type Deps = {
   sign: (text: string) => Promise<string>;            // 통행증 서명 (hex 64자)
   sameText: (a: string, b: string) => boolean;
   teamTokenExp: (token: string) => Promise<number>;   // 공용 비밀번호 통행증(mk1)이면 만료 시각, 아니면 0 (서명 · 만료만 본다)
+  rootCheck: (req: Request) => Promise<Response | null>;   // MAKER_ADMIN_PASSWORD 확인 — 맞으면 null. convo.ts 의 확인과 잠금(여러 곳에서 나눠 틀려도 모두 합쳐 잠근다)을 같이 쓴다
   rounds?: number;
   sleep?: (ms: number) => Promise<void>;
 };
@@ -204,10 +205,11 @@ export function makeUsers(deps: Deps) {
     return { exp, user: publicUser(row), teamLogin: row.team_login !== false };
   }
 
-  // 마스터가 처음 들어올 때만 쓴다. 약하거나 공용 비밀번호와 같으면 열쇠로 치지 않는다 (convo.ts 의 조건과 같다)
-  function isRoot(password: string) {
-    const root = deps.env('MAKER_ADMIN_PASSWORD');
-    return root.length >= 12 && root !== deps.env('MAKER_PASSWORD') && deps.sameText(password, root);
+  // 마스터가 처음 들어올 때만 쓴다
+  async function rootState(req: Request, password: string): Promise<'ok' | 'no' | 'locked'> {
+    if (!/^[\x21-\x7E]+$/.test(password)) return 'no';   // 머리말에 실을 수 없는 글자 — 맞을 수 없다
+    const denied = await deps.rootCheck(new Request(req.url, { headers: { ...Object.fromEntries(req.headers), authorization: `Bearer ${password}` } }));
+    return !denied ? 'ok' : denied.status === 429 ? 'locked' : 'no';
   }
 
   /* ---------- 로그인 ---------- */
@@ -243,7 +245,9 @@ export function makeUsers(deps: Deps) {
     // 새로 더했거나 초기화한 사람: 비밀번호가 아직 없다 → 무엇을 넣었든 새 비밀번호를 정하게 한다
     const unset = !!user && user.active && user.pass === '' && user.must_change;
     const first = unset && user.role !== 'master';
-    const ok = first || (unset && isRoot(password)) || await checkPassword(password, user && user.pass ? user.pass : dummy);   // 없는 이름도 같은 만큼 계산한다
+    const root = unset && !first ? await rootState(req, password) : 'no';
+    if (root === 'locked') return no(req, 429, '비밀번호를 여러 번 틀려 잠겼습니다. 15분~1시간 뒤에 다시 시도하세요.', {}, { 'Retry-After': '900' });
+    const ok = first || root === 'ok' || await checkPassword(password, user && user.pass ? user.pass : dummy);   // 없는 이름도 같은 만큼 계산한다
     if (!user || !ok) {
       if (!password) return no(req, 401, '비밀번호를 넣어 주세요. 이름만으로는 처음이거나 초기화한 사람만 들어올 수 있어요.', { code: 'need_password' });
       const left = Math.max(0, MAX_FAIL_PAIR - gate.mine - 1);
@@ -352,9 +356,10 @@ export function makeUsers(deps: Deps) {
     const body = await readBody(req);
     const id = readUserId(body.id);
     return await db().begin(async (t: any) => {
-      // 비밀번호를 비운다 → 다음 로그인 때 본인이 정한다. 옛 통행증은 무효가 된다
+      // 비밀번호를 비운다 → 다음 로그인 때 본인이 정한다. 옛 통행증은 무효가 된다. 마스터는 이름만으로 열리지 않으니 기한이 없다
       const [row] = await t`
-        update maker.users set pass = '', ver = ver + 1, must_change = true, temp_until = now() + make_interval(days => ${TEMP_DAYS}), updated_at = now()
+        update maker.users set pass = '', ver = ver + 1, must_change = true, updated_at = now(),
+          temp_until = case when role = 'master' then null else now() + make_interval(days => ${TEMP_DAYS}) end
         where id = ${id}::bigint returning *`;
       if (!row) throw new Refusal(404, '없는 사용자예요.');
       await audit(t, actor.id, 'reset', id, {});

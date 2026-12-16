@@ -578,6 +578,7 @@ const users = makeUsers({
   db, json, env, clientId, teamTokenExp,
   sign: async (text: string) => hex(new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(), enc.encode(text)))),
   sameText: (a: string, b: string) => sameBytes(enc.encode(a), enc.encode(b)),
+  rootCheck: (req: Request) => convo.admin(req),
 });
 
 Deno.serve(async (req) => {

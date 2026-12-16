@@ -426,8 +426,8 @@
 
 1. **데이터베이스 표 만들기.** `supabase/migrations/20261216000000_maker_users.sql` 을 Supabase 에 적용해요. 새 표 세 개만 만들고, 있던 표와 기록은 건드리지 않아요.
 2. **Supabase 함수 배포.** [4-1](#4-1-supabase-함수)대로 해요. 파일은 `index.ts` · `convo.ts` · `users.ts` 세 개예요. Verify JWT 는 꺼진 채여야 해요.
-   확인: `https://<프로젝트 ref>.supabase.co/functions/v1/seedance-maker/login/options` → `{"teamLogin":true,"setup":true}`.
-   Secrets 에 `MAKER_ADMIN_PASSWORD` 가 없으면 이때 직접 넣어요 (대화 기록 보기에도 쓰는 값이에요. 12자 이상, `MAKER_PASSWORD` 와 다르게). `MAKER_PASSWORD` 는 그대로 둬요.
+   확인: `https://<프로젝트 ref>.supabase.co/functions/v1/seedance-maker/login/options` → `{"teamLogin":true}`.
+   Secrets 에 `MAKER_ADMIN_PASSWORD` 가 없으면 이때 직접 넣어요 (대화 기록 보기에도 쓰는 값이에요. 영문 · 숫자 · 기호로 빈칸 없이 12자 이상, `MAKER_PASSWORD` 와 다르게). `MAKER_PASSWORD` 는 그대로 둬요.
 3. **PR 을 `main` 에 합치기.** 메이커 화면과 Railway 서버가 저절로 배포돼요. Railway 에 새로 넣을 변수는 없어요.
    확인: `https://<서버 주소>/health` 의 `features` 에 `user-accounts` 가 있어요.
 4. **마스터 만들기.** Supabase SQL Editor 에서 `<이름>` 자리에 마스터의 이름을 빈칸 없이 넣어 실행해요 (영문은 `login` 쪽만 소문자로).
@@ -454,7 +454,7 @@
 Supabase SQL Editor 에서 실행해요. 그다음 4번처럼 이름과 `MAKER_ADMIN_PASSWORD` 값으로 로그인해서 새로 정해요.
 
 ```sql
-update maker.users set pass = '', must_change = true, temp_until = null, ver = ver + 1 where role = 'master';
+update maker.users set pass = '', active = true, must_change = true, temp_until = null, ver = ver + 1 where role = 'master';
 ```
 
 #### 알아 둘 것

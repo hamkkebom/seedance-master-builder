@@ -38,7 +38,7 @@ async function world(page, opts = {}) {
     if (path === '/login') {
       w.logins.push(body);
       if (!('id' in body)) return reply(route, { token: `mk1.${Date.now() + 3600000}.${'a'.repeat(64)}`, expiresAt: Date.now() + 3600000, gemini: true });
-      const u = w.people.find(x => x.login === body.id && (!x.password || x.password === body.password));
+      const u = w.people.find(x => x.login === body.id && (x.password ? x.password === body.password : x.role !== 'master' || body.password === 'server-root-pass'));
       if (!u && !body.password) return reply(route, { error: '비밀번호를 넣어 주세요. 이름만으로는 처음이거나 초기화한 사람만 들어올 수 있어요.', code: 'need_password' }, 401);
       if (!u) return reply(route, { error: '이름이나 비밀번호가 맞지 않습니다 (4번 더 틀리면 잠시 잠깁니다).' }, 401);
       if (!u.active) return reply(route, { error: '중지된 계정이에요. 마스터에게 물어봐 주세요.', code: 'stopped' }, 403);
@@ -179,6 +179,21 @@ test('처음이면 이름만 쓰고 들어와 「비밀번호는 무엇으로 �
   await page.fill('#gateNew2', 'my-new-pass-1'); await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
   expect(w.logins.at(-1)).toEqual({ id: '김민수', password: '', newPassword: 'my-new-pass-1' });
+});
+
+test('마스터의 첫 로그인: 이름만으로는 안 되고, 서버의 관리자 비밀번호를 함께 넣어야 비밀번호를 정한다', async ({ page }) => {
+  await blockNetwork(page);
+  const w = await world(page);
+  Object.assign(w.people[0], { login: '홍길동', name: '홍길동', password: '', mustChange: true });
+  await open(page);
+  await login(page, '홍길동', '');
+  await expect(page.locator('#gateMsg')).toContainText('비밀번호를 넣어 주세요');
+  await login(page, '홍길동', 'server-root-pass');
+  await expect(page.locator('#gateSub')).toHaveText('홍길동 님, 비밀번호는 무엇으로 하시겠습니까?');
+  await page.fill('#gateNew', 'my-new-pass-1'); await page.fill('#gateNew2', 'my-new-pass-1'); await page.click('#gateGo');
+  await expect(page.locator('#keyGate')).toBeHidden();
+  await openAdmin(page);
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain('server-root-pass');
 });
 
 test('비밀번호를 정하는 사이 다른 곳에서 먼저 정했으면 처음 화면으로 돌아가 까닭을 보여 준다', async ({ page }) => {

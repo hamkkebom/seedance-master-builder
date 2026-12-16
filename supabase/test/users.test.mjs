@@ -8,6 +8,7 @@ import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { checkPassword, hashPassword, HASH_ROUNDS, makeUsers } from '../functions/seedance-maker/users.ts';
+import { makeConvo } from '../functions/seedance-maker/convo.ts';
 
 const TAG_A = 'a'.repeat(16), TAG_B = 'b'.repeat(16);
 const ROOT = 'root-password-for-test';
@@ -25,7 +26,7 @@ function fakeDb() {
   const add = (fields) => {
     if (users.some((u) => u.login === fields.login)) return [];
     const row = {
-      id: users.length + 1, role: 'user', active: true, ver: 1, must_change: true, accounts: [], daily_credits: null, monthly_credits: null,
+      id: users.length + 1, role: 'trainee', active: true, ver: 1, must_change: true, accounts: [], daily_credits: null, monthly_credits: null,
       created_at: new Date(), last_login_at: null, ...fields,
     };
     users.push(row);
@@ -53,7 +54,7 @@ function fakeDb() {
     if (text.includes('from maker.users where id = ?')) return copy(users.find((u) => String(u.id) === v[0])).map((u) => ({ ...u, ...settings }));
     if (text.includes('from maker.users where login = ?') && !text.includes('id <> ?')) return copy(users.find((u) => u.login === v[0]));
     if (text.includes('from maker.users order by')) return users.map((u) => ({ ...u }));
-    if (is('insert into maker.users (login, name, pass, role) values')) return add({ login: v[0], name: v[1], pass: '', role: 'master' });
+    if (is('insert into maker.users (login, name, pass, role) values')) { if (users.some((u) => u.role === 'master')) throw Object.assign(new Error('unique'), { code: '23505' }); return add({ login: v[0], name: v[1], pass: '', role: 'master' }); }
     if (is('insert into maker.users')) return add({ login: v[0], name: v[1], pass: '', role: v[2], accounts: split(v[3]), daily_credits: num(v[4]), monthly_credits: num(v[5]), temp_until: days(v[6]) });
     if (text.includes('from maker.users where login = ? and id <> ?')) return copy(users.find((u) => u.login === v[0] && String(u.id) !== v[1]));
     const row = users.find((u) => String(u.id) === String(text.includes('set pass = ?, ver = ver + 1, must_change = false') ? v[1] : v[v.length - 1]));
@@ -64,7 +65,7 @@ function fakeDb() {
     }
     if (is("update maker.users set pass = '', ver = ver + 1, must_change = true")) {
       if (!row) return [];
-      Object.assign(row, { pass: '', ver: row.ver + 1, must_change: true, temp_until: days(v[0]) });
+      Object.assign(row, { pass: '', ver: row.ver + 1, must_change: true, temp_until: row.role === 'master' ? null : days(v[0]) });
       return copy(row);
     }
     if (is('update maker.users set last_login_at')) { row.last_login_at = new Date(); return []; }
@@ -114,7 +115,7 @@ async function realDb() {
 async function setup(over = {}) {
   const db = process.env.MAKER_TEST_PGLITE ? await realDb() : fakeDb();
   const envs = { MAKER_PASSWORD: 'team-password', MAKER_ADMIN_PASSWORD: ROOT, DEEPSEEK_API_KEY: 'k', GEMINI_API_KEY: 'g', ...over };
-  const slept = [];
+  const slept = [], roots = [];
   const where = { client: 'office' };
   const json = (_req, status, body, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...extra } });
   const users = makeUsers({
@@ -123,6 +124,8 @@ async function setup(over = {}) {
     sign: async (text) => createHmac('sha256', KEY).update(text).digest('hex'),
     sameText: (a, b) => a === b,
     teamTokenExp: async (token) => (token === 'team-pass' ? Date.now() + 1000 : 0),
+    // 잠금과 조건은 convo.ts 의 것 (convo.test.mjs 가 본다) — 여기서는 그 답을 따르는지만
+    rootCheck: async (req) => { if (where.convo) return where.convo.admin(req); roots.push(req.headers.get('authorization')); return where.rootLocked ? json(req, 429, {}) : req.headers.get('authorization') === `Bearer ${envs.MAKER_ADMIN_PASSWORD}` ? null : json(req, 401, {}); },
     rounds: 1000, sleep: async (ms) => { slept.push(ms); },
   });
   const open = async (res) => ({ status: res.status, headers: res.headers, body: await res.json() });
@@ -130,7 +133,7 @@ async function setup(over = {}) {
     method, headers: auth ? { authorization: `Bearer ${auth}` } : {}, body: body === undefined ? undefined : JSON.stringify(body),
   }), rest));
   const login = async (body) => open(await users.login(new Request('https://x.test/login', { method: 'POST' }), body));
-  return { db, users, call, login, slept, where, options: async () => open(await users.options(new Request('https://x.test/login/options'))) };
+  return { db, users, call, login, slept, roots, where, options: async () => open(await users.options(new Request('https://x.test/login/options'))) };
 }
 
 // 마스터 한 명(README 5-2 처럼 데이터베이스에서 만든다)과 그 통행증
@@ -178,12 +181,39 @@ test('마스터: 웹으로는 만들 수 없고, 처음에는 이름과 서버�
   assert.equal((await s.login({ id: 'boss', password: FIRST })).status, 200);
 });
 
-test('마스터: 관리자 비밀번호가 없거나, 짧거나, 공용 비밀번호와 같으면 열쇠가 되지 않는다', async () => {
-  for (const root of ['', 'short', 'team-password']) {
-    const s = await setup({ MAKER_ADMIN_PASSWORD: root });
-    await seedMaster(s);
-    assert.equal((await s.login({ id: 'boss', password: root, newPassword: NEXT })).status, 401, root);
-  }
+test('마스터의 첫 로그인은 대화 기록과 같은 잠금을 쓴다: 잠기면 맞는 값도 막히고, 비밀번호를 정한 뒤와 다른 사람에게는 쓰지 않는다', async () => {
+  const s = await setup();
+  await seedMaster(s);
+  s.where.rootLocked = true;
+  const locked = await s.login({ id: 'boss', password: ROOT, newPassword: FIRST });
+  assert.deepEqual([locked.status, locked.body.token], [429, undefined]);
+  s.where.rootLocked = false;
+  for (const password of ['', '한글비밀번호입니다요', 'a b']) assert.equal((await s.login({ id: 'boss', password, newPassword: NEXT })).status, 401, password);
+  assert.equal(s.roots.length, 1, '맞을 수 없는 글자는 묻지도 않는다');
+  s.where.client = 'home';
+  assert.equal((await s.login({ id: 'boss', password: ROOT, newPassword: FIRST })).status, 200);
+  const asked = s.roots.length;
+  await s.login({ id: 'boss', password: ROOT });
+  await s.login({ id: 'nobody', password: ROOT });
+  assert.equal(s.roots.length, asked);
+});
+
+test('마스터의 첫 로그인: 여러 곳에서 나눠 맞혀 봐도 모두 합쳐 잠긴다 (진짜 DB · 진짜 convo.ts)', { skip: !process.env.MAKER_TEST_PGLITE }, async () => {
+  const s = await setup();
+  await seedMaster(s);
+  const sha256 = async (text) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  s.where.convo = makeConvo({
+    db: () => s.db.sql, env: (name) => ({ MAKER_PASSWORD: 'team-password', MAKER_ADMIN_PASSWORD: ROOT })[name] || '',
+    json: (req, status, body) => new Response(JSON.stringify(body), { status }), clientId: async () => s.where.client, sha256,
+    sameBytes: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]), noTable: () => false, badPass: async () => null,
+  });
+  const seen = [];
+  for (let i = 0; i < 21; i++) { s.where.client = `ip-${i}`; seen.push((await s.login({ id: 'boss', password: `wrong-guess-${i}`, newPassword: NEXT })).status); }
+  assert.deepEqual([...new Set(seen.slice(0, 20)), seen[20]], [401, 429]);
+  s.where.client = 'other';
+  assert.equal((await s.login({ id: 'boss', password: ROOT, newPassword: NEXT })).status, 429, '잠긴 동안에는 맞아도 알려 주지 않는다');
+  await s.db.sql`delete from maker.login_attempts`;
+  assert.equal((await s.login({ id: 'boss', password: ROOT, newPassword: NEXT })).status, 200);
 });
 
 test('마스터: 다른 사람은 마스터가 될 수 없고, 마스터는 중지하거나 팀을 바꿀 수 없다. 초기화하면 다시 관리자 비밀번호가 있어야 한다', async () => {
@@ -197,11 +227,11 @@ test('마스터: 다른 사람은 마스터가 될 수 없고, 마스터는 중�
   assert.equal((await s.admin('POST', 'update', { id, active: false })).status, 409);
   assert.equal((await s.admin('POST', 'update', { id, role: 'staff' })).status, 409);
   assert.equal((await s.admin('POST', 'update', { id, accounts: [TAG_A] })).status, 200, '자기 배정은 할 수 있다');
-  assert.equal((await s.admin('POST', 'reset', { id })).status, 200);
+  assert.equal((await s.admin('POST', 'reset', { id })).body.user.password, 'waiting');
   assert.equal(await s.users.passOf(s.boss), null);
   assert.equal((await s.login({ id: 'boss', newPassword: NEXT })).status, 401, '이름만으로는 안 된다');
   assert.equal((await s.login({ id: 'boss', password: ROOT, newPassword: NEXT })).status, 200);
-  if (process.env.MAKER_TEST_PGLITE) await assert.rejects(seedMaster(s, 'Boss2'), { code: '23505' }, '데이터베이스에서도 마스터는 한 사람뿐이다');
+  await assert.rejects(seedMaster(s, 'Boss2'), { code: '23505' }, '데이터베이스에서도 마스터는 한 사람뿐이다');
 });
 
 test('첫 로그인: 이름만으로 들어와 비밀번호를 정한다. 정한 뒤에는 이름만으로 못 들어온다', async () => {

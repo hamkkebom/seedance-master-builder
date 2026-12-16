@@ -20816,7 +20816,7 @@ AITabs.register({
           tr.appendChild(td);
           if (c.kind === 'show') { td.textContent = c.show(r); g.cells.push({ td }); return; }
           if (c.key === 'state' && isNew(r)) { g.cells.push({ td }); return; }
-          if (c.kind === 'pick' && r.base.role === 'master') { td.className = 'fixed'; td.textContent = c.key === 'role' ? '⭐ 마스터' : '사용 중'; g.cells.push({ td }); return; }   // 마스터의 팀 · 상태는 바꿀 수 없다
+          if (c.kind === 'pick' && r.base.role === 'master') { td.className = 'fixed'; td.textContent = c.key === 'role' ? '⭐ 마스터' : r.base.state === 'on' ? '사용 중' : '⛔ 중지'; g.cells.push({ td }); return; }   // 마스터의 팀 · 상태는 바꿀 수 없다
           let input;
           if (c.kind === 'pick') { input = el('select'); c.choices.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; input.appendChild(o); }); }
           else { input = el('input'); input.type = c.kind === 'check' ? 'checkbox' : 'text'; input.autocomplete = 'off'; }
@@ -20848,7 +20848,7 @@ AITabs.register({
           g.cells.forEach(c => { if (!c.input) return; c.td.classList.toggle('changed', c.key in g.r.edit); const bad = badCell(g.r, c.key); c.td.classList.toggle('bad', bad); c.input.setAttribute('aria-invalid', String(bad)); });
           g.tr.classList.toggle('off', valueOf(g.r, 'state') === 'off');
           g.tr.classList.toggle('none', !isNew(g.r) && !cols.some(c => c.kind === 'check' && valueOf(g.r, c.key)));
-          g.tr.hidden = !isNew(g.r) && ((!!find && !g.r.user.name.toLowerCase().includes(find.toLowerCase())) || (!!team && g.r.base.role !== team));
+          g.tr.hidden = !isNew(g.r) && !g.tr.querySelector('td.bad') && ((!!find && !g.r.user.name.toLowerCase().includes(find.toLowerCase())) || (!!team && g.r.base.role !== team));
         });
         const n = countChanges();
         save.textContent = n ? `💾 변경 저장 (${n}명)` : '💾 변경 저장'; save.disabled = undo.disabled = !n;
@@ -20907,7 +20907,7 @@ AITabs.register({
         const rows = grid.map(g => g.r).filter(touched);
         if (!rows.length || saving) return;
         const bad = grid.find(g => g.cells.some(c => c.input && badCell(g.r, c.key)));
-        if (bad) { bad.tr.hidden = false; bad.cells.find(c => c.input && badCell(bad.r, c.key)).input.focus(); say('빨간 칸을 고쳐 주세요. 이름은 꼭 있어야 하고, 한도는 0 이상의 숫자예요 (비우면 한도 없음).', true); return; }
+        if (bad) { bad.cells.find(c => c.input && badCell(bad.r, c.key)).input.focus(); say('빨간 칸을 고쳐 주세요. 이름은 꼭 있어야 하고, 한도는 0 이상의 숫자예요 (비우면 한도 없음).', true); return; }
         const old = rows.filter(r => !isNew(r)), asks = [];
         const stops = old.filter(r => r.edit.state === 'off').map(r => r.user.name);
         const renames = old.filter(r => 'name' in r.edit).map(r => `${r.user.name} → ${r.edit.name.trim()}`);
