@@ -846,3 +846,104 @@ test('콘티 탭 Happy Wan 글: 장소 재료는 场景 으로 · ［…］ 끝�
   expect(out).not.toContain('字幕');
   expect(await run({ subtitle: '无字幕' })).toContain('无字幕');
 });
+
+/* ---------- 참고 영상 (@视频N) — 대화 탭과 같은 코드(window.SeedanceRefVideos)의 콘티 탭 목록 ---------- */
+/* MP4 앞머리만 있는 가짜 영상 (moov → mvhd 의 timescale 1000 · duration) */
+function boardMp4(seconds) {
+  const ftyp = Buffer.from('00000014667479706d703432000000006d703432', 'hex');
+  const mvhd = Buffer.alloc(108);
+  mvhd.writeUInt32BE(108, 0); mvhd.write('mvhd', 4, 'latin1');
+  mvhd.writeUInt32BE(1000, 20); mvhd.writeUInt32BE(Math.round(seconds * 1000), 24);
+  const moov = Buffer.concat([Buffer.alloc(8), mvhd]);
+  moov.writeUInt32BE(moov.length, 0); moov.write('moov', 4, 'latin1');
+  return Buffer.concat([ftyp, moov, Buffer.alloc(64)]);
+}
+const rvBox = page => page.locator('#sbStage #sbRvBox');
+const promptOf = (page, no) => page.evaluate(n => window.__sbTest.get().prompts[n].text, no);
+
+test('콘티 탭 참고 영상: 붙이고 쓰임을 고르면 써 둔 프롬프트의 参考素材绑定 에 @视频 줄이 들어가고, 만들 때 영상 파일 · 값 묻기에 같이 간다', async ({ page }) => {
+  const sent = await openAtStep(page, 6, { version: 9 });
+  const asked = [];
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  await expect(rvBox(page)).toBeVisible();
+  await expect(rvBox(page)).toContainText('🎬 참고 영상');
+  await rvBox(page).locator('.rv-file').setInputFiles({ name: 'pan.mp4', mimeType: 'video/mp4', buffer: boardMp4(6) });
+  await expect(rvBox(page).locator('.rv-item')).toHaveCount(1);
+  await rvBox(page).locator('.rv-target').fill('一杯咖啡');
+  await rvBox(page).locator('.rv-shots').fill('2');
+  await rvBox(page).locator('.rv-target').blur();
+  const want = '@视频1：镜头 2 参考@视频1的运镜，拍摄主体换成一杯咖啡，不参考视频中的人物、场景和原声。';
+  await expect.poll(() => promptOf(page, 1)).toBe(`PROMPT 1\n参考素材绑定\n${want}`);
+  expect(await promptOf(page, 2)).toBe(`PROMPT 2\n参考素材绑定\n${want}`);   // 쓰는 편을 비우면 모든 편
+  expect(await page.evaluate(() => window.SeedanceRefVideos.count())).toBe(0);   // 대화 탭 목록과 섞이지 않는다
+  await vcard(page, 1).locator('button', { hasText: '1편 시험 만들기' }).click();
+  await expect.poll(() => sent.videos.length).toBe(1);
+  expect(asked[0]).toContain('참고 영상 1개 (@视频1)');
+  expect(sent.videoCosts[0]).toMatchObject({ images: '3', videos: '1' });
+  expect(sent.videos[0].prompt).toContain(want);
+  expect(sent.videos[0].refVideos).toHaveLength(1);
+  expect(Buffer.from(sent.videos[0].refVideos[0].split(',')[1], 'base64').equals(boardMp4(6))).toBe(true);
+  /* 영상을 빼면 줄도 머리도 빠진다 (늘 붙는 줄 없음) — 그 글로 만든 영상은 「내용이 바뀜」 */
+  await rvBox(page).locator('.rv-x').click();
+  await expect.poll(() => promptOf(page, 1)).toBe('PROMPT 1');
+});
+
+test('콘티 탭 참고 영상: 「쓰는 편」을 고르면 그 편 글에만 들어가고 번호는 편마다 @视频1부터 · 동작만 · 색·빛만', async ({ page }) => {
+  await openAtStep(page, 6, { version: 9 });
+  await rvBox(page).locator('.rv-file').setInputFiles([{ name: 'walk.mp4', mimeType: 'video/mp4', buffer: boardMp4(5) }, { name: 'grade.mp4', mimeType: 'video/mp4', buffer: boardMp4(4) }]);
+  await expect(rvBox(page).locator('.rv-item')).toHaveCount(2);
+  const first = rvBox(page).locator('.rv-item').nth(0);
+  await first.locator('.rv-use').selectOption('motion');
+  await first.locator('.rv-target').fill('顺子');
+  await first.locator('.rv-parts').fill('1');
+  await first.locator('.rv-parts').blur();
+  const second = rvBox(page).locator('.rv-item').nth(1);
+  await second.locator('.rv-use').selectOption('style');
+  await second.locator('.rv-parts').fill('2');
+  await second.locator('.rv-parts').blur();
+  await expect.poll(() => promptOf(page, 2)).toBe('PROMPT 2\n参考素材绑定\n@视频1：只参考@视频1的色调与光影，不参考视频中的人物、场景和原声。');
+  await expect.poll(() => promptOf(page, 1)).toBe('PROMPT 1\n参考素材绑定\n@视频1：顺子的动作参考@视频1，不参考视频中的人物、场景和原声。');
+  /* 새로 시작하면 콘티 탭 목록도 비운다 */
+  page.on('dialog', dialog => dialog.accept());
+  await page.click('#sbResetBtn');
+  await expect.poll(() => page.evaluate(() => window.SeedanceRefVideos.board.count())).toBe(0);
+});
+
+test('콘티 탭 참고 영상: 프롬프트를 새로 쓰면 그림 줄 다음 · 整体设定 앞에 들어가고, 옛 도우미(8판)는 만들기를 막는다', async ({ page }) => {
+  await openAtStep(page, 6, { version: 8 });
+  await rvBox(page).locator('.rv-file').setInputFiles({ name: 'pan.mp4', mimeType: 'video/mp4', buffer: boardMp4(3) });
+  await expect(rvBox(page).locator('.rv-item')).toHaveCount(1);
+  await expect(vcard(page, 1).locator('button', { hasText: '1편 시험 만들기' })).toBeDisabled();
+  await expect(vcard(page, 1)).toContainText('참고 영상은 새 판 도우미(9판)가 필요해요');
+  const text = await page.evaluate(() => {
+    const t = window.__sbTest, part = t.get().parts[0];
+    return t.assemblePrompt(part, { grade: '一段动画', overall: '顺子接电话', shots: part.shots.map(() => ({ text: '画面' })) }).text;
+  });
+  const rows = text.split('\n');
+  const bind = rows.indexOf('参考素材绑定'), whole = rows.indexOf('整体设定');
+  expect(bind).toBeGreaterThan(0);
+  expect(whole - bind).toBe(5);   // 그림 3줄 + 참고 영상 1줄
+  expect(rows[whole - 1]).toBe('@视频1：参考@视频1的运镜，不参考视频中的人物、场景和原声。');
+  expect(rows.slice(bind + 1, whole - 1).every(r => /^.+@图片\d/.test(r))).toBe(true);
+});
+
+test('콘티 탭 참고 영상: 참고 영상 스크립트가 고장 나도 콘티 탭은 그대로 만들고 (칸은 숨은 채), 영상 파일은 보내지 않는다', async ({ page }) => {
+  await blockNetwork(page);
+  await page.addInitScript(code => { sessionStorage.setItem('seedanceHfSetupLater', '1'); localStorage.setItem('seedanceHfHelperToken', code); window.SeedanceTestPollMs = 150; window.SeedanceHelperGateOff = true; }, CODE);
+  const html = readFileSync(MAKER_FILE, 'utf8').replace('const MAX_COUNT = 10;            // 공식: reference_video 최대 10개', "throw new Error('고장 시험');\nconst MAX_COUNT = 10;            // 공식: reference_video 최대 10개");
+  await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
+  await page.goto(WEB);
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await passGate(page);
+  const sent = await fakeHelper(page, { version: 9 });
+  await page.route('https://cdn.example/*.webm', route => route.fulfill({ status: 200, contentType: 'video/webm', headers: { 'Access-Control-Allow-Origin': '*' }, body: TINY_WEBM }));
+  await page.click('#aiTabBoard');
+  await page.evaluate(({ brief, parts, mats }) => window.__sbTest.set({ step: 6, view: 6, brief, parts, mats }), { brief: BRIEF, parts: [V1, V2], mats: MATS });
+  expect(await page.evaluate(() => typeof window.SeedanceRefVideos)).toBe('undefined');
+  await expect(rvBox(page)).toBeHidden();
+  page.on('dialog', dialog => dialog.accept());
+  await vcard(page, 1).locator('button', { hasText: '1편 시험 만들기' }).click();
+  await expect.poll(() => sent.videos.length).toBe(1);
+  expect(sent.videos[0].prompt).toBe('PROMPT 1');
+  expect(sent.videos[0].refVideos).toBeUndefined();
+});

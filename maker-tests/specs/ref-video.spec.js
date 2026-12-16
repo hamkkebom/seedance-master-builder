@@ -241,7 +241,7 @@ test('만들기 창: 도우미 옛 판(8)은 참고 영상을 못 받는다고 �
 test('만들기 창: 글에 참고 영상 줄이 없으면(Seedance 글) 붙인 영상을 보내지 않는다', async ({ page }) => {
   let sent;
   await openWebMaker(page, async () => { sent = await fakeHelper(page, { version: 9 }); });
-  await page.addInitScript(() => localStorage.setItem('seedance.videoTool.v1', 'seedance_2_5'));
+  await page.addInitScript(() => localStorage.setItem('seedance.videoTool.v2', 'seedance_2_5'));
   await pair(page);
   await page.evaluate(() => setMakerTool('seedance_2_5', { source: 'picker' }));
   await useDrama(page);
@@ -331,7 +331,7 @@ test('대화 📎 로 영상을 붙이면 참고 영상으로도 쓸지 묻고, 
 });
 
 test('대화 📎: Seedance 로 쓰는 중이면 묻지 않는다', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('seedance.videoTool.v1', 'seedance_2_5'));
+  await page.addInitScript(() => localStorage.setItem('seedance.videoTool.v2', 'seedance_2_5'));
   await openMaker(page);
   await page.click('#aiTabChat');
   await page.setInputFiles('#aiChatFile', mp4File('scene.mp4', 9));
