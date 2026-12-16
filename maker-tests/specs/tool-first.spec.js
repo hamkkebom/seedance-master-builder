@@ -64,15 +64,15 @@ test('처음 쓰는 사람은 Happy Wan으로 시작한다 (2026-12-15 기본) �
   const errors = collectErrors(page);
   await openMaker(page);
   await expect(page.locator('#toolPicker .tp-btn')).toHaveCount(3);
-  await expect(page.locator('#toolPicker .tp-btn b')).toHaveText(['Seedance 2.5', 'MAGI-2', 'Happy Wan']);
+  await expect(page.locator('#toolPicker .tp-btn b')).toHaveText(['Happy Wan', 'Seedance 2.5', 'MAGI-2']);   // Happy Wan 이 맨 앞
   await expect(page.locator('#toolPicker .tp-btn[data-tool="happy_wan"]')).toHaveAttribute('aria-checked', 'true');
-  expect(await page.evaluate(() => [getMakerTool(), localStorage.getItem('seedance.videoTool.v1')])).toEqual(['happy_wan', null]);   // 기본값일 뿐 — 저장하지 않는다
+  expect(await page.evaluate(() => [getMakerTool(), localStorage.getItem('seedance.videoTool.v2')])).toEqual(['happy_wan', null]);   // 기본값일 뿐 — 저장하지 않는다
   /* 첫 화면의 글도 Happy Wan 형식 */
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
   expect(await page.evaluate(() => [lastPromptTool, lastPromptCn.includes('\n分镜设计\n'), lastPromptCn.includes('【任务类型】')])).toEqual(['happy_wan', true, false]);
   await pickTool(page, 'seedance_2_5');
   await expect(page.locator('#toolPicker .tp-btn[data-tool="seedance_2_5"]')).toHaveAttribute('aria-checked', 'true');
-  expect(await page.evaluate(() => localStorage.getItem('seedance.videoTool.v1'))).toBe('seedance_2_5');
+  expect(await page.evaluate(() => localStorage.getItem('seedance.videoTool.v2'))).toBe('seedance_2_5');
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   await passGate(page);
@@ -81,18 +81,27 @@ test('처음 쓰는 사람은 Happy Wan으로 시작한다 (2026-12-15 기본) �
   expect(errors).toEqual([]);
 });
 
+test('기본을 바꾸기 전(v1)에 골라 둔 Seedance 는 읽지 않아 Happy Wan 이 골라져 있다 · 만들기 창 선택지도 Happy Wan 이 맨 앞 (2026-12-16)', async ({ page }) => {
+  await page.addInitScript(() => { try { localStorage.setItem('seedance.videoTool.v1', 'seedance_2_5'); localStorage.removeItem('seedance.videoTool.v2'); } catch (error) { /* 저장소 없음 */ } });
+  await openMaker(page);
+  expect(await page.evaluate(() => getMakerTool())).toBe('happy_wan');
+  await expect(page.locator('#toolPicker .tp-btn').first()).toHaveAttribute('data-tool', 'happy_wan');
+  await expect(page.locator('#toolPicker .tp-btn[data-tool="happy_wan"]')).toHaveAttribute('aria-checked', 'true');
+  expect(await page.evaluate(() => [...document.querySelectorAll('#hfModels input[name="hfModel"]')].map(i => i.value))).toEqual(['happy_wan', 'seedance_2_5', 'magi_2']);
+});
+
 test('이미 골라 둔 도구는 기본값이 바뀌어도 그대로 (Seedance · MAGI-2) · Seedance 글은 buildPrompt 글과 한 글자도 같다', async ({ page }) => {
-  await page.addInitScript(() => { if (!sessionStorage.getItem('picked')) { localStorage.setItem('seedance.videoTool.v1', 'magi_2'); sessionStorage.setItem('picked', '1'); } });
+  await page.addInitScript(() => { if (!sessionStorage.getItem('picked')) { localStorage.setItem('seedance.videoTool.v2', 'magi_2'); sessionStorage.setItem('picked', '1'); } });
   await openMaker(page);
   expect(await page.evaluate(() => getMakerTool())).toBe('magi_2');
-  await page.evaluate(() => localStorage.setItem('seedance.videoTool.v1', 'seedance_2_5'));
+  await page.evaluate(() => localStorage.setItem('seedance.videoTool.v2', 'seedance_2_5'));
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   await passGate(page);
   const r = await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); return { tool: getMakerTool(), written: lastPromptTool, same: lastPromptCn === buildPrompt() }; });
   expect(r).toEqual({ tool: 'seedance_2_5', written: 'seedance_2_5', same: true });
   /* 알 수 없는 값이 저장돼 있으면 기본(Happy Wan) */
-  await page.evaluate(() => localStorage.setItem('seedance.videoTool.v1', 'no_such_tool'));
+  await page.evaluate(() => localStorage.setItem('seedance.videoTool.v2', 'no_such_tool'));
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   expect(await page.evaluate(() => getMakerTool())).toBe('happy_wan');
@@ -132,8 +141,8 @@ test('만들기 창(처음 쓰는 사람): Happy Wan을 아는 도우미면 Happ
   expect(sent.generate.body.prompt).toContain('\n分镜设计\n');
   const html = readFileSync(MAKER_FILE, 'utf8');
   expect(html).toContain("if (dlg && dlg.dataset.mode === 'finalize') return DEFAULT_MODEL.id;");
-  expect(html).toContain('const DEFAULT_MODEL = VIDEO_MODELS[0];');
-  expect(html).toMatch(/const VIDEO_MODELS = \[\s*\{ id: 'seedance_2_5'/);
+  expect(html).toContain("const DEFAULT_MODEL = VIDEO_MODELS.find(m => m.id === 'seedance_2_5');");   // 초안 확정 · 모르는 id 는 그대로 Seedance
+  expect(html).toMatch(/const VIDEO_MODELS = \[[^\n]*\n\s*\{ id: 'happy_wan'/);   // 창의 선택지는 Happy Wan 이 맨 앞
 });
 
 test('만들기 창(처음 쓰는 사람): 도우미 옛 판(Happy Wan 모름)이면 Seedance로 열고, Happy Wan 글이라 「다시 쓸까요?」로 알린다', async ({ page }) => {
@@ -260,7 +269,7 @@ test('노래 영상 기획을 시작하면 도구가 Happy Wan이 되고 알림�
   await open();
   await page.waitForFunction(() => getMakerTool() === 'happy_wan');
   await expect(page.locator('#toastMsg')).toContainText('노래 영상은 Happy Wan으로 시작해요');
-  expect(await page.evaluate(() => localStorage.getItem('seedance.videoTool.v1'))).toBe('seedance_2_5');   // 전역 값(골라 둔 Seedance)은 건드리지 않는다
+  expect(await page.evaluate(() => localStorage.getItem('seedance.videoTool.v2'))).toBe('seedance_2_5');   // 전역 값(골라 둔 Seedance)은 건드리지 않는다
   await page.evaluate(() => setMakerTool('seedance_2_5', { source: 'picker' }));
   await page.click('#mvBack');
   await page.click('#aiTabChat');
