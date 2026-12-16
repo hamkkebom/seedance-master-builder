@@ -48,7 +48,8 @@ async function pair(page) {
   await expect(page.locator('#hfHelper')).toContainText('연결됨');
   await page.click('#aiTabChat');
 }
-const pickTool = (page, id) => page.click(`#toolPicker .tp-btn[data-tool="${id}"]`);
+const pickTool = async (page, id) => { await page.click('#hdTool'); await page.click(`#toolPicker .tp-btn[data-tool="${id}"]`); };
+const openGuide = async page => { await page.click('#hdMenu'); await page.click('#hdMenuPanel [data-hd=guide]'); };   // 윗줄의 「☰ 도구」 안에 있다
 async function useDrama(page, seconds) {
   await page.evaluate(sec => {
     const pr = BUILTIN_PRESETS.find(i => i.id === 'drama');
@@ -94,14 +95,14 @@ test('이미 골라 둔 도구는 기본값이 바뀌어도 그대로 (Seedance 
   await page.addInitScript(() => { if (!sessionStorage.getItem('picked')) { localStorage.setItem('seedance.videoTool.v2', 'magi_2'); sessionStorage.setItem('picked', '1'); } });
   await openMaker(page);
   expect(await page.evaluate(() => getMakerTool())).toBe('magi_2');
-  await page.evaluate(() => localStorage.setItem('seedance.videoTool.v2', 'seedance_2_5'));
+  await page.addInitScript(() => localStorage.setItem('seedance.videoTool.v2', 'seedance_2_5'));   // 새로고침 직전에 적으면 저장이 늦어 옛 값을 읽을 때가 있다 — 페이지가 열릴 때 적는다
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   await passGate(page);
   const r = await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); return { tool: getMakerTool(), written: lastPromptTool, same: lastPromptCn === buildPrompt() }; });
   expect(r).toEqual({ tool: 'seedance_2_5', written: 'seedance_2_5', same: true });
   /* 알 수 없는 값이 저장돼 있으면 기본(Happy Wan) */
-  await page.evaluate(() => localStorage.setItem('seedance.videoTool.v2', 'no_such_tool'));
+  await page.addInitScript(() => localStorage.setItem('seedance.videoTool.v2', 'no_such_tool'));
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   expect(await page.evaluate(() => getMakerTool())).toBe('happy_wan');
@@ -297,7 +298,7 @@ test('격리: 도구 고르기 스크립트가 고장 나도 프롬프트가 그
 
 test('공식 가이드: Happy Wan 공식 주소 둘이 정확하고 새 창(noopener)으로 · 확인한 날과 「번역본이 아닙니다」 · 창 글자 수 3,000자 이하', async ({ page }) => {
   await openMaker(page);
-  await page.click('#toolGuideBtn');
+  await openGuide(page);
   const dlg = page.locator('#toolGuide');
   await expect(dlg).toBeVisible();
   await dlg.locator('.tg-tab[data-tool="happy_wan"]').click();
@@ -320,7 +321,7 @@ test('공식 가이드: Happy Wan 공식 주소 둘이 정확하고 새 창(noop
   await page.keyboard.press('Escape');
   await expect(dlg).toHaveCount(0);
   /* 바깥을 눌러도 닫힌다 */
-  await page.click('#toolGuideBtn');
+  await openGuide(page);
   await page.mouse.click(5, 5);
   await expect(page.locator('#toolGuide')).toHaveCount(0);
 });
@@ -329,7 +330,7 @@ test('공식 가이드: Happy Wan을 고른 채 열면 Happy Wan 칸이 먼저 �
   await openMaker(page);
   await pickTool(page, 'happy_wan');
   await expect(page.locator('#toolGuideBtn')).toHaveCount(1);
-  await page.click('#toolGuideBtn');
+  await openGuide(page);
   await expect(page.locator('#toolGuide .tg-tab').first()).toHaveAttribute('data-tool', 'happy_wan');
   await expect(page.locator('#toolGuide .tg-tab[data-tool="happy_wan"]')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#toolGuide')).toContainText('（韩语）');
