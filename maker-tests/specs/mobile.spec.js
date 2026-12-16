@@ -39,7 +39,7 @@ for (const size of PHONES) {
       };
     });
     expect(await gate()).toEqual({ fits: true, smallText: [], smallTap: [] });
-    await page.click('#gateTabKey');
+    await page.click('#gateTeam');
     expect(await gate()).toEqual({ fits: true, smallText: [], smallTap: [] });
   });
 

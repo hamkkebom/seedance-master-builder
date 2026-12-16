@@ -76,7 +76,7 @@ async function openWithPassword(page, transform) {
   await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
   await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  await page.fill('#gatePw', '0000');
+  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
 }

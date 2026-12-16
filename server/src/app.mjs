@@ -5,6 +5,7 @@
 //   · 401 은 통행증 문제에만 쓴다. /health 는 언제나 200 이다
 //   · 본문을 읽지 않고 거절할 때는 답을 먼저 보내고, 들어오는 본문은 저장하지 않고 버린 뒤 연결을 닫는다
 //   · 요청이 쓸 Higgsfield 계정은 통행증 확인 직후에 정하고, 그 요청은 끝까지 그 계정으로 간다
+//     (공용 통행증 = 팀이 고른 계정 · 사람의 통행증 = 배정된 계정 가운데 X-Maker-Account 로 고른 것)
 //   · 모듈 바깥에 상태를 두지 않는다 — createApp() 을 두 번 불러도 서로 영향이 없다
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -20,6 +21,7 @@ import { createReplay } from './replay.mjs';
 import { boardRoutes } from './routes-board.mjs';
 import { videoRoutes } from './routes-video.mjs';
 import { createState } from './state.mjs';
+import { createUsage, kstMonth } from './usage.mjs';
 import { createVoiceMerger, voiceRoutes } from './voice.mjs';
 
 // PC 도우미에만 뜻이 있는 경로(짝맞춤 · 계정 더하기 · 빼기 · 다시 로그인) — 통행증을 보기 전에 501 로 답하고 아무것도 띄우지 않는다.
@@ -48,7 +50,7 @@ const corsHeaders = (origin) => ({
   'Access-Control-Allow-Origin': origin,
   Vary: 'Origin',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'content-type, x-helper-token, x-request-id, x-maker-client',
+  'Access-Control-Allow-Headers': 'content-type, x-helper-token, x-request-id, x-maker-client, x-maker-account',
   'Access-Control-Expose-Headers': 'retry-after',
   'Access-Control-Max-Age': '600',
 });
@@ -83,6 +85,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   const bornAt = performance.now();
   const auth = createAuth({ authUrl: config.authUrl, fetchImpl, now, log: logger, timing: t });
   const state = createState({ dataDir: config.dataDir, now, log: logger, limits: config.limits });
+  const usage = createUsage({ dataDir: config.dataDir, now, log: logger });   // 누가 어느 계정으로 무엇을 만들었나
   const base = createBase({ config, state, auth, log: logger });
   const replay = createReplay({ now, ttlMs: t.replayTtlMs, unknownBlockMs: t.unknownBlockMs });
   const fetcher = createImageFetcher({ ...(httpsGet ? { httpsGet } : {}), timeoutMs: t.imageFetchMs });
@@ -134,7 +137,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   // 경로가 받는 ctx — 계정마다 하나(같은 계정이면 늘 같은 객체). 계정과 상관없는 것(한도 · 같은 요청 표 · 그림 받기)은 함께 쓴다
-  const shared = { config, now, log: logger, state, replay, fetcher, prevClips, voiceMerger, onStop, downloads: { active: 0 }, accounts };
+  const shared = { config, now, log: logger, state, usage, replay, fetcher, prevClips, voiceMerger, onStop, downloads: { active: 0 }, accounts };
   for (const slot of slots) {
     slot.ctx = {
       ...shared, slot, cli: slot.cli, reader: slot.reader, login: slot.login,
@@ -325,17 +328,20 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   // happy-wan = Happy Wan 모델을 받는다 (예전 서버는 모르는 모델을 Seedance 로 만들었다 — 메이커는 이 표시가 있을 때만 고르게 한다)
   // prev-ref = 앞 편 영상의 끝부분을 참조 영상으로 이어 받을 수 있다 (서버에만 — 켤 때 자르는 프로그램이 실행될 때만)
   // voice = 만든 영상의 목소리를 바꿀 수 있다 (서버에만 — 같은 프로그램이 실행될 때만)
-  const features = () => [...FEATURES, 'happy-wan', 'ref-video', ...(prevClips.usable() ? ['prev-ref', 'voice'] : []), ...(accounts.multi() ? ['accounts'] : [])];
+  // user-accounts = 사람별 통행증(mk2)을 알고, 배정된 계정만 쓰게 한다
+  const features = () => [...FEATURES, 'user-accounts', 'happy-wan', 'ref-video', ...(prevClips.usable() ? ['prev-ref', 'voice'] : []), ...(accounts.multi() ? ['accounts'] : [])];
 
   // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다. 준비 상태는 지금 고른 계정의 것이다
-  async function health(token, ip) {
-    let seen = 'none', exp = 0;
+  // (사람의 통행증이면 그 사람이 고른 배정 계정의 것)
+  async function health(token, ip, wanted) {
+    let seen = 'none', exp = 0, picked = null;
     if (token) {
       const pass = await auth.check(token, ip);
       seen = HEALTH_AUTH[pass.state] || 'unavailable';
       exp = pass.exp || 0;
+      if (pass.user) picked = accounts.pick(pass.user, wanted, false);
     }
-    const problems = accounts.active().login.problems('create');
+    const problems = picked && picked.code ? [picked.code] : (picked ? picked.slot : accounts.active()).login.problems('create');
     return {
       ...HEALTH_BASE, features: features(),
       cli: base.cliFound(), ready: problems.length === 0, notice: problems.length ? textOf(problems[0]) : '', problems,
@@ -373,13 +379,23 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     let b;
     try { b = JSON.parse(raw.toString('utf8')); } catch { throw badInput(400, INPUT.bad_json); }
     const id = b && typeof b === 'object' && !Array.isArray(b) && typeof b.id === 'string' ? b.id : '';
-    return { body: ctx.accounts.select(id, call.who) };
+    return { body: call.user ? ctx.accounts.selectFor(call.user, id) : ctx.accounts.select(id, call.who) };
+  }
+
+  async function usageReport(ctx, call) {
+    const asked = String(call.query.get('month') || '');
+    const report = usage.report(/^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : kstMonth(now()));
+    if (!report) throw fail('usage_failed');
+    return { body: report };
   }
 
   const routes = {
     ...videoRoutes, ...boardRoutes, ...voiceRoutes,   // 목소리 바꾸기는 GET /list 도 맡는다 (영상 목록 + 목소리 변경본)
     'POST /accounts/select': { gate: 'select', run: selectAccount },
-    'GET /diag': { gate: null, run: async () => ({ body: diag() }) },
+    'GET /diag': { gate: null, admin: 'person', run: async () => ({ body: diag() }) },
+    // 관리자 화면 (사람의 통행증이고 관리자일 때만)
+    'GET /admin/accounts': { gate: 'accounts', admin: 'only', run: async () => ({ body: await accounts.listAll() }) },
+    'GET /admin/usage': { gate: 'accounts', admin: 'only', run: usageReport },
   };
   // 경로의 문: read · create = 그 요청의 계정 / accounts · select = 계정을 고르는 화면 (모두에 걸린 문제로만 막는다)
   function gateOf(kind, slot) {
@@ -392,13 +408,17 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   /* ---------- 요청 하나 ---------- */
-  function makeCall(req, target, pass, startedAt) {
+  function makeCall(req, target, pass, token, startedAt) {
     const client = headerText(req, 'x-maker-client');
     const requestId = headerText(req, 'x-request-id');
     const rid = headerText(req, 'x-railway-request-id');
     const call = {
       query: target.query,
       who: pass.who,
+      user: pass.user || null,        // 사람의 통행증일 때만 { id, login, admin, accounts, dailyCredits, monthlyCredits }
+      recheck: () => auth.recheck(token),  // 만들기를 띄우기 직전에 배정 · 중지를 한 번 더 묻는다
+      wantedAccount: headerText(req, 'x-maker-account'),
+      canUse: (slot) => !pass.user || accounts.canUse(pass.user, slot),
       clientTag: ID_HEADER.test(client) ? createHash('sha256').update(client).digest('hex').slice(0, 8) : '',   // 값 그대로는 두지 않는다
       requestId: ID_HEADER.test(requestId) ? requestId : '',
       rid: /^[A-Za-z0-9_-]{1,80}$/.test(rid) ? rid : '',
@@ -436,7 +456,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     // 4. /health — 무슨 일이 있어도 200
     if (isHealth) {
       let body;
-      try { body = await health(token, ip); } catch (e) {
+      try { body = await health(token, ip, headerText(req, 'x-maker-account')); } catch (e) {
         logger.error('health failed', describeError(e));
         body = brokenHealth();
       }
@@ -454,12 +474,19 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
         return;
       }
       // 6. 이 요청이 쓸 계정 — 지금 이 순간 팀이 고른 계정. 이 요청은 끝까지 이 계정으로 간다
-      const slot = accounts.active();
+      // 사람의 통행증이면 배정된 계정 가운데 고른 것 — 배정되지 않은 계정이면 여기서 끝난다 (본문도 읽지 않는다)
+      let slot = accounts.active();
+      if (route.admin && !(pass.user ? pass.user.admin : route.admin === 'person')) { refuse(fail('admin_only')); return; }
+      if (pass.user && !route.admin && route.gate !== 'accounts' && route.gate !== 'select') {
+        const picked = accounts.pick(pass.user, headerText(req, 'x-maker-account'), route.gate === 'create');
+        if (picked.code) { refuse(fail(picked.code)); return; }
+        slot = picked.slot;
+      }
       // 7. 준비 상태
       const blocked = gateOf(route.gate, slot);
       if (blocked) { refuse(fail(blocked)); return; }
       // 8. 처리
-      call = makeCall(req, target, pass, startedAt);
+      call = makeCall(req, target, pass, token, startedAt);
       const out = await route.run(slot.ctx, call);
       if (out.file) { sendFile(req, res, cors, out.file); return; }
       send(req, res, cors, out.status || 200, out.body, { onFinish: out.onFinish });

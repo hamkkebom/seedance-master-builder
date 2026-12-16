@@ -44,7 +44,7 @@ const byteLength = (text: string) => utf8.encode(text).length;   // 크기 상�
 const longValue = (m: string) => (/\d/.test(m) && /[A-Za-z]/.test(m) ? '[긴 값 뺌]' : m);
 const SECRET_RES: [RegExp, string | ((m: string) => string)][] = [
   [/data:[\w.+-]+\/[\w.+-]+;base64,[A-Za-z0-9+/=\s]{16,}/g, '[파일 데이터 뺌]'],
-  [/mk1\.\d{10,16}\.[0-9a-f]{16,}/gi, '[통행증 뺌]'],
+  [/mk[12]\.[\d.]{10,45}\.[0-9a-f]{16,}/gi, '[통행증 뺌]'],
   [/\bBearer\s+[^\s"']{8,}/gi, 'Bearer [뺌]'],
   [/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}/g, '[키 뺌]'],
   [/\bAIza[0-9A-Za-z_-]{20,}/g, '[키 뺌]'],
@@ -264,6 +264,7 @@ export function makeConvo(deps: Deps) {
   }
 
   return {
+    admin,   // 마스터의 첫 로그인(users.ts)도 같은 확인 · 같은 잠금을 쓴다
     async route(req: Request, rest: string, url: URL): Promise<Response> {
       if (rest === 'log' && req.method === 'POST') return save(req);
       if (rest === 'export' && req.method === 'GET') return exportLogs(req, url);

@@ -8,11 +8,14 @@
 //   GEMINI_API_KEY     Gemini 키 (없으면 영상 업그레이드만 못 씀)
 //   SUNO_API_KEY       sunoapi.org 키 (없으면 음악 탭만 못 씀)
 //   SUNO_DAILY_LIMIT   하루 음악 만들기 횟수 — 팀 전체, 한 번에 2곡 (없으면 20, 0이면 막음)
-//   MAKER_ADMIN_PASSWORD  대화 기록을 보는 관리자 비밀번호 — 팀 비밀번호와 다르게, 12자 이상 (없으면 기록은 쌓이고 보기만 막힘)
+//   MAKER_ADMIN_PASSWORD  대화 기록을 볼 때와 마스터가 처음 로그인할 때 쓰는 비밀번호 — 팀 비밀번호와 다르게, 12자 이상 (없으면 기록은 쌓이고 보기만 막힘)
 //
 // 경로 (함수 주소 뒤)
-//   POST /login                      { password } → { token, expiresAt, gemini }
-//   GET  /session                    (Authorization: Bearer <통행증>) → { ok, app, expiresAt } — 영상 서버가 통행증을 확인할 때
+//   POST /login                      { password } → { token, expiresAt, gemini } (공용 비밀번호 — 마스터가 끄면 막힌다)
+//                                    { id, password, newPassword? } → 사람별 로그인 (users.ts)
+//   GET  /login/options · /users/... 사람별 계정 · 사용자 관리 (users.ts)
+//   GET  /session                    (Authorization: Bearer <통행증>) → { ok, app, expiresAt, teamLogin, user? } — 영상 서버가 통행증을 확인할 때
+//                                    user = { id, login, name, role, accounts, dailyCredits, monthlyCredits } (사람의 통행증일 때만)
 //   POST /deepseek/chat/completions  (Authorization: Bearer <통행증>)
 //   POST /deepseek/beta/chat/completions
 //   *    /gemini/v1beta/...           (x-goog-api-key: <통행증>)
@@ -35,6 +38,7 @@
 //   GET  /convo/export               (Authorization: Bearer <관리자 비밀번호>) 대화 기록 보기 — convo.ts 와 tools/convo-viewer.html
 import postgres from 'https://deno.land/x/postgresjs@v3.4.5/mod.js';
 import { makeConvo } from './convo.ts';
+import { makeUsers } from './users.ts';
 
 const SESSION_HOURS = 12;
 const LOCK_WINDOW_MIN = 15;
@@ -127,15 +131,17 @@ async function issueToken() {
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(), enc.encode(String(exp))));
   return { token: `mk1.${exp}.${hex(sig)}`, expiresAt: exp };
 }
-async function tokenValid(token: string | null) {
+// 공용 비밀번호 통행증(mk1)이 진짜면 만료 시각, 아니면 0. 공용 비밀번호가 켜져 있는지는 users.passOf 가 본다
+async function teamTokenExp(token: string) {
   // 비밀 값이 비어 있으면 서명 열쇠를 누구나 계산할 수 있다 → 그때는 어떤 통행증도 받지 않는다
-  if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) return false;
+  if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) return 0;
   const m = /^mk1\.(\d{10,16})\.([0-9a-f]{64})$/.exec(token || '');
-  if (!m) return false;
-  if (Number(m[1]) < Date.now()) return false;
+  if (!m) return 0;
+  if (Number(m[1]) < Date.now()) return 0;
   const sig = Uint8Array.from(m[2].match(/../g)!.map((h) => parseInt(h, 16)));
-  return crypto.subtle.verify('HMAC', await signingKey(), sig, enc.encode(m[1]));
+  return (await crypto.subtle.verify('HMAC', await signingKey(), sig, enc.encode(m[1]))) ? Number(m[1]) : 0;
 }
+const tokenValid = async (token: string | null) => !!(await users.passOf(token));
 
 // 로그인 시도는 IP를 그대로 남기지 않고 해시로만 남긴다
 async function clientId(req: Request) {
@@ -146,20 +152,23 @@ async function clientId(req: Request) {
 }
 
 async function login(req: Request) {
+  const raw = await req.text();
+  if (raw.length > 2048) return json(req, 413, { error: '요청이 너무 큽니다.' });
+  let body: Record<string, unknown> = {};
+  try { const b = JSON.parse(raw); if (b && typeof b === 'object') body = b; } catch { /* 빈 비밀번호로 처리 */ }
+  if (body.id !== undefined) return await users.login(req, body);
   if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) {
     return json(req, 503, { error: '서버 설정이 아직 끝나지 않았습니다 (MAKER_PASSWORD·DEEPSEEK_API_KEY 비밀 값 필요).' });
   }
-  const raw = await req.text();
-  if (raw.length > 1024) return json(req, 413, { error: '요청이 너무 큽니다.' });
-  let password = '';
-  try { password = String(JSON.parse(raw).password || ''); } catch { /* 빈 비밀번호로 처리 */ }
+  if (!(await users.teamLoginOn())) return json(req, 403, { error: '공용 비밀번호 로그인은 끝났어요. 내 이름과 비밀번호로 로그인해 주세요.', code: 'team_login_off' });
+  const password = typeof body.password === 'string' ? body.password : '';
   const who = await clientId(req);
   const expected = await sha256(env('MAKER_PASSWORD'));
   // 확인과 기록을 한 트랜잭션에서 하나씩 — 동시에 여러 번 보내 잠금을 건너뛰지 못하게
   const { locked, ok, mine, crowded } = await db().begin(async (t) => {
     await t`select pg_advisory_xact_lock(727274)`;
     const [{ mine, all }] = await t`
-      select count(*) filter (where client = ${who})::int as mine, count(*) filter (where client not like 'admin:%')::int as all
+      select count(*) filter (where client = ${who})::int as mine, count(*) filter (where client not like 'admin:%' and client not like 'user:%')::int as all
       from maker.login_attempts
       where ok = false and at > now() - make_interval(mins => ${LOCK_WINDOW_MIN})`;
     if (mine >= MAX_FAIL_PER_CLIENT) return { locked: true, ok: false, mine, crowded: false };
@@ -565,6 +574,12 @@ async function sunoList(req: Request) {
 }
 
 const convo = makeConvo({ db, json, tokenValid, env, sha256, sameBytes, clientId });
+const users = makeUsers({
+  db, json, env, clientId, teamTokenExp,
+  sign: async (text: string) => hex(new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(), enc.encode(text)))),
+  sameText: (a: string, b: string) => sameBytes(enc.encode(a), enc.encode(b)),
+  rootCheck: (req: Request) => convo.admin(req),
+});
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
@@ -573,14 +588,17 @@ Deno.serve(async (req) => {
   const path = url.pathname.replace(/^\/(functions\/v1\/)?seedance-maker\/?/, '');
   try {
     if (path === 'login' && req.method === 'POST') return await login(req);
+    if (path === 'login/options' && req.method === 'GET') return await users.options(req);
+    if (path.startsWith('users/')) return await users.route(req, path.slice('users/'.length));
     if (path === 'health') return json(req, 200, { ok: true, configured: !!(env('MAKER_PASSWORD') && env('DEEPSEEK_API_KEY')), gemini: !!env('GEMINI_API_KEY') });
-    // 통행증 확인 — 영상 서버(Railway)가 묻는다. DB·외부 호출 없음
+    // 통행증 확인 — 영상 서버(Railway)가 묻는다. 사람의 통행증이면 지금의 역할 · 배정 · 한도도 함께 준다 (외부 호출 없음)
+    // teamLogin 이 false 면 영상 서버는 기억해 둔 공용 통행증을 바로 버린다
     if (path === 'session' && req.method === 'GET') {
       if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) return json(req, 503, { ok: false, reason: 'not_configured' }, { 'Cache-Control': 'no-store' });
       const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-      const m = /^mk1\.(\d{10,16})\./.exec(bearer);
-      if (!m || !(await tokenValid(bearer))) return json(req, 401, { ok: false, reason: 'invalid' }, { 'Cache-Control': 'no-store' });
-      return json(req, 200, { ok: true, app: 'seedance-maker', expiresAt: Number(m[1]) }, { 'Cache-Control': 'no-store' });
+      const pass = await users.passOf(bearer);
+      if (!pass) return json(req, 401, { ok: false, reason: 'invalid' }, { 'Cache-Control': 'no-store' });
+      return json(req, 200, { ok: true, app: 'seedance-maker', expiresAt: pass.exp, teamLogin: pass.teamLogin, ...(pass.user ? { user: pass.user } : {}) }, { 'Cache-Control': 'no-store' });
     }
 
     if (path.startsWith('deepseek/')) {

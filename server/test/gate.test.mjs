@@ -191,7 +191,7 @@ test('CORS 표(spec 4.1-2): 허용한 출처 · 남의 출처 · 출처 없음 �
   await t.test('미리 묻기(preflight): 204 · CORS 머리말 · 본문 없음 · 사설망 머리말 없음', async () => {
     const r = await server.request('OPTIONS', '/generate', {
       token: null,
-      headers: { 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type, x-helper-token, x-request-id, x-maker-client', 'access-control-request-private-network': 'true' },
+      headers: { 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type, x-helper-token, x-request-id, x-maker-client, x-maker-account', 'access-control-request-private-network': 'true' },
     });
     assert.equal(r.status, 204, r.text);
     assert.equal(r.text, '');
@@ -629,7 +629,7 @@ function assertHealth(r, server, { problems, loose = false, auth, where }) {
   assert.equal(body.app, 'seedance-hf-helper', where);
   assert.equal(body.server, true, where);
   assert.equal(body.version, 6, where);
-  assert.deepEqual(body.features, ['video', 'board', 'board-ref', 'song-ref', 'happy-wan', 'ref-video'], where);
+  assert.deepEqual(body.features, ['video', 'board', 'board-ref', 'song-ref', 'user-accounts', 'happy-wan', 'ref-video'], where);
   assert.equal(typeof body.cli, 'boolean', where);
   assert.ok(Array.isArray(body.problems), `${where}: problems 는 코드 목록`);
   if (problems && loose) {

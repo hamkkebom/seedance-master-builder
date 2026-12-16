@@ -75,6 +75,8 @@ test('fail(code, vars): {limit} · {used} · {account} 자리에 값이 들어�
     ['draft_other_account', { account: 'ot***@example.com' }, '계정(ot***@example.com)'],
     ['prev_other_account', { account: 'ot***@example.com' }, '계정(ot***@example.com)'],
     ['voice_other_account', { account: 'ot***@example.com' }, '계정(ot***@example.com)'],
+    ['user_limit_day', { limit: 100, used: 80 }, '크레딧(100)을 넘어요 (지금까지 80)'],
+    ['user_limit_month', { limit: 500, used: 480 }, '크레딧(500)을 넘어요 (지금까지 480)'],
   ];
   for (const [code, vars, piece] of cases) {
     const error = made(code, vars);

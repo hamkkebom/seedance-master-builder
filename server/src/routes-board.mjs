@@ -140,6 +140,7 @@ async function boardImage(ctx, call) {
   if (!ctx.state.has(id, 'board')) throw fail('board_not_ours');
   const owner = ctx.ownerCtx(id);   // 그 콘티를 만든 계정 (null = 그 계정이 지금 서버에 없다)
   if (!owner) throw fail('account_missing');
+  if (!call.canUse(owner.slot)) throw fail('job_not_yours');
   // 계정이 하나면 그 계정의 문은 이미 지났다. 여럿이면 경로의 문은 모두에 걸린 문제만 봤다 → 만든 계정의 문을 여기서 본다
   // (고른 계정의 로그인이 풀려도 다른 계정이 만든 콘티 그림은 받는다)
   const blocked = owner === ctx && !ctx.accounts.multi() ? null : owner.login.gate('read');

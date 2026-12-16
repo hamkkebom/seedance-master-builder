@@ -44,14 +44,22 @@ export async function openMaker(page) {
   await passGate(page);
 }
 
-/* 시작 화면(키 로그인)을 가짜 키로 통과한다. 키 확인 요청은 네트워크 차단으로 실패 → 「확인은 못 했지만 넣음」으로 들어간다.
-   키 칸을 직접 고치는 시험을 위해 세부 조정의 「AI 연결」(키 칸)을 펼쳐 둔다 */
+/* 로그인 화면을 지나 「서버를 거치지 않는」 메이커로 만든다 (AI 를 직접 부르고, 영상은 이 컴퓨터의 도우미로).
+   이렇게 들어가는 길(「내 키로 로그인」)은 2026-12-16 화면에서 없앴지만 그 아래 코드는 남아 있고, 대부분의 시험이 이 길의 가짜 응답을 쓴다.
+   그래서 제품에 뒷문을 두지 않고, 시작 화면이 하던 일을 시험이 직접 한다: 보내는 곳 · 키 칸 · 로그인 알림.
+   키 칸은 제품에서 감춰져 있다 — 값을 바꾸는 시험을 위해 여기서 다시 보이고, 세부 조정의 「AI 연결」을 펼쳐 둔다 */
 export async function passGate(page, key = 'sk-test-gate-0000') {
   const gate = page.locator('#keyGate');
   if (!(await gate.count()) || !(await gate.isVisible())) return;
-  await page.click('#gateTabKey');
-  await page.fill('#gateDsKey', key);
-  await page.click('#gateGo');
+  await page.evaluate(value => {
+    window.SeedanceRoute = { proxy: '', via: 'key' };
+    const put = (id, text) => { const el = document.getElementById(id); el.closest('.ai-field').hidden = false; el.value = text; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+    put('aiApiKey', value); put('upGeminiKey', '');
+    document.getElementById('keyGate').hidden = true;
+    document.body.classList.remove('gate-open');
+    document.querySelectorAll('header, .summary-bar, .layout, .pane-tabs, .toast').forEach(el => { el.inert = false; });
+    window.dispatchEvent(new CustomEvent('seedance:login', { detail: { via: 'key', gemini: false } }));
+  }, key);
   await expect(gate).toBeHidden();
   /* 키 칸은 왼쪽 「⚙ 세부 조정」 안의 「AI 연결」에 있다 — 그 보기를 열고 펼쳐 둔다 */
   await page.evaluate(() => {

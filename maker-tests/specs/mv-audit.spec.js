@@ -152,7 +152,7 @@ test('점검 M1·M2: 다른 곡을 열면 쓰던 가사·메시지를 비우고(
   await page.evaluate(() => { document.getElementById('aiApiKey').value = ''; });
   await page.fill('#mvInput', '가사 없이 해 줘');
   await page.click('#mvSendBtn');
-  await expect(page.locator('#aiStatus')).toContainText('DeepSeek API 키를 입력하세요');
+  await expect(page.locator('#aiStatus')).toContainText('로그인이 필요해요');
   await expect(page.locator('#mvInput')).toHaveValue('가사 없이 해 줘');
   expect(chats).toHaveLength(0);
   await page.evaluate(() => { document.getElementById('aiApiKey').value = 'sk-test-live-0000'; });
