@@ -1,4 +1,4 @@
-# Seedance 2.5 Master Prompt Builder
+# 함께봄 Ai영상 메이커
 
 ByteDance Seedance 2.5 공식 문서 기반 **마스터 프롬프트 생성기** — 44개 선택 축을 조합해 공식 규칙을 준수하는 영상 생성 프롬프트를 만드는 단일 HTML 도구.
 
