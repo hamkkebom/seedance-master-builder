@@ -9,6 +9,7 @@ import { describeError } from './log.mjs';
 import { maskEmail } from './login.mjs';
 import { AppError, badInput, fail, INPUT } from './messages.mjs';
 import { PREV_SECONDS, PREV_SECONDS_RANGE } from './prev-clip.mjs';
+import { nextMonthAt } from './usage.mjs';
 
 // 메이커가 보낸 값 → 글. JSON 으로도 String() 이 던지는 값을 보낼 수 있다({"toString":1,"valueOf":1}) →
 // 코드 오류(500)로 떨어지지 않게 그 칸의 400 으로 답한다
@@ -141,7 +142,7 @@ function counters(ctx) {
 }
 
 // 작업을 만든 계정이 이 요청의 계정과 같은지 (초안 확정 · 앞 편 영상 · 목소리 바꾸기). 이 서버로 만든 것이 아니면 지금 계정으로 본다.
-// 배정되지 않은 계정이 만든 것이면 어느 계정인지도 알려 주지 않는다
+// 쓸 수 없는 계정이 만든 것이면 어느 계정인지도 알려 주지 않는다
 export function sameAccount(ctx, id, canUse, code) {
   const owner = ctx.accounts.ownerOf(id);
   if (owner === null) throw fail('account_missing');
@@ -155,7 +156,10 @@ function personal(ctx, call) {
   const { user } = call;
   if (!user) return {};
   const spent = ctx.usage.spent(user.id);
-  return { me: { login: user.login, today: spent.day, month: spent.month, dailyCredits: user.dailyCredits, monthlyCredits: user.monthlyCredits } };
+  return { me: {
+    login: user.login, today: spent.day, month: spent.month, dailyCredits: user.dailyCredits,
+    monthlyCredits: user.monthlyCredits, extraCredits: user.extraCredits, resetAt: nextMonthAt(ctx.now()),
+  } };
 }
 
 // 지금 고른 계정 (계정이 하나뿐이면 언제나 main)
@@ -397,7 +401,8 @@ function personalRoom(ctx, user, credits) {
   if (!hasLimit(user)) return;
   const spent = ctx.usage.spent(user.id);
   if (user.dailyCredits !== null && spent.day + credits > user.dailyCredits) throw fail('user_limit_day', { limit: user.dailyCredits, used: spent.day });
-  if (user.monthlyCredits !== null && spent.month + credits > user.monthlyCredits) throw fail('user_limit_month', { limit: user.monthlyCredits, used: spent.month });
+  const month = user.monthlyCredits === null ? null : user.monthlyCredits + user.extraCredits;
+  if (month !== null && spent.month + credits > month) throw fail('user_limit_month', { limit: month, used: spent.month });
 }
 
 // 크레딧 한도를 켠 서버(또는 한도가 있는 사람)만: 값을 먼저 묻는다. 값을 모르면 만들지 않는다.
@@ -514,7 +519,7 @@ async function createJob(ctx, call, plan, entry, job, takeBody) {
     if (job.abandoned) throw fail('busy');
     credits = await estimate(ctx, call, order.costArgs, order.costScale);
     let { user } = call;
-    // 사람의 통행증: 줄에서 차례가 온 뒤 · 띄우기 직전에 중지 · 배정 · 한도를 다시 묻는다. 확인하지 못하면 만들지 않는다
+    // 사람의 통행증: 줄에서 차례가 온 뒤 · 띄우기 직전에 중지 · 크레딧 · 한도를 다시 묻는다. 확인하지 못하면 만들지 않는다
     // 공용 통행증: 그사이 공용 비밀번호가 꺼졌는지만 다시 묻는다
     const confirm = async () => {
       if (job.abandoned) throw fail('busy');

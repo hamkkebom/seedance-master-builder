@@ -1,6 +1,6 @@
 // 통행증 확인 — 메이커 로그인이 진짜인지 「발급한 곳」(Supabase 함수의 /session)에 묻는다.
 //   mk1.<만료 ms>.<서명>                  공용 비밀번호 통행증 — 「맞다」를 잠깐 기억한다
-//   mk2.<사용자>.<세대>.<만료 ms>.<서명>  사람의 통행증 — 기억하지 않고 요청마다 묻는다 (중지 · 배정 · 한도를 바꾸면 다음 요청부터 듣게)
+//   mk2.<사용자>.<세대>.<만료 ms>.<서명>  사람의 통행증 — 기억하지 않고 요청마다 묻는다 (중지 · 크레딧 · 한도를 바꾸면 다음 요청부터 듣게)
 // 이 서버는 비밀번호도 서명 열쇠도 모른다. 그래서
 //   · 「맞다」는 답은 정해진 모양(200 · ok:true · app · expiresAt 일치)일 때만 믿는다
 //   · 「틀리다」는 답도 정해진 모양(401 · ok:false · reason:'invalid')일 때만 믿는다. 그 밖은 전부 「확인 못 함」(기억하지 않는다)
@@ -24,7 +24,12 @@ function readUser(v, id) {
   if (!v || typeof v !== 'object' || String(v.id) !== id || typeof v.login !== 'string' || !['master', 'staff', 'trainee'].includes(v.role)) return null;
   if (!Array.isArray(v.accounts) || !v.accounts.every((tag) => typeof tag === 'string' && ACCOUNT_TAG.test(tag))) return null;
   if (!limit(v.dailyCredits) || !limit(v.monthlyCredits)) return null;
-  return Object.freeze({ id, login: v.login, admin: v.role === 'master', accounts: Object.freeze([...v.accounts]), dailyCredits: v.dailyCredits, monthlyCredits: v.monthlyCredits });
+  const extra = v.extraCredits === undefined ? 0 : v.extraCredits;   // 이번 달에만 더 주는 크레딧 (예전 중계 서버에는 없다)
+  if (extra === null || !limit(extra)) return null;
+  return Object.freeze({
+    id, login: v.login, admin: v.role === 'master', accounts: Object.freeze([...v.accounts]), allAccounts: v.allAccounts === true,
+    dailyCredits: v.dailyCredits, monthlyCredits: v.monthlyCredits, extraCredits: extra,
+  });
 }
 
 function keep(map, key, value, max) {
@@ -208,7 +213,7 @@ export function createAuth({ authUrl, fetchImpl = globalThis.fetch, now = Date.n
     return { id, release, refused: bucket.refused };
   }
 
-  // 만들기를 띄우기 직전에 (check 를 지난 통행증을) 기억을 쓰지 않고 다시 묻는다. 사람의 통행증은 중지 · 배정 · 한도를,
+  // 만들기를 띄우기 직전에 (check 를 지난 통행증을) 기억을 쓰지 않고 다시 묻는다. 사람의 통행증은 중지 · 크레딧 · 한도를,
   // 공용 통행증은 아직 켜져 있는지를 본다 — 공용 비밀번호를 끈 뒤에는 줄에 서 있던 것도 띄우지 않게.
   // 공용 통행증은 확인하지 못하면 예전처럼 기억한 답을 따른다 (Supabase 가 잠깐 안 된다고 만들기를 막지 않는다)
   async function recheck(token) {

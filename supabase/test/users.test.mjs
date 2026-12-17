@@ -10,7 +10,6 @@ import { pathToFileURL } from 'node:url';
 import { checkPassword, hashPassword, HASH_ROUNDS, makeUsers, maySpend } from '../functions/seedance-maker/users.ts';
 import { makeConvo } from '../functions/seedance-maker/convo.ts';
 
-const TAG_A = 'a'.repeat(16), TAG_B = 'b'.repeat(16);
 const ROOT = 'root-password-for-test';
 const FIRST = 'correct horse 1', NEXT = 'another horse 2';
 const KEY = 'signing-key-for-test';
@@ -20,13 +19,12 @@ function fakeDb() {
   const users = [], attempts = [], audit = [];
   const settings = { team_login: true, signup: true };
   const copy = (row) => (row ? [{ ...row }] : []);
-  const split = (text) => (text ? text.split(',') : []);
   const days = (n) => new Date(Date.now() + n * 86_400_000);
   const num = (v) => (v === null ? null : String(v));   // 진짜 postgres.js 는 numeric 을 글자로 준다
   const add = (fields) => {
     if (users.some((u) => u.login === fields.login)) return [];
     const row = {
-      id: users.length + 1, role: 'trainee', active: true, ver: 1, must_change: true, accounts: [], daily_credits: null, monthly_credits: null,
+      id: users.length + 1, role: 'trainee', active: true, ver: 1, must_change: true, daily_credits: null, monthly_credits: '0', extra_credits: '0', extra_month: '',
       created_at: new Date(), last_login_at: null, ...fields,
     };
     users.push(row);
@@ -44,7 +42,7 @@ function fakeDb() {
       const made = attempts.filter((a) => a.client.startsWith('signup:'));
       return [{ here: made.filter((a) => a.client === v[0]).length, all: made.length }];
     }
-    if (is('insert into maker.users (login, name, pass, role, must_change, self_signup)')) return add({ login: v[0], name: v[1], pass: v[2], must_change: false, self_signup: true });
+    if (is('insert into maker.users (login, name, pass, role, must_change, self_signup, monthly_credits)')) return add({ login: v[0], name: v[1], pass: v[2], must_change: false, self_signup: true });
     if (is('insert into maker.user_settings')) { settings.team_login = v[0]; return []; }
     if (is('select count(*) filter (where client = ?')) {
       const bad = attempts.filter((a) => !a.ok);
@@ -61,8 +59,8 @@ function fakeDb() {
     if (text.includes('from maker.users where id = ?')) return copy(users.find((u) => String(u.id) === v[0])).map((u) => ({ ...u, ...settings }));
     if (text.includes('from maker.users where login = ?') && !text.includes('id <> ?')) return copy(users.find((u) => u.login === v[0]));
     if (text.includes('from maker.users order by')) return users.map((u) => ({ ...u }));
-    if (is('insert into maker.users (login, name, pass, role) values')) { if (users.some((u) => u.role === 'master')) throw Object.assign(new Error('unique'), { code: '23505' }); return add({ login: v[0], name: v[1], pass: '', role: 'master' }); }
-    if (is('insert into maker.users')) return add({ login: v[0], name: v[1], pass: '', role: v[2], accounts: split(v[3]), daily_credits: num(v[4]), monthly_credits: num(v[5]), temp_until: days(v[6]) });
+    if (is('insert into maker.users (login, name, pass, role, monthly_credits) values')) { if (users.some((u) => u.role === 'master')) throw Object.assign(new Error('unique'), { code: '23505' }); return add({ login: v[0], name: v[1], pass: '', role: 'master', monthly_credits: null }); }
+    if (is('insert into maker.users')) return add({ login: v[0], name: v[1], pass: '', role: v[2], daily_credits: num(v[3]), monthly_credits: num(v[4]), extra_credits: num(v[5]), extra_month: v[6], temp_until: days(v[7]) });
     if (text.includes('from maker.users where login = ? and id <> ?')) return copy(users.find((u) => u.login === v[0] && String(u.id) !== v[1]));
     const row = users.find((u) => String(u.id) === String(text.includes('set pass = ?, ver = ver + 1, must_change = false') ? v[1] : v[v.length - 1]));
     if (is('update maker.users set pass = ?, ver = ver + 1, must_change = false')) {
@@ -76,8 +74,9 @@ function fakeDb() {
       return copy(row);
     }
     if (is('update maker.users set last_login_at')) { row.last_login_at = new Date(); return []; }
+    if (is('update maker.users set extra_month = ?')) { row.extra_month = v[0]; return []; }
     if (is('update maker.users set login = ?')) {
-      Object.assign(row, { login: v[0], name: v[1], role: v[2], active: v[3], accounts: split(v[4]), daily_credits: num(v[5]), monthly_credits: num(v[6]), ver: row.ver + v[7] });
+      Object.assign(row, { login: v[0], name: v[1], role: v[2], active: v[3], daily_credits: num(v[4]), monthly_credits: num(v[5]), extra_credits: num(v[6]), extra_month: v[7], ver: row.ver + v[8] });
       return copy(row);
     }
     if (is('insert into maker.admin_audit')) {
@@ -96,7 +95,7 @@ async function realDb() {
   const { PGlite } = await import(pathToFileURL(process.env.MAKER_TEST_PGLITE).href);
   const pg = new PGlite();
   await pg.exec('create role anon; create role authenticated; create schema maker;');
-  for (const name of ['20261129000000_maker_login_attempts', '20261216000000_maker_users', '20261217000000_maker_signup']) {
+  for (const name of ['20261129000000_maker_login_attempts', '20261216000000_maker_users', '20261217000000_maker_signup', '20261217010000_maker_credits']) {
     const dir = new URL('../migrations/', import.meta.url);
     const { readdirSync } = await import('node:fs');
     const file = readdirSync(dir).find((f) => f.includes(name.replace(/^\d+_maker_/, '')));
@@ -146,7 +145,7 @@ async function setup(over = {}, signup = false) {
 }
 
 // 마스터 한 명(README 5-2 처럼 데이터베이스에서 만든다)과 그 통행증
-const seedMaster = (s, name = 'Boss') => s.db.sql`insert into maker.users (login, name, pass, role) values (${name.toLowerCase()}, ${name}, '', 'master') returning id`;
+const seedMaster = (s, name = 'Boss') => s.db.sql`insert into maker.users (login, name, pass, role, monthly_credits) values (${name.toLowerCase()}, ${name}, '', 'master', null) returning id`;
 async function withAdmin(over, signup) {
   const s = await setup(over, signup);
   await seedMaster(s);
@@ -235,7 +234,7 @@ test('마스터: 다른 사람은 마스터가 될 수 없고, 마스터는 중�
   }
   assert.equal((await s.admin('POST', 'update', { id, active: false })).status, 409);
   assert.equal((await s.admin('POST', 'update', { id, role: 'staff' })).status, 409);
-  assert.equal((await s.admin('POST', 'update', { id, accounts: [TAG_A] })).status, 200, '자기 배정은 할 수 있다');
+  assert.equal((await s.admin('POST', 'update', { id, dailyCredits: 50 })).status, 200, '자기 한도는 바꿀 수 있다');
   assert.equal((await s.admin('POST', 'reset', { id })).body.user.password, 'waiting');
   assert.equal(await s.users.passOf(s.boss), null);
   assert.equal((await s.login({ id: 'boss', newPassword: NEXT })).status, 401, '이름만으로는 안 된다');
@@ -245,9 +244,9 @@ test('마스터: 다른 사람은 마스터가 될 수 없고, 마스터는 중�
 
 test('첫 로그인: 이름만으로 들어와 비밀번호를 정한다. 정한 뒤에는 이름만으로 못 들어온다', async () => {
   const s = await withAdmin();
-  const added = await s.admin('POST', 'add', { name: ' 김 민수 ', accounts: [TAG_A, TAG_A], dailyCredits: 100, monthlyCredits: 1000.5 });
+  const added = await s.admin('POST', 'add', { name: ' 김 민수 ', dailyCredits: 100, monthlyCredits: 1000.5 });
   const { user } = added.body;
-  assert.deepEqual([user.login, user.name, user.accounts, user.dailyCredits, user.monthlyCredits, user.password], ['김민수', '김민수', [TAG_A], 100, 1000.5, 'waiting']);
+  assert.deepEqual([user.login, user.name, user.extraCredits, user.dailyCredits, user.monthlyCredits, user.password], ['김민수', '김민수', 0, 100, 1000.5, 'waiting']);
   for (const password of [undefined, '', 'whatever-typed']) {
     const first = await s.login({ id: '김민수'.normalize('NFD'), password });
     assert.deepEqual([first.status, first.body], [200, { mustChange: true, name: '김민수' }]);
@@ -257,7 +256,7 @@ test('첫 로그인: 이름만으로 들어와 비밀번호를 정한다. 정한
   assert.equal(done.status, 200);
   assert.match(done.body.token, /^mk2\.\d+\.2\.\d{13}\.[0-9a-f]{64}$/);
   assert.deepEqual(Object.keys(done.body).sort(), ['expiresAt', 'gemini', 'token', 'user']);
-  assert.deepEqual((await s.users.passOf(done.body.token)).user, { id: user.id, login: '김민수', name: '김민수', role: 'trainee', accounts: [TAG_A], dailyCredits: 100, monthlyCredits: 1000.5 });
+  assert.deepEqual((await s.users.passOf(done.body.token)).user, { id: user.id, login: '김민수', name: '김민수', role: 'trainee', accounts: [], allAccounts: true, dailyCredits: 100, monthlyCredits: 1000.5, extraCredits: 0 });
   // 이미 정했다 → 이름만으로는, 새 비밀번호를 붙여도 들어오지 못한다
   for (const body of [{}, { newPassword: 'other-pass-9' }, { password: '' }]) {
     const no = await s.login({ id: '김민수', ...body });
@@ -338,15 +337,15 @@ test('통행증: 고친 것 · 만료된 것 · 남의 번호로 바꾼 것은 �
   assert.equal(await empty.users.passOf('team-pass'), null, '서명 열쇠의 재료가 비면 아무 통행증도 받지 않는다');
 });
 
-test('중지 · 비밀번호 재설정 · 배정 변경은 이미 로그인한 사람에게 바로 듣는다', async () => {
+test('중지 · 비밀번호 재설정 · 크레딧 변경은 이미 로그인한 사람에게 바로 듣는다', async () => {
   const s = await withAdmin();
-  const min = await s.person('minsu', { accounts: [TAG_A] });
-  assert.equal((await s.admin('POST', 'update', { id: min.id, accounts: [TAG_B], dailyCredits: 5 })).status, 200);
+  const min = await s.person('minsu', { monthlyCredits: 10 });
+  assert.equal((await s.admin('POST', 'update', { id: min.id, monthlyCredits: 20, dailyCredits: 5 })).status, 200);
   let pass = await s.users.passOf(min.token);
-  assert.deepEqual([pass.user.accounts, pass.user.dailyCredits], [[TAG_B], 5]);
-  await s.admin('POST', 'update', { id: min.id, accounts: [], dailyCredits: null });
+  assert.deepEqual([pass.user.allAccounts, pass.user.monthlyCredits, pass.user.dailyCredits], [true, 20, 5]);
+  await s.admin('POST', 'update', { id: min.id, monthlyCredits: 0, dailyCredits: null });
   pass = await s.users.passOf(min.token);
-  assert.deepEqual([pass.user.accounts, pass.user.dailyCredits], [[], null]);
+  assert.deepEqual([pass.user.allAccounts, pass.user.dailyCredits], [false, null]);
 
   await s.admin('POST', 'update', { id: min.id, active: false });
   assert.equal(await s.users.passOf(min.token), null, '중지하면 바로 막힌다');
@@ -382,7 +381,7 @@ test('이상한 값은 받지 않는다', async () => {
   const { users: all } = (await s.admin('GET', 'list')).body;
   assert.ok(!JSON.stringify(all).includes('pbkdf2'), '목록에 해시가 나간다');
   const { id } = all[0];
-  const bad = [{ id }, { id, role: 'root' }, { id, active: 'no' }, { id, accounts: 'x' }, { id, accounts: ['main'] }, { id, dailyCredits: -1 }, { id, dailyCredits: '5' }, { id, name: '' }, { id: 'x', name: 'aa' }];
+  const bad = [{ id }, { id, role: 'root' }, { id, active: 'no' }, { id, extraCredits: -1 }, { id, extraCredits: '5' }, { id, dailyCredits: -1 }, { id, dailyCredits: '5' }, { id, name: '' }, { id: 'x', name: 'aa' }];
   for (const body of bad) assert.equal((await s.admin('POST', 'update', body)).status, 400, JSON.stringify(body));
   assert.equal((await s.admin('POST', 'update', { id: '999', name: 'aa' })).status, 404);
   for (const login of ['a', '', 'a@b.com', '-x', 'x'.repeat(33), '%%%']) assert.equal((await s.admin('POST', 'add', { name: login })).status, 400, login);
@@ -445,7 +444,7 @@ test('표가 아직 없으면 예전 서버처럼, 다른 DB 오류면 아무도
   await assert.rejects(s.users.teamLoginOn());
 });
 
-test('바로 가입: 처음 보는 이름이면 비밀번호를 정하고 교육생으로 들어온다. 계정은 배정되지 않는다', async () => {
+test('바로 가입: 처음 보는 이름이면 비밀번호를 정하고 교육생으로 들어온다. 크레딧은 0 이다', async () => {
   const s = await withAdmin({}, true);
   assert.equal((await s.options()).body.signup, true);
   for (const password of [undefined, '', 'typed-anyway']) {
@@ -455,7 +454,7 @@ test('바로 가입: 처음 보는 이름이면 비밀번호를 정하고 교육
   assert.equal((await s.login({ id: '김민수', newPassword: '1234567' })).status, 400);
   const done = await s.login({ id: '김 민수', password: '', newPassword: NEXT });
   assert.equal(done.status, 200);
-  assert.deepEqual([done.body.user.name, done.body.user.role, done.body.user.accounts], ['김민수', 'trainee', []]);
+  assert.deepEqual([done.body.user.name, done.body.user.role, done.body.user.monthlyCredits], ['김민수', 'trainee', 0]);
   await s.admin('POST', 'add', { name: '이하나' });
   assert.deepEqual((await s.admin('GET', 'list')).body.users.filter((u) => u.selfSignup).map((u) => u.name), ['김민수'], '스스로 가입한 사람만 표시한다');
   const pass = await s.users.passOf(done.body.token);
@@ -465,15 +464,34 @@ test('바로 가입: 처음 보는 이름이면 비밀번호를 정하고 교육
   assert.equal((await s.login({ id: '김민수' })).body.code, 'need_password');
   assert.equal((await s.login({ id: '김민수', newPassword: 'steal-it-99' })).status, 401);
   assert.equal((await s.login({ id: '김민수', password: NEXT })).status, 200);
-  await s.admin('POST', 'update', { id: done.body.user.id, accounts: [TAG_A] });
-  assert.equal(maySpend((await s.users.passOf(done.body.token)).user), true, '배정하면 바로 열린다');
+  await s.admin('POST', 'update', { id: done.body.user.id, extraCredits: 30 });
+  assert.equal(maySpend((await s.users.passOf(done.body.token)).user), true, '크레딧을 넣으면 바로 열린다');
   const audit = await s.db.audit();
   assert.ok(audit.some((a) => a.action === 'signup' && a.actor === null));
   assert.ok(!JSON.stringify(audit).includes(NEXT));
 });
 
-test('크레딧: 마스터 · 배정된 사람 · 공용 로그인만 쓸 수 있다', () => {
-  assert.deepEqual([null, { role: 'master', accounts: [] }, { role: 'staff', accounts: [] }, { role: 'trainee', accounts: [TAG_A] }].map(maySpend), [true, true, false, true]);
+test('크레딧: 한 달 + 이번 달 추가. 둘 다 0 이면 막히고, 정하지 않으면 0, 비우면 제한 없음', async () => {
+  assert.deepEqual([null, [null, 0], [0, 0], [0, 5], [5, 0]].map((v) => maySpend(v && { monthlyCredits: v[0], extraCredits: v[1] })), [true, true, false, true, true]);
+  const s = await withAdmin();
+  const min = await s.person('김민수');
+  const seen = async () => { const { user } = await s.users.passOf(min.token); return [user.monthlyCredits, user.extraCredits, user.allAccounts]; };
+  assert.deepEqual(await seen(), [0, 0, false]);
+  await s.admin('POST', 'update', { id: min.id, monthlyCredits: 1000 });
+  for (let i = 0; i < 2; i += 1) assert.equal((await s.admin('POST', 'update', { id: min.id, extraCredits: 500 })).body.user.extraCredits, 500, '두 번 저장해도 두 배가 되지 않는다');
+  await s.admin('POST', 'update', { id: min.id, dailyCredits: 70 });
+  assert.deepEqual(await seen(), [1000, 500, true], '다른 것을 고쳐도 추가는 그대로');
+  assert.equal((await s.admin('POST', 'add', { name: '이하나', monthlyCredits: null, extraCredits: 7 })).body.user.extraCredits, 7);
+  // 예전 화면이 보낸 배정은 받지 않는다 (빈 한도가 제한 없음이 되지 않게)
+  assert.equal((await s.admin('POST', 'add', { name: '예전화면', accounts: [], monthlyCredits: null })).status, 409);
+  assert.equal((await s.admin('POST', 'update', { id: min.id, accounts: [] })).status, 409);
+  // 다음 달(한국 시각 1일 0시)이 되면 추가는 사라지고 한 달 크레딧만 남는다
+  const { resetAt } = (await s.admin('GET', 'list')).body;
+  assert.match(new Date(resetAt + 9 * 3600_000).toISOString(), /-01T00:00:00\.000Z$/);
+  await s.db.sql`update maker.users set extra_month = ${'2020-01'} where id = ${min.id}`;
+  assert.deepEqual(await seen(), [1000, 0, true]);
+  await s.admin('POST', 'update', { id: min.id, dailyCredits: 60 });
+  assert.equal((await seen())[1], 0, '지난달 추가가 되살아나지 않는다');
 });
 
 test('바로 가입: 마스터 이름 · 이상한 이름은 안 되고, 마스터의 첫 로그인은 여전히 관리자 비밀번호가 있어야 한다', async () => {

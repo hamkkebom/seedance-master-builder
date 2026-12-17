@@ -152,8 +152,8 @@ test('띄우기 직전에 한 번 더: 접수한 뒤 해제 · 중지 · 확인 
 
 test('발급한 곳이 이상한 사용자 정보를 주면 믿지 않는다', { timeout: 60000 }, async (t) => {
   const { server, as } = await start(t);
-  for (const bad of [{ accounts: 'all' }, { accounts: ['main'] }, { role: 'root' }, { dailyCredits: '100' }, { dailyCredits: -1 }, { monthlyCredits: undefined }]) {
-    const call = as(1, { accounts: [], role: 'trainee', dailyCredits: null, monthlyCredits: null, ...bad });
+  for (const bad of [{ accounts: 'all' }, { accounts: ['main'] }, { role: 'root' }, { dailyCredits: '100' }, { dailyCredits: -1 }, { monthlyCredits: undefined }, { extraCredits: '5' }, { extraCredits: null }, { extraCredits: -1 }]) {
+    const call = as(1, { accounts: [], role: 'trainee', dailyCredits: null, monthlyCredits: null, extraCredits: 0, ...bad });
     assertRefusal(await call('GET', '/accounts', { ip: server.nextIp() }), 'auth_unavailable');
   }
 });
@@ -239,7 +239,7 @@ test('사용 기록과 사람별 한도: 동시에 눌러도 넘지 않고, 다�
   assert.equal(server.app.internals.state.usage().video.count, 2, '한도에 걸린 요청은 팀의 자리도 쓰지 않는다');
   ok(await free.make('한도 없는 사람'));
   ok(await server.request('POST', '/generate', { body: body('공용 로그인') }));
-  assert.deepEqual(ok(await min('GET', '/account')).me, { login: 'minsu', today: 80, month: 80, dailyCredits: 100, monthlyCredits: null });
+  assert.deepEqual(ok(await min('GET', '/account')).me, { login: 'minsu', today: 80, month: 80, dailyCredits: 100, monthlyCredits: null, extraCredits: 0, resetAt: Date.parse('2026-12-31T15:00:00Z') });
   assert.equal(ok(await server.request('GET', '/account')).me, undefined);
 
   const report = ok(await admin('GET', '/admin/usage'));
@@ -257,6 +257,34 @@ test('사용 기록과 사람별 한도: 동시에 눌러도 넘지 않고, 다�
   server.issuer.setUser(1, { monthlyCredits: 500 });
   ok(await next.make('한도를 늘린 뒤'));
   assert.deepEqual(ok(await as(3)('GET', '/admin/usage?month=2025-01')).rows, []);
+});
+
+test('크레딧이 있으면 배정 없이 모든 계정을 쓴다. 한 달 크레딧에 이번 달 추가를 더해 막고, 다음 달 1일(한국 시각)에 새로 시작한다', { timeout: 60000 }, async (t) => {
+  const clock = createClock({ startAt: Date.parse('2026-12-31T14:00:00Z') });   // 한국 12월 31일 밤 11시
+  const { server, as } = await start(t, { clock, scenario: { 'generate cost': { out: { credits: 40 } } } });
+  const credits = { accounts: [], allAccounts: true, monthlyCredits: 50, extraCredits: 40 };
+  const min = as(1, credits);
+  assert.equal(ok(await min('GET', '/accounts')).items.length, 2);
+  ok(await min.make('하나', 'main'));
+  ok(await min.make('둘', 'slot-2'));
+  assertRefusal(await min.make('셋', 'main'), 'user_limit_month', { vars: { limit: 90, used: 80 } });
+  const { me } = ok(await min('GET', '/account', { account: 'main' }));
+  assert.deepEqual([me.month, me.monthlyCredits, me.extraCredits, me.resetAt], [80, 50, 40, Date.parse('2026-12-31T15:00:00Z')]);
+  clock.advance(3_600_000);   // 1월 1일 0시
+  const next = as(1, { extraCredits: 0 });
+  const now = ok(await next('GET', '/account', { account: 'main' })).me;
+  assert.deepEqual([now.month, now.resetAt], [0, Date.parse('2027-01-31T15:00:00Z')]);
+  ok(await next.make('새 달', 'main'));
+  assertRefusal(await next.make('새 달 둘', 'main'), 'user_limit_month', { vars: { limit: 50, used: 40 } });
+  // 크레딧이 0 이 되면 만들지는 못하고, 전에 만든 사람은 보기만 된다
+  const spentAll = as(1, { allAccounts: false, monthlyCredits: 0 });
+  ok(await spentAll('GET', '/list', { account: 'main' }));
+  assert.equal(ok(await spentAll('GET', '/account', { account: 'main' })).me.monthlyCredits, 0);
+  assertRefusal(await spentAll.make('0 이 된 뒤', 'main'), 'account_none');
+  assertRefusal(await as(2, { allAccounts: false, monthlyCredits: 0 })('GET', '/list'), 'account_none');
+  // 크레딧이 없는 사람
+  assertRefusal(await as(2, { allAccounts: false, monthlyCredits: 0 }).make('크레딧 없음', 'main'), 'account_none');
+  assert.equal(creates(server).length, 3);
 });
 
 test('한도가 있는데 값을 모르면 만들지 않는다. 한도가 없으면 모름으로 적고 만든다', { timeout: 60000 }, async (t) => {
