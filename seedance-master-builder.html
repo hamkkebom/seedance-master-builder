@@ -9073,6 +9073,311 @@ try {
 } catch (error) { console.warn('[Happy Wan 쓰기] 쓰기 조각을 준비하지 못했어요 — Seedance 글로 보입니다:', error && error.name); }
 })();
 </script>
+<!-- ===== 🔎 기획 대조 — 독립 스크립트 (여기서 오류가 나거나 AI 가 답하지 못하면 처음 쓴 프롬프트를 그대로 쓴다) ===== -->
+<script>
+(() => {
+/* 예전에는 구성 AI 를 한 번 불러 기획 전체를 영어로 옮기고 끝이었다. 실제 DeepSeek 채점(2026-12-16, 이야기 10개)에서 잃은 점수는 대부분
+   기획 카드에 있던 사실(인물의 사정·장소의 성격)이 옮기는 중에 빠지거나, 사용자가 말한 금지가 카드에 칸이 없어 사라지거나, 컷끼리 어긋난 것이었다.
+   그래서 일을 나눠 부른다 (Happy Wan 만):
+     ① 요구 목록 — 사용자가 한 말과 기획에서 꼭 지킬 것을 하나씩 뽑는다 (결과물은 보지 않는다)
+     ② 쓰기     — 지금까지의 구성 AI · 콘티 글쓰기 AI 그대로
+     ③ 대조     — 두 사람이 따로 본다: 하나는 목록과 하나씩 맞춰 보고, 하나는 컷마다 누가 무엇을 들고 어디 있는지 적어 가며 모순을 찾는다
+                  (한 번에 같이 시키면 모순을 거의 못 찾는다 — 실제 DeepSeek 시험 2026-12-17). 글에 없는 구절을 든 지적은 버린다
+     ④ 고치기   — 걸린 칸만 고친다 (대사·말하는 사람·말투·컷 길이·화면 글자·축은 건드리지 못한다)
+     ⑤ 다시 대조 — 풀리거나 가벼워진 만큼이 고친 탓에 생긴 문제보다 클 때만 쓰고, 아니면 고치기 전 글로 되돌린다. 많아야 두 바퀴
+                  (원래 글에 있던 흠을 이제야 찾은 것은 고친 탓이 아니다 — 다음 바퀴에서 고치거나 남은 것으로 알린다)
+   무엇을 고쳤고 무엇이 남았는지는 대화에 적는다 (몰래 고치지 않는다) */
+try {
+  const MAX_ROUNDS = 2;
+  const KIND = ['missing', 'changed', 'weak'];
+  const LIST_RULES = [
+    '너는 영상 기획에서 「결과물이 꼭 지켜야 할 것」을 빠짐없이 뽑는 사람이다. 입력: says = 사용자가 한 말(차례대로), plan = 그 대화로 합의한 기획, parts = 영상을 나눈 편과 편마다의 컷. json 객체 하나만 답한다.',
+    '- says를 처음부터 끝까지 읽고 한 항목에 한 가지 사실만 담는다. 인물의 신분·나이·처지, 장소와 그 장소의 사정, 사건의 원인·행동·결과와 차례, 물건과 그 성질, 누가 어떤 말을 어떻게 하는지, 소리·음악(악기·들어오는 때), 화면 글자, 그림체·카메라, 하지 말라고 한 것을 따로따로 적는다.',
+    '- 한 낱말로 지나간 꾸밈말도 뜻이 있으면 항목이다("처음", "하나뿐인", "한 번도 ~한 적 없는" 같은 말). 부탁한 까닭이나 분위기를 네가 짐작해 더하지 않는다.',
+    '- 사용자가 나중에 바꾼 것은 나중 말만 적는다. plan에만 있고 says에 없는 것은 이야기의 뼈대(인물·사건·끝)일 때만 from을 "plan"으로 적는다. says와 plan이 다르면 says가 맞다 — 단, 사용자가 대화에서 받아들여 바뀐 것은 plan이 맞다.',
+    '- 화면 비율, 해상도, 영상 전체 길이, 컷 수, 편 나누기 부탁, 기획 도우미에게 한 말("알아서 해 줘")은 적지 않는다 — 메이커가 따로 맞춘다. 어느 장면을 얼마나 길게 보여 달라는 말은 적는다.',
+    '- parts에는 그 항목이 보여야 하는 편 번호를 적는다. 사건·대사·소리는 그것이 나오는 편만, 인물의 겉모습·그림체·금지처럼 영상 전체에 걸리면 빈 배열.',
+    '{"items":[{"need":"한국어 한 문장","from":"user","parts":[1]}]}'
+  ].join('\n');
+  const MATCH_RULES = [
+    '너는 완성된 영상 프롬프트를 기획과 맞춰 보는 검수자다. 글을 쓴 AI와 다른 눈으로, 빠진 것이 있다고 여기고 깐깐하게 본다. 영상 모델은 이 글만 읽고 기획은 모른다. 입력: needs = 지켜야 할 것(번호), part = 이 글이 맡은 편과 컷, prompt = 완성된 글. json 객체 하나만 답한다.',
+    '- needs를 하나도 건너뛰지 않고 판정한다. v: "ok" = 그 사실이 글에 분명히 적혀 있다, "weak" = 짐작만 되거나 뜻이 약해지거나 넓은 말로 뭉개졌다, "changed" = 다른 것으로 바뀌었거나 글의 다른 줄이 이것을 어긴다, "missing" = 없다.',
+    '- 요구에 있는 낱말 하나하나(신분, 처지, 종류, 크기, 차례, 한꺼번에/차례로, 처음/마지막)가 글에 살아 있는지 본다. 하나라도 빠지면 ok가 아니다. 인물의 사정은 Overview·Scene·Subject·Shots 어디든 적혀 있으면 ok다. 같은 뜻의 영어면 ok다 — 표현이 다르다고 깎지 않는다.',
+    '- "~만", "~없음", "~하지 않는다" 같은 요구는 지킨다는 문장이 있는지만 보지 말고, 글 전체의 소리·음악·화면 글자·목소리·인물·카메라를 훑어 어기는 줄이 있는지 찾는다. 있으면 "changed"이고 quote에 어기는 구절을 옮긴다.',
+    '- 다른 편의 일이라 이 글에 없어도 되는 것은 ok로 하고 quote를 비운다.',
+    '- quote는 근거나 문제가 되는 구절을 prompt에서 글자 그대로 짧게 옮긴다. ok가 아니면 why에 무엇이 모자란지 한국어로 짧게 적는다.',
+    '{"needs":[{"n":1,"v":"ok","quote":"","why":""}]}'
+  ].join('\n');
+  const WALK_RULES = [
+    '너는 촬영 전에 대본의 앞뒤가 맞는지 확인하는 스크립터다. 입력: prompt = 영상 모델에게 줄 완성된 글. 영상 모델은 글에 적힌 대로만 그린다. json 객체 하나만 답한다.',
+    '[1] 먼저 walk에 샷마다 끝나는 순간의 상태를 적는다: 나오는 사람마다 어디에 있고 어떤 자세인지, 왼손·오른손·입에 무엇이 있는지, 중요한 물건이 어디에 누구에게 있는지(열림·닫힘·젖음 같은 상태까지), 빛과 때. 샷마다 한 줄, 120자 안으로 낱말만 적고(앞 샷과 같은 것은 "그대로"), 글에 없는 것은 적지 않는다.',
+    '[2] 그다음 walk를 차례로 견주고 글의 윗부분(Scene·Subject·Global controls)과도 견주어, 영상이 어색하게 나올 곳을 faults에 적는다:',
+    '- 손: 두 손이 찼는데 다른 물건을 잡는다, 들고 있던 것이 말없이 사라진다, 물건을 든 사람이 까닭 없이 바뀐다, 멈춘 손이 움직인다, 입에 물건을 문 채 말한다.',
+    '- 자리와 물건: 옮겨 간 말이 없는데 자리가 바뀐다, 같은 물건의 생김새나 여닫는 방식이 줄마다 다르다, 닫힌 것이 저절로 열려 있다.',
+    '- 카메라와 시간: 고정이라 하고 움직인다, 적힌 카메라로는 보일 수 없는 것을 보여 준다, 샷 길이 안에 할 수 없는 만큼 많은 행동을 시킨다, 빛이나 때가 까닭 없이 바뀐다.',
+    '- 소리: 조용하다고 하고 소리를 적었다, 나지 않을 소리나 정해진 대사 말고 사람 말소리가 들릴 소리를 적었다.',
+    '- 연기: 감정이 형용사뿐이고 눈에 보이는 반응이 없는 샷, 중심 행동이 무엇인지 알 수 없는 샷.',
+    '- quote는 문제가 되는 구절을 prompt에서 글자 그대로 옮긴다(옮길 수 없으면 적지 않는다). why는 무엇과 무엇이 어긋나는지 한국어 한 문장. size: 3 = 이야기가 틀어짐, 2 = 보는 사람이 알아챌 어색함, 1 = 작은 흠. 문장 다듬기·취향·머리말 형식, 대사 원문, 대사 뒤 괄호의 뜻풀이, < > 로 된 빈칸 표시는 문제 삼지 않는다. 같은 문제는 한 번만 적고, 없으면 빈 배열 — 억지로 찾지 않는다.',
+    '{"walk":[{"shot":1,"state":""}],"faults":[{"shot":2,"quote":"","why":"","size":2}]}'
+  ].join('\n');
+  const FIX_RULES = [
+    '너는 영상 프롬프트에서 검수에 걸린 곳만 고치는 사람이다. 입력: says = 사용자가 한 말, problems = 걸린 것, needs = 지켜야 할 것 전체, fields = 글을 이루는 칸(칸 이름 → 지금 글), guide = 칸의 쓰임, shots = 컷마다의 길이와 정해진 대사(고칠 수 없다), prompt = 칸을 엮은 완성된 글. json 객체 하나만 답한다.',
+    '- 걸린 것을 고치는 데 필요한 칸만 edits에 적는다. text에는 그 칸의 새 글 전체를 쓴다(칸이 통째로 바뀐다). 그 칸에 있던 다른 내용은 그대로 남긴다.',
+    '- 빠진 사실은 영상 모델이 읽고 화면에 나타낼 수 있는 칸에 구체적으로 넣는다. 화면에 보일 수 있는 사실이면 그 컷의 행동이나 장소·물건의 모습으로도 보이게 한다. 사람의 사정은 사건이나 인물 칸에 적는다. 금지는 금지를 적는 칸에 짧고 분명하게 적는다.',
+    '- 컷끼리 어긋난 것은 관련된 컷을 모두 맞춘다: 물건을 누가 어느 손에 들었는지, 언제 건네는지, 누가 어디에 있는지가 앞 컷에서 다음 컷으로 이어지게.',
+    '- fields의 칸들은 이어 붙어 한 글이 된다. 같은 행동이나 같은 소리를 두 칸에 나누어 거듭 적지 않는다. 칸을 비우려면 text를 빈 글로 쓴다.',
+    '- 앞뒤가 어긋나면 사용자가 말한 쪽은 그대로 두고, 사용자가 말하지 않은 쪽을 바꾼다. says에 있는 행동·세기·모습을 약하게 만들거나 바꾸지 않는다.',
+    '- 어긋난 것은 더하기보다 빼거나 말을 바꿔서 푼다. 물건이 왜 거기 있는지 설명하려고 사용자가 말하지 않은 행동을 새로 넣지 않는다. 한 낱말로 풀리면 한 낱말만 바꾼다. 같은 설명을 컷마다 되풀이하지 않는다.',
+    '- 컷 길이 안에 할 수 있는 만큼만 쓴다. 고치면서 새 인물·사건·소품·소리를 지어내지 않고(어긋난 소리나 동작은 빼는 쪽이 먼저다), 이미 지켜진 needs를 깨지 않는다.',
+    '- 영어로 쓴다. 화면에 보이는 글자만 원문 그대로 따옴표로 감싼다. 대사는 쓰지 않고, 이름 (언어) [ … ]: "{L1}" 꼴의 대사 줄은 말하는 사람과 차례까지 글자 그대로 둔다. { } 나 < > 로 감싼 소리와 {L1} 같은 번호표는 모양과 개수를 그대로 둔다(소리를 빼거나 더해야 하면 같은 모양으로).',
+    '- 이 칸들로 고칠 수 없는 것은 edits에 억지로 적지 말고 cannot에 그 문제의 번호를 적는다.',
+    '{"edits":[{"path":"","text":""}],"cannot":[1]}'
+  ].join('\n');
+
+  const str = (value, max) => String(value == null ? '' : value).trim().slice(0, max);
+  const flat = text => String(text || '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+  const quoted = (text, quote) => { const q = flat(quote).replace(/^["'.…\s]+|["'.…\s]+$/g, ''); return q.length > 2 && flat(text).includes(q); };
+
+  /* 한 번 부르기: 깊게 생각하게 하고, 오래 걸리면 짧게 한 번 더. 그래도 안 되면 오류 — 부른 쪽이 처음 글을 그대로 쓴다 */
+  async function ask(credentials, system, input, efforts = ['high', 'low']) {
+    const messages = [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(input) }];
+    let failure = null;
+    for (const effort of efforts) {
+      try {
+        const parsed = parseAIJson(String(await callDeepSeek(credentials.apiKey, credentials.model, messages, { effort, maxTokens: 16000 }) || '').trim());
+        if (isPlainObject(parsed.value)) return parsed.value;
+        failure = new Error('답의 형식이 맞지 않습니다.');
+      } catch (error) {
+        failure = error;
+        if (error && [401, 402, 403].includes(error.status)) break;
+      }
+    }
+    throw failure;
+  }
+
+  /* 모순 찾기는 상태를 글로 적으며 따져서, 깊게 생각하게 하면 답이 한도를 넘겨 끊긴다 (같은 글 시험: 깊게 70초·끊김, 얕게 33초·같은 모순을 찾음) */
+  window.addEventListener('seedance:logout', () => listCache.clear());
+  const listCache = new Map();   // 같은 기획의 편들은 목록을 한 번만 뽑는다
+  async function listNeeds(credentials, says, plan, parts) {
+    const input = { says, plan, parts }, key = JSON.stringify(input);
+    if (!listCache.has(key)) {
+      const out = await ask(credentials, LIST_RULES, input);
+      const known = new Set(parts.map(part => part.n));
+      const items = (Array.isArray(out.items) ? out.items : []).filter(item => isPlainObject(item) && str(item.need, 400)).slice(0, 80)
+        .map(item => ({ need: str(item.need, 400), from: item.from === 'plan' ? 'plan' : 'user', parts: (Array.isArray(item.parts) ? item.parts : []).map(Number).filter(n => known.has(n)) }));
+      if (!items.length) throw new Error('요구 목록이 비었습니다.');
+      if (listCache.size > 8) listCache.clear();
+      listCache.set(key, items);
+    }
+    return listCache.get(key);
+  }
+
+  /* 대조 한 번 → { problems, proof }. proof: 요구마다 근거로 든 구절 (고친 탓에 사라졌는지 볼 때 쓴다) */
+  async function check(credentials, needs, part, prompt) {
+    const [match, walk] = await Promise.all([
+      ask(credentials, MATCH_RULES, { needs: needs.map((item, i) => ({ n: i + 1, need: item.need })), part, prompt }),
+      ask(credentials, WALK_RULES, { prompt }, ['low', 'high']).catch(() => null)   // 모순 찾기만 실패하면 요구 대조만으로 간다 (walked 로 알린다)
+    ]);
+    const problems = [], proof = {}, seen = new Set();
+    (Array.isArray(match.needs) ? match.needs : []).forEach(row => {
+      const n = Number(isPlainObject(row) && row.n), item = needs[n - 1];
+      if (!item || seen.has(n)) return;
+      seen.add(n);
+      const quote = quoted(prompt, row.quote) ? str(row.quote, 300) : '';
+      proof[`n${n}`] = quote;
+      if (!KIND.includes(row.v)) return;
+      problems.push({ key: `n${n}`, kind: row.v, what: item.need, why: str(row.why, 300), quote, size: row.v === 'weak' ? 1 : 3 });
+    });
+    if (seen.size < needs.length * 0.7) throw new Error('대조가 끝까지 되지 않았습니다.');
+    (walk && Array.isArray(walk.faults) ? walk.faults : []).slice(0, 12).forEach(row => {
+      if (!isPlainObject(row) || !str(row.why, 10) || !quoted(prompt, row.quote)) return;   // 글에 없는 구절을 든 지적은 버린다
+      const key = `f${flat(row.quote)}`;
+      if (problems.some(p => p.key === key)) return;
+      problems.push({ key, kind: 'fault', what: str(row.why, 300), quote: str(row.quote, 300), shot: Number(row.shot) || 0, size: Math.min(3, Math.max(1, Math.round(Number(row.size)) || 1)) });
+    });
+    return { problems, proof, walked: Boolean(walk) };
+  }
+  const weight = list => list.reduce((sum, p) => sum + p.size, 0);
+  /* 고치기 앞뒤를 견준다. solved: 앞에서 찾은 것 가운데 다시 나오지 않은 것, broken: 고친 탓에 생긴 것.
+     새로 나온 문제라도 그 근거가 고치기 전 글에 그대로 있으면 원래 있던 흠을 이제야 찾은 것이다 */
+  function compare(before, beforeText, after, afterText) {
+    const was = new Map(before.problems.map(p => [p.key, p]));
+    const now = new Map(after.problems.map(p => [p.key, p]));
+    /* 글이 그대로인데 이번에만 안 나온 것은 고친 것이 아니다: 그 구절이 있던 줄이 바뀌었거나, 이번에 든 근거가 전에는 없던 글이어야 풀린 것이다.
+       같은 샷의 흠을 다른 구절로 다시 짚은 것도 풀린 것이 아니다 */
+    const kept = new Set(afterText.split('\n'));
+    const changed = quote => beforeText.split('\n').some(line => quoted(line, quote) && !kept.has(line));
+    const again = p => p.kind === 'fault' && after.problems.some(q => q.kind === 'fault' && q.shot === p.shot && !was.has(q.key) && quoted(beforeText, q.quote));
+    const solved = before.problems.filter(p => !now.has(p.key) && !again(p) && ((p.quote && changed(p.quote)) || (p.kind !== 'fault' && after.proof[p.key] && !quoted(beforeText, after.proof[p.key]))));
+    /* 없던 것이 약하게라도 들어갔거나, 어기던 줄은 없어지고 원래 있던 다른 줄 하나만 남았다 */
+    const eased = before.problems.reduce((sum, p) => {
+      const q = now.get(p.key);
+      if (!q) return sum;
+      if (q.size < p.size) return sum + p.size - q.size;
+      return sum + (q.size === p.size && p.quote && q.quote && !quoted(afterText, p.quote) && quoted(beforeText, q.quote) ? 1 : 0);
+    }, 0);
+    const broken = after.problems.filter(p => {
+      const old = was.get(p.key);
+      if (old) return p.size > old.size;
+      if (p.kind === 'fault') return !quoted(beforeText, p.quote);
+      const proof = before.proof[p.key];
+      return p.quote ? !quoted(beforeText, p.quote) : Boolean(proof) && !quoted(afterText, proof);
+    });
+    return { solved, better: weight(solved) + eased - weight(broken) };
+  }
+
+  /* job: { credentials, says, plan, parts, part, value, adapter, note, alive }
+     adapter: fields(value) → {칸: 글}, guide, shots, put(value, edits) → 새 값 (받을 고침이 없으면 null), show(value) → 완성된 글
+     돌려주는 것: { value, report } — 어떤 일이 있어도 던지지 않는다 */
+  async function run(job) {
+    const { credentials, adapter } = job;
+    const note = text => { try { if (job.note) job.note(text); } catch (error) { /* 진행 글은 덤 */ } };
+    const alive = () => !job.alive || job.alive();
+    const report = { ok: false, total: 0, before: null, after: null, fixed: [], left: [], rounds: 0 };
+    let value = job.value, shown = job.value;
+    try {
+      note('기획에서 꼭 지킬 것을 뽑고 있어요');
+      const all = await listNeeds(credentials, job.says, job.plan, job.parts);
+      if (!alive()) return { value, report };
+      const needs = all.filter(item => !item.parts.length || item.parts.includes(job.part.n));
+      report.total = needs.length;
+      note(`요구 ${needs.length}개를 완성된 글과 맞춰 보고 있어요`);
+      let text = adapter.show(value);
+      let now = await check(credentials, needs, job.part, text);
+      report.ok = true; report.walked = now.walked; report.before = report.after = weight(now.problems); report.left = now.problems;
+      for (let round = 1; round <= MAX_ROUNDS && now.problems.length && alive(); round++) {
+        note(`맞지 않는 ${now.problems.length}곳을 고치고 있어요${round > 1 ? ' (한 번 더)' : ''}`);
+        const fields = adapter.fields(value);
+        const out = await ask(credentials, FIX_RULES, {
+          problems: now.problems.map((p, i) => ({ n: i + 1, kind: p.kind, what: p.what, ...(p.why ? { why: p.why } : {}), quote: p.quote, ...(p.shot ? { shot: p.shot } : {}) })),
+          says: job.says, needs: needs.map(item => item.need), fields, guide: adapter.guide, shots: adapter.shots, prompt: text
+        });
+        if (!alive()) break;
+        const edits = (Array.isArray(out.edits) ? out.edits : []).filter(edit => isPlainObject(edit) && Object.prototype.hasOwnProperty.call(fields, edit.path) && typeof edit.text === 'string' && edit.text.trim() !== fields[edit.path]);
+        const next = edits.length ? adapter.put(value, edits) : null;
+        if (!next) break;
+        report.rounds = round;
+        const nextText = adapter.show(next); shown = next;
+        note('고친 글을 처음부터 다시 맞춰 보고 있어요');
+        const again = await check(credentials, needs, job.part, nextText);
+        if (!alive()) break;
+        /* 모순 찾기가 이번에 답하지 못했으면, 앞에서 찾은 모순이 풀렸다고 여기지 않는다 */
+        if (!again.walked) again.problems.push(...now.problems.filter(p => p.kind === 'fault'));
+        const { solved, better } = compare(now, text, again, nextText);
+        if (better <= 0) break;   // 나아지지 않았으면 고치기 전 글로
+        value = next; text = nextText; now = again;
+        const open = new Set(now.problems.map(p => p.key));
+        report.fixed = report.fixed.concat(solved).filter((p, i, all) => !open.has(p.key) && all.findIndex(q => q.key === p.key) === i);
+        report.after = weight(now.problems); report.left = now.problems; report.walked = now.walked;
+      }
+    } catch (error) {
+      console.warn('[기획 대조] 끝까지 하지 못했어요:', error && error.name);
+      report.error = true;
+    }
+    if (shown !== value && alive()) { try { adapter.show(value); } catch (error) { /* 부른 쪽이 다시 그린다 */ } }
+    return { value, report };
+  }
+
+  /* 대화에 적을 글 */
+  function lines(report) {
+    if (!report) return [];
+    if (!report.ok) return ['· 기획 대조: AI가 답하지 못해 이번에는 맞춰 보지 못했어요 — 글은 처음 쓴 그대로예요.'];
+    const cut = text => (text.length > 70 ? `${text.slice(0, 69)}…` : text);
+    const out = [`· 기획 대조: 지킬 것 ${report.total}개를 완성된 글과 맞춰 봤어요${report.fixed.length ? ` — ${report.fixed.length}곳을 고쳤어요` : report.left.length ? '' : ' — 모두 들어 있어요'}.`];
+    if (!report.walked) out.push('  ⚠ 컷끼리 앞뒤가 맞는지는 AI가 답하지 못해 다 보지 못했어요.');
+    if (report.error) out.push('  ⚠ 고치다가 AI가 답하지 못해 여기까지만 했어요.');
+    report.fixed.slice(0, 5).forEach(p => out.push(`  ✓ ${cut(p.what)}`));
+    if (report.fixed.length > 5) out.push(`  ✓ 그 밖에 ${report.fixed.length - 5}곳`);
+    const left = report.left.slice().sort((a, b) => b.size - a.size);
+    left.slice(0, 4).forEach(p => out.push(`  ⚠ ${p.kind === 'fault' ? '어색할 수 있어요' : p.kind === 'weak' ? '아직 약해요' : '아직 안 맞아요'}: ${cut(p.what)}`));
+    if (left.length > 4) out.push(`  ⚠ 그 밖에 ${left.length - 4}곳`);
+    return out;
+  }
+
+  /* ---------- 구성 AI 결과(자유대화 · 음악 · 업그레이드) ---------- */
+  const CONTENT = {
+    subject: '주체 이름', event: '핵심 사건 (Overview — 영상 하나짜리)', partEvent: '이 편의 사건 (Overview — 여러 편일 때)', partTone: '이 편의 톤', kind: '영상 종류·그림체', tone: '전체 톤', scene: '장소·때·날씨·장소의 사정 (Scene)',
+    look: '인물·물건의 신분·생김새·옷·처지 (Subject)', constraint: '영상 전체에서 지킬 것·하지 않을 것 (Global controls)', amb: '배경 소음', music: '음악', mix: '무엇이 앞에 들리나', perf: '전체 연기', aesthetic: '빛·색·재질·질감', ending: '끝 장면'
+  };
+  const CUT = { scene: '그 컷의 행동 (카메라 움직임은 쓰지 않는다)', cam: '그 컷의 카메라 (눈높이 eye level 은 메이커가 앞에 붙이니 적지 않는다)', light: '그 컷의 빛', sfx: '그 컷의 효과음, 소리마다 < >', hands: '말하는 동안 손이 하는 일 (같은 컷의 행동 글 뒤에 그대로 이어 붙는다 — 행동 글에 적은 것을 되풀이하지 않는다. 행동 글로 충분하면 빈 글)' };
+  function composition({ task, seconds, locked, shared, show }) {
+    const closed = new Set(locked || []), common = new Set(shared || []);   // shared: 1편에서 고치면 뒤 편에도 그대로 들어가는 칸
+    return {
+      guide: Object.assign({}, Object.fromEntries(Object.entries(CONTENT).map(([k, v]) => [k, common.has(k) ? `${v} — 모든 편에 그대로 들어간다. 이 편에서만 일어나는 일은 쓰지 않는다` : v])), Object.fromEntries(Object.entries(CUT).map(([k, v]) => [`cut N.${k}`, v])), { 'voice N': '그 인물의 목소리' }),
+      shots: null,
+      show,
+      fields(value) {
+        this.shots = value.timeline.map((cut, i) => ({ cut: i + 1, ...(cut.sec ? { sec: cut.sec } : {}), ...(cut.dialog ? { speaker: cut.speaker, line: cut.dialog, voice: cut.inner ? '속마음' : cut.narration ? '화면 밖 목소리' : '입으로 말함' } : {}) }));
+        const out = {};
+        Object.keys(CONTENT).forEach(field => { if (!closed.has(field)) out[field] = value.content[field] || ''; });
+        value.timeline.forEach((cut, i) => Object.keys(CUT).forEach(field => { out[`cut ${i + 1}.${field}`] = cut[field] || ''; }));
+        if (!closed.has('voice')) (value.cast || []).forEach((person, i) => { out[`voice ${i + 1}`] = person.voice || ''; });
+        return out;
+      },
+      put(value, edits) {
+        const apply = list => {
+          const copy = JSON.parse(JSON.stringify(value));
+          list.forEach(({ path, text }) => {
+            const cut = /^cut (\d+)\.(\w+)$/.exec(path), voice = /^voice (\d+)$/.exec(path);
+            if (cut) copy.timeline[cut[1] - 1][cut[2]] = text.trim();
+            else if (voice) copy.cast[voice[1] - 1].voice = text.trim();
+            else copy.content[path] = text.trim();
+          });
+          const checked = validateComposition(copy, task, { skipDialogLength: true, ...(seconds ? { seconds } : {}) });
+          return checked.ok ? checked.value : null;
+        };
+        const whole = apply(edits);
+        if (whole) return whole;
+        /* 규칙에 걸린 칸만 빼고 넣는다 */
+        const good = edits.filter(edit => apply([edit]));
+        return good.length ? apply(good) : null;
+      }
+    };
+  }
+
+  /* ---------- 콘티 탭 글쓰기 결과 ---------- */
+  const BOARD = { grade: '영상 종류', overall: '핵심 사건 (Overview)', arc: '이 편의 톤', scene: '장소·때·장소의 사정', aesthetic: '빛·색·질감', camera: '전체 카메라 요구', speech: '말소리 연출·나레이션 여부', sfx: '효과음, 이름은 { }', music: '음악', mix: '무엇이 앞에 들리나' };
+  function board({ part, show, issues }) {
+    /* 말하는 사람 · 대사 번호표 · 화면 글자: 차례까지 그대로여야 한다 */
+    const fixed = text => JSON.stringify([
+      (String(text).match(/\{L\d+\}/g) || []), (String(text).match(/"[^"\n]*"/g) || []),
+      Array.from(String(text).matchAll(/([^.{}!?;:"\n]*\([^()\n]*\))\s*(?:\[[^\]\n]*\])?\s*:\s*"/g), m => m[1].trim().toLowerCase())
+    ]);
+    return {
+      guide: Object.assign({}, BOARD, { 'look N': '재료 N의 신분·생김새·처지 (Subject)', 'shot N': '그 샷의 행동 → 카메라 → 소리. {L1} 번호표는 대사 자리', absent: '나오면 안 되는 것, 쉼표로' }),
+      shots: part.shots.map((shot, i) => ({ shot: i + 1, sec: Math.round((shot.to - shot.from) * 10) / 10, lines: shot.says.map(line => ({ who: line.who, line: line.text })) })),
+      show,
+      fields(out) {
+        const all = {};
+        Object.keys(BOARD).forEach(field => { all[field] = typeof out[field] === 'string' ? out[field] : ''; });
+        (Array.isArray(out.refs) ? out.refs : []).forEach((ref, i) => { if (isPlainObject(ref)) all[`look ${i + 1}`] = String(ref.look || ''); });
+        (Array.isArray(out.shots) ? out.shots : []).forEach((shot, i) => { if (isPlainObject(shot)) all[`shot ${i + 1}`] = String(shot.text || ''); });
+        all.absent = (Array.isArray(out.absent) ? out.absent : []).join(', ');
+        return all;
+      },
+      put(out, edits) {
+        const copy = JSON.parse(JSON.stringify(out));
+        let done = 0;
+        edits.forEach(({ path, text }) => {
+          const look = /^look (\d+)$/.exec(path), shot = /^shot (\d+)$/.exec(path), clean = text.trim();
+          const spoken = clean.replace(/"[^"\n]*"/g, '');
+          if (containsKorean(spoken) || containsHan(spoken) || (!shot && /\{L\d+\}|"/.test(clean))) return;
+          if (shot) { if (!clean || fixed(clean) !== fixed(copy.shots[shot[1] - 1].text)) return; copy.shots[shot[1] - 1].text = clean; }
+          else if (look) { if (!clean) return; copy.refs[look[1] - 1].look = clean; }
+          else if (path === 'absent') copy.absent = clean.split(/,\s*/).filter(Boolean);
+          else if (!clean && ['grade', 'overall'].includes(path)) return;
+          else copy[path] = clean;
+          done++;
+        });
+        return done && !(issues && issues(copy) > issues(out)) ? copy : null;   // 점검에 새로 걸리는 글은 받지 않는다
+      }
+    };
+  }
+
+  window.SeedanceCheckLoop = Object.freeze({ run, lines, composition, board });
+} catch (error) { console.warn('[기획 대조] 준비하지 못했어요 — 처음 쓴 글을 그대로 씁니다:', error && error.name); }
+})();
+</script>
 <!-- ===== AI 컴포저 탭: 💬 자유대화로 기획하기 — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
 <script>
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다 (다른 스크립트와 이름이 겹쳐도 안전)
@@ -10450,6 +10755,7 @@ function chatAppliedSummary(result) {
     lines.push('· 카드 값을 그대로 넣으면 메이커 규칙에 걸려서, 검증을 통과한 구성으로 적용했습니다. 아래 선택을 확인해 주세요.');
   }
   if (result.ratioNote) lines.push(`· ${result.ratioNote}`);
+  if (result.checked && window.SeedanceCheckLoop) lines.push(...window.SeedanceCheckLoop.lines(result.checked));
   const checks = chatResultChecks(result.value);
   if (checks.length) lines.push(`· 점검: ${checks.join(' / ')}`);
   lines.push('바꾸고 싶은 것이 있으면 말씀해 주세요. 말씀하신 값은 고정해 두고 다시 만듭니다.');
@@ -10469,6 +10775,21 @@ function chatFinalizeIntent(text) {
 }
 /* 노래 영상 · 30초 넘는 기획: 「🎬 마무리」 한 번으로 모든 편의 프롬프트를 쓴다 (2026-12-05 사용자 결정 — 2분짜리도 나올 수 있다).
    편마다 구성 AI 를 한 번씩 부르고, 1편에서 정한 축을 뒤 편에도 그대로 써서 편끼리 어긋나지 않게 한다 */
+/* 완성된 글을 기획·사용자 말과 맞춰 보고 어긋난 칸만 고친다 (Happy Wan 만 — window.SeedanceCheckLoop).
+   show(value): 메이커에 그 구성을 올리고 완성된 글을 돌려준다. 조각이 없거나 실패하면 받은 구성을 그대로 돌려준다 */
+async function checkAgainstPlan(credentials, job) {
+  const loop = window.SeedanceCheckLoop;
+  if (!loop || composeLang() !== 'en' || !chatPlan) return { value: job.value, report: null };
+  const plan = chatPlan, tool = getMakerTool();
+  const says = chatMessages.filter(message => message.role === 'user' && (message.text || (message.media || []).length)).slice(-40)
+    .map(message => `${(message.media || []).map(item => chatMediaBlock(item, true)).join('\n')}${message.text || ''}`.slice(0, 3000));
+  return loop.run({
+    credentials, says, plan: chatPlan, parts: job.parts, part: job.part, value: job.value,
+    adapter: loop.composition({ task: job.task, seconds: job.seconds, locked: job.locked, shared: job.shared, show: job.show }),
+    note: text => { chatThinking = `마무리하는 중 — ${job.label || ''}${text}`; renderChatLog(); setAIStatus('loading', `${job.label || ''}${text}...`); },
+    alive: () => chatPlan === plan && getMakerTool() === tool
+  });
+}
 async function finalizeChatParts(credentials) {
   const total = chatPlan.total || durationKeySeconds(chatPlan.duration || '30s') || DURATION_MAX;
   const parts = chatPlan.total ? planVideoParts(chatPlan) : [{ n: 1, start: 0, seconds: total, cuts: chatPlan.cuts.length || stageCountForSeconds(total) }];
@@ -10488,6 +10809,10 @@ async function finalizeChatParts(credentials) {
   const oldParts = chatParts && chatParts.length ? chatParts : null;
   const oldShown = chatShownPart;
   const oldAxes = JSON.parse(JSON.stringify(chatPlan.axes || {}));   // 실패하면 카드의 축도 되돌린다
+  /* 기획 대조에 주는 편 나누기: 어느 컷이 어느 편인지 */
+  const planAtStart = chatPlan;
+  let briefFrom = 0;
+  const partsBrief = parts.map(part => ({ n: part.n, of: parts.length, seconds: part.seconds, cuts: chatPlan.cuts.slice(briefFrom, briefFrom += part.cuts).map(cut => [cut.scene, cut.dialog].filter(Boolean).join(' / ')) }));
   for (const part of parts) {
     chatThinking = parts.length > 1
       ? `마무리하는 중 — ${part.n}편 / ${parts.length}편 (${part.start}~${part.start + part.seconds}초) 장면을 ${composeLangName()}로 쓰고 있어요`
@@ -10527,11 +10852,23 @@ async function finalizeChatParts(credentials) {
     const partLock = lock && PART_LOOK_CHANGE.test(cuts.map(cut => cut.scene || '').join(' ')) ? Object.fromEntries(Object.entries(lock).filter(([field]) => field !== 'look')) : lock;
     const locked = lockPartValue(last.value, partLock);
     if (JSON.stringify(locked) !== JSON.stringify(last.value)) { applyAIComposition(locked); last = Object.assign({}, last, { value: locked }); }
-    if (!lock && parts.length > 1 && !vary) lock = partLockOf(last.value.content);
     if (chatPlan.ratio && (last.task === 't2v' || last.task === 'r2v') && setMakerRatio(chatPlan.ratio)) last.ratioNote = `화면 비율을 ${chatPlan.ratio}로 맞췄습니다`;
-    setMakerSongPart(song);
-    setMakerPartInfo(parts.length > 1 ? { part: part.n, parts: parts.length } : null);
-    if (currentDurationPlan().seconds !== part.seconds) setMakerDurationSeconds(part.seconds, MV_PART_MAX);   // 25초처럼 길이 축 키가 없는 초
+    const dressPart = () => {
+      setMakerSongPart(song);
+      setMakerPartInfo(parts.length > 1 ? { part: part.n, parts: parts.length } : null);
+      if (currentDurationPlan().seconds !== part.seconds) setMakerDurationSeconds(part.seconds, MV_PART_MAX);   // 25초처럼 길이 축 키가 없는 초
+    };
+    dressPart();
+    /* 기획 대조 (Happy Wan): 잠근 칸(1편에서 온 주체·장소 글)은 뒤 편에서 고치지 않는다. 1편에서 고친 글은 아래 lock 으로 뒤 편에 이어진다 */
+    const checked = await checkAgainstPlan(credentials, {
+      value: last.value, task: last.task, seconds: part.seconds, locked: partLock ? Object.keys(partLock).concat('voice') : [], shared: parts.length > 1 && !vary ? PART_LOCK_FIELDS : [],
+      label: parts.length > 1 ? `${part.n}편 / ${parts.length}편: ` : '',
+      parts: partsBrief, part: partsBrief[part.n - 1],
+      show: value => { applyAIComposition(value); dressPart(); return lastPromptCn; }
+    });
+    if (chatPlan !== planAtStart) return;   // 기다리는 사이 로그아웃·새 대화
+    last = Object.assign({}, last, { value: checked.value, checked: checked.report });
+    if (!lock && parts.length > 1 && !vary) lock = partLockOf(last.value.content);
     /* 1편에서 정한 축을 뒤 편에도 이어 준다 — 같은 목소리·스타일로. 예전에는 카드에 고정했지만(사용자 선택처럼 잠김),
        2026-12-15 자유 기획 결정(D4): AI 가 고른 값은 제안이라 카드에 적지 않고 이번 마무리에서만 쓴다 (기획이 바뀌면 다시 고른다).
        장면 분리는 편 영상에서 chatPartPlan 이 정한 것이라 잇지 않는다 */
@@ -10540,7 +10877,7 @@ async function finalizeChatParts(credentials) {
       Object.entries(last.value.axes).forEach(([axisId, keys]) => { if (axisId !== 'duration' && axisId !== 'cutprinciple') firstAxes[axisId] = keys.slice(); });
     }
     if (chatPlan.total) delete chatPlan.axes.duration;
-    made.push({ n: part.n, start: part.start, seconds: part.seconds, prompt: lastPromptCn, tool: typeof lastPromptTool === 'string' ? lastPromptTool : '', value: last.value, song, ratio: (document.getElementById('p_ratio') || {}).value || '', batch });
+    made.push({ n: part.n, start: part.start, seconds: part.seconds, prompt: lastPromptCn, tool: typeof lastPromptTool === 'string' ? lastPromptTool : '', value: last.value, song, ratio: (document.getElementById('p_ratio') || {}).value || '', batch, ...(last.checked ? { checked: last.checked } : {}) });
     prevPrompt = lastPromptCn;
   }
   chatParts = made;
@@ -10559,6 +10896,7 @@ async function finalizeChatParts(credentials) {
         : [`· 메이커에는 지금 1편이 떠 있습니다. 「📄 N편 보기」${made.length > 4 ? '(또는 "5편 보기"라고 쓰기)' : ''}로 편마다 보고 복사할 수 있어요.`,
           `· 「${CHAT_ACTION_MAKE}」은 모든 편을 차례로 만듭니다 (편마다 크레딧이 듭니다).`])];
     if (songLine) lines.push(songLine);
+    made.forEach(part => { if (part.checked && window.SeedanceCheckLoop) lines.push(...window.SeedanceCheckLoop.lines(part.checked).map(line => line.replace(/^· /, `· ${part.n}편 `))); });
     if (checks.length) lines.push(`· 점검(${made.length}편): ${checks.join(' / ')}`);
     lines.push('바꾸고 싶은 것이 있으면 말씀해 주세요. 말씀하신 값은 고정해 두고 모든 편을 다시 만듭니다.');
   } else {
@@ -10613,6 +10951,15 @@ async function finalizeChatPlan(force) {
     if (makerSongPart) setMakerSongPart(null);
     const result = await runAIComposer(credentials.apiKey, credentials.model, chatFinalRequest(), chatPlan ? { plan: chatPlan } : null);
     if (chatPlan) {
+      const planAtStart = chatPlan;
+      const only = { n: 1, of: 1, seconds: chatPlan.seconds || durationKeySeconds(chatPlan.duration || '') || 0, cuts: chatPlan.cuts.map(cut => [cut.scene, cut.dialog].filter(Boolean).join(' / ')) };
+      const checked = await checkAgainstPlan(credentials, {
+        value: result.value, task: result.task, seconds: chatPlan.seconds, parts: [only], part: only,
+        show: value => { applyAIComposition(value); return lastPromptCn; }
+      });
+      if (chatPlan !== planAtStart) return;   // 기다리는 사이 로그아웃·새 대화
+      result.value = checked.value;
+      result.checked = checked.report;
       /* 화면 비율: 길이처럼 기획을 따라간다 (비율이 고정인 작업은 건드리지 않음) */
       if (chatPlan.ratio && (result.task === 't2v' || result.task === 'r2v') && setMakerRatio(chatPlan.ratio)) {
         result.ratioNote = `화면 비율을 ${chatPlan.ratio}로 맞췄습니다`;
@@ -12267,8 +12614,21 @@ async function upBuild() {
     upState.result = Object.assign({}, payload, { seconds, plan: planCard, keepVoice, usePhoto, toolName: tool.name, wan: tool.wan });
     upRenderResult(upState.result, false);
     upStatus('loading', '2/2 DeepSeek가 B 기획을 메이커 44축·컷 대본으로 구성하고 있습니다...');
-    await runAIComposer(credentials.apiKey, credentials.model, upComposerRequest(planCard, analysisText, feedback, keep, payload.voiceNote, payload.musicNote, keepVoice, usePhoto, seconds, tool.wan), { plan: planCard, shouldApply: () => gen === upGen });
+    const built = await runAIComposer(credentials.apiKey, credentials.model, upComposerRequest(planCard, analysisText, feedback, keep, payload.voiceNote, payload.musicNote, keepVoice, usePhoto, seconds, tool.wan), { plan: planCard, shouldApply: () => gen === upGen });
     if (gen !== upGen) return;
+    /* 기획 대조 (Happy Wan): 바꿀 점·지킬 점과 B 기획에 완성된 글을 맞춰 본다 */
+    const loop = window.SeedanceCheckLoop;
+    let checked = null;
+    if (built && loop && composeLang() === 'en') {
+      const only = { n: 1, of: 1, seconds, cuts: planCard.cuts.map(cut => [cut.scene, cut.dialog].filter(Boolean).join(' / ')) };
+      checked = (await loop.run({
+        credentials, says: [feedback ? `바꿀 점: ${feedback}` : '', keep ? `그대로 지킬 점: ${keep}` : ''].filter(Boolean), plan: planCard, parts: [only], part: only, value: built.value,
+        adapter: loop.composition({ task: built.task, seconds, show: value => { applyAIComposition(value); setMakerDurationSeconds(seconds, tool.max); return lastPromptCn; } }),
+        note: text => { upThinking = `영상 B를 만드는 중 — ${text}`; upRenderChat(); upStatus('loading', `${text}...`); },
+        alive: () => gen === upGen
+      })).report;
+      if (gen !== upGen) return;
+    }
     /* 만드는 사이 사용자가 영상 도구를 바꿨으면 길이·안내를 지금 도구로 맞추고 알린다 (기획은 시작할 때 도구의 규칙으로 짰다) */
     const now = upTool();
     const switched = now.id !== tool.id;
@@ -12295,6 +12655,7 @@ async function upBuild() {
       role: 'assistant',
       text: [`영상 B 프롬프트를 메이커에 적용했어요 — ${seconds}초 · ${ratio} · 컷 ${planCard.cuts.length}개${refs}.`]
         .concat(switched ? [`⚠ 만드는 사이 영상 도구가 ${now.name}로 바뀌었어요. 기획은 ${tool.name}에 맞춰 짰으니 「🎬 B 만들기」를 다시 누르면 ${now.name}에 맞춰 새로 짜요.`] : [], trimmed, changed.length ? changed : ['· 바꿀 점이 없어 A를 같은 내용으로 다듬었어요.'],
+          checked ? ['', ...loop.lines(checked)] : [],
           upNeedsRefs(upState.result) ? ['', upRefsNote(upState.result)] : [],
           ['', '더 고칠 게 있으면 말씀해 주세요. 정리한 뒤 「🎬 B 만들기」를 다시 누르면 새로 반영해요. 대조표·체크리스트는 대화 아래에 있어요.'])
         .join('\n'),
@@ -14736,8 +15097,25 @@ async function writePrompts(list) {
       render(true);
       setAIStatus('loading', `${part.no}편 프롬프트를 쓰고 있습니다... (${done + 1}/${list.length})`);
       const sig = promptSig(part);
-      const out = await askJson(credentials, [{ role: 'system', content: lang === 'en' ? WRITER_RULES_EN : WRITER_RULES }, { role: 'user', content: writerInput(part, lang) }], note => setAIStatus('loading', note));
+      let out = await askJson(credentials, [{ role: 'system', content: lang === 'en' ? WRITER_RULES_EN : WRITER_RULES }, { role: 'user', content: writerInput(part, lang) }], note => setAIStatus('loading', note));
       if (myGen !== talkGen) return;
+      /* 기획 대조 (Happy Wan 영어 글): 사용자가 한 말·이야기에 완성된 글을 맞춰 본다 */
+      const loop = window.SeedanceCheckLoop;
+      if (loop && lang === 'en') {
+        const brief = work.parts.map(item => ({ n: item.no, of: work.parts.length, seconds: item.sec, cuts: item.shots.map(shot => [shot.what, ...shot.says.map(line => `${line.who}: ${line.text}`)].join(' / ')) }));
+        const checked = await loop.run({
+          credentials, says: work.talk.filter(m => m.role === 'user' && m.text).map(m => String(m.text).slice(0, 3000)).slice(-40),
+          plan: { brief: work.brief, parts: work.parts.map(item => ({ no: item.no, title: item.title, story: item.story, feeling: item.feeling, sec: item.sec, shots: item.shots })), materials: work.mats.map(m => ({ kind: m.kind, name: m.name, look: m.look, voice: m.voice })) },
+          parts: brief, part: brief[work.parts.indexOf(part)], value: out,
+          adapter: loop.board({ part, show: value => assemblePrompt(part, value, lang).text, issues: value => assemblePrompt(part, value, lang).issues.length }),
+          note: text => { thinking = `${part.no}편: ${text}`; render(true); setAIStatus('loading', `${part.no}편: ${text}...`); },
+          alive: () => myGen === talkGen
+        });
+        if (myGen !== talkGen) return;
+        out = checked.value;
+        /* 편마다 바로 적는다 — 뒤 편이 실패해도 무엇을 고쳤는지 남는다 */
+        work.talk.push({ role: 'assistant', text: loop.lines(checked.report).map(line => line.replace(/^· /, `· ${part.no}편 `)).join('\n'), suggestions: [] });
+      }
       const made = assemblePrompt(part, out, lang);
       work.prompts[part.no] = { sig, text: made.text, auto: made.text, issues: made.issues, attach: made.attach, at: Date.now() };
       if (made.issues.length) bad++;
