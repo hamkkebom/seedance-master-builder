@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { blockNetwork, passGate, MAKER_FILE } from './helpers.js';
 
 /* 「그림으로 시작」 1단계의 느낌 고르기 — 견본을 눌러 고르면 빛·색·질감이 재료 그림·콘티·프롬프트에 들어간다.
@@ -38,7 +38,7 @@ test('견본을 누르면 빛·색·질감이 재료 그림에 들어가고, 다
   await expect(card).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => (await seen(page)).refs.length).toBe(1);
   const on = await seen(page);
-  expect(on.prompt).toContain('Visual style: 실사 드라마 — 차분하고 옅은 색의 필름 질감');
+  expect(on.prompt).toContain('Visual style: 실사 드라마 — 차분하고 채도 낮은 색의 필름 질감');
   expect(on.prompt).toContain('style only — do not copy its content');
   await page.locator('.sb-look[data-look="bw"]').click();
   expect((await seen(page)).feel.id).toBe('bw');
@@ -72,13 +72,13 @@ test('새로 고쳐도 고른 느낌과 견본이 남고, 새로 시작하면 �
 test('견본 그림을 못 받아도 이름으로 고르고 글로 따른다', async ({ page }) => {
   await open(page, { images: false });
   await set(page);
-  const card = page.locator('.sb-look[data-look="muted-cool"]');
-  await expect(card.locator('b')).toHaveText('차가운 밤');
+  const card = page.locator('.sb-look[data-look="theatrical"]');
+  await expect(card.locator('b')).toHaveText('무대 조명');
   await card.click();
   await expect(page.locator('#sbStage')).toContainText('견본 그림을 받지 못해');
   const now = await seen(page);
   expect(now.refs).toEqual([]);
-  expect(now.prompt).toContain('푸르고 어두운 색의 필름 질감');
+  expect(now.prompt).toContain('한쪽에서 비추는 무대 같은 빛');
   expect(now.prompt).not.toContain('reference image');
   await page.locator('#sbStage').getByRole('button', { name: '빼기', exact: true }).click();
   expect((await seen(page)).feel).toBeNull();
@@ -105,7 +105,9 @@ test('느낌 이름·설명은 모두 한국어이고, 좁은 화면에서도 �
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page);
   const looks = await page.evaluate(() => window.SeedanceLooks.list.map(x => x.name + x.hint + x.text));
-  expect(looks).toHaveLength(12);
+  expect(looks).toHaveLength(11);
   looks.forEach(text => expect(text).not.toMatch(/[a-z]/i));
+  const files = await page.evaluate(() => window.SeedanceLooks.list.map(x => x.img));
+  files.forEach(file => expect(existsSync(new URL(`../../${file}`, import.meta.url)), file).toBe(true));   // 견본 파일이 저장소에 있다
   expect(await page.locator('.sb-looks').evaluate(n => n.scrollWidth <= n.clientWidth)).toBe(true);
 });
