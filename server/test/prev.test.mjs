@@ -29,7 +29,7 @@ const PREV_TEXT = Object.freeze({
   pending: '앞 편 영상이 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 보내 주세요.',
   frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 앞 편 영상을 함께 쓸 수 없어요.',
 });
-const BASE_FEATURES = Object.freeze(['video', 'board', 'board-ref', 'song-ref', 'user-accounts', 'happy-wan', 'ref-video']);
+const BASE_FEATURES = Object.freeze(['video', 'board', 'board-ref', 'song-ref', 'user-accounts', 'credits', 'happy-wan', 'ref-video']);
 const PREV = 'a0000f01-0000-4000-8000-000000000f01';
 const PREV_URL = `https://cdn.example.invalid/videos/${PREV}.mp4`;
 const VIDEO_ID = 'e0000002-0000-4000-8000-000000000002';   // 초안에 붙어 있던 참조 영상의 미디어 번호

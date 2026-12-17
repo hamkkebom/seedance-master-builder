@@ -261,7 +261,7 @@ export function createCli({ command, prefixArgs = [], dataDir, dirName = 'hf', n
     return true;
   }
 
-  // confirm(비동기)이 있으면 자리를 잡은 채 먼저 기다린다 — 띄우기 직전에 바깥에 묻는 확인(로그인 · 배정). 던지면 띄우지 않는다
+  // confirm(비동기)이 있으면 자리를 잡은 채 먼저 기다린다 — 띄우기 직전에 바깥에 묻는 확인(로그인 · 크레딧). 던지면 띄우지 않는다
   function launch(lane, waiter) {
     lane.active += 1;   // 자리를 먼저 잡고, 같은 틱 안에서 띄운다
     if (!waiter.opts.confirm) { go(lane, waiter); return; }

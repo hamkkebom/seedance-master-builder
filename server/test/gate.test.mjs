@@ -629,7 +629,7 @@ function assertHealth(r, server, { problems, loose = false, auth, where }) {
   assert.equal(body.app, 'seedance-hf-helper', where);
   assert.equal(body.server, true, where);
   assert.equal(body.version, 6, where);
-  assert.deepEqual(body.features, ['video', 'board', 'board-ref', 'song-ref', 'user-accounts', 'happy-wan', 'ref-video'], where);
+  assert.deepEqual(body.features, ['video', 'board', 'board-ref', 'song-ref', 'user-accounts', 'credits', 'happy-wan', 'ref-video'], where);
   assert.equal(typeof body.cli, 'boolean', where);
   assert.ok(Array.isArray(body.problems), `${where}: problems 는 코드 목록`);
   if (problems && loose) {

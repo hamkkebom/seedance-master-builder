@@ -2,9 +2,9 @@
 //
 //   POST /login            { id(이름), password?, newPassword? } → { token, expiresAt, gemini, user } | { mustChange: true, name, signup? } (비밀번호를 정할 차례 → newPassword 를 붙여 다시. signup = 처음 보는 이름이라 정하면 가입된다)
 //   GET  /login/options    → { teamLogin, signup }
-//   GET  /users/list       (마스터의 통행증. 아래도 모두) → { users, teamLogin, signup }
-//   POST /users/add        { name, role?, accounts?, dailyCredits?, monthlyCredits? } → { user }   role = staff(관리팀) | trainee(교육생)
-//   POST /users/update     { id(번호), name?, role?, active?, accounts?, dailyCredits?, monthlyCredits? } → { user }
+//   GET  /users/list       (마스터의 통행증. 아래도 모두) → { users, teamLogin, signup, resetAt }
+//   POST /users/add        { name, role?, dailyCredits?, monthlyCredits?(없으면 0), extraCredits? } → { user }   role = staff(관리팀) | trainee(교육생)
+//   POST /users/update     { id(번호), name?, role?, active?, dailyCredits?, monthlyCredits?, extraCredits? } → { user }
 //   POST /users/reset      { id(번호) } → { user }
 //   POST /users/team-login { enabled } → { teamLogin }
 //   POST /users/signup     { enabled } → { signup }
@@ -20,8 +20,12 @@
 //
 // 이름으로 바로 가입 (2026-12-17 사용자 결정)
 //   · 처음 보는 이름이면 그 자리에서 비밀번호를 정하고 교육생으로 가입한다. 마스터가 미리 더해 두지 않아도 된다
-//   · 주소를 아는 사람은 누구나 가입할 수 있으므로, 크레딧이 드는 것(영상 · 그림 · 목소리 · 음악)은 마스터가 계정을 배정한 뒤에만 된다 (maySpend)
+//   · 주소를 아는 사람은 누구나 가입할 수 있으므로 크레딧 0 에서 시작한다. 마스터가 크레딧을 넣어 준 뒤에만 크레딧이 드는 것을 쓴다 (maySpend)
 //   · 한 곳 · 전체의 하루 가입 수를 막아 두고, 마스터가 설정에서 끌 수 있다
+//
+// 크레딧 (2026-12-17 사용자 결정 — 힉스필드 계정 배정은 없앴다)
+//   · 한 달에 쓸 수 있는 양 = 한 달 크레딧 + 이번 달 추가. 추가는 준 달에만 듣고, 둘 다 한국 시각 매달 1일 0시에 새로 시작한다
+//   · 한 달 크레딧이 null 이면 제한 없음. 얼마나 썼는지는 영상 서버가 센다
 //
 // 지키는 것
 //   · 통행증 = mk2.<사용자 번호>.<세대>.<만료 ms>.<서명>. 서명이 맞아도 매번 DB 의 지금 상태(중지 · 세대)를 본다 → 바뀐 것이 바로 듣는다
@@ -44,7 +48,6 @@ const RESERVED = /마스터|관리자|운영자|^(?:master|admin)/;   // 숫자 
 const MAX_BODY = 8 * 1024;
 const LOGIN_RE = /^[a-z0-9가-힣][a-z0-9가-힣._-]{1,31}$/;
 const PASS2_RE = /^mk2\.(\d{1,15})\.(\d{1,9})\.(\d{10,16})\.([0-9a-f]{64})$/;
-const TAG_RE = /^[0-9a-f]{16}$/;
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -87,14 +90,19 @@ type Deps = {
 };
 
 export type MakerUser = {
-  id: string; login: string; name: string; role: string; accounts: string[];
-  dailyCredits: number | null; monthlyCredits: number | null;
+  id: string; login: string; name: string; role: string;
+  accounts: string[]; allAccounts: boolean;   // 배정은 없앴다: accounts 는 늘 비고(예전 영상 서버가 막게), 크레딧이 있으면 allAccounts
+  dailyCredits: number | null; monthlyCredits: number | null; extraCredits: number;   // extraCredits = 이번 달에 듣는 것만
 };
 // teamLogin = 공용 비밀번호 로그인이 지금 켜져 있는가
 export type Pass = { exp: number; user: MakerUser | null; teamLogin: boolean };
 
-// 크레딧이 드는 것을 써도 되나 — 마스터이거나, 마스터가 힉스필드 계정을 하나라도 배정한 사람. 공용 로그인(user 없음)은 예전처럼
-export const maySpend = (user: MakerUser | null) => !user || user.role === 'master' || user.accounts.length > 0;
+// 크레딧이 드는 것을 써도 되나 — 이번 달 크레딧이 조금이라도 있는 사람 (다 썼는지는 영상 서버가 본다). 공용 로그인(user 없음)은 예전처럼
+export const maySpend = (user: Pick<MakerUser, 'monthlyCredits' | 'extraCredits'> | null) => !user || user.monthlyCredits === null || user.monthlyCredits + user.extraCredits > 0;
+
+// 한국 시각의 달 「2026-12」 와 다음 달 1일 0시
+const kstMonth = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 7);
+const nextReset = () => { const [y, m] = kstMonth().split('-').map(Number); return Date.UTC(y, m, 1) - 9 * 3600_000; };
 
 class Refusal extends Error {
   status: number;
@@ -102,10 +110,10 @@ class Refusal extends Error {
 }
 
 const limitOf = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-const publicUser = (r: any): MakerUser => ({
-  id: String(r.id), login: r.login, name: r.name, role: r.role, accounts: Array.isArray(r.accounts) ? r.accounts.map(String) : [],
-  dailyCredits: limitOf(r.daily_credits), monthlyCredits: limitOf(r.monthly_credits),
-});
+const publicUser = (r: any): MakerUser => {
+  const credits = { dailyCredits: limitOf(r.daily_credits), monthlyCredits: limitOf(r.monthly_credits), extraCredits: r.extra_month === kstMonth() ? Number(r.extra_credits) || 0 : 0 };
+  return { id: String(r.id), login: r.login, name: r.name, role: r.role, accounts: [], allAccounts: maySpend(credits), ...credits };
+};
 // 비밀번호: set(정함) · waiting(첫 로그인을 기다림) · expired(기한 지남 — 초기화해야 한다)
 const overdue = (r: any) => !!r.temp_until && new Date(r.temp_until).getTime() <= Date.now();
 const passState = (r: any) => (!r.must_change ? 'set' : overdue(r) ? 'expired' : 'waiting');
@@ -130,13 +138,9 @@ function readRole(v: unknown) {
   if (v !== 'staff' && v !== 'trainee') throw new Refusal(400, '팀은 관리팀이나 교육생으로 골라 주세요.');
   return v;
 }
-function readAccounts(v: unknown) {
-  if (!Array.isArray(v) || v.length > 20 || v.some((x) => typeof x !== 'string' || !TAG_RE.test(x))) throw new Refusal(400, '배정할 힉스필드 계정이 올바르지 않아요.');
-  return [...new Set(v as string[])];
-}
 function readLimit(v: unknown) {
   if (v === null || v === undefined || v === '') return null;
-  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 10_000_000) throw new Refusal(400, '크레딧 한도는 0 이상의 숫자로 써 주세요 (비우면 한도 없음).');
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 10_000_000) throw new Refusal(400, '크레딧은 0 이상의 숫자로 써 주세요 (비우면 제한 없음).');
   return Math.round(v * 100) / 100;
 }
 function readUserId(v: unknown) {
@@ -218,8 +222,7 @@ export function makeUsers(deps: Deps) {
     let row;
     try {
       [row] = await db()`
-        select id, login, name, role, active, ver, must_change, accounts, daily_credits, monthly_credits,
-               (select team_login from maker.user_settings where id = 1) as team_login
+        select *, (select team_login from maker.user_settings where id = 1) as team_login
         from maker.users where id = ${m[1]}::bigint`;
     } catch (e) {
       if (noTable(e)) return null;
@@ -261,8 +264,8 @@ export function makeUsers(deps: Deps) {
       await t`select pg_advisory_xact_lock(727276)`;   // 이름 바꾸기 · 더하기와 겹치지 않게, 그리고 동시에 보내 가입 수를 넘지 못하게
       await tooMany(t);
       const [made] = await t`
-        insert into maker.users (login, name, pass, role, must_change, self_signup)
-        values (${loginId}, ${name}, ${pass}, 'trainee', false, true)
+        insert into maker.users (login, name, pass, role, must_change, self_signup, monthly_credits)
+        values (${loginId}, ${name}, ${pass}, 'trainee', false, true, 0)
         on conflict (login) do nothing returning *`;
       if (!made) throw new Refusal(409, '방금 다른 사람이 같은 이름으로 가입했어요. 「김민수2」처럼 다르게 써 주세요.');
       await t`insert into maker.login_attempts (client, ok) values (${`signup:${who}`}, true)`;
@@ -305,8 +308,7 @@ export function makeUsers(deps: Deps) {
     if (gate.spread >= MAX_FAIL_LOGIN) await sleep(SLOWDOWN_MS);
 
     const [user] = await db()`
-      select id, login, name, pass, role, active, ver, must_change, temp_until, accounts, daily_credits, monthly_credits
-      from maker.users where login = ${loginId}`;
+      select * from maker.users where login = ${loginId}`;
     if (!user && await signupOn()) {
       try { return await signUp(req, body, wanted, who, gate.attempt); }
       catch (e) {
@@ -361,29 +363,33 @@ export function makeUsers(deps: Deps) {
   async function list(req: Request) {
     const rows = await db()`
       select * from maker.users order by active desc, login`;
-    return json(req, 200, { users: rows.map(adminView), teamLogin: await teamLoginOn(), signup: await signupOn() }, NO_STORE);
+    return json(req, 200, { users: rows.map(adminView), teamLogin: await teamLoginOn(), signup: await signupOn(), resetAt: nextReset() }, NO_STORE);
   }
+
+  // 예전 사용자 관리 화면은 계정 배정을 보내고, 빈 한도를 「못 만듦」으로 안다 → 그대로 받으면 제한 없음이 된다
+  const refuseOldPage = (body: any) => { if (body.accounts !== undefined) throw new Refusal(409, '사용자 관리 화면이 예전 것이에요. 메이커를 새로고침한 뒤 다시 저장해 주세요.'); };
 
   async function add(req: Request, actor: MakerUser) {
     const body = await readBody(req);
+    refuseOldPage(body);
     const { login: loginId, name } = readName(body.name);
     const role = body.role === undefined ? 'trainee' : readRole(body.role);
-    const accounts = body.accounts === undefined ? [] : readAccounts(body.accounts);
-    const daily = readLimit(body.dailyCredits), monthly = readLimit(body.monthlyCredits);
+    const daily = readLimit(body.dailyCredits), monthly = body.monthlyCredits === undefined ? 0 : readLimit(body.monthlyCredits), extra = readLimit(body.extraCredits) || 0;
     return await db().begin(async (t: any) => {
       await t`select pg_advisory_xact_lock(727276)`;   // 같은 때 다른 사람의 이름을 이 이름으로 바꾸는 것과 겹치지 않게
       const [row] = await t`
-        insert into maker.users (login, name, pass, role, accounts, daily_credits, monthly_credits, temp_until)
-        values (${loginId}, ${name}, '', ${role}, string_to_array(${accounts.join(',')}::text, ','), ${daily}::numeric, ${monthly}::numeric, now() + make_interval(days => ${TEMP_DAYS}))
+        insert into maker.users (login, name, pass, role, daily_credits, monthly_credits, extra_credits, extra_month, temp_until)
+        values (${loginId}, ${name}, '', ${role}, ${daily}::numeric, ${monthly}::numeric, ${extra}::numeric, ${kstMonth()}, now() + make_interval(days => ${TEMP_DAYS}))
         on conflict (login) do nothing returning *`;
       if (!row) throw new Refusal(409, TAKEN);
-      await audit(t, actor.id, 'add', row.id, { login: loginId, role, accounts, dailyCredits: daily, monthlyCredits: monthly });
+      await audit(t, actor.id, 'add', row.id, { login: loginId, role, dailyCredits: daily, monthlyCredits: monthly, extraCredits: extra });
       return json(req, 200, { user: adminView(row) }, NO_STORE);
     });
   }
 
   async function update(req: Request, actor: MakerUser) {
     const body = await readBody(req);
+    refuseOldPage(body);
     const id = readUserId(body.id);
     const has = (key: string) => Object.hasOwn(body, key);
     const change: Record<string, unknown> = {};
@@ -393,9 +399,9 @@ export function makeUsers(deps: Deps) {
       if (typeof body.active !== 'boolean') throw new Refusal(400, '중지 값이 올바르지 않아요.');
       change.active = body.active;
     }
-    if (has('accounts')) change.accounts = readAccounts(body.accounts);
     if (has('dailyCredits')) change.dailyCredits = readLimit(body.dailyCredits);
     if (has('monthlyCredits')) change.monthlyCredits = readLimit(body.monthlyCredits);
+    if (has('extraCredits')) change.extraCredits = readLimit(body.extraCredits) || 0;   // 이번 달 추가의 합 (더하는 값이 아니다 — 두 번 눌러도 두 배가 되지 않게)
     if (!Object.keys(change).length) throw new Refusal(400, '바꿀 것이 없어요.');
     return await db().begin(async (t: any) => {
       await t`select pg_advisory_xact_lock(727276)`;
@@ -403,9 +409,9 @@ export function makeUsers(deps: Deps) {
       if (!old) throw new Refusal(404, '없는 사용자예요.');
       const next = {
         name: (change.name ?? old.name) as string, login: change.name ? cleanLogin(change.name) : old.login, role: change.role ?? old.role, active: change.active ?? old.active,
-        accounts: (change.accounts ?? old.accounts) as string[],
         daily: has('dailyCredits') ? change.dailyCredits : old.daily_credits,
         monthly: has('monthlyCredits') ? change.monthlyCredits : old.monthly_credits,
+        extra: has('extraCredits') ? change.extraCredits : old.extra_credits, extraMonth: has('extraCredits') ? kstMonth() : old.extra_month,
       };
       if (old.role === 'master' && (next.role !== 'master' || !next.active)) throw new Refusal(409, '마스터는 중지하거나 다른 팀으로 바꿀 수 없어요.');
       if (next.login !== old.login) {
@@ -415,7 +421,7 @@ export function makeUsers(deps: Deps) {
       const bump = old.active && !next.active ? 1 : 0;   // 중지하면 이미 내준 통행증도 무효 — 다시 켜도 옛 통행증은 살아나지 않는다
       const [row] = await t`
         update maker.users set login = ${next.login}, name = ${next.name}, role = ${next.role}, active = ${next.active},
-          accounts = string_to_array(${next.accounts.join(',')}::text, ','), daily_credits = ${next.daily}::numeric, monthly_credits = ${next.monthly}::numeric,
+          daily_credits = ${next.daily}::numeric, monthly_credits = ${next.monthly}::numeric, extra_credits = ${next.extra}::numeric, extra_month = ${next.extraMonth},
           ver = ver + ${bump}::int, updated_at = now()
         where id = ${id}::bigint returning *`;
       await audit(t, actor.id, 'update', id, next.login !== old.login ? { ...change, oldLogin: old.login } : change);
@@ -475,7 +481,7 @@ export function makeUsers(deps: Deps) {
       return await ADMIN_ROUTES[name](req, pass.user);
     } catch (e) {
       if (e instanceof Refusal) return no(req, e.status, e.message);
-      if (noColumn(e)) return no(req, 503, '바로 가입을 쓸 준비가 아직 안 됐어요 (데이터베이스에 새 칸이 없어요).');
+      if (noColumn(e)) return no(req, 503, '데이터베이스에 새 칸이 아직 없어요. 마이그레이션을 먼저 적용해 주세요.');
       if (noTable(e)) return no(req, 503, '사람별 계정을 쓸 준비가 아직 안 됐어요 (데이터베이스 표가 없어요).');
       throw e;
     }

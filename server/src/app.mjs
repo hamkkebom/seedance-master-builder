@@ -5,7 +5,7 @@
 //   · 401 은 통행증 문제에만 쓴다. /health 는 언제나 200 이다
 //   · 본문을 읽지 않고 거절할 때는 답을 먼저 보내고, 들어오는 본문은 저장하지 않고 버린 뒤 연결을 닫는다
 //   · 요청이 쓸 Higgsfield 계정은 통행증 확인 직후에 정하고, 그 요청은 끝까지 그 계정으로 간다
-//     (공용 통행증 = 팀이 고른 계정 · 사람의 통행증 = 배정된 계정 가운데 X-Maker-Account 로 고른 것)
+//     (공용 통행증 = 팀이 고른 계정 · 사람의 통행증 = 서버의 계정 가운데 X-Maker-Account 로 고른 것)
 //   · 모듈 바깥에 상태를 두지 않는다 — createApp() 을 두 번 불러도 서로 영향이 없다
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -328,11 +328,11 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   // happy-wan = Happy Wan 모델을 받는다 (예전 서버는 모르는 모델을 Seedance 로 만들었다 — 메이커는 이 표시가 있을 때만 고르게 한다)
   // prev-ref = 앞 편 영상의 끝부분을 참조 영상으로 이어 받을 수 있다 (서버에만 — 켤 때 자르는 프로그램이 실행될 때만)
   // voice = 만든 영상의 목소리를 바꿀 수 있다 (서버에만 — 같은 프로그램이 실행될 때만)
-  // user-accounts = 사람별 통행증(mk2)을 알고, 배정된 계정만 쓰게 한다
-  const features = () => [...FEATURES, 'user-accounts', 'happy-wan', 'ref-video', ...(prevClips.usable() ? ['prev-ref', 'voice'] : []), ...(accounts.multi() ? ['accounts'] : [])];
+  // user-accounts = 사람별 통행증(mk2)을 알고, credits = 배정 없이 크레딧으로만 허용한다 (중계 함수의 allAccounts · extraCredits 를 안다)
+  const features = () => [...FEATURES, 'user-accounts', 'credits', 'happy-wan', 'ref-video', ...(prevClips.usable() ? ['prev-ref', 'voice'] : []), ...(accounts.multi() ? ['accounts'] : [])];
 
   // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다. 준비 상태는 지금 고른 계정의 것이다
-  // (사람의 통행증이면 그 사람이 고른 배정 계정의 것)
+  // (사람의 통행증이면 그 사람이 고른 계정의 것)
   async function health(token, ip, wanted) {
     let seen = 'none', exp = 0, picked = null;
     if (token) {
@@ -416,7 +416,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       query: target.query,
       who: pass.who,
       user: pass.user || null,        // 사람의 통행증일 때만 { id, login, admin, accounts, dailyCredits, monthlyCredits }
-      recheck: () => auth.recheck(token),  // 만들기를 띄우기 직전에 배정 · 중지를 한 번 더 묻는다
+      recheck: () => auth.recheck(token),  // 만들기를 띄우기 직전에 크레딧 · 중지를 한 번 더 묻는다
       wantedAccount: headerText(req, 'x-maker-account'),
       canUse: (slot) => !pass.user || accounts.canUse(pass.user, slot),
       clientTag: ID_HEADER.test(client) ? createHash('sha256').update(client).digest('hex').slice(0, 8) : '',   // 값 그대로는 두지 않는다
@@ -467,14 +467,16 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     let call = null;
     try {
       // 5. 통행증 (머리말만 본다)
-      const pass = await auth.check(token, ip);
+      let pass = await auth.check(token, ip);
       if (pass.state !== 'ok') {
         const code = PASS_PROBLEM[pass.state] || (config.authUrl ? 'auth_unavailable' : 'config');   // 확인할 주소가 없으면 설정 문제다
         refuse(fail(code));
         return;
       }
+      // 크레딧이 없으면 만들지 못하지만, 전에 만든 사람은 만든 것을 계속 본다 (추가 크레딧은 매달 1일에 사라진다). 만든 적 없는 사람에게는 열지 않는다
+      if (pass.user && !pass.user.allAccounts && route.gate !== 'create' && usage.has(pass.user.id)) pass = { ...pass, user: Object.freeze({ ...pass.user, allAccounts: true }) };
       // 6. 이 요청이 쓸 계정 — 지금 이 순간 팀이 고른 계정. 이 요청은 끝까지 이 계정으로 간다
-      // 사람의 통행증이면 배정된 계정 가운데 고른 것 — 배정되지 않은 계정이면 여기서 끝난다 (본문도 읽지 않는다)
+      // 사람의 통행증이면 그 사람이 고른 것 — 크레딧이 없거나 없는 계정이면 여기서 끝난다 (본문도 읽지 않는다)
       let slot = accounts.active();
       if (route.admin && !(pass.user ? pass.user.admin : route.admin === 'person')) { refuse(fail('admin_only')); return; }
       if (pass.user && !route.admin && route.gate !== 'accounts' && route.gate !== 'select') {
