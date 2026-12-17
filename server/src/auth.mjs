@@ -22,12 +22,14 @@ const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 function readUser(v, id) {
   const limit = (x) => x === null || (typeof x === 'number' && Number.isFinite(x) && x >= 0);
   if (!v || typeof v !== 'object' || String(v.id) !== id || typeof v.login !== 'string' || !['master', 'staff', 'trainee'].includes(v.role)) return null;
-  if (!Array.isArray(v.accounts) || !v.accounts.every((tag) => typeof tag === 'string' && ACCOUNT_TAG.test(tag))) return null;
+  const tags = (list) => Array.isArray(list) && list.every((tag) => typeof tag === 'string' && ACCOUNT_TAG.test(tag));
+  const only = v.onlyAccounts === undefined ? [] : v.onlyAccounts;   // 마스터가 정해 준 계정 (예전 중계 서버에는 없다)
+  if (!tags(v.accounts) || !tags(only)) return null;
   if (!limit(v.dailyCredits) || !limit(v.monthlyCredits)) return null;
   const extra = v.extraCredits === undefined ? 0 : v.extraCredits;   // 이번 달에만 더 주는 크레딧 (예전 중계 서버에는 없다)
   if (extra === null || !limit(extra)) return null;
   return Object.freeze({
-    id, login: v.login, admin: v.role === 'master', accounts: Object.freeze([...v.accounts]), allAccounts: v.allAccounts === true,
+    id, login: v.login, admin: v.role === 'master', accounts: Object.freeze([...v.accounts]), allAccounts: v.allAccounts === true, onlyAccounts: Object.freeze([...only]),
     dailyCredits: v.dailyCredits, monthlyCredits: v.monthlyCredits, extraCredits: extra,
   });
 }

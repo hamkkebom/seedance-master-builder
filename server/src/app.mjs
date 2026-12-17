@@ -518,7 +518,11 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
         return;
       }
       // 크레딧이 없으면 만들지 못하지만, 전에 만든 사람은 만든 것을 계속 본다 (추가 크레딧은 매달 1일에 사라진다). 만든 적 없는 사람에게는 열지 않는다
-      if (pass.user && !pass.user.allAccounts && route.gate !== 'create' && usage.has(pass.user.id)) pass = { ...pass, user: Object.freeze({ ...pass.user, allAccounts: true }) };
+      // 정해 준 계정이 있는 사람은 볼 때도 그 계정만
+      if (pass.user && !pass.user.allAccounts && !pass.user.accounts.length && route.gate !== 'create' && usage.has(pass.user.id)) {
+        const only = pass.user.onlyAccounts;
+        pass = { ...pass, user: Object.freeze({ ...pass.user, ...(only.length ? { accounts: only } : { allAccounts: true }) }) };
+      }
       // 6. 이 요청이 쓸 계정 — 지금 이 순간 팀이 고른 계정. 이 요청은 끝까지 이 계정으로 간다
       // 사람의 통행증이면 그 사람이 고른 것 — 크레딧이 없거나 없는 계정이면 여기서 끝난다 (본문도 읽지 않는다)
       let slot = accounts.active();
