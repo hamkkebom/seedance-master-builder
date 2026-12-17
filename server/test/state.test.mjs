@@ -401,40 +401,40 @@ test('작업 번호는 다시 켜도 남는다', (t) => {
   assert.deepEqual(second.usage().board, { count: 1, credits: 2 });
 });
 
-test('60일이 지난 번호는 지운다 (그 안쪽은 둔다)', (t) => {
+test('400일이 지난 번호는 지운다 (그 안쪽은 둔다)', (t) => {
   const env = setup(t);
   const state = loaded(env);
   state.remember(ID(1), 'video', '');                // 0일
   env.clock.advance(2 * DAY);
   state.remember(ID(2), 'board', 'abcd1234');        // 2일
-  env.clock.advance(58 * DAY - 1000);                // ID(1) 은 60일에서 1초 모자란다
+  env.clock.advance(398 * DAY - 1000);                // ID(1) 은 400일에서 1초 모자란다
   state.remember(ID(3), 'video', '');
-  assert.equal(state.has(ID(1), 'video'), true, '아직 60일이 안 됐어요');
-  env.clock.advance(2000);                           // ID(1) 은 60일 + 1초
+  assert.equal(state.has(ID(1), 'video'), true, '아직 400일이 안 됐어요');
+  env.clock.advance(2000);                           // ID(1) 은 400일 + 1초
   state.remember(ID(4), 'video', '');
-  assert.equal(state.has(ID(1), 'video'), false, '60일이 지난 번호가 남아 있어요');
+  assert.equal(state.has(ID(1), 'video'), false, '400일이 지난 번호가 남아 있어요');
   assert.ok(state.tag(ID(1)) == null);
   assert.equal(state.has(ID(2), 'board'), true);
   assert.deepEqual(Object.keys(env.read().jobs).sort(), [ID(2), ID(3), ID(4)].sort(), '파일에서도 지워져야 해요');
 });
 
-test('번호는 5,000개까지만 — 넘으면 가장 오래된 것부터 버린다', (t) => {
+test('번호는 20,000개까지만 — 넘으면 가장 오래된 것부터 버린다', (t) => {
   const env = setup(t);
   const jobs = {};
-  for (let i = 1; i <= 5000; i += 1) jobs[ID(i)] = { k: i % 2 ? 'video' : 'board', at: NOON_KST - (5001 - i) * 1000, c: '' };   // ID(1) 이 가장 오래됐다
+  for (let i = 1; i <= 20000; i += 1) jobs[ID(i)] = { k: i % 2 ? 'video' : 'board', at: NOON_KST - (20001 - i) * 1000, c: '' };   // ID(1) 이 가장 오래됐다
   writeFileSync(env.file, JSON.stringify(makeState({ day: '2026-12-03', jobs })));
   const state = loaded(env);
   assert.equal(state.has(ID(1), 'video'), true);
-  state.remember(ID(5001), 'video', 'abcd1234');
-  state.remember(ID(5002), 'board', '');
-  state.remember(ID(5003), 'video', '');
+  state.remember(ID(20001), 'video', 'abcd1234');
+  state.remember(ID(20002), 'board', '');
+  state.remember(ID(20003), 'video', '');
   const kept = Object.keys(env.read().jobs);
-  assert.equal(kept.length, 5000);
+  assert.equal(kept.length, 20000);
   for (const gone of [1, 2, 3]) assert.equal(kept.includes(ID(gone)), false, `가장 오래된 ${gone}번이 남아 있어요`);
-  for (const still of [4, 5, 4999, 5000, 5001, 5002, 5003]) assert.equal(kept.includes(ID(still)), true, `${still}번이 사라졌어요`);
+  for (const still of [4, 5, 19999, 20000, 20001, 20002, 20003]) assert.equal(kept.includes(ID(still)), true, `${still}번이 사라졌어요`);
   assert.equal(state.has(ID(1), 'video'), false);
   assert.equal(state.has(ID(4), 'board'), true);
-  assert.equal(state.tag(ID(5001)), 'abcd1234');
+  assert.equal(state.tag(ID(20001)), 'abcd1234');
 });
 
 test('파일에 프롬프트 · 사진 자리는 없다 — remember 가 받는 것은 번호 · 종류 · 표식뿐', (t) => {

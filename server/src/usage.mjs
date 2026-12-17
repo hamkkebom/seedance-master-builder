@@ -113,6 +113,9 @@ export function createUsage({ dataDir, now = Date.now, log }) {
   // 이 작업을 만든 사람: 번호 · '' = 공용 로그인 · undefined = 기록이 없다
   const makerOf = (job) => (usable() ? makers.get(String(job)) : undefined);
 
+  // 이 사람이 그 계정에서 만든 작업 번호 (새것부터)
+  const jobsOf = (user, account, kind) => (usable() ? [...rows.values()].filter((row) => row.u === user && row.a === account && row.k === kind && row.j && counted(row)).sort((a, b) => b.at - a.at) : []);
+
   // 번호를 받지 못하고 「결과 모름」으로 끝난 영상을 이 사람이 그 계정에서 그때 만들고 있었나. 주인 기록이 없는 영상을 만든 사람에게 보여 주려고 —
   // 「목록을 먼저 보라」고 답했는데 목록에 없으면 다시 눌러 크레딧을 두 번 쓴다
   const SKEW_MS = 2 * 60_000, LONGEST_MS = 15 * 60_000;
@@ -156,5 +159,5 @@ export function createUsage({ dataDir, now = Date.now, log }) {
     };
   }
 
-  return { usable, start, finish, makerOf, mayHaveMade, has, spent, report, file };
+  return { usable, start, finish, makerOf, jobsOf, mayHaveMade, has, spent, report, file };
 }

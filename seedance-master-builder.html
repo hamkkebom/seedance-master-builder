@@ -19717,7 +19717,7 @@ function renderServer(box) {
       box.appendChild(el('small', '', allMakers() ? '고른 계정으로 모두가 만든 영상이 보여요. 완성 알림은 내가 만든 것만 와요.' : '고른 계정으로 내가 만든 영상만 보여요.'));
       if (isMaster()) {
         const all = el('button', 'btn ghost', allMakers() ? '🙋 내가 만든 것만 보기' : '👥 모두가 만든 것 보기'); all.type = 'button'; all.id = 'hfAllMakers';
-        all.addEventListener('click', () => { everyone = allMakers() ? '' : accountKey(); all.disabled = true; load(); });
+        all.addEventListener('click', () => { everyone = allMakers() ? '' : accountKey(); resetMore(); all.disabled = true; load(); });
         box.appendChild(all);
       }
     }
@@ -20043,21 +20043,23 @@ function noticeFinished(next) {
   lastStatus = new Map(next.map(item => [item.id, item.status]));
 }
 /* 목록은 처음에 최근 40개만 받는다. 서버가 「더 있다」(more)고 알리면, 화면을 끝까지 내렸을 때 100개로 다시 받는다.
-   Higgsfield 가 한 번에 주는 최대가 100개라 그 너머는 볼 수 없다. PC 도우미·옛 서버는 more 를 주지 않으므로 예전 그대로다 */
+   Higgsfield 가 한 번에 주는 최대가 100개라 그 너머는 볼 수 없다. PC 도우미·옛 서버는 more 를 주지 않으므로 예전 그대로다.
+   자기 이름으로 들어온 사람은 서버가 오래된 것도 적어 두고 있어서, 끝까지 내릴 때마다 100개씩 더 받는다 */
 const LIST_MORE = 100;
 /* 마스터만: 모두가 만든 것 보기. 켠 사람을 적어 두어, 다른 사람이 들어오면 저절로 꺼진다 */
 let everyone = '';
 const isMaster = () => { const { user } = window.SeedanceRoute || {}; return !!accountKey() && !!user && user.role === 'master'; };
 const allMakers = () => isMaster() && everyone === accountKey();
-let wantMore = false, listMore = false, listAll = false, listFull = false, moreFailed = false;   // 큰 목록을 받기로 했는가 · 서버가 더 있다고 했는가 · 지금 목록이 큰 목록인가 · 그 큰 목록이 꽉 찼는가 · 방금 더 불러오기에 실패했는가
-function resetMore() { wantMore = false; listMore = false; listAll = false; listFull = false; moreFailed = false; }
+let askSize = 0, lastSize = 0, wantMore = false, listMore = false, listAll = false, listFull = false, moreFailed = false;   // 물을 크기(0 = 처음 크기) · 늘리기 전 크기 · 지금 더 불러오는 중인가 · 서버가 더 있다고 했는가 · 지금 목록이 큰 목록인가 · 그 큰 목록이 꽉 찼는가 · 방금 더 불러오기에 실패했는가
+function resetMore() { askSize = 0; lastSize = 0; wantMore = false; listMore = false; listAll = false; listFull = false; moreFailed = false; }
 function renderMore() {
   const box = $('hfMore');
   if (!box) return;
-  box.textContent = !canUse() || !(items.length || listMore || listFull) ? '' : listMore ? (wantMore ? '더 불러오는 중…' : moreFailed ? '⚠ 더 불러오지 못했어요 — 여기를 눌러 다시 해 보세요' : '▾ 더 보기 — 아래로 내리면 이어서 불러와요') : listFull ? accountKey() && !allMakers() ? `이 계정에서 모두가 최근에 만든 ${LIST_MORE}개 가운데 내가 만든 것이에요 (더 오래된 것은 Higgsfield가 주지 않아요)` : `최근 ${LIST_MORE}개까지만 볼 수 있어요 (Higgsfield가 한 번에 주는 최대)` : '';
+  box.textContent = !canUse() || !(items.length || listMore || listFull) ? '' : listMore ? (wantMore ? '더 불러오는 중…' : moreFailed ? '⚠ 더 불러오지 못했어요 — 여기를 눌러 다시 해 보세요' : '▾ 더 보기 — 아래로 내리면 이어서 불러와요') : listFull ? `최근 ${LIST_MORE}개까지만 볼 수 있어요 (Higgsfield가 한 번에 주는 최대)` : '';
 }
 function askMore() {
   if (!listMore || wantMore || !canUse()) return;
+  lastSize = askSize; askSize = accountKey() ? (askSize || LIST_MORE) + LIST_MORE : LIST_MORE;
   wantMore = true; moreFailed = false; renderMore(); load();
 }
 try {
@@ -20073,9 +20075,9 @@ async function load(force) {
   try {
     await probe(force === true);
     if (canUse()) {
-      const size = wantMore ? LIST_MORE : 0;   // 이번에 실제로 묻는 크기 (실패했을 때 무엇이 실패했는지 가린다)
-      try { const r = await call(allMakers() ? '/list?all=1' : size ? `/list?size=${size}` : '/list'); if (gen === session) { items = r.items || []; listMore = r.more === true; listAll = !!size; listFull = r.full === true; moreFailed = false; noticeFinished(items); } }
-      catch (error) { const note = $('hfNote'); if (note && gen === session && canUse()) note.textContent = `목록을 불러오지 못했습니다: ${error.message || error}`; if (gen === session && size && !listAll) { wantMore = false; moreFailed = true; } }   // 더 불러오기에 실패하면 받아 둔 목록은 그대로 두고, 눌러서 또 해 볼 수 있게
+      const size = askSize;   // 이번에 실제로 묻는 크기 (실패했을 때 무엇이 실패했는지 가린다)
+      try { const r = await call(allMakers() ? `/list?all=1${size ? `&size=${size}` : ''}` : size ? `/list?size=${size}` : '/list'); if (gen === session) { items = r.items || []; listMore = r.more === true; listAll = !!size; listFull = r.full === true; moreFailed = false; if (size === askSize) wantMore = false; noticeFinished(items); } }
+      catch (error) { const note = $('hfNote'); if (note && gen === session && canUse()) note.textContent = `목록을 불러오지 못했습니다: ${error.message || error}`; if (gen === session && wantMore && size === askSize) { askSize = lastSize; wantMore = false; moreFailed = true; } }   // 더 불러오기에 실패하면 받아 둔 목록은 그대로 두고, 눌러서 또 해 볼 수 있게
     } else { items = []; listMore = false; listAll = false; listFull = false; }
   } finally { loading = false; }
   render();

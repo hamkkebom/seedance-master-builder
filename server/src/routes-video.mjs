@@ -144,6 +144,54 @@ export function withMine(ctx, call, item) {
   return tag === null ? item : { ...item, mine: tag === call.clientTag };
 }
 
+// 목록 한 종류 = Higgsfield 가 준 줄(최근 100개) + 그보다 오래된 것은 우리가 적어 둔 목록(made.jsonl) 에서
+// rows = 받은 줄 모두 · jobs = 그 가운데 이 종류 · view = 보일 모양으로. 공용 로그인은 예전처럼 받은 줄만
+export function withHistory(ctx, call, kind, rows, jobs, view) {
+  const account = ctx.slot.hash;
+  const line = (job, user) => ({ i: String(job.id), at: Date.parse(job.created_at), u: user, c: ctx.state.tag(String(job.id)) || '', a: account, k: kind, v: view(job) });
+  const finished = (job) => String(job.status) === 'completed';
+  ctx.made.put(jobs.filter((job) => finished(job) && !ctx.made.has(job.id)).map((job) => {   // 누가 보든, 주인을 아는 것은 모두 적는다
+    const lost = !ctx.usage.makerOf(String(job.id)) && ctx.state.tag(String(job.id)) === null && call.user && madeBy(ctx, call, job);
+    return line(job, lost ? call.user.id : ctx.usage.makerOf(String(job.id)) || '');
+  }).filter((row) => row.u || row.c));
+  const live = onlyMine(ctx, call, jobs).map((job) => withMine(ctx, call, view(job)));
+  if (!call.user || rows.length < LIST_MAX) return live;   // 100개가 안 되면 받은 것이 전부다
+  // 받은 줄의 때 안에 있는데 줄에 없는 것은 Higgsfield 에서 지운 것이다 → 그보다 오래된 것만 잇는다
+  const oldest = Math.min(...rows.map((job) => Date.parse(job.created_at)).filter(Number.isFinite));
+  fillGaps(ctx, call, kind, oldest, (job) => ctx.made.put([line(job, call.user.id)].filter(() => finished(job))));
+  const seen = new Set(live.map((item) => item.id));
+  const mine = (row) => (row.u ? row.u === call.user.id : !!call.clientTag && row.c === call.clientTag);
+  const old = ctx.made.list(account, kind, (row) => row.at <= oldest && !seen.has(row.i) && (showsAll(call) || mine(row)));
+  return [...live, ...old.map((row) => ({ ...row.v, mine: mine(row) }))].sort(newer);
+}
+export const newer = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
+
+// 아무도 목록을 보지 않는 사이 100개 밖으로 밀려나 적지 못한 내 것: 사용 기록의 번호로 하나씩 되찾는다. 답은 기다리게 하지 않는다 (다음에 볼 때 나온다)
+const FILL_AT_ONCE = 5;
+const lostJobs = new Set();   // 물어봤는데 없거나 완성되지 않은 것 — 다시 묻지 않는다 (서버를 다시 켜면 한 번 더)
+let filling = false;
+function fillGaps(ctx, call, kind, oldest, keep) {
+  if (filling) return;
+  const ids = ctx.usage.jobsOf(call.user.id, ctx.slot.hash, kind).filter((row) => row.at <= oldest && !ctx.made.has(row.j) && !lostJobs.has(row.j) && (kind !== 'voice' || ctx.state.sourceOf(row.j))).slice(0, FILL_AT_ONCE);
+  if (!ids.length) return;
+  filling = true;
+  (async () => {
+    for (const { j: id } of ids) {
+      const job = await readJob(ctx, id);
+      if (job && String(job.id) === id) keep(job);
+      if (!ctx.made.has(id)) lostJobs.add(id);
+    }
+  })().catch((e) => ctx.log.warn('old jobs not read', { reason: e instanceof AppError ? e.code : (e && e.name) || 'error' })).finally(() => { filling = false; });
+}
+
+// 사람에게는 한 번에 100개씩. 화면을 끝까지 내리면 메이커가 size 를 100 씩 키워 다시 묻는다
+export function pageOf(call, body) {
+  if (!call.user) return body;
+  const asked = call.query.get('size') || '';
+  const size = Math.max(LIST_MAX, /^\d{1,5}$/.test(asked) ? Number(asked) : 0);
+  return { ...body, items: body.items.slice(0, size), ...(body.items.length > size ? { more: true } : {}) };
+}
+
 function counters(ctx) {
   const used = ctx.state.usage();
   const limits = ctx.config.limits;
@@ -219,7 +267,7 @@ export async function list(ctx, call) {
   return {
     // more = 더 큰 목록을 물으면 더 나올 수 있다 (받은 줄 수가 물은 만큼 찼고, 아직 최대가 아닐 때만 — 아니면 칸도 없다)
     // full = 최대(100개)까지 꽉 찼다 — 그보다 오래된 것은 볼 수 없다고 메이커가 알린다
-    body: { items: onlyMine(ctx, call, rows.filter(isVideoJob)).map((job) => withMine(ctx, call, toItem(job))), usedToday: used.video.count, dailyLimit: ctx.config.limits.videos, ...(size < LIST_MAX && rows.length >= size ? { more: true } : {}), ...(size === LIST_MAX && rows.length >= LIST_MAX ? { full: true } : {}) },
+    body: { items: withHistory(ctx, call, 'video', rows, rows.filter(isVideoJob), toItem), usedToday: used.video.count, dailyLimit: ctx.config.limits.videos, ...(size < LIST_MAX && rows.length >= size ? { more: true } : {}), ...(!call.user && size === LIST_MAX && rows.length >= LIST_MAX ? { full: true } : {}) },
   };
 }
 

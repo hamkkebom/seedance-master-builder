@@ -99,7 +99,7 @@ async function world(page, opts = {}) {
     const slot = wanted ? mine.find(s => s.id === wanted) : mine[0];
     if (!slot) return no(403, 'account_not_yours', '이 Higgsfield 계정은 쓸 수 없어요.');
     if (path === '/account') return reply(route, { signedIn: true, credits: slot.credits, account: slot.account, locked: true, lockedAccount: slot.account, accountOk: true, activeAccount: slot.id, accountCount: mine.length, usedToday: 1, dailyLimit: 30, me: { login: u.login, today: 45, month: 300, dailyCredits: u.dailyCredits, monthlyCredits: u.monthlyCredits, extraCredits: u.extraCredits || 0, resetAt: RESET } });
-    if (path === '/list' && w.made) return reply(route, { items: w.made.filter(x => x.by === u.login || (u.role === 'master' && url.searchParams.get('all') === '1')).map(({ by, ...x }) => ({ ...x, mine: by === u.login })), usedToday: 1, dailyLimit: 30 });
+    if (path === '/list' && w.made) return reply(route, { items: w.made.filter(x => x.by === u.login || (u.role === 'master' && url.searchParams.get('all') === '1')).map(({ by, ...x }) => ({ ...x, mine: by === u.login })).slice(0, Number(url.searchParams.get('size')) || 100), ...(w.made.filter(x => x.by === u.login).length > (Number(url.searchParams.get('size')) || 100) ? { more: true } : {}), usedToday: 1, dailyLimit: 30 });
     if (path === '/list' || path === '/storyboard/list') return reply(route, { items: [], usedToday: 1, dailyLimit: 30 });
     if (path === '/cost') return reply(route, { credits: 45 });
     if (path === '/generate') { w.generated.push({ who: u.login, slot: slot.id, wanted }); return reply(route, { id: 'job-1', status: 'queued' }); }
@@ -331,6 +331,26 @@ test('만든 영상: 내가 만든 것만 보이고, 마스터만 「모두가 �
   await expect(list).toContainText('minsu의 영상');
   await expect(list.locator('.hf-card')).toHaveCount(1);
   await expect(page.locator('#hfAllMakers')).toHaveCount(0);
+});
+
+test('만든 영상: 100개가 넘으면 「더 보기」로 100개씩 이어서 보인다. 실패하면 받아 둔 것은 그대로 두고 다시 누를 수 있다', async ({ page }) => {
+  const w = await start(page);
+  w.made = Array.from({ length: 230 }, (_, i) => ({ id: `v${i}`, by: 'minsu', status: 'failed', job_type: 'seedance_2_5', created_at: '2026-12-16T03:00:00Z', params: {}, prompt: `영상 ${i}` }));
+  const cards = page.locator('#hfList .hf-card'), more = page.locator('#hfMore');
+  await page.evaluate(() => window.SeedanceHFApi.reload());
+  await expect(cards).toHaveCount(100);
+  let fail = true;
+  await page.route('**/list?size=200', route => (fail ? route.abort() : route.fallback()));
+  await page.evaluate(() => document.getElementById('hfMore').click());
+  await expect(more).toContainText('다시 해 보세요');
+  await expect(cards).toHaveCount(100);
+  fail = false;
+  await page.evaluate(() => document.getElementById('hfMore').click());
+  await expect(cards).toHaveCount(200);
+  await expect(more).toContainText('더 보기');
+  await page.evaluate(() => document.getElementById('hfMore').click());
+  await expect(cards).toHaveCount(230);
+  await expect(more).toHaveText('');
 });
 
 test('크레딧이 없으면 까닭이 보이고, 중지되면 다시 로그인으로 간다. 다른 탭은 그대로 쓴다', async ({ page }) => {

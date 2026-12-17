@@ -333,6 +333,41 @@ test('목록: 접수됐는지 모르는 채 끝난 영상 · 콘티도 만든 �
   assert.deepEqual([await ids(min, '/list'), await ids(min, '/storyboard/list')], [[[lost, true]], [[board, true]]], '다시 켜도 보인다');
 });
 
+test('목록: Higgsfield 가 주는 100개보다 오래된 내 것도 이어서 보인다. 지운 것은 되살리지 않고, 못 적은 것은 번호로 되찾는다', { timeout: 120000 }, async (t) => {
+  const clock = createClock({ startAt: Date.parse('2026-12-16T03:00:00Z') });
+  const { server, as } = await start(t, { clock });
+  const all = { allAccounts: true, monthlyCredits: null };
+  const min = as(1, all), hana = as(2, all), boss = as(3, { ...all, role: 'master' });
+  const row = (id, at, type = 'seedance_2_5', status = 'completed') => ({ id, job_type: type, status, created_at: new Date(at).toISOString(), params: { prompt: `글 ${id}`, duration: 5 }, result_url: `https://cdn.example.com/${id}.mp4` });
+  const t0 = clock.now();
+  const old = ok(await min.make('오래된 것', 'main')).id, deleted = ok(await min.make('지울 것', 'main')).id, unseen = ok(await min.make('아무도 안 본 것', 'main')).id;
+  const board = ok(await min('POST', '/storyboard', { account: 'main', body: { prompt: '옛 콘티', aspect_ratio: '16:9' } })).id;
+  const scenario = (rows, more = {}) => server.setScenario({ 'account status': [{ whenEnv: { HIGGSFIELD_CREDENTIALS_PATH: SLOT2_DIR }, out: SECOND_STATUS }], 'generate list': { out: rows }, ...more });
+  const ids = async (call, where) => ok(await call('GET', where, { account: 'main' })).items.map((item) => item.id);
+  const others = (from, n = 100) => Array.from({ length: n }, (_, i) => row(randomUUID(), from + (n - i) * 1000));
+
+  scenario([row(deleted, t0 + 9000), row(old, t0), row(board, t0, 'gpt_image_2_6')]);
+  assert.deepEqual(await ids(hana, '/list'), []);   // 남이 열어도 주인의 것으로 적어 둔다
+  assert.deepEqual(await ids(min, '/storyboard/list'), [board]);
+  clock.advance(60_000);
+  // 남의 영상 100개가 덮었다. 「지울 것」의 때는 받은 줄의 때 안이다 → Higgsfield 에서 지운 것
+  scenario(others(t0 + 4000), { 'generate get': { out: row(unseen, t0 + 1000) } });
+  assert.deepEqual(await ids(min, '/list'), [old]);
+  await waitFor(async () => { clock.advance(10_000); return (await ids(min, '/list')).length === 2; });
+  assert.deepEqual(await ids(min, '/list'), [unseen, old]);
+  const items = ok(await min('GET', '/list', { account: 'main' })).items;
+  assert.deepEqual([items[1].mine, items[1].prompt, items[1].video_url], [true, `글 ${old}`, `https://cdn.example.com/${old}.mp4`]);
+  assert.deepEqual(await ids(min, '/storyboard/list'), [board]);
+  assert.deepEqual(await ids(hana, '/list'), []);
+  assert.deepEqual((await ids(boss, '/list?all=1&size=200')).slice(-2), [unseen, old]);
+  const first = ok(await boss('GET', '/list?all=1', { account: 'main' }));
+  assert.deepEqual([first.items.length, first.more], [100, true]);
+  assert.equal(ok(await boss('GET', '/list?all=1&size=200', { account: 'main' })).more, undefined);
+  await server.restart();
+  assert.deepEqual(await ids(min, '/list'), [unseen, old], '다시 켜도 남는다');
+  assert.ok(!server.logText().includes(`글 ${old}`), '프롬프트가 로그에 남았다');
+});
+
 test('한도가 있는데 값을 모르면 만들지 않는다. 한도가 없으면 모름으로 적고 만든다', { timeout: 60000 }, async (t) => {
   const { server, as } = await start(t, { scenario: { 'generate cost': { code: 1, err: 'Error: something odd' } } });
   assertRefusal(await as(1, { accounts: [tagOf(MAIN)], monthlyCredits: 10 }).make('한도 있음'), 'hf_unreachable');

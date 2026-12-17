@@ -6,8 +6,9 @@ import { createHash } from 'node:crypto';
 import { ImageFetchError } from './fetch-image.mjs';
 import { MAX_IMAGE_BYTES, saveImages } from './images.mjs';
 import { badInput, fail, INPUT, photoCountText } from './messages.mjs';
-import { asText, costPlaceholders, LIST_MAX, onlyMine, parseRows, readCost, readJob, runCreate, safeUrl, UUID, withMine } from './routes-video.mjs';
+import { asText, costPlaceholders, LIST_MAX, parseRows, readCost, readJob, runCreate, safeUrl, UUID, withHistory } from './routes-video.mjs';
 
+const BOARDS_SHOWN = 300;   // 콘티 목록은 한 번에 다 그린다 → 최근 300개까지만
 const BOARD_MODEL = 'gpt_image_2_6';   // GPT Image 2 — 콘티 그림
 const BOARD_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4'];
 const BOARD_REFS = 4;                  // 콘티에 붙이는 참조 사진 (인물 · 제품)
@@ -98,7 +99,7 @@ async function boardList(ctx, call) {
   const rows = await ctx.reader.read(call.user ? `list:board:${LIST_MAX}` : 'list:board', ['generate', 'list', '--image', '--size', call.user ? String(LIST_MAX) : '60'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
   adopt(ctx, rows);
   const mine = rows.filter((x) => ctx.state.has(String(x.id), 'board') && String(x.job_type || '') === BOARD_MODEL);
-  return { body: { items: onlyMine(ctx, call, mine).map((job) => withMine(ctx, call, toBoard(job))), ...boardCounters(ctx) } };
+  return { body: { items: withHistory(ctx, call, 'board', rows, mine, toBoard).slice(0, BOARDS_SHOWN), ...boardCounters(ctx) } };
 }
 
 function boardRoom(ctx) {
