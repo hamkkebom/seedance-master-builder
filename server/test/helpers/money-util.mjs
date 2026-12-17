@@ -117,11 +117,11 @@ export const boardBody = (prompt, more = {}) => ({ prompt, aspect_ratio: '16:9',
 // 만들기 인자 (spec 7.2-11 · 7.4) — 뒤에 붙는 것은 extra 로
 export const videoArgv = (prompt, { model = 'seedance_2_5', duration = 5, aspect = '9:16', resolution = '720p', audio = true, extra = [] } = {}) => [
   'generate', 'create', model, `--prompt=${prompt}`, `--duration=${duration}`, `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`, ...extra];
-export const boardArgv = (prompt, { aspect = '16:9', extra = [] } = {}) => [
-  'generate', 'create', 'gpt_image_2_6', `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k', ...extra];
+export const boardArgv = (prompt, { aspect = '16:9', quality = 'high', extra = [] } = {}) => [
+  'generate', 'create', 'gpt_image_2_6', `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k', ...extra];
 export const videoCostArgv = ({ model = 'seedance_2_5', duration = 5, aspect = '9:16', resolution = '720p', audio = true, extra = [] } = {}) => [
   'generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`, ...extra];
-export const boardCostArgv = ({ aspect = '16:9', extra = [] } = {}) => ['generate', 'cost', 'gpt_image_2_6', '--prompt=cost', `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k', ...extra];
+export const boardCostArgv = ({ aspect = '16:9', quality = 'high', extra = [] } = {}) => ['generate', 'cost', 'gpt_image_2_6', '--prompt=cost', `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k', ...extra];
 // 값만 물을 때 쓰는 가짜 사진 번호 (도우미 502 · 608번째 줄)
 export const placeholders = (n) => Array.from({ length: n }, (_, i) => `--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
 

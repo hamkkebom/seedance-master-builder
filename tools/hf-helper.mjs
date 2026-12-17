@@ -24,7 +24,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 10;  // 10: 모델의 공식 한도 그대로 — 참조 사진 50·30·10장(한 장 30MB) · 콘티 16장 · 참고 영상 한 개 200MB
+const VERSION = 11;  // 11: 그림 품질 고르기(quality — low·medium·high·xhigh·max, 안 보내면 high)
+// 10: 모델의 공식 한도 그대로 — 참조 사진 50·30·10장(한 장 30MB) · 콘티 16장 · 참고 영상 한 개 200MB
 // 9: Happy Wan 참고 영상(@视频N — refVideos: MP4·MOV, 한 개 2~45초 · 모두 45초 · 10개 · 모두 40MB)
 // 8: Happy Wan 모델 (한 번에 45초까지 · 해상도 선택 · 초안 없음)
 // 7: Higgsfield 계정 여러 개 (추가·고르기)
@@ -44,6 +45,7 @@ const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
 // 콘티(스토리보드) 한 장 — 이미지 모델 하나로 고정. 영상보다 훨씬 싸서(약 2크레딧) 영상 만들기 전에 미리 본다
 const BOARD_MODEL = 'gpt_image_2_6';
 const BOARD_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4'];
+const BOARD_QUALITIES = ['low', 'medium', 'high', 'xhigh', 'max'];
 const BOARD_DAILY = Math.max(1, Number(process.env.SEEDANCE_HF_DAILY_BOARDS) || 40);
 const BOARD_REFS = 16;                     // 콘티에 넣는 인물 참조 사진 (GPT Image 2.6 공식 한도)
 const RESOLUTIONS = ['480p', '720p', '1080p'];
@@ -674,10 +676,12 @@ const server = http.createServer(async (req, res) => {
     if (path === '/storyboard/cost' && req.method === 'GET') {
       const aspect = String(url.searchParams.get('aspect_ratio') || '');
       if (!BOARD_RATIOS.includes(aspect)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors);
+      const quality = url.searchParams.get('quality') || 'high';
+      if (!BOARD_QUALITIES.includes(quality)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors);
       const refs = Math.min(BOARD_REFS, Math.max(0, Math.round(Number(url.searchParams.get('images')) || 0)));
       const extra = [];
       for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
-      const r = await runCli(['generate', 'cost', BOARD_MODEL, '--prompt=cost', `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k', ...extra], 30000);
+      const r = await runCli(['generate', 'cost', BOARD_MODEL, '--prompt=cost', `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k', ...extra], 30000);
       const j = parseJson(r.out);
       if (r.code !== 0 || !j || typeof j.credits !== 'number') { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
       return send(res, 200, { credits: j.credits }, cors);
@@ -698,13 +702,15 @@ const server = http.createServer(async (req, res) => {
       if (prompt.length > 30000) return send(res, 413, { error: '콘티 프롬프트가 너무 깁니다.' }, cors);   // 공식 한계는 32,000자, 윈도우 명령 한 줄이 32,767자라 조금 남긴다
       if (/^-/.test(prompt)) return send(res, 400, { error: '프롬프트는 -로 시작할 수 없습니다.' }, cors);
       if (!BOARD_RATIOS.includes(aspect)) return send(res, 400, { error: '허용되지 않은 화면 비율입니다.' }, cors);
+      const quality = b.quality === undefined || b.quality === null || b.quality === '' ? 'high' : b.quality;
+      if (!BOARD_QUALITIES.includes(quality)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors);
       if (Array.isArray(b.images) && b.images.length > BOARD_REFS) return send(res, 400, { error: `참조 사진은 ${BOARD_REFS}장까지예요.` }, cors);
       let saved;
       try { saved = saveImages(b.images); } catch (e) { return send(res, e.status || 400, { error: e.message }, cors); }
       creating = true;
       try {
         if (!countBoard()) return send(res, 500, { error: '도우미가 오늘 콘티 수를 기록하지 못해 만들지 않았습니다.' }, cors);
-        const args = ['generate', 'create', BOARD_MODEL, `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k'];
+        const args = ['generate', 'create', BOARD_MODEL, `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k'];
         saved.paths.forEach((file) => args.push(`--image-references=${file}`));
         const r = await runCli(args, 180000);
         const j = parseJson(r.out);

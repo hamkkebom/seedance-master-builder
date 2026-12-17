@@ -220,7 +220,7 @@ test('콘티 탭: 영어 글 — 첨부 줄 · 장면에 맞는 뜻풀이 · 이
     const t = window.__sbTest;
     const p1 = { no: 1, title: '아침', story: '순자가 전화를 받는다.', sec: 8, uses: ['순자', '휴대폰', '거실'], shots: [{ from: 0, to: 4, what: 'a', says: [] }, { from: 4, to: 8, what: 'b', says: [{ who: '순자', text: '여보세요…' }] }] };
     const p2 = { no: 2, title: '다음 날', story: '다음 날 순자가 시장에 간다.', sec: 8, uses: ['순자'], shots: [{ from: 0, to: 4, what: 'c', says: [{ who: '여자', text: '어서 와요 [어서]' }] }, { from: 4, to: 8, what: 'd', says: [] }] };
-    t.set({ step: 5, view: 5, brief: { what: 'x', look: '3D 애니메이션', ratio: '16:9', total: 16, count: 2 }, parts: [p1, p2], mats });
+    t.set({ step: 4, view: 4, brief: { what: 'x', look: '3D 애니메이션', ratio: '16:9', total: 16, count: 2 }, parts: [p1, p2], mats });
     mats = t.get().mats; mats.forEach((m, i) => { m.job = m.job || { id: `mat-${i}` }; });
     const [a, b] = t.get().parts;
     const refs = [{ name: '순자', en: 'Sunja', look: 'a Korean grandmother in her early seventies with short permed hair; low warm voice' }, { name: '휴대폰', en: 'the phone', look: 'an old white smartphone' }, { name: '거실', en: 'the living room', look: 'an old apartment living room, with a sunny window' }];
@@ -252,7 +252,7 @@ test('속마음 지문에는 speaking 을 붙이지 않는다 — 대화 탭 · 
   const board = await page.evaluate(mats => {
     const t = window.__sbTest;
     const part = { no: 1, title: 'x', story: 'x', sec: 8, uses: ['순자'], shots: [{ from: 0, to: 4, what: 'a', says: [{ who: '순자', text: '숨 쉬어.' }] }, { from: 4, to: 8, what: 'b', says: [{ who: '순자', text: '갑니다!' }] }] };
-    t.set({ step: 5, view: 5, brief: { what: 'x', look: '실사', ratio: '16:9', total: 8, count: 1 }, parts: [part], mats });
+    t.set({ step: 4, view: 4, brief: { what: 'x', look: '실사', ratio: '16:9', total: 8, count: 1 }, parts: [part], mats });
     const out = { grade: 'An 8-second short', overall: 'Sunja calls out', arc: 'tense', scene: 'a market', refs: [{ name: '순자', en: 'Sunja', look: 'a Korean woman' }], meanings: {}, speech: 'no narration', mix: 'dialogue clear in front, the music quieter than the voices',
       shots: [{ from: 0, to: 4, cut: '', text: 'Sunja holds her breath. Sunja, inner monologue (Korean) [afraid; slow; low; speaking]: "{L1}"' }, { from: 4, to: 8, cut: '', text: 'She shouts. Sunja (Korean) [bold; fast; loud]: "{L2}"' }] };
     const silent = t.get().parts[0];

@@ -240,7 +240,7 @@ async function runBoard(page, testInfo, { fixText, failPart2 = false }) {
   });
   await page.evaluate(([parts, mats]) => {
     setMakerTool('happy_wan', { source: 'picker', persist: false }); AITabs.select('board');
-    __sbCheck.set({ step: 5, view: 5, brief: { what: '가게 이야기', look: '실사', ratio: '16:9', total: 12, count: 2 }, parts, mats, talk: [{ role: 'user', text: '오늘 문 닫는 가게' }], prompts: {} });
+    __sbCheck.set({ step: 4, view: 4, brief: { what: '가게 이야기', look: '실사', ratio: '16:9', total: 12, count: 2 }, parts, mats, talk: [{ role: 'user', text: '오늘 문 닫는 가게' }], prompts: {} });
   }, [[SB_PART(1), SB_PART(2)], [{ kind: 'person', name: '순자', look: '할머니', voice: '낮은 목소리' }]]);
   await page.evaluate(() => __sbCheck.write());
   await page.waitForFunction(() => !AITabs.isBusy());
