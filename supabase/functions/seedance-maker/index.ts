@@ -40,6 +40,7 @@ import postgres from 'https://deno.land/x/postgresjs@v3.4.5/mod.js';
 import { makeConvo } from './convo.ts';
 import { makeUsers, maySpend, type MakerUser } from './users.ts';
 import { slowJson } from './slow.ts';
+import { MAX_BODY, rewrite } from './bigbody.ts';
 
 const SESSION_HOURS = 12;
 const LOCK_WINDOW_MIN = 15;
@@ -60,12 +61,16 @@ const ALLOWED_ORIGINS = [
 const DEEPSEEK_PATHS = [/^chat\/completions$/, /^beta\/chat\/completions$/];
 const DEEPSEEK_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
 const DEEPSEEK_MAX_TOKENS = 393216;   // 모델의 공식 한계 384K (api-docs.deepseek.com/api/create-chat-completion) — 생각 글도 여기에 들어가므로 우리가 따로 줄이지 않는다
-const DEEPSEEK_MAX_BODY = 15 * 1024 * 1024;   // 자유대화에 첨부한 사진(base64)까지 담을 크기
 const GEMINI_ROUTES = [
   { re: /^v1beta\/models\/gemini-3\.[58]-flash:generateContent$/, methods: ['POST'] },
   { re: /^v1beta\/files\/[\w-]+$/, methods: ['GET'] },
   { re: /^upload\/v1beta\/files$/, methods: ['POST'] },
 ];
+
+// 큰 파일 이어 올리기 (Gemini 파일 저장소의 공식 방식 · 파일 하나 2GB 까지) — 조각마다 요청이 따로라 함수의 시간 한계에 걸리지 않는다
+//   시작 답의 x-goog-upload-url 은 같은 경로에 upload_id 만 붙은 주소라, 메이커는 그 뒤의 ?… 만 떼어 이 서버로 보낸다 (다른 주소로는 못 보낸다)
+const GEMINI_UPLOAD_HEADERS = ['x-goog-upload-protocol', 'x-goog-upload-command', 'x-goog-upload-offset', 'x-goog-upload-header-content-length', 'x-goog-upload-header-content-type'];
+const GEMINI_UPLOAD_ANSWERS = ['x-goog-upload-url', 'x-goog-upload-status', 'x-goog-upload-size-received', 'x-goog-upload-chunk-granularity'];
 
 // 수노(sunoapi.org) — 메이커가 쓰는 만들기(사용자 지정 모드)와 끝부분 다시 만들기(확장)·가사만 바꾸기(구간 교체·커버)를 연다 — 이 서버로 만든 곡과, 이 서버로 올린 소리 파일(서명 확인)만
 const SUNO_BASE = 'https://api.sunoapi.org';
@@ -95,7 +100,8 @@ function cors(req: Request): Record<string, string> {
     ? {
         'Access-Control-Allow-Origin': origin,
         'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'authorization, content-type, x-goog-api-key',
+        'Access-Control-Allow-Headers': `authorization, content-type, x-goog-api-key, ${GEMINI_UPLOAD_HEADERS.join(', ')}`,
+        'Access-Control-Expose-Headers': GEMINI_UPLOAD_ANSWERS.join(', '),
         'Access-Control-Max-Age': '600',
         'Vary': 'Origin',
       }
@@ -201,6 +207,11 @@ async function relay(req: Request, upstream: string, headers: Headers, body?: st
   const out = new Headers(cors(req));
   const type = res.headers.get('content-type');
   if (type) out.set('Content-Type', type);
+  for (const name of GEMINI_UPLOAD_ANSWERS) {
+    let value = res.headers.get(name);
+    if (value && name === 'x-goog-upload-url') { const at = new URL(value); at.searchParams.delete('key'); value = at.toString(); }   // 혹시라도 키가 주소에 섞여 나가지 않게
+    if (value) out.set(name, value);
+  }
   return new Response(res.body, { status: res.status, headers: out });
 }
 
@@ -608,15 +619,20 @@ Deno.serve(async (req) => {
       if (!DEEPSEEK_PATHS.some((re) => re.test(rest)) || req.method !== 'POST') return json(req, 404, { error: '허용되지 않은 DeepSeek 경로입니다.' });
       const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
       if (!(await tokenValid(bearer))) return json(req, 401, { error: { message: '로그인이 만료되었습니다. 메이커에서 다시 로그인하세요.' } });
-      const raw = await req.text();
-      if (raw.length > DEEPSEEK_MAX_BODY) return json(req, 413, { error: { message: '요청이 너무 큽니다.' } });
-      let body: Record<string, unknown>;
-      try { body = JSON.parse(raw); } catch { return json(req, 400, { error: { message: '요청 본문이 JSON이 아닙니다.' } }); }
-      if (!DEEPSEEK_MODELS.includes(String(body.model))) return json(req, 400, { error: { message: '허용되지 않은 모델입니다.' } });
-      if (body.stream) return json(req, 400, { error: { message: '스트리밍 요청은 받지 않습니다.' } });
-      if (typeof body.max_tokens === 'number' && body.max_tokens > DEEPSEEK_MAX_TOKENS) body.max_tokens = DEEPSEEK_MAX_TOKENS;
+      const tooBig = () => json(req, 413, { error: { message: '요청이 너무 큽니다 (DeepSeek 한도 48MB). 사진 수를 줄여 주세요.' } });
+      if (Number(req.headers.get('content-length') || 0) > MAX_BODY) return tooBig();
+      let raw: Uint8Array | null = new Uint8Array(await req.arrayBuffer());
+      if (raw.length > MAX_BODY) return tooBig();
+      const body = rewrite(raw, (b) => {
+        if (!DEEPSEEK_MODELS.includes(String(b.model))) return '허용되지 않은 모델입니다.';
+        if (b.stream) return '스트리밍 요청은 받지 않습니다.';
+        if (typeof b.max_tokens === 'number' && b.max_tokens > DEEPSEEK_MAX_TOKENS) b.max_tokens = DEEPSEEK_MAX_TOKENS;
+      });
+      raw = null;   // 답을 기다리는 동안 받은 본문을 들고 있지 않는다
+      if (body === null) return json(req, 400, { error: { message: '요청 본문이 JSON이 아닙니다.' } });
+      if (typeof body === 'string') return json(req, 400, { error: { message: body } });
       const headers = new Headers({ 'Content-Type': 'application/json', 'Authorization': `Bearer ${env('DEEPSEEK_API_KEY')}` });
-      return await slowJson((signal) => fetch(`https://api.deepseek.com/${rest}`, { method: 'POST', headers, body: JSON.stringify(body), signal }), new Headers(cors(req)));
+      return await slowJson((signal) => fetch(`https://api.deepseek.com/${rest}`, { method: 'POST', headers, body, signal }), new Headers(cors(req)));
     }
 
     if (path.startsWith('gemini/')) {
@@ -630,7 +646,12 @@ Deno.serve(async (req) => {
       const query = new URLSearchParams(url.search);
       query.delete('key');   // 키는 서버가 헤더로만 붙인다
       const qs = query.toString();
-      return await relay(req, `https://generativelanguage.googleapis.com/${rest}${qs ? '?' + qs : ''}`, headers);
+      const upstream = `https://generativelanguage.googleapis.com/${rest}${qs ? '?' + qs : ''}`;
+      // 긴 영상을 보는 답은 오래 걸린다 — DeepSeek 처럼 끊기지 않게 넘겨준다
+      // @ts-ignore Deno 스트림 전달
+      if (rest.endsWith(':generateContent')) return await slowJson((signal) => fetch(upstream, { method: 'POST', headers, body: req.body, duplex: 'half', signal }), new Headers(cors(req)));
+      for (const name of GEMINI_UPLOAD_HEADERS) { const value = req.headers.get(name); if (value) headers.set(name, value); }
+      return await relay(req, upstream, headers);
     }
 
     if (path.startsWith('suno/')) {

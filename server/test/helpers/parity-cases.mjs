@@ -191,15 +191,15 @@ const T = Object.freeze({   // 도우미의 입력 검사 문장 (서버도 글�
   duration: '길이는 4~30초여야 합니다.',
   ratio: '허용되지 않은 화면 비율입니다.',
   resolution: '허용되지 않은 해상도입니다.',
-  photos9: '참조 사진은 9장까지예요.',
-  photos4: '참조 사진은 4장까지예요.',
+  photos30: '참조 사진은 30장까지예요.',
+  photos16: '참조 사진은 16장까지예요.',
   photoType: '사진은 PNG·JPG·WEBP만 쓸 수 있어요.',
-  photoSize: '사진 한 장은 10MB까지예요.',
+  photoSize: '사진 한 장은 30MB까지예요.',
   photoBroken: '사진 파일이 올바르지 않아요.',
   boardPromptEmpty: '콘티 프롬프트가 비어 있습니다.',
   boardPromptLong: '콘티 프롬프트가 너무 깁니다.',
-  bodyBig9: '요청이 너무 큽니다 (사진은 9장, 한 장 10MB까지).',
-  bodyBig4: '요청이 너무 큽니다 (참조 사진은 4장, 한 장 10MB까지).',
+  bodyBig9: '요청이 너무 큽니다 (첨부를 모두 합쳐 약 280MB까지).',
+  bodyBig4: '요청이 너무 큽니다 (첨부를 모두 합쳐 약 280MB까지).',
   notFound: '없는 경로입니다.',
 });
 export const HELPER_TEXTS = T;
@@ -284,7 +284,7 @@ export const parityCases = [
   costOk('cost/magi-ignores-draft-job-id', 'model=magi_2&duration=11&aspect_ratio=3:4&resolution=720p&draft_job_id=not-a-uuid', costArgv('magi_2', 11, '3:4', '1080p', true)),
   costOk('cost/images-0', `duration=12&${cost}&images=0`, costArgv('seedance_2_5', 12, '9:16', '720p', true)),
   costOk('cost/images-3', `duration=13&${cost}&images=3`, costArgv('seedance_2_5', 13, '9:16', '720p', true, ['--mode=omni_reference', ...placeholders(3)])),
-  costOk('cost/images-12-capped-at-9', `duration=14&${cost}&images=12`, costArgv('seedance_2_5', 14, '9:16', '720p', true, ['--mode=omni_reference', ...placeholders(9)])),
+  costOk('cost/images-40-capped-at-30', `duration=14&${cost}&images=40`, costArgv('seedance_2_5', 14, '9:16', '720p', true, ['--mode=omni_reference', ...placeholders(30)])),
   costOk('cost/magi-images-3-no-mode', `model=magi_2&duration=15&${cost}&images=3`, costArgv('magi_2', 15, '9:16', '1080p', true, placeholders(3))),
   costOk('cost/images-rounded', `duration=16&${cost}&images=2.6`, costArgv('seedance_2_5', 16, '9:16', '720p', true, ['--mode=omni_reference', ...placeholders(3)])),
   costOk('cost/images-not-a-number', `duration=17&${cost}&images=abc`, costArgv('seedance_2_5', 17, '9:16', '720p', true)),
@@ -315,7 +315,7 @@ export const parityCases = [
   boardCostOk('board-cost/16:9', 'aspect_ratio=16:9', boardCostArgv('16:9')),
   boardCostOk('board-cost/9:16-images-0', 'aspect_ratio=9:16&images=0', boardCostArgv('9:16')),
   boardCostOk('board-cost/1:1-images-2', 'aspect_ratio=1:1&images=2', boardCostArgv('1:1', placeholders(2))),
-  boardCostOk('board-cost/3:2-images-9-capped-at-4', 'aspect_ratio=3:2&images=9', boardCostArgv('3:2', placeholders(4))),
+  boardCostOk('board-cost/3:2-images-20-capped-at-16', 'aspect_ratio=3:2&images=20', boardCostArgv('3:2', placeholders(16))),
   boardCostOk('board-cost/4:5-images-rounded', 'aspect_ratio=4:5&images=1.5', boardCostArgv('4:5', placeholders(2))),
   boardCostOk('board-cost/21:9-images-negative', 'aspect_ratio=21:9&images=-1', boardCostArgv('21:9')),
   refused('board-cost/bad-ratio', 'GET', '/storyboard/cost?aspect_ratio=2:1', undefined, 400, T.value),
@@ -412,12 +412,12 @@ export const parityCases = [
   refused('generate/photo-webp-wrong-magic', 'POST', '/generate',
     videoBody('generate/photo-webp-wrong-magic', { images: [`data:image/webp;base64,${Buffer.from('RIFF\u0010\u0000\u0000\u0000WAVEfmt ', 'latin1').toString('base64')}`] }), 400, T.photoBroken),
   refused('generate/photo-empty-after-decode', 'POST', '/generate', videoBody('generate/photo-empty-after-decode', { images: ['data:image/png;base64,===='] }), 413, T.photoSize),
-  refused('generate/photos-10', 'POST', '/generate', videoBody('generate/photos-10', { images: makePhotos(10, 'mixed') }), 400, T.photos9),
-  { name: 'generate/photo-over-10mb', method: 'POST', path: '/generate', large: true,   // 본문 약 14MB — 읽을 때마다 새로 만든다
+  refused('generate/photos-31', 'POST', '/generate', videoBody('generate/photos-31', { images: makePhotos(31, 'mixed') }), 400, T.photos30),
+  { name: 'generate/photo-over-30mb', method: 'POST', path: '/generate', large: true,   // 본문 약 40MB — 읽을 때마다 새로 만든다
     get body() {
-      const big = Buffer.alloc(10 * 1024 * 1024 + 1);
+      const big = Buffer.alloc(30 * 1024 * 1024 + 1);
       pngBytes(1).copy(big);
-      return videoBody('generate/photo-over-10mb', { images: [`data:image/png;base64,${big.toString('base64')}`] });
+      return videoBody('generate/photo-over-30mb', { images: [`data:image/png;base64,${big.toString('base64')}`] });
     },
     compare: { status: true, generateArgv: true, errorText: true }, expect: { status: 413, calls: [], error: T.photoSize } },
   refused('generate/body-not-json', 'POST', '/generate', '{"prompt": "generate/body-not-json", ', 400, T.json),
@@ -456,7 +456,7 @@ export const parityCases = [
   boardOk('board/board-only-ratio', { aspect_ratio: '3:2' }, { aspect: '3:2' },
     { scenario: createOut({ id: FAKE.board.pending, status: 'in_progress' }), json: { id: FAKE.board.pending, status: 'in_progress' } }),
   boardOk('board/prompt-multiline-and-shell', { prompt: 'board/prompt-multiline-and-shell\n\n1컷: "안녕" $(whoami)\n2컷: --quality=low 끝\\', aspect_ratio: '21:9' }, { aspect: '21:9' }),
-  refused('board/refs-5', 'POST', '/storyboard', { prompt: 'board/refs-5', aspect_ratio: '16:9', images: makePhotos(5, 'mixed') }, 400, T.photos4),
+  refused('board/refs-17', 'POST', '/storyboard', { prompt: 'board/refs-17', aspect_ratio: '16:9', images: makePhotos(17, 'mixed') }, 400, T.photos16),
   refused('board/bad-ratio', 'POST', '/storyboard', { prompt: 'board/bad-ratio', aspect_ratio: '2:1' }, 400, T.ratio),
   refused('board/prompt-empty', 'POST', '/storyboard', { prompt: '', aspect_ratio: '16:9' }, 400, T.boardPromptEmpty),
   refused('board/prompt-32001-chars', 'POST', '/storyboard', { prompt: '콘'.repeat(32001), aspect_ratio: '16:9' }, 413, T.boardPromptLong),

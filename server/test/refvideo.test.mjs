@@ -1,7 +1,7 @@
 // 참고 영상 (Happy Wan @视频N) — POST /generate 의 refVideos: ['data:video/mp4;base64,…'] → 임시 파일 → --video-references.
 // 기대 값은 Happy Wan 공식 API 문서(reference_video)와 이번 기능의 약속에서 옮겨 적었다 (서버 코드에서 가져오지 않는다):
 //   · Happy Wan 만 받는다. 첫 장면 · 끝 장면 사진과 함께 쓸 수 없다 (first_frame/last_frame 与 reference_* 互斥)
-//   · 한 개 2~45초, 앞 편 영상까지 모두 합쳐 45초 이하, 10개까지. 파일은 MP4 · MOV, 모두 합쳐 40MB
+//   · 한 개 2~45초, 앞 편 영상까지 모두 합쳐 45초 이하, 10개까지. 파일은 MP4 · MOV, 한 개 200MB
 //   · 앞 편 영상이 붙으면 그것이 @视频1 — --video-references 에서 앞 편이 먼저, 참고 영상은 그 뒤
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
@@ -18,7 +18,7 @@ const ROOMY = Object.freeze({ limits: PARITY_LIMITS });
 const WAN = Object.freeze({ model: 'happy_wan' });
 const TEXT = Object.freeze({
   type: '참고 영상은 MP4·MOV만 보낼 수 있어요.',
-  size: '참고 영상은 모두 합쳐 40MB까지예요.',
+  size: '참고 영상은 한 개 200MB까지예요.',
   broken: '참고 영상 파일이 올바르지 않아요 (길이를 읽지 못했어요).',
   length: '참고 영상은 한 개 2~45초여야 합니다.',
   total: '참고 영상은 모두 합쳐 45초까지예요.',
@@ -105,7 +105,6 @@ describe('참고 영상 (POST /generate 의 refVideos · /cost?videos)', { concu
       ['46초', { ...WAN, refVideos: [mp4(46).url] }, 400, TEXT.length],
       ['30 + 20초', { ...WAN, refVideos: [mp4(30).url, mp4(20).url] }, 400, TEXT.total],
       ['11개', { ...WAN, refVideos: Array.from({ length: 11 }, () => mp4(2).url) }, 400, TEXT.count(10)],
-      ['40MB 넘음', { ...WAN, refVideos: [`data:video/mp4;base64,${Buffer.alloc(40 * 1024 * 1024 + 1).toString('base64')}`] }, 413, TEXT.size],
     ];
     for (const [name, more, status, text] of refused) {
       server.resetCalls();
@@ -155,7 +154,7 @@ describe('참고 영상 (POST /generate 의 refVideos · /cost?videos)', { concu
   it('/cost: videos=N 이면 영상 자리를 N개 넣어 묻는다 (10개까지)', { timeout: 60000 }, async (t) => {
     const server = await startServer(ROOMY);
     t.after(() => server.close());
-    const place = (i) => `--video-references=00000000-0000-4000-8000-${String(10 + i).padStart(12, '0')}`;
+    const place = (i) => `--video-references=00000000-0000-4000-8000-${String(60 + i).padStart(12, '0')}`;
     const asks = [
       ['/cost?duration=10&aspect_ratio=9:16&resolution=720p&model=happy_wan&videos=3', videoCostArgv({ ...WAN, duration: 10, extra: [0, 1, 2].map(place) })],
       ['/cost?duration=10&aspect_ratio=9:16&resolution=720p&model=happy_wan&videos=99', videoCostArgv({ ...WAN, duration: 10, extra: Array.from({ length: 10 }, (_, i) => place(i)) })],

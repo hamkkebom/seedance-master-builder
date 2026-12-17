@@ -180,7 +180,7 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   expect(system).toContain('"Korean trot"');
   expect(system).toContain('"key":"v6wild"');
   expect(system).toContain('"slotMaxChars":60');
-  expect(system).toContain('"id":"exclude","title":"빼는 소리","max":200');   // 빼는 소리는 스타일 밖이라 200자까지
+  expect(system).toContain('"id":"exclude","title":"빼는 소리","max":1000');   // 빼는 소리는 스타일 밖이라 수노 한도인 1000자까지
   expect(system).toContain('"defaults":{"kind":"bgm","model":"v6","length":"auto","variety":"exact"}');
   expect(system).toContain('"slotDefaults":{"lang":"Korean lyrics"}');
   expect(system).toContain('예시일 뿐');                            // 예시는 베끼지 말고 이 음악에 맞게 짓는다
@@ -547,7 +547,7 @@ test('음악 탭: 칸 글 다듬기 — 긴 템포도 BPM은 지키고, 낱말 �
     inst: 'warm piano, soft strings',
     ending: 'clean ending, no fade-out',                                                  // 아니라고 했다 → [End] 를 붙이고, fade-out 은 빼는 소리로
     prod: 'sparse mix, no drums',                                                         // 「no drums」는 스타일에서 빠지고 빼는 소리로
-    exclude: 'drums, vocal harmonies, string, nursery-rhyme feel, childish sing-song, screaming'   // drums 는 남고, string 은 악기 칸의 strings 와 부딪혀 버린다 · 81자 — 다른 칸(60자)과 달리 200자까지라 뒤쪽도 남는다
+    exclude: 'drums, vocal harmonies, string, nursery-rhyme feel, childish sing-song, screaming'   // drums 는 남고, string 은 악기 칸의 strings 와 부딪혀 버린다 · 81자 — 다른 칸(60자)과 달리 1000자까지라 뒤쪽도 남는다
   });
   const STYLE = 'Korean ballad, acoustic, a warm and gently swaying ocean breeze sunset atmosphere, relaxed, swaying like a slow beach walk, 85 BPM, warm piano, soft strings, soft warm female vocals, Korean lyrics, short verse-chorus song, clean ending, sparse mix';
   const STYLE2 = STYLE.replace('relaxed, swaying like a slow beach walk, 85 BPM', '96 BPM');

@@ -661,7 +661,7 @@ describe('POST /generate', { concurrency: 5 }, () => {
     const jpegAsPng = `data:image/png;base64,${uniquePhoto('jpeg').bytes.toString('base64')}`;
     const riffNotWebp = `data:image/webp;base64,${Buffer.concat([Buffer.from('RIFF\x10\x00\x00\x00WAVEfmt ', 'latin1'), randomBytes(8)]).toString('base64')}`;
     const cases = [
-      ['10장', makePhotos(10), 400, INPUT.photos9],
+      ['31장', makePhotos(31), 400, INPUT.photos30],
       ['GIF', [`data:image/gif;base64,${Buffer.from('GIF89a').toString('base64')}`], 400, INPUT.photoType],
       ['SVG', ['data:image/svg+xml;base64,PHN2Zy8+'], 400, INPUT.photoType],
       ['주소', ['https://example.com/a.png'], 400, INPUT.photoType],
@@ -682,7 +682,7 @@ describe('POST /generate', { concurrency: 5 }, () => {
     assert.deepEqual(foldersHolding(good), [], '검사에서 떨어지면 이미 옮긴 사진도 지운다');
   });
 
-  it('6.6 사진 한 장은 10MB 까지 — 꼭 10MB 는 되고 1바이트 더 크면 413', { timeout: 60000 }, async (t) => {
+  it('6.6 사진 한 장은 30MB 까지 — 꼭 30MB 는 되고 1바이트 더 크면 413', { timeout: 60000 }, async (t) => {
     const server = await startServer(ROOMY);
     t.after(() => server.close());
     server.resetCalls();

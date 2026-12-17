@@ -26,8 +26,8 @@ function sliceLiteral(lines, name) {
 
 export function readMakerData(htmlText) {
   const lines = htmlText.split(/\r?\n/);
-  const scriptStart = lines.findIndex(line => line.trim() === '<script>');
   const axes = sliceLiteral(lines, 'AXES');
+  const scriptStart = lines.slice(0, axes.start).findLastIndex(line => line.trim() === '<script>');   // AXES 가 든 스크립트 (앞에 독립 스크립트가 있을 수 있다)
   const presets = sliceLiteral(lines, 'BUILTIN_PRESETS');
   /* AXES 앞부분(화자 옵션 상수 등)은 순수 데이터라 함께 실행한다. DOM은 쓰지 않는다 */
   const code = [
