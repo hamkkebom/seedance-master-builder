@@ -346,7 +346,7 @@ test('목록: Higgsfield 가 주는 100개보다 오래된 내 것도 이어서 
   const ids = async (call, where) => ok(await call('GET', where, { account: 'main' })).items.map((item) => item.id);
   const others = (from, n = 100) => Array.from({ length: n }, (_, i) => row(randomUUID(), from + (n - i) * 1000));
 
-  scenario([row(deleted, t0 + 9000), row(old, t0), row(board, t0, 'gpt_image_2_6')]);
+  scenario([row(deleted, t0 + 30_000), row(old, t0), row(board, t0, 'gpt_image_2_6')]);
   assert.deepEqual(await ids(hana, '/list'), []);   // 남이 열어도 주인의 것으로 적어 둔다
   assert.deepEqual(await ids(min, '/storyboard/list'), [board]);
   clock.advance(60_000);

@@ -157,9 +157,11 @@ export function withHistory(ctx, call, kind, rows, jobs, view) {
   const live = onlyMine(ctx, call, jobs).map((job) => withMine(ctx, call, view(job)));
   if (!call.user || rows.length < LIST_MAX) return live;   // 100개가 안 되면 받은 것이 전부다
   // 받은 줄의 때 안에 있는데 줄에 없는 것은 Higgsfield 에서 지운 것이다 → 그보다 오래된 것만 잇는다
-  const oldest = Math.min(...rows.map((job) => Date.parse(job.created_at)).filter(Number.isFinite));
+  const times = rows.map((job) => Date.parse(job.created_at)).filter(Number.isFinite).sort((a, b) => a - b);
+  if (!times.length) return live;
+  const oldest = times[0], surely = times[Math.min(10, times.length - 1)];   // 끝의 열 개쯤은 순서가 조금 다를 수 있어 지웠다고 단정하지 않는다
   const here = new Set(rows.map((job) => String(job.id)));
-  ctx.made.drop(ctx.made.list(account, kind, (row) => row.at > oldest && !here.has(row.i)));   // 100개 밖으로 밀려난 뒤에 되살아나지 않게 적어 둔다
+  ctx.made.drop(ctx.made.list(account, kind, (row) => row.at > surely && !here.has(row.i)));   // 100개 밖으로 밀려난 뒤에 되살아나지 않게 적어 둔다
   fillGaps(ctx, call, kind, oldest, (job) => ctx.made.put([line(job, call.user.id)].filter(() => finished(job))));
   const seen = new Set(live.map((item) => item.id));
   const mine = (row) => (row.u ? row.u === call.user.id : !!call.clientTag && row.c === call.clientTag);
@@ -170,7 +172,6 @@ export const newer = (a, b) => { const x = String(a.created_at || ''), y = Strin
 
 // 아무도 목록을 보지 않는 사이 100개 밖으로 밀려나 적지 못한 내 것: 사용 기록의 번호로 하나씩 되찾는다. 답은 기다리게 하지 않는다 (다음에 볼 때 나온다)
 const FILL_AT_ONCE = 5;
-const tries = new Map();      // 번호 → 묻다가 실패한 횟수 (세 번이면 그만 묻는다)
 const lostJobs = new Set();   // 물어봤는데 없거나 완성되지 않은 것 — 다시 묻지 않는다 (서버를 다시 켜면 한 번 더)
 let filling = false;
 function fillGaps(ctx, call, kind, oldest, keep) {
@@ -180,10 +181,7 @@ function fillGaps(ctx, call, kind, oldest, keep) {
   filling = true;
   (async () => {
     for (const { j: id } of ids) {
-      const n = (tries.get(id) || 0) + 1;
-      tries.set(id, n);
-      if (n >= 3) lostJobs.add(id);
-      const job = await readJob(ctx, id);
+      const job = await readJob(ctx, id);   // 연결 문제면 던진다 → 다음에 다시 묻는다
       if (job && String(job.id) === id) keep(job);
       if (!ctx.made.has(id)) lostJobs.add(id);
     }
