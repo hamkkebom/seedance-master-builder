@@ -333,7 +333,7 @@ test('콘티 탭: 대화에서만 말한 음악 부탁도 프롬프트를 쓰는
   const body = src.slice(src.indexOf('function writerInput(part'), src.indexOf('/* 앞 편에서 그대로 이어지는가'));
   const run = lang => page.evaluate(([code, l]) => {
     const work = { brief: { look: '2D', what: 'x' }, mats: [], parts: [{ no: 1, sec: 5, title: 't', story: 's', feeling: '', shots: [] }], talk: [{ role: 'user', text: '음악은 작은 북과 실로폰' }, { role: 'assistant', text: '네' }] };
-    return new Function('work', 'usedMats', 'boardLang', `${code}; return writerInput(work.parts[0], '${l}')`)(work, () => [], () => l);
+    return new Function('work', 'usedMats', 'boardLang', 'lookText', `${code}; return writerInput(work.parts[0], '${l}')`)(work, () => [], () => l, () => work.brief.look);
   }, [body, lang]);
   expect(JSON.parse(await run('en'))['사용자가 대화에서 한 말']).toEqual(['음악은 작은 북과 실로폰']);
   expect(await run('zh')).not.toContain('실로폰');

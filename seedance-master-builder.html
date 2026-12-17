@@ -1928,6 +1928,15 @@
   .sb-brief dt { color: var(--muted); }
   .sb-brief dd { margin: 0; }
   .sb-brief dd[data-empty] { color: var(--muted); font-style: italic; }
+  .sb-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+  .sb-look { display: flex; flex-direction: column; gap: 3px; padding: 0 0 8px; border: 2px solid var(--border); border-radius: 10px; background: var(--panel); color: inherit; font: inherit; text-align: left; overflow: hidden; cursor: pointer; }
+  .sb-look img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+  .sb-look img[hidden] { display: none; }
+  .sb-look b { padding: 5px 9px 0; font-size: 13px; }
+  .sb-look span { padding: 0 9px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .sb-look[aria-pressed="true"] { border-color: var(--accent); }
+  .sb-look:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sb-look:disabled { cursor: default; opacity: .6; }
   .sb-thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
   .sb-part { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); padding: 8px 10px; }
   .sb-part summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
@@ -12953,6 +12962,51 @@ upRenderChat();
 AITabs.register({ key: 'upgrade', label: '🎬 영상으로 시작', hint: '있는 영상을 고쳐 새 영상으로 만들어요', panelId: 'aiPanelUpgrade', buttonId: 'aiTabUpgrade', order: 40, setLocked: upSetLocked, onShow: upRenderChat });
 })();
 </script>
+<!-- ===== 🎨 「그림으로 시작」의 느낌 고르기 — 독립 스크립트 (여기서 오류가 나도 탭은 견본 없이 그대로 동작) ===== -->
+<script>
+(() => {
+/* 실사 작품의 빛·색·질감을 견본 그림으로 보고 고른다 (2026-12-17 사용자 결정: 힉스필드 느낌 + 한국 사람 견본 + 한국어 이름).
+   견본은 모두 같은 사람·같은 장면이고 느낌만 다르다. 힉스필드의 견본 사진을 가져온 것이 아니라 같은 느낌(soul = style_id)으로 새로 그렸다.
+   text 는 그림·영상 프롬프트에 들어가는 글이라 빛·색·질감만 적는다 (사람·장소·이야기는 적지 않는다) */
+const list = [
+  { id: 'warm-vivid', name: '따뜻한 필름', hint: '가족 · 추억 · 축하하는 날', text: '따뜻한 노란빛이 도는 선명한 필름 사진 질감, 진한 색, 고운 필름 입자', soul: 'dbaabc25-7fee-438c-bd65-ae4d1775d4ab' },
+  { id: 'warm-contrast', name: '옛 영화', hint: '시대극 · 회상 · 묵직한 이야기', text: '붉은 갈색이 도는 옛 영화 필름 질감, 강한 명암, 빛바랜 색, 또렷한 필름 입자', soul: '2c109e42-bf29-47a2-ae16-aa6cbbba8b8a' },
+  { id: 'neutral-pastel', name: '담백한 드라마', hint: '일상 · 잔잔한 이야기', text: '차분하고 옅은 색의 필름 질감, 부드러운 자연광, 낮은 채도, 고운 필름 입자', soul: 'adbca234-bfff-4c19-835f-f8647655d295' },
+  { id: 'muted-cool', name: '차가운 밤', hint: '스릴러 · 외로움 · 도시', text: '푸르고 어두운 색의 필름 질감, 적은 빛, 깊은 그림자, 가라앉은 색', soul: 'a15510bf-2439-4964-a2cc-0e35d1b5e70f' },
+  { id: 'bulb-dark', name: '어두운 방 전구빛', hint: '긴장 · 비밀 · 공포', text: '어두운 공간에 노란 전구 빛만 있는 옛 필름 질감, 짙은 그림자, 따뜻한 밝은 부분', soul: '313f3e05-0d79-4d2f-a56a-d9d289321fd8' },
+  { id: 'asian-nostalgia', name: '그 시절 골목', hint: '학창 시절 · 동네 · 그리움', text: '맑고 조금 푸른 옛 필름 사진 질감, 밝은 하늘빛, 옅은 색, 은은한 플래시 빛', soul: '99716f25-c133-438a-829a-ec53258980b4' },
+  { id: 'warm-ambient', name: '은은한 실내', hint: '고백 · 대화 · 고급스러운 광고', text: '낮고 은은한 갈색 실내 빛의 필름 질감, 부드러운 그림자, 차분한 색', soul: 'fafd3087-0d0f-4fb1-9af6-91b7d304687c' },
+  { id: 'theatrical', name: '무대 조명', hint: '인물 중심 · 극적인 순간', text: '한쪽에서 비추는 무대 같은 빛, 어두운 청회색 배경, 깊은 명암, 절제된 색', soul: '7876c2a5-aa83-4530-ad09-2b368bbb5e95' },
+  { id: 'nature-light', name: '햇살', hint: '청춘 · 여행 · 맑은 로맨스', text: '강한 햇살이 렌즈로 번지는 자연광 사진 질감, 싱그러운 초록, 밝은 부분이 하얗게 날아감', soul: 'dbe816eb-c651-4361-aee3-9386f8372121' },
+  { id: 'street', name: '거리 사진', hint: '현실적인 이야기 · 다큐멘터리', text: '꾸미지 않은 거리 사진 질감, 있는 그대로의 빛, 초록이 조금 도는 필름 색, 거친 입자', soul: '95151de0-e0e5-4e04-bd45-c58c8a4ac023' },
+  { id: 'old-phone', name: '옛 휴대폰 사진', hint: '직접 찍은 듯한 일상 · 후기', text: '오래된 휴대폰으로 찍은 사진 질감, 낮은 화질, 고르지 않은 노출, 옅은 잡티', soul: 'a7cb654b-eba7-4e9b-af41-8eaa482bf7c9' },
+  { id: 'bw', name: '흑백 필름', hint: '추모 · 기록 · 강한 인상', text: '흑백 필름 사진 질감, 풍부한 회색 단계, 또렷한 명암, 필름 입자', soul: '3ece570b-a9a3-4b86-8c20-8eaa7c58cc4f' },
+].map(look => Object.freeze(Object.assign({ img: `looks/${look.id}.jpg` }, look)));
+
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+/* 견본 줄을 그린다. chosen = 지금 고른 id, pick(look 또는 null) = 눌렀을 때 (고른 것을 다시 누르면 null) */
+function draw(chosen, locked, pick) {
+  const box = el('div', 'sb-looks');
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', '느낌 고르기');
+  list.forEach(look => {
+    const on = look.id === chosen;
+    const card = el('button', 'sb-look');
+    card.type = 'button'; card.disabled = !!locked; card.dataset.look = look.id;
+    card.setAttribute('aria-pressed', String(on));
+    const img = el('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+    img.addEventListener('error', () => { img.hidden = true; });   // 견본을 못 받아도 이름으로 고를 수 있다
+    img.src = look.img;
+    card.append(img, el('b', '', `${on ? '✓ ' : ''}${look.name}`), el('span', '', look.hint));
+    card.addEventListener('click', () => pick(on ? null : look));
+    box.appendChild(card);
+  });
+  return box;
+}
+window.SeedanceLooks = { list, draw, find: id => list.find(look => look.id === id) || null };
+})();
+</script>
+
 <!-- ===== AI 컴포저 탭: 🎨 콘티 — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
 <script>
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다
@@ -13021,7 +13075,9 @@ let vids = [], vidsLoaded = false, health = null;   // 영상 목록(/list) · �
 const frameCache = new Map();                // 영상 작업 번호 → 그 영상의 마지막 장면 (data URL)
 const voiceUrls = new Map();                 // 목소리 작업 번호 → 목소리 입힌 영상 (objectURL — 최근 셋만)
 const manualFrames = new Map();              // 영상 작업 번호 → 손으로 넣은 마지막 장면 (자동으로 못 뽑을 때)
-let styleRef = '';                           // 그림체 참고 그림 (data URL — 저장하지 않는다)
+let styleRef = '';                           // 그림체 참고 그림 (data URL — 저장하지 않는다. 고른 느낌의 견본이면 새로 고쳐도 다시 받는다)
+let feelLost = false, feelPicks = 0;         // 견본을 못 받았는가 · 느낌을 고른 횟수 (내 그림을 읽는 사이에 골랐는지 본다)
+let feelLoad = Promise.resolve();            // 고른 느낌의 견본을 받는 중 — 그리기 전에 기다린다
 const imageCache = new Map();                // 재료 그림 작업 번호 → data URL (콘티에 붙일 때)
 /* 📎 대화에 첨부한 사진 — 사진 번호 순서대로 { id, name, size, type, data }. 대화의 말풍선은 id 만 들고(work.talk[].photos),
    그림은 따로 저장한다(PHOTO_KEY — 안 되면 이 탭에서만). AI가 사진을 재료에 이으면(mats[].photo = id) 재료 그림을 그릴 때 참고 사진으로 붙는다.
@@ -13033,7 +13089,7 @@ let work = blankWork();
 
 function blankWork() {
   /* skip: 재료 그림·콘티 없이 진행하기로 고른 것 (2026-12-15 자유 기획 결정 D6 — 콘티 필수 → 기본안) */
-  return { v: 1, order: STEP_ORDER, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, layouts: {}, prompts: {}, videos: {}, res: VIDEO_RES, tested: false, voices: {}, samples: {}, sound: 'voice', dubs: {}, talk: [], peak: 1, convo: '', fixRounds: 0, skip: { mats: false, boards: false } };
+  return { v: 1, order: STEP_ORDER, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, layouts: {}, prompts: {}, videos: {}, res: VIDEO_RES, tested: false, voices: {}, samples: {}, sound: 'voice', dubs: {}, talk: [], peak: 1, convo: '', fixRounds: 0, skip: { mats: false, boards: false }, feel: null };
 }
 function saveWork() {
   work.peak = Math.max(Math.round(Number(work.peak)) || 1, work.step);   // 가 본 가장 높은 단계 — 점검을 다시 통과하면 여기까지 다시 올라간다
@@ -13063,6 +13119,7 @@ function loadWork() {
     work.convo = typeof saved.convo === 'string' ? saved.convo.slice(0, 40) : '';
     work.fixRounds = Math.max(0, Math.round(Number(saved.fixRounds)) || 0);
     work.skip = { mats: !!(isObj(saved.skip) && saved.skip.mats === true), boards: !!(isObj(saved.skip) && saved.skip.boards === true) };
+    work.feel = cleanFeel(saved.feel);
     if (saved.order !== STEP_ORDER) moveToNewOrder();
   } catch (e) { work = blankWork(); }
 }
@@ -13574,7 +13631,37 @@ function usedMats(part) {
 function partLines(part) { return part.shots.flatMap(shot => shot.says); }
 const storySig = () => stableJson([work.brief, work.parts]);
 /* 참고 사진은 붙었을 때만 서명에 넣는다 — 사진 없는 지난 작업의 그림이 「다시 그려야 함」으로 바뀌지 않게 */
-const matSig = m => stableJson([work.brief.look, m.kind, m.name, m.look, m.kind === 'place' ? work.brief.ratio : ''].concat(m.photo ? [m.photo] : []));
+/* 고른 느낌(빛·색·질감) — 그림체(brief.look)와 따로 둔다. 대화에서 AI가 그림체 글을 고쳐도 고른 느낌은 남는다 (2026-12-17 사용자 결정).
+   고르지 않은 작업은 글도 서명도 예전과 똑같다 */
+const lookText = () => [work.brief.look, work.feel ? work.feel.text : ''].filter(Boolean).join(' — ');
+const cleanFeel = v => (isObj(v) && typeof v.id === 'string' && txt(v.name) && txt(v.text) && /^looks\/[a-z0-9-]+\.jpg$/.test(String(v.img || '')) ? { id: v.id, name: txt(v.name), text: txt(v.text), img: v.img } : null);
+function setFeel(look) {
+  work.feel = cleanFeel(look);
+  styleRef = ''; feelLost = false; feelPicks++;
+  loadFeelRef();
+  saveWork(); render();
+}
+/* 견본 그림을 재료 그림의 그림체 참고로 붙인다. 못 받으면 글로만 따른다 */
+function loadFeelRef() {
+  const feel = work.feel;
+  if (!feel) return feelLoad;
+  feelLoad = (async () => {
+    let data = '';
+    try {
+      const res = await fetch(feel.img, { signal: AbortSignal.timeout(15000) });   // 연결이 멎어도 그리기가 끝없이 기다리지 않게 — 그때는 글로만 따른다
+      if (res.ok) {
+        const blob = await res.blob();
+        data = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || '')); reader.onerror = () => reject(reader.error); reader.readAsDataURL(blob); });
+      }
+    } catch (e) { data = ''; }
+    if (work.feel !== feel) return;   // 그사이 다른 느낌을 고르거나 새로 시작했다
+    feelLost = !/^data:image\//.test(data);
+    if (!feelLost) styleRef = data;
+    stageSig = ''; render();
+  })();
+  return feelLoad;
+}
+const matSig = m => stableJson([lookText(), m.kind, m.name, m.look, m.kind === 'place' ? work.brief.ratio : ''].concat(m.photo ? [m.photo] : []));
 /* 콘티는 프롬프트로 그린다 — 프롬프트(붙일 그림 줄은 빼고)가 바뀌면 「내용이 바뀜」. 참고 영상을 붙이고 떼는 것은 그림과 상관없다 */
 const promptScene = text => String(text || '').replace(/^(?:Reference Mapping|参考素材绑定)[ \t]*\n[\s\S]*?(?=^(?:Overall Setup|整体设定)[ \t]*$)/m, '');
 /* 지금 프롬프트가 아닌 글로 그린 콘티 (그리는 중인 것은 세지 않는다) */
@@ -13588,7 +13675,7 @@ async function keepBoards(list) {
   saveWork(); render();
 }
 const layoutId = part => (layoutOf(part) ? layoutOf(part).id : '');
-const boardSig = (part, lay = layoutId(part)) => stableJson([work.brief.look, work.brief.ratio, promptScene(promptText(part)), usedMats(part).map(m => [m.name, m.job ? m.job.id : ''])].concat(lay ? [lay] : []));
+const boardSig = (part, lay = layoutId(part)) => stableJson([lookText(), work.brief.ratio, promptScene(promptText(part)), usedMats(part).map(m => [m.name, m.job ? m.job.id : ''])].concat(lay ? [lay] : []));
 const storyBoardSig = (part, lay) => stableJson([work.brief.look, work.brief.ratio, part.sec, part.story, part.shots, usedMats(part).map(m => [m.name, m.job ? m.job.id : ''])].concat(lay ? [lay] : []));   // 예전 차례 저장본을 알아볼 때만
 /* 이 편 콘티의 칸 순서·구도를 따를 사진 (사용자가 보낸 콘티 그림 등) */
 function layoutOf(part) { const id = work.layouts && work.layouts[part.no]; return id ? photoById(id) : null; }
@@ -13600,7 +13687,7 @@ const promptSig = part => {   // 그 편 + 이웃 편의 이음 샷 + 재료 이
   /* 붙일 그림이 나오는 재료와 다를 때만(그림 없이 진행) 서명에 넣는다 — 모두 그린 지난 작업의 프롬프트가 「내용이 바뀜」으로 바뀌지 않게 */
   const att = attachMats(part), extra = att.length !== usedMats(part).length ? [att.map(m => m.name)] : [];
   return stableJson([work.brief, part, usedMats(part).map(m => [m.kind, m.name, m.look, m.voice]), work.mats.map(m => m.name),
-    prev && prev.shots.length ? prev.shots[prev.shots.length - 1].what : '', next && next.shots.length ? next.shots[0].what : ''].concat(extra));
+    prev && prev.shots.length ? prev.shots[prev.shots.length - 1].what : '', next && next.shots.length ? next.shots[0].what : ''].concat(extra, work.feel ? [work.feel.text] : []));
 };
 
 /* 샷 시간: 0초부터 편 길이까지 빈틈·겹침 없이 (이것만 막는다 — 샷이 이어지지 않으면 프롬프트·목소리 시간줄을 만들 수 없다) */
@@ -14167,7 +14254,7 @@ const WRITING = /(글자|글씨|문구|로고|간판|제목|표지|라벨|상표
 /* 옷: 사진을 이은 인물도 옷은 재료 글을 따른다 — 글에 옷이 없을 때만 사진의 옷 (D2 · 2026-12-15) */
 const CLOTHES = /(옷|셔츠|블라우스|재킷|자켓|점퍼|코트|원피스|치마|스커트|바지|청바지|정장|양복|한복|교복|유니폼|제복|가운|카디건|가디건|니트|스웨터|후드|조끼|드레스|앞치마|잠옷|운동복|수영복|모자|안경|목도리|스카프|넥타이|입은|입고|차림|shirt|blouse|jacket|coat|dress|skirt|pants|trousers|jeans|suit|uniform|sweater|cardigan|hoodie|vest|apron|wearing|outfit)/i;
 function matPrompt(m) {
-  const style = `Visual style: ${work.brief.look}.`;
+  const style = `Visual style: ${lookText()}.`;
   const writing = WRITING.test(m.look || '') ? ' Any writing on it is exactly as described above.' : '';
   const tail = `Plain light grey seamless background, even soft studio light.${writing}`;
   /* 붙이는 차례: 그림체 참고 그림 → 대화에 첨부한 이 재료의 사진 (matRefs 와 같은 차례) */
@@ -14248,7 +14335,7 @@ function sheetPrompt(part, plan, layout, attached, followLayout) {
     'Use: a film storyboard sheet, checked by eye before the scene is filmed.',
     ...(plan.scene ? [`Scene: ${plan.scene}`] : []),
     ...(subjects.length ? ['Subjects:', ...subjects] : []),
-    `Style: ${work.brief.look} — every panel is a clean, finished frame in that style, one consistent look across all panels.`,
+    `Style: ${lookText()} — every panel is a clean, finished frame in that style, one consistent look across all panels.`,
     `Layout: exactly ${count} panels in a grid of ${layout.cols} columns and ${layout.rows} rows, read left to right, top to bottom. Every panel has the same ${ratio} aspect ratio (${shape}), a thin black border and a small panel number (1 to ${count}) in a circle at its top-left corner.`,
     'Panels:',
     ...plan.panels.map((p, index) => `Panel ${index + 1}: ${p.moment}${p.framing ? ` Framing: ${p.framing}` : ''}`),
@@ -14353,7 +14440,7 @@ function writerInput(part, writeLang) {
   const index = work.parts.indexOf(part);
   const prev = index > 0 ? work.parts[index - 1] : null, next = work.parts[index + 1] || null;
   return JSON.stringify({
-    look: work.brief.look, what: work.brief.what, part: { no: part.no, of: work.parts.length, sec: part.sec, title: part.title, story: part.story, feeling: part.feeling, shots },
+    look: lookText(), what: work.brief.what, part: { no: part.no, of: work.parts.length, sec: part.sec, title: part.title, story: part.story, feeling: part.feeling, shots },
     materials: used.map(m => ({ kind: m.kind, name: m.name, look: m.look, voice: m.voice })),
     ...((writeLang || boardLang()) === 'en' ? { '사용자가 대화에서 한 말': work.talk.filter(m => m.role === 'user').map(m => String(m.text || '')).filter(Boolean) } : {}),
     '다른 편에만 나오는 재료': work.mats.filter(m => !used.includes(m)).map(m => m.name),
@@ -14698,12 +14785,22 @@ function drawStage(locked) {
     const dl = el('dl', 'sb-brief');
     rows.forEach(([k, v]) => { dl.appendChild(el('dt', '', k)); const dd = el('dd', '', v || '아직 안 정함'); if (!v) dd.dataset.empty = '1'; dl.appendChild(dd); });
     box.appendChild(dl);
+    const looks = window.SeedanceLooks;   // 따로 떨어진 스크립트 — 고장 나면 견본 줄만 빠진다
+    if (looks) {
+      try {
+        const grid = looks.draw(work.feel ? work.feel.id : '', locked, setFeel);
+        box.appendChild(el('b', '', '느낌 고르기 (선택)'));
+        box.appendChild(el('p', 'sb-hint', '실사 작품의 빛·색·질감이에요. 견본의 사람과 장소는 따라가지 않아요. 다시 누르면 빠져요.'));
+        box.appendChild(grid);
+      } catch (e) { console.warn('[느낌 고르기] 그리지 못했어요:', e && e.message); }
+    }
     const refRow = el('div', 'sb-row');
     refRow.appendChild(btn('btn ghost', styleRef ? '🖼 그림체 참고 그림 바꾸기' : '🖼 그림체 참고 그림 붙이기 (선택)', () => $('sbFile').click(), locked));
-    if (styleRef) {
-      const thumb = el('img', 'sb-thumb'); thumb.src = styleRef; thumb.alt = '그림체 참고 그림'; refRow.appendChild(thumb);
-      refRow.appendChild(btn('btn ghost', '빼기', () => { styleRef = ''; render(); }, locked));
-      refRow.appendChild(el('span', 'sb-hint', '재료 그림을 그릴 때 그림체만 따라요. 새로고침하면 다시 붙여야 해요.'));
+    if (styleRef) { const thumb = el('img', 'sb-thumb'); thumb.src = styleRef; thumb.alt = '그림체 참고 그림'; refRow.appendChild(thumb); }
+    if (styleRef || work.feel) {
+      refRow.appendChild(btn('btn ghost', '빼기', () => setFeel(null), locked));
+      refRow.appendChild(el('span', 'sb-hint', !work.feel ? '재료 그림을 그릴 때 그림체만 따라요. 새로고침하면 다시 붙여야 해요.'
+        : `고른 느낌: ${work.feel.name} — ${feelLost ? '견본 그림을 받지 못해 재료 그림은 글로만 따라 그려요.' : '재료 그림을 그릴 때 이 견본의 빛·색·질감만 따라요.'}`));
     }
     box.appendChild(refRow);
   } else if (view === 2) {
@@ -15200,7 +15297,7 @@ function drawMats(list, versions, quality) {
   list.forEach(m => { for (let k = 1; k <= n; k++) jobs.push({ m, k }); });
   return drawJobs('재료 그림', jobs.map(({ m, k }) => ({
     label: `${m.name}(${KIND_KO[m.kind]})${n > 1 ? ` ${k}/${n}` : ''}`, aspect: matAspect(m), quality: quality || MAT_QUALITY[m.kind],
-    images: async () => matRefs(m),
+    images: async () => { await feelLoad; return matRefs(m); },
     prompt: () => matPrompt(m),
     done(id) { keepAlt(m); m.job = { id, at: Date.now(), sig: matSig(m), url: '' }; }
   })));
@@ -15654,6 +15751,7 @@ function contextBlock() {
   const lines = ['[컨텍스트]', `지금 단계: ${work.step} ${STEPS[work.step - 1]}`,
     `넘어가기: ${work.step >= OPEN_STEPS ? '마지막 단계' : canGo ? `가능 — 다음은 ${work.step + 1} ${STEPS[work.step]}` : `불가 — ${GO_WHY[work.step - 1]}`}`,
     `기획(brief): ${JSON.stringify(work.brief)}`,
+    ...(work.feel ? [`사용자가 화면에서 고른 느낌(빛·색·질감): ${work.feel.name} — ${work.feel.text}. 그림과 프롬프트에 저절로 들어가니 look에 옮겨 적지 않는다`] : []),
     `이야기(parts): ${work.parts.length ? JSON.stringify(work.parts) : '없음'}`,
     `재료(mats): ${work.mats.length ? JSON.stringify(work.mats.map(m => ({ kind: m.kind, name: m.name, look: m.look, voice: m.voice, photo: matPhoto(m) ? photoNo(m.photo) : 0, 그림: m.job ? (m.job.photo ? '사진 그대로' : m.job.url ? '그림 있음' : '그리는 중') : '아직 없음' }))) : '없음'}`];
   if (photoCount()) lines.push(`첨부한 사진: ${photoCount()}장 (사진1~사진${photoCount()})`);
@@ -16018,7 +16116,8 @@ $('sbFile').addEventListener('change', event => {
   if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { setAIStatus('error', '그림체 참고 그림은 JPG·PNG·WebP만 돼요.'); return; }
   if (file.size > 6 * 1024 * 1024) { setAIStatus('error', '그림체 참고 그림은 6MB까지 돼요.'); return; }
   const reader = new FileReader();
-  reader.onload = () => { styleRef = String(reader.result || ''); render(); };
+  const picks = feelPicks;
+  reader.onload = () => { if (picks !== feelPicks) return; work.feel = null; styleRef = String(reader.result || ''); saveWork(); render(); };   // 내 그림을 붙이면 고른 느낌 대신 쓴다
   reader.readAsDataURL(file);
 });
 $('sbResetBtn').addEventListener('click', () => {
@@ -16094,6 +16193,7 @@ if (window.SeedanceTestPollMs) window.__sbTest = {
 };
 
 loadWork();
+loadFeelRef();
 loadPhotos();
 photoChain = loadPhotosBig();
 render(false);
