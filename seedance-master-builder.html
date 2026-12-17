@@ -2471,7 +2471,7 @@
       <div class="rail-board-empty" id="sbEmpty">아직 그린 그림이 없어요.<br>재료 그림과 콘티를 그리면 여기에 크게 보여요.</div>
       <div class="sb-list" id="sbList" aria-live="polite"></div>
     </div>
-    <!-- 「🎵 음악」 탭일 때 기획 카드 자리: 팀이 만든 음악 목록 (음악 스크립트가 채운다) -->
+    <!-- 「🎵 음악」 탭일 때 기획 카드 자리: 만든 음악 목록 (음악 스크립트가 채운다) -->
     <div class="rail-pane rail-music" id="railMusic" aria-label="음악">
       <div class="rail-pane-head">🎵 음악 <span id="muListCount"></span></div>
       <div class="mu-list-note" id="muListNote"></div>
@@ -15949,7 +15949,7 @@ const muRecomputePause = () => Date.now() - muRecomputedAt < MU_RECOMPUTE_PAUSE_
 let muReviewBase = null, muLastReview = null, muFocus = null, muTidyNotes = [];
 const muJobs = new Map();      // 작업 번호 → { taskId, kind, title, duration, started, status, done, failed, error, tracks, gaveUp, lost }
 let muPollTimer = null, muPolling = false;
-/* 왼쪽 목록: 팀이 만든 음악 · 펼친 곡(작업 번호 → 불러온 곡) · 로그아웃·로그인 세대 */
+/* 왼쪽 목록: 만든 음악(자기 이름으로 들어오면 자기 것만) · 펼친 곡(작업 번호 → 불러온 곡) · 로그아웃·로그인 세대 */
 let muItems = [], muListNote = '', muListGen = 0, muListSeq = 0, muListLoading = false;
 const muOpen = new Map();
 const muPlayers = new Map();   // 재생기를 다시 쓴다 — 화면을 다시 그려도(10초마다 확인) 듣던 곡이 멈추지 않게
@@ -17206,7 +17206,7 @@ function muRenderList() {
 }
 async function muLoadList() {
   const seq = ++muListSeq, gen = muListGen;
-  if (!muProxy()) { muItems = []; muListNote = '비밀번호로 로그인하면 팀이 만든 음악이 여기에 보여요.'; muRenderList(); return; }
+  if (!muProxy()) { muItems = []; muListNote = '로그인하면 내가 만든 음악이 여기에 보여요.'; muRenderList(); return; }
   muListLoading = true;
   if (!muItems.length) muRenderList();
   try {
@@ -18038,7 +18038,7 @@ window.addEventListener('seedance:logout', () => {
   muClearTalk();
   try { localStorage.removeItem(MU_LYRICS_KEY); } catch (error) { /* 못 지워도 로그아웃은 한다 */ }   // 최근 곡의 가사·스타일·기획도 다음 사람에게 남기지 않는다
   muListGen++; muItems = []; muOpen.clear(); muPlayers.clear(); muRedo.clear(); muLyric.clear(); try { muUps.slice().forEach(muDropUpload); } catch (e) { muUps = []; }
-  muListNote = '로그인하면 팀이 만든 음악이 여기에 보여요.';
+  muListNote = '로그인하면 내가 만든 음악이 여기에 보여요.';
   muRenderList(); muRenderTalk(); muRenderGo();
 });
 /* 로그인: 보내는 곳(비밀번호 로그인인지)이 바뀔 수 있다 → 지난 목록을 지우고, 이 탭을 보고 있으면 다시 본다 */
@@ -19374,7 +19374,7 @@ window.SeedanceMVReady = true;
    도우미는 윈도우를 켤 때 자동으로 숨어서 뜬다. 짝맞춤은 설치가 연 주소(#hfpair=코드)로 저절로 된다.
    Higgsfield 서버는 브라우저에서 바로 부를 수 없어(CORS) 도우미가 대신 CLI를 실행한다. 생성은 매번 확인을 받는다.
    비밀번호로 로그인했으면 도우미 대신 팀 영상 서버(MAKER_HF_SERVER_URL)로 만든다 — 설치·연결 없이 통행증만으로.
-   서버 목록에는 팀 전체가 만든 영상이 보이고, 완성 알림은 이 브라우저에서 만든 것(mine)만 띄운다.
+   자기 이름으로 들어오면 목록에 자기가 만든 것만 보인다(서버가 거른다). 마스터만 「모두가 만든 것」으로 바꿔 볼 수 있다. 공용 로그인은 팀 전체가 보인다.
    ================================================================ */
 const HELPER = 'http://127.0.0.1:8766';
 const TOKEN_KEY = 'seedanceHfHelperToken';
@@ -19714,7 +19714,12 @@ function renderServer(box) {
       const wrap = el('div', 'hf-accts'); wrap.id = 'hfAccounts';
       box.appendChild(wrap);
       drawMyAccounts(wrap, helper.mine.items);
-      box.appendChild(el('small', '', '목록에는 고른 계정으로 만든 영상이 보이고, 완성 알림은 이 브라우저에서 만든 것만 와요.'));
+      box.appendChild(el('small', '', allMakers() ? '고른 계정으로 모두가 만든 영상이 보여요. 완성 알림은 내가 만든 것만 와요.' : '고른 계정으로 내가 만든 영상만 보여요.'));
+      if (isMaster()) {
+        const all = el('button', 'btn ghost', allMakers() ? '🙋 내가 만든 것만 보기' : '👥 모두가 만든 것 보기'); all.type = 'button'; all.id = 'hfAllMakers';
+        all.addEventListener('click', () => { everyone = allMakers() ? '' : accountKey(); resetMore(); all.disabled = true; load(); });
+        box.appendChild(all);
+      }
     }
     return;
   }
@@ -19939,7 +19944,7 @@ function cardSig(item) {
   const p = item.params || {};
   const hasVideo = /^https:\/\//i.test(item.video_url || '') ? 1 : 0;
   const voice = routeMode() === 'server' && Array.isArray(helper.features) && helper.features.includes('voice') ? 1 : 0;   // 🎙 버튼이 생기고 없어질 때 카드를 다시 그린다
-  return JSON.stringify([item.status, hasVideo, item.job_type, !!item.draft, !!item.from_draft, item.refs || 0, item.created_at, p.duration, p.aspect_ratio, p.resolution, p.generate_audio, item.prompt || '', item.mine === true, voice]);
+  return JSON.stringify([item.status, hasVideo, item.job_type, !!item.draft, !!item.from_draft, item.refs || 0, item.created_at, p.duration, p.aspect_ratio, p.resolution, p.generate_audio, item.prompt || '', item.mine === true, allMakers(), voice]);
 }
 /* 목록은 만드는 중인 영상이 있으면 10초마다 새로 받는다. 예전에는 그때마다 카드를 모두 지우고 다시 그려,
    재생 중이던 영상이 멈추고 처음으로 돌아갔다 (2026-12-03 사용자 제보). 바뀐 카드만 바꾸고 나머지는 건드리지 않는다 */
@@ -19982,7 +19987,7 @@ function buildCard(item) {
     if (item.from_draft) top.appendChild(el('span', 'hf-badge hf-final-badge', '✅ 확정본'));
     if (item.refs) top.appendChild(el('span', 'hf-badge', `📷 ${item.refs}`));
     if (item.song) top.appendChild(el('span', 'hf-badge', '🎵 노래'));   // 팀 영상 서버에서 노래를 붙여 만든 영상
-    if (item.mine === true) top.appendChild(el('span', 'hf-badge hf-mine-badge', '🙋 내가 만듦'));   // 팀 영상 서버 목록에서만 온다
+    if (item.mine === true && (!accountKey() || allMakers())) top.appendChild(el('span', 'hf-badge hf-mine-badge', '🙋 내가 만듦'));   // 팀 영상 서버 목록에서만 온다
     top.appendChild(el('span', 'hf-meta', `${fmtTime(item.created_at)} · ${p.duration || '?'}초 · ${p.aspect_ratio || ''} · ${p.resolution || ''}${p.generate_audio === false ? ' · 무음' : ''}`));
     body.appendChild(top);
     body.appendChild(el('div', 'hf-prompt', item.prompt || ''));
@@ -20022,7 +20027,7 @@ function noticeFinished(next) {
     next.forEach(item => {
       const before = lastStatus.get(item.id);
       if (!before || !ACTIVE.includes(before) || ACTIVE.includes(item.status)) return;
-      if (helper.server && item.mine !== true) return;   // 팀 영상 서버: 다른 사람이 만든 것은 알리지 않는다 (목록에는 보인다)
+      if (helper.server && item.mine !== true) return;   // 팀 영상 서버: 다른 사람이 만든 것은 알리지 않는다
       const panel = $('aiPanelResults');
       if (!panel || panel.hidden) unseen += 1;
       const ok = item.status === 'completed';
@@ -20038,10 +20043,15 @@ function noticeFinished(next) {
   lastStatus = new Map(next.map(item => [item.id, item.status]));
 }
 /* 목록은 처음에 최근 40개만 받는다. 서버가 「더 있다」(more)고 알리면, 화면을 끝까지 내렸을 때 100개로 다시 받는다.
-   Higgsfield 가 한 번에 주는 최대가 100개라 그 너머는 볼 수 없다. PC 도우미·옛 서버는 more 를 주지 않으므로 예전 그대로다 */
+   Higgsfield 가 한 번에 주는 최대가 100개라 그 너머는 볼 수 없다. PC 도우미·옛 서버는 more 를 주지 않으므로 예전 그대로다.
+   자기 이름으로 들어온 사람은 서버가 오래된 것도 적어 두고 있어서, 끝까지 내릴 때마다 100개씩 더 받는다 */
 const LIST_MORE = 100;
-let wantMore = false, listMore = false, listAll = false, listFull = false, moreFailed = false;   // 큰 목록을 받기로 했는가 · 서버가 더 있다고 했는가 · 지금 목록이 큰 목록인가 · 그 큰 목록이 꽉 찼는가 · 방금 더 불러오기에 실패했는가
-function resetMore() { wantMore = false; listMore = false; listAll = false; listFull = false; moreFailed = false; }
+/* 마스터만: 모두가 만든 것 보기. 켠 사람을 적어 두어, 다른 사람이 들어오면 저절로 꺼진다 */
+let everyone = '';
+const isMaster = () => { const { user } = window.SeedanceRoute || {}; return !!accountKey() && !!user && user.role === 'master'; };
+const allMakers = () => isMaster() && everyone === accountKey();
+let askSize = 0, lastSize = 0, wantMore = false, listMore = false, listAll = false, listFull = false, moreFailed = false;   // 물을 크기(0 = 처음 크기) · 늘리기 전 크기 · 지금 더 불러오는 중인가 · 서버가 더 있다고 했는가 · 지금 목록이 큰 목록인가 · 그 큰 목록이 꽉 찼는가 · 방금 더 불러오기에 실패했는가
+function resetMore() { askSize = 0; lastSize = 0; wantMore = false; listMore = false; listAll = false; listFull = false; moreFailed = false; }
 function renderMore() {
   const box = $('hfMore');
   if (!box) return;
@@ -20049,6 +20059,7 @@ function renderMore() {
 }
 function askMore() {
   if (!listMore || wantMore || !canUse()) return;
+  lastSize = askSize; askSize = accountKey() ? (askSize || LIST_MORE) + LIST_MORE : LIST_MORE;
   wantMore = true; moreFailed = false; renderMore(); load();
 }
 try {
@@ -20064,9 +20075,9 @@ async function load(force) {
   try {
     await probe(force === true);
     if (canUse()) {
-      const size = wantMore ? LIST_MORE : 0;   // 이번에 실제로 묻는 크기 (실패했을 때 무엇이 실패했는지 가린다)
-      try { const r = await call(size ? `/list?size=${size}` : '/list'); if (gen === session) { items = r.items || []; listMore = r.more === true; listAll = !!size; listFull = r.full === true; moreFailed = false; noticeFinished(items); } }
-      catch (error) { const note = $('hfNote'); if (note && gen === session && canUse()) note.textContent = `목록을 불러오지 못했습니다: ${error.message || error}`; if (gen === session && size && !listAll) { wantMore = false; moreFailed = true; } }   // 더 불러오기에 실패하면 받아 둔 목록은 그대로 두고, 눌러서 또 해 볼 수 있게
+      const size = askSize;   // 이번에 실제로 묻는 크기 (실패했을 때 무엇이 실패했는지 가린다)
+      try { const r = await call(allMakers() ? `/list?all=1${size ? `&size=${size}` : ''}` : size ? `/list?size=${size}` : '/list'); if (gen === session) { items = r.items || []; listMore = r.more === true; listAll = !!size; listFull = r.full === true; moreFailed = false; if (size === askSize) wantMore = false; noticeFinished(items); } }
+      catch (error) { const note = $('hfNote'); if (note && gen === session && canUse()) note.textContent = `목록을 불러오지 못했습니다: ${error.message || error}`; if (gen === session && wantMore && size === askSize) { askSize = lastSize; wantMore = false; moreFailed = true; } }   // 더 불러오기에 실패하면 받아 둔 목록은 그대로 두고, 눌러서 또 해 볼 수 있게
     } else { items = []; listMore = false; listAll = false; listFull = false; }
   } finally { loading = false; }
   render();

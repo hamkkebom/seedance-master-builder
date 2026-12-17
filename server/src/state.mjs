@@ -12,8 +12,8 @@
 import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
 import path from 'node:path';
 
-const KEEP_MS = 60 * 86_400_000;   // 작업 번호는 60일
-const KEEP_MAX = 5000;
+const KEEP_MS = 400 * 86_400_000;   // 작업 번호는 400일 (사용 기록 · 만든 목록과 같게 — 목록에 보이는 콘티와 목소리는 열 수 있어야 한다)
+const KEEP_MAX = 20_000;
 
 export const kstDay = (ms) => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
 

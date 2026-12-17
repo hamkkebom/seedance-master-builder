@@ -618,7 +618,7 @@ test('음악 탭: 비밀번호로 로그인하지 않았으면 대화는 되지�
   page.on('dialog', dialog => { dialogs.push(dialog.message()); dialog.dismiss(); });
   await page.click('#aiTabMusic');
   await expect(page.locator('#muChatLog')).toContainText('비밀번호로 로그인했을 때만');
-  await expect(page.locator('#muListNote')).toContainText('비밀번호로 로그인하면');
+  await expect(page.locator('#muListNote')).toContainText('로그인하면 내가 만든 음악이');
   await expect(page.locator('#muEmpty')).toBeHidden();
   await page.fill('#muChatInput', '잔잔한 배경음악');
   await page.locator('#muChatInput').press('Enter');

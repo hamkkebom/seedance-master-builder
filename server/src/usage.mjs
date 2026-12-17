@@ -26,6 +26,7 @@ const endOf = (row) => ({ t: 'e', i: row.i, at: row.end, r: row.r, ...(row.j ? {
 export function createUsage({ dataDir, now = Date.now, log }) {
   const file = path.join(dataDir, 'usage.jsonl');
   let rows = null;        // 번호 → 한 건 (null = 아직 읽지 않았거나 읽지 못함)
+  const makers = new Map();   // 작업 번호 → 만든 사람의 번호 ('' = 공용 로그인)
   let cutTail = false;    // 마지막 줄이 줄바꿈 없이 끝났다 → 다음에 적을 때 줄부터 바꾼다
 
   function load() {
@@ -46,6 +47,7 @@ export function createUsage({ dataDir, now = Date.now, log }) {
         });
       } else if (j && j.t === 'e' && found.has(j.i) && ENDS.includes(j.r)) {
         Object.assign(found.get(j.i), { r: j.r, end: Number(j.at) || 0, j: text(j.j, 64) });
+        if (j.j) makers.set(text(j.j, 64), found.get(j.i).u);
       } else broken += 1;
     }
     if (broken) log.warn('usage lines skipped', { lines: broken });
@@ -101,11 +103,24 @@ export function createUsage({ dataDir, now = Date.now, log }) {
   function finish(id, result, job = '') {
     const row = rows && id ? rows.get(id) : null;
     if (!row) return;
-    Object.assign(row, { r: ENDS.includes(result) ? result : 'unknown', end: now(), j: String(job || '') });
+    Object.assign(row, { r: ENDS.includes(result) ? result : 'unknown', end: now(), j: String(job || row.j || '') });   // 한 번 안 번호는 지우지 않는다
+    if (row.j) makers.set(row.j, row.u);
     append(endOf(row));
   }
 
   const counted = (row) => row.r !== 'none';
+
+  // 이 작업을 만든 사람: 번호 · '' = 공용 로그인 · undefined = 기록이 없다
+  const makerOf = (job) => (usable() ? makers.get(String(job)) : undefined);
+
+  // 이 사람이 그 계정에서 만든 작업 번호 (새것부터)
+  const jobsOf = (user, account, kind) => (usable() ? [...rows.values()].filter((row) => row.u === user && row.a === account && row.k === kind && row.j && counted(row)).sort((a, b) => b.at - a.at) : []);
+
+  // 번호를 받지 못하고 「결과 모름」으로 끝난 영상을 이 사람이 그 계정에서 그때 만들고 있었나. 주인 기록이 없는 영상을 만든 사람에게 보여 주려고 —
+  // 「목록을 먼저 보라」고 답했는데 목록에 없으면 다시 눌러 크레딧을 두 번 쓴다
+  const SKEW_MS = 2 * 60_000, LONGEST_MS = 15 * 60_000;
+  const mayHaveMade = (user, account, at) => usable() && [...rows.values()].some((row) => row.u === user && row.a === account && row.k === 'video' && !row.j
+    && (row.r === 'unknown' || row.r === 'open') && at >= row.at - SKEW_MS && at <= (row.end || row.at + LONGEST_MS) + SKEW_MS);
 
   // 한 번이라도 만든 적이 있는 사람인가 (크레딧이 0 이 되어도 전에 만든 것은 보게)
   const has = (user) => usable() && [...rows.values()].some((row) => row.u === user && counted(row));
@@ -144,5 +159,5 @@ export function createUsage({ dataDir, now = Date.now, log }) {
     };
   }
 
-  return { usable, start, finish, has, spent, report, file };
+  return { usable, start, finish, makerOf, jobsOf, mayHaveMade, has, spent, report, file };
 }

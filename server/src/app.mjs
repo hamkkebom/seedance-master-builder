@@ -22,6 +22,7 @@ import { boardRoutes } from './routes-board.mjs';
 import { videoRoutes } from './routes-video.mjs';
 import { createState } from './state.mjs';
 import { createUsage, kstMonth } from './usage.mjs';
+import { createMade } from './made.mjs';
 import { createVoiceMerger, voiceRoutes } from './voice.mjs';
 
 // PC 도우미에만 뜻이 있는 경로(짝맞춤 · 계정 더하기 · 빼기 · 다시 로그인) — 통행증을 보기 전에 501 로 답하고 아무것도 띄우지 않는다.
@@ -86,6 +87,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   const auth = createAuth({ authUrl: config.authUrl, fetchImpl, now, log: logger, timing: t });
   const state = createState({ dataDir: config.dataDir, now, log: logger, limits: config.limits });
   const usage = createUsage({ dataDir: config.dataDir, now, log: logger });   // 누가 어느 계정으로 무엇을 만들었나
+  const made = createMade({ dataDir: config.dataDir, now, log: logger });     // 완성된 것의 목록 (Higgsfield 가 주는 100개보다 오래된 것)
   const base = createBase({ config, state, auth, log: logger });
   const replay = createReplay({ now, ttlMs: t.replayTtlMs, unknownBlockMs: t.unknownBlockMs });
   const fetcher = createImageFetcher({ ...(httpsGet ? { httpsGet } : {}), timeoutMs: t.imageFetchMs });
@@ -137,7 +139,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   // 경로가 받는 ctx — 계정마다 하나(같은 계정이면 늘 같은 객체). 계정과 상관없는 것(한도 · 같은 요청 표 · 그림 받기)은 함께 쓴다
-  const shared = { config, now, log: logger, state, usage, replay, fetcher, prevClips, voiceMerger, onStop, downloads: { active: 0 }, accounts };
+  const shared = { config, now, log: logger, state, usage, made, replay, fetcher, prevClips, voiceMerger, onStop, downloads: { active: 0 }, accounts };
   for (const slot of slots) {
     slot.ctx = {
       ...shared, slot, cli: slot.cli, reader: slot.reader, login: slot.login,
