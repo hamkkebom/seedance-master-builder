@@ -13235,7 +13235,8 @@ async function callOnce(path, init, opts) {
   const server = viaServer();
   const headers = { 'X-Helper-Token': server ? serverPass() : token() };
   if (server) headers['X-Maker-Client'] = makerClient();
-  if (server && pickedAccount()) headers['X-Maker-Account'] = pickedAccount();
+  const account = server ? pickedAccount() : '';
+  if (account) headers['X-Maker-Account'] = account;
   if (server && opts && opts.requestId) headers['X-Request-Id'] = opts.requestId;
   if (init && init.body) headers['Content-Type'] = (opts && opts.type) || 'application/json';
   if (!server) {
@@ -13257,7 +13258,7 @@ async function callOnce(path, init, opts) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const e = new Error(data.error || `팀 영상 서버가 요청을 받지 않았어요 (HTTP ${res.status}).`);
-    e.status = res.status; e.code = data.code || '';
+    e.status = res.status; e.code = data.code || ''; e.account = account;   // account = 이 요청이 실제로 간 계정
     e.unknown = res.status === 504 || (res.status >= 500 && (!data.code || (long && data.code === 'internal')));   // 서버 앞단의 오류(코드 없음)는 접수 여부를 모른다
     throw e;
   }
@@ -20127,7 +20128,9 @@ const MOVABLE = /^\/(?:generate|storyboard|upload|cost|storyboard\/cost|voice\/g
 async function elsewhere(error, path, send) {
   const can = e => !!e && !e.unknown && (BLOCKED.test(e.code) || ELSEWHERE.test(e.code));
   if (routeMode() !== 'server' || !accountKey() || !MOVABLE.test(path) || !can(error)) throw error;
-  const key = accountKey(), gen = session, first = pickedAccount(), errors = [error];
+  const key = accountKey(), gen = session, first = error.account || '', errors = [error];
+  let last = first;
+  const back = () => { if (pickedAccount() === last) pickAccount(first); };   // 그사이 다른 요청이 바꾼 것은 건드리지 않는다
   let items = [];
   try { items = (await callOnce('/accounts')).items || []; } catch (e) { throw error; }
   const tried = new Set([first]);
@@ -20136,18 +20139,20 @@ async function elsewhere(error, path, send) {
     const next = items.filter(item => item.ok && !tried.has(item.id) && (item.credits == null || item.credits > 0)).sort((a, b) => (Number(b.credits) || 0) - (Number(a.credits) || 0))[0];
     if (!next) break;
     tried.add(next.id);
+    last = next.id;
     pickAccount(next.id);
     try {
       const done = await send();
-      showToast(ELSEWHERE.test(error.code) ? `👤 이것을 만든 ${next.account} 계정으로 이어서 해요` : `👤 고른 계정을 쓸 수 없어서 ${next.account} 계정으로 만들어요`);
+      if (ELSEWHERE.test(error.code)) { back(); showToast(`👤 이것을 만든 ${next.account} 계정으로 했어요`); }   // 이번만 그 계정으로 — 다음 만들기는 고른 계정 그대로
+      else showToast(`👤 고른 계정을 쓸 수 없어서 ${next.account} 계정으로 바꿨어요`);
       return done;
     } catch (e) {
       if (gen !== session || key !== accountKey()) throw e;
-      if (!can(e)) { if (!e.unknown) pickAccount(first); throw e; }   // 접수됐는지 모르면 그 계정에 둔다 — 목록에서 먼저 확인하게
+      if (!can(e)) { if (!e.unknown) back(); throw e; }   // 접수됐는지 모르면 그 계정에 둔다 — 목록에서 먼저 확인하게
       errors.push(e);
     }
   }
-  pickAccount(first);
+  back();
   throw errors.find(e => BLOCKED.test(e.code)) || error;
 }
 async function call(path, init, opts) {
@@ -20158,7 +20163,8 @@ async function callOnce(path, init, opts) {
   const gen = session;
   const headers = { 'X-Helper-Token': server ? serverPass() : token() };
   if (server) headers['X-Maker-Client'] = makerClient();
-  if (server && pickedAccount()) headers['X-Maker-Account'] = pickedAccount();
+  const account = server ? pickedAccount() : '';
+  if (account) headers['X-Maker-Account'] = account;
   if (server && opts && opts.requestId) headers['X-Request-Id'] = opts.requestId;
   if (init && init.body) headers['Content-Type'] = (opts && opts.type) || 'application/json';
   if (!server) {
@@ -20180,7 +20186,7 @@ async function callOnce(path, init, opts) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const e = new Error(data.error || `팀 영상 서버가 요청을 받지 않았어요 (HTTP ${res.status}).`);
-    e.status = res.status; e.code = data.code || '';
+    e.status = res.status; e.code = data.code || ''; e.account = account;   // account = 이 요청이 실제로 간 계정
     e.unknown = res.status === 504 || (res.status >= 500 && (!data.code || (long && data.code === 'internal')));   // 서버 앞단의 오류(코드 없음)는 접수 여부를 모른다
     if (res.status === 401 && gen === session) passLost(e.message);   // 다시 로그인하기 전에 보낸 요청의 401은 새 로그인을 막지 않는다
     throw e;

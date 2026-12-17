@@ -94,7 +94,7 @@ function adopt(ctx, rows) {
 }
 
 async function boardList(ctx, call) {
-  const out = await acrossAccounts(ctx, call, (one) => boardsOf(one, call));
+  const out = await acrossAccounts(ctx, call, ['board'], (one) => boardsOf(one, call));
   return { ...out, body: { ...out.body, items: out.body.items.slice(0, BOARDS_SHOWN) } };
 }
 

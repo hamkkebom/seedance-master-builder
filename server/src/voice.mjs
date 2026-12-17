@@ -112,7 +112,7 @@ export function toVoiceItem(job, sourceId) {
 // 영상 목록에 목소리 변경본을 더한다. 목소리 변경본을 만든 적이 없으면 소리 목록은 묻지도 않는다.
 // 소리 목록을 못 읽어도 영상 목록은 그대로 준다
 async function listWithVoices(ctx, call) {
-  const out = await acrossAccounts(ctx, call, (one) => videosAndVoices(one, call));
+  const out = await acrossAccounts(ctx, call, ['video', 'voice'], (one) => videosAndVoices(one, call));
   return { ...out, body: pageOf(call, out.body) };
 }
 

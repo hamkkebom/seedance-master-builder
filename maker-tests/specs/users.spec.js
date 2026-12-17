@@ -371,7 +371,7 @@ test('고른 계정이 막히면 다른 계정으로 넘어가 만든다. 접수
   w.refuse = { main: [402, 'hf_credits', '크레딧이 부족해요.'] };
   expect(await make()).toBe('job-1');
   expect(w.generated).toEqual([{ who: 'minsu', slot: 'slot-2', wanted: 'slot-2' }]);
-  await expect(page.locator('body')).toContainText('tw***@example.com 계정으로 만들어요');
+  await expect(page.locator('body')).toContainText('tw***@example.com 계정으로 바꿨어요');
   expect(await left()).toBe('slot-2');
 
   w.refuse = { 'slot-2': [402, 'hf_credits', '2번도 부족해요.'], main: [409, 'draft_other_account', '이 초안은 다른 계정'] };
@@ -380,6 +380,11 @@ test('고른 계정이 막히면 다른 계정으로 넘어가 만든다. 접수
   w.refuse = { 'slot-2': [409, 'draft_other_account', '이 초안은 다른 계정으로 만들었어요.'] };
   expect(await make()).toBe('job-1');   // 초안을 만든 계정을 찾아간다
   expect(w.generated.at(-1).slot).toBe('main');
+  expect(await left()).toBe('slot-2');   // 고른 계정은 그대로
+  /* 같이 보낸 두 요청이 함께 막혀도 둘 다 넘어간다 */
+  w.refuse = { 'slot-2': [503, 'hf_login', '로그인이 풀렸어요.'] };
+  expect(await Promise.all([make(), make()])).toEqual(['job-1', 'job-1']);
+  expect(await left()).toBe('main');
 
   /* 로그인이 풀린 계정은 새로고침만 해도 다른 계정으로 */
   w.refuse = {}; w.closed = ['main'];

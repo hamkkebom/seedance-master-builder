@@ -188,15 +188,22 @@ test('Supabase 가 잠깐 안 돼도 확인해 둔 공용 통행증은 예전처
   ok(await server.request('POST', '/generate', { body: body('잠깐 안 됨') }));
 });
 
-test('계정을 바꿔 같은 것을 다시 만들면 앞 계정의 결과를 돌려주지 않는다', { timeout: 60000 }, async (t) => {
+test('같은 요청 번호는 계정을 바꿔 와도 한 번만 만든다 (막힌 계정에서 넘어가며 두 번 쓰지 않게). 새 요청이면 다른 계정에서도 만든다', { timeout: 60000 }, async (t) => {
   const { server, as } = await start(t);
   const min = as(1, { accounts: [tagOf(MAIN), tagOf(SECOND)] });
-  const send = (id) => min('POST', '/generate', { body: body('같은 것'), headers: { 'x-request-id': 'same-request-0001', 'x-maker-account': id } });
-  ok(await send('main'));
+  const send = (id, request = 'same-request-0001') => min('POST', '/generate', { body: body('같은 것'), headers: { 'x-request-id': request, 'x-maker-account': id } });
+  const made = ok(await send('main')).id;
   ok(await send('main'));
   assert.equal(creates(server).length, 1, '같은 계정의 같은 요청은 한 번만');
-  ok(await send('slot-2'));
+  assert.equal(ok(await send('slot-2')).id, made);
+  assert.equal(creates(server).length, 1);
+  ok(await send('slot-2', 'other-request-0002'));
   assert.equal(creates(server).length, 2);
+  // 접수됐는지 모르는 요청도 다른 계정에서 다시 만들지 않는다
+  server.setScenario({ 'account status': [{ whenEnv: { HIGGSFIELD_CREDENTIALS_PATH: SLOT2_DIR }, out: SECOND_STATUS }], 'generate create': { code: 1, err: 'Error: server error (status 502)' } });
+  assertRefusal(await send('main', 'lost-request-0003'), 'unknown_state');
+  assertRefusal(await send('slot-2', 'lost-request-0003'), 'check_first');
+  assert.equal(creates(server).length, 3);
 });
 
 test('관리 경로: 관리자의 통행증만. 공용 통행증 · 일반 사용자 · 로그인 없음은 막힌다', { timeout: 60000 }, async (t) => {
@@ -391,7 +398,7 @@ test('마스터가 정해 준 계정만: 전에 만든 적이 있어도 보기�
   assert.equal(creates(server).length, 2);
 });
 
-test('여러 계정: 목록은 쓸 수 있는 모든 계정의 내 것을 합치고, 못 읽는 계정은 빼고 준다. 정해 준 계정이 있으면 그 계정 것만', { timeout: 90000 }, async (t) => {
+test('여러 계정: 목록은 쓸 수 있는 모든 계정의 내 것을 합치고, 못 읽는 계정은 적어 둔 것으로 준다. 정해 준 계정이 있으면 그 계정 것만', { timeout: 90000 }, async (t) => {
   const { server, as } = await start(t);
   const min = as(1, { allAccounts: true, monthlyCredits: null });
   const a = ok(await min.make('1번에서', 'main')).id, b = ok(await min.make('2번에서', 'slot-2')).id;
@@ -408,7 +415,7 @@ test('여러 계정: 목록은 쓸 수 있는 모든 계정의 내 것을 합치
   as(1, { allAccounts: true, accounts: [], onlyAccounts: [] });
   await server.restart();
   scenario({ code: 1, err: 'Error: server error (status 502)' });
-  assert.deepEqual(await ids('/list', 'main'), [a], '다른 계정을 못 읽어도 내 목록은 나온다');
+  assert.deepEqual(await ids('/list', 'main'), [b, a], '다른 계정을 못 읽으면 적어 둔 목록으로 대신한다');
   assert.notEqual((await min('GET', '/list', { account: 'slot-2' })).status, 200, '고른 계정을 못 읽으면 예전처럼 알린다');
 });
 

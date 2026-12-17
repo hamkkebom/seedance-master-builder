@@ -168,9 +168,12 @@ export function withHistory(ctx, call, kind, rows, jobs, view) {
   ctx.made.drop(ctx.made.list(account, kind, (row) => row.at > surely && !here.has(row.i)));   // 100개 밖으로 밀려난 뒤에 되살아나지 않게 적어 둔다
   fillGaps(ctx, call, kind, oldest, (job) => ctx.made.put([line(job, call.user.id)].filter(() => finished(job))));
   const seen = new Set(live.map((item) => item.id));
+  return [...live, ...keptItems(ctx, call, kind, (row) => row.at <= oldest && !seen.has(row.i))].sort(newer);
+}
+// 적어 둔 목록에서 이 사람의 것
+function keptItems(ctx, call, kind, test = () => true) {
   const mine = (row) => (row.u ? row.u === call.user.id : !!call.clientTag && row.c === call.clientTag);
-  const old = ctx.made.list(account, kind, (row) => row.at <= oldest && !seen.has(row.i) && (showsAll(call) || mine(row)));
-  return [...live, ...old.map((row) => ({ ...row.v, mine: mine(row) }))].sort(newer);
+  return ctx.made.list(ctx.slot.hash, kind, (row) => test(row) && (showsAll(call) || mine(row))).map((row) => ({ ...row.v, mine: mine(row) }));
 }
 export const newer = (a, b) => { const x = String(a.created_at || ''), y = String(b.created_at || ''); return x < y ? 1 : x > y ? -1 : 0; };
 
@@ -193,15 +196,24 @@ function fillGaps(ctx, call, kind, oldest, keep) {
 }
 
 // 사람에게는 쓸 수 있는 모든 계정의 것을 합쳐 준다 (막힌 계정에서 다른 계정으로 넘어가며 만들면 결과가 나뉜다 — 2026-12-17 사용자 요청).
-// 이 요청의 계정은 예전처럼 오류를 그대로 알리고, 나머지 계정은 못 읽으면 빼고 준다
-export async function acrossAccounts(ctx, call, read) {
+// 이 요청의 계정은 예전처럼 오류를 그대로 알리고, 나머지 계정은 막혔거나 못 읽거나 느리면 적어 둔 목록(완성된 것)으로 대신한다
+const OTHER_WAIT_MS = 8000;
+export async function acrossAccounts(ctx, call, kinds, read) {
   if (!call.user) return read(ctx);
-  const [first, ...rest] = await Promise.all(ctx.accounts.readable(call.user, ctx).map((one) => (one === ctx ? read(one) : read(one).catch((e) => {
-    ctx.log.warn('other account not listed', { account: one.slot.id, reason: e instanceof AppError ? e.code : (e && e.name) || 'error' });
-    return null;
-  }))));
+  const [first, ...rest] = await Promise.all(ctx.accounts.readable(call.user, ctx).map(async (one) => {
+    if (one === ctx) return read(one);
+    const kept = () => ({ body: { items: kinds.flatMap((kind) => keptItems(one, call, kind)) } });
+    if (one.login.gate('read')) return kept();
+    let timer;
+    try {
+      return await Promise.race([read(one), new Promise((resolve) => { timer = setTimeout(() => resolve(kept()), OTHER_WAIT_MS); timer.unref(); })]);
+    } catch (e) {
+      ctx.log.warn('other account not listed', { account: one.slot.id, reason: e instanceof AppError ? e.code : (e && e.name) || 'error' });
+      return kept();
+    } finally { clearTimeout(timer); }
+  }));
   const seen = new Set();   // 두 자리가 같은 작업공간을 보면 같은 것이 겹친다
-  const items = [first, ...rest].flatMap((out) => (out ? out.body.items : [])).filter((item) => !seen.has(item.id) && seen.add(item.id));
+  const items = [first, ...rest].flatMap((out) => out.body.items).filter((item) => !seen.has(item.id) && seen.add(item.id));
   return rest.length ? { ...first, body: { ...first.body, items: items.sort(newer) } } : first;
 }
 
@@ -717,9 +729,10 @@ export async function runCreate(ctx, call, plan) {
 async function startCreate(ctx, call, plan, track) {
   // 오늘 한도가 이미 찼으면 본문을 읽지 않고 거절. 단, 이미 접수한 요청 번호는 표가 답한다(그 요청의 결과 · 접수 중 · 먼저 확인) —
   // 마지막 자리를 쓴 요청을 다시 보냈는데 「한도를 다 썼어요」라고 하면 접수된 것을 모른다. 본문 열쇠는 본문을 읽어야 알 수 있어 그대로 둔다
-  // 사람의 통행증은 고른 계정마다 따로 본다 — 계정을 바꿔 다시 누른 것은 다른 만들기다
+  // 사람의 통행증: 같은 요청 번호는 어느 계정으로 와도 한 번만 — 답이 끊긴 뒤 계정이 막혀 다른 계정으로 넘어가도 두 번 만들지 않게.
+  // 번호 없이 본문만 같은 것은 계정마다 따로 본다 (계정을 바꿔 다시 누른 것은 다른 만들기다)
   const who = call.user ? `${call.who}@${ctx.slot.hash || ctx.slot.id}` : call.who;
-  const named = call.requestId ? ctx.replay.keyFor({ who, route: plan.route, requestId: call.requestId }) : null;
+  const named = call.requestId ? ctx.replay.keyFor({ who: call.who, route: plan.route, requestId: call.requestId }) : null;
   if (!(named && ctx.replay.has(named))) {
     plan.room(ctx, 0);
     if (call.user) personalRoom(ctx, call.user, 0);   // 내 한도를 이미 넘었으면 사진을 다 받고 줄을 서기 전에 알려 준다
