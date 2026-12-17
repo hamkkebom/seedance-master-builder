@@ -344,14 +344,14 @@ test('콘티 탭: 편에 나오는 재료가 너무 많으면 이야기 단계�
   await openWebMaker(page);
   const out = await page.evaluate(({ brief, part }) => {
     const t = window.__sbTest;
-    const mats = Array.from({ length: 9 }, (_, i) => ({ kind: 'prop', name: `소품${i + 1}`, look: '작은 상자', voice: '' }));
+    const mats = Array.from({ length: 51 }, (_, i) => ({ kind: 'prop', name: `소품${i + 1}`, look: '작은 상자', voice: '' }));
     t.set({ step: 2, view: 2, brief: { ...brief, total: 12, count: 1 }, parts: [{ ...part, uses: [] }], mats });
     const many = t.storyIssues();
     t.set({ step: 2, view: 2, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats: [{ kind: 'person', name: '순자', look: '할머니', voice: '' }, { kind: 'prop', name: '휴대폰', look: '흰색', voice: '' }, { kind: 'place', name: '거실', look: '거실', voice: '' }] });
     const made = t.assemblePrompt(t.get().parts[0], { grade: 'a scene', overall: 'x', shots: [{ text: 'a' }, { cut: 'hard cut', text: 'b' }, { cut: 'hard cut', text: 'Sunja says: "{L1}" hold' }] });
     return { many, text: made.text, issues: made.issues };
   }, { brief: BRIEF, part: PART1 });
-  expect(out.many).toContain('1편에 나오는 재료가 9개예요 — 한 편에 8개까지라, 그 편에 꼭 나오는 것만 남겨 주세요');
+  expect(out.many).toContain('1편에 나오는 재료가 51개예요 — 한 편에 50개까지라, 그 편에 꼭 나오는 것만 남겨 주세요');
   expect(out.text).toContain('镜头 1（0:00–0:04）a');
   expect(out.text).not.toContain('NaN');
   expect(out.issues).toContain('샷 1의 시간이 이야기와 달라요');
@@ -427,11 +427,11 @@ test('콘티 탭: 한 편 시험 → 편별 생성 — 값을 확인받고 만�
   await vcard(page, 1).locator('button', { hasText: '1편 시험 만들기' }).click();
   await expect.poll(() => sent.videos.length).toBe(1);
   expect(asked[0]).toContain('1편 영상을 만들까요?');
-  expect(asked[0]).toContain('Happy Wan · 12초 · 16:9 · 720p');
+  expect(asked[0]).toContain('Happy Wan · 12초 · 16:9 · 1080p');
   expect(asked[0]).toContain('붙이는 그림 3장: @图片1 순자 (인물), @图片2 휴대폰 (소품), @图片3 거실 (장소)');
   expect(asked[0]).toContain('약 150 크레딧');
-  expect(sent.videoCosts[0]).toEqual({ model: 'happy_wan', duration: '12', aspect_ratio: '16:9', resolution: '720p', generate_audio: 'true', images: '3' });
-  expect(sent.videos[0]).toMatchObject({ model: 'happy_wan', prompt: 'PROMPT 1', duration: 12, aspect_ratio: '16:9', resolution: '720p', generate_audio: true, draft: false, frames: false });
+  expect(sent.videoCosts[0]).toEqual({ model: 'happy_wan', duration: '12', aspect_ratio: '16:9', resolution: '1080p', generate_audio: 'true', images: '3' });
+  expect(sent.videos[0]).toMatchObject({ model: 'happy_wan', prompt: 'PROMPT 1', duration: 12, aspect_ratio: '16:9', resolution: '1080p', generate_audio: true, draft: false, frames: false });
   expect(sent.videos[0].images).toHaveLength(3);
   await expect(vcard(page, 1).locator('video.sb-video')).toHaveAttribute('src', 'https://cdn.example/video-1.webm');
   await expect(vcard(page, 1)).toContainText('완성 — 확인 전');

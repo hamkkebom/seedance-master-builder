@@ -99,7 +99,7 @@ async function openPassed(page, { serverOpts = {}, answers = GOOD, parts = [P1, 
     const w = t.get();
     w.parts.forEach((part, i) => { w.videos[part.no] = { id: ids[i], at: Date.now(), url: `https://cdn.example/${ids[i]}.mp4`, pass: true, sig: '' }; });
     w.parts.forEach(part => { w.videos[part.no].sig = t.videoSig(part); });
-    w.step = 7; w.view = 7;
+    w.step = 7; w.view = 7; w.sound = 'voice';   // 목소리만 담는 길 (효과음까지 · 견본은 full-limits.spec.js)
     t.set(w);
   }, { brief, mats: MATS, parts, ids: [VID1, VID2] });
   await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('7편별 생성');
@@ -339,8 +339,7 @@ test('이야기 단계에서 미리 알린다: 샷에 대사가 너무 많으면
   });
   expect(issues).toEqual([
     '3편 샷 1: 3초에 대사가 4줄이에요 — 목소리 교체(8단계)를 하려면 한 줄에 1초 이상이 필요해요',
-    '3편 샷 2: 3초에 대사가 28자예요 — 1초에 7자를 넘으면 급하게 들릴 수 있어요',
-    '3편 샷 3: 3초에 대사가 3줄이에요 — 목소리 교체(8단계)를 하려면 한 줄에 1초 이상이 필요해요 (편의 마지막 1초는 끝맺음)']);
+    '3편 샷 2: 3초에 대사가 28자예요 — 1초에 7자를 넘으면 급하게 들릴 수 있어요']);   // 샷 3: 마지막 1초의 침묵은 대사가 빠듯하면 풀린다 (2026-12-17)
   /* 시간줄: 줄마다 1초 이상, 겹침 없이, 끝 1초는 끝맺음 */
   const text = await page.evaluate(() => {
     const t = window.__sbTest, w = t.get();

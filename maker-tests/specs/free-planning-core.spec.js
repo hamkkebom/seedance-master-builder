@@ -120,7 +120,7 @@ test('D5: 구성본의 컷 수가 기본안과 달라도 통과하고, 컷별 �
   const r = await page.evaluate(light => {
     const cut = (sec) => Object.assign({ scene: '男人走路', dialog: '', light }, sec ? { sec } : {});
     const three = validateComposition({ axes: { task: ['t2v'], duration: ['20s'] }, content: {}, cast: [], timeline: [cut(2), cut(9), cut(9)] }, 't2v');
-    const tooMany = validateComposition({ axes: { task: ['t2v'], duration: ['30s'] }, content: {}, cast: [], timeline: Array.from({ length: 16 }, () => cut()) }, 't2v');
+    const tooMany = validateComposition({ axes: { task: ['t2v'], duration: ['30s'] }, content: {}, cast: [], timeline: Array.from({ length: 31 }, () => cut()) }, 't2v');
     const badSecs = validateComposition({ axes: { task: ['t2v'], duration: ['20s'] }, content: {}, cast: [], timeline: [cut(2), cut(3), cut(4)] }, 't2v');
     const c = {}; AI_CONTENT_FIELDS.forEach(f => { c[f] = ''; });
     applyAIComposition({ axes: { task: ['t2v'], duration: ['20s'] }, content: c, cast: [], timeline: three.value.timeline });
@@ -134,7 +134,7 @@ test('D5: 구성본의 컷 수가 기본안과 달라도 통과하고, 컷별 �
   }, LIGHT);
   expect(r.ok, r.errs).toBe(true);
   expect(r.secs).toEqual([2, 9, 9]);
-  expect(r.tooMany).toBe(false);                 // 도구 상한(15컷)은 지킨다
+  expect(r.tooMany).toBe(false);                 // 한 컷 1초 이상 — 30초 영상이면 30컷까지
   expect(r.badOk).toBe(true);                    // 합이 안 맞는 컷 길이는 막지 않고 버린다 → 균등 분할
   expect(r.badSecs).toEqual([0, 0, 0]);
   expect(r.count).toBe(3);

@@ -4,14 +4,14 @@
 import { createHash } from 'node:crypto';
 
 import { ImageFetchError } from './fetch-image.mjs';
-import { MAX_IMAGE_BYTES, saveImages } from './images.mjs';
+import { saveImages } from './images.mjs';
 import { badInput, fail, INPUT, photoCountText } from './messages.mjs';
-import { asText, costPlaceholders, parseRows, readCost, readJob, runCreate, safeUrl, UUID, withMine } from './routes-video.mjs';
+import { asText, costPlaceholders, MAX_GEN_BODY, parseRows, readCost, readJob, runCreate, safeUrl, UUID, withMine } from './routes-video.mjs';
 
 const BOARD_MODEL = 'gpt_image_2_6';   // GPT Image 2 — 콘티 그림
 const BOARD_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4'];
-const BOARD_REFS = 4;                  // 콘티에 붙이는 참조 사진 (인물 · 제품)
-const MAX_BOARD_BODY = Math.ceil((BOARD_REFS * MAX_IMAGE_BYTES * 4) / 3) + 256 * 1024;
+const BOARD_REFS = 16;                 // 콘티에 붙이는 참조 사진 (GPT Image 2.6 공식 한도 16장)
+const MAX_BOARD_BODY = MAX_GEN_BODY;   // 이보다 큰 첨부는 먼저 올린다 (/upload)
 const MAX_DOWNLOADS = 2;               // 콘티 그림을 한 번에 받는 수
 
 export function toBoard(job) {
@@ -106,7 +106,7 @@ function boardRoom(ctx) {
   if (used >= limit) throw fail('limit_board', { limit, used });
 }
 
-async function prepareBoard(ctx, b) {
+async function prepareBoard(ctx, b, job) {
   const prompt = asText(b.prompt || '', INPUT.board_prompt_empty).trim();   // 글로 바꿀 수 없는 값은 그 칸의 400 (500 이 아니다)
   if (!prompt) throw badInput(400, INPUT.board_prompt_empty);
   if (prompt.length > 32000) throw badInput(413, INPUT.board_prompt_long);   // GPT Image 공식 한계 (프롬프트 32,000자)
@@ -115,7 +115,7 @@ async function prepareBoard(ctx, b) {
   const aspect = asText(b.aspect_ratio || '16:9', INPUT.ratio);
   if (!BOARD_RATIOS.includes(aspect)) throw badInput(400, INPUT.ratio);
   if (Array.isArray(b.images) && b.images.length > BOARD_REFS) throw badInput(400, photoCountText(BOARD_REFS));
-  const saved = saveImages(b.images, { max: BOARD_REFS });
+  const saved = saveImages(b.images, { max: BOARD_REFS, take: (id, kind) => ctx.uploads.use(id, kind, job.who) });
   const args = ['generate', 'create', BOARD_MODEL, `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k'];
   saved.paths.forEach((file) => args.push(`--image-references=${file}`));
   return {

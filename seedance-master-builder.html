@@ -3017,11 +3017,12 @@
       <div class="hf-refs-list" id="hfRefsList"></div>
     </div>
     <div class="rv-box" id="rvDialogBox" hidden></div>
+    <div class="rv-box" id="raDialogBox" hidden></div>
     <label class="hf-draft" id="hfDraftRow"><input type="checkbox" id="hfDraft"> <span><b>✏️ 초안 먼저 (싸게)</b> 마음에 들면 결과에서 「✅ 이걸로 확정」을 눌러 고화질로 만들어요</span></label>
     <div class="hf-grid">
       <label>길이 <select id="hfDur"><option value="4">4초</option><option value="5">5초</option><option value="6">6초</option><option value="7">7초</option><option value="8">8초</option><option value="9">9초</option><option value="10">10초</option><option value="11">11초</option><option value="12">12초</option><option value="13">13초</option><option value="14">14초</option><option value="15">15초</option><option value="16">16초</option><option value="17">17초</option><option value="18">18초</option><option value="19">19초</option><option value="20">20초</option><option value="21">21초</option><option value="22">22초</option><option value="23">23초</option><option value="24">24초</option><option value="25">25초</option><option value="26">26초</option><option value="27">27초</option><option value="28">28초</option><option value="29">29초</option><option value="30">30초</option><option value="31" data-long hidden>31초</option><option value="32" data-long hidden>32초</option><option value="33" data-long hidden>33초</option><option value="34" data-long hidden>34초</option><option value="35" data-long hidden>35초</option><option value="36" data-long hidden>36초</option><option value="37" data-long hidden>37초</option><option value="38" data-long hidden>38초</option><option value="39" data-long hidden>39초</option><option value="40" data-long hidden>40초</option><option value="41" data-long hidden>41초</option><option value="42" data-long hidden>42초</option><option value="43" data-long hidden>43초</option><option value="44" data-long hidden>44초</option><option value="45" data-long hidden>45초</option></select></label>
       <label>화면 비율 <select id="hfRatio"><option>9:16</option><option>16:9</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></label>
-      <label>해상도 <select id="hfRes"><option>480p</option><option>720p</option><option selected>1080p</option></select></label>
+      <label>해상도 <select id="hfRes" title="영상은 늘 1080p로 만들어요"><option selected>1080p</option></select></label>
       <label class="hf-check"><input type="checkbox" id="hfAudio" checked> 소리 만들기</label>
     </div>
     <p class="hf-cost" id="hfCost"></p>
@@ -3030,6 +3031,137 @@
   </div>
 </div>
 <div class="toast" id="toast"><span class="t-ico">✅</span><span id="toastMsg">복사됨!</span></div>
+
+<!-- ===== 🖼 사진 많이 첨부하기 — 독립 스크립트 (여기서 오류가 나도 대화는 예전처럼: 사진을 그대로 보내고, 저장할 때 사진은 뺀다) ===== -->
+<script>
+(() => {
+/* ================================================================
+   DeepSeek 공식 한도 (api-docs.deepseek.com 사진 입력): 요청 하나에 사진 600장 · 본문 48MiB · 한 변 8192px (15장부터는 4096px).
+   · SeedancePhotoFit — 보낼 글이 48MiB 를 넘을 때만 큰 사진부터 줄인다. 저장해 둔 사진은 그대로다
+   · SeedancePhotoStore — 「글로 시작」·노래 영상 기획 대화의 사진을 큰 저장 칸(IndexedDB)에 둔다. 작은 칸(localStorage 5MB)에는 번호만 남긴다
+   ================================================================ */
+const BODY_MAX = 47 * 1024 * 1024;   // 48MiB 에서 머리 글자 몫을 뺀 값
+const MAX_SIDE = 4096;
+let fitted = new Map();              // 큰 사진 → { limit, out } — 같은 대화에서 매번 다시 줄이지 않게
+
+async function smaller(src, limit) {
+  const img = new Image();
+  await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = () => reject(new Error('사진을 읽지 못했어요.')); img.src = src; });
+  const canvas = document.createElement('canvas');
+  let k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight)) * Math.min(1, Math.sqrt(limit / src.length) * 1.1), out = src;
+  for (let i = 0; i < 12 && out.length > limit; i++, k *= 0.82) {
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * k)); canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    out = canvas.toDataURL('image/jpeg', 0.82);
+  }
+  return out;
+}
+/* 모두 더해 room 안에 들게 하는 한 장의 크기 — 이보다 작은 사진은 그대로 둔다 */
+function levelOf(sizes, room) {
+  const sorted = sizes.slice().sort((a, b) => a - b);
+  let left = room;
+  for (let i = 0; i < sorted.length; i++) {
+    const share = left / (sorted.length - i);
+    if (sorted[i] > share) return Math.floor(share);
+    left -= sorted[i];
+  }
+  return Infinity;
+}
+async function messages(list, max = BODY_MAX) {
+  const photos = [];
+  let text = 0;
+  const bytes = value => new Blob([value]).size;
+  list.forEach(message => {
+    if (!Array.isArray(message.content)) { text += bytes(JSON.stringify(message)); return; }
+    message.content.forEach(part => { if (part && part.type === 'image_url' && part.image_url) photos.push(part.image_url.url); else text += bytes(JSON.stringify(part)); });
+  });
+  const room = max - text - photos.length * 80;
+  if (!photos.length || photos.reduce((sum, src) => sum + src.length, 0) <= room) return list;
+  const limit = levelOf(photos.map(src => src.length), room), next = new Map();
+  for (const src of photos) {
+    if (src.length <= limit || next.has(src)) continue;
+    const old = fitted.get(src);
+    next.set(src, old && old.out.length <= limit && old.limit <= limit * 1.3 ? old : { limit, out: await smaller(src, limit) });
+  }
+  fitted = next;
+  return list.map(message => (!Array.isArray(message.content) ? message : Object.assign({}, message, {
+    content: message.content.map(part => {
+      const hit = part && part.type === 'image_url' && part.image_url && next.get(part.image_url.url);
+      return hit ? { type: 'image_url', image_url: Object.assign({}, part.image_url, { url: hit.out }) } : part;
+    })
+  })));
+}
+window.SeedancePhotoFit = Object.freeze({ messages, levelOf });
+
+/* ---------- 대화 사진 저장 ---------- */
+const DB = 'seedanceChatPhotos', STORE = 'pics';
+const ids = new Map();               // 사진 → 번호
+const written = new Set();           // 이미 저장한 칸
+let chain = Promise.resolve(), warned = false;
+function open() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('IndexedDB 열기 실패'));
+  });
+}
+async function run(mode, work) {
+  const db = await open();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, mode), out = work(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(out);
+      tx.onerror = tx.onabort = () => reject(tx.error || new Error('IndexedDB 오류'));
+    });
+  } finally { db.close(); }
+}
+/* 사진을 저장 칸에 넣고 번호를 돌려준다 (쓰기는 뒤에서). 못 쓰는 브라우저면 null */
+function keep(owner, images) {
+  if (!window.indexedDB) return null;
+  const todo = [];
+  const out = images.map(src => {
+    if (!ids.has(src)) ids.set(src, `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 9)}`);
+    const id = ids.get(src), slot = `${owner}|${id}`;
+    if (!written.has(slot)) { written.add(slot); todo.push([slot, src]); }
+    return id;
+  });
+  if (todo.length) {
+    chain = chain.then(() => run('readwrite', store => { todo.forEach(([slot, src]) => store.put(src, slot)); })).catch(() => {
+      todo.forEach(([slot]) => written.delete(slot));
+      if (warned) return;
+      warned = true;
+      try { setAIStatus('error', '사진을 이 브라우저에 저장하지 못했어요 — 새로 고치면 첨부한 사진이 사라져요. 지금 창에서는 그대로 쓸 수 있어요.'); } catch (e) { /* 안내 없이 */ }
+    });
+  }
+  return out;
+}
+async function load(owner, wanted) {
+  const found = new Map();
+  await chain;
+  await run('readonly', store => { wanted.forEach(id => { const req = store.get(`${owner}|${id}`); req.onsuccess = () => { if (typeof req.result === 'string') found.set(id, req.result); }; }); });
+  found.forEach((src, id) => { ids.set(src, id); written.add(`${owner}|${id}`); });
+  return found;
+}
+/* 대화가 지워졌거나 더는 쓰지 않는 사진을 치운다 — 작은 칸의 대화에 적힌 번호만 남긴다 */
+function sweep() {
+  if (!window.indexedDB) return;
+  chain = chain.then(() => run('readwrite', store => {
+    const req = store.getAllKeys(), texts = new Map();
+    req.onsuccess = () => req.result.forEach(slot => {
+      const cut = String(slot).lastIndexOf('|'), owner = String(slot).slice(0, cut), id = String(slot).slice(cut + 1);
+      if (!texts.has(owner)) texts.set(owner, localStorage.getItem(owner) || '');
+      if (!texts.get(owner).includes(`"${id}"`)) { store.delete(slot); written.delete(slot); }
+    });
+  })).catch(() => { /* 다음에 치운다 */ });
+}
+window.SeedancePhotoStore = Object.freeze({ keep, load, sweep, idle: () => chain });
+setTimeout(sweep, 5000);
+window.addEventListener('seedance:chat-reset', () => setTimeout(() => { ids.clear(); fitted = new Map(); sweep(); }, 0));
+})();
+</script>
 
 <script>
 /* ================================================================
@@ -3764,7 +3896,6 @@ const PLACE_WORDS = /客厅|厨房|卧室|书房|浴室|阳台|玄关|庭院|院
 const GROUP_SCENE = /两人|二人|两个人|俩|三人|四人|几个人|他们|她们|大家|众人|一家人|全家|相视|对视|并肩|拥抱|牵手|握手|面对面/;
 /* 장면 글에 적힌 시간대 */
 const TIME_WORDS = /白天|早晨|清晨|上午|中午|正午|下午|傍晚|黄昏|夜晚|夜里|深夜|晚上|凌晨|日出|日落|夕阳|月光/;
-const CAST_MAX = 6;
 const CAST_REPLACES_AXES = /^(speaker|speakerflow|sp[1-4]_(role|char))$/;
 function normalizeCast(list) {
   if (!Array.isArray(list)) return [];
@@ -3779,7 +3910,7 @@ function normalizeCast(list) {
       gender: /^(f|女|여|여자|여성|female)$/i.test(g) ? 'f' : /^(m|男|남|남자|남성|male)$/i.test(g) ? 'm' : '',
       voice: wide(item.voice) ? clean(item.voice).replace(/[.\s]+$/, '').slice(0, 250) : clean(item.voice).replace(/[。．]+$/, '').slice(0, 80)
     };
-  }).filter(item => item.name && !seen.has(item.name) && seen.add(item.name)).slice(0, CAST_MAX);
+  }).filter(item => item.name && !seen.has(item.name) && seen.add(item.name));
 }
 /* 컷 카메라 칸에 화면 크기(景别)가 이미 적혀 있는지 */
 const SHOT_SIZE_WORDS = /大全景|全景|远景|中景|中近景|近景|大特写|特写|全身|半身|胸像|头像|双人|三人|四人/;
@@ -3863,8 +3994,8 @@ function stageCountFor(key, task) {
   return seconds ? stageCountForSeconds(seconds) : AUTO_STAGE_COUNT;
 }
 /* 2026-12-15 자유 기획 결정(D5): 컷 수·컷 길이는 기본안일 뿐 — 기획(구성 AI)이 다른 컷 수나 컷별 길이(2초 훅 + 긴 컷 등)를 주면 그대로 쓴다.
-   한 컷은 1초 이상, 컷은 많아야 CUT_COUNT_MAX개(콘티 그림 15칸과 같은 상한). 영상 길이 4~30초(편은 45초)는 도구 한계라 그대로 지킨다 */
-const CUT_COUNT_MAX = 15;
+   한 컷은 1초 이상, 컷 수는 따로 막지 않는다 — 한 번에 만드는 가장 긴 영상이 45초라 45컷이 저절로 끝이다 (2026-12-17 사용자 결정). 영상 길이 4~30초(편은 45초)는 도구 한계라 그대로 지킨다 */
+const CUT_COUNT_MAX = 45;
 /* 컷 길이 배열이 이 길이·컷 수에 맞는가 (1초 이상, 0.1초 단위까지, 합이 영상 길이).
    공식 가이드는 0.1초까지 허용한다 — 예전에는 정수만 받았다 (2026-12-15 3회차 채점) // 원문: p1:140 时间可以精确到 0.1 秒 */
 const tenths = n => typeof n === 'number' && Number.isFinite(n) && Math.abs(n * 10 - Math.round(n * 10)) < 1e-6;
@@ -4324,7 +4455,9 @@ async function callDeepSeekOnce(apiKey, model, messages, opts) {
   const outer = opts.signal;
   const cancelled = () => !!outer && outer.aborted;
   if (outer) { if (outer.aborted) controller.abort(); else outer.addEventListener('abort', () => controller.abort(), { once: true }); }
-  const body = { model, messages, stream: false };
+  let fit = messages;   // 본문이 DeepSeek 한도(48MiB)를 넘을 때만 사진을 줄인다 (독립 스크립트 — 없으면 그대로 보낸다)
+  try { if (window.SeedancePhotoFit) fit = await window.SeedancePhotoFit.messages(messages); } catch (error) { console.warn('[사진 줄이기] 그대로 보냅니다:', error && error.message); }
+  const body = { model, messages: fit, stream: false };
   if (opts.json !== false) body.response_format = { type: 'json_object' };
   if (opts.effort === 'none') body.thinking = { type: 'disabled' };
   else if (opts.effort) body.reasoning_effort = opts.effort;
@@ -6100,7 +6233,7 @@ function renderCast() {
       <button type="button" class="btn ghost cast-del" onclick="removeCastRow(${i})" title="이 인물 빼기" aria-label="인물 ${i + 1} 빼기">✕</button>
     </div>`).join('')}
     <datalist id="castNameList">${cast.map(person => `<option value="${escapeHtml(person.name)}"></option>`).join('')}</datalist>
-    ${cast.length < CAST_MAX ? '<button type="button" class="btn ghost cast-add" onclick="addCastRow()">＋ 인물 추가</button>' : ''}
+    <button type="button" class="btn ghost cast-add" onclick="addCastRow()">＋ 인물 추가</button>
     ${cast.length ? '' : '<span class="ci-hint">비워 두면 예전처럼 목소리 축(화자 특성)으로 정합니다</span>'}`;
 }
 function readCastRows() {
@@ -6631,7 +6764,7 @@ const PLAN_TEXT_FIELDS = Object.freeze([
 ]);
 const PLAN_DURATION_KEYS = Object.freeze(['10s', '15s', '20s', '30s', 'auto']);
 const PLAN_RATIOS = Object.freeze(['9:16', '16:9', '1:1', '4:3', '3:4', '21:9']);
-const PLAN_MAX_PHOTOS = 12;
+const PLAN_MAX_PHOTOS = 600;   // DeepSeek 공식 한도 — 요청 하나에 사진 600장
 /* 칸 글은 자르지 않는다 (예전: 소리·빛·카메라·대사 120자, 장면 400자. 2026-12-17 사용자 결정) */
 function planText(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -6764,7 +6897,7 @@ function normalizePlanCard(raw, previous) {
     });
   }
   /* 인물표(한국어): 말하는 사람을 한 번씩 — 이름·성별·목소리. 마무리 때 구성 AI가 중국어 인물표로 옮긴다 */
-  plan.cast = Array.isArray(raw.cast) ? raw.cast.filter(isPlainObject).slice(0, CAST_MAX).map(person => ({
+  plan.cast = Array.isArray(raw.cast) ? raw.cast.filter(isPlainObject).map(person => ({
     name: planText(person.name), gender: /^(여|여자|여성|f)$/i.test(String(person.gender || '').trim()) ? '여' : /^(남|남자|남성|m)$/i.test(String(person.gender || '').trim()) ? '남' : '',
     voice: planText(person.voice)
   })).filter(person => person.name) : [];
@@ -9407,9 +9540,10 @@ try {
 <script>
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다 (다른 스크립트와 이름이 겹쳐도 안전)
 /* ---- 자유대화로 기획하기 · 대화와 사진은 이 탭의 메모리에만 두고 저장하지 않음 ---- */
-const CHAT_MAX_IMAGES_PER_MSG = 6;
+const CHAT_MAX_IMAGES_PER_MSG = PLAN_MAX_PHOTOS;
 const CHAT_MAX_IMAGES_TOTAL = PLAN_MAX_PHOTOS;
-const CHAT_IMAGE_MAX_SIDE = 1280;
+/* 사진이 많아지면 한 장을 조금 작게 둔다 (브라우저 메모리). 보낼 때 48MiB 에 맞추는 것은 SeedancePhotoFit 이 한다 */
+const photoSide = count => (count < 24 ? 2048 : 1280);
 const CHAT_FORCE_FINALIZE = '채워서 만들어줘';
 const CHAT_STARTERS = Object.freeze(['쇼츠 광고를 만들고 싶어', '드라마 한 장면을 만들고 싶어', '제품 소개 영상을 만들고 싶어', '지금 메이커 설정에서 고치고 싶어']);
 const CHAT_SYSTEM_RULES = [
@@ -9829,9 +9963,8 @@ let chatPendingImages = [];
 /* 📎 영상·음악 첨부 — { kind: 'audio'|'video', name, seconds, text }. 파일이 아니라 Gemini가 보고 듣고 적은 글이다 (독립 스크립트 SeedanceMedia 가 읽는다).
    DeepSeek는 글·사진만 받으므로 이 글을 그 메시지 앞에 붙여 보낸다. 사진과 달리 사진 모델이 아니어도 된다 */
 let chatPendingMedia = [];
-const CHAT_MAX_MEDIA_PER_MSG = 2;
 function chatCleanMedia(list) {
-  return (Array.isArray(list) ? list : []).filter(m => m && (m.kind === 'audio' || m.kind === 'video') && typeof m.text === 'string' && m.text.trim()).slice(0, 4)
+  return (Array.isArray(list) ? list : []).filter(m => m && (m.kind === 'audio' || m.kind === 'video') && typeof m.text === 'string' && m.text.trim())
     .map(m => ({ kind: m.kind, name: String(m.name || (m.kind === 'video' ? '영상' : '음악')).slice(0, 120), seconds: Math.max(0, Math.round(Number(m.seconds) || 0)), text: m.text }));
 }
 function chatMediaBlock(item) {
@@ -9853,6 +9986,7 @@ function makeChatThumb(dataUrl, number, onRemove) {
   const wrap = document.createElement('div');
   wrap.className = 'ai-thumb';
   const img = document.createElement('img');
+  img.loading = 'lazy'; img.decoding = 'async';
   img.src = dataUrl;
   img.alt = `사진${number}`;
   wrap.appendChild(img);
@@ -10187,15 +10321,22 @@ function saveChatSession() {
     if (chatIsMV() && !chatPlan && !chatMessages.some(message => message.role === 'user')) return;
     const data = {
       v: 1, at: Date.now(), finalized: chatFinalized, convo: chatConvoId,
-      messages: chatMessages.map(message => ({ role: message.role, text: message.text || '', applied: message.applied || '', suggestions: message.suggestions || [], images: message.images || [], ...(message.media && message.media.length ? { media: message.media } : {}) })),
+      messages: chatMessages.map(message => ({ role: message.role, text: message.text || '', applied: message.applied || '', suggestions: message.suggestions || [], images: message.images || [], ...(message.pics && !(message.images || []).length ? { pics: message.pics } : {}), ...(message.media && message.media.length ? { media: message.media } : {}) })),
       plan: chatPlan, overrides: Array.from(chatDefaultOverrides),
       song: chatSong, parts: chatParts, shownPart: chatShowsPart() ? chatShownPart : 0, review: chatMvReview,
       maker: captureChatMaker()
     };
     if (chatIsMV()) data.mv = { url: chatSongUrl, id: chatCtx.slice(3) };
-    const dropImages = () => data.messages.forEach(message => { if (message.images.length) { message.text = `${message.text}${message.text ? '\n' : ''}(사진 ${message.images.length}장)`; message.images = []; } });
+    /* 사진이 많으면 큰 저장 칸(IndexedDB · 독립 스크립트 SeedancePhotoStore)에 두고 번호만 적는다. 그것도 안 되면 사진은 빼고 저장 (글·기획은 그대로) */
+    const dropImages = () => data.messages.forEach(message => {
+      let pics = null;
+      try { pics = message.images.length && window.SeedancePhotoStore ? window.SeedancePhotoStore.keep(key, message.images) : null; } catch (error) { pics = null; }
+      if (pics) { message.pics = pics; message.images = []; }
+      else if (message.images.length) { message.text = `${message.text}${message.text ? '\n' : ''}(사진 ${message.images.length}장)`; message.images = []; }
+    });
+    if (data.messages.reduce((sum, message) => sum + message.images.reduce((n, src) => n + src.length, 0), 0) > 900000) dropImages();
     let json = JSON.stringify(data);
-    if (json.length > 1000000) { dropImages(); json = JSON.stringify(data); }   // 사진이 많으면 사진은 빼고 저장 (글·기획은 그대로)
+    if (json.length > 1000000) { dropImages(); json = JSON.stringify(data); }
     const hasParts = !!(chatParts && chatParts.length);
     try { localStorage.setItem(key, json); }
     catch (full) {
@@ -10219,6 +10360,7 @@ function restoreChatSession(options) {
   data.messages.forEach(message => {
     if (!['user', 'assistant', 'note'].includes(message.role)) return;
     const restored = { role: message.role, text: String(message.text || ''), images: Array.isArray(message.images) ? message.images.filter(src => /^data:image\//.test(src)) : [] };
+    if (!restored.images.length && Array.isArray(message.pics) && message.pics.length) restored.pics = message.pics.map(String);
     if (message.applied) restored.applied = String(message.applied);
     const media = chatCleanMedia(message.media);
     if (media.length) restored.media = media;
@@ -10235,7 +10377,26 @@ function restoreChatSession(options) {
   chatParts = Array.isArray(data.parts) && data.parts.length ? data.parts.filter(part => part && typeof part.prompt === 'string' && Number(part.seconds) > 0) : null;
   chatShownPart = Number(data.shownPart) || 0;
   if (!opts.skipMaker) applyChatMaker(data.maker);
+  if (chatMessages.some(message => message.pics)) chatLoadPics(key).catch(error => console.warn('[자유대화] 사진을 불러오지 못했습니다:', error && error.name));
   return true;
+}
+/* 큰 저장 칸에 둔 사진을 제자리에 — 없어진 사진은 장수만 글로 남긴다 */
+let chatPicsLoading = null;
+function chatLoadPics(key) {
+  const waiting = chatMessages.filter(message => message.pics);
+  const store = window.SeedancePhotoStore;
+  const job = (store ? store.load(key, waiting.flatMap(message => message.pics)).catch(() => new Map()) : Promise.resolve(new Map())).then(found => {
+    waiting.forEach(message => {
+      const images = message.pics.map(id => found.get(id)).filter(src => /^data:image\//.test(String(src || '')));
+      const lost = message.pics.length - images.length;
+      message.images = images;
+      delete message.pics;
+      if (lost) message.text = `${message.text}${message.text ? '\n' : ''}(사진 ${lost}장은 이 브라우저에 남아 있지 않아요)`;
+    });
+    if (chatStoreKey() === key) { renderChatLog(); renderChatAttachments(); }
+  }).finally(() => { if (chatPicsLoading === job) chatPicsLoading = null; });
+  chatPicsLoading = job;
+  return job;
 }
 window.addEventListener('seedance:finalized', () => { if (!chatIsMV()) { chatFinalized = true; saveChatSession(); } });
 
@@ -10356,7 +10517,7 @@ async function addChatFiles(fileList) {
   if (chatIsMV()) return;   // 노래 영상 기획(음악 탭)이 열려 있으면 자유대화 첨부 칸에 넣지 않는다
   /* 영상은 Happy Wan 참고 영상(@视频)으로도 쓸지 참고 영상 칸(독립 스크립트)이 묻는다 — 칸이 없으면 아무 일도 없다 */
   try { const videos = media.filter(file => kind(file) === 'video'); if (videos.length) window.dispatchEvent(new CustomEvent('seedance:chat-videos', { detail: { files: videos } })); } catch (error) { /* 첨부는 그대로 */ }
-  await window.SeedanceMedia.attach(media, { pending: chatPendingMedia, max: CHAT_MAX_MEDIA_PER_MSG, render: renderChatAttachments });
+  await window.SeedanceMedia.attach(media, { pending: chatPendingMedia, render: renderChatAttachments });
 }
 
 function loadChatImage(file) {
@@ -10365,7 +10526,7 @@ function loadChatImage(file) {
     const img = new Image();
     img.onload = () => {
       try {
-        const scale = Math.min(1, CHAT_IMAGE_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+        const scale = Math.min(1, photoSide(chatImageCount() + chatPendingImages.length) / Math.max(img.naturalWidth, img.naturalHeight));
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -10393,7 +10554,7 @@ async function addChatImages(fileList) {
   if (!files.length) return;
   const room = Math.min(CHAT_MAX_IMAGES_PER_MSG - chatPendingImages.length, CHAT_MAX_IMAGES_TOTAL - chatImageCount() - chatPendingImages.length);
   if (room <= 0) {
-    setAIStatus('error', `사진은 한 번에 ${CHAT_MAX_IMAGES_PER_MSG}장, 대화 전체 ${CHAT_MAX_IMAGES_TOTAL}장까지 첨부할 수 있습니다.`);
+    setAIStatus('error', `사진은 대화 전체에 ${CHAT_MAX_IMAGES_TOTAL}장까지 첨부할 수 있습니다 (AI 모델의 한도).`);
     return;
   }
   const accepted = files.slice(0, room);
@@ -10534,6 +10695,7 @@ async function sendChatMessage(presetText) {
     for (let attempt = 1; attempt <= 2; attempt++) {
       const last = attempt === 2;
       try {
+        if (chatPicsLoading) await chatPicsLoading;   // 새로 고친 뒤 저장 칸에서 사진을 꺼내는 중이면 기다린다
         content = (await callDeepSeek(credentials.apiKey, credentials.model, chatApiMessages(), think
           ? { effort: DEEPSEEK_EFFORT }
           : { effort: 'none', temperature: 0.6 })).trim();
@@ -11593,7 +11755,7 @@ window.addEventListener('seedance:mv-send', event => {
   if (text === CHAT_FORCE_FINALIZE) { finalizeChatPlan(true); d.ok = true; return; }
   let images = Array.isArray(d.images) ? d.images.filter(src => /^data:image\//.test(String(src))).slice(0, CHAT_MAX_IMAGES_PER_MSG) : [];
   /* 「다시 보내기」(글만 온다): 보내지 못한 메시지의 사진은 엔진이 들고 있다 — 버리지 않고 같이 보낸다 */
-  let media = chatCleanMedia(d.media).slice(0, CHAT_MAX_MEDIA_PER_MSG);   // 📎 영상·음악 (음악 탭이 SeedanceMedia 로 읽은 글)
+  let media = chatCleanMedia(d.media);   // 📎 영상·음악 (음악 탭이 SeedanceMedia 로 읽은 글)
   if (!images.length && !media.length && chatFailedText !== null && text === chatFailedText) { images = chatPendingImages.slice(); media = chatPendingMedia.slice(); }
   if (chatImageCount() + images.length > CHAT_MAX_IMAGES_TOTAL) { setAIStatus('error', `사진은 대화 전체에 ${CHAT_MAX_IMAGES_TOTAL}장까지예요.`); return; }
   if (!text && !images.length && !media.length) return;
@@ -11724,8 +11886,7 @@ const GEMINI_BASE = 'https://generativelanguage.googleapis.com';
 /* 비밀번호 로그인이면 Gemini도 중계 서버를 거친다 (키 칸에는 서버 통행증) */
 function upGeminiBase() { return window.SeedanceRoute && window.SeedanceRoute.proxy ? `${window.SeedanceRoute.proxy}/gemini` : GEMINI_BASE; }
 const GEMINI_INLINE_MAX_BYTES = 14 * 1024 * 1024;   // 이보다 크면 파일 업로드 방식 (요청 한도 20MB, base64로 약 1.33배)
-const GEMINI_FILE_MAX_BYTES = 500 * 1024 * 1024;
-const GEMINI_TIMEOUT_MS = 240000;
+const GEMINI_FILE_MAX_BYTES = 2 * 1024 * 1024 * 1024;   // Gemini 공식 한도 — 파일 하나 2GB
 const UP_FRAME_COUNT = 8;
 const UP_EDIT_CHECKLIST = Object.freeze([
   '생성 후 대사·가사를 받아쓰기(Whisper·Gemini)로 검수하고, 틀린 발음·빠진 문장은 프롬프트를 고쳐 다시 생성',
@@ -11798,21 +11959,19 @@ function upSleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 /* Gemini 호출: 혼잡(429·500·503)이면 잠시 쉬었다 두 번 더 시도한다 */
 async function upGeminiFetch(url, init, label) {
   for (let attempt = 1; ; attempt++) {
-    const controller = new AbortController();
-    /* 중계 서버를 거칠 때는 서버 한도(150초)보다 먼저 끊어 「응답 시간 초과」를 분명히 알린다 */
-    const limitMs = window.SeedanceRoute && window.SeedanceRoute.proxy ? 140000 : GEMINI_TIMEOUT_MS;
-    const timer = setTimeout(() => controller.abort(), limitMs);
-    let response;
+    /* 시간 제한은 두지 않는다 — 긴 영상은 오래 봐야 잘 본다 (2026-12-17 사용자 결정) */
+    let response, text;
     try {
-      response = await fetch(url, Object.assign({}, init, { signal: controller.signal }));
+      response = await fetch(url, init);
+      text = await response.text();
     } catch (error) {
-      if (error && error.name === 'AbortError') throw new Error(`Gemini ${label} 응답 시간이 ${limitMs / 1000}초를 넘어 중단했습니다.`);
       throw new Error(`네트워크 오류로 Gemini에 연결하지 못했습니다 (${label}). 인터넷 연결을 확인하세요.`);
-    } finally {
-      clearTimeout(timer);
     }
-    if (response.ok) return response;
-    const text = await response.text();
+    /* 오래 걸린 답은 서버가 먼저 200 으로 시작하므로, 그 뒤의 실패는 본문의 error 로 온다 (supabase/functions/seedance-maker/slow.ts) */
+    let late = null;
+    if (response.ok) { try { late = JSON.parse(text).error || null; } catch (error) { late = null; } }
+    if (response.ok && !late) return { json: async () => JSON.parse(text) };
+    if (late) response = { status: Number(late.status || late.code) || 502 };
     /* 하루 사용량 소진(무료 등급 등)은 기다려도 풀리지 않으므로 바로 알린다 */
     if (response.status === 429 && /per day|PerDay|free_tier/i.test(text)) {
       throw new Error(`Gemini ${label} 실패 — 이 키의 하루 사용량을 다 썼습니다(무료 등급은 하루 약 20회, 영상 고치기 1회에 2회 사용). 내일 다시 시도하거나 결제를 연결한 키를 쓰세요.`);
@@ -11859,8 +12018,9 @@ function upReadAsBase64(file) {
     reader.readAsDataURL(file);
   });
 }
-/* 큰 영상은 Gemini 파일 저장소에 올린다 (멀티파트 1회 요청 → 처리 완료 대기). 올린 파일은 Google이 48시간 뒤 지운다 */
+/* 큰 영상은 Gemini 파일 저장소에 올린다 (조각으로 이어 올리기 — 독립 스크립트 SeedanceMedia. 그것이 없으면 한 번에). 올린 파일은 Google이 48시간 뒤 지운다 */
 async function upUploadToGemini(apiKey, file) {
+  if (window.SeedanceMedia && window.SeedanceMedia.upload) return (await window.SeedanceMedia.upload(file, file.type || 'video/mp4', file.name || '영상 A')).fileData;
   const boundary = `seedance${Math.random().toString(16).slice(2)}`;
   const meta = JSON.stringify({ file: { display_name: 'video-A' } });
   const mime = file.type || 'video/mp4';
@@ -11877,7 +12037,7 @@ async function upUploadToGemini(apiKey, file) {
   }, '영상 업로드');
   let info = (await response.json()).file;
   if (!info || !info.name) throw new Error('Gemini 업로드 응답에 파일 정보가 없습니다.');
-  for (let i = 0; i < 60 && info.state === 'PROCESSING'; i++) {
+  for (let i = 0; info.state === 'PROCESSING'; i++) {
     upStatus('loading', `Gemini가 영상을 처리하고 있습니다... (${(i + 1) * 3}초)`);
     await upSleep(3000);
     info = await (await upGeminiFetch(`${upGeminiBase()}/v1beta/${info.name}`, { headers: { 'x-goog-api-key': apiKey } }, '처리 확인')).json();
@@ -11941,11 +12101,9 @@ async function upExtractVoice(file) {
   if (peak > 0) for (let i = 0; i < clip.length; i++) clip[i] *= 0.9 / peak;
   return { blob: upEncodeWav(clip, decoded.sampleRate), seconds: Math.round(clip.length / decoded.sampleRate * 10) / 10, from: Math.round(start / decoded.sampleRate * 10) / 10 };
 }
-const UP_VOICE_FILE_MAX = 150 * 1024 * 1024;   // 이보다 큰 파일은 소리를 다 풀다가 탭이 멈출 수 있다
 async function upPrepareVoice() {
   if (upState.voice) return upState.voice;
   if (!upState.file) throw new Error('먼저 영상 A를 고르세요. 목소리는 영상 A에서 뽑습니다.');
-  if (upState.file.size > UP_VOICE_FILE_MAX) throw new Error(`영상 A가 커서(${Math.round(upState.file.size / 1048576)}MB) 목소리를 뽑지 못해요 — 150MB 이하로 줄인 영상을 넣거나, "A 목소리 그대로"를 빼고 만들어 주세요.`);
   upStatus('loading', '영상 A에서 목소리를 뽑고 있습니다...');
   const voice = await upExtractVoice(upState.file);
   upState.voice = Object.assign(voice, { url: URL.createObjectURL(voice.blob), name: '음성1_A목소리.wav' });
@@ -12014,7 +12172,7 @@ function upSetFile(file) {
     return;
   }
   if (file.size > GEMINI_FILE_MAX_BYTES) {
-    upStatus('error', '영상이 너무 큽니다 (최대 500MB). 해상도를 낮춰 다시 저장해 주세요.');
+    upStatus('error', '영상이 너무 큽니다 (Gemini 한도 2GB). 해상도를 낮춰 다시 저장해 주세요.');
     return;
   }
   if (!upConfirmReplace()) return;
@@ -12821,8 +12979,9 @@ const WORK_KEY = 'seedanceBoardWork';        // 지금 작업 (이 브라우저�
 const LABEL_KEY = 'seedanceBoards';          // 그린 그림의 이름표 (작업 번호별, 이 브라우저에만)
 const SHEET_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4'];
 const RATIOS = ['16:9', '9:16', '1:1'];
-const MAX_REFS = 4;                          // 그림 한 장에 붙일 수 있는 참조 사진
-const MAX_ATTACH = 8;                        // 영상 한 편에 붙이는 재료 그림
+const newLimits = () => !!health && (viaServer() ? Array.isArray(health.features) && health.features.includes('upload') : Number(health.version) >= 10);
+const maxAttach = () => (!health || newLimits() ? 50 : 8);   // 영상 한 편에 붙이는 그림 (Happy Wan 공식 한도 50장 — 예전 판 서버 · 도우미는 8장)
+const maxRefs = () => (newLimits() ? 16 : 4);   // 그림 한 장에 붙이는 참조 사진 (GPT Image 2.6 공식 한도 16장 — 예전 판 서버 · 도우미는 4장)
 const PART_MAX = 45;
 const ACTIVE = ['queued', 'in_progress', 'processing', 'pending', 'waiting'];
 const STATUS_KO = { queued: '대기 중', in_progress: '그리는 중', processing: '그리는 중', pending: '대기 중', waiting: '대기 중', completed: '완료', failed: '실패', nsfw: '차단됨', canceled: '취소됨', cancelled: '취소됨' };
@@ -12830,7 +12989,7 @@ const FILE_MODE = location.protocol === 'file:';
 const STEPS = ['기획', '이야기', '재료 그림', '콘티', '프롬프트', '시험', '편별 생성', '목소리 교체', '소리·편집'];
 const OPEN_STEPS = 8;                        // 이 판에서 여는 단계 수
 const VIDEO_MODEL = 'happy_wan';
-const VIDEO_RES = ['720p', '1080p', '480p'];
+const VIDEO_RES = '1080p';                   // 2026-12-17 사용자 결정: 영상은 늘 1080p
 const VIDEO_HELPER_VERSION = 8;              // Happy Wan 을 아는 도우미 판
 const REF_VIDEO_HELPER = 9;                  // 참고 영상(@视频N)을 받는 도우미 판 — 팀 영상 서버는 features 의 ref-video
 const VIDEO_MIN = 4;                         // 영상 한 편의 가장 짧은 길이(초)
@@ -12857,13 +13016,13 @@ const imageCache = new Map();                // 재료 그림 작업 번호 → 
    그림은 따로 저장한다(PHOTO_KEY — 안 되면 이 탭에서만). AI가 사진을 재료에 이으면(mats[].photo = id) 재료 그림을 그릴 때 참고 사진으로 붙는다.
    첨부를 받는 칸·단추는 따로 떨어진 스크립트(콘티 첨부 — window.SeedanceBoardAttach)가 맡는다 — 그쪽이 고장 나도 이 탭은 글로 대화한다 */
 const PHOTO_KEY = 'seedanceBoardPhotos';
-const PHOTO_MAX = 8;                         // 대화 전체에 첨부할 수 있는 사진
+const PHOTO_MAX = 600;                       // 대화 전체에 첨부할 수 있는 사진 — DeepSeek 공식 한도 (요청 하나에 600장)
 let photos = [];
 let work = blankWork();
 
 function blankWork() {
   /* skip: 재료 그림·콘티 없이 진행하기로 고른 것 (2026-12-15 자유 기획 결정 D6 — 콘티 필수 → 기본안) */
-  return { v: 1, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, layouts: {}, prompts: {}, videos: {}, res: '720p', tested: false, voices: {}, dubs: {}, talk: [], peak: 1, convo: '', fixRounds: 0, skip: { mats: false, boards: false } };
+  return { v: 1, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, layouts: {}, prompts: {}, videos: {}, res: VIDEO_RES, tested: false, voices: {}, samples: {}, sound: 'voice', dubs: {}, talk: [], peak: 1, convo: '', fixRounds: 0, skip: { mats: false, boards: false } };
 }
 function saveWork() {
   work.peak = Math.max(Math.round(Number(work.peak)) || 1, work.step);   // 가 본 가장 높은 단계 — 점검을 다시 통과하면 여기까지 다시 올라간다
@@ -12881,10 +13040,12 @@ function loadWork() {
     work.layouts = isObj(saved.layouts) ? saved.layouts : {};   // 편 번호 → 콘티 구도를 따를 사진 id
     work.prompts = isObj(saved.prompts) ? saved.prompts : {};
     work.videos = isObj(saved.videos) ? saved.videos : {};
-    work.res = VIDEO_RES.includes(saved.res) ? saved.res : '720p';
+    work.res = VIDEO_RES;
     work.tested = saved.tested === true;
     work.voices = isObj(saved.voices) ? saved.voices : {};
     work.dubs = isObj(saved.dubs) ? saved.dubs : {};
+    work.samples = isObj(saved.samples) ? saved.samples : {};   // 인물 → 들어 보고 정한 목소리 견본
+    work.sound = Object.keys(SOUND_MODES).includes(saved.sound) ? saved.sound : 'voice';   // 기본은 목소리만 — 효과음 · 음악은 고른 때만 글에 들어간다
     work.step = Math.min(OPEN_STEPS, Math.max(1, Math.round(Number(saved.step)) || 1));
     work.view = Math.min(work.step, Math.max(1, Math.round(Number(saved.view)) || work.step));
     work.peak = Math.min(OPEN_STEPS, Math.max(work.step, Math.round(Number(saved.peak)) || work.step));
@@ -12920,7 +13081,7 @@ async function photoDbDo(mode, run) {
 }
 function cleanPhotos(list) {
   return (Array.isArray(list) ? list : []).filter(p => isObj(p) && typeof p.id === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(String(p.data || '')))
-    .slice(0, PHOTO_MAX * 2).map(p => ({ id: p.id.slice(0, 40), name: txt(p.name) || '사진', size: Math.max(0, Number(p.size) || 0), type: txt(p.type), data: p.data }));
+    .map(p => ({ id: p.id.slice(0, 40), name: txt(p.name) || '사진', size: Math.max(0, Number(p.size) || 0), type: txt(p.type), data: p.data }));
 }
 let photoChain = Promise.resolve(), photoWarned = false;
 function savePhotos() {
@@ -12979,16 +13140,15 @@ function prunePhotos() {
   photos = photos.filter(p => used.has(p.id));
   if (photos.length !== before) savePhotos();
 }
-/* 카드에서 올린 사진을 줄인다 — 긴 변 1600, JPEG (얼굴이 그대로 보이게 첨부 칸보다 조금 크게) */
+/* 카드에서 올린 사진을 줄인다 — 긴 변 2048, JPEG (영상·콘티에 그대로 붙는 사진이라 얼굴이 또렷하게) */
 function shrinkPhoto(file) {
   return new Promise((resolve, reject) => {
     if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type || '')) return reject(new Error('사진은 JPG·PNG·WebP·GIF만 돼요.'));
-    if (file.size > 20 * 1024 * 1024) return reject(new Error('사진은 20MB까지 돼요.'));
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
       try {
-        const k = Math.min(1, 1600 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const k = Math.min(1, 2048 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(img.naturalWidth * k)); canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
         const ctx = canvas.getContext('2d');
@@ -13015,10 +13175,10 @@ function takeAttach(att, userMessage) {
     });
     savePhotos();
   }
-  const media = (Array.isArray(att.media) ? att.media : []).filter(m => isObj(m) && (m.kind === 'audio' || m.kind === 'video') && typeof m.text === 'string' && m.text.trim()).slice(0, 2)
+  const media = (Array.isArray(att.media) ? att.media : []).filter(m => isObj(m) && (m.kind === 'audio' || m.kind === 'video') && typeof m.text === 'string' && m.text.trim())
     .map(m => ({ kind: m.kind, name: txt(m.name) || (m.kind === 'video' ? '영상' : '음악'), seconds: Math.max(0, Math.round(Number(m.seconds) || 0)), size: Math.max(0, Number(m.size) || 0), type: txt(m.type), text: String(m.text) }));
   if (media.length) userMessage.media = media;
-  const docs = (Array.isArray(att.docs) ? att.docs : []).filter(d => isObj(d) && typeof d.text === 'string' && d.text.trim()).slice(0, 2)
+  const docs = (Array.isArray(att.docs) ? att.docs : []).filter(d => isObj(d) && typeof d.text === 'string' && d.text.trim())
     .map(d => ({ name: txt(d.name) || '글 파일', size: Math.max(0, Number(d.size) || 0), type: txt(d.type) || 'text/plain', text: String(d.text).slice(0, 100100) }));   // 붙일 때 100000자까지 줄여 온다 (아래 DOC_TEXT_MAX) + 줄임 안내 한 줄
   if (docs.length) userMessage.docs = docs;
 }
@@ -13064,7 +13224,7 @@ async function call(path, init, opts) {
   if (server) headers['X-Maker-Client'] = makerClient();
   if (server && pickedAccount()) headers['X-Maker-Account'] = pickedAccount();
   if (server && opts && opts.requestId) headers['X-Request-Id'] = opts.requestId;
-  if (init && init.body) headers['Content-Type'] = 'application/json';
+  if (init && init.body) headers['Content-Type'] = (opts && opts.type) || 'application/json';
   if (!server) {
     const res = await fetch(`${HELPER}${path}`, Object.assign({}, init, { headers }));
     const data = await res.json().catch(() => ({}));
@@ -13414,9 +13574,9 @@ function shotNotes(part) {
   part.shots.forEach((shot, index) => {
     const len = shot.to - shot.from;
     if (len < 3 - 0.01 || len > 6 + 0.01) out.push(`${part.no}편 샷 ${index + 1}: 길이가 ${len}초예요 (기본안은 한 샷 3~6초 — 원하신 길이면 그대로 둬도 돼요)`);
-    const room = Math.round(shot.to) - Math.round(shot.from) - (index === part.shots.length - 1 ? 1 : 0);
+    const room = Math.round(shot.to) - Math.round(shot.from);
     const letters = shot.says.reduce((n, line) => n + line.text.replace(/[^가-힣A-Za-z0-9]/g, '').length, 0);
-    if (shot.says.length && room < shot.says.length) out.push(`${part.no}편 샷 ${index + 1}: ${len}초에 대사가 ${shot.says.length}줄이에요 — 목소리 교체(8단계)를 하려면 한 줄에 1초 이상이 필요해요${index === part.shots.length - 1 ? ' (편의 마지막 1초는 끝맺음)' : ''}`);
+    if (shot.says.length && room < shot.says.length) out.push(`${part.no}편 샷 ${index + 1}: ${len}초에 대사가 ${shot.says.length}줄이에요 — 목소리 교체(8단계)를 하려면 한 줄에 1초 이상이 필요해요`);
     else if (shot.says.length && letters > room * 7) out.push(`${part.no}편 샷 ${index + 1}: ${len}초에 대사가 ${letters}자예요 — 1초에 7자를 넘으면 급하게 들릴 수 있어요`);
   });
   return out;
@@ -13430,7 +13590,7 @@ function storyIssues() {
   if (work.brief.total && work.parts.length === count && sum !== work.brief.total) out.push(`편 길이를 더하면 ${sum}초인데 정한 전체 길이는 ${work.brief.total}초예요`);
   work.parts.forEach(part => part.uses.forEach(name => { if (!work.mats.some(m => m.name === name)) out.push(`${part.no}편에 나오는 「${name}」이(가) 재료 목록에 없어요`); }));
   /* 영상 한 편에 붙이는 그림은 8장까지 — 도구 한계 (둘째 편부터는 앞 편 마지막 장면이 한 자리를 쓴다) */
-  work.parts.forEach((part, index) => { const room = MAX_ATTACH - (index ? 1 : 0), n = usedMats(part).length; if (n > room) out.push(`${part.no}편에 나오는 재료가 ${n}개예요 — 한 편에 ${room}개까지라, 그 편에 꼭 나오는 것만 남겨 주세요`); });
+  work.parts.forEach((part, index) => { const room = maxAttach() - (index ? 1 : 0), n = usedMats(part).length; if (n > room) out.push(`${part.no}편에 나오는 재료가 ${n}개예요 — 한 편에 ${room}개까지라, 그 편에 꼭 나오는 것만 남겨 주세요`); });
   return out;
 }
 function storyNotes() {
@@ -13497,10 +13657,14 @@ function videoWhy() {
 }
 /* ---------- 목소리 교체 (8단계) ----------
    합격된 편의 대사를 인물별로 정한 목소리로 다시 입힌다 (팀 영상 서버의 /voice/* — Seed Audio 1.5 가 영상을 보고 입 모양에 맞춘다).
-   새 소리에는 목소리만 담는다 (효과음·배경음악 없음). 원본 영상은 그대로 남는다.
+   새 소리에 무엇을 담을지는 고른다 (목소리만 · 효과음과 주변 소리까지 · 배경 음악까지). 원본 영상은 그대로 남는다.
+   🎧 목소리 견본: 인물마다 목소리만 짧게 만들어 들어 보고 정하면, 편마다 그 소리를 붙인다 — 공식 문법 「이름 (@Audio N, 지문): "대사"」
+   (docs.byteplus.com Seed Audio 1.5: 영상 1개 + 목소리 견본 6개까지, 견본 하나 2~30초). 글로만 설명하면 편마다 목소리가 조금씩 달라진다.
    대사 글자는 이야기(2단계)의 원문을 코드가 끼운다 — AI 는 줄 번호로 연기 지문만 쓴다.
    목소리 고르기 · 숫자 풀어 쓰기 · 형식 점검표는 「🎙 목소리 변경」 스크립트가 내놓은 것(window.SeedanceVoiceKit)을 쓴다. 없으면 이 단계만 쉰다 */
 const NARRATOR = '내레이션';
+const SOUND_MODES = { voice: '목소리만', fx: '목소리 + 효과음·주변 소리', all: '목소리 + 효과음·주변 소리 + 배경 음악' };
+const MAX_SAMPLES = 6;                       // Seed Audio 1.5 공식 한도 — 영상과 함께 붙이는 소리
 const kit = () => { const k = window.SeedanceVoiceKit; return isObj(k) && Array.isArray(k.VOICES) && ['check', 'voiceText', 'guessVoice', 'koreanNumbers'].every(name => typeof k[name] === 'function') ? k : null; };
 const lineWho = line => String(line.who || '').replace(/[\[\]()"“”:：]/g, '').trim() || NARRATOR;   // 이름의 괄호·따옴표는 프롬프트 형식을 깨뜨린다
 function dubSpeakers(parts) { const names = []; parts.forEach(part => partLines(part).forEach(line => { const who = lineWho(line); if (!names.includes(who)) names.push(who); })); return names; }
@@ -13528,6 +13692,24 @@ function voiceFor(name) {
   const guess = k.guessVoice(mat ? `${mat.look} ${mat.voice || ''}` : '');
   return { k: guess, text: fit(k.voiceText(guess)) };
 }
+/* 🎧 목소리 견본 — 그 목소리 글로 만든 것이 아니면(글을 바꿨으면) 쓰지 않는다 */
+function sampleOf(name) { const s = work.samples[name]; return isObj(s) && s.id && s.sig === voiceFor(name).text ? s : null; }
+/* 그 편에 붙이는 견본 — 들어 보고 정한 것만, 나오는 차례로 (차례 = @Audio 번호) */
+const partSamples = part => dubSpeakers([part]).map(name => ({ name, s: sampleOf(name) })).filter(x => x.s && x.s.ok === true).slice(0, MAX_SAMPLES);
+/* 견본으로 읽을 말 = 그 인물의 대사 그대로 (20초쯤). 너무 짧으면 2초가 안 되므로 되풀이한다 */
+function sampleLine(name) {
+  const said = work.parts.flatMap(partLines).filter(line => lineWho(line) === name).map(line => line.text.replace(/["“”]/g, "'"));
+  const out = [];
+  for (const text of said) { if (out.length && out.join(' ').length + text.length > 110) break; out.push(text); }
+  let text = out.join(' ');
+  while (text && text.length < 24) text = `${text} ${text}`;
+  const k = kit();
+  return k && /[가-힣]/.test(text) ? k.koreanNumbers(text) : text;
+}
+function samplePrompt(name) {
+  return ['Voice sample of one character, clean studio recording. Speak only the dialogue. Do not read character names or instructions aloud. Output speech only: no music, no sound effects, no ambience, no echo or reverb on the voice.',
+    '[Speakers]', `${name}: ${voiceFor(name).text}`, `${name} (in character, natural and lively, medium pace): "${sampleLine(name)}"`].join('\n');
+}
 const dubScriptSig = part => stableJson([part.sec, part.shots]);
 const mm = sec => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
 const span = (a, b) => `${mm(a)}–${mm(b)}`;
@@ -13545,25 +13727,41 @@ function dubBuild(part) {
   const acted = onScreen.length > 0 && !READING.test(`${part.story} ${part.shots.map(shot => shot.what).join(' ')}`);
   const how = !acted ? '' : speakers.includes(NARRATOR) ? ' The on-screen characters act their lines like real people, not a read-aloud; the narrator speaks as narration.' : ' This is acted dialogue between real characters, not a read-aloud and not an announcer.';
   const speak = korean === said.length ? ' Pronounce every Korean syllable clearly and accurately.' : ' Speak every line in the language it is written in, clearly and accurately.';
-  const out = [`${korean === said.length ? 'Korean dubbing' : 'Dubbing'} for the reference video, ${d} seconds.${how} Speak only the dialogue. Do not read character names, timecodes, or instructions aloud. Align every line with the mouth movements of the on-screen speaker in the reference video. Do not add any other voices. Output speech only: no music, no sound effects, no ambience, no echo or reverb on any voice.${speak}`];
+  const mode = SOUND_MODES[work.sound] ? work.sound : 'voice', effects = mode !== 'voice', music = mode === 'all' ? cleanTag(script.music) : '';
+  const samples = partSamples(part), voiceNo = name => samples.findIndex(x => x.name === name) + 1;
+  const only = !effects ? 'Output speech only: no music, no sound effects, no ambience, no echo or reverb on any voice.'
+    : `Together with the voices, create the sound effects and the room ambience of what is visible in the reference video, synchronized with the on-screen action and kept under the voices.${mode === 'all' ? '' : ' No music.'}`;
+  const out = [`${korean === said.length ? 'Korean dubbing' : 'Dubbing'} for the reference video, ${d} seconds.${how} Speak only the dialogue. Do not read character names, timecodes, or instructions aloud. Align every line with the mouth movements of the on-screen speaker in the reference video. Do not add any other voices. ${only}${speak}`];
   out.push('[Speakers]');
   speakers.forEach(name => {
     const arc = cleanTag((script.arcs || {})[name]);
     const voice = voiceFor(name).text;
     if (!/(child's|young adult|middle-aged|elderly)/i.test(voice) || !/\b(male|female)\b/i.test(voice)) notes.push(`「${name}」 목소리 설명에 나이대·성별이 없어요 — 사람 목소리면 넣으면 더 잘 맞아요 (로봇·동물 등은 그대로 둬도 돼요)`);
-    out.push(`${name}: ${name === NARRATOR ? 'the narrator, heard but not seen' : `the on-screen ${name}`}. ${voice}${arc ? ` Emotion through this scene: ${arc}.` : ''}`);
+    out.push(`${name}: ${name === NARRATOR ? 'the narrator, heard but not seen' : `the on-screen ${name}`}. ${voiceNo(name) ? `Same voice as @Audio ${voiceNo(name)}. ` : ''}${voice}${arc ? ` Emotion through this scene: ${arc}.` : ''}`);
   });
   out.push('[Timeline]');
-  out.push(`${span(0, d)} [Background] Dry studio voice recording only, close-miked speech and no noticeable reverb, extremely quiet noise floor, no music and no sound effects at any point.`);
-  const rows = [], endAt = d >= 3 ? d - 1 : d, seen = new Map();
-  const quiet = (s, e, sound) => rows.push({ s, e, text: sound ? `[Pause] Nobody speaks; only this is heard: ${sound.replace(/[.;\s]+$/, '')}.` : '[Pause] nobody speaks, complete silence.' });
+  if (!effects) out.push(`${span(0, d)} [Background] Dry studio voice recording only, close-miked speech and no noticeable reverb, extremely quiet noise floor, no music and no sound effects at any point.`);
+  else {
+    out.push(`${span(0, d)} [Background] ${cleanTag(script.ambience) || 'Natural ambience of the place shown in the reference video'}, low under the voices.`);
+    if (mode === 'all') out.push(`${span(0, d)} [Music] ${music || 'Background music that follows the emotion of the scene'}, kept low whenever someone speaks.`);
+    part.shots.forEach((shot, index) => {
+      const sound = cleanTag((script.effects || {})[index + 1]), s = Math.min(Math.round(shot.from), d), e = Math.min(Math.round(shot.to), d);
+      if (sound && e > s) out.push(`${span(s, e)} [Sound Effect] ${sound}.`);
+    });
+  }
+  /* 끝 1초는 조용히 맺는 것이 기본 — 마지막 대사가 빠듯하면(1초에 6글자를 넘거나 줄이 안 들어가면) 끝까지 쓴다 */
+  const last = part.shots[part.shots.length - 1], lastRoom = last ? d - 1 - Math.round(last.from) : 0;
+  const tight = !!last && last.says.length > 0 && (lastRoom < last.says.length || last.says.reduce((sum, line) => sum + line.text.replace(/[\s.,!?…·]/g, '').length, 0) > lastRoom * 6);
+  const rows = [], endAt = d >= 3 && !tight ? d - 1 : d, seen = new Map();
+  const rest = effects ? 'nobody speaks; the sounds of the scene go on.' : 'nobody speaks, complete silence.';
+  const quiet = (s, e, sound) => rows.push({ s, e, text: sound ? `[Pause] Nobody speaks; ${effects ? 'this is heard over the scene' : 'only this is heard'}: ${sound.replace(/[.;\s]+$/, '')}.` : `[Pause] ${rest}` });
   let cursor = 0, n = 0;
   part.shots.forEach((shot, index) => {
     const s = Math.max(cursor, Math.min(Math.round(shot.from), d)), e = Math.min(Math.round(shot.to), d);
     if (s > cursor) quiet(cursor, s, '');
     const stop = Math.min(e, endAt);
     if (!shot.says.length) { if (stop > s) quiet(s, stop, cleanTag((script.sounds || {})[index + 1])); cursor = Math.max(cursor, s, stop); return; }
-    /* 줄마다 1초를 먼저 주고, 남는 초는 글자 수에 따라 긴 줄부터 나눈다 (편의 마지막 1초는 끝맺음 — 이야기 단계에서 들어가는지 미리 본다) */
+    /* 줄마다 1초를 먼저 주고, 남는 초는 글자 수에 따라 긴 줄부터 나눈다 (이야기 단계에서 들어가는지 미리 본다) */
     const weights = shot.says.map(line => Math.max(4, line.text.length)), total = weights.reduce((a, b) => a + b, 0);
     const spare = Math.max(0, stop - s - shot.says.length);
     const give = weights.map(w => Math.floor(spare * w / total));
@@ -13582,22 +13780,22 @@ function dubBuild(part) {
       if (to <= at) issues.push(`${n}번째 대사가 그 샷의 시간에 들어가지 않아요 — 지문을 다시 써도 그대로예요. 이야기(2단계)에서 그 샷의 대사를 줄이거나 샷을 나눠 주세요`);
       /* 숫자 풀어 쓰기는 한국어 줄에만 — 다른 언어로 쓴 대사는 그대로 (D1) */
       const say = (k && /[가-힣]/.test(line.text) ? k.koreanNumbers(line.text) : line.text).replace(/["“”]/g, "'");
-      rows.push({ s: at, e: to, text: `${who} (${tag || 'missing'}): "${say}"` });
+      rows.push({ s: at, e: to, text: `${who} (${voiceNo(who) ? `@Audio ${voiceNo(who)}, ` : ''}${tag || 'missing'}): "${say}"` });
       at = to;
     });
     cursor = Math.max(cursor, at);
   });
   if (cursor < endAt) quiet(cursor, endAt, '');
   rows.filter(row => row.e > row.s).forEach(row => out.push(`${span(row.s, row.e)} ${row.text}`));
-  out.push(`${span(Math.min(endAt, Math.max(0, d - 1)), d)} [Ending] Everyone stops speaking; complete silence.`);
+  if (endAt < d || !rows.some(row => row.e === d)) out.push(`${span(Math.min(endAt, Math.max(0, d - 1)), d)} [Ending] Everyone stops speaking; ${effects ? 'only the sounds of the scene remain' : 'complete silence'}.`);
   const text = out.join('\n');
   /* 형식 점검표 가운데 화자의 나이대·성별·억양(D9·D1)과 숫자 풀어 쓰기(다른 언어 대사)는 알림으로 — 나머지(시간줄·끝맺음 등)는 형식이라 막는다 */
   if (k) k.check(text, d).filter(row => !row.ok).forEach(row => (/^\[Speakers\]|숫자/.test(row.label) ? notes : issues).push(`형식 점검: ${row.label}`));
   else issues.push('목소리 변경 기능을 불러오지 못해 형식을 점검하지 못했어요');
-  if (text.length > 8000) issues.push('프롬프트가 너무 길어요 (8000자까지)');
+  if (text.length > 10000) issues.push('프롬프트가 너무 길어요 — Seed Audio는 10,000자까지 읽어요');
   return { text, issues, notes: Array.from(new Set(notes)) };
 }
-function dubJobSig(part, text) { const v = work.videos[part.no]; return stableJson([v ? v.id : '', text]); }
+function dubJobSig(part, text) { const v = work.videos[part.no], ids = partSamples(part).map(x => x.s.id); return stableJson([v ? v.id : '', text].concat(ids.length ? [ids] : [])); }
 function dubDone(part) {
   const dub = work.dubs[part.no], job = dub && dub.job;
   if (!job || !job.done) return false;
@@ -13627,6 +13825,10 @@ const DUB_RULES = [
   '9. speakers.arc 는 한 낱말이 아니라 흐름으로 쓴다 (예: irritated and rushed at first, then caught off guard, finally sheepish and warm / bright and showing off, then deflated, then quietly determined). 인물 이름은 받은 그대로 쓴다.',
   '10. lines 는 받은 줄 번호를 하나도 빠뜨리지 않는다.'
 ].join('\n');
+/* 효과음·주변 소리를 함께 만들 때만 덧붙이는 부탁 */
+const soundRules = () => (work.sound !== 'fx' && work.sound !== 'all' ? '' : ['',
+  '[소리] JSON 에 다음도 넣는다: "ambience":"영어 — 이 편의 장소에서 계속 들리는 주변 소리", "effects":[{"shot":1,"sound":"영어 — 그 샷의 화면에서 실제로 나는 소리와 그 동작"}]' + (work.sound === 'all' ? ', "music":"영어 — 이 편의 감정에 맞는 배경 음악의 악기·빠르기·분위기와 바뀌는 곳"' : ''),
+  '- effects 는 샷 글에 보이는 움직임·물건·장소에서 나는 소리만 적는다 (무엇이 어떻게 부딪치고 움직이는지까지). 소리가 날 것이 없는 샷은 뺀다. 사람 말소리는 적지 않는다.'].join('\n'));
 function dubInput(part) {
   const lines = [`[${part.no}편${part.title ? ` · ${part.title}` : ''} · ${part.sec}초]`, part.story ? `줄거리: ${part.story}` : '', part.feeling ? `감정: ${part.feeling}` : '', '', '[인물]'];
   dubSpeakers([part]).forEach(name => { const m = work.mats.find(x => x.name === name); lines.push(`- ${name}${m ? `: ${m.look}${m.voice ? ` / 목소리: ${m.voice}` : ''}` : ''}`); });
@@ -13644,7 +13846,10 @@ function applyDubScript(part, out) {
   (Array.isArray(out.speakers) ? out.speakers : []).filter(isObj).forEach(row => { const name = txt(row.name); if (name) arcs[name] = cleanTag(row.arc); });
   (Array.isArray(out.pauses) ? out.pauses : []).filter(isObj).forEach(row => { const i = Math.round(Number(row.shot)); if (i >= 1 && i <= part.shots.length && !part.shots[i - 1].says.length) sounds[i] = cleanTag(row.sound); });
   const dub = work.dubs[part.no] = isObj(work.dubs[part.no]) ? work.dubs[part.no] : {};
+  const effects = {};
+  (Array.isArray(out.effects) ? out.effects : []).filter(isObj).forEach(row => { const i = Math.round(Number(row.shot)); if (i >= 1 && i <= part.shots.length && cleanTag(row.sound)) effects[i] = cleanTag(row.sound); });
   dub.script = { sig: dubScriptSig(part), tags, ko, arcs, sounds, at: Date.now() };
+  if (work.sound !== 'voice') Object.assign(dub.script, { effects, ambience: cleanTag(out.ambience), music: cleanTag(out.music) });
 }
 async function writeDubs(list) {
   if (busy || AITabs.isBusy() || !list.length) return;
@@ -13658,7 +13863,7 @@ async function writeDubs(list) {
       thinking = `${part.no}편 연기 지문을 쓰고 있어요 (${done + 1}/${list.length})`;
       render(true);
       setAIStatus('loading', `${part.no}편 연기 지문을 쓰고 있습니다... (${done + 1}/${list.length})`);
-      const out = await askJson(credentials, [{ role: 'system', content: DUB_RULES }, { role: 'user', content: dubInput(part) }], note => setAIStatus('loading', note));
+      const out = await askJson(credentials, [{ role: 'system', content: DUB_RULES + soundRules() }, { role: 'user', content: dubInput(part) }], note => setAIStatus('loading', note));
       if (myGen !== talkGen) return;
       applyDubScript(part, out);
       if (dubBuild(part).issues.length) bad++;
@@ -13683,12 +13888,14 @@ async function makeVoice(part) {
     catch (e) { if (passLost(e)) return; throw new Error(`목소리 값을 확인하지 못해 만들지 않았어요: ${String(e.message || e)}`); }
     if (gen !== session || myGen !== talkGen) return;
     if (!(credits > 0)) throw new Error('목소리 값을 확인하지 못해 만들지 않았어요. 잠시 뒤 다시 눌러 주세요.');
-    const body = JSON.stringify({ source: String(v.id), prompt: built.text });
+    const samples = partSamples(part);
+    if (samples.length && !samplesOk()) throw new Error('팀 영상 서버가 목소리 견본을 아직 몰라요. 관리자에게 서버를 새 판으로 올려 달라고 알려 주세요.');
+    const body = JSON.stringify(Object.assign({ source: String(v.id), prompt: built.text }, samples.length ? { samples: samples.map(x => x.s.id) } : {}));
     const keySig = bodySig(body), kind = `voice${part.no}`;
     const sent = readPend(kind);   // 답을 못 받은 채 끝난 요청 (새로고침 · 서버 답 없음) — 같은 내용이면 같은 번호로 다시 보낸다
     const again = !!(work.dubs[part.no] && work.dubs[part.no].job);
     const lost = sent || (again && !work.dubs[part.no].job.done) ? '⚠ 앞서 부탁한 목소리가 아직 만들어지는 중일 수 있어요 — 「🎞 만든 영상」 탭을 먼저 확인해 주세요.\n' : '';
-    if (!window.confirm(`${lost}${part.no}편 목소리를 ${again ? '다시 ' : ''}만들까요?\nSeed Audio 1.5 · ${part.sec}초 · 약 ${credits.toLocaleString('ko-KR')} 크레딧 (실제 값은 조금 다를 수 있어요)\n새 소리에는 목소리만 담겨요 (효과음·배경음악 없음). 원본 영상은 그대로 남아요.`)) { setAIStatus('default', '만들지 않았어요.'); return; }
+    if (!window.confirm(`${lost}${part.no}편 목소리를 ${again ? '다시 ' : ''}만들까요?\nSeed Audio 1.5 · ${part.sec}초 · 약 ${credits.toLocaleString('ko-KR')} 크레딧 (실제 값은 조금 다를 수 있어요)\n담는 소리: ${SOUND_MODES[work.sound] || SOUND_MODES.voice}${samples.length ? `\n목소리 견본: ${samples.map(x => x.name).join(', ')}` : ''}\n원본 영상은 그대로 남아요.`)) { setAIStatus('default', '만들지 않았어요.'); return; }
     if (gen !== session || myGen !== talkGen) return;
     if (dubJobSig(part, dubBuild(part).text) !== sig) throw new Error('확인하는 사이 내용이 바뀌었어요. 다시 눌러 주세요.');
     thinking = `${part.no}편 목소리를 부탁하고 있어요 (원본 영상을 준비하느라 1~2분 걸릴 수 있어요)`; render(true);
@@ -13712,6 +13919,62 @@ async function makeVoice(part) {
     setAIStatus('success', `${part.no}편 목소리를 부탁했어요. 보통 몇 분 걸려요 — 완성되면 이 카드에서 들어 볼 수 있어요.`);
   } catch (e) { const message = String(e.message || e); setState(message, true); setAIStatus('error', message); }
   finally { if (gen === session) busy = false; thinking = ''; render(); if (ready && gen === session) load(); }
+}
+/* 🎧 목소리 견본 만들기 · 들어 보기 (팀 영상 서버의 /voice/sample · /voice/audio) */
+const samplesOk = () => voiceOk() && health.features.includes('voice-samples');
+const sampleUrls = new Map();                // 견본 번호 → 들어 볼 소리 (objectURL)
+async function makeSample(name) {
+  if (busy || AITabs.isBusy() || !samplesOk()) return;
+  const gen = session, myGen = talkGen, sig = voiceFor(name).text, prompt = samplePrompt(name), kind = `sample${bodySig(name)}`;
+  busy = true; thinking = `${name} 목소리 견본 값을 확인하고 있어요`; render(true);
+  try {
+    const credits = Number((await call('/voice/cost', { method: 'POST', body: JSON.stringify({ prompt, sample: true }) })).credits) || 0;
+    if (gen !== session || myGen !== talkGen) return;
+    if (!(credits > 0)) throw new Error('값을 확인하지 못해 만들지 않았어요. 잠시 뒤 다시 눌러 주세요.');
+    if (!window.confirm(`「${name}」 목소리 견본을 만들까요?\nSeed Audio 1.5 · 약 ${credits.toLocaleString('ko-KR')} 크레딧\n들어 보고 정하면 모든 편에 이 목소리를 붙여요.`)) { setAIStatus('default', '만들지 않았어요.'); return; }
+    const body = JSON.stringify({ prompt }), keySig = bodySig(body), sent = readPend(kind);
+    const requestId = sent && sent.sig === keySig ? sent.id : newRequestId();
+    writePend(kind, { sig: keySig, id: requestId });
+    thinking = `${name} 목소리 견본을 부탁하고 있어요`; render(true);
+    let r;
+    try { r = await call('/voice/sample', { method: 'POST', body }, { long: true, requestId }); }
+    catch (e) { if (!(e.unknown || e.code === 'in_progress' || e.code === 'check_first')) writePend(kind, null); throw e; }
+    if (gen !== session) return;
+    writePend(kind, null);
+    if (myGen !== talkGen) return;
+    work.samples[name] = { id: String(r.id), sig, at: Date.now(), ok: false };
+    saveWork();
+    setAIStatus('success', `「${name}」 목소리 견본을 부탁했어요. 1분쯤 뒤 「▶ 들어 보기」를 눌러 주세요.`);
+  } catch (e) { if (gen === session && !passLost(e)) { const message = `목소리 견본을 만들지 못했어요: ${String(e.message || e)}`; setState(message, true); setAIStatus('error', message); } }
+  finally { if (gen === session) busy = false; thinking = ''; render(); }
+}
+async function hearSample(name) {
+  const s = sampleOf(name);
+  if (!s || busy || !viaServer()) return;
+  const gen = session;
+  busy = true; thinking = `${name} 목소리 견본을 받고 있어요`; render(true);
+  try {
+    const now = await call(`/voice/sample?id=${encodeURIComponent(s.id)}`);
+    if (gen !== session) return;
+    if (ACTIVE.includes(now.status)) { setAIStatus('default', '견본을 아직 만드는 중이에요. 조금 뒤 다시 눌러 주세요.'); return; }
+    if (now.status !== 'completed') { delete work.samples[name]; saveWork(); throw new Error('만들기에 실패했어요. 다시 만들어 주세요.'); }
+    const blob = await window.SeedanceHFApi.blob(`/voice/audio?id=${encodeURIComponent(s.id)}`);
+    if (gen !== session) return;
+    sampleUrls.set(s.id, URL.createObjectURL(blob));
+    setAIStatus('success', `「${name}」 목소리를 들어 보고 「✓ 이 목소리로」를 눌러 주세요.`);
+  } catch (e) { if (!passLost(e)) { const message = `목소리 견본을 불러오지 못했어요: ${String(e.message || e)}`; setState(message, true); setAIStatus('error', message); } }
+  finally { if (gen === session) busy = false; thinking = ''; render(); }
+}
+function sampleRow(name, locked) {
+  const s = sampleOf(name), url = s ? sampleUrls.get(s.id) : '', row = el('div', 'sb-row sb-sample');
+  row.style.gridColumn = '1 / -1';
+  row.appendChild(el('span', 'sb-hint', !s ? (work.samples[name] ? '🎧 목소리 글을 바꿔 견본을 다시 만들어야 해요' : '🎧 견본을 정하면 모든 편이 같은 목소리가 돼요') : s.ok ? '🎧 ✓ 이 견본을 모든 편에 붙여요' : '🎧 들어 보고 정해 주세요'));
+  if (url) { const audio = el('audio', ''); audio.controls = true; audio.src = url; audio.setAttribute('aria-label', `${name} 목소리 견본`); row.appendChild(audio); }
+  else if (s) row.appendChild(btn('btn', '▶ 들어 보기', () => hearSample(name), locked));
+  if (s && s.ok) row.appendChild(btn('btn ghost', '정한 것 취소', () => { s.ok = false; saveWork(); render(); }, locked));
+  else if (s) row.appendChild(btn('btn primary', '✓ 이 목소리로', () => { s.ok = true; saveWork(); render(); }, locked || !url));
+  row.appendChild(btn('btn ghost', s ? '견본 다시 만들기' : '🎧 견본 만들기', () => makeSample(name), locked || !samplesOk()));
+  return row;
 }
 /* 목소리 입힌 영상(원본 화면 + 새 목소리)은 서버가 입혀 준다 — 로그인 표시가 있어야 받을 수 있어 fetch 로 받는다 */
 async function loadVoiceVideo(part) {
@@ -13746,7 +14009,7 @@ function voiceTable(locked) {
   const k = kit(), card = el('div', 'sb-card');
   const top = el('div', 'sb-card-top');
   top.appendChild(el('b', '', '🗣 인물별 목소리'));
-  top.appendChild(el('span', '', '한 번 정하면 모든 편에 같은 목소리가 들어가요'));
+  top.appendChild(el('span', '', '목소리 글은 모든 편에 같이 들어가요 · 견본을 정하면 소리까지 같아져요'));
   card.appendChild(top);
   dubSpeakers(work.parts).forEach(name => {
     const now = voiceFor(name), row = el('div', 'sb-voice');
@@ -13765,6 +14028,7 @@ function voiceTable(locked) {
     area.addEventListener('blur', () => setTimeout(render, 0));   // 쓰는 동안 미룬 다시 그리기
     area.addEventListener('change', () => { const text = txt(area.value); if (!text) { delete work.voices[name]; } else work.voices[name] = { k: 'custom', text }; saveWork(); render(); });
     row.appendChild(pick); row.appendChild(area);
+    if (samplesOk() || work.samples[name]) row.appendChild(sampleRow(name, locked));
     if (!seoulOk(name)) { const hint = el('span', 'sb-hint', '서울 억양은 붙이지 않아요 — 목소리 글이나 대사가 다른 억양·언어예요. 원하는 억양·언어를 위 칸에 영어로 적으면 더 잘 맞아요.'); hint.style.gridColumn = '1 / -1'; row.appendChild(hint); }
     card.appendChild(row);
   });
@@ -13966,7 +14230,7 @@ function assemblePrompt(part, out, writeLang) {
     const w = who(m);
     attach.push({ label: `${m.name} (${KIND_KO[m.kind]})`, line: n => `${w.name}的外貌参考@图片${n}，只参考外貌，不参考原图的姿势、构图和纯色背景。` });
   });
-  if (attach.length > MAX_ATTACH) issues.push(`붙일 그림이 ${attach.length}장이에요 — 한 편에 ${MAX_ATTACH}장까지라, 이 편에 나오는 재료를 줄여 주세요`);
+  if (attach.length > maxAttach()) issues.push(`붙일 그림이 ${attach.length}장이에요 — 한 편에 ${maxAttach()}장까지라, 이 편에 나오는 재료를 줄여 주세요`);
   const shots = (Array.isArray(out.shots) ? out.shots : []).filter(isObj).map((shot, i) => ({
     from: part.shots[i] ? part.shots[i].from : Number(shot.from), to: part.shots[i] ? part.shots[i].to : Number(shot.to), given: [Number(shot.from), Number(shot.to)], cut: cutText(shot.cut), text: String(shot.text == null ? '' : shot.text).replace(/\s+/g, ' ').trim()
   }));
@@ -13998,7 +14262,7 @@ function assemblePrompt(part, out, writeLang) {
   body = braceSfx(body);
   const sfx = braceSfx(clause(txt(out.sfx))), music = clause(txt(out.music));
   const scene = clause(txt(out.scene)), aesthetic = clause(txt(out.aesthetic));
-  const shown = attach.slice(0, MAX_ATTACH);
+  const shown = attach.slice(0, maxAttach());
   /* 장소 재료는 主体 가 아니라 场景 으로 — 장면 글에 이미 있는 말은 다시 쓰지 않는다 (2026-12-15 3회차 채점 9) // 원문: p1:80 场景 · p1:81 主体 */
   const cast = usedMats(part).filter(m => m.kind !== 'place').map(m => { const w = who(m); return `${w.name}：${clause(w.look)}`; });
   const sceneKey = x => String(x || '').replace(/[\s\p{P}]/gu, '');
@@ -14089,7 +14353,7 @@ function assemblePromptEn(part, out) {
     const w = who(m);
     attach.push({ label: `${m.name} (${KIND_KO[m.kind]})`, line: n => `@Image${n}: the appearance of ${w.name}. Use only the appearance; do not take the pose, composition or plain background from this image.` });
   });
-  if (attach.length > MAX_ATTACH) issues.push(`붙일 그림이 ${attach.length}장이에요 — 한 편에 ${MAX_ATTACH}장까지라, 이 편에 나오는 재료를 줄여 주세요`);
+  if (attach.length > maxAttach()) issues.push(`붙일 그림이 ${attach.length}장이에요 — 한 편에 ${maxAttach()}장까지라, 이 편에 나오는 재료를 줄여 주세요`);
   const shots = (Array.isArray(out.shots) ? out.shots : []).filter(isObj).map((shot, i) => ({
     from: part.shots[i] ? part.shots[i].from : Number(shot.from), to: part.shots[i] ? part.shots[i].to : Number(shot.to), given: [Number(shot.from), Number(shot.to)],
     cut: txt(shot.cut).replace(/[()[\]{}]/g, '').replace(/[.\s]+$/, ''), text: String(shot.text == null ? '' : shot.text).replace(/\s+/g, ' ').trim()
@@ -14133,7 +14397,7 @@ function assemblePromptEn(part, out) {
   const lang = clause(txt(out.lang)) || (lines.every(line => /[가-힣]/.test(line.text)) ? 'Korean' : 'the language the lines are written in');
   const sfx = braceSfx(rename(clause(txt(out.sfx)))), music = clause(txt(out.music));
   const scene = rename(clause(txt(out.scene))), aesthetic = clause(txt(out.aesthetic));
-  const shown = attach.slice(0, MAX_ATTACH);
+  const shown = attach.slice(0, maxAttach());
   const cast = usedMats(part).filter(m => m.kind !== 'place').map(m => { const w = who(m); return `${cap(w.name)}: ${decap(clause(w.look))}`; });
   /* 장소 재료는 Scene 으로 — 장면 글에 이미 있는 말은 다시 쓰지 않는다. 앞 조각에 딸린 말(with … · and …)은 앞 조각이 남을 때만 */
   const placeBits = usedMats(part).filter(m => m.kind === 'place').flatMap(m => {
@@ -14469,13 +14733,22 @@ function drawStage(locked) {
       box.appendChild(card);
     });
   } else if (view === 8) {
-    head.appendChild(el('span', '', '합격된 편의 대사를 인물별로 정한 목소리로 다시 입혀요 — 새 소리에는 목소리만 담겨요'));
+    head.appendChild(el('span', '', '합격된 편의 대사를 인물별로 정한 목소리로 다시 입혀요'));
     if (!kit()) { box.appendChild(el('p', 'sb-issues sb-pad', voiceWhy())); return; }
     if (!voiceOk()) box.appendChild(el('p', 'sb-issues sb-pad', voiceWhy()));
     const talking = work.parts.filter(part => partLines(part).length);
     if (talking.length) {
       box.appendChild(voiceTable(locked));
       const todo = talking.filter(part => { const dub = work.dubs[part.no]; return !(dub && dub.script && dub.script.sig === dubScriptSig(part)) || dubBuild(part).issues.length > 0; });
+      const mix = el('div', 'sb-row'), soundPick = el('select', 'sb-select');
+      mix.appendChild(el('span', 'sb-hint', '🔊 새 소리에 담을 것'));
+      soundPick.setAttribute('aria-label', '새 소리에 담을 것');
+      Object.entries(SOUND_MODES).forEach(([id, label]) => { const o = el('option', '', label); o.value = id; soundPick.appendChild(o); });
+      soundPick.value = work.sound; soundPick.disabled = locked;
+      soundPick.addEventListener('change', () => { work.sound = soundPick.value; saveWork(); render(); });
+      mix.appendChild(soundPick);
+      if (work.sound !== 'voice' && talking.some(part => { const dub = work.dubs[part.no]; return dub && dub.script && !dub.script.effects; })) mix.appendChild(el('span', 'sb-hint', '「✍ 지문 다시 쓰기」를 누르면 샷마다 날 소리까지 적어요'));
+      box.appendChild(mix);
       const row = el('div', 'sb-row');
       row.appendChild(btn('btn primary', todo.length ? `✍ 연기 지문 쓰기 (${todo.length}편)` : '✍ 연기 지문 모두 다시 쓰기', () => writeDubs(todo.length ? todo : talking), locked));
       row.appendChild(el('span', 'sb-hint', '지문 쓰기는 크레딧이 들지 않아요 · 목소리 값은 만들기 전에 보여 드려요'));
@@ -14483,19 +14756,13 @@ function drawStage(locked) {
     }
     work.parts.forEach(part => box.appendChild(dubCard(part, locked)));
     box.appendChild(el('p', stepOk(8) ? 'sb-done' : 'sb-hint', stepOk(8)
-      ? '✓ 모든 편의 새 목소리를 확인했어요. 목소리 입힌 영상은 「🎞 만든 영상」 탭의 「🎙 목소리 변경본」 카드에서 내려받을 수 있어요. 효과음·배경음악은 원본 영상의 소리를 참고해 9단계(소리·편집)에서 얹어요.'
-      : '새 목소리는 원본 소리를 통째로 바꿔요 (목소리만 남아요). 원본 영상은 「🎞 만든 영상」에 그대로 있어요 — 효과음·배경음악은 9단계(소리·편집)에서 얹어요.'));
+      ? '✓ 모든 편의 새 목소리를 확인했어요. 목소리 입힌 영상은 「🎞 만든 영상」 탭의 「🎙 목소리 변경본」 카드에서 내려받을 수 있어요. 담지 않은 소리는 9단계(소리·편집)에서 얹어요.'
+      : '새 소리는 원본 소리를 통째로 바꿔요 (위에서 고른 것만 남아요). 원본 영상은 「🎞 만든 영상」에 그대로 있어요 — 담지 않은 소리는 9단계(소리·편집)에서 얹어요.'));
   } else {
     const test = view === 6;
     head.appendChild(el('span', '', test ? '한 편만 먼저 만들어 방향을 확인해요 — 영상에는 재료 그림만 붙여요' : '앞 편의 마지막 장면에 이어 편마다 만들고, 편마다 합격을 눌러요'));
     const row = el('div', 'sb-row');
-    row.appendChild(el('span', 'sb-hint', 'Happy Wan · 해상도'));
-    const pick = el('select', 'sb-select');
-    pick.setAttribute('aria-label', '영상 해상도');
-    VIDEO_RES.forEach(value => { const o = el('option', '', value); o.value = value; pick.appendChild(o); });
-    pick.value = work.res; pick.disabled = locked;
-    pick.addEventListener('change', () => { if (VIDEO_RES.includes(pick.value)) { work.res = pick.value; saveWork(); render(); } });
-    row.appendChild(pick);
+    row.appendChild(el('span', 'sb-hint', `Happy Wan · ${VIDEO_RES}`));
     row.appendChild(el('span', 'sb-hint', '값은 만들기 전에 보여 드려요 · 한 편에 보통 10~20분'));
     box.appendChild(row);
     if (ready && !videoOk()) box.appendChild(el('p', 'sb-issues sb-pad', videoWhy()));
@@ -14835,7 +15102,7 @@ async function screenPics() {
 async function matImages(part, max) {
   const picked = [];
   for (const m of usedMats(part)) {
-    if (picked.length >= (max || MAX_REFS)) break;
+    if (picked.length >= (max || maxRefs())) break;
     const data = await matData(m);
     if (data) picked.push({ m, data });
   }
@@ -14845,8 +15112,8 @@ function drawBoards(list) {
   const picks = new Map();
   return drawJobs('콘티', list.map(part => ({
     label: `${part.no}편 콘티`, aspect: sheetLayout(Math.max(1, part.shots.length), work.brief.ratio).sheet,
-    /* 구도 사진이 있으면 맨 앞에 붙이고 재료 그림은 3장까지 (한 장에 4장까지) */
-    images: async () => { const lay = layoutOf(part); const got = await matImages(part, lay ? MAX_REFS - 1 : MAX_REFS); picks.set(part.no, got.map(x => x.m)); return (lay ? [lay.data] : []).concat(got.map(x => x.data)); },
+    /* 구도 사진이 있으면 맨 앞에 붙인다 (그만큼 재료 그림 자리가 하나 준다) */
+    images: async () => { const lay = layoutOf(part); const got = await matImages(part, lay ? maxRefs() - 1 : maxRefs()); picks.set(part.no, got.map(x => x.m)); return (lay ? [lay.data] : []).concat(got.map(x => x.data)); },
     prompt: () => sheetPrompt(part, sheetLayout(Math.max(1, part.shots.length), work.brief.ratio), picks.get(part.no) || [], !!layoutOf(part)),
     done(id) { work.boards[part.no] = { id, at: Date.now(), sig: boardSig(part), url: '' }; }
   })));
@@ -14901,16 +15168,22 @@ async function attachImages(part) {
   }
   return out;
 }
+/* 큰 파일은 먼저 올리고 번호로 · 참고 소리 (둘 다 독립 스크립트 — 없으면 예전처럼 글에 담아 보낸다) */
+const sendBody = (fields, post) => (window.SeedanceUpload ? window.SeedanceUpload.send(fields, { call, features: viaServer() && health && Array.isArray(health.features) ? health.features : [], say: what => setAIStatus('loading', what) }, post) : post(JSON.stringify(fields), false));
+const boardAudios = () => { try { const ra = window.SeedanceRefAudios; return ra && ra.board.count() ? ra.board : null; } catch (e) { return null; } };
 /* 영상 한 편 부탁하기 → 작업 번호 (기다리는 동안 로그아웃·다시 로그인했으면 null) */
 async function submitVideo(fields, no, key) {
-  const body = JSON.stringify(fields);
   const server = viaServer();
   const gen = session;
   const sig = bodySig(key);   // 같은 요청인가는 내용의 서명으로 본다 — 다시 뽑은 마지막 장면은 바이트가 조금 달라질 수 있다
   const reused = server && !!pendingVideo && pendingVideo.sig === sig;
-  const requestId = server ? (reused ? pendingVideo.id : newRequestId()) : '';
+  let requestId = server ? (reused ? pendingVideo.id : newRequestId()) : '';
   try {
-    const r = await call('/generate', { method: 'POST', body }, { long: true, requestId });
+    const r = await sendBody(fields, (body, again) => {
+      if (gen !== session) throw new Error('멈췄어요.');   // 올리는 동안 로그아웃했으면 보내지 않는다
+      if (again && server) requestId = newRequestId();
+      return call('/generate', { method: 'POST', body }, { long: true, requestId });
+    });
     if (gen !== session) return null;
     pendingVideo = null; writePend('video', null);
     try {
@@ -14947,23 +15220,32 @@ async function makeVideo(part) {
     if (attach.length !== (pr.attach || []).length) throw new Error('붙일 그림 수가 프롬프트와 달라요. 5단계에서 프롬프트를 다시 써 주세요.');
     const fields = { model: VIDEO_MODEL, prompt: pr.text, duration: part.sec, aspect_ratio: work.brief.ratio, resolution: work.res, generate_audio: true, draft: false, images: attach.map(item => item.data), frames: false };
     /* 참고 영상: 그 편 글에 @视频 줄이 있을 때만 파일을 담는다 (번호 · 한도 점검은 대화 탭과 같은 코드) */
-    const reels = refNeed(pr.text) > 0 ? await refStore().board.payload(pr.text, { prevSeconds: 0, part: part.no }) : { text: pr.text, videos: [] };
+    const reels = refNeed(pr.text) > 0 ? await refStore().board.payload(pr.text, { prevSeconds: 0, part: part.no, blobs: !!window.SeedanceUpload }) : { text: pr.text, videos: [] };
     if (gen !== session || myTalk !== talkGen) return;
     if (reels.videos.length) { fields.prompt = reels.text; fields.refVideos = reels.videos; }
+    const tunes = boardAudios(), tuneSig = tunes ? tunes.sig() : [];
+    if (tunes) {
+      if (!window.SeedanceRefAudios.knows()) throw new Error('지금 연결된 곳은 참고 소리를 아직 받지 못해요 — 참고 소리를 빼고 만들어 주세요.');
+      const r = await tunes.payload(fields.prompt, 0);
+      if (gen !== session || myTalk !== talkGen) return;
+      fields.prompt = r.text;
+      fields.refAudios = r.audios;
+    }
     let credits = NaN;
     try {
       const q = new URLSearchParams({ model: VIDEO_MODEL, duration: String(part.sec), aspect_ratio: work.brief.ratio, resolution: work.res, generate_audio: 'true', images: String(attach.length) });
       if (reels.videos.length) q.set('videos', String(reels.videos.length));
+      if (fields.refAudios) q.set('audios', String(fields.refAudios.length));
       credits = Number((await call(`/cost?${q}`)).credits);
     } catch (e) { if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none)); }
     if (gen !== session || myTalk !== talkGen) return;
     if (!(credits > 0)) throw new Error('영상 값을 확인하지 못해 만들지 않았어요. 잠시 뒤 다시 눌러 주세요.');
     const lost = again && !work.videos[part.no].url ? '⚠ 앞서 부탁한 영상이 아직 만들어지는 중일 수 있어요 — 「🎞 만든 영상」 탭을 먼저 확인해 주세요.\n' : '';
-    const ask = `${lost}${part.no}편 영상을 ${again ? '다시 ' : ''}만들까요?\nHappy Wan · ${part.sec}초 · ${work.brief.ratio} · ${work.res}\n붙이는 그림 ${attach.length}장: ${attach.map((item, i) => `${imageTag(pr.text, i + 1)} ${item.label}`).join(', ')}\n${reels.videos.length ? `참고 영상 ${reels.videos.length}개 (${videoTag(pr.text, 1)}${reels.videos.length > 1 ? `~${videoTag(pr.text, reels.videos.length)}` : ''})\n` : ''}약 ${credits.toLocaleString('ko-KR')} 크레딧 · 보통 10~20분 걸려요.`;
+    const ask = `${lost}${part.no}편 영상을 ${again ? '다시 ' : ''}만들까요?\nHappy Wan · ${part.sec}초 · ${work.brief.ratio} · ${work.res}\n${fields.refAudios ? `참고 소리 ${fields.refAudios.length}개\n` : ''}붙이는 그림 ${attach.length}장: ${attach.map((item, i) => `${imageTag(pr.text, i + 1)} ${item.label}`).join(', ')}\n${reels.videos.length ? `참고 영상 ${reels.videos.length}개 (${videoTag(pr.text, 1)}${reels.videos.length > 1 ? `~${videoTag(pr.text, reels.videos.length)}` : ''})\n` : ''}약 ${credits.toLocaleString('ko-KR')} 크레딧 · 보통 10~20분 걸려요.`;
     if (!window.confirm(ask)) { declined = true; return; }
     if (sig !== videoSig(part)) throw new Error('확인하는 사이 내용이 바뀌었어요. 다시 눌러 주세요.');
     setAIStatus('loading', `${part.no}편 영상 만들기를 부탁하고 있습니다...`);
-    const id = await submitVideo(fields, part.no, stableJson([part.no, sig, work.res]));
+    const id = await submitVideo(fields, part.no, stableJson([part.no, sig, work.res].concat(tuneSig.length ? [tuneSig] : [])));
     if (!id || myTalk !== talkGen) { setAIStatus('default', '로그인 상태가 바뀌어 만들기를 멈췄어요.'); return; }
     work.videos[part.no] = { id, at: Date.now(), sig, url: '', pass: false };
     made = true;
@@ -15368,7 +15650,7 @@ async function send(presetText) {
   await runAIJob(async () => {
     setAIStatus('loading', '콘티 도우미가 생각하며 답하고 있습니다...');
     const sees = credentials.model === VISION();
-    const seen = sees && work.step >= 3 ? await screenPics() : [];
+    const seen = sees && work.step >= 3 ? (await screenPics()).slice(0, Math.max(0, PHOTO_MAX - photoCount())) : [];
     if (myGen !== talkGen) return;
     const sent = apiMessages(sees, seen);
     const onNote = note => { thinking = '답을 쓰고 있어요'; render(true); setAIStatus('loading', note); };
@@ -15556,10 +15838,13 @@ $('sbResetBtn').addEventListener('click', () => {
 function boardShown() { const panel = $('aiPanelBoard'); return !!panel && !panel.hidden; }
 /* 「🎬 참고 영상」 칸 — 같은 칸 하나를 다시 붙인다 (그리는 일은 참고 영상 스크립트가). 스크립트가 없으면 빈 칸으로 숨는다 */
 const refHost = (() => { const d = el('div', 'rv-box sb-rv'); d.id = 'sbRvBox'; d.hidden = true; return d; })();
+const soundHost = (() => { const d = el('div', 'rv-box sb-rv'); d.id = 'sbRaBox'; d.hidden = true; return d; })();   // 🎵 참고 소리
 function refBox(box) {
   box.appendChild(refHost);
   const rv = refStore();
   try { if (rv) rv.board.render(); } catch (e) { refHost.hidden = true; }
+  box.appendChild(soundHost);
+  try { if (window.SeedanceRefAudios) window.SeedanceRefAudios.board.render(); } catch (e) { soundHost.hidden = true; }
 }
 /* 참고 영상을 붙이거나 쓰임을 바꾸면 써 둔 프롬프트의 @视频 줄만 바꾼다 (AI 로 다시 쓰지 않는다 · 손으로 고친 다른 곳은 그대로).
    글이 바뀌면 그 글로 만든 영상은 「내용이 바뀜」이 된다 (videoSig) */
@@ -15610,7 +15895,7 @@ if (window.SeedanceTestPollMs) window.__sbTest = {
     work.voices = isObj(work.voices) ? work.voices : {}; work.dubs = isObj(work.dubs) ? work.dubs : {};
     saveWork(); render();
   },
-  get: () => work, photos: () => photos, savePhotos, loadPhotosBig, matRefs, matData, attachImages, stepOk, videoSig, dubBuild, dubInput, applyDubScript, dubJobSig, dubRules: () => DUB_RULES, lastFrame, frames: frameCache, storyIssues, shotIssues, storyNotes, shotNotes, voiceFor, assemblePrompt, matPrompt, sheetPrompt, writerInput, rules: () => RULES, apiMessages
+  get: () => work, photos: () => photos, savePhotos, loadPhotosBig, matRefs, matData, attachImages, stepOk, videoSig, dubBuild, dubScriptSig, dubInput, applyDubScript, dubJobSig, dubRules: () => DUB_RULES, lastFrame, frames: frameCache, storyIssues, shotIssues, storyNotes, shotNotes, voiceFor, assemblePrompt, matPrompt, sheetPrompt, writerInput, rules: () => RULES, apiMessages
 };
 
 loadWork();
@@ -15633,7 +15918,7 @@ AITabs.register({
 <script>
 (() => {
 /* 콘티 대화에 붙일 파일을 받아 두는 칸. 보내기를 누르면 콘티 탭이 take()로 가져가 말풍선에 붙인다.
-   · 사진(JPG·PNG·WebP·GIF) — 긴 변 1280의 JPEG로 줄여 둔다. AI가 보고, 재료 그림의 참고 사진으로도 쓴다
+   · 사진(JPG·PNG·WebP·GIF) — 긴 변 2048(많으면 1280)의 JPEG로 줄여 둔다. AI가 보고, 재료 그림의 참고 사진으로도 쓴다
    · 영상·음악 — 자유대화와 같이 SeedanceMedia(Gemini)가 보고 듣고 적은 글로 바꿔 둔다 (파일은 보내지 않는다)
    · 글 파일(.txt·.md·.srt·.vtt) — 대본·가사. 내용을 그대로 AI에 넘긴다
    대화 기록에는 콘티 탭이 이름·크기·종류만 넘긴다 */
@@ -15641,9 +15926,7 @@ try {
   const $ = id => document.getElementById(id);
   const panel = $('aiPanelBoard'), btn = $('sbChatAttachBtn'), input = $('sbChatFile'), list = $('sbAttachList'), chat = $('sbChatInput');
   if (!panel || !btn || !input || !list) return;
-  const PER_MSG = { photos: 4, media: 2, docs: 2 };
-  const IMAGE_SIDE = 1280;
-  const IMAGE_FILE_MAX = 20 * 1024 * 1024;
+  const sideFor = count => (count < 24 ? 2048 : 1280);   // 많이 붙이면 한 장을 조금 작게 (브라우저 메모리)
   const DOC_FILE_MAX = 1024 * 1024;
   const DOC_TEXT_MAX = 100000;   // 모델은 더 읽지만, 대화와 함께 브라우저 저장 공간(약 5MB)에 남으므로 여기까지
   const DOC_RE = /\.(txt|md|markdown|srt|vtt)$/i;
@@ -15655,7 +15938,7 @@ try {
   const kb = size => (size >= 1048576 ? `${(size / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(size / 1024))}KB`);
   const board = () => window.SeedanceBoard || {};
   const photoBase = () => { try { return Number(board().photoCount()) || 0; } catch (e) { return 0; } };
-  const photoMax = () => Number(board().photoMax) || 8;
+  const photoMax = () => Number(board().photoMax) || 600;
   const isDoc = file => DOC_RE.test(file.name || '') || /^text\/(plain|markdown)$/.test(file.type || '');
   const isImage = file => /^image\/(jpeg|png|webp|gif)$/.test(file.type || '');
   const mediaKind = file => { try { return window.SeedanceMedia ? window.SeedanceMedia.kindOf(file) : ''; } catch (e) { return ''; } };
@@ -15666,7 +15949,7 @@ try {
       const img = new Image();
       img.onload = () => {
         try {
-          const scale = Math.min(1, IMAGE_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+          const scale = Math.min(1, sideFor(photoBase() + pending.photos.length) / Math.max(img.naturalWidth, img.naturalHeight));
           const canvas = document.createElement('canvas');
           canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
           canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -15734,13 +16017,10 @@ try {
     try {
       for (const file of files) {
         if (isImage(file)) {
-          if (pending.photos.length >= PER_MSG.photos) { skipped.push(`${file.name}(사진은 한 번에 ${PER_MSG.photos}장까지)`); continue; }
           if (photoBase() + pending.photos.length >= photoMax()) { skipped.push(`${file.name}(사진은 대화 전체에 ${photoMax()}장까지)`); continue; }
-          if (file.size > IMAGE_FILE_MAX) { skipped.push(`${file.name}(20MB 넘음)`); continue; }
           try { pending.photos.push({ name: String(file.name || '사진').slice(0, 120), size: file.size, type: file.type, data: await shrink(file) }); added++; }
           catch (e) { skipped.push(`${file.name}(읽지 못함)`); }
         } else if (isDoc(file)) {
-          if (pending.docs.length >= PER_MSG.docs) { skipped.push(`${file.name}(글 파일은 한 번에 ${PER_MSG.docs}개까지)`); continue; }
           if (file.size > DOC_FILE_MAX) { skipped.push(`${file.name}(글 파일은 1MB까지)`); continue; }
           try {
             const text = await readDoc(file);
@@ -15754,7 +16034,6 @@ try {
     } finally { reading = false; }
     /* 영상·음악은 Gemini가 읽는다 — 하나씩 읽고 이름·크기·종류를 곁들여 둔다 */
     for (const file of media) {
-      if (pending.media.length >= PER_MSG.media) { skipped.push(`${file.name}(영상·음악은 한 번에 ${PER_MSG.media}개까지)`); continue; }
       let why = '';
       try { why = window.SeedanceMedia.unavailable(); } catch (e) { why = '영상·음악 첨부 기능을 불러오지 못했어요.'; }
       if (why) { skipped.push(`${file.name}(${why})`); continue; }
@@ -15779,7 +16058,7 @@ try {
     /* 보내지 못했으면 되돌린다 (그사이 넣은 것 앞에) */
     restore(att) {
       if (!att || typeof att !== 'object') return;
-      ['photos', 'media', 'docs'].forEach(key => { pending[key] = (Array.isArray(att[key]) ? att[key] : []).concat(pending[key]).slice(0, PER_MSG[key]); });
+      ['photos', 'media', 'docs'].forEach(key => { pending[key] = (Array.isArray(att[key]) ? att[key] : []).concat(pending[key]); });
       render();
     },
     clear() { pending = { photos: [], media: [], docs: [] }; render(); },
@@ -15894,7 +16173,7 @@ const MU_AXIS = new Map(MU_AXES.map(axis => [axis.id, axis]));
 const MU_SLOT_MAX = 60;   // 칸 하나의 글자 수 (넘으면 쉼표 앞에서 자른다) — 스타일 칸 15개가 이어져도 수노 스타일 1000자 안에 들게
 /* 빼는 소리 칸은 스타일에 들어가지 않고 따로 negativeTags(1000자)로 가서 60자에 묶을 까닭이 없다 — 뺄 소리를 여러 개 적게 200자.
    (2026-12-04 「KONG KONG」에서 60자에 걸려 「childish sing-song」이 조용히 잘렸다) */
-const MU_EXCLUDE_MAX = 200;
+const MU_EXCLUDE_MAX = 1000;   // 수노 negativeTags 공식 한도
 const MU_SLOTS = Object.freeze([
   /* 2026-12-15 자유 기획 결정 D10·D11: 장르·분위기·템포·악기는 비어도 만들 수 있다(required 없음). 예시는 한국 쪽에 쏠리지 않게 섞는다 */
   { id: 'genre', title: '장르', hint: '구체적으로 — 큰 장르 + 세부 느낌', examples: ['acoustic folk ballad', 'lo-fi hip hop', 'cinematic orchestral', 'upbeat city pop', 'bossa nova', 'Korean trot'] },
@@ -15911,7 +16190,7 @@ const MU_SLOTS = Object.freeze([
   { id: 'ending', title: '끝맺음', hint: '깔끔한 끝이면 가사 끝에 [End]를 붙인다 ("fade"·빈칸이면 안 붙인다)', examples: ['clean ending', 'fade-out ending'] },
   { id: 'prod', title: '소리 질감', examples: ['polished modern studio production', 'warm analog sound', 'lo-fi texture, vinyl crackle'] },
   { id: 'use', title: '쓰임', hint: '쓰임을 귀에 들리는 소리 말로 (나레이션 밑 → sparse, soft dynamics). 배경음악에는 voice·vocal 같은 목소리 말을 쓰지 않는다', examples: ['unobtrusive background, sparse mids', 'soft dynamics, steady and understated', 'instantly catchy opening'] },
-  { id: 'exclude', title: '빼는 소리', max: MU_EXCLUDE_MAX, hint: '쉼표로 나눈 영어 낱말, 200자까지 — 스타일이 아니라 수노 negativeTags 로 간다. 다른 칸에 쓴 소리는 넣지 않는다', examples:['vocals, humming', 'heavy drums', 'distorted guitar, autotune'] }
+  { id: 'exclude', title: '빼는 소리', max: MU_EXCLUDE_MAX, hint: '쉼표로 나눈 영어 낱말, 1000자까지 — 스타일이 아니라 수노 negativeTags 로 간다. 다른 칸에 쓴 소리는 넣지 않는다', examples:['vocals, humming', 'heavy drums', 'distorted guitar, autotune'] }
 ]);
 const MU_SLOT = new Map(MU_SLOTS.map(slot => [slot.id, slot]));
 /* 비었을 때 메이커가 넣는 기본값 — 가사 언어는 한국어가 기본일 뿐, 사용자가 다른 언어를 말하면 AI가 lang 칸을 바꾼다 (D1) */
@@ -16065,7 +16344,7 @@ function muCutList(text, max) { if (text.length <= max) return text; const cut =
 const MU_BPM_RE = /(?:^|\D)(\d{2,3})(?:\s*[-~–]\s*\d{2,3})?\s*bpm|\bbpm\s*:?\s*(\d{2,3})(?!\d)/i;
 const MU_BPM_ALL_RE = /\d{2,3}(?:\s*[-~–]\s*\d{2,3})?\s*bpm|\bbpm\s*:?\s*\d{2,3}(?!\d)/ig;
 function muBpm(tempo) { const m = MU_BPM_RE.exec(tempo || ''); const n = m ? Number(m[1] || m[2]) : 0; return n >= 40 && n <= 220 ? n : 0; }
-/* 칸 글: 한 줄로, 꼬리표 글자([ ] { } < >)는 빼고, 60자까지(빼는 소리는 200자). 배열로 오면 쉼표로 잇는다. 숫자도 글로 받는다 */
+/* 칸 글: 한 줄로, 꼬리표 글자([ ] { } < >)는 빼고, 60자까지(빼는 소리는 1000자). 배열로 오면 쉼표로 잇는다. 숫자도 글로 받는다 */
 function muSlotText(value, id) {
   const items = Array.isArray(value) ? value : [value];
   let text = muTidy(items.filter(item => typeof item === 'string' || typeof item === 'number').map(item => String(item).replace(/[\[\]{}<>]/g, ' ').trim()).filter(Boolean).join(', '));
@@ -17439,7 +17718,7 @@ const MU_RULES = [
   'genre·mood·tempo·inst는 보통 채우고 노래면 vocal 축도 고르지만, 비어도 만들 수 있다. tempo에 "NN BPM"(40~220)을 넣으면 메이커가 그 숫자로 길이를 센다 — 길이를 정한 노래는 꼭 넣는다(예: "relaxed, 85 BPM"). lang 칸이 비면 기본값(Korean lyrics) — 사용자가 다른 언어를 원하면 그 언어로. 나머지 칸(시대 느낌·조성·음색·부르는 방식·짜임·흐름·끝맺음·소리 질감·쓰임·빼는 소리)은 귀로 들리는 차이를 하나 더할 때만 채운다. 다른 칸과 같은 뜻을 되풀이하는 말(분위기에 calm을 썼는데 쓰임에 relaxing background)이나 귀에 안 들리는 쓰임새(for a cafe ad, for Instagram)는 쓰지 않는다. 쓰임은 소리로 바꿔 쓴다(나레이션 밑 → sparse, soft dynamics · 광고 첫머리 → punchy opening hook). 서로 부딪히는 말(slow인데 110 BPM 넘음, upbeat인데 90 BPM 밑, lo-fi와 polished studio, 1980s와 modern 2020s)은 하나만 남긴다. 수노 변주가 exact면 수노는 스타일 글을 고치지 않고 그대로 쓴다. 그러니 [컨텍스트]의 "수노에 보낼 스타일"은 쉼표 항목 15개·450자 안쪽을 목표로 하고(공식 상한은 1000자), 앞쪽 세 항목(장르·시대·분위기)에 이 음악의 정체를 담는다. 노래의 짜임(form) 칸은 짧게 쓴다 — 실제 짜임은 가사 꼬리표가 정한다.',
   /* 듀엣 꼬리표 배역은 커뮤니티 경험 — 되면 좋고, 안 될 수 있다 */
   '목소리: 노래면 concept의 화자에 맞춰 vocal 축을 고른다. timbre 칸에는 나이·질감·거리감 같은 목소리 결 형용사만 쓰고 남녀 말은 쓰지 않는다(예: "warm mature, intimate") — 메이커가 vocal 축과 이어 한 구절로 만든다. delivery 칸은 랩·낭독·주고받기나 부분별 창법(예: "gentle verses, belted chorus")처럼 보통 노래와 다를 때만 쓴다. 듀엣이면 꼬리표에 부를 사람을 적는다(예: [Verse 1: male] [Verse 2: female] [Chorus: both]). 떼창(group)은 delivery에 "solo verses, group chorus"처럼 쓴다.',
-  '빼는 소리(exclude 칸): 수노가 넣지 말아야 할 소리를 쉼표로 나눈 영어 낱말로, 200자 안쪽(스타일 문장이 아니라 따로 가서 다른 칸보다 길게 써도 된다). 다른 칸에 쓴 소리를 빼라고 하지 않는다(서로 부딪히면 메이커가 그 말을 버린다 — 실제로 보내는 값은 [컨텍스트]의 "수노에 보낼 빼는 소리" 줄). "no drums"·"without vocals"처럼 아니라는 말은 스타일 칸에 쓰지 않고 빼는 소리 칸에 낱말로만 넣는다. detail: 칸으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로, 200자 안쪽, 없으면 "".',
+  '빼는 소리(exclude 칸): 수노가 넣지 말아야 할 소리를 쉼표로 나눈 영어 낱말로, 1000자 안쪽(스타일 문장이 아니라 따로 가서 다른 칸보다 길게 써도 된다). 다른 칸에 쓴 소리를 빼라고 하지 않는다(서로 부딪히면 메이커가 그 말을 버린다 — 실제로 보내는 값은 [컨텍스트]의 "수노에 보낼 빼는 소리" 줄). "no drums"·"without vocals"처럼 아니라는 말은 스타일 칸에 쓰지 않고 빼는 소리 칸에 낱말로만 넣는다. detail: 칸으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로, 200자 안쪽, 없으면 "".',
   '모델(model 축): 기본은 v6(최신). 사용자가 더 과감하고 개성 있게를 원하면 v6wild, 빠른 시안이면 v6mini.',
   '길이(length 축): 기본은 auto(자동) — 배경음악은 메이커 영상 길이 + 5초, 노래는 가사 줄 수와 tempo 칸의 BPM으로 메이커가 계산한다. 사용자가 길이를 말하면 맞는 보기를 고르고, 딱 맞는 보기가 없으면 custom과 durationSec(10~360 사이의 정수 초).',
   '수노 변주(variety 축): 기본은 exact(프롬프트 그대로 — 수노가 스타일 문장을 고쳐 쓰지 않는다). 사용자가 수노에게 맡기고 싶어 할 때만 바꾼다. 스타일 세기(weight)·실험성(weird)은 사용자가 원할 때만 정한다.',
@@ -18011,10 +18290,9 @@ async function muAttach(fileList) {
   const gen = muTalkGen, pending = [];
   const usable = files.filter(file => window.SeedanceMedia.kindOf(file));
   if (!usable.length) { setAIStatus('error', '음악·영상 파일만 첨부할 수 있어요 (mp3·wav·m4a·mp4·mov·webm).'); return; }
-  if (muPending.length >= 2) { setAIStatus('error', '음악·영상 파일은 한 번에 2개까지 붙일 수 있어요.'); return; }
-  await window.SeedanceMedia.attach(usable, { pending, max: 2 - muPending.length, render() {} });
+  await window.SeedanceMedia.attach(usable, { pending, render() {} });
   if (gen !== muTalkGen) return;   // 읽는 동안 대화를 비웠으면(새 대화·로그아웃) 버린다
-  muPending = muPending.concat(pending).slice(0, 2);
+  muPending = muPending.concat(pending);
   muRenderAttach();
   $('muChatInput').focus();
 }
@@ -18079,14 +18357,15 @@ if (window.SeedanceTestPollMs) window.__muTest = { muFillRepeats, muStripDeco, m
    그 글을 메시지에 붙여 보낸다 — 받기만 하고 쓰이지 않는 첨부는 만들지 않는다.
    · 가는 길: 비밀번호 로그인은 중계 서버의 /gemini (통행증), 내 키 로그인은 「AI 연결」의 Gemini 키. 둘 다 없으면 첨부를 받지 않고 까닭을 알린다
    · 음악: 브라우저가 소리를 풀어 16kHz 모노 WAV로 다시 써서 보낸다 (m4a 같은 형식도 같은 길로, 4분 곡이 약 7.7MB). 못 풀면 파일 그대로
-   · 영상: 14MB까지는 요청에 담고, 그보다 크면 Gemini 파일 저장소에 올린다 (200MB까지, Google이 48시간 뒤 지운다)
+   · 영상: 14MB까지는 요청에 담고, 그보다 크면 Gemini 파일 저장소에 올린다 (Gemini 공식 한도 2GB까지, Google이 48시간 뒤 지운다)
    · 파일은 저장하지 않는다. 적은 글만 대화에 남는다
    각 탭은 window.SeedanceMedia 가 있을 때만 영상·음악을 받는다 (없으면 사진 첨부·대화는 그대로)
    ================================================================ */
 const MODEL = 'gemini-3.8-flash';
 const DIRECT = 'https://generativelanguage.googleapis.com';
 const INLINE_MAX = 14 * 1024 * 1024;     // 요청 한도 20MB, base64로 약 1.33배
-const FILE_MAX = 200 * 1024 * 1024;
+const FILE_MAX = 2 * 1024 * 1024 * 1024;
+const PIECE = 16 * 1024 * 1024;          // 이어 올리기 한 조각 (Gemini 는 8MB 의 배수를 받는다)
 const WAV_RATE = 16000;
 const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|oga|flac|aiff?)$/i;
 const VIDEO_EXT = /\.(mp4|mov|webm|m4v|mpe?g|avi|3gp)$/i;
@@ -18121,16 +18400,16 @@ function hide(text) { let out = String(text || ''); const k = key(); if (k) out 
 /* Gemini 호출 — 혼잡(429·500·503)이면 잠시 쉬었다 두 번 더 */
 async function call(url, init, label) {
   for (let attempt = 1; ; attempt++) {
-    const controller = new AbortController();
-    const limit = proxy() ? 140000 : 240000;   // 중계 서버 한도(150초)보다 먼저 끊는다
-    const timer = setTimeout(() => controller.abort(), limit);
-    let response;
-    try { response = await fetch(url, Object.assign({}, init, { signal: controller.signal })); }
+    let response, text;   // 시간 제한은 두지 않는다 — 긴 파일은 오래 봐야 잘 본다 (2026-12-17 사용자 결정)
+    try { response = await fetch(url, init); text = await response.text(); }
     catch (error) {
-      throw new Error(error && error.name === 'AbortError' ? `Gemini가 ${limit / 1000}초 안에 답하지 않아 멈췄어요 (${label}). 더 짧은 파일로 해 보세요.` : `Gemini에 연결하지 못했어요 (${label}). 인터넷 연결을 확인해 주세요.`);
-    } finally { clearTimeout(timer); }
-    if (response.ok) return response;
-    const text = await response.text().catch(() => '');
+      throw new Error(`Gemini에 연결하지 못했어요 (${label}). 인터넷 연결을 확인해 주세요.`);
+    }
+    /* 오래 걸린 답은 서버가 먼저 200 으로 시작하므로, 그 뒤의 실패는 본문의 error 로 온다 (supabase/functions/seedance-maker/slow.ts) */
+    let late = null;
+    if (response.ok) { try { late = JSON.parse(text).error || null; } catch (e) { late = null; } }
+    if (response.ok && !late) return { json: async () => JSON.parse(text), headers: response.headers };
+    if (late) response = { status: Number(late.status || late.code) || 502 };
     if (response.status === 401) throw new Error('로그인한 지 오래돼 통행증이 끝났어요. 다시 로그인한 뒤 파일을 다시 넣어 주세요.');
     if ([429, 500, 503].includes(response.status) && attempt < 3 && !/per day|PerDay|free_tier/i.test(text)) {
       status('loading', `Gemini가 혼잡해요. ${attempt * 5}초 뒤 다시 해 봐요... (${attempt}/2)`);
@@ -18150,7 +18429,55 @@ function toBase64(blob) {
     reader.readAsDataURL(blob);
   });
 }
+/* 조각으로 이어 올리기 (Gemini 공식 resumable). 중계 서버로 갈 때는 받은 주소의 ?… 만 떼어 같은 경로로 보낸다.
+   끊기면 어디까지 받았는지 물어 거기부터 잇는다. 이 방식을 모르는 예전 서버면 null — 예전처럼 한 번에 올린다 */
+async function uploadPieces(blob, mime, name) {
+  let at = '';
+  try {
+    const start = await fetch(`${base()}/upload/v1beta/files`, { method: 'POST', headers: {
+      'x-goog-api-key': key(), 'Content-Type': 'application/json', 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
+      'X-Goog-Upload-Header-Content-Length': String(blob.size), 'X-Goog-Upload-Header-Content-Type': mime
+    }, body: JSON.stringify({ file: { display_name: 'attachment' } }) });
+    if (start.ok) at = start.headers.get('x-goog-upload-url') || '';
+  } catch (error) { at = ''; }
+  if (!at) return null;
+  const url = proxy() ? `${base()}/upload/v1beta/files${new URL(at).search}` : at;
+  const send = (command, offset, body) => fetch(url, { method: 'POST', headers: Object.assign({ 'x-goog-api-key': key(), 'X-Goog-Upload-Command': command }, offset === null ? {} : { 'X-Goog-Upload-Offset': String(offset) }), body });
+  let sent = 0, failed = 0;
+  while (sent < blob.size) {
+    const end = Math.min(blob.size, sent + PIECE), last = end === blob.size;
+    status('loading', `「${name}」(${(blob.size / 1048576).toFixed(0)}MB)를 Gemini에 올리고 있어요... ${Math.floor(sent / blob.size * 100)}%`);
+    try {
+      const response = await send(last ? 'upload, finalize' : 'upload', sent, blob.slice(sent, end));
+      if (response.status === 401) throw Object.assign(new Error('로그인한 지 오래돼 통행증이 끝났어요. 다시 로그인한 뒤 파일을 다시 넣어 주세요.'), { stop: true });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (last) return (await response.json()).file;
+      sent = end; failed = 0;
+    } catch (error) {
+      if (error.stop || ++failed > 5) throw error.stop ? error : new Error(`「${name}」을 올리다가 연결이 끊겼어요. 인터넷을 확인하고 다시 넣어 주세요.`);
+      await sleep(Number(window.SeedanceTestPollMs) || failed * 2000);
+      try {
+        const ask = await send('query', null);
+        if (ask.headers.get('x-goog-upload-status') === 'final') { const done = (await ask.json().catch(() => ({}))).file; if (done) return done; }
+        const got = Number(ask.headers.get('x-goog-upload-size-received'));
+        if (ask.ok && Number.isFinite(got) && ask.headers.get('x-goog-upload-size-received') !== null) sent = got;
+      } catch (again) { /* 같은 조각을 다시 보낸다 */ }
+    }
+  }
+  throw new Error(`「${name}」을 끝까지 올리지 못했어요. 다시 넣어 주세요.`);
+}
 async function upload(blob, mime, name) {
+  let info = await uploadPieces(blob, mime, name) || await uploadWhole(blob, mime, name);
+  if (!info || !info.name) throw new Error('Gemini가 올린 파일의 정보를 주지 않았어요. 다시 해 주세요.');
+  for (let i = 0; info.state === 'PROCESSING'; i++) {
+    status('loading', `Gemini가 「${name}」을 처리하고 있어요... (${(i + 1) * 3}초)`);
+    await sleep(Number(window.SeedanceTestPollMs) || 3000);
+    info = await (await call(`${base()}/v1beta/${info.name}`, { headers: { 'x-goog-api-key': key() } }, '처리 확인')).json();
+  }
+  if (info.state !== 'ACTIVE') throw new Error(`Gemini가 파일을 처리하지 못했어요 (상태: ${info.state || '알 수 없음'}).`);
+  return { fileData: { fileUri: info.uri, mimeType: info.mimeType || mime } };
+}
+async function uploadWhole(blob, mime, name) {
   const boundary = `seedance${Math.random().toString(16).slice(2)}`;
   const body = new Blob([
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ file: { display_name: 'attachment' } })}\r\n--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`,
@@ -18158,15 +18485,7 @@ async function upload(blob, mime, name) {
   ]);
   status('loading', `「${name}」(${(blob.size / 1048576).toFixed(1)}MB)를 Gemini에 올리고 있어요...`);
   const response = await call(`${base()}/upload/v1beta/files?uploadType=multipart`, { method: 'POST', headers: { 'x-goog-api-key': key(), 'Content-Type': `multipart/related; boundary=${boundary}` }, body }, '파일 올리기');
-  let info = (await response.json()).file;
-  if (!info || !info.name) throw new Error('Gemini가 올린 파일의 정보를 주지 않았어요. 다시 해 주세요.');
-  for (let i = 0; i < 60 && info.state === 'PROCESSING'; i++) {
-    status('loading', `Gemini가 「${name}」을 처리하고 있어요... (${(i + 1) * 3}초)`);
-    await sleep(Number(window.SeedanceTestPollMs) || 3000);
-    info = await (await call(`${base()}/v1beta/${info.name}`, { headers: { 'x-goog-api-key': key() } }, '처리 확인')).json();
-  }
-  if (info.state !== 'ACTIVE') throw new Error(`Gemini가 파일을 처리하지 못했어요 (상태: ${info.state || '알 수 없음'}).`);
-  return { fileData: { fileUri: info.uri, mimeType: info.mimeType || mime } };
+  return (await response.json()).file;
 }
 /* 음악: 소리를 풀어 16kHz 모노 WAV로 — 형식이 달라도 같은 길로 가고, 길이도 여기서 안다. 못 풀면 null (파일 그대로 보낸다) */
 async function toWav(file) {
@@ -18275,7 +18594,7 @@ async function analyze(file) {
 }
 /* 저장본·다른 스크립트에서 온 첨부를 믿을 수 있는 모양으로 */
 function clean(list) {
-  return (Array.isArray(list) ? list : []).filter(m => m && (m.kind === 'audio' || m.kind === 'video') && typeof m.text === 'string' && m.text.trim()).slice(0, 4)
+  return (Array.isArray(list) ? list : []).filter(m => m && (m.kind === 'audio' || m.kind === 'video') && typeof m.text === 'string' && m.text.trim())
     .map(m => ({ kind: m.kind, name: String(m.name || KO[m.kind]).slice(0, 120), seconds: Math.max(0, Math.round(Number(m.seconds) || 0)), text: m.text }));
 }
 const title = item => `${ICON[item.kind]} ${item.name}${item.seconds ? ` · ${clock(item.seconds)}` : ''}`;
@@ -18303,17 +18622,17 @@ function bubble(item) {
   box.appendChild(el('div', 'ai-media-text', item.text));
   return box;
 }
-/* 고른 파일들을 차례로 읽어 opts.pending 에 넣는다. opts: { pending: [], max: 한 메시지에 몇 개, render() } — 읽는 동안 AI 탭을 잠근다 */
+/* 고른 파일들을 차례로 읽어 opts.pending 에 넣는다. opts: { pending: [], max?: 몇 개까지(안 적으면 막지 않는다), render() } — 읽는 동안 AI 탭을 잠근다 */
 async function attach(files, opts) {
   const list = Array.from(files || []).filter(file => kindOf(file));
   if (!list.length) return 0;
   const why = unavailable();
   if (why) { status('error', why); return 0; }
-  const max = opts.max || 2;
+  const max = opts.max || Infinity;
   let added = 0;
   for (const file of list) {
     if (opts.pending.length >= max) { status('error', `영상·음악 파일은 한 번에 ${max}개까지 붙일 수 있어요.`); break; }
-    if (file.size > FILE_MAX) { status('error', `「${file.name}」은 ${(file.size / 1048576).toFixed(0)}MB예요 — ${FILE_MAX / 1048576}MB까지 읽을 수 있어요. 더 짧게 잘라 넣어 주세요.`); continue; }
+    if (file.size > FILE_MAX) { status('error', `「${file.name}」은 ${(file.size / 1048576).toFixed(0)}MB예요 — Gemini는 파일 하나 2GB까지 읽어요. 더 짧게 잘라 넣어 주세요.`); continue; }
     let item = null;
     const ran = await runAIJob(async () => { item = await analyze(file); }, [key()], { onFinally() { try { opts.render(); } catch (e) { /* 무시 */ } } });
     if (!ran || !item) { if (!ran && !item && AITabs.isBusy()) status('error', '다른 AI 작업이 끝난 뒤 다시 넣어 주세요.'); break; }
@@ -18324,7 +18643,7 @@ async function attach(files, opts) {
   }
   return added;
 }
-window.SeedanceMedia = { ACCEPT, kindOf, unavailable, analyze, attach, clean, block, chip, bubble, title };
+window.SeedanceMedia = { ACCEPT, kindOf, unavailable, analyze, attach, upload, clean, block, chip, bubble, title };
 })();
 </script>
 <!-- ===== 🎬 참고 영상 (Happy Wan @视频N) — 독립 스크립트 (여기서 오류가 나도 대화·사진·영상 만들기는 참고 영상 없이 그대로 동작) ===== -->
@@ -18349,7 +18668,7 @@ window.SeedanceMedia = { ACCEPT, kindOf, unavailable, analyze, attach, clean, bl
 const MAX_COUNT = 10;            // 공식: reference_video 최대 10개 (앞 편 이음 영상 포함)
 const MIN_SEC = 2, MAX_SEC = 45; // 공식: 한 개 [2, 45]초
 const TOTAL_SEC = 45;            // 공식: 모두 합쳐 45초 이하 (앞 편 이음 영상 포함)
-const MAX_BYTES = 40 * 1024 * 1024;   // 모두 합쳐 40MB — 영상은 base64 로 요청에 담겨 간다 (팀 영상 서버 · PC 도우미도 같은 한계)
+const MAX_BYTES = 200 * 1024 * 1024;  // 공식: 한 개 200MB (팀 영상 서버 · PC 도우미도 같은 한계)
 const MIME = { mp4: 'video/mp4', mov: 'video/quicktime' };
 const USES = [
   { id: 'camera', label: '🎥 카메라 움직임만', hint: '运镜' },
@@ -18408,9 +18727,18 @@ function mp4Seconds(buf) {
   const dur = v1 ? view.getUint32(mvhd.body + 24) * 2 ** 32 + view.getUint32(mvhd.body + 28) : view.getUint32(mvhd.body + 16);
   return scale > 0 && dur > 0 ? dur / scale : null;
 }
+/* 큰 영상도 길이가 든 상자(moov)만 읽는다 */
 async function secondsOf(file) {
-  const buf = await file.arrayBuffer();
-  return mp4Seconds(buf);
+  for (let at = 0; at + 16 <= file.size;) {
+    const head = new DataView(await file.slice(at, at + 16).arrayBuffer());
+    const type = String.fromCharCode(head.getUint8(4), head.getUint8(5), head.getUint8(6), head.getUint8(7)), small = head.getUint32(0);
+    if (at === 0 && !['ftyp', 'moov', 'wide', 'free', 'skip', 'mdat'].includes(type)) return null;
+    const size = small === 1 ? head.getUint32(8) * 2 ** 32 + head.getUint32(12) : small === 0 ? file.size - at : small;
+    if (size < 8 || at + size > file.size) return null;
+    if (type === 'moov') return mp4Seconds(await file.slice(at, at + size).arrayBuffer());
+    at += size;
+  }
+  return null;
 }
 
 /* 「쓰는 편」 칸 → 편 번호 목록 (비우면 null = 모든 편). 예: 2 · 1,3 · 2-4 */
@@ -18447,6 +18775,7 @@ function withLines(text, lines) {
 /* ================= 가게 하나 (목록 · 저장 · 칸 · 보내기) — cfg: { name, key, boxes, shown(id), parts, onChange } ================= */
 function createStore(cfg) {
 let items = [];    // { id, name, kind: 'mp4'|'mov', size, seconds, blob, use, target, shots, from, to, text, parts, ex: { person, scene, sound } }
+const sendBlobs = new Map();   // 영상 id → 보낼 Blob
 let offers = [];   // 대화 📎 로 붙인 영상 — 참고 영상으로도 쓸지 묻는다 { id, file } (chat 만)
 let note = '';     // 상자 머리의 한 줄 (방금 일어난 일)
 const inPart = (v, part) => { if (part == null || !cfg.parts) return true; const set = partsOf(v.parts); return !set || set.has(Number(part)); };
@@ -18499,8 +18828,7 @@ async function add(file) {
   const kind = kindOf(file);
   if (!kind) throw new Error(`「${file.name}」 — 참고 영상은 MP4 · MOV 만 붙일 수 있어요.`);
   if (items.length >= MAX_COUNT) throw new Error(`참고 영상은 ${MAX_COUNT}개까지예요 (Happy Wan 한계).`);
-  const used = items.reduce((sum, v) => sum + Number(v.size || 0), 0);
-  if (used + file.size > MAX_BYTES) throw new Error(`「${file.name}」이 ${Math.round(file.size / 1048576)}MB예요 — 참고 영상은 모두 합쳐 40MB까지예요. 필요한 구간만 잘라 주세요.`);
+  if (file.size > MAX_BYTES) throw new Error(`「${file.name}」이 ${Math.round(file.size / 1048576)}MB예요 — 참고 영상은 한 개 200MB까지예요 (Happy Wan 한계). 필요한 구간만 잘라 주세요.`);
   const seconds = await secondsOf(file);
   if (!seconds) throw new Error(`「${file.name}」의 길이를 읽지 못했어요 — MP4(H.264)로 다시 저장해 주세요.`);
   if (seconds < MIN_SEC || seconds > MAX_SEC + 0.05) throw new Error(`「${file.name}」이 ${fmtSec(seconds)}초예요 — 참고 영상은 한 개 ${MIN_SEC}~${MAX_SEC}초여야 해요 (Happy Wan 한계).`);
@@ -18633,7 +18961,9 @@ async function payload(text, opts) {
   const part = opts ? opts.part : undefined;
   const problem = check(text, prev, part);
   if (problem) throw new Error(problem);
-  const videos = await Promise.all(pick(part).slice(0, n).map(toDataUrl));
+  /* blobs: 파일 그대로 (window.SeedanceUpload 가 큰 것은 먼저 올린다). 같은 영상은 늘 같은 Blob — 다시 눌러도 새로 올리지 않게 */
+  const blobOf = v => { if (!sendBlobs.has(v.id)) sendBlobs.set(v.id, new Blob([v.blob], { type: MIME[v.kind] || 'video/mp4' })); return sendBlobs.get(v.id); };
+  const videos = await Promise.all(pick(part).slice(0, n).map(v => (opts && opts.blobs ? blobOf(v) : toDataUrl(v))));
   return { text: renumber(text, prev > 0), videos };
 }
 
@@ -18784,6 +19114,282 @@ window.addEventListener('seedance:chat-reset', () => chat.clear());
 window.addEventListener('seedance:board-reset', () => board.clear());
 
 window.SeedanceRefVideos = Object.assign({}, chat, { board, withLines });
+})();
+</script>
+
+<!-- ===== ⬆ 큰 파일 먼저 올리기 — 독립 스크립트 (여기서 오류가 나도 글 · 작은 첨부로 만드는 것은 그대로) ===== -->
+<script>
+(() => {
+/* 만들기 요청에 붙이는 파일을 보낼 모양으로 — 팀 영상 서버가 「먼저 올리기」(features 의 upload)를 알면 큰 파일은 하나씩 올리고 번호만 담는다.
+   요청 글 하나에 base64 로 다 담으면 영상 200MB · 사진 50장이 들어가지 못한다. 모르는 서버 · PC 도우미에는 예전처럼 글에 담는다 */
+const INLINE_ITEM = 1024 * 1024;              // 이보다 작은 파일은 글에 담아 한 번에 보낸다
+const INLINE_MAX = 270 * 1024 * 1024;         // 글에 담을 때 모두 합친 크기 — 브라우저 · 도우미가 글 하나로 다룰 수 있는 크기
+const KEEP_MS = 20 * 60000;                   // 서버는 30분 둔다 — 같은 파일로 다시 누르면 새로 올리지 않고, 같은 요청으로 알아본다
+const KINDS = [['images', 'image'], ['refVideos', 'video'], ['refAudios', 'audio']];
+const NAMES = { image: '사진', video: '참고 영상', audio: '참고 소리' };
+let sent = new Map();                         // Blob 이나 data URL → { id, at }
+const sizeOf = v => (v instanceof Blob ? v.size : Math.floor(String(v || '').length * 0.75));
+const toBlob = async v => (v instanceof Blob ? v : (await fetch(v)).blob());
+const toText = v => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result || ''));
+  reader.onerror = () => reject(new Error('파일을 읽지 못했어요 — 다시 붙여 주세요.'));
+  reader.readAsDataURL(v);
+});
+async function pack(body, ctx) {
+  const out = Object.assign({}, body);
+  const can = (ctx.features || []).includes('upload');
+  const all = KINDS.flatMap(([key, kind]) => (Array.isArray(out[key]) ? out[key].map((value, i) => ({ key, kind, value, i })) : []));
+  KINDS.forEach(([key]) => { if (Array.isArray(out[key])) out[key] = out[key].slice(); });
+  if (!can && all.reduce((sum, x) => sum + sizeOf(x.value), 0) > INLINE_MAX) throw new Error('붙인 파일이 모두 합쳐 270MB를 넘어요 — PC 도우미로는 한 번에 보낼 수 없어요. 파일을 줄이거나 팀 영상 서버로 로그인해 주세요.');
+  const big = can ? all.filter(x => sizeOf(x.value) > INLINE_ITEM) : [];
+  const next = big.slice();
+  let done = 0;
+  const work = async () => {
+    for (let x = next.shift(); x; x = next.shift()) {
+      const kept = sent.get(x.value);
+      let id = kept && Date.now() - kept.at < KEEP_MS ? kept.id : '';
+      if (!id) {
+        if (ctx.say) ctx.say(`${NAMES[x.kind]} 올리는 중… (${done + 1}/${big.length})`);
+        let r;
+        try { r = await ctx.call(`/upload?kind=${x.kind}`, { method: 'POST', body: await toBlob(x.value) }, { long: true, type: 'application/octet-stream' }); }
+        catch (e) {
+          next.length = 0;
+          throw Object.assign(new Error(`파일(${NAMES[x.kind]})을 올리지 못했어요: ${String(e.message || e)} 만들기는 접수되지 않았고 크레딧도 쓰이지 않았어요.`), { status: e.status, code: e.code });
+        }
+        id = String(r.id || '');
+        sent.set(x.value, { id, at: Date.now() });
+      }
+      out[x.key][x.i] = { upload: id };
+      done += 1;
+    }
+  };
+  await Promise.all([work(), work()]);
+  for (const x of all) if (out[x.key][x.i] instanceof Blob) out[x.key][x.i] = await toText(x.value);
+  return out;
+}
+const forget = () => { sent = new Map(); };
+window.addEventListener('seedance:logout', forget);
+/* 같은 요청인가를 보는 서명 — 올린 번호가 아니라 붙인 파일로 (번호는 다시 올리면 달라진다. 그걸로 보면 같은 요청을 두 번 만들 수 있다) */
+const names = new WeakMap();
+let count = 0;
+const sign = body => JSON.stringify(body, (key, value) => {
+  if (!(value instanceof Blob)) return value;
+  if (!names.has(value)) names.set(value, `file-${++count}`);
+  return names.get(value);
+});
+/* 올리고 보낸다. 서버가 파일을 이미 치웠으면(410 — 서버를 새로 올렸거나 오래됨. 접수 전이라 크레딧은 안 쓰였다) 한 번 새로 올려 다시 보낸다 */
+async function send(body, ctx, post) {
+  const text = JSON.stringify(await pack(body, ctx));
+  try { return await post(text, false); } catch (e) {
+    if (!e || e.status !== 410) throw e;
+    forget();
+    return post(JSON.stringify(await pack(body, ctx)), true);
+  }
+}
+window.SeedanceUpload = { pack, forget, sign, send };
+})();
+</script>
+
+<!-- ===== 🎵 참고 소리 (Happy Wan @Audio N) — 독립 스크립트 (여기서 오류가 나도 참고 소리 없이 만드는 것은 그대로) ===== -->
+<script>
+(() => {
+/* Happy Wan 공식 한도: reference_audio 10개까지(노래 조각 포함), 한 개 2~45초, 모두 합쳐 45초, 한 개 15MB.
+   공식 가이드의 쓰임: 목소리 음색 · 배경 음악 · 효과음. 파일을 붙이고 쓰임을 고른 만큼만 글에 한 줄씩 들어가고, 칸에 그 줄을 그대로 보여 준다.
+   어떤 소리 파일이든 이 브라우저에서 풀어 고른 구간만 WAV 로 잘라 보낸다. 파일은 이 브라우저(IndexedDB)에만 둔다 */
+const MAX_COUNT = 10, MIN_SEC = 2, TOTAL_SEC = 45;
+const USES = [['voice', '🗣 목소리 (음색)'], ['music', '🎵 배경 음악'], ['sound', '🔊 효과음'], ['free', '✍️ 직접 적기'], ['none', '글에 이미 적었어요']];
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const clean = v => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim().replace(/[.。；;，,]+$/, '');
+const fmt = s => (Math.round(Number(s) * 10) / 10).toLocaleString('ko-KR');
+const isEn = text => /^Overview:/m.test(String(text || ''));
+const BIND_ROW = /@(图片|视频|图|音频|Image|Video|Audio)\d/;
+let seq = 0;
+function db() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('no idb')); return; }
+    const req = indexedDB.open('seedanceRefAudios', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('a');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function dbDo(mode, run) {
+  const d = await db();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = d.transaction('a', mode), req = run(tx.objectStore('a'));
+      tx.oncomplete = () => resolve(req && req.result);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  } finally { d.close(); }
+}
+async function decode(blob) {
+  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!Ctx) throw new Error('이 브라우저는 소리를 자를 수 없어요. Chrome에서 열어 주세요.');
+  const bytes = await blob.arrayBuffer();
+  return new Promise((resolve, reject) => { const p = new Ctx(2, 44100, 44100).decodeAudioData(bytes, resolve, reject); if (p && p.then) p.then(resolve, reject); });
+}
+function wavOf(buffer, from, seconds) {
+  const rate = buffer.sampleRate, first = Math.floor(from * rate), count = Math.min(Math.floor(seconds * rate), buffer.length - first);
+  const channels = Math.min(2, buffer.numberOfChannels), data = Array.from({ length: channels }, (_, c) => buffer.getChannelData(c));
+  const view = new DataView(new ArrayBuffer(44 + count * channels * 2));
+  const text = (at, s) => { for (let i = 0; i < s.length; i++) view.setUint8(at + i, s.charCodeAt(i)); };
+  text(0, 'RIFF'); view.setUint32(4, 36 + count * channels * 2, true); text(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, channels, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * channels * 2, true); view.setUint16(32, channels * 2, true); view.setUint16(34, 16, true);
+  text(36, 'data'); view.setUint32(40, count * channels * 2, true);
+  for (let i = 0, at = 44; i < count; i++) {
+    for (let c = 0; c < channels; c++, at += 2) { const v = Math.max(-1, Math.min(1, data[c][first + i])); view.setInt16(at, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+  }
+  return new Blob([view.buffer], { type: 'audio/wav' });
+}
+const toText = blob => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || '')); reader.onerror = () => reject(new Error('소리 파일을 읽지 못했어요.')); reader.readAsDataURL(blob); });
+function lineOf(a, n, en) {
+  const tag = en ? `@Audio${n}` : `@音频${n}`, who = clean(a.target);
+  if (a.use === 'none') return '';
+  if (a.use === 'free') return clean(a.text) ? `${tag}${en ? ': ' : '：'}${clean(a.text).replace(/@?(?:音频|\bAudio)\s*\d+/gi, tag)}${en ? '.' : '。'}` : '';
+  if (en) {
+    return a.use === 'music' ? `${tag}: use ${tag} as the background music.`
+      : a.use === 'sound' ? `${tag}: the sound of ${who || 'the matching action'} follows ${tag}.`
+      : `${tag}: the speaking voice of ${who || 'the speaker'} follows ${tag}.`;
+  }
+  return a.use === 'music' ? `${tag}：使用${tag}作为背景音乐。` : a.use === 'sound' ? `${tag}：${who || '对应动作'}的音效参考${tag}。` : `${tag}：${who || '说话人'}的说话音色参考${tag}。`;
+}
+function createStore(key, boxId, shown) {
+  let items = [], note = '', timer = null;
+  const lenOf = a => Math.max(0, Number(a.to) - Number(a.from));
+  const total = () => items.reduce((sum, a) => sum + lenOf(a), 0);
+  const save = () => { clearTimeout(timer); timer = setTimeout(() => dbDo('readwrite', s => (items.length ? s.put(items, key) : s.delete(key))).catch(() => {}), 200); };
+  async function add(files) {
+    const errors = [];
+    for (const file of Array.from(files || [])) {
+      if (items.length >= MAX_COUNT) { errors.push(`참고 소리는 ${MAX_COUNT}개까지예요 (Happy Wan 한계).`); break; }
+      try {
+        const seconds = (await decode(file)).duration;
+        if (seconds < MIN_SEC) throw new Error(`${fmt(seconds)}초예요 — 한 개 ${MIN_SEC}초 이상이어야 해요 (Happy Wan 한계).`);
+        const room = TOTAL_SEC - total();
+        items.push({ id: `ra${Date.now()}${++seq}`, name: String(file.name || '소리').slice(0, 80), seconds, blob: file, use: 'voice', target: '', text: '', from: 0, to: Math.floor(Math.min(seconds, room >= MIN_SEC ? room : TOTAL_SEC) * 10) / 10 });
+      } catch (e) { errors.push(`「${file.name}」 — ${e && /[가-힣]/.test(String(e.message)) ? e.message : '소리 파일을 읽지 못했어요 (mp3·wav·m4a 를 넣어 주세요).'}`); }
+    }
+    note = errors.join(' ');
+    changed();
+  }
+  /* 보내기 전 점검 — songSeconds: 함께 가는 노래 조각의 길이(없으면 0). 문제면 글, 아니면 '' */
+  function check(songSeconds) {
+    if (!items.length) return '';
+    const song = Number(songSeconds) || 0;
+    if (items.length + (song ? 1 : 0) > MAX_COUNT) return `참고 소리가 노래까지 ${items.length + 1}개예요 — Happy Wan은 ${MAX_COUNT}개까지예요.`;
+    const bad = items.find(a => !(lenOf(a) >= MIN_SEC) || a.from < 0 || a.to > a.seconds + 0.1);
+    if (bad) return `참고 소리 「${bad.name}」의 구간을 확인해 주세요 — ${MIN_SEC}초 이상, 파일 길이(${fmt(bad.seconds)}초) 안이어야 해요.`;
+    if (song + total() > TOTAL_SEC + 0.05) return `참고 소리가 ${song ? `노래 ${fmt(song)}초까지 ` : ''}모두 ${fmt(song + total())}초예요 — Happy Wan은 합쳐서 ${TOTAL_SEC}초까지예요. 구간을 줄여 주세요.`;
+    return '';
+  }
+  /* 글의 참고 묶음에 소리 줄을 넣는다. 노래 조각이 @Audio1 이면 참고 소리는 @Audio2 부터 */
+  function withLines(text, hasSong) {
+    const en = isEn(text), rows = String(text || '').split('\n');
+    const lines = items.map((a, i) => lineOf(a, i + 1 + (hasSong ? 1 : 0), en)).filter(Boolean);
+    if (!lines.length) return String(text || '');
+    const [head, next] = en ? ['Reference Mapping', 'Overall Setup'] : ['参考素材绑定', '整体设定'];
+    let at = rows.indexOf(head);
+    if (at < 0) { const pos = rows.indexOf(next); at = pos >= 0 ? pos : Math.min(1, rows.length); rows.splice(at, 0, head); }
+    let end = at + 1;
+    while (end < rows.length && BIND_ROW.test(rows[end])) end++;
+    rows.splice(end, 0, ...lines);
+    return rows.join('\n');
+  }
+  const cut = new Map();   // 같은 파일 · 같은 구간이면 같은 조각 (다시 눌러도 새로 올리지 않게)
+  async function payload(text, songSeconds) {
+    if (!items.length) return { text: String(text || ''), audios: [] };
+    const problem = check(songSeconds);
+    if (problem) throw new Error(problem);
+    const audios = [];
+    for (const a of items) {
+      const sig = `${a.id}|${a.from}|${a.to}`;
+      if (!cut.has(sig)) cut.set(sig, wavOf(await decode(a.blob), Number(a.from), lenOf(a)));
+      audios.push(window.SeedanceUpload ? cut.get(sig) : await toText(cut.get(sig)));   // 올리기 스크립트가 고장 나 없으면 글에 담아 보낸다
+    }
+    return { text: withLines(text, Number(songSeconds) > 0), audios };
+  }
+  function changed(rerender = true) {
+    save();
+    if (rerender) render();
+    try { window.dispatchEvent(new CustomEvent('seedance:ref-audios', { detail: { store: key, count: items.length } })); } catch (e) { /* 무시 */ }
+  }
+  function itemRow(a, i) {
+    const row = el('div', 'rv-item'), top = el('div', 'rv-top'), preview = el('code', 'rv-line');
+    const show = () => { preview.textContent = lineOf(a, i + 1, true) || (a.use === 'free' ? '(내용을 적으면 글에 한 줄 들어가요)' : '(글에 줄을 더하지 않아요)'); };
+    top.appendChild(el('b', 'rv-tag', `@Audio${i + 1}`));
+    top.appendChild(el('span', 'rv-name', `${a.name} · ${fmt(a.seconds)}초`));
+    const use = el('select', 'ra-use');
+    use.setAttribute('aria-label', '쓰임');
+    USES.forEach(([id, label]) => { const o = el('option', '', label); o.value = id; use.appendChild(o); });
+    use.value = a.use;
+    use.addEventListener('change', () => { a.use = use.value; changed(); });
+    const x = el('button', 'rv-x', '✕');
+    x.type = 'button'; x.title = '빼기'; x.setAttribute('aria-label', `@Audio${i + 1} 빼기`);
+    x.addEventListener('click', () => { items = items.filter(o => o !== a); note = ''; changed(); });
+    top.append(use, x);
+    row.appendChild(top);
+    const fields = el('div', 'rv-fields');
+    const field = (name, label, hint, number) => {
+      const wrap = el('label', `rv-field${name === 'text' ? ' rv-wide' : ''}`), inp = el('input', `ra-${name}`);
+      wrap.appendChild(el('span', '', label));
+      inp.type = number ? 'number' : 'text';
+      if (number) { inp.min = '0'; inp.step = '0.1'; inp.style.width = '76px'; }
+      inp.value = a[name]; inp.placeholder = hint;
+      inp.addEventListener('input', () => { a[name] = number ? Number(inp.value) || 0 : inp.value; show(); changed(false); });
+      wrap.appendChild(inp);
+      fields.appendChild(wrap);
+    };
+    if (a.use === 'voice') field('target', '누구의 목소리', '예: the mother');
+    if (a.use === 'sound') field('target', '무슨 소리', '예: the closing door');
+    if (a.use === 'free') field('text', '참고할 것', '예: in Shot 3, the laughter follows @Audio1');
+    field('from', '구간 시작(초)', '0', true);
+    field('to', '끝(초)', '', true);
+    row.append(fields, preview);
+    show();
+    return row;
+  }
+  function render() {
+    const box = document.getElementById(boxId);
+    if (!box) return;
+    box.hidden = !shown(items.length);
+    box.textContent = '';
+    if (box.hidden) return;
+    const head = el('div', 'rv-head');
+    head.appendChild(el('b', '', '🎵 참고 소리'));
+    head.appendChild(el('span', 'rv-sub', items.length ? `${items.length}개 · ${fmt(total())}초 / ${TOTAL_SEC}초` : `Happy Wan만 — 목소리 · 음악 · 효과음을 ${MAX_COUNT}개까지, 모두 합쳐 ${TOTAL_SEC}초`));
+    const pick = el('label', 'btn ghost rv-add', '＋ 소리'), input = el('input', 'ra-file');
+    input.type = 'file'; input.accept = 'audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac'; input.multiple = true; input.hidden = true;
+    input.addEventListener('change', event => { const files = Array.from(event.target.files || []); event.target.value = ''; add(files); });
+    pick.appendChild(input);
+    head.appendChild(pick);
+    box.appendChild(head);
+    if (note) box.appendChild(el('div', 'rv-note bad', `⚠ ${note}`));
+    items.forEach((a, i) => box.appendChild(itemRow(a, i)));
+    if (items.length) box.appendChild(el('small', 'rv-sub', '노래를 함께 붙이면 노래가 @Audio1, 참고 소리는 @Audio2부터예요. 중국어 글에는 중국어 줄로 들어가요.'));
+  }
+  dbDo('readonly', s => s.get(key)).then(list => {
+    if (!Array.isArray(list) || items.length) return;
+    items = list.filter(a => a && a.blob instanceof Blob);
+    if (items.length) render();
+  }).catch(() => {});
+  return {
+    add, check, payload, render, count: () => items.length,
+    sig: () => items.map(a => [a.id, a.use, a.target, a.text, a.from, a.to]),
+    clear: () => { items = []; note = ''; changed(); },
+  };
+}
+const wan = () => { const on = document.querySelector('input[name="hfModel"]:checked'); return !!on && on.value === 'happy_wan'; };
+const knows = () => { try { return window.SeedanceHFApi.features().includes('ref-audio'); } catch (e) { return false; } };
+const chat = createStore('chat', 'raDialogBox', count => count > 0 || (wan() && knows()));
+const board = createStore('board', 'sbRaBox', count => count > 0 || knows());
+document.addEventListener('change', event => { if (event.target && event.target.name === 'hfModel') chat.render(); });
+window.addEventListener('seedance:logout', () => { chat.clear(); board.clear(); });
+window.addEventListener('seedance:chat-reset', () => chat.clear());
+window.addEventListener('seedance:board-reset', () => board.clear());
+window.SeedanceRefAudios = { chat, board, knows };
 })();
 </script>
 
@@ -19171,7 +19777,7 @@ function shrink(file) {
       const img = new Image();
       img.onerror = () => reject(new Error('image'));
       img.onload = () => {
-        const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+        const scale = Math.min(1, (pending.length < 24 ? 2048 : 1280) / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -19185,18 +19791,17 @@ function shrink(file) {
 $('mvAttachBtn').addEventListener('click', () => $('mvFile').click());
 $('mvFile').addEventListener('change', async event => {
   const all = Array.from(event.target.files || []);
-  const files = all.filter(file => /^image\//.test(file.type)).slice(0, 6 - pending.length);
+  const files = all.filter(file => /^image\//.test(file.type));
   event.target.value = '';
   for (const file of files) { try { pending.push(await shrink(file)); } catch (error) { showToast('사진을 읽지 못했어요', true); } }
   renderAttach();
   /* 📎 영상·음악 — 독립 스크립트(SeedanceMedia)가 읽어 글로 붙인다. 없으면 사진만 */
   const media = all.filter(file => { try { return !/^image\//.test(file.type) && window.SeedanceMedia && window.SeedanceMedia.kindOf(file); } catch (error) { return false; } });
   if (!media.length) { if (all.length && !files.length) showToast(window.SeedanceMedia ? '사진·영상·음악 파일만 첨부할 수 있어요' : '영상·음악 첨부 기능을 불러오지 못했어요 — 사진은 첨부할 수 있어요', true); return; }
-  if (pendingMedia.length >= 2) { showToast('영상·음악 파일은 한 번에 2개까지 붙일 수 있어요', true); return; }
   const forSong = songKey(), got = [];
-  await window.SeedanceMedia.attach(media, { pending: got, max: 2 - pendingMedia.length, render() {} });
+  await window.SeedanceMedia.attach(media, { pending: got, render() {} });
   if (songKey() !== forSong) return;   // 읽는 동안 다른 곡으로 옮겼으면 버린다
-  pendingMedia = pendingMedia.concat(got).slice(0, 2);
+  pendingMedia = pendingMedia.concat(got);
   renderAttach();
 });
 function sendNow() {
@@ -19508,7 +20113,7 @@ async function call(path, init, opts) {
   if (server) headers['X-Maker-Client'] = makerClient();
   if (server && pickedAccount()) headers['X-Maker-Account'] = pickedAccount();
   if (server && opts && opts.requestId) headers['X-Request-Id'] = opts.requestId;
-  if (init && init.body) headers['Content-Type'] = 'application/json';
+  if (init && init.body) headers['Content-Type'] = (opts && opts.type) || 'application/json';
   if (!server) {
     const res = await fetch(`${HELPER}${path}`, Object.assign({}, init, { headers }));
     const data = await res.json().catch(() => ({}));
@@ -20097,7 +20702,10 @@ function defaultRatio() {
 }
 const PHOTO_TASKS = ['r2v', 'fl'];       // 사진이 있어야 하는 작업
 const VIDEO_TASKS = ['edit', 'ext'];     // 영상이 있어야 하는 작업 (아직 바로 생성 안 됨)
-const MAX_REFS = 9;
+const ALL_REFS = 50;                     // 담아 두는 사진 (가장 많이 받는 모델 = Happy Wan)
+/* 참조 사진 수 — 모델마다의 공식 한도. 예전 판 서버 · 도우미는 9장까지만 안다 */
+const newLimits = () => (helper.server ? Array.isArray(helper.features) && helper.features.includes('upload') : Number(helper.version) >= 10);
+const maxRefs = () => (newLimits() ? ({ happy_wan: 50, magi_2: 10 })[chosenModel()] || 30 : 9);
 let refs = [];                           // 이번에 보낼 참조 사진 (data URL)
 function renderRefs() {
   const list = $('hfRefsList'), note = $('hfRefsNote');
@@ -20123,7 +20731,8 @@ function renderRefs() {
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
     if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return reject(new Error('PNG·JPG·WEBP 사진만 넣을 수 있어요.'));
-    if (file.size > 10 * 1024 * 1024) return reject(new Error('사진 한 장은 10MB까지예요.'));
+    const mb = newLimits() ? 30 : 10;
+    if (file.size > mb * 1024 * 1024) return reject(new Error(`사진 한 장은 ${mb}MB까지예요.`));
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
     reader.onerror = () => reject(new Error('사진을 읽지 못했어요.'));
@@ -20151,6 +20760,9 @@ function checkReady() {
   if (dlg.dataset.mode !== 'finalize') {
     const rvBlock = refVideoBlock(checked ? checked.value : chosenModel());
     if (rvBlock) { go.disabled = true; warn.textContent = rvBlock; return; }
+    const raBlock = refAudioBlock(checked ? checked.value : chosenModel());
+    if (raBlock) { go.disabled = true; warn.textContent = raBlock; return; }
+    if (refs.length > maxRefs()) { go.disabled = true; warn.textContent = `${modelSpec(chosenModel()).name}은 참조 사진을 ${maxRefs()}장까지 받아요 — ${refs.length - maxRefs()}장을 빼 주세요.`; return; }
   }
   /* 45초 편을 만들 수 있는 모델이 없다 (Happy Wan 을 모르는 예전 서버 · 도우미) — Seedance 로 보내면 CLI 가 거절한다 */
   if (dlg.dataset.mode === 'parts' && !VIDEO_MODELS.some(modelUsable)) {
@@ -20428,7 +21040,7 @@ function openConfirm() {
   $('hfGo').textContent = '🎞 만들기';
   // 대화에 넣은 사진을 참조 사진으로 그대로 (메이커 프롬프트의 图1·图2… 순서) — 메이커를 채운 탭이 정해 두었으면 그것
   const makerRefs = refsGiven ? null : window.SeedanceMakerRefs;
-  try { refs = (refsGiven || (makerRefs && Array.isArray(makerRefs.refs) ? makerRefs.refs : null) || (window.SeedanceChatPhotos ? window.SeedanceChatPhotos() : [])).filter(src => /^data:image\/(png|jpeg|webp);base64,/.test(src)).slice(0, MAX_REFS); } catch (e) { refs = []; }
+  try { refs = (refsGiven || (makerRefs && Array.isArray(makerRefs.refs) ? makerRefs.refs : null) || (window.SeedanceChatPhotos ? window.SeedanceChatPhotos() : [])).filter(src => /^data:image\/(png|jpeg|webp);base64,/.test(src)).slice(0, ALL_REFS); } catch (e) { refs = []; }
   renderRefs();
   $('hfBoardPick').hidden = true;
   const text = (typeof lastPromptCn === 'string' && lastPromptCn) ? lastPromptCn : (($('promptOut') || {}).textContent || '');
@@ -20457,6 +21069,7 @@ function openConfirm() {
   document.querySelectorAll('input[name="hfModel"]').forEach(input => { input.checked = input.value === startModel; });
   applyModelUI();
   try { if (window.SeedanceRefVideos) window.SeedanceRefVideos.render(); } catch (e) { /* 참고 영상 칸 없이 */ }
+  try { if (refAudios()) refAudios().render(); } catch (e) { /* 참고 소리 칸 없이 */ }
   checkReady();
   updateCost();
   refreshBalance();
@@ -20496,6 +21109,28 @@ function refVideoBlock(model) {
   for (const t of texts) { const problem = rv.check(t.text, t.prev); if (problem) return problem; }
   return '';
 }
+/* 🎵 참고 소리 (독립 스크립트 — 없으면 아무 일도 없다) */
+const refAudios = () => { try { return window.SeedanceRefAudios ? window.SeedanceRefAudios.chat : null; } catch (e) { return null; } };
+const refAudioCount = () => { const ra = refAudios(); return ra ? ra.count() : 0; };
+function refAudioBlock(model) {
+  if (!refAudioCount()) return '';
+  if (model !== 'happy_wan') return '붙인 참고 소리는 Happy Wan만 받아요 — Happy Wan을 고르거나 참고 소리를 빼 주세요.';
+  if (!window.SeedanceRefAudios.knows()) return '지금 연결된 곳은 참고 소리를 아직 받지 못해요 (팀 영상 서버의 새 판에서 돼요) — 참고 소리를 빼 주세요.';
+  const parts = $('hfConfirm').dataset.mode === 'parts';
+  if (!parts && currentTask() === 'fl' && refs.length === 2) return '첫·끝 장면 사진과 참고 소리는 함께 보낼 수 없어요 (Happy Wan 한계).';
+  return refAudios().check(parts && songAttached() ? Math.max(0, ...pickedParts().map(part => part.seconds)) : 0);
+}
+async function addRefAudios(body, songSeconds) {
+  if (!refAudioCount() || body.model !== 'happy_wan') return;
+  const r = await refAudios().payload(body.prompt, songSeconds);
+  body.prompt = r.text;
+  body.refAudios = r.audios;
+}
+window.addEventListener('seedance:ref-audios', event => { if (event.detail && event.detail.store === 'chat' && !$('hfConfirm').hidden) { checkReady(); updateCost(); } });
+/* 큰 파일은 먼저 올리고 번호로 (독립 스크립트 — 없으면 예전처럼 글에 담아 보낸다) */
+const canPack = () => !!window.SeedanceUpload;
+const sendBody = (body, say, post) => (canPack() ? window.SeedanceUpload.send(body, { call, features: helper.server ? helper.features : [], say }, post) : post(JSON.stringify(body), false));
+const signBody = body => (canPack() ? window.SeedanceUpload.sign(body) : JSON.stringify(body));
 function songAllowed() { return routeMode() === 'server' && !!helper.server && Array.isArray(helper.features) && helper.features.includes('song-ref'); }
 /* 노래 구간을 넣어 마무리한 편이어야 노래를 붙인다 (프롬프트의 音频1 과 짝) */
 function partsHaveSong() { return !!partsPlan && partsPlan.parts.some(part => part.songFrom != null); }
@@ -20652,12 +21287,17 @@ async function checkSongCovers(tune, picked, songFrom) {
   if (short.length) throw new Error(`노래가 ${short.map(part => `${part.n}편(노래의 ${fmtClock(songFrom + part.start)}~${fmtClock(songFrom + part.start + part.seconds)})`).join(', ')}까지 닿지 않아요 — 노래 길이 ${fmtClock(buffer.duration)}. 「노래에서 시작할 곳」을 당기거나 그 편을 빼 주세요.`);
 }
 /* 한 편 보내기 — 답을 못 받으면 같은 요청 번호로 다시 보낼 수 있게 남긴다 (한 번 만들기와 같다) */
-async function submitPart(body, server) {
-  const text = JSON.stringify(body);
+async function submitPart(fields, server, say) {
+  const text = signBody(fields);
   const reused = server && !!pendingCreate && pendingCreate.sig === text;
-  const requestId = server ? (reused ? pendingCreate.id : newRequestId()) : '';
+  let requestId = server ? (reused ? pendingCreate.id : newRequestId()) : '';
+  const started = session;
   try {
-    const r = await call('/generate', { method: 'POST', body: text }, { long: true, requestId });
+    const r = await sendBody(fields, say, (sending, again) => {
+      if (started !== session) throw Object.assign(new Error('멈췄어요.'), { stopped: true });   // 올리는 동안 로그아웃했으면 보내지 않는다
+      if (again && server) requestId = newRequestId();
+      return call('/generate', { method: 'POST', body: sending }, { long: true, requestId });
+    });
     pendingCreate = null;
     return r || {};
   } catch (error) {
@@ -20861,16 +21501,17 @@ async function generateParts() {
       if (prev) body.prev = prev;
       if (tune) body.audio = await songClip(tune, songFrom + part.start, part.seconds);
       if (model === 'happy_wan' && window.SeedanceRefVideos && refVideoCount(body.prompt)) {   // 참고 영상(@视频): 앞 편 영상이 붙으면 @视频2 부터
-        const rv = await window.SeedanceRefVideos.payload(body.prompt, { prevSeconds: prev ? PREV_SECONDS : 0 });
+        const rv = await window.SeedanceRefVideos.payload(body.prompt, { prevSeconds: prev ? PREV_SECONDS : 0, blobs: canPack() });
         body.prompt = rv.text;
         if (rv.videos.length) body.refVideos = rv.videos;
       }
+      await addRefAudios(body, tune ? part.seconds : 0);
       if (mine.session !== session) return;
       if (run.stop) throw Object.assign(new Error('멈췄어요.'), { stopped: true });
       let made;
       for (let attempt = 0; ; attempt += 1) {
         const busy = left && !createBusy() ? (creating = { session }) : null;   // 보내는 동안만 다른 만들기를 막는다 (다른 만들기가 접수 중이면 그 표시를 그대로 둔다)
-        try { made = await submitPart(body, server); break; }
+        try { made = await submitPart(body, server, what => { if (left) status(`${part.n}편 ${what}`); else go.textContent = `${part.n}편 ${what}`; }); break; }
         catch (error) {
           /* 목록에서는 완성인데 서버가 그 작업을 몇 초 전 상태(만드는 중)로 기억하고 있으면 409 — 접수 전이라 크레딧은 안 나갔다. 잠시 뒤 다시 보낸다 */
           if (!(prev && error.status === 409 && error.code === 'bad_input' && attempt < 5)) throw error;
@@ -20972,6 +21613,7 @@ async function updateCost() {
     if (m.draft && $('hfDraft').checked && !frames) q.set('draft', 'true');
     if (refs.length && (m.draft || !frames)) q.set('images', String(refs.length));   // 첫·끝 장면은 참조 사진이 아니다 (Seedance 는 예전처럼 사진 수로 묻는다)
     if (m.id === 'happy_wan' && refVideoCount(dlg.dataset.prompt || '')) q.set('videos', String(refVideoCount(dlg.dataset.prompt || '')));   // 참고 영상(@视频)
+    if (m.id === 'happy_wan' && refAudioCount()) q.set('audios', String(refAudioCount()));
     return q;
   };
   const ask = q => (q ? call(`/cost?${q}`).then(r => r.credits).catch(() => null) : Promise.resolve(null));
@@ -21012,6 +21654,7 @@ async function updatePartsCost() {
     if (withSong) q.set('songs', '1');
     const videos = (linked(part) ? 1 : 0) + (m.id === 'happy_wan' ? refVideoCount(part.prompt) : 0);   // 앞 편 영상 + 참고 영상(@视频)
     if (videos) q.set('videos', String(videos));
+    if (m.id === 'happy_wan' && refAudioCount()) q.set('audios', String(refAudioCount()));
     return q;
   };
   const ask = q => call(`/cost?${q}`).then(r => r.credits).catch(() => null);
@@ -21041,7 +21684,7 @@ $('hfRefsFile').addEventListener('change', async event => {
   const files = Array.from(event.target.files || []);
   event.target.value = '';
   for (const file of files) {
-    if (refs.length >= MAX_REFS) { showToast(`참조 사진은 ${MAX_REFS}장까지예요`, true); break; }
+    if (refs.length >= maxRefs()) { showToast(`참조 사진은 ${maxRefs()}장까지예요`, true); break; }
     try { refs.push(await fileToDataUrl(file)); } catch (e) { showToast(String(e.message || e), true); }
   }
   renderRefs(); checkReady(); updateCost();
@@ -21052,7 +21695,7 @@ $('hfRefsFile').addEventListener('change', async event => {
    연필 콘티는 그림체까지 영상에 옮겨져 실패했다. 그림은 도우미가 대신 받아 준다(v6) */
 const BOARD_REF_VERSION = 6;
 async function addBoardRef(id) {
-  if (refs.length >= MAX_REFS) { showToast(`참조 사진은 ${MAX_REFS}장까지예요`, true); return false; }
+  if (refs.length >= maxRefs()) { showToast(`참조 사진은 ${maxRefs()}장까지예요`, true); return false; }
   if (helper.server ? !helper.features.includes('board-ref') : !(helper.version >= BOARD_REF_VERSION)) {
     $('hfWarn').textContent = helper.server ? '팀 영상 서버가 콘티를 참조로 쓰는 기능을 아직 지원하지 않아요. 관리자에게 알려 주세요.' : '콘티를 참조로 쓰려면 새 판 도우미가 필요해요. 설치 파일을 다시 받아 한 번 실행해 주세요.';
     return false;
@@ -21129,30 +21772,45 @@ async function confirmGenerate() {
     frames: currentTask() === 'fl' && refs.length === 2
   };
   go.disabled = true; go.textContent = refs.length && !finalize ? '사진 올리고 접수하는 중…' : '접수하는 중…';
-  /* 참고 영상(@视频): 글에 있는 만큼 붙이고 번호를 맞춘다 (Happy Wan 만 — checkReady 가 다른 모델은 막았다) */
-  if (!finalize && model === 'happy_wan' && window.SeedanceRefVideos && refVideoCount(body.prompt)) {
+  /* 참고 영상(@视频): 글에 있는 만큼 붙이고 번호를 맞춘다 (Happy Wan 만 — checkReady 가 다른 모델은 막았다). 참고 소리 · 큰 사진도 여기서 올린다 */
+  let fields = body;
+  if (!finalize) {
+    const opening = creating = { session };   // 올리는 동안(몇 분) 창을 닫았다 다시 열어 또 누르지 않게
+    let problem = '';
     try {
-      go.textContent = '참고 영상 읽는 중…';
-      const rv = await window.SeedanceRefVideos.payload(body.prompt, { prevSeconds: 0 });
-      body.prompt = rv.text;
-      if (rv.videos.length) body.refVideos = rv.videos;
-      go.textContent = '영상 올리고 접수하는 중…';
-    } catch (error) {
-      $('hfWarn').textContent = String(error.message || error);
-      go.disabled = false; go.textContent = '🎞 만들기';
+      if (model === 'happy_wan' && window.SeedanceRefVideos && refVideoCount(body.prompt)) {
+        go.textContent = '참고 영상 읽는 중…';
+        const rv = await window.SeedanceRefVideos.payload(body.prompt, { prevSeconds: 0, blobs: canPack() });
+        body.prompt = rv.text;
+        if (rv.videos.length) body.refVideos = rv.videos;
+        go.textContent = '영상 올리고 접수하는 중…';
+      }
+      await addRefAudios(body, 0);
+      fields = body;
+    } catch (error) { problem = String(error.message || error); }
+    if (creating === opening) creating = null;
+    if (opening.session !== session) return;
+    if (problem) {
+      checkReady();
+      go.textContent = '🎞 만들기';
+      $('hfWarn').textContent = problem;
       return;
     }
   }
   // 완성 알림을 받을 수 있게 처음 한 번만 물어본다 (버튼을 누른 순간이라 브라우저가 허락 창을 띄울 수 있음)
   try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* 무시 */ }
-  const text = JSON.stringify(body);
+  const text = signBody(fields);
   const server = routeMode() === 'server';
   const reused = server && !!pendingCreate && pendingCreate.sig === text;
-  const requestId = server ? (reused ? pendingCreate.id : newRequestId()) : '';
+  let requestId = server ? (reused ? pendingCreate.id : newRequestId()) : '';
   const listed = new Set(items.map(item => item.id));   // 보내기 전 목록에 이미 있던 영상
   const mine = creating = { session };   // 기다리는 동안 로그아웃·다시 로그인하면 이 답은 화면에 쓰지 않는다
   try {
-    const r = await call('/generate', { method: 'POST', body: text }, { long: true, requestId });
+    const r = await sendBody(fields, what => { go.textContent = what; }, (sending, again) => {
+      if (mine.session !== session) throw new Error('멈췄어요.');   // 올리는 동안 로그아웃했으면 보내지 않는다
+      if (again && server) requestId = newRequestId();
+      return call('/generate', { method: 'POST', body: sending }, { long: true, requestId });
+    });
     if (mine.session !== session) return;
     pendingCreate = null;
     try {   // 대화 기록: 메이커에 프롬프트를 넣은 대화(없으면 마지막으로 쓴 대화)에 「영상 만들기를 눌렀다」를 붙인다 (보낸 프롬프트·모델·길이 그대로, 사진은 수만)

@@ -748,23 +748,22 @@ test('영상 창: 편 목록이 없으면(보통 기획) 예전 창 그대로 �
   expect('audio' in st.generate[0].body).toBe(false);
 });
 
-test('영상 창: 접수하는 동안 창을 닫았다 다시 열어도, 뒤 편은 누른 때의 설정(해상도·초안)으로 나간다', async ({ page }) => {
+test('영상 창: 접수하는 동안 창을 닫았다 다시 열어도, 뒤 편은 누른 때의 설정(초안)으로 나간다', async ({ page }) => {
   const st = await openServerMaker(page);
   let release;
   st.hold = new Promise(resolve => { release = resolve; });
   await seedParts(page, TWO_PARTS);
   await page.click('#hfMakeBtn');
-  await page.selectOption('#hfRes', '720p');
   await page.check('#hfDraft');
   await page.click('#hfGo');
   await expect.poll(() => st.generate.length).toBe(1);
   await page.click('#hfCancel');
-  await page.click('#hfMakeBtn');                                      // 다시 열면 창은 처음 값(1080p · 초안 끔)으로 돌아간다
+  await page.click('#hfMakeBtn');                                      // 다시 열면 창은 처음 값(초안 끔)으로 돌아간다
   await expect(page.locator('#hfRes')).toHaveValue('1080p');
   await expect(page.locator('#hfGo')).toBeDisabled();                  // 아직 접수 중이라 다시 누를 수 없다
   release();
   await expect.poll(() => st.generate.length).toBe(2);
-  expect(st.generate.map(g => [g.body.duration, g.body.resolution, g.body.draft])).toEqual([[30, '720p', true], [15, '720p', true]]);
+  expect(st.generate.map(g => [g.body.duration, g.body.resolution, g.body.draft])).toEqual([[30, '1080p', true], [15, '1080p', true]]);
 });
 
 test('영상 창: 노래가 고른 편을 다 덮지 못하면 한 편도 보내지 않고 알린다', async ({ page }) => {

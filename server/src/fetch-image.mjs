@@ -1,7 +1,7 @@
 // 콘티 그림 받기 (/storyboard/image) · 앞 편 영상 받기 (/generate 의 prev) — 주소는 Higgsfield 가 준 것이지만 그대로 믿지 않는다.
 //   · https 만. 서버 안쪽 주소(사설 · 루프백 · 링크로컬 · 미지정)로는 가지 않는다 — 이름을 풀어 나온 주소까지 확인한다
 //   · 다른 주소로 넘기기(redirect)는 두 번까지, 넘어갈 때마다 같은 검사
-//   · 그림: 전체 60초, 종류는 png · jpeg · webp, 10MB 를 넘는 순간 끊는다, 앞머리가 종류와 맞아야 한다
+//   · 그림: 전체 60초, 종류는 png · jpeg · webp, 30MB 를 넘는 순간 끊는다, 앞머리가 종류와 맞아야 한다
 //   · 영상: 전체 75초(app 이 config 의 prevFetchMs 로 넘긴다), 종류는 video/* 또는 application/octet-stream, 400MB 를 넘는 순간 끊는다, 메모리가 아니라 파일로 받는다
 import dns from 'node:dns';
 import { open } from 'node:fs/promises';

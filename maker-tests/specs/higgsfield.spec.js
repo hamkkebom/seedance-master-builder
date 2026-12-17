@@ -341,7 +341,7 @@ test('영상 만들기: Seedance 2.5 / MAGI-2 중 고르고, 두 모델 가격�
   await expect(page.locator('#hfDraftRow')).toBeVisible();
 });
 
-test('영상 만들기: Happy Wan — 아는 도우미(8판)에서만 고르고, 31~45초를 고를 수 있으며 초안 없이 고른 해상도로 보낸다', async ({ page }) => {
+test('영상 만들기: Happy Wan — 아는 도우미(8판)에서만 고르고, 31~45초를 고를 수 있으며 초안 없이 늘 1080p로 보낸다', async ({ page }) => {
   let sent;
   await openWebMaker(page, '', async () => { sent = await fakeHelper(page, { version: 8 }); });
   await pair(page);
@@ -358,16 +358,16 @@ test('영상 만들기: Happy Wan — 아는 도우미(8판)에서만 고르고,
   await page.click('#hfRetool button:has-text("그대로 보내기")');
   await expect(page.locator('#hfDraftRow')).toBeHidden();
   await expect(page.locator('#hfRes')).toBeEnabled();
-  await page.selectOption('#hfRes', '720p');
+  await expect(page.locator('#hfRes option')).toHaveCount(1);              // 영상 화질은 1080p 로 고정 (2026-12-17 사용자 결정)
   await page.selectOption('#hfDur', '45');
   await expect(page.locator('#hfCostWan')).toContainText('90 크레딧');
   await expect(page.locator('#hfCost')).toContainText('이번에 90 크레딧 → 만든 뒤 30 남음');
   /* 45초는 Happy Wan 에만 묻는다 (다른 모델은 30초까지라 CLI 가 거절한다) */
   expect(sent.costs.filter(q => q.duration === '45').map(q => q.model)).toEqual(['happy_wan']);
-  expect(sent.costBy.happy_wan.resolution).toBe('720p');
+  expect(sent.costBy.happy_wan.resolution).toBe('1080p');
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden();
-  expect(sent.generate.body).toMatchObject({ model: 'happy_wan', duration: 45, resolution: '720p', draft: false });
+  expect(sent.generate.body).toMatchObject({ model: 'happy_wan', duration: 45, resolution: '1080p', draft: false });
   /* 다시 열어 Seedance 로 바꾸면 길이는 30초로 */
   await page.click('#aiTabChat');
   await page.click('#hfMakeBtn');

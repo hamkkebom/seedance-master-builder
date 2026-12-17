@@ -15,8 +15,8 @@ const HOUR = 3_600_000;
 const NO_CLI = '/storyboard/list';   // 만든 콘티가 없으면 CLI 를 부르지 않는 경로
 const VIDEO = GATED_ROUTES.find((route) => route.path === '/generate');
 const BOARD = GATED_ROUTES.find((route) => route.path === '/storyboard');
-const MAX_GEN_BODY = Math.ceil((9 * 10 * 1024 * 1024 * 4) / 3) + Math.ceil((40 * 1024 * 1024 * 4) / 3) + 256 * 1024;     // spec 7.1 + 참고 영상 40MB
-const MAX_BOARD_BODY = Math.ceil((4 * 10 * 1024 * 1024 * 4) / 3) + 256 * 1024;
+const MAX_GEN_BODY = 180 * 1024 * 1024;     // 이보다 큰 첨부는 먼저 올린다
+const MAX_BOARD_BODY = MAX_GEN_BODY;
 const TWO_WORKSPACES = [
   { id: 'd0000001-0000-4000-8000-000000000001', name: 'Maker Team', plan_type: 'team', credits: 100, is_selected: true, user_role: 'owner' },
   { id: 'd0000002-0000-4000-8000-000000000002', name: 'Other Team', plan_type: 'free', credits: 5, is_selected: false, user_role: 'member' },
@@ -504,9 +504,9 @@ test('본문을 읽지 않고 거절(spec 4.1): 답을 먼저 보내고(Connecti
 
   await t.test('413 미리 확인: Content-Length 가 한도를 넘으면 맞는 통행증이어도 읽지 않고 413', async () => {
     const tooBig = [
-      ['/generate', MAX_GEN_BODY + 1, '요청이 너무 큽니다 (사진은 9장, 한 장 10MB까지).'],
-      ['/generate', 500_000_000, '요청이 너무 큽니다 (사진은 9장, 한 장 10MB까지).'],
-      ['/storyboard', MAX_BOARD_BODY + 1, '요청이 너무 큽니다 (참조 사진은 4장, 한 장 10MB까지).'],
+      ['/generate', MAX_GEN_BODY + 1, '요청이 너무 큽니다. 페이지를 새로 고친 뒤 다시 해 주세요 — 큰 사진·영상은 하나씩 먼저 올려요.'],
+      ['/generate', 500_000_000, '요청이 너무 큽니다. 페이지를 새로 고친 뒤 다시 해 주세요 — 큰 사진·영상은 하나씩 먼저 올려요.'],
+      ['/storyboard', MAX_BOARD_BODY + 1, '요청이 너무 큽니다. 페이지를 새로 고친 뒤 다시 해 주세요 — 큰 사진은 하나씩 먼저 올려요.'],
     ];
     for (const [target, declared, text] of tooBig) {
       const { conn, answer } = await sendHeadOnly(ready, { target, declared });
@@ -629,7 +629,7 @@ function assertHealth(r, server, { problems, loose = false, auth, where }) {
   assert.equal(body.app, 'seedance-hf-helper', where);
   assert.equal(body.server, true, where);
   assert.equal(body.version, 6, where);
-  assert.deepEqual(body.features, ['video', 'board', 'board-ref', 'song-ref', 'user-accounts', 'credits', 'happy-wan', 'ref-video'], where);
+  assert.deepEqual(body.features, ['video', 'board', 'board-ref', 'song-ref', 'user-accounts', 'credits', 'happy-wan', 'ref-video', 'upload', 'ref-audio'], where);
   assert.equal(typeof body.cli, 'boolean', where);
   assert.ok(Array.isArray(body.problems), `${where}: problems 는 코드 목록`);
   if (problems && loose) {

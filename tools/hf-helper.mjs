@@ -24,7 +24,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 9;   // 9: Happy Wan 참고 영상(@视频N — refVideos: MP4·MOV, 한 개 2~45초 · 모두 45초 · 10개 · 모두 40MB)
+const VERSION = 10;  // 10: 모델의 공식 한도 그대로 — 참조 사진 50·30·10장(한 장 30MB) · 콘티 16장 · 참고 영상 한 개 200MB
+// 9: Happy Wan 참고 영상(@视频N — refVideos: MP4·MOV, 한 개 2~45초 · 모두 45초 · 10개 · 모두 40MB)
 // 8: Happy Wan 모델 (한 번에 45초까지 · 해상도 선택 · 초안 없음)
 // 7: Higgsfield 계정 여러 개 (추가·고르기)
 // 6: 콘티 그림을 영상 참조 사진으로 가져오기(/storyboard/image)
@@ -44,14 +45,15 @@ const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
 const BOARD_MODEL = 'gpt_image_2_6';
 const BOARD_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4'];
 const BOARD_DAILY = Math.max(1, Number(process.env.SEEDANCE_HF_DAILY_BOARDS) || 40);
-const BOARD_REFS = 4;                      // 콘티에 넣는 인물 참조 사진
+const BOARD_REFS = 16;                     // 콘티에 넣는 인물 참조 사진 (GPT Image 2.6 공식 한도)
 const RESOLUTIONS = ['480p', '720p', '1080p'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_IMAGES = 9;                      // 참조 사진 (Seedance는 30장까지 받지만 메이커 프롬프트는 图1~图9)
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;  // 한 장 10MB
+const MAX_IMAGES = 50;                     // 참조 사진 (Happy Wan 공식 한도)
+const maxImages = (model) => (model === 'happy_wan' ? MAX_IMAGES : model === 'magi_2' ? 10 : 30);   // 모델마다의 공식 한도
+const MAX_IMAGE_BYTES = 30 * 1024 * 1024;  // 한 장 30MB
 const MAX_REF_VIDEOS = 10;                 // 참고 영상 (Happy Wan 공식 한계 — 팀 영상 서버와 같다)
-const MAX_REF_VIDEO_BYTES = 40 * 1024 * 1024;   // 참고 영상 모두 합쳐 40MB
-const MAX_GEN_BODY = Math.ceil((MAX_IMAGES * MAX_IMAGE_BYTES * 4) / 3) + Math.ceil((MAX_REF_VIDEO_BYTES * 4) / 3) + 256 * 1024;
+const MAX_REF_VIDEO_BYTES = 200 * 1024 * 1024;   // 참고 영상 한 개 200MB
+const MAX_GEN_BODY = 380 * 1024 * 1024;    // 요청 하나의 크기 — Node 가 글 하나로 다룰 수 있는 크기(약 512MB) 안
 const TMP_PREFIX = 'seedance-helper-';
 // 도우미가 갑자기 꺼져 남은 참조 사진(얼굴 사진일 수 있음)을 켤 때 지운다 (1시간 지난 것)
 try {
@@ -312,9 +314,9 @@ function mediaIds(p) {
   return list.map((m) => String((m && ((m.data && m.data.id) || m.id)) || m || '')).filter((id) => UUID.test(id));
 }
 // 메이커가 보낸 사진(data URL)을 임시 폴더에 파일로 둔다 → CLI가 올린다 → 끝나면 지운다
-function saveImages(images) {
+function saveImages(images, max = BOARD_REFS) {
   if (!Array.isArray(images) || !images.length) return { paths: [], cleanup() {} };
-  if (images.length > MAX_IMAGES) throw Object.assign(new Error(`참조 사진은 ${MAX_IMAGES}장까지예요.`), { status: 400 });
+  if (images.length > max) throw Object.assign(new Error(`참조 사진은 ${max}장까지예요.`), { status: 400 });
   const dir = mkdtempSync(join(tmpdir(), TMP_PREFIX));   // 이 사용자만 쓰는 새 폴더 (한 번에 만들어짐)
   const cleanup = () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* 다음에 지워짐 */ } };
   try {
@@ -322,7 +324,7 @@ function saveImages(images) {
       const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(src || ''));
       if (!m) throw Object.assign(new Error('사진은 PNG·JPG·WEBP만 쓸 수 있어요.'), { status: 400 });
       const buf = Buffer.from(m[2], 'base64');
-      if (!buf.length || buf.length > MAX_IMAGE_BYTES) throw Object.assign(new Error('사진 한 장은 10MB까지예요.'), { status: 413 });
+      if (!buf.length || buf.length > MAX_IMAGE_BYTES) throw Object.assign(new Error('사진 한 장은 30MB까지예요.'), { status: 413 });
       const sig = buf.subarray(0, 12).toString('hex');
       const ok = m[1] === 'png' ? sig.startsWith('89504e47') : m[1] === 'jpeg' ? sig.startsWith('ffd8ff') : (sig.startsWith('52494646') && buf.subarray(8, 12).toString() === 'WEBP');
       if (!ok) throw Object.assign(new Error('사진 파일이 올바르지 않아요.'), { status: 400 });
@@ -364,13 +366,12 @@ function saveRefVideos(list) {
   const bad = (status, text) => Object.assign(new Error(text), { status });
   if (!Array.isArray(list)) throw bad(400, '참고 영상은 MP4·MOV만 보낼 수 있어요.');
   if (list.length > MAX_REF_VIDEOS) throw bad(400, `참고 영상은 ${MAX_REF_VIDEOS}개까지예요.`);
-  let bytes = 0, seconds = 0;
+  let seconds = 0;
   const files = list.map((src) => {
     const m = typeof src === 'string' ? /^data:video\/(mp4|quicktime);base64,([A-Za-z0-9+/=]+)$/.exec(src) : null;
     if (!m) throw bad(400, '참고 영상은 MP4·MOV만 보낼 수 있어요.');
     const buf = Buffer.from(m[2], 'base64');
-    bytes += buf.length;
-    if (!buf.length || bytes > MAX_REF_VIDEO_BYTES) throw bad(413, '참고 영상은 모두 합쳐 40MB까지예요.');
+    if (!buf.length || buf.length > MAX_REF_VIDEO_BYTES) throw bad(413, '참고 영상은 한 개 200MB까지예요.');
     const s = mp4Seconds(buf);
     if (!s) throw bad(400, '참고 영상 파일이 올바르지 않아요 (길이를 읽지 못했어요).');
     if (s < 2 || s > 45.05) throw bad(400, '참고 영상은 한 개 2~45초여야 합니다.');
@@ -557,10 +558,10 @@ const server = http.createServer(async (req, res) => {
       if (seed && q.get('draft') === 'true') extra.push('--draft=true');
       const fromDraft = String(q.get('draft_job_id') || '');
       if (fromDraft && seed) { if (!UUID.test(fromDraft)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors); extra.push('--draft=false', `--draft_job_id=${fromDraft}`); }
-      const refs = Math.min(MAX_IMAGES, Math.max(0, Math.round(Number(q.get('images')) || 0)));
+      const refs = Math.min(maxImages(model), Math.max(0, Math.round(Number(q.get('images')) || 0)));
       const clips = model !== 'happy_wan' ? 0 : Math.min(MAX_REF_VIDEOS, Math.max(0, Math.round(Number(q.get('videos')) || 0)));   // 참고 영상은 Happy Wan 만 (팀 영상 서버와 같은 자리 번호)
       if (refs || clips) { if (seed) extra.push('--mode=omni_reference'); for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`); }
-      for (let i = 0; i < clips; i++) extra.push(`--video-references=00000000-0000-4000-8000-${String(MAX_IMAGES + 1 + i).padStart(12, '0')}`);
+      for (let i = 0; i < clips; i++) extra.push(`--video-references=00000000-0000-4000-8000-${String(MAX_IMAGES + 10 + i).padStart(12, '0')}`);
       const r = await runCli(['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
         `--resolution=${magi ? '1080p' : resolution}`, `--generate_audio=${q.get('generate_audio') !== 'false'}`, ...extra], 30000);
       const j = parseJson(r.out);
@@ -572,7 +573,7 @@ const server = http.createServer(async (req, res) => {
       if (creating || receiving) return send(res, 409, { error: '다른 생성 요청을 접수하는 중입니다. 잠시 뒤 다시 누르세요.' }, cors);
       if (usedToday() >= DAILY_LIMIT) return send(res, 429, { error: `오늘 생성 한도(${DAILY_LIMIT}개)에 닿았습니다. 도우미의 SEEDANCE_HF_DAILY_LIMIT로 늘릴 수 있습니다.` }, cors);
       const length = Number(req.headers['content-length']);
-      if (!(length > 0 && length <= MAX_GEN_BODY)) return send(res, 413, { error: '요청이 너무 큽니다 (사진은 9장, 한 장 10MB까지).' }, cors);
+      if (!(length > 0 && length <= MAX_GEN_BODY)) return send(res, 413, { error: '요청이 너무 큽니다 (첨부를 모두 합쳐 약 280MB까지).' }, cors);
       let b;
       receiving = true;
       try { b = JSON.parse(await readBody(req, MAX_GEN_BODY)); } catch { return send(res, 400, { error: '요청 본문이 JSON이 아니거나 너무 큽니다.' }, cors); }
@@ -606,7 +607,7 @@ const server = http.createServer(async (req, res) => {
       if (usedToday() >= DAILY_LIMIT) return send(res, 429, { error: `오늘 생성 한도(${DAILY_LIMIT}개)에 닿았습니다. 도우미의 SEEDANCE_HF_DAILY_LIMIT로 늘릴 수 있습니다.` }, cors);
       if (secondsToday() + duration > DAILY_SECONDS) return send(res, 429, { error: `오늘 생성 길이 한도(${DAILY_SECONDS}초 · 지금까지 ${secondsToday()}초)를 넘습니다. 도우미의 SEEDANCE_HF_DAILY_SECONDS로 늘릴 수 있습니다.` }, cors);
       let saved;
-      try { saved = saveImages(b.images); } catch (e) { return send(res, e.status || 400, { error: e.message }, cors); }
+      try { saved = saveImages(b.images, maxImages(model)); } catch (e) { return send(res, e.status || 400, { error: e.message }, cors); }
       const refIds = draftJob ? mediaIds(draftJob.params || {}) : [];
       const refs = [...saved.paths, ...refIds];
       // 참고 영상 (Happy Wan @视频N) — Happy Wan 만 · 첫·끝 장면 사진과는 함께 못 쓴다 (공식: first_frame/last_frame 与 reference_* 互斥)
@@ -657,7 +658,7 @@ const server = http.createServer(async (req, res) => {
         const type = String(r.headers.get('content-type') || '').split(';')[0].trim();
         if (!r.ok || !/^image\/(png|jpeg|webp)$/.test(type)) return send(res, 502, { error: '콘티 그림을 받지 못했어요.' }, cors);
         const buf = Buffer.from(await r.arrayBuffer());
-        if (buf.length > MAX_IMAGE_BYTES) return send(res, 413, { error: '콘티 그림이 10MB를 넘어 참조로 쓸 수 없어요.' }, cors);
+        if (buf.length > MAX_IMAGE_BYTES) return send(res, 413, { error: '콘티 그림이 30MB를 넘어 참조로 쓸 수 없어요.' }, cors);
         return send(res, 200, { data: `data:${type};base64,${buf.toString('base64')}` }, cors);
       } catch { return send(res, 502, { error: '콘티 그림을 받지 못했어요. 인터넷 연결을 확인해 주세요.' }, cors); }
     }
@@ -684,9 +685,9 @@ const server = http.createServer(async (req, res) => {
     if (path === '/storyboard' && req.method === 'POST') {
       if (creating || receiving) return send(res, 409, { error: '다른 생성 요청을 접수하는 중입니다. 잠시 뒤 다시 누르세요.' }, cors);
       if (boardsToday() >= BOARD_DAILY) return send(res, 429, { error: `오늘 콘티 한도(${BOARD_DAILY}장)에 닿았습니다. 도우미의 SEEDANCE_HF_DAILY_BOARDS로 늘릴 수 있습니다.` }, cors);
-      const max = Math.ceil((BOARD_REFS * MAX_IMAGE_BYTES * 4) / 3) + 256 * 1024;
+      const max = MAX_GEN_BODY;
       const length = Number(req.headers['content-length']);
-      if (!(length > 0 && length <= max)) return send(res, 413, { error: `요청이 너무 큽니다 (참조 사진은 ${BOARD_REFS}장, 한 장 10MB까지).` }, cors);
+      if (!(length > 0 && length <= max)) return send(res, 413, { error: '요청이 너무 큽니다 (첨부를 모두 합쳐 약 280MB까지).' }, cors);
       let b;
       receiving = true;
       try { b = JSON.parse(await readBody(req, max)); } catch { return send(res, 400, { error: '요청 본문이 JSON이 아니거나 너무 큽니다.' }, cors); }

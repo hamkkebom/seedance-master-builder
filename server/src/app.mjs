@@ -8,7 +8,7 @@
 //     (공용 통행증 = 팀이 고른 계정 · 사람의 통행증 = 서버의 계정 가운데 X-Maker-Account 로 고른 것)
 //   · 모듈 바깥에 상태를 두지 않는다 — createApp() 을 두 번 불러도 서로 영향이 없다
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, createWriteStream } from 'node:fs';
 import { accountTag, createAccounts } from './accounts.mjs';
 import { createAuth } from './auth.mjs';
 import { createCli, createReader } from './cli.mjs';
@@ -21,6 +21,7 @@ import { createReplay } from './replay.mjs';
 import { boardRoutes } from './routes-board.mjs';
 import { videoRoutes } from './routes-video.mjs';
 import { createState } from './state.mjs';
+import { createUploads, uploadRoutes } from './uploads.mjs';
 import { createUsage, kstMonth } from './usage.mjs';
 import { createVoiceMerger, voiceRoutes } from './voice.mjs';
 
@@ -127,6 +128,8 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   });
   const accounts = createAccounts({ base, slots, state, replay, log: logger, now, unknownBlockMs: t.unknownBlockMs });
 
+  const uploads = createUploads({ now, log: logger });   // 만들기 전에 먼저 올려 둔 큰 파일
+
   const stoppers = new Set();   // 끌 때 「지금 끝내라」고 알릴 것들 (읽는 중인 본문 · 응답 기한 · 자리 대기 · 닫기 대기)
   let stopped = false;
   let stopping = null;
@@ -137,7 +140,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   // 경로가 받는 ctx — 계정마다 하나(같은 계정이면 늘 같은 객체). 계정과 상관없는 것(한도 · 같은 요청 표 · 그림 받기)은 함께 쓴다
-  const shared = { config, now, log: logger, state, usage, replay, fetcher, prevClips, voiceMerger, onStop, downloads: { active: 0 }, accounts };
+  const shared = { config, now, log: logger, state, usage, replay, fetcher, audioFetcher, prevClips, voiceMerger, uploads, onStop, downloads: { active: 0 }, accounts };
   for (const slot of slots) {
     slot.ctx = {
       ...shared, slot, cli: slot.cli, reader: slot.reader, login: slot.login,
@@ -181,7 +184,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   // 파일 하나를 보낸다 (목소리 변경본 mp4). 보내는 중 끊기면 그만둔다
   /* 파일을 먼저 연 뒤에 머리말을 보낸다 — 그 사이 저장소가 지웠으면 잘린 영상 대신 오류로 답한다 (열린 파일은 지워져도 끝까지 읽힌다) */
   function sendFile(req, res, cors, file) {
-    if (res.headersSent || res.destroyed) return;
+    if (res.headersSent || res.destroyed) { if (file.done) file.done(); return; }
     const stream = createReadStream(file.path);
     stream.once('error', () => {
       if (!res.headersSent) { const e = fail('voice_merge'); send(req, res, cors, e.status, { error: e.message, code: e.code }); }
@@ -195,7 +198,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       });
       stream.pipe(res);
     });
-    res.on('close', () => stream.destroy());
+    res.on('close', () => { stream.destroy(); if (file.done) file.done(); });
   }
 
   function send(req, res, cors, status, body, { retryAfter = 0, onFinish } = {}) {
@@ -321,6 +324,43 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     });
   }
 
+  // 본문을 메모리에 쌓지 않고 파일로 받는다 (먼저 올리기). 기한 · 끊김 · 크기 규칙은 readBody 와 같다
+  function saveBody(req, call, file, max, tooBigText) {
+    if (call.bodyBytes > max) return Promise.reject(badInput(413, tooBigText));   // 읽지 않고 거절
+    if (req.destroyed) return Promise.reject(new ClientGone());
+    return new Promise((resolve, reject) => {
+      const out = createWriteStream(file, { flags: 'wx', mode: 0o600 });
+      let size = 0, done = false, idle = null;
+      let unregister = () => {};
+      const finish = (error) => {
+        if (done) return;
+        done = true;
+        clearTimeout(idle);
+        clearTimeout(total);
+        unregister();
+        req.off('data', onData); req.off('end', onEnd); req.off('close', onGone); req.off('error', onGone);
+        if (!error) { resolve(size); return; }
+        out.once('close', () => reject(error));   // 파일을 놓은 뒤에 — 부른 쪽이 폴더를 지운다
+        out.destroy();
+      };
+      const arm = () => { clearTimeout(idle); idle = setTimeout(() => finish(fail('slow_upload')), t.bodyIdleMs); idle.unref(); };
+      function onData(chunk) {
+        size += chunk.length;
+        if (size > max) { finish(badInput(413, tooBigText)); return; }
+        arm();
+        if (!out.write(chunk)) { req.pause(); out.once('drain', () => { if (!done) req.resume(); }); }
+      }
+      function onEnd() { if (!size) finish(badInput(400, INPUT.bad_value)); else out.end(() => finish(null)); }
+      function onGone() { if (!req.complete) finish(new ClientGone()); }
+      const total = setTimeout(() => finish(fail('slow_upload')), Math.max(0, t.bodyDeadlineMs - (performance.now() - call.startedAt)));
+      total.unref();
+      unregister = onStop(() => finish(fail('draining')));
+      out.on('error', (e) => { logger.error('upload not saved', describeError(e)); finish(fail('busy')); });
+      req.on('data', onData); req.on('end', onEnd); req.on('close', onGone); req.on('error', onGone);
+      arm();
+    });
+  }
+
   /* ---------- /health · /diag ---------- */
   // version 은 6 으로 둔다 — 7 이면 메이커가 PC 도우미의 계정 더하기 화면을 켠다. 계정이 둘 이상이면 features 에 'accounts'
   const HEALTH_BASE = Object.freeze({ ok: true, app: 'seedance-hf-helper', server: true, version: 6 });
@@ -329,7 +369,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   // prev-ref = 앞 편 영상의 끝부분을 참조 영상으로 이어 받을 수 있다 (서버에만 — 켤 때 자르는 프로그램이 실행될 때만)
   // voice = 만든 영상의 목소리를 바꿀 수 있다 (서버에만 — 같은 프로그램이 실행될 때만)
   // user-accounts = 사람별 통행증(mk2)을 알고, credits = 배정 없이 크레딧으로만 허용한다 (중계 함수의 allAccounts · extraCredits 를 안다)
-  const features = () => [...FEATURES, 'user-accounts', 'credits', 'happy-wan', 'ref-video', ...(prevClips.usable() ? ['prev-ref', 'voice'] : []), ...(accounts.multi() ? ['accounts'] : [])];
+  const features = () => [...FEATURES, 'user-accounts', 'credits', 'happy-wan', 'ref-video', 'upload', 'ref-audio', ...(prevClips.usable() ? ['prev-ref', 'voice', 'voice-samples'] : []), ...(accounts.multi() ? ['accounts'] : [])];
 
   // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다. 준비 상태는 지금 고른 계정의 것이다
   // (사람의 통행증이면 그 사람이 고른 계정의 것)
@@ -390,7 +430,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   const routes = {
-    ...videoRoutes, ...boardRoutes, ...voiceRoutes,   // 목소리 바꾸기는 GET /list 도 맡는다 (영상 목록 + 목소리 변경본)
+    ...videoRoutes, ...boardRoutes, ...voiceRoutes, ...uploadRoutes,   // 목소리 바꾸기는 GET /list 도 맡는다 (영상 목록 + 목소리 변경본)
     'POST /accounts/select': { gate: 'select', run: selectAccount },
     'GET /diag': { gate: null, admin: 'person', run: async () => ({ body: diag() }) },
     // 관리자 화면 (사람의 통행증이고 관리자일 때만)
@@ -424,6 +464,8 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       rid: /^[A-Za-z0-9_-]{1,80}$/.test(rid) ? rid : '',
       startedAt,
       slot: false,
+      bodyBytes: Number(req.headers['content-length']) || 0,
+      saveBody: (file, max, tooBigText) => saveBody(req, call, file, max, tooBigText),
       readBody: (max, tooBigText) => readBody(req, call, max, tooBigText),
       releaseBody() { if (call.slot) { call.slot = false; releaseSlot(); } },
     };
@@ -537,6 +579,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     audioFetcher.stop();
     prevClips.stop();
     voiceMerger.stop();
+    uploads.stop();
     accounts.stop();
     for (const slot of slots) slot.cli.stop();
   }
