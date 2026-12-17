@@ -31,12 +31,21 @@ const lastUserImages = body => { const m = body.messages[body.messages.length - 
 /* ---------- 비밀번호 로그인 (팀 서버 · 중계 서버 · 대화 기록) ---------- */
 async function openServerMode(page, replies) {
   await blockNetwork(page);
-  const st = { chats: [], logs: [], boards: [], boardItems: [] };
+  const st = { chats: [], writes: [], sheets: [], logs: [], boards: [], boardItems: [] };
   await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: TOKEN, expiresAt: Date.now() + 3600000, gemini: false }) }));
   await page.route(`${PROXY}/deepseek/**`, async route => {
     const body = JSON.parse(route.request().postData() || '{}');
-    st.chats.push(body);
-    const reply = replies[Math.min(st.chats.length, replies.length) - 1];
+    const system = String(body.messages[0].content), input = () => JSON.parse(body.messages[1].content);
+    let reply;
+    /* 프롬프트 쓰기 · 콘티 칸 쓰기는 대화가 아니라 따로 답한다 */
+    if (system.includes('프롬프트의 재료를 영어로')) {
+      st.writes.push(input());
+      reply = { grade: 'A 12-second realistic film scene', arc: 'lonely to glad', overall: 'Sunja gets a call', scene: 'a kitchen', aesthetic: 'soft light', refs: input().materials.map(m => ({ name: m.name, en: 'Sunja', look: 'a grandmother' })), absent: [], camera: '', continues: true, lang: 'Korean', speech: '',
+        shots: input().part.shots.map(shot => ({ from: shot.from, to: shot.to, cut: '', text: `Scene of ${shot.what.includes('주름진') ? 'wrinkled hands' : 'Sunja'}. ${shot.says.map(line => `Sunja (Korean) [soft; speaking]: "${line.tag}"`).join(' ')}` })), meanings: { L1: 'Hello' }, sfx: '', music: '', mix: '', subtitle: '' };
+    } else if (system.includes('콘티 그림의 칸 설명으로 옮기는')) {
+      st.sheets.push(input());
+      reply = { scene: 'a kitchen', names: [{ name: '순자', called: 'Sunja' }], panels: Array.from({ length: input().shots || 1 }, (_, i) => ({ moment: (input().prompt.match(/^Shot \d+ \([^)]*\): (.*)$/gm) || [])[i] || 'Sunja sits', framing: '' })) };
+    } else { st.chats.push(body); reply = replies[Math.min(st.chats.length, replies.length) - 1]; }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(reply) } }] }) });
   });
   await page.route(`${PROXY}/convo/**`, async route => {
@@ -191,7 +200,7 @@ test('콘티 사진 그대로: 「그대로 써」라고 하면 사진이 그리
   expect(att).toEqual([{ label: '순자 (인물)', same: true }, { label: '휴대폰 (소품)', same: true }]);
 
   /* 콘티를 그릴 때도 그 사진들이 붙는다 */
-  await page.evaluate(() => { const w = window.__sbTest.get(); w.step = 4; w.view = 4; window.__sbTest.set(JSON.parse(JSON.stringify(w))); });
+  await page.evaluate(() => { const w = window.__sbTest.get(); w.step = 5; w.view = 5; window.SeedanceCheckLoop = null; window.__sbTest.set(JSON.parse(JSON.stringify(w))); });
   page.once('dialog', d => d.accept());
   await page.locator('#sbStage .sb-card button', { hasText: '그리기' }).first().click();
   await expect.poll(() => st.boards.length).toBe(1);
@@ -258,7 +267,7 @@ test('콘티 그림 보고 고치기: 콘티를 보고 말하면 AI가 그 콘�
     { gaps: [] }
   ]);
   await page.click('#aiTabBoard');
-  await page.evaluate(([brief, part, mat]) => window.__sbTest.set({ step: 5, view: 4, brief, parts: [part], mats: [mat] }), [BRIEF, PART, SUNJA]);
+  await page.evaluate(([brief, part, mat]) => { window.SeedanceCheckLoop = null; window.__sbTest.set({ step: 6, view: 5, brief, parts: [part], mats: [mat] }); }, [BRIEF, PART, SUNJA]);
   const asked = [];
   page.on('dialog', d => { asked.push(d.message()); d.accept(); });
 
@@ -273,12 +282,15 @@ test('콘티 그림 보고 고치기: 콘티를 보고 말하면 AI가 그 콘�
   expect(lastUserText(sent)).toContain('그림 A = 1편 콘티');
   expect(lastUserImages(sent)).toHaveLength(1);
   expect(lastUserImages(sent)[0]).toMatch(/^data:image\//);
-  /* 이야기를 고쳐 점검이 풀렸다 → 점검을 다시 돌려 4단계로 올라가 1편 콘티를 다시 그린다 (값 확인 뒤) */
+  /* 이야기를 고쳐 점검이 풀렸다 → 점검을 다시 돌리고, 고친 이야기로 프롬프트를 새로 쓴 뒤, 그 프롬프트로 1편 콘티를 다시 그린다 (값 확인 뒤) */
   expect(st.chats).toHaveLength(2);
-  await expect(page.locator('#sbChatLog')).toContainText('빈 구간 점검을 다시 통과해 4단계(콘티)로 돌아왔어요');
+  await expect(page.locator('#sbChatLog')).toContainText('빈 구간 점검을 다시 통과해 4단계(프롬프트)로 돌아왔어요');
+  expect(st.writes).toHaveLength(1);
+  expect(st.writes[0].part.shots[1].what).toBe(FIXED.shots[1].what);
+  expect(st.sheets[0].prompt).toContain('wrinkled hands');
   expect(asked[0]).toContain('1편 콘티');
-  expect(st.boards[0].prompt).toContain('주름진 손의 순자');
-  expect(await page.evaluate(() => [window.__sbTest.get().step, window.__sbTest.get().parts[0].shots[1].what])).toEqual([4, FIXED.shots[1].what]);
+  expect(st.boards[0].prompt).toContain('wrinkled hands');
+  expect(await page.evaluate(() => [window.__sbTest.get().step, window.__sbTest.get().parts[0].shots[1].what])).toEqual([5, FIXED.shots[1].what]);
 
   /* 3단계 화면이면 재료 그림을 보여 준다 */
   const msgs = await page.evaluate(() => { const w = window.__sbTest.get(); w.view = 3; w.talk.push({ role: 'user', text: '순자 머리가 짧아' }); return window.__sbTest.apiMessages(true, [{ label: '재료 그림 「순자」(인물)', data: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }]); });
@@ -355,8 +367,8 @@ test('콘티 여러 장·구도: 「여러 장」은 그 재료를 값 확인 �
   await card.locator('.sb-alts button[aria-label*="이 그림으로 쓰기"]').click();
   expect(await page.evaluate(() => { const m = window.__sbTest.get().mats[0]; return [m.job.id, m.alts.map(j => j.id)]; })).toEqual(['old-1', ['board-3', 'board-2', 'board-1']]);
 
-  /* 보낸 콘티 그림(사진1)의 구도대로 1편 콘티 (새로 그리는 동안 3단계로 내려왔던 것을 다시 4단계로) */
-  await page.evaluate(() => { const w = window.__sbTest.get(); w.step = 4; w.view = 4; window.__sbTest.set(JSON.parse(JSON.stringify(w))); });
+  /* 보낸 콘티 그림(사진1)의 구도대로 1편 콘티 (새로 그리는 동안 3단계로 내려왔던 것을 다시 5단계로) */
+  await page.evaluate(() => { const w = window.__sbTest.get(); w.step = 5; w.view = 5; window.SeedanceCheckLoop = null; window.__sbTest.set(JSON.parse(JSON.stringify(w))); });
   await page.setInputFiles('#sbChatFile', [photo('내 콘티.png')]);
   await page.fill('#sbChatInput', '1편 콘티를 이 그림 구성으로 바꿔 줘 순서나 구도 모두');
   await page.locator('#sbChatInput').press('Enter');
@@ -364,7 +376,7 @@ test('콘티 여러 장·구도: 「여러 장」은 그 재료를 값 확인 �
   expect(st.boards[3].images.length).toBeGreaterThanOrEqual(2);
   expect(await page.evaluate(src => window.__sbTest.photos().some(p => p.data === src), st.boards[3].images[0])).toBe(true);   // 맨 앞 = 보낸 콘티 그림
   expect(st.boards[3].prompt).toContain('Reference image 1 is a storyboard sheet the user made for this scene');
-  expect(st.boards[3].prompt).toContain('Reference image 2 shows only the appearance of 순자');
+  expect(st.boards[3].prompt).toContain('Reference image 2 shows only the appearance of Sunja');
   await expect(page.locator('#sbChatLog')).toContainText('📐 1편 콘티 ← 사진1의 칸 순서·구도를 따라 그려요');
   const board = page.locator('#sbStage .sb-card[data-part="1"]');
   await expect(board.locator('.sb-mat-photo')).toContainText('📐 사진1의 칸 순서·구도를 따라 그려요');

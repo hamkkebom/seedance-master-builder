@@ -19,7 +19,7 @@ import {
 
 const ROOMY = Object.freeze({ limits: PARITY_LIMITS });
 const BOARD_RATIOS = Object.freeze(['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4']);   // 도우미의 BOARD_RATIOS (spec 7.4)
-const AUDIT_KEYS = Object.freeze(['client', 'credits', 'draft', 'fromDraft', 'job', 'kind', 'model', 'msg', 'refs', 'resolution', 'rid', 'seconds', 'who']);   // spec 7.2-12
+const AUDIT_KEYS = Object.freeze(['client', 'credits', 'draft', 'fromDraft', 'job', 'kind', 'model', 'msg', 'quality', 'refs', 'resolution', 'rid', 'seconds', 'who']);   // spec 7.2-12
 const IMAGE_LIST_ARGV = Object.freeze(['generate', 'list', '--image', '--size', '60']);
 
 const post = (server, body, more = {}) => server.request('POST', '/storyboard', { body, ...more });
@@ -122,6 +122,27 @@ describe('콘티 (storyboard)', { concurrency: 5 }, () => {
     assert.equal(server.cliCalls().length, before);
   });
 
+  it('그림 품질: 보낸 단계 그대로 값을 묻고 만든다, 안 보내면 high, 모르는 단계는 400', { timeout: 60000 }, async (t) => {
+    const server = await startServer({ ...ROOMY });
+    t.after(() => server.close());
+    await warm(server);
+    for (const quality of ['low', 'medium', 'xhigh', 'max']) {
+      server.resetCalls();
+      ok(await boardCost(server, `aspect_ratio=16:9&quality=${quality}`), quality);
+      assert.deepEqual(costs(server).map(argvOf), [boardCostArgv({ quality })]);
+      ok(await server.request('POST', '/storyboard', { body: { prompt: `품질 ${quality}`, aspect_ratio: '16:9', quality } }), quality);
+      await server.idle();
+      assert.deepEqual(server.cliCalls().map(argvOf).filter((a) => a[1] === 'create'), [boardArgv(`품질 ${quality}`, { quality })]);
+    }
+    server.resetCalls();
+    ok(await boardCost(server, 'aspect_ratio=9:16&quality='));
+    assert.deepEqual(costs(server).map(argvOf), [boardCostArgv({ aspect: '9:16' })]);
+    server.resetCalls();
+    for (const quality of ['ultra', 'HIGH', 'high --x']) expectInput(await boardCost(server, `aspect_ratio=1:1&quality=${encodeURIComponent(quality)}`), 400, INPUT.value, quality);
+    for (const quality of ['ultra', 1, ['max']]) expectInput(await server.request('POST', '/storyboard', { body: { prompt: '품질', aspect_ratio: '16:9', quality } }), 400, INPUT.value, String(quality));
+    assert.equal(server.cliCalls().length, 0);
+  });
+
   it('7.4 GET /storyboard/cost: 한꺼번에 온 같은 물음은 한 번만 띄우고, 실패한 답은 기억하지 않는다', { timeout: 60000 }, async (t) => {
     const server = await startServer({ ...ROOMY, scenario: { 'generate cost': { delayMs: 700 } } });
     t.after(() => server.close());
@@ -156,7 +177,7 @@ describe('콘티 (storyboard)', { concurrency: 5 }, () => {
     const r = await post(server, {
       prompt: `  \n${prompt}\t\n `, aspect_ratio: '3:2',
       // 콘티에는 없는 칸들 — 인자가 되면 안 된다
-      duration: 30, resolution: '4k', quality: 'low', model: 'magi_2', draft: true, frames: true, generate_audio: false, draft_job_id: FAKE.video.draftDone, images: 'nope',
+      duration: 30, resolution: '4k', model: 'magi_2', draft: true, frames: true, generate_audio: false, draft_job_id: FAKE.video.draftDone, images: 'nope',
       '--quality': 'low', extra: ['--batch_size=4'],
     }, { headers: { 'x-maker-client': client, 'x-railway-request-id': 'rw-board-0001' } });
     ok(r);

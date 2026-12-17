@@ -12958,17 +12958,18 @@ AITabs.register({ key: 'upgrade', label: '🎬 영상으로 시작', hint: '있�
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다
 /* ================================================================
    🎨 콘티 — 영상 제작 순서(범용 9단계)의 앞 다섯 단계를 한 탭에서 차례로 밟는다.
-     1 기획 → 2 이야기(빈 구간 점검) → 3 재료 그림 → 4 콘티(기본안 — 「없이 진행」을 고를 수 있다) → 5 프롬프트(Happy Wan 공식 차례 · 손으로 고칠 수 있다)
+     1 기획 → 2 이야기(빈 구간 점검) → 3 재료 그림 → 4 프롬프트(Happy Wan 공식 차례 · 손으로 고칠 수 있다) → 5 콘티(기본안 — 「없이 진행」을 고를 수 있다)
+     (2026-12-17 사용자 결정: 콘티는 이야기가 아니라 완성된 프롬프트로 그린다 — 그래서 프롬프트가 콘티보다 먼저다)
      (2026-12-15 자유 기획 결정: 도구 한계만 막고, 샷 길이·대사 분량·재료 그림·콘티는 기본안 — 어기면 알리기만 한다)
      6 시험(한 편만 먼저) → 7 편별 생성(앞 편의 마지막 장면을 @图片1로 붙이고, 편마다 합격/다시)
      8 목소리 교체 · 9 소리·편집은 다음 판에서 연다(단계 줄에는 보인다).
    · 영상은 Happy Wan(한 번에 45초까지)으로 만든다 — 이 순서가 검증된 조합이다. 「🎞 만든 영상」 탭과 같은 /generate 로 보낸다.
    · 한 편은 45초까지. 더 길면 45초 편 여러 개로 나눈다.
    · 재료 그림(인물·소품·장소 한 장씩)을 콘티보다 먼저 그린다 — 틀린 설정을 여기서 잡는다.
-   · 콘티는 사람이 보고 합의하는 그림이다. 영상 모델에는 재료 그림만 붙이고, 콘티 내용은 프롬프트의 샷 목록 글로 옮긴다
+   · 콘티는 사람이 보고 합의하는 그림이다. 영상 모델에는 재료 그림만 붙인다
      (콘티 컷을 붙여 구도를 재현시킨 영상은 두 번 실패했다 — 2026-12 「사주천궁」).
    · 단계를 넘기는 것은 사용자의 확인 단추다. 앞 단계 내용이 바뀌면 그 단계로 돌아온다.
-   · 그림은 로컬 도우미(v5 이상)나 팀 영상 서버가 Higgsfield 이미지 모델로 만든다(/storyboard — 한 장 약 2크레딧).
+   · 그림은 로컬 도우미(v5 이상)나 팀 영상 서버가 Higgsfield 이미지 모델로 만든다(/storyboard — 한 장 약 2~4크레딧, 품질은 쓰임에 따라).
      크레딧이 드는 일은 값을 보여 주고 확인을 받은 뒤에만 한다.
    · 이 탭은 메이커의 축·컷을 읽지도 바꾸지도 않는다(탭끼리 독립). 작업은 이 브라우저에만 저장하고 로그아웃하면 지운다.
    ================================================================ */
@@ -12986,11 +12987,17 @@ const RATIOS = ['16:9', '9:16', '1:1'];
 const newLimits = () => !!health && (viaServer() ? Array.isArray(health.features) && health.features.includes('upload') : Number(health.version) >= 10);
 const maxAttach = () => (!health || newLimits() ? 50 : 8);   // 영상 한 편에 붙이는 그림 (Happy Wan 공식 한도 50장 — 예전 판 서버 · 도우미는 8장)
 const maxRefs = () => (newLimits() ? 16 : 4);   // 그림 한 장에 붙이는 참조 사진 (GPT Image 2.6 공식 한도 16장 — 예전 판 서버 · 도우미는 4장)
+/* 그림 품질 — 쓰임에 따라 (2026-12-17 사용자 결정). 인물은 영상에 붙어 얼굴·옷을 모든 편이 따라가니 한 단계 위, 콘티는 흐름·구도를 눈으로 보는 그림이라 한 단계 아래.
+   한 장 값(2K): medium 1.75 · high 2 · xhigh 3.5 · max 7 크레딧. 품질을 모르는 예전 판 서버 · 도우미에는 보내지 않는다(늘 high 로 그린다) */
+const canQuality = () => !!health && (viaServer() ? Array.isArray(health.features) && health.features.includes('board-quality') : Number(health.version) >= 11);
+const MAT_QUALITY = { person: 'xhigh', prop: 'high', place: 'high' };
+const SHEET_QUALITY = 'medium';
 const PART_MAX = 45;
 const ACTIVE = ['queued', 'in_progress', 'processing', 'pending', 'waiting'];
 const STATUS_KO = { queued: '대기 중', in_progress: '그리는 중', processing: '그리는 중', pending: '대기 중', waiting: '대기 중', completed: '완료', failed: '실패', nsfw: '차단됨', canceled: '취소됨', cancelled: '취소됨' };
 const FILE_MODE = location.protocol === 'file:';
-const STEPS = ['기획', '이야기', '재료 그림', '콘티', '프롬프트', '시험', '편별 생성', '목소리 교체', '소리·편집'];
+const STEPS = ['기획', '이야기', '재료 그림', '프롬프트', '콘티', '시험', '편별 생성', '목소리 교체', '소리·편집'];
+const STEP_ORDER = 2;                        // 2: 프롬프트(4) → 콘티(5). 이 칸이 없는 저장본은 콘티(4) → 프롬프트(5) 였다
 const OPEN_STEPS = 8;                        // 이 판에서 여는 단계 수
 const VIDEO_MODEL = 'happy_wan';
 const VIDEO_RES = '1080p';                   // 2026-12-17 사용자 결정: 영상은 늘 1080p
@@ -13026,7 +13033,7 @@ let work = blankWork();
 
 function blankWork() {
   /* skip: 재료 그림·콘티 없이 진행하기로 고른 것 (2026-12-15 자유 기획 결정 D6 — 콘티 필수 → 기본안) */
-  return { v: 1, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, layouts: {}, prompts: {}, videos: {}, res: VIDEO_RES, tested: false, voices: {}, samples: {}, sound: 'voice', dubs: {}, talk: [], peak: 1, convo: '', fixRounds: 0, skip: { mats: false, boards: false } };
+  return { v: 1, order: STEP_ORDER, step: 1, view: 1, brief: { what: '', look: '', ratio: '16:9', total: 0, count: 0 }, parts: [], mats: [], audit: null, boards: {}, layouts: {}, prompts: {}, videos: {}, res: VIDEO_RES, tested: false, voices: {}, samples: {}, sound: 'voice', dubs: {}, talk: [], peak: 1, convo: '', fixRounds: 0, skip: { mats: false, boards: false } };
 }
 function saveWork() {
   work.peak = Math.max(Math.round(Number(work.peak)) || 1, work.step);   // 가 본 가장 높은 단계 — 점검을 다시 통과하면 여기까지 다시 올라간다
@@ -13056,7 +13063,20 @@ function loadWork() {
     work.convo = typeof saved.convo === 'string' ? saved.convo.slice(0, 40) : '';
     work.fixRounds = Math.max(0, Math.round(Number(saved.fixRounds)) || 0);
     work.skip = { mats: !!(isObj(saved.skip) && saved.skip.mats === true), boards: !!(isObj(saved.skip) && saved.skip.boards === true) };
+    if (saved.order !== STEP_ORDER) moveToNewOrder();
   } catch (e) { work = blankWork(); }
+}
+/* 예전 차례(콘티 4 → 프롬프트 5)로 저장한 작업을 새 차례로 — 쓴 글·그린 그림은 하나도 버리지 않는다.
+   프롬프트가 있는 편의 콘티는 지금 프롬프트의 그림으로 친다(다시 그리라고 하지 않는다). 프롬프트를 아직 안 쓴 편은 쓴 뒤에 「이 콘티 그대로 쓰기」로 쓸 수 있다 */
+function moveToNewOrder() {
+  work.order = STEP_ORDER;
+  const swap = n => (n === 4 ? 5 : n === 5 ? 4 : n);
+  if (work.step === 5) work.step = 4;
+  work.view = Math.min(work.step, swap(work.view));
+  work.parts.forEach(part => {
+    const bd = work.boards[part.no], lay = (work.layouts && work.layouts[part.no]) || '';
+    if (isObj(bd) && promptText(part) && (bd.sig === storyBoardSig(part, lay) || bd.sig === storyBoardSig(part, ''))) bd.sig = boardSig(part, lay);
+  });
 }
 /* 사진은 브라우저의 큰 저장 칸(IndexedDB)에 둔다 — 작은 저장 칸(localStorage, 모든 탭이 5MB 를 나눠 씀)은 사진 몇 장이면 넘쳐
    새로 고치면 사진이 말없이 사라졌다 (2026-12-14 마담K 작업: 타로 사진). IndexedDB 를 못 쓰면 예전처럼 작은 칸에, 그것도 안 되면 알린다 */
@@ -13545,7 +13565,21 @@ function partLines(part) { return part.shots.flatMap(shot => shot.says); }
 const storySig = () => stableJson([work.brief, work.parts]);
 /* 참고 사진은 붙었을 때만 서명에 넣는다 — 사진 없는 지난 작업의 그림이 「다시 그려야 함」으로 바뀌지 않게 */
 const matSig = m => stableJson([work.brief.look, m.kind, m.name, m.look, m.kind === 'place' ? work.brief.ratio : ''].concat(m.photo ? [m.photo] : []));
-const boardSig = part => stableJson([work.brief.look, work.brief.ratio, part.sec, part.story, part.shots, usedMats(part).map(m => [m.name, m.job ? m.job.id : ''])].concat(layoutOf(part) ? [layoutOf(part).id] : []));
+/* 콘티는 프롬프트로 그린다 — 프롬프트(붙일 그림 줄은 빼고)가 바뀌면 「내용이 바뀜」. 참고 영상을 붙이고 떼는 것은 그림과 상관없다 */
+const promptScene = text => String(text || '').replace(/^(?:Reference Mapping|参考素材绑定)[ \t]*\n[\s\S]*?(?=^(?:Overall Setup|整体设定)[ \t]*$)/m, '');
+/* 지금 프롬프트가 아닌 글로 그린 콘티 (그리는 중인 것은 세지 않는다) */
+const boardStale = part => { const bd = work.boards[part.no]; return !!bd && bd.sig !== boardSig(part); };
+/* 「그대로 쓰기」 — 구도 사진을 다 읽은 뒤에 적어야 서명이 어긋나지 않는다 */
+async function keepBoards(list) {
+  const myGen = talkGen;
+  try { await photoChain; } catch (e) { /* 사진을 못 읽어도 그대로 쓴다 */ }
+  if (myGen !== talkGen || busy) return;
+  list.forEach(part => { const bd = work.boards[part.no]; if (bd && bd.url) bd.sig = boardSig(part); });
+  saveWork(); render();
+}
+const layoutId = part => (layoutOf(part) ? layoutOf(part).id : '');
+const boardSig = (part, lay = layoutId(part)) => stableJson([work.brief.look, work.brief.ratio, promptScene(promptText(part)), usedMats(part).map(m => [m.name, m.job ? m.job.id : ''])].concat(lay ? [lay] : []));
+const storyBoardSig = (part, lay) => stableJson([work.brief.look, work.brief.ratio, part.sec, part.story, part.shots, usedMats(part).map(m => [m.name, m.job ? m.job.id : ''])].concat(lay ? [lay] : []));   // 예전 차례 저장본을 알아볼 때만
 /* 이 편 콘티의 칸 순서·구도를 따를 사진 (사용자가 보낸 콘티 그림 등) */
 function layoutOf(part) { const id = work.layouts && work.layouts[part.no]; return id ? photoById(id) : null; }
 /* 영상에 붙일 재료 그림 — 그림이 있는 재료만. 「재료 그림 없이 진행」을 골랐으면 안 그린 재료는 프롬프트의 글로만 나온다
@@ -13615,10 +13649,11 @@ function promptReady(part) { const pr = work.prompts[part.no]; return !!(pr && p
 function stepOk(n) {
   if (n === 1) return briefOk();
   if (n === 2) return briefOk() && !storyIssues().length && auditOk();
-  /* 3·4: 모두 그리는 것이 기본안 — 「재료 그림 없이 진행」·「콘티 없이 진행」을 고르면 넘어간다 (2026-12-15 자유 기획 결정 D6) */
+  /* 3·5: 모두 그리는 것이 기본안 — 「재료 그림 없이 진행」·「콘티 없이 진행」을 고르면 넘어간다 (2026-12-15 자유 기획 결정 D6) */
   if (n === 3) return skipped('mats') || work.mats.every(matReady);
-  if (n === 4) return work.parts.length > 0 && (skipped('boards') || work.parts.every(boardReady));
-  if (n === 5) return work.parts.length > 0 && work.parts.every(promptReady);
+  if (n === 4) return work.parts.length > 0 && work.parts.every(promptReady);
+  /* 시험·편별 생성까지 간 뒤에 프롬프트를 다듬으면 콘티는 「내용이 바뀜」으로만 보이고, 콘티 단계로 끌어내리지 않는다 (콘티는 영상에 붙지 않는다) */
+  if (n === 5) return work.parts.length > 0 && (skipped('boards') || work.parts.every(part => (work.step > 5 ? !!work.boards[part.no] : boardReady(part))));
   /* 6 시험: 첫 편 영상이 완성됐다 (넘어간 뒤에는 첫 편을 다시 만드는 중이어도 시험으로 돌아오지 않는다) */
   if (n === 6) return work.parts.length > 0 && (work.tested ? !!work.videos[work.parts[0].no] : videoReady(work.parts[0]));
   if (n === 7) return work.parts.length > 0 && work.parts.every(part => videoReady(part) && work.videos[part.no].pass === true);
@@ -13636,7 +13671,7 @@ function videoSig(part) {
 function videoReady(part) { const v = work.videos[part.no]; return !!(v && v.url && v.sig === videoSig(part)); }
 /* 만들 수 있는가: 프롬프트가 점검을 통과했고, 둘째 편부터는 앞 편이 합격됐다 (그 마지막 장면에서 이어 만든다) */
 function makeBlock(part) {
-  if (!promptReady(part)) return '프롬프트가 점검을 통과해야 만들 수 있어요 (5단계)';
+  if (!promptReady(part)) return '프롬프트가 점검을 통과해야 만들 수 있어요 (4단계)';
   if (!(part.sec >= VIDEO_MIN && part.sec <= PART_MAX)) return `한 편은 ${VIDEO_MIN}~${PART_MAX}초여야 해요`;
   const index = work.parts.indexOf(part);
   if (index > 0) {
@@ -14144,33 +14179,140 @@ function matPrompt(m) {
   if (m.kind === 'place') return `Location design reference for a film production. ${style} ${m.name} — ${m.look}. A wide establishing view of the empty location, no people.${writing}${ref}`;
   return `Prop design reference for a film production. ${style} Exactly one object: ${m.name} — ${m.look}. Centered, three-quarter view, the whole object visible. ${tail}${ref}`;
 }
-function sheetPrompt(part, layout, attached, followLayout) {
-  const off = followLayout ? 1 : 0;
+/* ---------- 5단계: 콘티 — 완성된 프롬프트를 그림으로 미리 본다 (2026-12-17 사용자 결정) ----------
+   전에는 이야기의 샷 글로 그려서, 프롬프트를 아무리 다듬어도 콘티에 나타나지 않았다. 이제 영상에 들어갈 글에서 샷마다 「눈에 보이는 한 순간」을 뽑아 한 칸으로 그린다.
+   근거: OpenAI 이미지 프롬프트 가이드(GPT Image 2.6) — 장면·대상·세부·지킬 것 차례로 이름표를 붙여 쓰고, 여러 칸은 한 칸에 분명한 장면 하나, 붙인 그림은 번호와 쓰임을 적는다.
+   OpenAI imagegen 스킬 — 행동은 구체적으로, 글에 없는 인물·소품·이야기를 덧붙이지 않는다 */
+const SHEET_RULES = [
+  '너는 완성된 영상 프롬프트를 콘티 그림의 칸 설명으로 옮기는 사람이다. 입력의 prompt는 영상 모델에 그대로 들어갈 글이다. json 객체 하나만 출력한다.',
+  '{"scene":"","names":[{"name":"","called":""}],"panels":[{"moment":"","framing":""}]}',
+  '- panels: prompt의 샷마다 하나씩, 같은 수, 같은 차례. 입력에 shots(샷 수)가 있으면 꼭 그 수로 낸다. 샷 구분이 없는 글이면 장면이 바뀌는 곳마다 하나로 나눈다.',
+  '- moment: 그 샷에서 핵심 행동이 가장 잘 보이는 한 순간을 영어 한두 문장으로 — 누가, 화면 어디에서, 무엇을 들고, 무엇을 하고 있는지, 시선과 표정. 멈춘 그림 한 장으로 그릴 수 있게 쓴다. 한 샷에 동작이 여럿이면 그 샷의 요점이 되는 동작 하나를 고른다.',
+  '- framing: 그 샷에 적힌 화면 크기와 보는 방향만 영어로. 카메라가 움직이는 샷이면 고른 순간의 화면으로 쓴다. 적힌 것이 없으면 빈 칸 — 지어내지 않는다.',
+  '- scene: 장소·때·빛·분위기를 영어 한두 문장으로. 샷마다 장소나 때가 바뀌면 scene에는 공통된 것만 쓰고, 바뀌는 것은 그 칸의 moment에 쓴다.',
+  '- 그림이 될 수 없는 것은 옮기지 않는다: 소리·음악·대사 글·말투·시간·전환 방법. 말하는 샷은 누가 말하고 있는지가 보이게만 쓴다.',
+  '- prompt에 없는 인물·소품·장소·행동을 덧붙이지 않는다. 화면에 보이는 글자가 prompt에 있으면 그 글자를 원문 그대로 " "에 넣어 쓴다.',
+  '- names: 입력의 materials마다 name은 그대로, called는 prompt에서 그것을 부르는 이름. moment에서는 called로 부른다.',
+  '- 입력에 wrong(지난 콘티 그림에서 틀린 곳)이 있으면, 그곳이 이번에는 맞게 그려지도록 그 칸의 moment를 더 분명하게 쓴다.'
+].join('\n');
+const promptText = part => { const pr = work.prompts[part.no]; return pr && typeof pr.text === 'string' ? pr.text : ''; };
+const shotCount = text => (String(text || '').match(/^\s*(?:Shot|镜头)\s*\d+/gmi) || []).length;
+/* 붙일 그림 줄은 빼고 보낸다 — 거기 적힌 그림 번호는 영상에 붙이는 차례라 콘티에 붙이는 그림과 다르다 */
+/* 프롬프트 → 칸 설명. 칸 수가 샷 수와 다르면 한 번 더 묻고, 그래도 다르면 그리지 않는다 (크레딧이 들기 전에 멈춘다) */
+async function planSheet(credentials, part, note) {
+  const prompt = promptScene(promptText(part)), want = shotCount(prompt), found = boardCheck(part);
+  const wrong = found ? found.gaps.filter(gap => gap.where === 'picture').map(gap => ({ panel: gap.panel, problem: gap.problem, fix: gap.fix })) : [];
+  const ask = [{ role: 'system', content: SHEET_RULES }, { role: 'user', content: JSON.stringify(Object.assign({ prompt }, want ? { shots: want } : {},
+    { materials: usedMats(part).map(m => ({ kind: m.kind, name: m.name })) }, wrong.length ? { wrong } : {})) }];
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const out = await askJson(credentials, ask, note);
+    const panels = (Array.isArray(out.panels) ? out.panels : []).filter(isObj).map(p => ({ moment: txt(p.moment), framing: txt(p.framing) }));
+    if (panels.length && panels.every(p => p.moment) && (want ? panels.length === want : panels.length <= PART_MAX)) {
+      const names = {};
+      (Array.isArray(out.names) ? out.names : []).filter(isObj).forEach(n => { if (txt(n.name) && txt(n.called)) names[txt(n.name)] = txt(n.called); });
+      return { scene: txt(out.scene), names, panels };
+    }
+    ask.splice(2, 2, { role: 'assistant', content: JSON.stringify(out) }, { role: 'user', content: `칸이 ${panels.length}개이거나 빈 칸이 있다. 샷마다 하나씩${want ? ` 정확히 ${want}개로` : ''}, moment를 모두 채워 처음부터 다시 낸다.` });
+  }
+  throw new Error(`${part.no}편 프롬프트를 콘티 칸으로 나누지 못했어요. 그리지 않았으니 다시 눌러 주세요.`);
+}
+function sheetPrompt(part, plan, layout, attached, followLayout) {
+  const off = followLayout ? 1 : 0, count = plan.panels.length;
   const ratio = work.brief.ratio;
   const [pw, ph] = ratio.split(':').map(Number);
   const shape = pw === ph ? 'square' : pw > ph ? 'horizontal, wider than tall' : 'vertical, taller than wide';
+  const called = m => plan.names[m.name] || m.name;
   const rest = usedMats(part).filter(m => !attached.includes(m));
   /* 2026-12-15 자유 기획 결정 D2: 「화면·문서·간판은 빈칸」「모든 칸 같은 옷·장소」를 늘 붙이지 않는다.
-     장면 속 글자는 재료 글·샷 글을 따르고, 옷·장소는 이야기에 바뀜이 없을 때만 같게 묶는다(장소 재료가 둘 이상이거나 갈아입기·자리 옮김이 적혔으면 묶지 않는다) */
-  const scene = [part.story, ...part.shots.map(shot => shot.what)].join(' ');
-  const sameClothes = !/(갈아입|옷을 바꿔|옷이 바뀌|다른 옷|환복|changes? (her |his |their )?(clothes|outfit)|outfit change)/i.test(scene);
-  const samePlace = usedMats(part).filter(m => m.kind === 'place').length <= 1 && !/(장소가 바뀌|자리를 옮|옮겨 가|다른 곳으로|밖으로 나가|밖으로 나온|집을 나서|이동한다|moves? to (another|a different)|another place)/i.test(scene);
+     옷·장소는 바뀜이 없을 때만 같게 묶는다(장소 재료가 둘 이상이거나 갈아입기·자리 옮김이 적혔으면 묶지 않는다) */
+  const told = [part.story, ...part.shots.map(shot => shot.what), plan.scene, ...plan.panels.map(p => p.moment)].join(' ');
+  const sameClothes = !/(갈아입|옷을 바꿔|옷이 바뀌|다른 옷|환복|changes? (her |his |their )?(clothes|outfit)|outfit change)/i.test(told);
+  const samePlace = usedMats(part).filter(m => m.kind === 'place').length <= 1 && !/(장소가 바뀌|자리를 옮|옮겨 가|다른 곳으로|밖으로 나가|밖으로 나온|집을 나서|이동한다|moves? to (another|a different)|another place)/i.test(told);
   const keep = ['each character’s face and build'].concat(sameClothes ? ['their clothes'] : [], samePlace ? ['the location'] : [], ['the props']);
-  return [
-    `A single film storyboard sheet for one ${part.sec}-second scene. Visual style: ${work.brief.look} — every panel is a clean, finished frame in that style, one consistent look across all panels.`,
-    `Layout: exactly ${part.shots.length} panels in a grid of ${layout.cols} columns and ${layout.rows} rows, read left to right, top to bottom. Every panel has the same ${ratio} aspect ratio (${shape}), a thin black border and a small panel number (1 to ${part.shots.length}) in a circle at its top-left corner.`,
-    'Apart from the panel numbers, do not write captions, dialogue or titles on the sheet.',   // 콘티 종이의 꼴 (장면 속 글자는 아래 설명대로)
-    `Keep ${keep.slice(0, -1).join(', ')} and ${keep[keep.length - 1]} consistent from panel to panel.`,
+  const subjects = [
     ...(followLayout ? ['Reference image 1 is a storyboard sheet the user made for this scene: follow its panel order, camera framing and composition panel by panel. Draw the people, props and places as the other reference images and the descriptions below show them, not as they look in this sheet.'] : []),
-    ...attached.map((m, index) => `Reference image ${index + 1 + off} shows only the appearance of ${m.name} (${KIND_KO[m.kind]}): use it for appearance, do not copy its pose or plain background.`),
-    ...rest.map(m => `${m.name} (${KIND_KO[m.kind]}): ${m.look}`),
-    '',
-    `Scene: ${part.story}`,
-    ...part.shots.map((shot, index) => `Panel ${index + 1} (${shot.from}-${shot.to}s): ${shot.what}${shot.says.length ? ` — ${shot.says.map(line => line.who).filter(Boolean).join(', ') || 'someone'} is speaking.` : ''}`)
+    ...attached.map((m, index) => `Reference image ${index + 1 + off} shows only the appearance of ${called(m)} (${m.kind}): use it for appearance, do not copy its pose or plain background.`),
+    ...rest.map(m => `${called(m)} (${m.kind}): ${m.look}`)
+  ];
+  return [
+    'Use: a film storyboard sheet, checked by eye before the scene is filmed.',
+    ...(plan.scene ? [`Scene: ${plan.scene}`] : []),
+    ...(subjects.length ? ['Subjects:', ...subjects] : []),
+    `Style: ${work.brief.look} — every panel is a clean, finished frame in that style, one consistent look across all panels.`,
+    `Layout: exactly ${count} panels in a grid of ${layout.cols} columns and ${layout.rows} rows, read left to right, top to bottom. Every panel has the same ${ratio} aspect ratio (${shape}), a thin black border and a small panel number (1 to ${count}) in a circle at its top-left corner.`,
+    'Panels:',
+    ...plan.panels.map((p, index) => `Panel ${index + 1}: ${p.moment}${p.framing ? ` Framing: ${p.framing}` : ''}`),
+    `Constraints: keep ${keep.slice(0, -1).join(', ')} and ${keep[keep.length - 1]} consistent from panel to panel. Apart from the panel numbers, do not write captions, dialogue or titles on the sheet.`   // 콘티 종이의 꼴 (장면 속 글자는 칸 설명대로)
   ].join('\n');   // 자르지 않는다 — GPT Image 공식 한계 32,000자를 넘으면 서버가 알려 준다
 }
+/* ---------- 콘티 점검: 그려진 콘티를 프롬프트의 샷과 칸마다 대조한다 — 알리기만 하고 막지 않는다 (크레딧 없음) ---------- */
+const BOARD_CHECK_RULES = [
+  '너는 그려진 콘티 그림이 영상 프롬프트와 맞는지 칸마다 대조하는 점검자다. 그림 A가 콘티이고, 그 뒤의 그림이 있으면 인물·소품·장소의 기준 그림이다. prompt가 기준이다 — prompt에 적힌 것만 따지고, 적히지 않은 취향이나 그림 솜씨는 문제 삼지 않는다. json 객체 하나만 출력한다.',
+  '{"gaps":[{"panel":1,"item":"","where":"picture","problem":"","fix":""}]}',
+  '보는 것: 1 칸 수와 순서 — 샷마다 한 칸인가. 2 핵심 행동 — 그 샷의 행동과 꼭 필요한 물건이 보이는가. 3 인물·옷·소품 — 기준 그림·글과 같은 사람, 같은 물건인가. 4 앞뒤 이어짐 — 자세·자리·손에 든 물건이 앞 칸에서 까닭 없이 바뀌지 않는가.',
+  '한 칸은 멈춘 한 순간이다 — 샷의 동작이 모두 보이지 않는다고, 소리·대사·시간·전환·카메라 움직임이 보이지 않는다고 문제 삼지 않는다.',
+  'where: prompt에는 분명히 적혀 있는데 그림이 다르게 그려졌으면 "picture". prompt의 글 자체가 모호하거나, 빠졌거나, 앞뒤가 어긋나서 영상에서도 같은 문제가 날 곳이면 "prompt".',
+  'panel은 칸 번호(전체 문제면 0), item은 위 네 가지의 이름, problem과 fix는 쉬운 한국어 한 문장. 확실히 보이는 것만 적고, 문제가 없으면 gaps를 빈 배열로 낸다.'
+].join('\n');
+/* 지금 그림·지금 프롬프트로 한 점검만 쓴다 */
+function boardCheck(part) { const bd = work.boards[part.no], c = bd && bd.check; return isObj(c) && Array.isArray(c.gaps) && c.id === bd.id && c.sig === boardSig(part) ? c : null; }
+async function checkBoards(list) {
+  if (busy || AITabs.isBusy() || !list.length) return;
+  const credentials = readDeepSeekCredentials();
+  if (!credentials) return;
+  if (credentials.model !== VISION()) { setAIStatus('error', `그림은 ${VISION()} 모델만 볼 수 있어요. 모델을 ${VISION()}로 바꾸고 다시 눌러 주세요.`); return; }
+  const myGen = talkGen;
+  let found = 0, done = 0;
+  busy = true;
+  await runAIJob(async () => {
+    for (const part of list) {
+      const bd = work.boards[part.no], sig = boardSig(part);
+      thinking = `${part.no}편 콘티를 프롬프트와 대조하고 있어요 (${done + 1}/${list.length})`;
+      render(true); setAIStatus('loading', `${thinking}...`);
+      const sheet = await jobData(bd);
+      if (!sheet) throw new Error(`${part.no}편 콘티 그림을 받아 오지 못했어요. 잠시 뒤 다시 눌러 주세요.`);
+      const mats = await matImages(part, maxRefs());
+      const pics = [await shrinkData(sheet, 2048)];
+      for (const one of mats) pics.push(await shrinkData(one.data, 768));
+      if (myGen !== talkGen) return;
+      const text = JSON.stringify({ prompt: promptScene(promptText(part)), shots: shotCount(promptText(part)) || undefined,
+        pictures: ['그림 A = 콘티'].concat(mats.map((one, i) => `기준 그림 ${i + 1} = ${one.m.name} (${KIND_KO[one.m.kind]})`)) });
+      const out = await askJson(credentials, [{ role: 'system', content: BOARD_CHECK_RULES },
+        { role: 'user', content: [{ type: 'text', text }].concat(pics.map(url => ({ type: 'image_url', image_url: { url } }))) }], note => setAIStatus('loading', note));
+      if (myGen !== talkGen) return;
+      if (!Array.isArray(out.gaps)) throw new Error(`${part.no}편 점검 답의 형식이 맞지 않아요. 다시 눌러 주세요.`);
+      const gaps = out.gaps.filter(isObj).map(gap => ({ panel: Math.round(Number(gap.panel)) || 0, item: txt(gap.item), where: gap.where === 'prompt' ? 'prompt' : 'picture', problem: txt(gap.problem), fix: txt(gap.fix) })).filter(gap => gap.problem);
+      bd.check = { id: bd.id, sig, gaps, at: Date.now() };
+      found += gaps.length; done++;
+      saveWork();
+    }
+    try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.event('board_check', { parts: list.map(part => ({ no: part.no, gaps: (work.boards[part.no].check || {}).gaps || [] })) }, { tab: 'board' }); } catch (e) { /* 기록은 덤 */ }
+    setAIStatus(found ? 'default' : 'success', found ? `콘티 ${done}장에서 프롬프트와 다른 곳 ${found}곳을 찾았어요. 편 카드에서 확인해 주세요.` : `콘티 ${done}장이 프롬프트의 샷과 맞아요.`);
+  }, [credentials.apiKey], { onFinally() { busy = false; thinking = ''; saveWork(); render(); } });
+}
+const gapLine = gap => `${gap.panel ? `칸 ${gap.panel}` : '전체'}${gap.item ? ` · ${gap.item}` : ''} — ${gap.problem}${gap.fix ? ` → ${gap.fix}` : ''}`;
+function checkBox(part, locked) {
+  const check = boardCheck(part);
+  if (!check) return null;
+  const box = el('div', 'sb-audit sb-check');
+  box.dataset.state = check.gaps.length ? 'warn' : 'ok';
+  if (!check.gaps.length) { box.appendChild(el('b', '', '✓ 프롬프트의 샷과 맞아요')); return box; }
+  const group = (where, title, hint, button) => {
+    const gaps = check.gaps.filter(gap => gap.where === where);
+    if (!gaps.length) return;
+    box.appendChild(el('b', '', `${title} ${gaps.length}곳`));
+    const ul = el('ul'); gaps.forEach(gap => ul.appendChild(el('li', '', gapLine(gap)))); box.appendChild(ul);
+    box.appendChild(el('span', 'sb-hint', hint));
+    const row = el('div', 'sb-row'); row.appendChild(button(gaps)); box.appendChild(row);
+  };
+  group('picture', '그림이 다르게 그려진 곳', '프롬프트는 그대로 두고 콘티만 다시 그려요. 괜찮으면 그대로 넘어가도 돼요.',
+    () => btn('btn', '🎨 틀린 곳을 짚어 다시 그리기', () => drawBoards([part]), locked || !ready));
+  group('prompt', '프롬프트에서 고칠 곳', '영상에서도 같은 문제가 날 수 있는 곳이에요. 이야기와 프롬프트를 고친 뒤 콘티를 다시 그려요.',
+    gaps => btn('btn', '✏ 대화로 고치기', () => send(`${part.no}편 콘티 점검에서 나온 곳을 고치고 콘티를 다시 그려 줘\n- ${gaps.map(gapLine).join('\n- ')}`), locked));
+  return box;
+}
 
-/* ---------- 5단계: Happy Wan 공식 가이드 차례로 쓰는 프롬프트 ---------- */
+/* ---------- 4단계: Happy Wan 공식 가이드 차례로 쓰는 프롬프트 ---------- */
 /* 2026-12-15 자유 기획 결정: 「마지막 샷 정면 hold」「화면·문서는 completely blank」「카메라 용어 금지」 같은 늘 붙는 지시를 뺐다 (D2).
    사용자가 이야기에 적은 연출(카메라·전환·언어·말소리·끝맺음)은 그대로 옮기고, 정해지지 않은 곳은 비워 모델에 맡긴다.
    2026-12-15 「무조건 원문을 기반으로」: 메인 쓰기와 같은 공식 중국어 고급 공식(概要 → 参考素材绑定 → 整体设定 → 分镜设计)으로 쓴다 */
@@ -14524,7 +14666,7 @@ function renderStage(locked) {
   const lostVoice = () => Object.values(work.dubs).some(dub => isObj(dub) && isObj(dub.job) && !dub.job.done && !vids.some(item => String(item.id) === String(dub.job.id)));
   const tick = (work.view === 8 ? lostVoice() : waiting() || videoWaiting()) ? Math.floor(Date.now() / 60000) : 0;
   const typing = document.activeElement;   // 목소리 설명을 쓰는 중이면 다시 그리지 않는다 (쓰던 글이 사라진다) — 칸을 벗어나면 그린다
-  if ((work.view === 8 || work.view === 5) && typing && typing.tagName === 'TEXTAREA' && !typing.readOnly && $('sbStage').contains(typing) && $('sbStage').childElementCount) return;   // 5단계 프롬프트도 손으로 고친다 (D8)
+  if ((work.view === 8 || work.view === 4) && typing && typing.tagName === 'TEXTAREA' && !typing.readOnly && $('sbStage').contains(typing) && $('sbStage').childElementCount) return;   // 4단계 프롬프트도 손으로 고친다 (D8)
   const sig = JSON.stringify([!!locked, ready, videoOk(), styleRef.length, tick, Object.assign({}, work, { talk: 0 }),
     mine(boards, matJobs().concat(Object.values(work.boards))).map(item => [item.id, item.status, item.image_url]),
     mine(vids, Object.values(work.videos).concat(Object.values(work.dubs).map(dub => isObj(dub) && dub.job))).map(item => [item.id, item.status]), vidsLoaded, Array.from(manualFrames.keys()),
@@ -14631,6 +14773,7 @@ function drawStage(locked) {
       /* 사진 그대로 쓰는 재료의 「그리기」는 그 사진을 참고해 새로 그린다 */
       btns.appendChild(btn('btn', asIs ? '사진 참고해 새로 그리기' : m.job ? '다시 그리기' : '그리기', () => drawMats([m]), locked || !ready || v.text === '그리는 중'));
       btns.appendChild(btn('btn ghost', '🎨 여러 장 그려 고르기 (3장)', () => drawMats([m], 3), locked || !ready || v.text === '그리는 중'));
+      if (m.kind === 'person' && m.job && m.job.url && !m.job.photo && canQuality()) btns.appendChild(btn('btn ghost', '✨ 최고 화질로 다시 그리기 (약 7크레딧)', () => drawMats([m], 1, 'max'), locked || !ready || v.text === '그리는 중'));
       if (m.job && m.job.url && !m.job.photo && m.job.sig !== matSig(m)) btns.appendChild(btn('btn ghost', '이 그림 그대로 쓰기', () => { m.job.sig = matSig(m); saveWork(); render(); }, locked));
       const alts = Array.isArray(m.alts) ? m.alts : [];
       if (alts.length) {
@@ -14655,16 +14798,21 @@ function drawStage(locked) {
     });
     box.appendChild(grid);
     box.appendChild(el('p', 'sb-hint', '고칠 곳은 아래 대화에서 "주인공 머리를 더 길게"처럼 말한 뒤 다시 그려요. 실제 사람·물건 사진을 그대로 쓰려면 「📷 사진 올리기」를 눌러요 (크레딧이 들지 않아요).'));
-  } else if (view === 4) {
-    head.appendChild(el('span', '', '재료 그림으로 편별 콘티를 그려 흐름·설정·구도를 합의해요 (영상에는 붙이지 않아요)'));
+  } else if (view === 5) {
+    head.appendChild(el('span', '', '완성된 프롬프트의 샷마다 한 칸씩 그려, 영상을 만들기 전에 눈으로 확인해요 (영상에는 붙이지 않아요)'));
     const todo = work.parts.filter(part => !work.boards[part.no]);
     const row = el('div', 'sb-row');
     row.appendChild(btn('btn primary', `🎨 안 그린 편 콘티 모두 그리기 (${todo.length}장)`, () => drawBoards(todo), locked || !ready || !todo.length));
     /* 콘티는 기본안 — 없이 가는 길도 보이게 (2026-12-15 자유 기획 결정 D6: 「콘티 필수」 → 기본안) */
     if (skipped('boards')) row.appendChild(btn('btn ghost', '↺ 콘티 없이 진행 취소', () => setSkip('boards', false), locked));
     else if (!work.parts.every(boardReady)) row.appendChild(btn('btn ghost', '콘티 없이 진행', () => setSkip('boards', true), locked));
+    const old = work.parts.filter(part => boardStale(part) && work.boards[part.no].url);
+    if (old.length > 1) row.appendChild(btn('btn ghost', `그린 콘티 모두 그대로 쓰기 (${old.length}장)`, () => keepBoards(old), locked));
+    const drawn = work.parts.filter(boardReady);
+    if (drawn.length) row.appendChild(btn('btn', `🔍 콘티 점검 (${drawn.length}장)`, () => checkBoards(drawn), locked));
     box.appendChild(row);
-    if (skipped('boards')) box.appendChild(el('p', 'sb-hint', '콘티 없이 진행하기로 했어요 — 영상은 이야기의 샷 목록 글로 만들어요 (콘티는 원래 영상에 붙이지 않아요).'));
+    if (drawn.length) box.appendChild(el('p', 'sb-hint', '「🔍 콘티 점검」은 그려진 콘티를 프롬프트의 샷과 칸마다 대조해 알려 드려요 (크레딧 없음). 안 해도 넘어갈 수 있어요.'));
+    if (skipped('boards')) box.appendChild(el('p', 'sb-hint', '콘티 없이 진행하기로 했어요 — 영상은 프롬프트 글로 만들어요 (콘티는 원래 영상에 붙이지 않아요).'));
     work.parts.forEach(part => {
       const bd = work.boards[part.no];
       const card = el('div', 'sb-card');
@@ -14685,12 +14833,14 @@ function drawStage(locked) {
         card.appendChild(line);
       }
       const btns = el('div', 'sb-row sb-pad');
+      const checked = checkBox(part, locked);
+      if (checked) card.appendChild(checked);
       btns.appendChild(btn('btn', bd ? '다시 그리기' : '그리기', () => drawBoards([part]), locked || !ready || v.text === '그리는 중'));
-      if (bd && bd.url && bd.sig !== boardSig(part)) btns.appendChild(btn('btn ghost', '이 콘티 그대로 쓰기', () => { bd.sig = boardSig(part); saveWork(); render(); }, locked));
+      if (bd && bd.url && bd.sig !== boardSig(part)) btns.appendChild(btn('btn ghost', '이 콘티 그대로 쓰기', () => keepBoards([part]), locked));
       card.appendChild(btns);
       box.appendChild(card);
     });
-  } else if (view === 5) {
+  } else if (view === 4) {
     head.appendChild(el('span', '', `Happy Wan 공식 차례(${boardLang() === 'en' ? 'Overview→Reference Mapping→Overall Setup→Shots' : '概要→参考素材绑定→整体设定→分镜设计'})로 편마다 프롬프트를 써요 — 영상에는 재료 그림만 붙여요`));
     const todo = work.parts.filter(part => !promptReady(part));
     const row = el('div', 'sb-row');
@@ -14776,8 +14926,8 @@ function drawStage(locked) {
     else if (stepOk(7)) box.appendChild(el('p', 'sb-done', '✓ 모든 편이 합격됐어요. 영상은 「🎞 만든 영상」 탭에서 내려받을 수 있어요. 아래 단추로 목소리 교체로 넘어가요.'));
   }
 }
-const GO_TEXT = ['✓ 기획 확인 — 이야기로', '✓ 이야기 확인 — 재료 그림으로', '✓ 재료 그림 확인 — 콘티로', '✓ 콘티 확인 — 프롬프트로', '✓ 프롬프트 확인 — 한 편 시험으로', '✓ 시험 영상 확인 — 편별 생성으로', '✓ 모든 편 합격 — 목소리 교체로', '✓ 8단계까지 끝'];
-const GO_WHY = ['내용·그림체·전체 길이가 정해지면 넘어갈 수 있어요', '이야기를 다 쓰고 빈 구간 점검을 통과하면 넘어갈 수 있어요', '재료 그림을 모두 그리거나 「재료 그림 없이 진행」을 고르면 넘어갈 수 있어요', '모든 편의 콘티를 그리거나 「콘티 없이 진행」을 고르면 넘어갈 수 있어요', '모든 편의 프롬프트가 점검을 통과하거나 손으로 고치면 넘어갈 수 있어요', '1편 시험 영상이 완성되면 넘어갈 수 있어요', '모든 편을 만들고 편마다 합격을 누르면 넘어갈 수 있어요', '대사가 있는 편마다 새 목소리를 만들고, 들어 본 뒤 확인을 누르면 끝나요'];
+const GO_TEXT = ['✓ 기획 확인 — 이야기로', '✓ 이야기 확인 — 재료 그림으로', '✓ 재료 그림 확인 — 프롬프트로', '✓ 프롬프트 확인 — 콘티로', '✓ 콘티 확인 — 한 편 시험으로', '✓ 시험 영상 확인 — 편별 생성으로', '✓ 모든 편 합격 — 목소리 교체로', '✓ 8단계까지 끝'];
+const GO_WHY = ['내용·그림체·전체 길이가 정해지면 넘어갈 수 있어요', '이야기를 다 쓰고 빈 구간 점검을 통과하면 넘어갈 수 있어요', '재료 그림을 모두 그리거나 「재료 그림 없이 진행」을 고르면 넘어갈 수 있어요', '모든 편의 프롬프트가 점검을 통과하거나 손으로 고치면 넘어갈 수 있어요', '모든 편의 콘티를 그리거나 「콘티 없이 진행」을 고르면 넘어갈 수 있어요', '1편 시험 영상이 완성되면 넘어갈 수 있어요', '모든 편을 만들고 편마다 합격을 누르면 넘어갈 수 있어요', '대사가 있는 편마다 새 목소리를 만들고, 들어 본 뒤 확인을 누르면 끝나요'];
 function renderGo(locked) {
   const go = $('sbGo'), note = $('sbCost');
   if (work.view !== work.step) {
@@ -14793,9 +14943,9 @@ function renderGo(locked) {
 }
 const ENTER_TEXT = {
   2: () => '이야기 단계예요. 편마다 줄거리와 샷, 대사를 정해요. "이야기 써 줘"라고 하면 초안을 드려요. 다 되면 위의 「🔍 빈 구간 점검」을 눌러 주세요.',
-  3: () => `재료 그림 단계예요. 인물·소품·장소 ${work.mats.length}개를 한 장씩 그려요(한 장 약 2크레딧). 위의 「🎨 안 그린 재료 모두 그리기」를 누르면 값을 먼저 보여 드려요. 그림을 보고 고칠 곳은 여기서 말해 주세요. 그림 없이 가려면 「재료 그림 없이 진행」을 눌러요.`,
-  4: () => `콘티 단계예요. 확인한 재료 그림으로 편마다 콘티 한 장을 그려요(${work.parts.length}편 · 한 장 약 2크레딧). 콘티는 흐름·설정·구도를 같이 보는 그림이고, 영상에는 붙이지 않아요. 콘티 없이 가려면 「콘티 없이 진행」을 눌러요.`,
-  5: () => '프롬프트 단계예요. 위의 「✍ 프롬프트 쓰기」를 누르면 편마다 Happy Wan 공식 차례로 쓰고 점검해요. 크레딧은 들지 않아요. 다 쓴 프롬프트는 글 상자에서 손으로 고칠 수 있어요.',
+  3: () => `재료 그림 단계예요. 인물·소품·장소 ${work.mats.length}개를 한 장씩 그려요(한 장에 ${canQuality() ? '인물 약 3.5 · 소품·장소 약 2' : '약 2'}크레딧). 위의 「🎨 안 그린 재료 모두 그리기」를 누르면 값을 먼저 보여 드려요. 그림을 보고 고칠 곳은 여기서 말해 주세요. 그림 없이 가려면 「재료 그림 없이 진행」을 눌러요.`,
+  5: () => `콘티 단계예요. 완성된 프롬프트의 샷마다 한 칸씩, 편마다 콘티 한 장을 그려요(${work.parts.length}편 · 한 장 약 2크레딧 이하). 영상을 만들기 전에 프롬프트를 그림으로 미리 보는 단계이고, 영상에는 붙이지 않아요. 다 그리면 「🔍 콘티 점검」으로 프롬프트와 맞는지 볼 수 있어요. 콘티 없이 가려면 「콘티 없이 진행」을 눌러요.`,
+  4: () => '프롬프트 단계예요. 위의 「✍ 프롬프트 쓰기」를 누르면 편마다 Happy Wan 공식 차례로 쓰고 점검해요. 크레딧은 들지 않아요. 다 쓴 프롬프트는 글 상자에서 손으로 고칠 수 있어요.',
   6: () => `시험 단계예요. ${work.parts.length > 1 ? `${work.parts.length}편 가운데 1편만` : '영상을'} 먼저 만들어 방향을 확인해요. 위의 「🎬 1편 시험 만들기」를 누르면 값을 먼저 보여 드리고, 확인하신 뒤에만 만들어요.`,
   7: () => (work.parts.length > 1
     ? `편별 생성 단계예요. 시험으로 만든 1편을 보고 「✓ 합격」을 누르면, 그 마지막 장면에 이어 2편을 만들 수 있어요. 편마다 값을 먼저 보여 드려요. 마음에 안 드는 편은 「다시 만들기」로 다시 만들어요.`
@@ -14892,7 +15042,7 @@ async function load() {
   if (waiting() || boards.some(item => ACTIVE.includes(item.status))) pollTimer = setTimeout(load, window.SeedanceTestPollMs || 6000);
   else if (videoWaiting()) pollTimer = setTimeout(load, window.SeedanceTestPollMs || 15000);
 }
-const INTRO = '기획 → 이야기 → 재료 그림 → 콘티 → 프롬프트 → 시험 → 편별 생성 → 목소리 교체 순서로 영상을 만들어요. 그림은 한 장 약 2크레딧, 영상은 만들기 전에 값을 보여 드려요.';
+const INTRO = '기획 → 이야기 → 재료 그림 → 프롬프트 → 콘티 → 시험 → 편별 생성 → 목소리 교체 순서로 영상을 만들어요. 그림은 한 장 약 2~4크레딧, 영상은 만들기 전에 값을 보여 드려요.';
 async function refresh() {
   ready = false;
   if (FILE_MODE) { setState('🌐 그림은 웹 주소로 연 메이커에서만 그릴 수 있어요. 기획·이야기·프롬프트는 여기서도 돼요.', true); render(); return; }
@@ -14930,15 +15080,16 @@ function writePend(kind, value) {
 function forgetPend() { pending = null; pendingVideo = null; try { sessionStorage.removeItem(PEND_KEY); } catch (e) { /* 그대로 */ } }
 let pendingVideo = readPend('video');   // 서버에서 접수됐는지 모르는 영상 { sig, id }
 let pending = readPend('image');   // 서버에서 접수됐는지 모르는 그림 { sig, id } — 같은 내용으로 다시 누르면 같은 번호로 보내 서버가 두 번 만들지 않는다
-async function costOf(aspect, images) {
+async function costOf(aspect, images, quality) {
   const q = new URLSearchParams({ aspect_ratio: aspect });
+  if (quality) q.set('quality', quality);
   if (images) q.set('images', String(images));
   const r = await call(`/storyboard/cost?${q}`);
   return Number(r.credits) || 0;
 }
 /* 그림 한 장 부탁하기 → 작업 번호 (기다리는 동안 로그아웃·다시 로그인했으면 null). 실패하면 알아들을 말로 던진다 */
-async function submitImage(prompt, aspect, images, label) {
-  const body = JSON.stringify({ prompt, aspect_ratio: aspect, images });
+async function submitImage(prompt, aspect, images, label, quality) {
+  const body = JSON.stringify(Object.assign({ prompt, aspect_ratio: aspect, images }, quality ? { quality } : {}));
   const server = viaServer();
   const gen = session;
   const sig = bodySig(body);
@@ -14975,18 +15126,19 @@ async function drawJobs(title, jobs) {
     setAIStatus('loading', '그릴 값을 확인하고 있습니다...');
     const prepared = [];
     let total = 0, costKnown = true;
+    const picks = canQuality();   // 값을 물을 때와 그릴 때가 같아야 한다 — 한 번만 정한다
     for (const job of jobs) {
       const images = await job.images();
       if (gen !== session || myTalk !== talkGen) return;
-      try { total += await costOf(job.aspect, images.length); } catch (e) { if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none)); costKnown = false; }
+      try { total += await costOf(job.aspect, images.length, picks ? job.quality : ''); } catch (e) { if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none)); costKnown = false; }
       prepared.push({ job, images });
     }
     if (gen !== session || myTalk !== talkGen) return;
-    const cost = costKnown ? `약 ${total.toLocaleString('ko-KR')} 크레딧` : `값을 확인하지 못했어요 (한 장 보통 약 2크레딧)`;
+    const cost = costKnown ? `약 ${total.toLocaleString('ko-KR')} 크레딧` : `값을 확인하지 못했어요 (한 장 보통 2~4크레딧, 최고 화질은 약 7크레딧)`;
     if (!window.confirm(`${title} ${jobs.length}장을 그릴까요?\n${jobs.map(job => job.label).join(', ')}\n${cost}`)) { declined = true; return; }
     for (const { job, images } of prepared) {
       setAIStatus('loading', `${job.label} 그리기를 부탁하고 있습니다... (${made + 1}/${jobs.length})`);
-      const id = await submitImage(job.prompt(images), job.aspect, images, job.label);
+      const id = await submitImage(job.prompt(images), job.aspect, images, job.label, picks ? job.quality : '');
       if (!id || myTalk !== talkGen) { setAIStatus('default', '로그인 상태가 바뀌어 그리기를 멈췄어요.'); return; }
       job.done(id);
       made++;
@@ -15032,12 +15184,12 @@ function useAlt(m, id) {
   keepAlt(m);
   m.job = Object.assign({}, pick, { sig: matSig(m) });   // 고른 그림은 지금 내용으로 쓴다
 }
-function drawMats(list, versions) {
+function drawMats(list, versions, quality) {
   const n = Math.min(4, Math.max(1, Math.round(Number(versions)) || 1));
   const jobs = [];
   list.forEach(m => { for (let k = 1; k <= n; k++) jobs.push({ m, k }); });
   return drawJobs('재료 그림', jobs.map(({ m, k }) => ({
-    label: `${m.name}(${KIND_KO[m.kind]})${n > 1 ? ` ${k}/${n}` : ''}`, aspect: matAspect(m),
+    label: `${m.name}(${KIND_KO[m.kind]})${n > 1 ? ` ${k}/${n}` : ''}`, aspect: matAspect(m), quality: quality || MAT_QUALITY[m.kind],
     images: async () => matRefs(m),
     prompt: () => matPrompt(m),
     done(id) { keepAlt(m); m.job = { id, at: Date.now(), sig: matSig(m), url: '' }; }
@@ -15081,7 +15233,7 @@ function shrinkData(data, max) {
   });
 }
 /* 지금 화면의 그림 — 사용자가 그림을 보고 고칠 점을 말하면 AI도 같은 그림을 보고 고친다 (2026-12-14 요청: 「만든 콘티를 기반으로 대화 피드백하면 고치도록」)
-   4단계부터는 편별 콘티(4장까지), 3단계는 그린 재료 그림(6장까지 — 사진 그대로는 사용자의 사진이라 빼고) */
+   4단계부터는 편별 콘티(그린 것이 있으면, 4장까지), 3단계는 그린 재료 그림(6장까지 — 사진 그대로는 사용자의 사진이라 빼고) */
 async function screenPics() {
   const out = [];
   try {
@@ -15090,7 +15242,7 @@ async function screenPics() {
         if (out.length >= 4) break;
         const bd = work.boards[part.no];
         const data = bd && bd.url ? await jobData(bd) : '';
-        if (data) out.push({ label: `${part.no}편 콘티${bd.sig === boardSig(part) ? '' : ' (이야기가 바뀌기 전에 그린 것)'}`, data: await shrinkData(data, 1280) });
+        if (data) out.push({ label: `${part.no}편 콘티${bd.sig === boardSig(part) ? '' : ' (프롬프트가 바뀌기 전에 그린 것)'}`, data: await shrinkData(data, 1280) });
       }
     } else if (work.view === 3) {
       for (const m of work.mats) {
@@ -15112,14 +15264,36 @@ async function matImages(part, max) {
   }
   return picked;
 }
-function drawBoards(list) {
-  const picks = new Map();
+/* 콘티 그리기: 먼저 편마다 프롬프트를 칸 설명으로 옮기고(크레딧 없음), 값을 보여 준 뒤 그린다 */
+async function drawBoards(list) {
+  if (busy || AITabs.isBusy() || !list.length) return;
+  if (!ready) { setAIStatus('error', $('sbState').textContent || '그림을 그릴 준비가 아직 안 됐어요.'); return; }
+  const bare = list.filter(part => !promptText(part));
+  if (bare.length) { setAIStatus('error', `${bare.map(part => `${part.no}편`).join('·')}은 프롬프트가 아직 없어요. 4단계에서 먼저 써 주세요.`); return; }
+  const credentials = readDeepSeekCredentials();
+  if (!credentials) return;
+  const myGen = talkGen, plans = new Map(), picks = new Map();
+  let planned = false;
+  busy = true;
+  await runAIJob(async () => {
+    for (const part of list) {
+      thinking = `${part.no}편 프롬프트를 콘티 칸으로 옮기고 있어요 (${plans.size + 1}/${list.length})`;
+      render(true); setAIStatus('loading', `${thinking}...`);
+      const sig = boardSig(part);
+      const plan = await planSheet(credentials, part, note => setAIStatus('loading', note));
+      if (myGen !== talkGen) return;
+      plans.set(part.no, Object.assign(plan, { sig }));
+    }
+    planned = true;
+  }, [credentials.apiKey], { onFinally() { busy = false; thinking = ''; render(); } });
+  if (!planned || myGen !== talkGen) return;
+  const layoutFor = part => sheetLayout(plans.get(part.no).panels.length, work.brief.ratio);
   return drawJobs('콘티', list.map(part => ({
-    label: `${part.no}편 콘티`, aspect: sheetLayout(Math.max(1, part.shots.length), work.brief.ratio).sheet,
+    label: `${part.no}편 콘티`, aspect: layoutFor(part).sheet, quality: SHEET_QUALITY,
     /* 구도 사진이 있으면 맨 앞에 붙인다 (그만큼 재료 그림 자리가 하나 준다) */
     images: async () => { const lay = layoutOf(part); const got = await matImages(part, lay ? maxRefs() - 1 : maxRefs()); picks.set(part.no, got.map(x => x.m)); return (lay ? [lay.data] : []).concat(got.map(x => x.data)); },
-    prompt: () => sheetPrompt(part, sheetLayout(Math.max(1, part.shots.length), work.brief.ratio), picks.get(part.no) || [], !!layoutOf(part)),
-    done(id) { work.boards[part.no] = { id, at: Date.now(), sig: boardSig(part), url: '' }; }
+    prompt: () => sheetPrompt(part, plans.get(part.no), layoutFor(part), picks.get(part.no) || [], !!layoutOf(part)),
+    done(id) { work.boards[part.no] = { id, at: Date.now(), sig: plans.get(part.no).sig, url: '' }; }
   })));
 }
 
@@ -15221,7 +15395,7 @@ async function makeVideo(part) {
     setAIStatus('loading', index > 0 ? '앞 편의 마지막 장면과 재료 그림을 모으고 있습니다...' : '재료 그림을 모으고 있습니다...');
     const attach = await attachImages(part);
     if (gen !== session || myTalk !== talkGen) return;
-    if (attach.length !== (pr.attach || []).length) throw new Error('붙일 그림 수가 프롬프트와 달라요. 5단계에서 프롬프트를 다시 써 주세요.');
+    if (attach.length !== (pr.attach || []).length) throw new Error('붙일 그림 수가 프롬프트와 달라요. 4단계에서 프롬프트를 다시 써 주세요.');
     const fields = { model: VIDEO_MODEL, prompt: pr.text, duration: part.sec, aspect_ratio: work.brief.ratio, resolution: work.res, generate_audio: true, draft: false, images: attach.map(item => item.data), frames: false };
     /* 참고 영상: 그 편 글에 @视频 줄이 있을 때만 파일을 담는다 (번호 · 한도 점검은 대화 탭과 같은 코드) */
     const reels = refNeed(pr.text) > 0 ? await refStore().board.payload(pr.text, { prevSeconds: 0, part: part.no, blobs: !!window.SeedanceUpload }) : { text: pr.text, videos: [] };
@@ -15438,14 +15612,14 @@ async function writePrompts(list) {
 }
 
 /* ---------- 대화 ---------- */
-const OPENING = '어떤 영상을 만들까요? 무엇을 전하고 싶은지 편하게 말씀해 주세요. 쓰고 싶은 사진이나 그림이 있으면 같이 올려 주세요. 기획 → 이야기 → 재료 그림(인물·소품·장소) → 콘티 → 프롬프트 순서로 같이 준비해요. 단계마다 확인하고 넘어가고, 그림을 그릴 때는 값을 먼저 보여 드려요.';
+const OPENING = '어떤 영상을 만들까요? 무엇을 전하고 싶은지 편하게 말씀해 주세요. 쓰고 싶은 사진이나 그림이 있으면 같이 올려 주세요. 기획 → 이야기 → 재료 그림(인물·소품·장소) → 프롬프트 → 콘티 순서로 같이 준비해요. 단계마다 확인하고 넘어가고, 그림을 그릴 때는 값을 먼저 보여 드려요.';
 const RULES = [
-  '너는 영상 제작 파트너다. 사용자와 한국어로 대화하며 정해진 순서로 영상을 준비한다: 1 기획 → 2 이야기 → 3 재료 그림 → 4 콘티 → 5 프롬프트. 이야기 영상·노래 영상·광고 어디에나 쓰는 범용 순서다 — 사용자가 광고라고 하지 않으면 브랜드·제품·문의 안내 같은 광고 항목을 묻지 않는다. 결과물은 한국 사람이 보는 영상이다: 대사·내레이션은 한국어, 사람은 한국인, 배경은 한국 현대가 기본이다.',
+  '너는 영상 제작 파트너다. 사용자와 한국어로 대화하며 정해진 순서로 영상을 준비한다: 1 기획 → 2 이야기 → 3 재료 그림 → 4 프롬프트 → 5 콘티. 콘티는 완성된 프롬프트의 샷마다 한 칸씩 그려, 영상을 만들기 전에 눈으로 확인하는 그림이다. 이야기 영상·노래 영상·광고 어디에나 쓰는 범용 순서다 — 사용자가 광고라고 하지 않으면 브랜드·제품·문의 안내 같은 광고 항목을 묻지 않는다. 결과물은 한국 사람이 보는 영상이다: 대사·내레이션은 한국어, 사람은 한국인, 배경은 한국 현대가 기본이다.',
   '영상 한 편은 45초까지다. 더 길면 45초 편 여러 개로 나눈다(마지막 편은 남는 길이). 사용자가 말한 전체 길이를 임의로 줄이지 않는다.',
   '지금 단계와 지금까지 정한 내용은 [컨텍스트]에 있다. 너는 내용(brief·parts·mats)을 정하고 고치고, 사용자가 부탁하면 do로 화면의 일을 대신 한다.',
   '[사용자 뜻이 먼저] 사용자가 어떤 영상을 기획할지는 정해져 있지 않다 — 장르·인물·소품·장소·분위기·길이는 사용자가 말한 대로 따른다. 이 규칙의 예시는 쓰는 방법을 보여 주려는 것일 뿐이다 — 예시에 나온 인물·물건·장면을 사용자의 영상에 끌어오지 않는다. 기본값(한국어·한국인·한국 현대 등)도 사용자가 다르게 말하면 사용자 말을 따른다. 사용자가 부탁하지 않은 설정을 덧붙이지 않고, 사용자가 정한 것을 임의로 바꾸지 않는다. 사용자 말이 이 규칙의 예시와 다르면 사용자 말이 맞다. 이야기 쓰기 요령(긴장감·편 이음·샷 길이·대사 분량 등)도 사용자가 정하지 않은 곳을 채우는 기본안이다 — 사용자가 다른 구성·형식을 원하면 그대로 따른다(화면은 기본안과 다른 곳을 알리기만 하고 막지 않는다). 생성 도구의 한계(한 편 4~45초, 한 편에 붙이는 그림 8장)만은 지키고, 넘으면 까닭을 말하고 방법을 제안한다.',
   '[행동 do] 사용자가 말로 부탁한 일만 do에 적는다 — "next": 다음 단계로 넘기기("넘어가", "3 재료 그림으로"), "audit": 빈 구간 점검("점검해"), "draw": 재료 그림 그리기("그려 줘", "주인공 다시 그려") — targets에 그릴 재료 이름(비우면 아직 안 그린 재료 모두), "boards": 콘티 그리기 — targets에 편 번호(비우면 안 그린 편 모두), "prompts": 프롬프트 쓰기. 그리기는 화면이 값을 먼저 보여 주고 사용자가 확인해야 그린다 — 그래서 사용자가 그려 달라고 하거나 고친 것을 다시 그려야 하면 사용자에게 「다시 그리기」 등 그리기 단추를 누르라고 하지 말고 do를 적는다. 영상 만들기·목소리 만들기는 do로 하지 않는다 — 화면 위쪽 그 단계의 단추(예: 「🎬 1편 시험 만들기」)를 누르라고 알려 준다. 사용자가 행동만 부탁하면 내용(brief·parts·mats·drop)은 보내지 않는다 — 내용을 바꾸면 점검과 그림이 다시 해야 함으로 돌아가 넘어갈 수 없게 된다. 일을 했다고 미리 말하지 않는다 — "넘길게요", "값을 보여 드릴게요"처럼 말한다. [컨텍스트]의 「넘어가기」가 불가이면 next 대신 그 까닭을 말하고, 2단계에서 점검만 남았으면 next를 적는다(화면이 점검을 먼저 돌린다).',
-  '화면 단추의 이름과 위치를 지어내지 않는다. 단계를 넘기는 단추는 대화 입력칸 바로 아래의 「✓ ○○ 확인 — ○○로」 단추다. 그 밖의 단추(그리기·점검·프롬프트 쓰기·영상 만들기)는 화면 위쪽 단계 칸에 있다. 재료 그림·콘티는 기본 순서일 뿐이다 — 사용자가 없이 가자고 하면 3단계의 「재료 그림 없이 진행」, 4단계의 「콘티 없이 진행」 단추를 누르라고 알려 준다. 5단계의 프롬프트는 글 상자에서 손으로 고칠 수 있다. 사용자가 묻지 않은 다른 할 일(예: 점검대로 고치기)을 답마다 되풀이하지 않는다 — 한 번만 말한다.',
+  '화면 단추의 이름과 위치를 지어내지 않는다. 단계를 넘기는 단추는 대화 입력칸 바로 아래의 「✓ ○○ 확인 — ○○로」 단추다. 그 밖의 단추(그리기·점검·프롬프트 쓰기·영상 만들기)는 화면 위쪽 단계 칸에 있다. 재료 그림·콘티는 기본 순서일 뿐이다 — 사용자가 없이 가자고 하면 3단계의 「재료 그림 없이 진행」, 5단계의 「콘티 없이 진행」 단추를 누르라고 알려 준다. 4단계의 프롬프트는 글 상자에서 손으로 고칠 수 있다. 사용자가 묻지 않은 다른 할 일(예: 점검대로 고치기)을 답마다 되풀이하지 않는다 — 한 번만 말한다.',
   '[1 기획] brief: what(전하려는 내용), look(그림체 — 예: "실사 영화", "수채화풍 2D 애니메이션", "점토 스톱모션"), ratio("16:9"·"9:16"·"1:1"), total(전체 길이, 초), count(편 수). 빠진 것만 한 번에 한두 개 묻고, 정해지면 더 캐묻지 않는다.',
   '[2 이야기] 편마다 no, title, story(줄거리 두세 문장), feeling(그 편의 감정 흐름 한 문장), sec(그 편 길이 — 45 이하, 모든 편의 합이 total), uses(그 편에 나오는 재료 이름들), shots. shots는 0초부터 sec까지 빈틈·겹침 없이 잇는다. 샷 길이는 사용자가 정하지 않았으면 3~6초가 기본안이다 — 사용자가 짧은 훅·긴 한 컷 등을 원하면 그 길이 그대로. 샷의 what에는 화면에 보이는 행동과 감정을 쓴다 — "긴장한다" 대신 몸의 반응("침을 삼킨다"). 사용자가 카메라 연출(원테이크·드론·클로즈업·핸드헬드 등)을 말했으면 그 샷의 what에 그대로 적고, 말하지 않았으면 구도·렌즈를 지어내지 않는다. says는 그 샷에서 하는 말 [{"who":"","text":""}]로, 사용자가 정한 언어(기본은 한국어) 그대로 쓴다. 지어 쓰는 대사는 샷 길이 1초당 한글 4자 안쪽이 기본안이다(자연스럽게 들리는 분량). 내레이션은 who를 "내레이션", 노래 가사는 "노래"로 쓴다. 사용자가 준 대사·가사는 글자를 바꾸지 않는다.',
   '이야기를 쓸 때 지킬 것: 감정이 바뀌는 곳에는 그 원인이 되는 행동을 화면에 몇 초 넣는다. 대사 사이 간격을 현실적으로 둔다. 결과를 미리 보여 긴장감을 깨지 않는다. 앞 편의 끝과 다음 편의 처음이 이어지게 한다. 문·창·차처럼 안팎이 나뉘는 곳에서는 샷마다 누가 안쪽·바깥쪽에 있는지, 누가 열고 누가 들어가는지 적는다(예: "손님은 문 밖 복도에 서 있고, 주인이 안에서 문을 연다 — 손님은 밖에 그대로 있다") — 앞 샷과 위치가 이어지게.',
@@ -15454,13 +15628,13 @@ const RULES = [
   '[재료] mats: 영상에 나오는 인물·소품·장소를 하나씩. kind("person"·"prop"·"place"), name, look(그림으로 그릴 수 있게 구체적으로 — 인물은 나이·머리·옷, 소품은 색·모양·크기, 장소는 공간·빛), voice(인물만 — 목소리 특징. 사투리·다른 언어로 말하면 그것도). 이야기에 나오는 작은 소품도 빠뜨리지 않는다(예: 열쇠·컵·우산·가방). 이야기를 쓸 때 함께 채운다. mats는 새로 넣거나 바꾼 재료만 보내도 된다(name으로 구분한다). 바꾸지 않는 재료의 글은 건드리지 않는다 — 글이 바뀌면 그림을 다시 그려야 한다. 재료를 빼려면 drop에 이름을 넣는다. 사용자가 어떤 재료를 지우고 새로 만들라고 하면 같은 답에 drop과 mats에 같은 이름을 함께 보낸다 — 옛 글·그림을 버리고 새 재료로 넣는다.',
   '[재료 글] look에는 영상 내내 바뀌지 않는 것만 쓴다 — 인물은 나이·얼굴·머리·옷·장신구, 소품은 색·모양·재질·크기, 장소는 공간·가구·빛. 자세·손동작·표정·행동·카메라 구도는 look에 쓰지 않고 그 샷의 what에 쓴다 — look에 「팔짱을 낀 자세」「활짝 웃는 얼굴」「달려가는 모습」 같은 것이 있으면 모든 그림과 영상이 그 모습에 묶인다. 장소의 낡음·얼룩·지저분함은 사용자가 원하거나 이야기에 꼭 필요할 때만 쓴다. 글자가 있어야 하는 물건(가게 간판 이름, 책 제목 등)은 그 글자를, 비어 있어야 하는 면(꺼진 화면, 글자 없는 표지)은 그렇다고 look에 적는다 — 그림에는 look에 적힌 대로만 나오고, 화면이 글자를 따로 지우지 않는다. 여러 개가 함께 나오는 소품(예: 카드 한 벌, 책장의 책, 진열대의 상품, 식탁의 접시)은 모두에게 같은 것(크기·재질·색 범위·그림체)만 쓰고 하나의 그림·무늬·글자를 모두에게 정하지 않는다 — 「하나하나 겉모습(그림·무늬·표지·글자)이 서로 다르다」를 적는다. 하나의 그림을 정해 두면 여러 개가 놓인 장면에서 같은 것이 복사된 것처럼 나온다. 그중 특정 하나가 크게 나와야 하면 그 하나를 따로 재료로 만든다. 앞면·뒷면을 재료로 나눴으면 한 재료의 look에 다른 면의 설명을 남기지 않는다.',
   '[첨부] 사용자가 사진·영상·음악·글 파일을 첨부할 수 있다. 사진은 (사진N 첨부)로 번호가 붙어 함께 오고, 영상·음악은 AI가 보고 들은 내용이, 글 파일(대본·가사 등)은 그 내용이 [첨부 …] 블록으로 메시지 앞에 온다. 첨부한 것을 참고해 기획·이야기·재료를 정한다. 글 파일의 대사·가사는 글자를 바꾸지 않고 says에 그대로 쓴다. 사진 속 인물·소품·장소가 영상의 재료라면 그 재료의 photo에 사진 번호(숫자)를 적는다 — 재료 그림을 그릴 때 그 사진을 참고 사진으로 붙인다. 사진을 그 재료에서 떼려면 photo를 0으로 보낸다. 사용자가 사진을 그리지 말고 그대로 쓰라고 하거나 얼굴·모습이 사진과 똑같아야 한다고 하면 그 재료에 photo와 함께 "asis":true를 보낸다 — 그 사진이 그리지 않고 그대로 재료 그림이 되어 콘티와 영상에 붙는다(크레딧 없음). 사진을 그대로 쓸 수 없다고 말하지 않는다. 사용자는 재료 카드의 「📷 사진 올리기」로 사진을 직접 올리거나, 사진을 이은 재료 카드의 「이 사진 그대로 쓰기」를 누를 수도 있다(없는 단추 이름을 지어내지 않는다). 사진을 이은 인물의 look에는 영상에서도 같은 것(옷·머리·장신구·나이)만 쓰고, 사진의 배경·자세·표정·조명은 쓰지 않는다 — 장면마다 바뀌는 것이라 그림과 영상을 사진 속 장면에 묶는다. 재료의 look은 사진에 보이는 모습과 맞게 쓴다. 사진·파일에 없는 것은 지어내지 않는다.',
-  '[그림 보고 고치기] 3단계부터는 지금 화면의 재료 그림·콘티 그림이 [화면 그림]으로 함께 온다(그림 A, B…). 사용자가 그림을 보고 고칠 점을 말하면 그 그림을 직접 보고, 이야기·재료 설정과 어긋난 곳(인물의 옷·머리·나이·생김새, 인물 수, 소품, 장소, 샷 차례·행동·구도)과 사용자가 말한 곳을 찾는다. 그 원인이 된 글만 고친다 — 콘티면 그 편 parts의 story·shots(what), 재료 그림이면 그 재료 mats의 look. 그다음 고친 것을 다시 그린다: 콘티는 do:"boards"·targets:[편 번호], 재료 그림은 do:"draw"·targets:[재료 이름] (화면이 값을 먼저 보여 주고 확인받는다). 재료 look을 고치면 그 재료가 나오는 편의 콘티도 재료를 다시 그린 뒤 다시 그려야 한다고 말한다. reply에는 그림에서 본 문제와 무엇을 고쳤는지 짧게 말한다. 그림을 보지 못했으면(화면 그림이 없으면) 본 것처럼 말하지 않는다.',
+  '[그림 보고 고치기] 3단계부터는 지금 화면의 재료 그림·콘티 그림이 [화면 그림]으로 함께 온다(그림 A, B…). 사용자가 그림을 보고 고칠 점을 말하면 그 그림을 직접 보고, 이야기·재료 설정과 어긋난 곳(인물의 옷·머리·나이·생김새, 인물 수, 소품, 장소, 샷 차례·행동·구도)과 사용자가 말한 곳을 찾는다. 그 원인이 된 글만 고친다 — 콘티면 그 편 parts의 story·shots(what), 재료 그림이면 그 재료 mats의 look. 그다음 고친 것을 다시 그린다: 콘티는 do:"boards"·targets:[편 번호](화면이 고친 이야기로 그 편 프롬프트를 새로 쓰고, 그 프롬프트로 콘티를 그린다), 재료 그림은 do:"draw"·targets:[재료 이름] (화면이 값을 먼저 보여 주고 확인받는다). 재료 look을 고치면 그 재료가 나오는 편의 콘티도 재료를 다시 그린 뒤 다시 그려야 한다고 말한다. reply에는 그림에서 본 문제와 무엇을 고쳤는지 짧게 말한다. 그림을 보지 못했으면(화면 그림이 없으면) 본 것처럼 말하지 않는다.',
   '[여러 장·구도] 사용자가 재료 그림을 "여러 가지 버전으로", "몇 장 그려서 고르게" 하면 do:"draw"·targets:[이름]과 함께 "versions":3을 적는다(4까지) — 화면이 그 재료를 여러 장 그리고, 사용자가 카드에서 고른다. 사용자가 사진N(예: 다른 곳에서 만든 콘티 그림)의 구성·순서·구도대로 어떤 편의 콘티를 바꾸라고 하면 그 편 parts에 "layout":N을 적고, 그 그림의 칸 순서·구도대로 그 편 shots를 다시 쓴 뒤 do:"boards"·targets:[편 번호]로 다시 그린다 — 그 사진이 그 편 콘티의 구도 참고로 붙는다. 구도 사진을 떼려면 "layout":0.',
   '[자기 점검] 답을 내기 전에 스스로 확인한다: ① reply에서 바꿨다고 말한 것이 모두 parts·mats·brief 값에 실제로 들어 있는가 ② 편을 고쳤으면 그 편 전체(no는 숫자 하나, title·story·feeling·sec·uses·shots 전부)를 보냈는가 ③ 그리겠다고 말했으면 do와 targets가 있는가 ④ 사용자가 짚은 샷 번호(예: 2-6 = 2편 6번째 샷)의 what이 사용자가 원한 그림을 실제로 묘사하는가 ⑤ 앞선 답에서 고쳤다고 말한 것이 [컨텍스트]의 지금 값에 없으면(그때 값을 안 보냈으면) 이번 답에서 그 값을 넣고, 빠져 있었다고 짧게 말한다. 화면은 받은 값과 지금 값을 견주어 실제로 바뀐 것을 사용자에게 보여 주고, 말과 값이 다르면 되묻는다 — 말만 하고 값을 안 보내면 바로 드러난다.',
   '[사진 확인] 사진을 잇거나 뗐으면 화면이 그 결과를 말풍선 아래에 적는다. 이어 붙이지 않은 사진을 붙였다고 말하지 않는다 — 사진을 이으려면 반드시 mats의 photo(또는 parts의 layout)에 번호를 적는다.',
   '[다시 쓰기] 사용자가 결과나 설명이 원한 것이 아니라고 하면("그게 아니고", "변경하는 게 아니라", "그대로라고" 같은 말) 지난 look·story·shots에 덧붙여 고치지 않는다. 먼저 사용자가 처음부터 원한 것이 무엇인지 지금까지의 대화 전체로 다시 이해하고, 그 의도에 맞게 그 부분을 처음부터 새로 쓴다 — 의도와 어긋난 지난 문장은 하나도 남기지 않는다. reply의 첫 문장은 이해한 의도를 "○○를 원하시는 거죠 —"처럼 한 문장으로 말하고, 무엇을 새로 썼는지 말한다.',
   'parts는 바뀐 편만 보내도 된다(no로 구분한다). 편 수가 바뀌면 brief.count를 고친다. 한 편에 나오는 재료(uses)는 꼭 나오는 것만 7개 안쪽으로 적는다. 바뀐 것이 없는 칸(brief·parts·mats·drop)은 출력에서 뺀다.',
-  '3단계부터 사용자가 그림을 보고 "주인공 머리를 더 길게"처럼 말하면 해당 mats나 parts만 고치고, 무엇을 바꿨는지 말한 뒤 화면에서 다시 그리면 된다고 알려 준다. 콘티 그림은 영상에 붙이지 않는다 — 영상에는 재료 그림만 붙이고 콘티 내용은 프롬프트의 샷 목록 글로 옮긴다고 설명한다.',
+  '3단계부터 사용자가 그림을 보고 "주인공 머리를 더 길게"처럼 말하면 해당 mats나 parts만 고치고, 무엇을 바꿨는지 말한 뒤 화면에서 다시 그리면 된다고 알려 준다. 콘티 그림은 영상에 붙이지 않는다 — 영상은 프롬프트와 재료 그림으로 만들고, 콘티는 그 프롬프트를 그림으로 미리 보는 것이라고 설명한다.',
   'reply는 일반 텍스트로 짧게 쓴다(마크다운 금지). 질문은 한 번에 한두 개. suggestions는 사용자가 바로 누를 짧은 답 0~3개.',
   '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"what":"","look":"","ratio":"16:9","total":45,"count":1},"parts":[{"no":1,"title":"","story":"","feeling":"","sec":45,"uses":["이름"],"shots":[{"from":0,"to":5,"what":"","says":[{"who":"","text":""}]}],"layout":0}],"mats":[{"kind":"person","name":"","look":"","voice":"","photo":0,"asis":false}],"drop":[],"do":"","targets":[],"versions":1}'
 ].join('\n');
@@ -15481,7 +15655,9 @@ function contextBlock() {
   if (work.step >= 3 && (skipped('mats') || skipped('boards'))) lines.push(`사용자 선택: ${[skipped('mats') ? '재료 그림 없이 진행' : '', skipped('boards') ? '콘티 없이 진행' : ''].filter(Boolean).join(' · ')}`);
   if (a && a.gaps.length) lines.push(`빈 구간 점검 결과: ${JSON.stringify(a.gaps)}`);
   else if (!a && work.audit && work.audit.gaps.length && work.step === 2) lines.push(`지난 점검 결과(이미 고침 — 다시 점검해야 한다): ${JSON.stringify(work.audit.gaps.map(gap => gap.problem))}`);
-  if (work.step >= 4) lines.push(`콘티: ${work.parts.map(part => `${part.no}편 ${work.boards[part.no] ? '그림' : '아직'}${layoutOf(part) ? ` (구도: 사진${photoNo(layoutOf(part).id)})` : ''}`).join(', ')}`);
+  if (work.step >= 5) lines.push(`콘티: ${work.parts.map(part => `${part.no}편 ${work.boards[part.no] ? '그림' : '아직'}${layoutOf(part) ? ` (구도: 사진${photoNo(layoutOf(part).id)})` : ''}`).join(', ')}`);
+  const checks = work.step >= 5 ? work.parts.map(part => ({ no: part.no, check: boardCheck(part) })).filter(x => x.check && x.check.gaps.length) : [];
+  if (checks.length) lines.push(`콘티 점검 결과(그림과 프롬프트를 대조한 것 — 사용자가 고쳐 달라고 할 때만 고친다): ${checks.map(x => `${x.no}편 ${x.check.gaps.map(gapLine).join(' / ')}`).join(' | ')}`);
   lines.push('[사용자 메시지]');
   return lines.join('\n');
 }
@@ -15751,14 +15927,19 @@ async function climbTo(n) {
   const from = work.step;
   while (work.step < n && work.step < OPEN_STEPS && stepOk(work.step)) work.step++;
   work.view = work.step;
-  if (work.step > from) tell(`빈 구간 점검을 다시 통과해 ${work.step}단계(${STEPS[work.step - 1]})로 돌아왔어요.`);
+  if (work.step > from) tell(`${from === 2 ? '빈 구간 점검을 다시 통과해 ' : ''}${work.step}단계(${STEPS[work.step - 1]})로 돌아왔어요.`);
   saveWork(); render();
   return work.step >= n;
 }
 async function doAct(act) {
   if (busy || AITabs.isBusy()) return;
   if (act.what === 'draw' && act.back >= 3) await climbTo(3);
-  if (act.what === 'boards' && act.back >= 4) await climbTo(4);
+  /* 콘티는 프롬프트로 그린다 — 이야기를 고쳤으면 그 편 프롬프트부터 새로 쓴다 (손으로 고친 글이면 writePrompts 가 먼저 묻는다) */
+  if (act.what === 'boards' && act.back >= 5) {
+    await climbTo(4);
+    if (work.step === 4 && !stepOk(4)) { work.view = 4; await writePrompts(work.parts.filter(part => !promptReady(part))); }
+    await climbTo(5);
+  }
   if (act.what === 'next') {
     if (work.view !== work.step) { advance(); return; }
     if (work.step >= OPEN_STEPS) return;
@@ -15782,17 +15963,17 @@ async function doAct(act) {
     await drawMats(list, act.versions); return;
   }
   if (act.what === 'boards') {
-    if (work.step < 4) { tell('콘티는 4단계에서 그려요. 재료 그림을 모두 그리고 넘어간 뒤에 그릴게요.'); return; }
+    if (work.step < 5) { tell('콘티는 5단계에서 그려요. 프롬프트를 다 쓰고 확인 단추로 넘어간 뒤에 그릴게요.'); return; }
     const nos = act.targets.map(x => Math.round(Number(String(x).replace(/[^0-9]/g, '')))).filter(Boolean);
-    const list = nos.length ? work.parts.filter(part => nos.includes(part.no)) : work.parts.filter(part => !work.boards[part.no]);
+    const list = nos.length ? work.parts.filter(part => nos.includes(part.no)) : work.parts.filter(part => !work.boards[part.no] || boardStale(part));
     if (!list.length) { tell('그릴 콘티가 없어요 — 모두 그렸어요. 다시 그릴 편 번호를 말해 주세요.'); return; }
-    work.view = 4; render();
+    work.view = 5; render();
     await drawBoards(list); return;
   }
   if (act.what === 'prompts') {
-    if (work.step < 5) { tell('프롬프트는 5단계에서 써요. 콘티를 모두 그리고 넘어간 뒤에 쓸게요.'); return; }
+    if (work.step < 4) { tell('프롬프트는 4단계에서 써요. 재료 그림을 모두 그리고 넘어간 뒤에 쓸게요.'); return; }
     const todo = work.parts.filter(part => !promptReady(part));
-    work.view = 5; render();
+    work.view = 4; render();
     await writePrompts(todo.length ? todo : work.parts);
   }
 }
@@ -15890,16 +16071,16 @@ if (window.SeedanceTestPollMs) window.__sbTest = {
     work = Object.assign(blankWork(), next); work.parts = work.parts.map(normPart).filter(Boolean);
     if (work.step > 2 && !work.audit) work.audit = { sig: storySig(), gaps: [], at: Date.now(), skipped: false };
     if (work.step > 3) work.mats.forEach(m => { if (!m.job) m.job = { id: `t-${m.name}`, at: Date.now(), url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', sig: matSig(m) }; });
-    if (work.step > 4) work.parts.forEach(part => { if (!work.boards[part.no]) work.boards[part.no] = { id: `t-b${part.no}`, at: Date.now(), url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', sig: boardSig(part) }; });
-    if (work.step > 5) work.parts.forEach((part, index) => {
+    if (work.step > 4) work.parts.forEach((part, index) => {
       if (!work.prompts[part.no]) work.prompts[part.no] = { sig: promptSig(part), text: `PROMPT ${part.no}`, issues: [], at: Date.now(),
         attach: (index ? [`${work.parts[index - 1].no}편의 마지막 장면`] : []).concat(usedMats(part).map(m => `${m.name} (${KIND_KO[m.kind]})`)) };
     });
+    if (work.step > 5) work.parts.forEach(part => { if (!work.boards[part.no]) work.boards[part.no] = { id: `t-b${part.no}`, at: Date.now(), url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', sig: boardSig(part) }; });
     if (work.step > 6) work.tested = true;
     work.voices = isObj(work.voices) ? work.voices : {}; work.dubs = isObj(work.dubs) ? work.dubs : {};
     saveWork(); render();
   },
-  get: () => work, photos: () => photos, savePhotos, loadPhotosBig, matRefs, matData, attachImages, stepOk, videoSig, dubBuild, dubScriptSig, dubInput, applyDubScript, dubJobSig, dubRules: () => DUB_RULES, lastFrame, frames: frameCache, storyIssues, shotIssues, storyNotes, shotNotes, voiceFor, assemblePrompt, matPrompt, sheetPrompt, writerInput, rules: () => RULES, apiMessages
+  get: () => work, photos: () => photos, savePhotos, loadPhotosBig, matRefs, matData, attachImages, stepOk, videoSig, dubBuild, dubScriptSig, dubInput, applyDubScript, dubJobSig, dubRules: () => DUB_RULES, lastFrame, frames: frameCache, storyIssues, shotIssues, storyNotes, shotNotes, voiceFor, assemblePrompt, matPrompt, sheetPrompt, boardCheck, saveWork, loadWork, writerInput, rules: () => RULES, apiMessages
 };
 
 loadWork();
