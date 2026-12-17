@@ -21,10 +21,11 @@ function fakeDb() {
   const copy = (row) => (row ? [{ ...row }] : []);
   const days = (n) => new Date(Date.now() + n * 86_400_000);
   const num = (v) => (v === null ? null : String(v));   // 진짜 postgres.js 는 numeric 을 글자로 준다
+  const split = (text) => (text ? text.split(',') : []);
   const add = (fields) => {
     if (users.some((u) => u.login === fields.login)) return [];
     const row = {
-      id: users.length + 1, role: 'trainee', active: true, ver: 1, must_change: true, daily_credits: null, monthly_credits: '0', extra_credits: '0', extra_month: '',
+      id: users.length + 1, role: 'trainee', active: true, ver: 1, must_change: true, accounts: [], daily_credits: null, monthly_credits: '0', extra_credits: '0', extra_month: '',
       created_at: new Date(), last_login_at: null, ...fields,
     };
     users.push(row);
@@ -60,7 +61,7 @@ function fakeDb() {
     if (text.includes('from maker.users where login = ?') && !text.includes('id <> ?')) return copy(users.find((u) => u.login === v[0]));
     if (text.includes('from maker.users order by')) return users.map((u) => ({ ...u }));
     if (is('insert into maker.users (login, name, pass, role, monthly_credits) values')) { if (users.some((u) => u.role === 'master')) throw Object.assign(new Error('unique'), { code: '23505' }); return add({ login: v[0], name: v[1], pass: '', role: 'master', monthly_credits: null }); }
-    if (is('insert into maker.users')) return add({ login: v[0], name: v[1], pass: '', role: v[2], daily_credits: num(v[3]), monthly_credits: num(v[4]), extra_credits: num(v[5]), extra_month: v[6], temp_until: days(v[7]) });
+    if (is('insert into maker.users')) return add({ login: v[0], name: v[1], pass: '', role: v[2], daily_credits: num(v[3]), monthly_credits: num(v[4]), extra_credits: num(v[5]), extra_month: v[6], accounts: split(v[7]), temp_until: days(v[8]) });
     if (text.includes('from maker.users where login = ? and id <> ?')) return copy(users.find((u) => u.login === v[0] && String(u.id) !== v[1]));
     const row = users.find((u) => String(u.id) === String(text.includes('set pass = ?, ver = ver + 1, must_change = false') ? v[1] : v[v.length - 1]));
     if (is('update maker.users set pass = ?, ver = ver + 1, must_change = false')) {
@@ -76,7 +77,7 @@ function fakeDb() {
     if (is('update maker.users set last_login_at')) { row.last_login_at = new Date(); return []; }
     if (is('update maker.users set extra_month = ?')) { row.extra_month = v[0]; return []; }
     if (is('update maker.users set login = ?')) {
-      Object.assign(row, { login: v[0], name: v[1], role: v[2], active: v[3], daily_credits: num(v[4]), monthly_credits: num(v[5]), extra_credits: num(v[6]), extra_month: v[7], ver: row.ver + v[8] });
+      Object.assign(row, { login: v[0], name: v[1], role: v[2], active: v[3], daily_credits: num(v[4]), monthly_credits: num(v[5]), extra_credits: num(v[6]), extra_month: v[7], accounts: split(v[8]), ver: row.ver + v[9] });
       return copy(row);
     }
     if (is('insert into maker.admin_audit')) {
@@ -95,7 +96,7 @@ async function realDb() {
   const { PGlite } = await import(pathToFileURL(process.env.MAKER_TEST_PGLITE).href);
   const pg = new PGlite();
   await pg.exec('create role anon; create role authenticated; create schema maker;');
-  for (const name of ['20261129000000_maker_login_attempts', '20261216000000_maker_users', '20261217000000_maker_signup', '20261217010000_maker_credits', '20261204000000_maker_suno_jobs', '20261217020000_maker_suno_owner']) {
+  for (const name of ['20261129000000_maker_login_attempts', '20261216000000_maker_users', '20261217000000_maker_signup', '20261217010000_maker_credits', '20261204000000_maker_suno_jobs', '20261217020000_maker_suno_owner', '20261217030000_maker_pinned_accounts']) {
     const dir = new URL('../migrations/', import.meta.url);
     const { readdirSync } = await import('node:fs');
     const file = readdirSync(dir).find((f) => f.includes(name.replace(/^\d+_maker_/, '')));
@@ -469,6 +470,24 @@ test('바로 가입: 처음 보는 이름이면 비밀번호를 정하고 교육
   const audit = await s.db.audit();
   assert.ok(audit.some((a) => a.action === 'signup' && a.actor === null));
   assert.ok(!JSON.stringify(audit).includes(NEXT));
+});
+
+test('쓸 계정: 정하지 않으면 모든 계정, 정하면 그 계정만. 크레딧이 0 이면 어느 쪽도 쓸 수 없다', async () => {
+  const s = await withAdmin(), A = 'a'.repeat(16), B = 'b'.repeat(16);
+  const min = await s.person('김민수', { monthlyCredits: 10 });
+  const seen = async () => { const { user } = await s.users.passOf(min.token); return [user.allAccounts, user.accounts]; };
+  assert.deepEqual(await seen(), [true, []]);
+  assert.deepEqual((await s.admin('POST', 'update', { id: min.id, onlyAccounts: [A, A, B] })).body.user.onlyAccounts, [A, B]);
+  assert.deepEqual(await seen(), [false, [A, B]]);
+  await s.admin('POST', 'update', { id: min.id, monthlyCredits: 0 });
+  assert.deepEqual(await seen(), [false, []]);
+  assert.deepEqual((await s.admin('GET', 'list')).body.users.find((u) => u.id === min.id).onlyAccounts, [A, B], '크레딧이 0 이어도 정한 것은 남는다');
+  await s.admin('POST', 'update', { id: min.id, extraCredits: 5 });
+  assert.deepEqual(await seen(), [false, [A, B]]);
+  await s.admin('POST', 'update', { id: min.id, onlyAccounts: [] });
+  assert.deepEqual(await seen(), [true, []]);
+  for (const bad of ['x', ['main'], [1], null]) assert.equal((await s.admin('POST', 'update', { id: min.id, onlyAccounts: bad })).status, 400, JSON.stringify(bad));
+  assert.deepEqual((await s.admin('POST', 'add', { name: '이하나', onlyAccounts: [B] })).body.user.onlyAccounts, [B]);
 });
 
 test('크레딧: 한 달 + 이번 달 추가. 둘 다 0 이면 막히고, 정하지 않으면 0, 비우면 제한 없음', async () => {

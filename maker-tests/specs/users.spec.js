@@ -8,7 +8,7 @@ import { blockNetwork, collectErrors, MAKER_FILE, chooseSeedance } from './helpe
 const SRV = 'https://video-server-production-48af057e.up.railway.app';
 const PROXY = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
 const WEB = 'http://localhost:5500/seedance-master-builder.html';
-const TAG1 = '1'.repeat(16), TAG2 = '2'.repeat(16);
+const TAG1 = '1'.repeat(16), TAG2 = '2'.repeat(16), GONE = '9'.repeat(16);
 const RESET = Date.now() + 14.5 * 86400000;   // 다음 초기화
 const tokenOf = u => `mk2.${u.id}.${u.ver}.9999999999999.${'d'.repeat(64)}`;
 const SLOTS = [
@@ -27,7 +27,7 @@ async function world(page, opts = {}) {
       { id: '2', login: 'minsu', name: '김민수', password: 'minsu-pass-1', role: 'trainee', active: true, ver: 1, dailyCredits: 100, monthlyCredits: 1000, extraCredits: 500 }
     ]
   };
-  const view = u => ({ id: u.id, login: u.login, name: u.name, role: u.role, active: u.active, password: u.mustChange ? 'waiting' : 'set', selfSignup: !!u.selfSignup, dailyCredits: u.dailyCredits, monthlyCredits: u.monthlyCredits, extraCredits: u.extraCredits || 0, lastLoginAt: null });
+  const view = u => ({ id: u.id, login: u.login, name: u.name, role: u.role, active: u.active, password: u.mustChange ? 'waiting' : 'set', selfSignup: !!u.selfSignup, dailyCredits: u.dailyCredits, monthlyCredits: u.monthlyCredits, extraCredits: u.extraCredits || 0, onlyAccounts: u.onlyAccounts || [], lastLoginAt: null });
   const byToken = t => w.people.find(u => u.active && tokenOf(u) === t);
   const reply = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -62,7 +62,7 @@ async function world(page, opts = {}) {
       if (path === '/users/team-login') { w.teamLogin = body.enabled; return reply(route, { teamLogin: w.teamLogin }); }
       if (path === '/users/add') {
         if (w.people.some(u => u.login === body.name)) return reply(route, { error: '이미 있는 이름이에요.' }, 409);
-        const u = { id: String(w.people.length + 10), login: body.name, name: body.name, password: '', role: body.role, active: true, ver: 1, mustChange: true, dailyCredits: body.dailyCredits, monthlyCredits: body.monthlyCredits, extraCredits: body.extraCredits };
+        const u = { id: String(w.people.length + 10), login: body.name, name: body.name, password: '', role: body.role, active: true, ver: 1, mustChange: true, dailyCredits: body.dailyCredits, monthlyCredits: body.monthlyCredits, extraCredits: body.extraCredits, onlyAccounts: body.onlyAccounts };
         w.people.push(u);
         return reply(route, { user: view(u) });
       }
@@ -79,7 +79,7 @@ async function world(page, opts = {}) {
     const req = route.request(), url = new URL(req.url()), h = req.headers(), path = url.pathname, wanted = h['x-maker-account'] || '';
     w.calls.push({ at: 'video', path, wanted, token: h['x-helper-token'] || '' });
     const u = byToken(h['x-helper-token']);
-    const mine = u && (u.monthlyCredits === null || u.monthlyCredits + (u.extraCredits || 0) > 0) ? SLOTS.filter(s => !(w.gone || []).includes(s.tag)).map(s => ({ ...s, credits: (w.left || {})[s.id] ?? s.credits })) : [];
+    const mine = u && (u.monthlyCredits === null || u.monthlyCredits + (u.extraCredits || 0) > 0) ? SLOTS.filter(s => !(w.gone || []).includes(s.tag) && (!(u.onlyAccounts || []).length || u.onlyAccounts.includes(s.tag))).map(s => ({ ...s, credits: (w.left || {})[s.id] ?? s.credits })) : [];
     const no = (status, code, error) => reply(route, { error, code }, status);
     if (path === '/health') return reply(route, { ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: ['video', 'board', 'board-ref', 'user-accounts', 'happy-wan', 'accounts'], cli: true, ready: mine.length > 0, notice: mine.length ? '' : '아직 쓸 수 있는 크레딧이 없어요.', paired: !!u, auth: u ? 'ok' : 'invalid' });
     if (!u) return no(401, 'pass_invalid', '로그인 정보가 더는 맞지 않아요. 다시 로그인해 주세요.');
@@ -418,7 +418,7 @@ test('관리자 화면: 표에서 바로 고치고 한 번에 저장한다 — �
   await expect(page.locator('#admMsg')).toContainText('2명을 저장했어요');
   expect(w.changes).toEqual([
     { path: '/users/update', body: { id: '2', monthlyCredits: 2000, extraCredits: 700 } },
-    { path: '/users/add', body: { name: '<img src=x onerror=__xss=1>', role: 'trainee', dailyCredits: 50, monthlyCredits: 0, extraCredits: 0 } }
+    { path: '/users/add', body: { name: '<img src=x onerror=__xss=1>', role: 'trainee', dailyCredits: 50, monthlyCredits: 0, extraCredits: 0, onlyAccounts: [] } }
   ]);
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
   await expect(page.locator('#admMsg')).toContainText('이름으로 로그인해서 비밀번호를 정하면');
@@ -491,9 +491,9 @@ test('관리자 표: 엑셀에서 복사한 칸을 붙여 넣으면 여러 사�
   await page.click('#admSave');
   await expect(page.locator('#admMsg')).toContainText('3명을 저장했어요');
   expect(w.changes.map(c => c.body)).toEqual([
-    { name: '박지유', role: 'trainee', dailyCredits: null, monthlyCredits: 2000, extraCredits: 100 },
-    { name: '이하나', role: 'staff', dailyCredits: null, monthlyCredits: null, extraCredits: 0 },
-    { name: '최도윤', role: 'trainee', dailyCredits: null, monthlyCredits: 0, extraCredits: 0 }
+    { name: '박지유', role: 'trainee', dailyCredits: null, monthlyCredits: 2000, extraCredits: 100, onlyAccounts: [] },
+    { name: '이하나', role: 'staff', dailyCredits: null, monthlyCredits: null, extraCredits: 0, onlyAccounts: [] },
+    { name: '최도윤', role: 'trainee', dailyCredits: null, monthlyCredits: 0, extraCredits: 0, onlyAccounts: [] }
   ]);
   expect(asked).toContain('이하나 님은 한 달 크레딧이 비어');
 });
@@ -718,6 +718,35 @@ test('윗줄: 도구 메뉴는 원래 단추를 눌러 주고, 판은 하나만 
   expect(errors).toEqual([]);
 });
 
+test('쓸 계정: 기본은 모든 계정이고, 번호를 고르면 그 계정만 쓴다. 없는 계정은 조용히 지우지 않고, 붙여 넣기도 된다', async ({ page }) => {
+  const w = await start(page, {}, ['boss', 'boss-pass-1']);
+  w.people[1].onlyAccounts = [GONE];
+  await openAdmin(page);
+  const boss = name => cell(page, 'boss', name), min = name => cell(page, 'minsu', name), row = page.locator('tr[data-user=minsu]');
+  await expect(boss(/모든 계정/)).toBeChecked();
+  await expect(row).toContainText('없는 계정 9999');
+  await expect(min(/모든 계정/)).not.toBeChecked();
+  await min(/2번 tw/).check();
+  await page.click('#admSave');
+  await expect.poll(() => w.changes.at(-1) && w.changes.at(-1).body).toEqual({ id: '2', onlyAccounts: [TAG2, GONE] });
+  await min(/지금 서버에 없는/).uncheck();
+  await expect(min(/모든 계정/)).not.toBeChecked();
+  await min(/2번 tw/).uncheck();
+  await expect(min(/모든 계정/)).toBeChecked();   // 다 빼면 모든 계정
+  await min(/1번 on/).check();
+  await min(/1번 on/).press('Escape');   // 저장된 값으로 되돌린다
+  await expect(min(/2번 tw/)).toBeChecked();
+  await expect(page.locator('#admSaveBar')).toBeHidden();
+  await paste(min('김민수 이름'), '김민수\t교육생\t1000\t500\t45\t100\t2번');
+  await page.click('#admSave');
+  await expect.poll(() => w.changes.at(-1).body).toEqual({ id: '2', onlyAccounts: [TAG2] });
+  await page.click('#admClose');
+  await page.evaluate(() => window.SeedanceGate.logout());
+  await login(page, 'minsu', 'minsu-pass-1');
+  await page.click('#aiTabResults');
+  await expect(page.locator('#hfAccountSel option')).toHaveText([/tw\*\*\*/]);
+});
+
 test('이름 메뉴: 남은 크레딧 · 쓴 양 · 추가 · 새로 시작하는 날이 보이고, 크레딧이 없으면 알려 준다. 공용 로그인은 값이 없다', async ({ page }) => {
   const w = await start(page), me = page.locator('#hdMe');
   await expect(page.locator('#hdUser')).toHaveText('👤 김민수');
@@ -751,7 +780,7 @@ test('관리자 화면: 위의 숫자를 누르면 그 사람들만 보이고, �
   await start(page, { people: people([['boss', '마스터', { role: 'master' }], ['minsu', '김민수', { monthlyCredits: 100 }], ['jiyu', '박지유', { mustChange: true, password: '', monthlyCredits: 0 }], ['hana', '이하나', { active: false, monthlyCredits: 0 }]]) }, ['boss', 'boss-pass-1']);
   await openAdmin(page);
   await expect(page.locator('.adm-cards button')).toHaveText(['전체4명', '첫 로그인 전1명', '크레딧 없음1명']);   // 중지한 사람은 할 일로 세지 않는다
-  await expect(page.locator('#admGrid thead th')).toHaveCount(8);
+  await expect(page.locator('#admGrid thead th')).toHaveCount(9);
   await page.click('.adm-cards [data-only=none]');
   await expect(page.locator('#admGrid tr[data-user]:visible')).toHaveCount(1);
   await expect(page.locator('tr[data-user=jiyu]')).toContainText('크레딧 없음');

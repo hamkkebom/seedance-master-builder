@@ -123,14 +123,14 @@ export function createAccounts({ base, slots, state, replay, log, now = Date.now
   }
 
   /* ---------- 사람별 계정 ---------- */
-  // 배정은 없앴다 (2026-12-17): 크레딧이 있는 사람은 중계 서버가 allAccounts 를 준다 → 서버의 모든 계정 (user.accounts 는 예전 중계 함수가 주던 배정)
+  // 중계 서버가 크레딧이 있는 사람에게 준다: allAccounts(모든 계정) 또는 accounts(마스터가 정해 준 계정의 꼬리표). 자리 번호가 아니라 꼬리표라, 같은 번호에 다른 계정을 넣어도 따라가지 않는다
   const canUse = (user, slot) => !!slot.hash && (user.allAccounts || user.accounts.includes(slot.hash));
   const allowed = (user) => slots.filter((slot) => canUse(user, slot));
 
   // 이 요청이 쓸 계정 → { slot } 또는 { code }. wanted = 메이커가 고른 자리. must = 만들기(여러 개면 꼭 골라야 한다)
   function pick(user, wanted, must) {
     const mine = allowed(user);
-    if (!mine.length) return { code: 'account_none' };
+    if (!mine.length) return { code: user.accounts.length ? 'account_gone' : 'account_none' };
     if (wanted) {
       const slot = mine.find((one) => one.id === wanted);
       return slot ? { slot } : { code: 'account_not_yours' };   // 없는 자리와 쓸 수 없는 자리를 가르지 않는다

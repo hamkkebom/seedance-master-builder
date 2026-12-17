@@ -370,6 +370,21 @@ test('목록: Higgsfield 가 주는 100개보다 오래된 내 것도 이어서 
   assert.ok(!server.logText().includes(`글 ${old}`), '프롬프트가 로그에 남았다');
 });
 
+test('마스터가 정해 준 계정만: 전에 만든 적이 있어도 보기까지 그 계정뿐이고, 그 계정이 서버에 없으면 까닭을 알려 준다', { timeout: 60000 }, async (t) => {
+  const { server, as } = await start(t);
+  const min = as(1, { allAccounts: true, monthlyCredits: 500 });
+  ok(await min.make('모든 계정일 때', 'main'));
+  as(1, { allAccounts: false, accounts: [tagOf(SECOND)] });
+  for (const where of ['/list', '/account', '/storyboard/list']) assertRefusal(await min('GET', where, { account: 'main' }), 'account_not_yours');
+  assert.deepEqual(ok(await min('GET', '/accounts')).items.map((item) => item.id), ['slot-2']);
+  assertRefusal(await min.make('막힌 계정', 'main'), 'account_not_yours');
+  ok(await min.make('정해 준 계정', 'slot-2'));
+  as(1, { accounts: ['9'.repeat(16)] });
+  assertRefusal(await min.make('없는 계정'), 'account_gone');
+  assert.deepEqual(ok(await min('GET', '/health')).problems, ['account_gone']);
+  assert.equal(creates(server).length, 2);
+});
+
 test('한도가 있는데 값을 모르면 만들지 않는다. 한도가 없으면 모름으로 적고 만든다', { timeout: 60000 }, async (t) => {
   const { server, as } = await start(t, { scenario: { 'generate cost': { code: 1, err: 'Error: something odd' } } });
   assertRefusal(await as(1, { accounts: [tagOf(MAIN)], monthlyCredits: 10 }).make('한도 있음'), 'hf_unreachable');
