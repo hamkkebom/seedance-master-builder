@@ -180,3 +180,45 @@ test('대사 뜻풀이가 나중에 와도 이야기 글에 붙는다 · 나이 
   expect(text).toContain('20-30s');
   await expect.poll(() => page.evaluate(() => lastPromptCn), { timeout: 8000 }).toContain('"고마웠어요." (Thank you).');
 });
+
+test('고르기를 바꿔도 손으로 고친 칸이 남고, 다른 도구로 쓴 편이 있어도 같은 일을 되풀이하지 않는다', async ({ page }) => {
+  await runChat(page, { writes: [story(), story().replace(/ Owner \(Korean\)[^\n]*/, '')] }, { seconds: 30, plan: { duration: '30s', total: 60, axes: { task: ['t2v'], lang: ['ko'], duration: ['30s'] },
+    cuts: [{ scene: '주인이 상자를 건넨다', dialog: '고마웠어요.', speaker: '주인' }, { scene: '손님이 나선다', dialog: '' }, { scene: '주인이 문을 닫는다', dialog: '고마웠어요.', speaker: '주인' }, { scene: '불이 꺼진다', dialog: '' }] } });
+  await page.evaluate(() => { document.getElementById('ci_scene').value = 'a tiny shop by the sea'; renderPrompt(); });
+  await page.click('#storyMode [data-mode="shots"]');
+  expect(await page.evaluate(() => { const p = window.SeedanceVideoPlan(); return { field: contentInput.scene, text: lastPromptCn.includes('a tiny shop by the sea'), shown: p.shown, other: /^Shot 1 \(/m.test(p.parts.find(x => x.n !== p.shown).prompt) }; })).toEqual({ field: 'a tiny shop by the sea', text: true, shown: 1, other: true });
+});
+
+test('다른 도구로 쓴 편이 섞여 있어도 같은 일을 되풀이하지 않는다', async ({ page }) => {
+  await runChat(page, { writes: [story(), story().replace(/ Owner \(Korean\)[^\n]*/, '')] }, { seconds: 30, plan: { duration: '30s', total: 60, axes: { task: ['t2v'], lang: ['ko'], duration: ['30s'] },
+    cuts: [{ scene: '주인이 상자를 건넨다', dialog: '고마웠어요.', speaker: '주인' }, { scene: '손님이 나선다', dialog: '' }, { scene: '주인이 문을 닫는다', dialog: '고마웠어요.', speaker: '주인' }, { scene: '불이 꺼진다', dialog: '' }] } });
+  const key = await page.evaluate(() => { const k = Object.keys(localStorage).find(name => { try { return Array.isArray(JSON.parse(localStorage.getItem(name)).parts); } catch (e) { return false; } }); const d = JSON.parse(localStorage.getItem(k)); d.parts[1].tool = 'seedance_2_5'; window.__saved = JSON.stringify(d); return k; });
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('once')) { sessionStorage.setItem('once', '1'); localStorage.setItem(k, v); } }, [key, await page.evaluate(() => window.__saved)]);
+  await page.reload();
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && window.SeedanceVideoPlan && window.SeedanceVideoPlan());
+  await passGate(page);
+  const saves = await page.evaluate(async k => {
+    let n = 0; const real = Storage.prototype.setItem; Storage.prototype.setItem = function (name, v) { if (name === k) n++; return real.call(this, name, v); };
+    document.querySelector('#storyMode [data-mode="shots"]').click();
+    await new Promise(r => setTimeout(r, 300));
+    const before = n;
+    Array.from(document.querySelectorAll('button')).filter(b => b.textContent.trim() === '📄 2편 보기').slice(0, 1).forEach(b => b.click());
+    await new Promise(r => setTimeout(r, 900));
+    Storage.prototype.setItem = real;
+    return { before, after: n - before, shown: window.SeedanceVideoPlan().shown };
+  }, key);
+  expect(saves.shown).toBe(2);
+  expect(saves.after).toBeLessThan(6);
+});
+
+test('칸을 고친 뒤 다시 쓰면 새 글이 된다 · 따옴표로 묶인 말은 문제 삼지 않는다', async ({ page }) => {
+  const { seen } = await runChat(page, { writes: [story()] });
+  expect(seen.writes).toHaveLength(1);
+  const again = await page.evaluate(() => { document.getElementById('ci_scene').value = 'a shop called "Small House"'; renderPrompt(); return lastPromptCn.includes('Small House'); });
+  expect(again).toBe(true);
+  await page.click('#storyWriteBtn');
+  await expect.poll(() => seen.writes.length).toBe(2);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect.poll(() => page.evaluate(() => lastPromptCn)).toContain('\nStory\n');
+  expect(await page.evaluate(() => [window.SeedanceStory.mode(), localStorage.getItem('seedance.storyMode')])).toEqual(['story', null]);   // 쓰기 단추는 고르기를 바꾸지 않는다
+});
