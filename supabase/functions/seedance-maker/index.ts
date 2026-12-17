@@ -38,7 +38,7 @@
 //   GET  /convo/export               (Authorization: Bearer <관리자 비밀번호>) 대화 기록 보기 — convo.ts 와 tools/convo-viewer.html
 import postgres from 'https://deno.land/x/postgresjs@v3.4.5/mod.js';
 import { makeConvo } from './convo.ts';
-import { makeUsers } from './users.ts';
+import { makeUsers, maySpend } from './users.ts';
 import { slowJson } from './slow.ts';
 
 const SESSION_HOURS = 12;
@@ -637,7 +637,13 @@ Deno.serve(async (req) => {
       // 수노의 완성 알림: 통행증이 없다 — 주소의 자리 서명으로만 믿는다. 늘 바로 200
       if (rest === 'callback' && req.method === 'POST') return await sunoCallback(req, url);
       const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-      if (!(await tokenValid(bearer))) return json(req, 401, { error: { message: '로그인이 만료되었습니다. 메이커에서 다시 로그인하세요.' } });
+      const pass = await users.passOf(bearer);
+      if (!pass) return json(req, 401, { error: { message: '로그인이 만료되었습니다. 메이커에서 다시 로그인하세요.' } });
+      // 누구나 가입할 수 있으므로, 팀의 수노 크레딧과 팀이 만든 노래는 마스터가 계정을 배정한 사람에게만 연다 (users.ts 의 maySpend)
+      if (!maySpend(pass.user) && rest !== 'status') {
+        if (rest === 'list' && req.method === 'GET') return json(req, 200, { items: [] }, { 'Cache-Control': 'no-store' });
+        return json(req, 403, { error: { message: '음악은 마스터가 쓸 계정을 배정한 뒤에 만들 수 있어요. 마스터에게 부탁해 주세요.' } });
+      }
       if (rest === 'status' && req.method === 'GET') return await sunoStatus(req);
       if (rest === 'generate' && req.method === 'POST') return await sunoGenerate(req);
       if (rest === 'extend' && req.method === 'POST') return await sunoExtend(req);

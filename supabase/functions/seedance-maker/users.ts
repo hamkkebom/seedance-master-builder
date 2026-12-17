@@ -1,12 +1,13 @@
 // 사람별 계정 — 로그인 · 통행증(mk2) · 마스터의 사용자 관리 (2026-12-16 · 17 사용자 결정)
 //
-//   POST /login            { id(이름), password?, newPassword? } → { token, expiresAt, gemini, user } | { mustChange: true, name } (비밀번호를 정할 차례 → newPassword 를 붙여 다시)
-//   GET  /login/options    → { teamLogin }
-//   GET  /users/list       (마스터의 통행증. 아래도 모두) → { users, teamLogin }
+//   POST /login            { id(이름), password?, newPassword? } → { token, expiresAt, gemini, user } | { mustChange: true, name, signup? } (비밀번호를 정할 차례 → newPassword 를 붙여 다시. signup = 처음 보는 이름이라 정하면 가입된다)
+//   GET  /login/options    → { teamLogin, signup }
+//   GET  /users/list       (마스터의 통행증. 아래도 모두) → { users, teamLogin, signup }
 //   POST /users/add        { name, role?, accounts?, dailyCredits?, monthlyCredits? } → { user }   role = staff(관리팀) | trainee(교육생)
 //   POST /users/update     { id(번호), name?, role?, active?, accounts?, dailyCredits?, monthlyCredits? } → { user }
 //   POST /users/reset      { id(번호) } → { user }
 //   POST /users/team-login { enabled } → { teamLogin }
+//   POST /users/signup     { enabled } → { signup }
 //
 // 사람은 셋으로 나눈다 (2026-12-17 사용자 결정)
 //   · master 마스터: 사람을 관리하는 한 사람. 웹으로는 아무도 만들거나 올리거나 내리거나 중지할 수 없다 — 데이터베이스에서만 만든다 (README 5-2)
@@ -17,10 +18,15 @@
 //     처음 이름으로 들어온 사람이 그 자리에서 비밀번호를 정한다. 7일 안에 정하지 않으면 닫히고, 마스터가 다시 초기화해야 열린다
 //   · 이름만 알면 먼저 정할 수 있다는 뜻이라, 마스터는 이름만으로 열리지 않는다 — 처음(초기화한 뒤)에는 MAKER_ADMIN_PASSWORD 를 함께 넣어야 정할 수 있다
 //
+// 이름으로 바로 가입 (2026-12-17 사용자 결정)
+//   · 처음 보는 이름이면 그 자리에서 비밀번호를 정하고 교육생으로 가입한다. 마스터가 미리 더해 두지 않아도 된다
+//   · 주소를 아는 사람은 누구나 가입할 수 있으므로, 크레딧이 드는 것(영상 · 그림 · 목소리 · 음악)은 마스터가 계정을 배정한 뒤에만 된다 (maySpend)
+//   · 한 곳 · 전체의 하루 가입 수를 막아 두고, 마스터가 설정에서 끌 수 있다
+//
 // 지키는 것
 //   · 통행증 = mk2.<사용자 번호>.<세대>.<만료 ms>.<서명>. 서명이 맞아도 매번 DB 의 지금 상태(중지 · 세대)를 본다 → 바뀐 것이 바로 듣는다
 //   · 비밀번호는 소금 + PBKDF2 해시만 남긴다. 로그 · 기록에는 적지 않는다
-//   · 없는 이름과 틀린 비밀번호는 같은 답 · 같은 계산량이다
+//   · 가입을 꺼 두면 없는 이름과 틀린 비밀번호는 같은 답 · 같은 계산량이다 (켜져 있으면 처음 보는 이름인지는 알 수밖에 없다)
 //
 // 이 파일은 Deno(Supabase)와 Node(시험) 둘 다에서 돈다 — 바깥 모듈을 불러오지 않고, 지울 수 있는 타입 표기만 쓴다
 
@@ -32,6 +38,9 @@ const MAX_FAIL_PAIR = 5;        // 한 곳에서 한 이름
 const MAX_FAIL_CLIENT = 20;     // 한 곳에서 모든 이름 (사무실 하나가 주소 하나를 함께 쓴다)
 const MAX_FAIL_LOGIN = 20;      // 여러 곳에서 한 이름 → 잠그지 않고 늦춘다 (잠그면 남이 그 사람을 못 들어오게 만들 수 있다)
 const SLOWDOWN_MS = 3000;
+const MAX_SIGNUP_CLIENT = 40;   // 하루에 한 곳에서 가입할 수 있는 수 (교육장 하나가 주소 하나를 함께 쓴다)
+const MAX_SIGNUP_ALL = 200;     // 하루에 모두 합쳐
+const RESERVED = /마스터|관리자|운영자|^(?:master|admin)/;   // 숫자 · 기호를 뺀 이름으로 본다 (「마스터1」 · 「admin_」). 다른 사람이 마스터인 척하지 못하게
 const MAX_BODY = 8 * 1024;
 const LOGIN_RE = /^[a-z0-9가-힣][a-z0-9가-힣._-]{1,31}$/;
 const PASS2_RE = /^mk2\.(\d{1,15})\.(\d{1,9})\.(\d{10,16})\.([0-9a-f]{64})$/;
@@ -84,6 +93,9 @@ export type MakerUser = {
 // teamLogin = 공용 비밀번호 로그인이 지금 켜져 있는가
 export type Pass = { exp: number; user: MakerUser | null; teamLogin: boolean };
 
+// 크레딧이 드는 것을 써도 되나 — 마스터이거나, 마스터가 힉스필드 계정을 하나라도 배정한 사람. 공용 로그인(user 없음)은 예전처럼
+export const maySpend = (user: MakerUser | null) => !user || user.role === 'master' || user.accounts.length > 0;
+
 class Refusal extends Error {
   status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
@@ -98,11 +110,12 @@ const publicUser = (r: any): MakerUser => ({
 const overdue = (r: any) => !!r.temp_until && new Date(r.temp_until).getTime() <= Date.now();
 const passState = (r: any) => (!r.must_change ? 'set' : overdue(r) ? 'expired' : 'waiting');
 const adminView = (r: any) => ({
-  ...publicUser(r), active: !!r.active, password: passState(r),
+  ...publicUser(r), active: !!r.active, password: passState(r), selfSignup: r.self_signup === true,
   createdAt: r.created_at ? new Date(r.created_at).getTime() : null, lastLoginAt: r.last_login_at ? new Date(r.last_login_at).getTime() : null,
 });
 
 // 표가 아직 없다(마이그레이션 전) → 사람별 계정이 없는 예전 서버처럼 움직인다. 다른 DB 오류는 그대로 던진다
+const noColumn = (e: unknown) => !!e && typeof e === 'object' && (e as any).code === '42703';
 const noTable = (e: unknown) => !!e && typeof e === 'object' && ((e as any).code === '42P01' || (e as any).code === '3F000');
 
 /* ---------- 마스터가 보낸 값 검사 ---------- */
@@ -173,6 +186,17 @@ export function makeUsers(deps: Deps) {
     }
   }
 
+  // 이름으로 바로 가입이 켜져 있나. 표나 칸이 아직 없으면 꺼진 것
+  async function signupOn(): Promise<boolean> {
+    try {
+      const [row] = await db()`select signup from maker.user_settings where id = 1`;
+      return !!row && row.signup === true;
+    } catch (e) {
+      if (noTable(e) || noColumn(e)) return false;
+      throw e;
+    }
+  }
+
   /* ---------- 통행증 ---------- */
   async function issue(user: any) {
     const exp = Date.now() + SESSION_MS;
@@ -212,6 +236,47 @@ export function makeUsers(deps: Deps) {
     return !denied ? 'ok' : denied.status === 429 ? 'locked' : 'no';
   }
 
+  /* ---------- 가입 ---------- */
+  // 처음 보는 이름: 비밀번호가 아직 없으면 정하게 하고, 있으면 만들고 바로 들인다
+  async function signUp(req: Request, body: Record<string, unknown>, wanted: string, who: string, attempt: unknown) {
+    const { name, login: loginId } = readName(body.id);
+    if (RESERVED.test(loginId.replace(/[0-9._-]/g, ''))) throw new Refusal(400, '이 이름으로는 가입할 수 없어요. 본인 이름을 써 주세요.');
+    const tooMany = async (t: any) => {
+      const [{ here, all }] = await t`
+        select count(*) filter (where client = ${`signup:${who}`})::int as here, count(*)::int as all
+        from maker.login_attempts where client like 'signup:%' and at > now() - interval '1 day'`;
+      if (here >= MAX_SIGNUP_CLIENT || all >= MAX_SIGNUP_ALL) throw new Refusal(429, '오늘은 가입한 사람이 너무 많아 더 받을 수 없어요. 마스터에게 이름을 더해 달라고 해 주세요.');
+    };
+    if (wanted) {
+      const why = weak(wanted, loginId);
+      if (why) throw new Refusal(400, why);
+    }
+    await tooMany(db());   // 비밀번호 계산을 하기 전에 거른다
+    if (!wanted) {
+      await db()`update maker.login_attempts set ok = true where id = ${attempt}`;
+      return json(req, 200, { mustChange: true, signup: true, name }, NO_STORE);
+    }
+    const pass = await hashPassword(wanted, rounds);
+    const row = await db().begin(async (t: any) => {
+      await t`select pg_advisory_xact_lock(727276)`;   // 이름 바꾸기 · 더하기와 겹치지 않게, 그리고 동시에 보내 가입 수를 넘지 못하게
+      await tooMany(t);
+      const [made] = await t`
+        insert into maker.users (login, name, pass, role, must_change, self_signup)
+        values (${loginId}, ${name}, ${pass}, 'trainee', false, true)
+        on conflict (login) do nothing returning *`;
+      if (!made) throw new Refusal(409, '방금 다른 사람이 같은 이름으로 가입했어요. 「김민수2」처럼 다르게 써 주세요.');
+      await t`insert into maker.login_attempts (client, ok) values (${`signup:${who}`}, true)`;
+      await audit(t, null, 'signup', made.id, { login: loginId });
+      return made;
+    });
+    await db()`update maker.login_attempts set ok = true where id = ${attempt}`;
+    return await welcome(req, row);
+  }
+  async function welcome(req: Request, row: any) {
+    await db()`update maker.users set last_login_at = now() where id = ${row.id}`;
+    return json(req, 200, { ...(await issue(row)), gemini: !!deps.env('GEMINI_API_KEY'), user: publicUser(row) }, NO_STORE);
+  }
+
   /* ---------- 로그인 ---------- */
   async function login(req: Request, body: Record<string, unknown>) {
     if (!configured()) return no(req, 503, '서버 설정이 아직 끝나지 않았습니다 (MAKER_PASSWORD·DEEPSEEK_API_KEY 비밀 값 필요).');
@@ -242,6 +307,14 @@ export function makeUsers(deps: Deps) {
     const [user] = await db()`
       select id, login, name, pass, role, active, ver, must_change, temp_until, accounts, daily_credits, monthly_credits
       from maker.users where login = ${loginId}`;
+    if (!user && await signupOn()) {
+      try { return await signUp(req, body, wanted, who, gate.attempt); }
+      catch (e) {
+        if (!(e instanceof Refusal)) throw e;
+        await db()`update maker.login_attempts set ok = true where id = ${gate.attempt}`;   // 이름 모양 · 약한 비밀번호 · 겹친 이름은 「틀림」이 아니다
+        return no(req, e.status, e.message);
+      }
+    }
     // 새로 더했거나 초기화한 사람: 비밀번호가 아직 없다 → 무엇을 넣었든 새 비밀번호를 정하게 한다
     const unset = !!user && user.active && user.pass === '' && user.must_change;
     const first = unset && user.role !== 'master';
@@ -273,12 +346,11 @@ export function makeUsers(deps: Deps) {
     } else if (user.must_change) {
       return json(req, 200, { mustChange: true, name: user.name }, NO_STORE);
     }
-    await db()`update maker.users set last_login_at = now() where id = ${row.id}`;
-    return json(req, 200, { ...(await issue(row)), gemini: !!deps.env('GEMINI_API_KEY'), user: publicUser(row) }, NO_STORE);
+    return await welcome(req, row);
   }
 
   async function options(req: Request) {
-    return json(req, 200, { teamLogin: await teamLoginOn() }, NO_STORE);
+    return json(req, 200, { teamLogin: await teamLoginOn(), signup: await signupOn() }, NO_STORE);
   }
 
   /* ---------- 마스터 ---------- */
@@ -288,9 +360,8 @@ export function makeUsers(deps: Deps) {
 
   async function list(req: Request) {
     const rows = await db()`
-      select id, login, name, pass, role, active, must_change, temp_until, accounts, daily_credits, monthly_credits, created_at, last_login_at
-      from maker.users order by active desc, login`;
-    return json(req, 200, { users: rows.map(adminView), teamLogin: await teamLoginOn() }, NO_STORE);
+      select * from maker.users order by active desc, login`;
+    return json(req, 200, { users: rows.map(adminView), teamLogin: await teamLoginOn(), signup: await signupOn() }, NO_STORE);
   }
 
   async function add(req: Request, actor: MakerUser) {
@@ -379,8 +450,19 @@ export function makeUsers(deps: Deps) {
     });
   }
 
+  async function signup(req: Request, actor: MakerUser) {
+    const body = await readBody(req);
+    if (typeof body.enabled !== 'boolean') throw new Refusal(400, '켤지 끌지 정해 주세요.');
+    const on = body.enabled;
+    return await db().begin(async (t: any) => {
+      await t`insert into maker.user_settings (id, signup) values (1, ${on}) on conflict (id) do update set signup = excluded.signup`;
+      await audit(t, actor.id, 'signup_switch', null, { enabled: on });
+      return json(req, 200, { signup: on }, NO_STORE);
+    });
+  }
+
   const ADMIN_ROUTES: Record<string, (req: Request, actor: MakerUser) => Promise<Response>> = {
-    'GET list': list, 'POST add': add, 'POST update': update, 'POST reset': reset, 'POST team-login': teamLogin,
+    'GET list': list, 'POST add': add, 'POST update': update, 'POST reset': reset, 'POST team-login': teamLogin, 'POST signup': signup,
   };
 
   async function route(req: Request, rest: string): Promise<Response> {
@@ -393,6 +475,7 @@ export function makeUsers(deps: Deps) {
       return await ADMIN_ROUTES[name](req, pass.user);
     } catch (e) {
       if (e instanceof Refusal) return no(req, e.status, e.message);
+      if (noColumn(e)) return no(req, 503, '바로 가입을 쓸 준비가 아직 안 됐어요 (데이터베이스에 새 칸이 없어요).');
       if (noTable(e)) return no(req, 503, '사람별 계정을 쓸 준비가 아직 안 됐어요 (데이터베이스 표가 없어요).');
       throw e;
     }

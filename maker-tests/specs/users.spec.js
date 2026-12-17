@@ -20,13 +20,13 @@ test.beforeEach(({ page }) => chooseSeedance(page));
 /* 두 서버를 흉내 낸다: 사람 · 배정 · 중지를 요청마다 본다 */
 async function world(page, opts = {}) {
   const w = {
-    calls: [], logins: [], changes: [], generated: [], teamLogin: opts.teamLogin !== false, adminDown: false,
+    calls: [], logins: [], changes: [], generated: [], teamLogin: opts.teamLogin !== false, signup: !!opts.signup, adminDown: false,
     people: opts.people || [
       { id: '1', login: 'boss', name: '마스터', password: 'boss-pass-1', role: 'master', active: true, ver: 1, accounts: [], dailyCredits: null, monthlyCredits: null },
       { id: '2', login: 'minsu', name: '김민수', password: 'minsu-pass-1', role: 'trainee', active: true, ver: 1, accounts: [TAG1, TAG2], dailyCredits: 100, monthlyCredits: null }
     ]
   };
-  const view = u => ({ id: u.id, login: u.login, name: u.name, role: u.role, active: u.active, password: u.mustChange ? 'waiting' : 'set', accounts: u.accounts, dailyCredits: u.dailyCredits, monthlyCredits: u.monthlyCredits, lastLoginAt: null });
+  const view = u => ({ id: u.id, login: u.login, name: u.name, role: u.role, active: u.active, password: u.mustChange ? 'waiting' : 'set', selfSignup: !!u.selfSignup, accounts: u.accounts, dailyCredits: u.dailyCredits, monthlyCredits: u.monthlyCredits, lastLoginAt: null });
   const byToken = t => w.people.find(u => u.active && tokenOf(u) === t);
   const reply = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -34,11 +34,17 @@ async function world(page, opts = {}) {
     const req = route.request(), path = new URL(req.url()).pathname.split('/seedance-maker')[1];
     const body = JSON.parse(req.postData() || '{}'), auth = (req.headers().authorization || '').replace('Bearer ', '');
     w.calls.push({ at: 'relay', path, auth });
-    if (path === '/login/options') return reply(route, { teamLogin: w.teamLogin });
+    if (path === '/login/options') return reply(route, { teamLogin: w.teamLogin, signup: w.signup });
     if (path === '/login') {
       w.logins.push(body);
       if (!('id' in body)) return reply(route, { token: `mk1.${Date.now() + 3600000}.${'a'.repeat(64)}`, expiresAt: Date.now() + 3600000, gemini: true });
       const u = w.people.find(x => x.login === body.id && (x.password ? x.password === body.password : x.role !== 'master' || body.password === 'server-root-pass'));
+      if (w.signup && !w.people.some(x => x.login === body.id)) {
+        if (!body.newPassword) return reply(route, { mustChange: true, signup: true, name: body.id });
+        const made = { id: String(w.people.length + 10), login: body.id, name: body.id, password: body.newPassword, role: 'trainee', active: true, ver: 1, accounts: [], dailyCredits: null, monthlyCredits: null };
+        w.people.push(made);
+        return reply(route, { token: tokenOf(made), expiresAt: Date.now() + 3600000, gemini: true, user: view(made) });
+      }
       if (!u && !body.password) return reply(route, { error: '비밀번호를 넣어 주세요. 이름만으로는 처음이거나 초기화한 사람만 들어올 수 있어요.', code: 'need_password' }, 401);
       if (!u) return reply(route, { error: '이름이나 비밀번호가 맞지 않습니다 (4번 더 틀리면 잠시 잠깁니다).' }, 401);
       if (!u.active) return reply(route, { error: '중지된 계정이에요. 마스터에게 물어봐 주세요.', code: 'stopped' }, 403);
@@ -49,8 +55,9 @@ async function world(page, opts = {}) {
     if (path.startsWith('/users/')) {
       const me = byToken(auth);
       if (!me || me.role !== 'master') return reply(route, { error: '마스터만 할 수 있어요.', code: 'admin_only' }, me ? 403 : 401);
-      if (path === '/users/list') return reply(route, { users: w.people.map(view), teamLogin: w.teamLogin });
+      if (path === '/users/list') return reply(route, { users: w.people.map(view), teamLogin: w.teamLogin, signup: w.signup });
       w.changes.push({ path, body });
+      if (path === '/users/signup') { w.signup = body.enabled; return reply(route, { signup: w.signup }); }
       if (path === '/users/team-login') { w.teamLogin = body.enabled; return reply(route, { teamLogin: w.teamLogin }); }
       if (path === '/users/add') {
         if (w.people.some(u => u.login === body.name)) return reply(route, { error: '이미 있는 이름이에요.' }, 409);
@@ -185,6 +192,41 @@ test('처음이면 이름만 쓰고 들어와 「비밀번호는 무엇으로 �
   await page.fill('#gateNew2', 'my-new-pass-1'); await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
   expect(w.logins.at(-1)).toEqual({ id: '김민수', password: '', newPassword: 'my-new-pass-1' });
+});
+
+test('처음 온 사람은 이름을 넣으면 바로 가입한다. 이름을 잘못 썼으면 되돌아갈 수 있다', async ({ page }) => {
+  const errors = collectErrors(page);
+  await blockNetwork(page);
+  const w = await world(page, { signup: true });
+  await open(page);
+  await expect(page.locator('#gateHint')).toContainText('바로 가입돼요');
+  await login(page, '이하니', '');
+  await expect(page.locator('#gateSub')).toHaveText('이하니 님, 비밀번호는 무엇으로 하시겠습니까?');
+  await expect(page.locator('#gateHint')).toContainText('처음 보는 이름이에요');
+  await page.click('#gateUser');   // 이름 다시 쓰기
+  await expect(page.locator('#gateId')).toBeVisible();
+  expect(w.people).toHaveLength(2);
+  await login(page, '이하나', '');
+  await expect(page.locator('#gateGo')).toContainText('가입하고 들어가기');
+  await page.fill('#gateNew', 'my-new-pass-1'); await page.fill('#gateNew2', 'my-new-pass-1'); await page.click('#gateGo');
+  await expect(page.locator('#gateDoneText')).toHaveText('이하나 님, 가입했어요');
+  await expect(page.locator('#keyGate')).toBeHidden();
+  expect(w.people.map(u => u.name)).toEqual(['마스터', '김민수', '이하나']);
+  await page.click('#hdUser');
+  await expect(page.locator('#hdMe')).toContainText('마스터에게 계정을 배정해 달라고');
+  expect(errors).toEqual([]);
+});
+
+test('마스터는 설정에서 바로 가입을 끄고 켠다', async ({ page }) => {
+  const w = await start(page, { signup: true }, ['boss', 'boss-pass-1']);
+  w.people[1].selfSignup = true;
+  await openAdmin(page);
+  await expect(page.locator('#admGrid tr[data-user=minsu]')).toContainText('직접 가입');
+  await page.click('#admTabSet');
+  await expect(page.locator('#admSignup')).toContainText('켜져 있음');
+  await page.click('#admSignupBtn');
+  await expect(page.locator('#admSignup')).toContainText('꺼져 있음');
+  expect(w.changes).toEqual([{ path: '/users/signup', body: { enabled: false } }]);
 });
 
 test('마스터의 첫 로그인: 이름만으로는 안 되고, 서버의 관리자 비밀번호를 함께 넣어야 비밀번호를 정한다', async ({ page }) => {

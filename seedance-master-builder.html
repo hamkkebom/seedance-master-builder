@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>시던스 2.5 프롬프트 메이커 (44축)</title>
+<title>함께봄 Ai영상 메이커</title>
 <style>
   :root {
     /* ===== 시즌2 「편집실」 — 차콜 바탕 + 앰버 한 색 (변수 이름은 하위 호환으로 유지 — 인라인 스타일·JS 참조) ===== */
@@ -2389,7 +2389,7 @@
 <body>
 
 <header>
-  <h1><span class="logo-mark" aria-hidden="true"></span>시던스 2.5 프롬프트 메이커 <span class="badge">44축 · 공식 규칙 준수</span></h1>
+  <h1><span class="logo-mark" aria-hidden="true"></span>함께봄 Ai영상 메이커 <span class="badge">44축 · 공식 규칙 준수</span></h1>
   <!-- 최상단 탭: 만드는 방식 (탭 버튼은 각 탭 스크립트가 AITabs.register()로 #aiTabs에 붙인다) -->
   <nav class="top-tabs" aria-label="만드는 방식">
     <div class="ai-tabs" id="aiTabs" role="tablist" aria-label="AI 구성 방식"></div>
@@ -20031,7 +20031,7 @@ function noticeFinished(next) {
       showToast(ok ? `✅ ${what}이 완성됐어요 — 「🎞 생성 결과」에서 보세요` : `⚠ ${what}을 만들지 못했어요 (${STATUS_KO[item.status] || item.status})`, !ok);
       try {
         if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification(ok ? `시던스 메이커 — ${what} 완성` : '시던스 메이커 — 생성 실패', { body: (item.prompt || '').slice(0, 80) });
+          new Notification(ok ? `함께봄 Ai영상 메이커 — ${what} 완성` : '함께봄 Ai영상 메이커 — 생성 실패', { body: (item.prompt || '').slice(0, 80) });
         }
       } catch (e) { /* 알림 못 띄워도 화면 알림은 있음 */ }
     });
@@ -22151,6 +22151,7 @@ AITabs.register({
    시작 화면 (로그인) — 독립 스크립트
    처음 열면 화면을 덮고, 로그인해야 메이커를 쓸 수 있다.
    · 사람별 계정: 마스터가 정해 준 이름(한글)으로 들어온다. 처음이거나 초기화했으면 이름만 쓰고 들어와 그 자리에서 비밀번호를 정한다 (2026-12-17 사용자 결정)
+   · 바로 가입: 처음 보는 이름이면 그 자리에서 비밀번호를 정하고 가입한다 (2026-12-17 사용자 결정). 마스터가 끌 수 있다
    · 공용 비밀번호: 마스터가 끌 때까지만. 켜져 있을 때만 작은 글씨로 나온다
    · 마스터를 만드는 길은 여기에 없다. 마스터도 처음에는 이름과 서버의 관리자 비밀번호로 들어와 자기 비밀번호를 정한다
    서버는 12시간 통행증만 준다. AI 키와 Higgsfield 로그인은 서버에만 있고 브라우저에 오지 않는다.
@@ -22204,13 +22205,13 @@ AITabs.register({
     gate.innerHTML = `
       <form class="gate-card" id="gateForm" novalidate>
         <div class="gate-logo"><span class="logo-mark" aria-hidden="true"></span></div>
-        <h2 class="gate-title" id="gateTitle">시던스 2.5 프롬프트 메이커</h2>
+        <h2 class="gate-title" id="gateTitle">함께봄 Ai영상 메이커</h2>
         <p class="gate-sub" id="gateSub"></p>
         <div class="gate-pane">
           <label class="gate-field" data-in="user"><span>이름</span><input id="gateId" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32"></label>
           <label class="gate-field" data-in="user team"><span>비밀번호</span><input id="gatePw" type="password" autocomplete="current-password"></label>
-          <label class="gate-field" data-in="change"><span>새 비밀번호</span><input id="gateNew" type="password" autocomplete="new-password"></label>
-          <label class="gate-field" data-in="change"><span>새 비밀번호 한 번 더</span><input id="gateNew2" type="password" autocomplete="new-password"></label>
+          <label class="gate-field" data-in="change signup"><span>새 비밀번호</span><input id="gateNew" type="password" autocomplete="new-password"></label>
+          <label class="gate-field" data-in="change signup"><span>새 비밀번호 한 번 더</span><input id="gateNew2" type="password" autocomplete="new-password"></label>
           <p class="gate-hint" id="gateHint"></p>
         </div>
         <p class="gate-msg" id="gateMsg" role="status" aria-live="polite"></p>
@@ -22228,6 +22229,7 @@ AITabs.register({
 
     const MODES = {
       user: { sub: '이름과 비밀번호로 로그인해 주세요', hint: '처음이면 이름만 쓰고 로그인을 눌러 주세요. 비밀번호를 잊었으면 마스터에게 초기화해 달라고 해 주세요.', go: '로그인', focus: 'gateId' },
+      signup: { sub: '비밀번호는 무엇으로 하시겠습니까?', hint: '처음 보는 이름이에요. 비밀번호를 정하면 바로 가입돼요. 이미 가입했다면 이름을 다르게 쓴 거예요. 아래 「이름 다시 쓰기」를 눌러 주세요. 비밀번호는 8자 이상으로 정해 주세요.', go: '가입하고 들어가기', focus: 'gateNew' },
       team: { sub: '팀이 같이 쓰는 비밀번호로 로그인해 주세요', hint: '사람별 계정이 준비되면 공용 비밀번호는 꺼져요.', go: '로그인', focus: 'gatePw' },
       change: { sub: '비밀번호는 무엇으로 하시겠습니까?', hint: '8자 이상으로 정해 주세요. 다른 곳에서 쓰는 비밀번호는 쓰지 마세요.', go: '비밀번호 정하고 들어가기', focus: 'gateNew' },
     };
@@ -22237,23 +22239,28 @@ AITabs.register({
     let mode = 'user';
     let pending = false;   // 확인 중이거나 닫히는 중 — 방법을 바꿔도 풀리지 않는다
     let held = null;       // 비밀번호를 정할 사람 { id, password } — 새 비밀번호를 정할 때까지 이 페이지 메모리에만
-    let options = null;    // { teamLogin } — 모르면 null (그때는 공용 로그인 길을 남겨 둔다. 꺼졌으면 서버가 거절한다)
+    let options = null;    // { teamLogin, signup } — 모르면 null (그때는 공용 로그인 길을 남겨 둔다. 꺼졌으면 서버가 거절한다)
     let asked = 0;
     function drawLinks() {
       $('gateUser').hidden = mode === 'user';
+      $('gateUser').textContent = mode === 'signup' ? '이름 다시 쓰기' : '내 이름으로 로그인';
+      if (mode === 'user') {
+        const open = !!(options && options.signup);
+        $('gateHint').textContent = open ? '처음이면 이름만 쓰고 눌러 주세요. 바로 가입돼요. 비밀번호를 잊었으면 마스터에게 초기화해 달라고 해 주세요.' : MODES.user.hint;
+      }
       $('gateTeam').hidden = mode !== 'user' || !options || !options.teamLogin;
     }
     async function loadOptions() {
       const turn = ++asked;
       const r = PROXY ? await ask('/login/options') : { ok: false };
       if (turn !== asked) return;
-      options = r.ok ? { teamLogin: r.data.teamLogin !== false } : { teamLogin: true };
+      options = r.ok ? { teamLogin: r.data.teamLogin !== false, signup: r.data.signup === true } : { teamLogin: true, signup: false };
       drawLinks();
     }
     function setMode(m) {
       if (pending) return;
       mode = MODES[m] ? m : 'user';
-      if (mode !== 'change') held = null;
+      if (mode !== 'change' && mode !== 'signup') held = null;
       clearSecrets();
       gate.dataset.mode = mode;
       gate.querySelectorAll('[data-in]').forEach(el => { el.hidden = !el.dataset.in.split(' ').includes(mode); });
@@ -22274,7 +22281,7 @@ AITabs.register({
       try { window.dispatchEvent(new CustomEvent('seedance:logout')); } catch (e) { console.warn('[시작 화면] 로그아웃 알림 오류:', e && e.name); }
     }
     function enter(data) {
-      const user = readUser(data.user);
+      const user = readUser(data.user), joined = mode === 'signup';
       held = null; clearSecrets();
       /* 로그아웃하지 않고 「다시 로그인」에서 다른 사람이 들어왔다 → 앞 사람의 대화와 작업이 보이지 않게 로그아웃 때처럼 비운다.
          공용 로그인에서 자기 이름으로 옮겨 온 것은 같은 사람의 작업이라 그대로 둔다 */
@@ -22288,7 +22295,7 @@ AITabs.register({
       /* 통행증을 키 칸에 넣는다 — 서버가 Gemini 키를 갖고 있을 때만 Gemini 칸에도 */
       setField('aiApiKey', data.token);
       setField('upGeminiKey', data.gemini ? data.token : '');
-      $('gateDoneText').textContent = user ? `${user.name} 님, 로그인했어요` : `로그인했어요 · DeepSeek${data.gemini ? '·Gemini' : ''} 연결`;
+      $('gateDoneText').textContent = user ? `${user.name} 님, ${joined ? '가입했어요' : '로그인했어요'}` : `로그인했어요 · DeepSeek${data.gemini ? '·Gemini' : ''} 연결`;
       pending = true; go.disabled = true;
       form.classList.add('done');
       setTimeout(() => {
@@ -22303,13 +22310,13 @@ AITabs.register({
       busy(false);
       if (!r.ok) {
         // 정하는 사이에 마스터가 초기화했거나 다른 곳에서 먼저 정했다 → 처음부터 다시
-        if (mode === 'change' && [401, 403, 409].includes(r.status)) setMode('user');
+        if ((mode === 'change' || mode === 'signup') && [401, 403, 409].includes(r.status)) setMode('user');
         if (r.code === 'need_password') setTimeout(() => $('gatePw').focus(), 0);
         return say(r.message, 'err');
       }
       if (r.data.mustChange) {
-        setMode('change'); held = { id: body.id, password: body.password };
-        if (typeof r.data.name === 'string' && r.data.name) $('gateSub').textContent = `${r.data.name} 님, ${MODES.change.sub}`;
+        setMode(r.data.signup === true ? 'signup' : 'change'); held = { id: body.id, password: body.password };
+        if (typeof r.data.name === 'string' && r.data.name) $('gateSub').textContent = `${r.data.name} 님, ${MODES[mode].sub}`;
         return undefined;
       }
       if (!PASS_RE.test(r.data.token || '')) return say('서버의 답을 알아볼 수 없어요. 잠시 뒤 다시 해 주세요.', 'err');
@@ -22331,7 +22338,7 @@ AITabs.register({
       }
       if (!held) return setMode('user');
       const next = newPassword();
-      return next ? login({ ...held, newPassword: next }, '비밀번호를 정하는 중…') : undefined;
+      return next ? login({ ...held, newPassword: next }, mode === 'signup' ? '가입하는 중…' : '비밀번호를 정하는 중…') : undefined;
     }
     $('gateUser').addEventListener('click', () => setMode('user'));
     $('gateTeam').addEventListener('click', () => setMode('team'));
@@ -22632,7 +22639,7 @@ AITabs.register({
           used = usage && Array.isArray(usage.totals) ? new Map() : null;
           if (used) usage.totals.forEach(r => used.set(r.user, (used.get(r.user) || 0) + Number(r.credits || 0)));
         }
-        if (view === 'users') drawUsers(); else if (view === 'usage') await drawUsage(mine); else { body.textContent = ''; body.appendChild(teamCard()); }
+        if (view === 'users') drawUsers(); else if (view === 'usage') await drawUsage(mine); else { body.textContent = ''; if (typeof list.signup === 'boolean') body.appendChild(signupCard()); body.appendChild(teamCard()); }
       } catch (e) {
         if (mine !== turn) return;
         body.textContent = ''; say(String(e.message || e), true);
@@ -22664,7 +22671,7 @@ AITabs.register({
     const teamName = role => (role === 'master' ? '마스터' : (TEAMS.find(t => t[0] === role) || ['', ''])[1]);
     const BLANK = { name: '', role: 'trainee', state: 'on', daily: '', monthly: '', accounts: [] };
     const waiting = u => u.active && u.password !== 'set', unassigned = u => u.active && !u.accounts.length;
-    const stateText = r => (valueOf(r, 'state') === 'off' ? '⛔ 중지' : isNew(r) ? '첫 로그인 때 비밀번호를 정해요' : { waiting: '첫 로그인 전', expired: '⚠ 기한 지남 — 초기화해 주세요' }[r.user.password] || '사용 중');
+    const stateText = r => (valueOf(r, 'state') === 'off' ? '⛔ 중지' : isNew(r) ? '첫 로그인 때 비밀번호를 정해요' : { waiting: '첫 로그인 전', expired: '⚠ 기한 지남 — 초기화해 주세요' }[r.user.password] || (r.user.selfSignup ? '사용 중 · 직접 가입' : '사용 중'));
     const limitText = v => (v == null ? '' : String(v));
     const baseOf = u => ({ name: u.name, role: u.role, state: u.active ? 'on' : 'off', daily: limitText(u.dailyCredits), monthly: limitText(u.monthlyCredits), accounts: u.accounts });
     const limitOf = text => { const t = String(text).replace(/[,\s]/g, ''); return t === '' ? null : /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
@@ -22968,6 +22975,17 @@ AITabs.register({
         }, on ? '공용 비밀번호 로그인을 껐어요.' : '공용 비밀번호 로그인을 켰어요.');
       });
       go.id = 'admTeamBtn';
+      card.appendChild(go);
+      return card;
+    }
+
+    /* 이름으로 바로 가입 — 서버가 아직 모르면(signup 이 없으면) 칸을 내지 않는다 */
+    function signupCard() {
+      const on = list.signup, card = el('section', 'adm-card'); card.id = 'admSignup';
+      card.appendChild(el('h3', '', `이름으로 바로 가입 — ${on ? '켜져 있음' : '꺼져 있음'}`));
+      card.appendChild(el('small', '', on ? '메이커 주소를 아는 사람은 누구나 이름을 넣고 교육생으로 가입해요. 글을 쓰는 AI는 바로 쓸 수 있고, 영상 · 그림 · 목소리 · 음악은 「사람」 표에서 계정을 배정해야 만들 수 있어요. 「직접 가입」이라고 나오는 사람은 본인이 맞는지 확인하고 배정해 주세요.' : '「사람」 표에 더해 둔 사람만 들어올 수 있어요.'));
+      const go = button(on ? '바로 가입 끄기' : '바로 가입 켜기', 'btn ghost', () => act(go, () => users('signup', { enabled: !on }), on ? '바로 가입을 껐어요. 이미 가입한 사람은 그대로 쓸 수 있어요.' : '바로 가입을 켰어요.'));
+      go.id = 'admSignupBtn';
       card.appendChild(go);
       return card;
     }
