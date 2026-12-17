@@ -14,7 +14,7 @@ import { FetchError } from './fetch-image.mjs';
 import { MAX_SONG_BYTES, removeFolder, TMP_PREFIX, wavInfo } from './images.mjs';
 import { AppError, badInput, fail, INPUT } from './messages.mjs';
 import { runProgram } from './prev-clip.mjs';
-import { asText, isVideoJob, list as videoList, parseRows, readCost, readJob, runCreate, safeUrl, sameAccount, scaleCredits, UUID, videoRoom, withMine } from './routes-video.mjs';
+import { asText, isVideoJob, list as videoList, LIST_MAX, newer, pageOf, parseRows, readCost, readJob, runCreate, safeUrl, sameAccount, SAMPLE_LINK, scaleCredits, UUID, videoRoom, withHistory } from './routes-video.mjs';
 
 export const VOICE_MODEL = 'seed_audio_1_5';
 /* CLI 견적은 참조 영상 없이만 잴 수 있는데, 영상을 붙이면 실제로 더 든다
@@ -32,7 +32,6 @@ const MAX_VOICE_PROMPT = 10_000;   // 공식 한도 — 넘은 글은 모델이 
    공식 한도: 영상 1개 + 소리 6개까지, 소리 하나 2~30초 */
 const MAX_SAMPLES = 6;
 const SAMPLE_SECONDS = Object.freeze([2, 30]);
-const SAMPLE_LINK = '00000000-0000-4000-8000-0000000005a3';   // 작업 기록의 원본 칸에 적는 견본 표시 (진짜 영상 번호가 아니다)
 const MAX_VOICE_BODY = 64 * 1024;
 const MERGE_KEEP_MS = 30 * 60_000;   // 입힌 영상은 30분 기억한다 (같은 카드를 다시 볼 때 또 받지 않게)
 const MERGE_KEEP_MAX = 8;
@@ -109,23 +108,26 @@ export function toVoiceItem(job, sourceId) {
   };
 }
 
-const newer = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
-
 // 영상 목록에 목소리 변경본을 더한다. 목소리 변경본을 만든 적이 없으면 소리 목록은 묻지도 않는다.
 // 소리 목록을 못 읽어도 영상 목록은 그대로 준다
 async function listWithVoices(ctx, call) {
+  const out = await videosAndVoices(ctx, call);
+  return { ...out, body: pageOf(call, out.body) };
+}
+
+async function videosAndVoices(ctx, call) {
   const out = await videoList(ctx, call);
   if (!ctx.state.hasVoices()) return out;
   let rows;
   try {
-    rows = await ctx.reader.read('list:voice', ['generate', 'list', '--audio', '--size', '40'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
+    rows = await ctx.reader.read(call.user ? `list:voice:${LIST_MAX}` : 'list:voice', ['generate', 'list', '--audio', '--size', call.user ? String(LIST_MAX) : '40'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
   } catch (e) {
     ctx.log.warn('voice list not read', { reason: e instanceof AppError ? e.code : (e && e.name) || 'error' });
     return out;
   }
-  const voices = rows
-    .filter((job) => String(job.job_type || '') === VOICE_MODEL && ctx.state.sourceOf(String(job.id || '')) && ctx.state.sourceOf(String(job.id)) !== SAMPLE_LINK)
-    .map((job) => withMine(ctx, call, toVoiceItem(job, ctx.state.sourceOf(String(job.id)))));
+  const voices = withHistory(ctx, call, 'voice', rows, rows
+    .filter((job) => String(job.job_type || '') === VOICE_MODEL && ctx.state.sourceOf(String(job.id || '')) && ctx.state.sourceOf(String(job.id)) !== SAMPLE_LINK),
+  (job) => toVoiceItem(job, ctx.state.sourceOf(String(job.id))));
   if (!voices.length) return out;
   return { ...out, body: { ...out.body, items: [...out.body.items, ...voices].sort(newer) } };
 }

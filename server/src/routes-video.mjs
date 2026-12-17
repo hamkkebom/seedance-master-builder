@@ -42,6 +42,7 @@ export const MAX_SONGS = 1;   // 영상 하나에 노래 조각 하나
 export const MAX_VIDEOS = 1;  // 영상 하나에 앞 편 영상 하나
 export const MAX_REF_VIDEOS = 10;   // 참고 영상 — 앞 편 영상까지 10개 (Happy Wan 공식 한계)
 // 사진 9장(base64) + 참고 영상 모두 40MB(base64) + 여유
+export const SAMPLE_LINK = '00000000-0000-4000-8000-0000000005a3';   // 작업 기록의 원본 칸에 적는 견본 표시 (진짜 영상 번호가 아니다)
 export const MAX_GEN_BODY = 180 * 1024 * 1024;   // 요청 글 하나의 크기. 이보다 큰 첨부는 메이커가 /upload 로 하나씩 먼저 올린다
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -124,11 +125,79 @@ export function readCost(ctx, args) {
   return ctx.reader.read(`cost:${JSON.stringify(args)}`, args, { ttlMs: ctx.config.timing.costTtlMs, parse: parseCredits });
 }
 
+// 사람의 통행증: 그 사람이 만든 것인가. 공용 로그인으로 만들었거나 기록이 없으면 같은 브라우저에서 만든 것만 내 것으로 본다
+// 어디에도 기록이 없는 영상은, 이 사람의 「결과 모름」과 때가 맞으면 내 것으로 본다. 사용 기록을 읽지 못하면 남의 것을 보여 주지 않게 비운다
+function madeBy(ctx, call, job) {
+  if (!ctx.usage.usable()) return false;
+  const id = String(job.id), maker = ctx.usage.makerOf(id), tag = ctx.state.tag(id);
+  if (maker) return maker === call.user.id;
+  if (tag !== null) return !!call.clientTag && tag === call.clientTag;
+  return ctx.usage.mayHaveMade(call.user.id, ctx.slot.hash, Date.parse(job.created_at));
+}
+
+// 목록에서 남길 것: 자기 이름으로 들어온 사람에게는 자기가 만든 것만 (2026-12-17 사용자 요청). 공용 로그인은 누구인지 몰라 예전처럼 모두
+// 마스터만 ?all=1 로 모두가 만든 것을 본다
+export const showsAll = (call) => !call.user || (call.user.admin && call.query.get('all') === '1');
+export const onlyMine = (ctx, call, rows) => (showsAll(call) ? rows : rows.filter((job) => madeBy(ctx, call, job)));
+
 // 「내가 만든 것」 표시: 요청에 메이커 번호가 있고, 이 서버로 만든 작업일 때만 붙인다
 export function withMine(ctx, call, item) {
+  if (call.user) return { ...item, mine: madeBy(ctx, call, item) };
   if (!call.clientTag) return item;
   const tag = ctx.state.tag(item.id);
   return tag === null ? item : { ...item, mine: tag === call.clientTag };
+}
+
+// 목록 한 종류 = Higgsfield 가 준 줄(최근 100개) + 그보다 오래된 것은 우리가 적어 둔 목록(made.jsonl) 에서
+// rows = 받은 줄 모두 · jobs = 그 가운데 이 종류 · view = 보일 모양으로. 공용 로그인은 예전처럼 받은 줄만
+export function withHistory(ctx, call, kind, rows, jobs, view) {
+  const account = ctx.slot.hash;
+  const line = (job, user) => ({ i: String(job.id), at: Date.parse(job.created_at), u: user, c: ctx.state.tag(String(job.id)) || '', a: account, k: kind, v: view(job) });
+  const finished = (job) => String(job.status) === 'completed';
+  if (ctx.usage.usable()) ctx.made.put(jobs.filter((job) => finished(job) && !ctx.made.shown(job.id)).map((job) => {   // 누가 보든, 주인을 아는 것은 모두 적는다 (사용 기록을 못 읽으면 주인을 잘못 적으니 적지 않는다)
+    const lost = !ctx.usage.makerOf(String(job.id)) && ctx.state.tag(String(job.id)) === null && call.user && madeBy(ctx, call, job);
+    return line(job, lost ? call.user.id : ctx.usage.makerOf(String(job.id)) || '');
+  }).filter((row) => row.u || row.c));
+  const live = onlyMine(ctx, call, jobs).map((job) => withMine(ctx, call, view(job)));
+  if (!call.user || rows.length < LIST_MAX) return live;   // 100개가 안 되면 받은 것이 전부다
+  // 받은 줄의 때 안에 있는데 줄에 없는 것은 Higgsfield 에서 지운 것이다 → 그보다 오래된 것만 잇는다
+  const times = rows.map((job) => Date.parse(job.created_at)).filter(Number.isFinite).sort((a, b) => a - b);
+  if (!times.length) return live;
+  const oldest = times[0], surely = times[Math.min(10, times.length - 1)];   // 끝의 열 개쯤은 순서가 조금 다를 수 있어 지웠다고 단정하지 않는다
+  const here = new Set(rows.map((job) => String(job.id)));
+  ctx.made.drop(ctx.made.list(account, kind, (row) => row.at > surely && !here.has(row.i)));   // 100개 밖으로 밀려난 뒤에 되살아나지 않게 적어 둔다
+  fillGaps(ctx, call, kind, oldest, (job) => ctx.made.put([line(job, call.user.id)].filter(() => finished(job))));
+  const seen = new Set(live.map((item) => item.id));
+  const mine = (row) => (row.u ? row.u === call.user.id : !!call.clientTag && row.c === call.clientTag);
+  const old = ctx.made.list(account, kind, (row) => row.at <= oldest && !seen.has(row.i) && (showsAll(call) || mine(row)));
+  return [...live, ...old.map((row) => ({ ...row.v, mine: mine(row) }))].sort(newer);
+}
+export const newer = (a, b) => { const x = String(a.created_at || ''), y = String(b.created_at || ''); return x < y ? 1 : x > y ? -1 : 0; };
+
+// 아무도 목록을 보지 않는 사이 100개 밖으로 밀려나 적지 못한 내 것: 사용 기록의 번호로 하나씩 되찾는다. 답은 기다리게 하지 않는다 (다음에 볼 때 나온다)
+const FILL_AT_ONCE = 5;
+const lostJobs = new Set();   // 물어봤는데 없거나 완성되지 않은 것 — 다시 묻지 않는다 (서버를 다시 켜면 한 번 더)
+let filling = false;
+function fillGaps(ctx, call, kind, oldest, keep) {
+  if (filling) return;
+  const ids = ctx.usage.jobsOf(call.user.id, ctx.slot.hash, kind).filter((row) => row.at <= oldest && !ctx.made.has(row.j) && !lostJobs.has(row.j) && (kind !== 'voice' || ![null, undefined, '', SAMPLE_LINK].includes(ctx.state.sourceOf(row.j)))).slice(0, FILL_AT_ONCE);
+  if (!ids.length) return;
+  filling = true;
+  (async () => {
+    for (const { j: id } of ids) {
+      const job = await readJob(ctx, id);   // 연결 문제면 던진다 → 다음에 다시 묻는다
+      if (job && String(job.id) === id) keep(job);
+      if (!ctx.made.has(id)) lostJobs.add(id);
+    }
+  })().catch((e) => ctx.log.warn('old jobs not read', { reason: e instanceof AppError ? e.code : (e && e.name) || 'error' })).finally(() => { filling = false; });
+}
+
+// 사람에게는 한 번에 100개씩. 화면을 끝까지 내리면 메이커가 size 를 100 씩 키워 다시 묻는다
+export function pageOf(call, body) {
+  if (!call.user) return body;
+  const asked = call.query.get('size') || '';
+  const size = Math.max(LIST_MAX, /^\d{1,5}$/.test(asked) ? Number(asked) : 0);
+  return { ...body, items: body.items.slice(0, size), ...(body.items.length > size ? { more: true } : {}) };
 }
 
 function counters(ctx) {
@@ -193,20 +262,20 @@ export const LIST_SIZE = 40;
 export const LIST_MAX = 100;
 export const listSize = (query) => (query && /^\d{1,3}$/.test(query.get('size') || '') && Number(query.get('size')) > LIST_SIZE ? LIST_MAX : LIST_SIZE);
 
-// 목록 기억 버리기 — 영상 목록은 큰 목록(100개)의 기억도 같이 버린다
+// 목록 기억 버리기 — 큰 목록(100개)의 기억도 같이 버린다
 export function dropList(ctx, key) {
   ctx.reader.invalidate(key);
-  if (key === 'list:video') ctx.reader.invalidate(`list:video:${LIST_MAX}`);
+  ctx.reader.invalidate(`${key}:${LIST_MAX}`);
 }
 
 export async function list(ctx, call) {
-  const size = listSize(call.query);
+  const size = call.user ? LIST_MAX : listSize(call.query);   // 사람마다 걸러서 주니 처음부터 가장 크게 받는다
   const rows = await ctx.reader.read(size === LIST_SIZE ? 'list:video' : `list:video:${size}`, ['generate', 'list', '--video', '--size', String(size)], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
   const used = ctx.state.usage();
   return {
     // more = 더 큰 목록을 물으면 더 나올 수 있다 (받은 줄 수가 물은 만큼 찼고, 아직 최대가 아닐 때만 — 아니면 칸도 없다)
     // full = 최대(100개)까지 꽉 찼다 — 그보다 오래된 것은 볼 수 없다고 메이커가 알린다
-    body: { items: rows.filter(isVideoJob).map((job) => withMine(ctx, call, toItem(job))), usedToday: used.video.count, dailyLimit: ctx.config.limits.videos, ...(size < LIST_MAX && rows.length >= size ? { more: true } : {}), ...(size === LIST_MAX && rows.length >= LIST_MAX ? { full: true } : {}) },
+    body: { items: withHistory(ctx, call, 'video', rows, rows.filter(isVideoJob), toItem), usedToday: used.video.count, dailyLimit: ctx.config.limits.videos, ...(size < LIST_MAX && rows.length >= size ? { more: true } : {}), ...(!call.user && size === LIST_MAX && rows.length >= LIST_MAX ? { full: true } : {}) },
   };
 }
 
@@ -565,7 +634,7 @@ async function createJob(ctx, call, plan, entry, job, takeBody) {
         if (!state.refund(plan.kind, job.reserved)) log.error('refund not saved', { kind: plan.kind, why: 'usage' });
         throw fail('usage_failed');
       }
-      if (order.claim) job.claim = { ...order.claim, tag: call.clientTag, since: ctx.now() };   // 결과를 모르게 되면 나중에 알아볼 표 (콘티)
+      if (order.claim) job.claim = { ...order.claim, tag: call.clientTag, usage: job.usage, since: ctx.now() };   // 결과를 모르게 되면 나중에 알아볼 표 (콘티)
       job.spawned = true;
     };
     r = await cli.run(order.args, { lane: 'create', confirm, beforeSpawn });

@@ -95,7 +95,7 @@ async function realDb() {
   const { PGlite } = await import(pathToFileURL(process.env.MAKER_TEST_PGLITE).href);
   const pg = new PGlite();
   await pg.exec('create role anon; create role authenticated; create schema maker;');
-  for (const name of ['20261129000000_maker_login_attempts', '20261216000000_maker_users', '20261217000000_maker_signup', '20261217010000_maker_credits']) {
+  for (const name of ['20261129000000_maker_login_attempts', '20261216000000_maker_users', '20261217000000_maker_signup', '20261217010000_maker_credits', '20261204000000_maker_suno_jobs', '20261217020000_maker_suno_owner']) {
     const dir = new URL('../migrations/', import.meta.url);
     const { readdirSync } = await import('node:fs');
     const file = readdirSync(dir).find((f) => f.includes(name.replace(/^\d+_maker_/, '')));

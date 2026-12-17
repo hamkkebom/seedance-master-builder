@@ -503,28 +503,28 @@ describe('하루 한도와 state.json', { concurrency: 5 }, () => {
     assert.deepEqual(used(server), [5, 25, 0]);
   });
 
-  it('6.2 작업 번호는 60일까지 · 5,000개까지만 둔다 (오래된 것부터 버린다)', { timeout: 60000 }, async (t) => {
+  it('6.2 작업 번호는 400일까지 · 20,000개까지만 둔다 (오래된 것부터 버린다)', { timeout: 60000 }, async (t) => {
     const day = 86_400_000;
     const now = Date.now();
-    const old = { 'e0000021-0000-4000-8000-000000000001': { k: 'video', at: now - 61 * day, c: '' }, 'e0000021-0000-4000-8000-000000000002': { k: 'board', at: now - 400 * day, c: 'aaaa1111' } };
-    const recent = { 'e0000021-0000-4000-8000-000000000003': { k: 'video', at: now - 59 * day, c: '' }, 'e0000021-0000-4000-8000-000000000004': { k: 'board', at: now - day, c: 'bbbb2222' } };
+    const old = { 'e0000021-0000-4000-8000-000000000001': { k: 'video', at: now - 401 * day, c: '' }, 'e0000021-0000-4000-8000-000000000002': { k: 'board', at: now - 500 * day, c: 'aaaa1111' } };
+    const recent = { 'e0000021-0000-4000-8000-000000000003': { k: 'video', at: now - 399 * day, c: '' }, 'e0000021-0000-4000-8000-000000000004': { k: 'board', at: now - day, c: 'bbbb2222' } };
     const aged = await startServer({ limits: PARITY_LIMITS, state: { jobs: { ...old, ...recent } } });
     t.after(() => aged.close());
     const made = ok(await video(aged)).json.id;
-    assert.deepEqual(Object.keys(aged.files.readState().jobs).sort(), [...Object.keys(recent), made].sort(), '60일이 넘은 번호만 버린다');
+    assert.deepEqual(Object.keys(aged.files.readState().jobs).sort(), [...Object.keys(recent), made].sort(), '400일이 넘은 번호만 버린다');
 
     const idOf = (i) => `f${String(i).padStart(7, '0')}-0000-4000-8000-000000000000`;
     const many = {};
-    for (let i = 0; i < 5000; i += 1) many[idOf(i)] = { k: i % 2 ? 'board' : 'video', at: now - (5000 - i) * 1000, c: '' };   // 0번이 가장 오래됐다
+    for (let i = 0; i < 20000; i += 1) many[idOf(i)] = { k: i % 2 ? 'board' : 'video', at: now - (20000 - i) * 1000, c: '' };   // 0번이 가장 오래됐다
     const full = await startServer({ limits: PARITY_LIMITS, state: { jobs: many } });
     t.after(() => full.close());
     const one = ok(await board(full)).json.id;
     let jobs = full.files.readState().jobs;
-    assert.equal(Object.keys(jobs).length, 5000);
+    assert.equal(Object.keys(jobs).length, 20000);
     assert.deepEqual([idOf(0) in jobs, idOf(1) in jobs, one in jobs], [false, true, true], '가장 오래된 것 하나를 버리고 새 번호를 적는다');
     const two = ok(await video(full)).json.id;
     jobs = full.files.readState().jobs;
-    assert.equal(Object.keys(jobs).length, 5000);
+    assert.equal(Object.keys(jobs).length, 20000);
     assert.deepEqual([idOf(1) in jobs, idOf(2) in jobs, one in jobs, two in jobs], [false, true, true, true]);
   });
 });
