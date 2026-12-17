@@ -950,3 +950,37 @@ test('콘티 탭 참고 영상: 참고 영상 스크립트가 고장 나도 콘�
   expect(sent.videos[0].prompt).toBe('PROMPT 1');
   expect(sent.videos[0].refVideos).toBeUndefined();
 });
+
+/* ---------- 그림 품질 (2026-12-17 사용자 결정: 쓰임에 따라 나눈다) ---------- */
+test('콘티 탭 그림 품질: 인물은 xhigh · 소품과 장소는 high · 콘티는 medium, 인물만 「최고 화질로 다시 그리기」', async ({ page }) => {
+  const sent = await openAtStep(page, 3, { version: 11 });
+  page.on('dialog', dialog => dialog.accept());
+  const best = name => page.locator(`#sbStage .sb-mat[data-name="${name}"] button`, { hasText: '최고 화질로 다시 그리기' });
+  await expect(best('순자')).toHaveCount(0);                                    // 아직 안 그렸다
+  await page.locator('#sbStage button', { hasText: '안 그린 재료 모두 그리기 (3장)' }).click();
+  await expect.poll(() => sent.boards.length).toBe(3);
+  expect(sent.boards.map(b => b.quality)).toEqual(['xhigh', 'high', 'high']);
+  expect(sent.costs.map(c => c.quality)).toEqual(['xhigh', 'high', 'high']);    // 묻는 값과 그리는 값이 같다
+  await expect(best('순자')).toHaveCount(1);
+  await expect(page.locator('#sbStage .sb-mat[data-name="휴대폰"]')).toContainText('완료');
+  await expect(best('휴대폰')).toHaveCount(0);
+  await best('순자').click();
+  await expect.poll(() => sent.boards.length).toBe(4);
+  expect([sent.costs[3].quality, sent.boards[3].quality]).toEqual(['max', 'max']);
+  await expect(page.locator('#sbStage .sb-mat[data-name="순자"]')).toContainText('다른 그림 1장');   // 앞 그림은 남는다
+  await expect(page.locator('#sbGo')).toBeEnabled();
+  await page.click('#sbGo');
+  await page.locator('#sbStage button', { hasText: '안 그린 편 콘티 모두 그리기 (2장)' }).click();
+  await expect.poll(() => sent.boards.length).toBe(6);
+  expect(sent.boards.slice(4).map(b => b.quality)).toEqual(['medium', 'medium']);
+  expect(sent.costs.slice(4).map(c => c.quality)).toEqual(['medium', 'medium']);
+});
+test('콘티 탭 그림 품질: 품질을 모르는 예전 판 도우미에는 보내지 않고, 최고 화질 단추도 없다', async ({ page }) => {
+  const sent = await openAtStep(page, 3, { version: 10 });
+  page.on('dialog', dialog => dialog.accept());
+  await page.locator('#sbStage button', { hasText: '안 그린 재료 모두 그리기 (3장)' }).click();
+  await expect.poll(() => sent.boards.length).toBe(3);
+  expect(sent.boards.some(b => 'quality' in b) || sent.costs.some(c => 'quality' in c)).toBe(false);
+  await expect(page.locator('#sbStage .sb-mat[data-name="순자"]')).toContainText('완료');
+  await expect(page.locator('#sbStage button', { hasText: '최고 화질' })).toHaveCount(0);
+});

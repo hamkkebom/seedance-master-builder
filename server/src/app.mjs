@@ -371,7 +371,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   // prev-ref = 앞 편 영상의 끝부분을 참조 영상으로 이어 받을 수 있다 (서버에만 — 켤 때 자르는 프로그램이 실행될 때만)
   // voice = 만든 영상의 목소리를 바꿀 수 있다 (서버에만 — 같은 프로그램이 실행될 때만)
   // user-accounts = 사람별 통행증(mk2)을 알고, credits = 배정 없이 크레딧으로만 허용한다 (중계 함수의 allAccounts · extraCredits 를 안다)
-  const features = () => [...FEATURES, 'user-accounts', 'credits', 'happy-wan', 'ref-video', 'upload', 'ref-audio', ...(prevClips.usable() ? ['prev-ref', 'voice', 'voice-samples'] : []), ...(accounts.multi() ? ['accounts'] : [])];
+  const features = () => [...FEATURES, 'user-accounts', 'credits', 'happy-wan', 'ref-video', 'upload', 'ref-audio', 'board-quality', ...(prevClips.usable() ? ['prev-ref', 'voice', 'voice-samples'] : []), ...(accounts.multi() ? ['accounts'] : [])];
 
   // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다. 준비 상태는 지금 고른 계정의 것이다
   // (사람의 통행증이면 그 사람이 고른 계정의 것)

@@ -24,13 +24,19 @@ export function toBoard(job) {
   };
 }
 
-const boardCostArgs = (aspect, refs) => ['generate', 'cost', BOARD_MODEL, '--prompt=cost', `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k', ...costPlaceholders(refs)];
+const BOARD_QUALITIES = ['low', 'medium', 'high', 'xhigh', 'max'];   // GPT Image 2.6 의 단계 그대로. 안 보내면 high
+const qualityOf = (value) => {
+  const quality = value === undefined || value === null || value === '' ? 'high' : value;
+  if (!BOARD_QUALITIES.includes(quality)) throw badInput(400, INPUT.bad_value);
+  return quality;
+};
+const boardCostArgs = (aspect, refs, quality) => ['generate', 'cost', BOARD_MODEL, '--prompt=cost', `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k', ...costPlaceholders(refs)];
 const refCount = (value) => Math.min(BOARD_REFS, Math.max(0, Math.round(Number(value) || 0)));
 
 async function boardCost(ctx, call) {
   const aspect = String(call.query.get('aspect_ratio') || '');
   if (!BOARD_RATIOS.includes(aspect)) throw badInput(400, INPUT.bad_value);
-  return { body: { credits: await readCost(ctx, boardCostArgs(aspect, refCount(call.query.get('images')))) } };
+  return { body: { credits: await readCost(ctx, boardCostArgs(aspect, refCount(call.query.get('images')), qualityOf(call.query.get('quality')))) } };
 }
 
 function boardCounters(ctx) {
@@ -116,14 +122,15 @@ async function prepareBoard(ctx, b, job) {
   if (prompt.includes('\u0000')) throw badInput(400, INPUT.prompt_chars);
   const aspect = asText(b.aspect_ratio || '16:9', INPUT.ratio);
   if (!BOARD_RATIOS.includes(aspect)) throw badInput(400, INPUT.ratio);
+  const quality = qualityOf(b.quality);
   if (Array.isArray(b.images) && b.images.length > BOARD_REFS) throw badInput(400, photoCountText(BOARD_REFS));
   const saved = saveImages(b.images, { max: BOARD_REFS, take: (id, kind) => ctx.uploads.use(id, kind, job.who) });
-  const args = ['generate', 'create', BOARD_MODEL, `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k'];
+  const args = ['generate', 'create', BOARD_MODEL, `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k'];
   saved.paths.forEach((file) => args.push(`--image-references=${file}`));
   return {
     args, saved, seconds: 0,
-    costArgs: boardCostArgs(aspect, saved.paths.length),
-    audit: { model: BOARD_MODEL, seconds: 0, resolution: '2k', draft: false, fromDraft: false, refs: saved.paths.length },
+    costArgs: boardCostArgs(aspect, saved.paths.length, quality),
+    audit: { model: BOARD_MODEL, seconds: 0, resolution: '2k', quality, draft: false, fromDraft: false, refs: saved.paths.length },
     claim: { hash: promptHash(prompt) },   // 결과를 모르게 되면 이것으로 나중에 알아본다
   };
 }
