@@ -140,7 +140,7 @@ test('요청 묶음: spec 9.3 이 적은 것을 모두 담고 있다', () => {
     '/generate 초안 확정 (됨 · 아직 · 초안 아님 · 틀린 번호)': ['generate/draft-confirm', 'generate/draft-confirm-not-completed', 'generate/draft-confirm-not-a-draft', 'generate/draft-confirm-bad-uuid'],
     '/generate 첫·끝 장면 · 참조 3장 · frames 인데 3장': ['generate/frames-2', 'generate/refs-3', 'generate/frames-flag-with-3-photos'],
     '/generate 프롬프트 (T7)': ['generate/prompt-multiline', 'generate/prompt-quotes-and-shell', 'generate/prompt-embedded-flags', 'generate/prompt-starts-with-dash', 'generate/prompt-nul'],
-    '/generate 빈 프롬프트 · 12001자': ['generate/prompt-empty', 'generate/prompt-12001-chars'],
+    '/generate 빈 프롬프트 · 25001자': ['generate/prompt-empty', 'generate/prompt-25001-chars'],
     '/generate 길이 3 · 31 · 틀린 비율 · 해상도': ['generate/duration-3', 'generate/duration-31', 'generate/bad-ratio', 'generate/bad-resolution'],
     '/generate 틀린 사진 종류 · 10장': ['generate/photo-gif', 'generate/photos-10'],
     '/storyboard': ['board/plain', 'board/refs-2', 'board/refs-5', 'board/bad-ratio', 'board/prompt-empty'],

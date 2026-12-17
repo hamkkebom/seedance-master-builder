@@ -310,7 +310,7 @@ test('쓸 계정: 크레딧이 가장 많이 남은 계정을 저절로 고르�
   await expect(sel).toHaveValue('slot-2');
 });
 
-test('생성 결과: 내가 만든 것만 보이고, 마스터만 「모두가 만든 것 보기」로 바꿀 수 있다. 다른 사람이 들어오면 꺼진다', async ({ page }) => {
+test('만든 영상: 내가 만든 것만 보이고, 마스터만 「모두가 만든 것 보기」로 바꿀 수 있다. 다른 사람이 들어오면 꺼진다', async ({ page }) => {
   const w = await start(page, {}, ['boss', 'boss-pass-1']);
   const made = (id, by) => ({ id, by, status: 'completed', job_type: 'seedance_2_5', created_at: '2026-12-16T03:00:00Z', params: {}, prompt: `${by}의 영상` });
   w.made = [made('a', 'boss'), made('b', 'minsu')];
@@ -666,7 +666,7 @@ for (const width of [1001, 1180, 1440]) {
         buttons: [...document.querySelectorAll('.header-actions button, .header-actions a')].filter(n => box(n).width).map(n => n.id), high: box(document.querySelector('header')).height < 70
       };
     });
-    expect(r).toEqual({ names: ['기획', '업그레이드', '콘티', '음악', '결과'], seen: true, apart: true, scrolls: false, buttons: ['hdTool', 'hdMenu', 'hdUser'], high: true });
+    expect(r).toEqual({ names: ['글로 시작', '그림으로 시작', '음악으로 시작', '영상으로 시작', '만든 영상'], seen: true, apart: true, scrolls: false, buttons: ['hdTool', 'hdMenu', 'hdUser'], high: true });
   });
 }
 

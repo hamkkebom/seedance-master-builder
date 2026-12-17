@@ -391,3 +391,91 @@ test('목소리 바꾸기: 영어 글에서 인물 · 컷 시간 · 대사 · �
   const first = await page.evaluate(() => window.SeedanceVoice._test.analyse('Overview: A 5-second short.\nShots\nShot 1 (0:00–0:05): Mr. Zhang (Korean): "네" (Yes).', 5).shots[0].lines.map(l => l.who));
   expect(first).toEqual(['Mr. Zhang']);
 });
+
+test('주체 글: 인물의 사정은 남기고, 다른 줄에 이미 있는 말만 뺀다', async ({ page }) => {
+  await openMaker(page);
+  const timeline = [{ scene: 'Mina opens the old piano lid', dialog: '', speaker: '', cam: '', narration: false, light: 'soft daylight', sfx: '', hands: '' }];
+  const subjectLine = async content => (await compose(page, { content, timeline })).text.split('\n').find(line => line.startsWith('Subject:'));
+  const base = { event: 'Mina and Mr. Han find an old piano', scene: 'a small music room' };
+  const kept = await subjectLine({ ...base, subject: 'Mr. Han, an old piano tuner, and Mina, a ten-year-old girl who has never heard music', look: 'Mina is a ten-year-old girl with a red coat; Mr. Han is an old piano tuner with grey hair' });
+  expect(kept).toContain('Mina, a ten-year-old girl who has never heard music; Mina is a ten-year-old girl with a red coat');
+  expect(kept).not.toContain('Mr. Han, an old piano tuner');   // 겉모습 글에 이미 있다
+  const same = await subjectLine({ ...base, subject: 'Mina and Mr. Han', look: 'Mina is a girl with a red coat; Mr. Han is an old man with grey hair' });
+  expect(same).toMatch(/^Subject: Mina is a girl/);
+});
+
+test('장면에서 손이 멈췄으면 손 동작을 덧붙이지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const row = scene => [{ scene, dialog: '어서 와요.', speaker: 'clerk', delivery: 'calm', cam: '', narration: false, light: 'warm lamp', sfx: '', hands: 'stacking receipts on the desk' }];
+  expect((await compose(page, { timeline: row('The clerk looks up, his hands going still on the desk') })).text).not.toContain('stacking receipts');
+  expect((await compose(page, { timeline: row('The clerk looks up at the guest') })).text).toContain('stacking receipts');
+});
+
+test('기획 AI 가 묻지도 않고 켠 자막은 끄고, 자막 얘기가 오갔으면 그대로 둔다 (Happy Wan 만)', async ({ page }) => {
+  await openMaker(page);
+  const run = (tool, ask) => page.evaluate(async ([toolId, text]) => {
+    setMakerTool(toolId, { source: 'picker', persist: false });
+    const plan = { axes: { textgen: ['subtitle'], audio: ['fx', 'sub'] } };
+    const applies = composeLang() === 'en';
+    if (applies) dropUnaskedSubtitles(plan, text);
+    return plan.axes;
+  }, [tool, ask]);
+  expect(await run('happy_wan', '30초 드라마, 영어 대사 한 줄')).toEqual({ audio: ['fx'] });
+  expect(await run('happy_wan', '30초 드라마, 한글 자막도 넣어 줘')).toEqual({ textgen: ['subtitle'], audio: ['fx', 'sub'] });
+  expect(await run('seedance_2_5', '30초 드라마')).toEqual({ textgen: ['subtitle'], audio: ['fx', 'sub'] });
+});
+
+test('풍부하게 쓰는 법은 Happy Wan 지시에만 있다', async ({ page }) => {
+  await openMaker(page);
+  const seen = await page.evaluate(() => Object.fromEntries(['happy_wan', 'seedance_2_5', 'magi_2'].map(tool => { setMakerTool(tool, { source: 'picker', persist: false }); return [tool, window.SeedancePlanningRules(tool) + compositionSystemMessage(buildAIAllowedContract('t2v'))]; })));
+  for (const part of ['풍부하게 쓰는 법', '묻는 것과 정한 것', 'Write each sound in depth', 'each hand action is written in one place only', 'Keep every circumstance of a person']) {
+    expect(seen.happy_wan).toContain(part);
+    expect(seen.seedance_2_5).not.toContain(part);
+    expect(seen.magi_2).not.toContain(part);
+  }
+});
+
+test('DeepSeek 요청에 시간 제한이 없다 — 오래 걸려도 답이 올 때까지 기다린다', async ({ page }) => {
+  await page.clock.install();
+  await openMaker(page);
+  let answer = null;
+  await page.route('https://api.deepseek.com/**', route => { answer = () => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{"ok":true}' } }] }) }); });
+  await page.evaluate(() => { window.__got = ''; callDeepSeek('sk-test-live-0000', 'deepseek-flash', [{ role: 'user', content: 'json' }]).then(t => { window.__got = t; }, e => { window.__got = `실패 ${e.message}`; }); });
+  await expect.poll(() => !!answer).toBe(true);
+  await page.clock.runFor(10 * 60 * 1000);
+  expect(await page.evaluate(() => window.__got)).toBe('');
+  await answer();
+  await expect.poll(() => page.evaluate(() => window.__got)).toBe('{"ok":true}');
+});
+
+test('긴 대화의 가운데 부탁과 긴 소리 설명이 프롬프트를 쓰는 AI 에게 그대로 가고, 생각 깊이는 high 다', async ({ page }) => {
+  await openMaker(page);
+  const sound = `빗방울이 양철 지붕을 두드리는 소리, ${'처마 끝에서 물이 떨어지는 소리가 점점 잦아든다, '.repeat(12)}끝소리표시`;
+  const plan = { kind: '드라마', ratio: '16:9', duration: '15s', subject: '노인', event: '비를 본다', scene: '마루', dialog: '', tone: '', hook: '', cta: '', ending: '', cuts: [{ scene: '노인이 마루에 앉는다', dialog: '', narration: false, camera: '고정', light: '', sound }], photos: [], open: [], overrides: [], axes: { task: ['t2v'], lang: ['ko'] } };
+  let compose = null;
+  await page.route('https://api.deepseek.com/**', route => {
+    const body = route.request().postDataJSON();
+    if (/^너는 Seedance 축 선택/.test(body.messages[0].content)) { compose = compose || body; return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '긴 설명이에요. '.repeat(350), plan }) } }] }) });
+  });
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  for (const text of ['비 오는 날 마루 이야기', '노인은 왼손잡이야 — 가운데부탁표시', '좋아']) {
+    await page.fill('#aiChatInput', text);
+    await page.click('#aiChatSendBtn');
+    await page.waitForTimeout(200);
+    await page.waitForFunction(() => !AITabs.isBusy());
+  }
+  for (let i = 0; i < 2 && !compose; i++) { await page.click('#aiChatFinalizeBtn'); await page.waitForTimeout(300); await page.waitForFunction(() => !AITabs.isBusy()); }
+  const sent = JSON.stringify(compose.messages);
+  expect(sent).toContain('가운데부탁표시');
+  expect(sent).toContain('끝소리표시');
+  expect(compose).toMatchObject({ reasoning_effort: 'high', max_tokens: 393216 });
+});
+
+test('서버가 먼저 200 으로 시작한 뒤의 실패도 까닭을 보여 준다', async ({ page }) => {
+  await openMaker(page);
+  await page.route('https://api.deepseek.com/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '   {"error":{"message":"busy now","status":503}}' }));
+  const failed = await page.evaluate(() => callDeepSeek('sk-test-live-0000', 'deepseek-flash', [{ role: 'user', content: 'json' }]).then(() => null, e => ({ status: e.status, message: e.message })));
+  expect(failed.status).toBe(503);
+  expect(failed.message).toContain('busy now');
+});

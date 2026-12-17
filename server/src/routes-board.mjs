@@ -110,7 +110,7 @@ function boardRoom(ctx) {
 async function prepareBoard(ctx, b) {
   const prompt = asText(b.prompt || '', INPUT.board_prompt_empty).trim();   // 글로 바꿀 수 없는 값은 그 칸의 400 (500 이 아니다)
   if (!prompt) throw badInput(400, INPUT.board_prompt_empty);
-  if (prompt.length > 12000) throw badInput(413, INPUT.board_prompt_long);
+  if (prompt.length > 32000) throw badInput(413, INPUT.board_prompt_long);   // GPT Image 공식 한계 (프롬프트 32,000자)
   if (/^-/.test(prompt)) throw badInput(400, INPUT.prompt_dash);
   if (prompt.includes('\u0000')) throw badInput(400, INPUT.prompt_chars);
   const aspect = asText(b.aspect_ratio || '16:9', INPUT.ratio);

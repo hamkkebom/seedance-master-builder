@@ -597,7 +597,7 @@ const server = http.createServer(async (req, res) => {
       const audio = b.generate_audio !== false;
       const draft = seed && !fromDraft && b.draft === true;
       if (!prompt) return send(res, 400, { error: '프롬프트가 비어 있습니다.' }, cors);
-      if (prompt.length > 12000) return send(res, 413, { error: '프롬프트가 너무 깁니다.' }, cors);
+      if (prompt.length > 25000) return send(res, 413, { error: '프롬프트가 너무 깁니다.' }, cors);   // Happy Wan 공식 한계
       if (/^-/.test(prompt)) return send(res, 400, { error: '프롬프트는 -로 시작할 수 없습니다.' }, cors);
       if (!(duration >= 4 && duration <= maxSeconds(model))) return send(res, 400, { error: durationText(model) }, cors);
       if (!RATIOS.includes(aspect)) return send(res, 400, { error: '허용되지 않은 화면 비율입니다.' }, cors);
@@ -694,7 +694,7 @@ const server = http.createServer(async (req, res) => {
       const prompt = String(b.prompt || '').trim();
       const aspect = String(b.aspect_ratio || '16:9');
       if (!prompt) return send(res, 400, { error: '콘티 프롬프트가 비어 있습니다.' }, cors);
-      if (prompt.length > 12000) return send(res, 413, { error: '콘티 프롬프트가 너무 깁니다.' }, cors);
+      if (prompt.length > 30000) return send(res, 413, { error: '콘티 프롬프트가 너무 깁니다.' }, cors);   // 공식 한계는 32,000자, 윈도우 명령 한 줄이 32,767자라 조금 남긴다
       if (/^-/.test(prompt)) return send(res, 400, { error: '프롬프트는 -로 시작할 수 없습니다.' }, cors);
       if (!BOARD_RATIOS.includes(aspect)) return send(res, 400, { error: '허용되지 않은 화면 비율입니다.' }, cors);
       if (Array.isArray(b.images) && b.images.length > BOARD_REFS) return send(res, 400, { error: `참조 사진은 ${BOARD_REFS}장까지예요.` }, cors);
@@ -733,7 +733,7 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log('');
   console.log('  시던스 메이커 ↔ Higgsfield 도우미가 켜졌습니다');
   console.log(`  주소        http://127.0.0.1:${PORT}`);
-  console.log(`  짝맞춤 코드  ${state.token}    ← 메이커 「🎞 생성 결과」 탭에 한 번 넣으세요`);
+  console.log(`  짝맞춤 코드  ${state.token}    ← 메이커 「🎞 만든 영상」 탭에 한 번 넣으세요`);
   console.log(`  Higgsfield CLI  ${CLI ? '찾음' : '없음 — npm install -g @higgsfield/cli 후 다시 실행'}`);
   console.log(`  고정 계정    ${LOCK_ACCOUNT ? maskEmail(LOCK_ACCOUNT) : '없음 (아무 계정이나 — hf-helper.config.json 으로 고정)'}${LOCK_WORKSPACE ? ` · 작업공간 ${LOCK_WORKSPACE}` : ''}`);
   console.log(`  오늘 생성 ${usedToday()} / ${DAILY_LIMIT}개 · ${secondsToday()} / ${DAILY_SECONDS}초 · 콘티 ${boardsToday()} / ${BOARD_DAILY}장`);

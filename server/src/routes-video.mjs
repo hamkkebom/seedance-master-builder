@@ -321,7 +321,7 @@ async function prepareVideo(ctx, body, job) {
   const draft = seed && !fromDraft && b.draft === true;
   const prompt = asText(b.prompt || '', INPUT.prompt_empty).trim();
   if (!prompt) throw badInput(400, INPUT.prompt_empty);
-  if (prompt.length > 12000) throw badInput(413, INPUT.prompt_long);
+  if (prompt.length > 25000) throw badInput(413, INPUT.prompt_long);   // Happy Wan 공식 한계 (프롬프트 25,000자)
   if (/^-/.test(prompt)) throw badInput(400, INPUT.prompt_dash);
   if (prompt.includes('\u0000')) throw badInput(400, INPUT.prompt_chars);   // 서버에만 있는 검사: 프로그램 인자에 넣을 수 없는 글자
   const duration = Math.round(Number(asText(b.duration, durationText(model))));   // JSON 값에서는 Number(String(v)) 가 Number(v) 와 같은 검사 결과다

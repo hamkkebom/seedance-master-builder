@@ -77,8 +77,8 @@ for (const [name, first] of [
     await page.click('#aiChatSendBtn');
     await expect(page.locator('#aiChatLog')).toContainText('다시 받은 답');
     await expect(page.locator('#aiChatLog')).toContainText('15초 사주 광고');   // 보낸 메시지가 되돌려지지 않음
-    // 생각 모드에서 잘렸으면 생각을 빼고 길이를 모두 답에 쓴다 (더 길게 달라고 해도 중계 서버가 16000으로 묶는다)
-    if (name.startsWith('길이')) expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, max_tokens: 16000 });
+    // 생각 모드에서 잘렸으면 생각을 빼고 길이를 모두 답에 쓴다 (모델 한계까지 쓴 것이다)
+    if (name.startsWith('길이')) expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, max_tokens: 393216 });
   });
 }
 
@@ -99,14 +99,14 @@ async function chatWith(page, statusFor) {
   return bodies;
 }
 for (const status of [400, 422]) {
-  test(`대화: 생각 모드(low)로 묻고, 거부되면(${status}) 생각 없이 한 번 더 물어 답을 보여 준다`, async ({ page }) => {
-    const bodies = await chatWith(page, body => body.reasoning_effort === 'low' ? status : 200);
+  test(`대화: 생각 모드로 묻고, 거부되면(${status}) 생각 없이 한 번 더 물어 답을 보여 준다`, async ({ page }) => {
+    const bodies = await chatWith(page, body => body.reasoning_effort === 'high' ? status : 200);
     await expect(page.locator('#aiChatLog')).toContainText('생각 없이 받은 답');
     expect(bodies.length).toBe(2);
-    expect(bodies[0]).toMatchObject({ reasoning_effort: 'low', max_tokens: 16000, response_format: { type: 'json_object' } });
+    expect(bodies[0]).toMatchObject({ reasoning_effort: 'high', max_tokens: 393216, response_format: { type: 'json_object' } });
     expect(bodies[0].thinking).toBeUndefined();
     expect(bodies[0].temperature).toBeUndefined();   // 생각 모드에서는 temperature가 무시된다
-    expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, temperature: 0.6, max_tokens: 8000 });
+    expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, temperature: 0.6, max_tokens: 393216 });
   });
 }
 test('대화: 생각 없이 다시 물은 것도 거부되면 두 번만 묻고 보낸 글을 입력창에 되돌린다', async ({ page }) => {

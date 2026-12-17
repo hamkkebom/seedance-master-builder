@@ -81,7 +81,7 @@ async function source(ctx, call) {
   const p = src.params || {};
   return {
     body: {
-      id: String(src.id), job_type: String(src.job_type || ''), prompt: String(p.prompt || '').slice(0, 12000),
+      id: String(src.id), job_type: String(src.job_type || ''), prompt: String(p.prompt || ''),
       duration: seconds, aspect_ratio: String(p.aspect_ratio || ''),
     },
   };
