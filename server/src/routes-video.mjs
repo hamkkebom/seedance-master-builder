@@ -150,7 +150,7 @@ export function withHistory(ctx, call, kind, rows, jobs, view) {
   const account = ctx.slot.hash;
   const line = (job, user) => ({ i: String(job.id), at: Date.parse(job.created_at), u: user, c: ctx.state.tag(String(job.id)) || '', a: account, k: kind, v: view(job) });
   const finished = (job) => String(job.status) === 'completed';
-  ctx.made.put(jobs.filter((job) => finished(job) && !ctx.made.has(job.id)).map((job) => {   // 누가 보든, 주인을 아는 것은 모두 적는다
+  if (ctx.usage.usable()) ctx.made.put(jobs.filter((job) => finished(job) && !ctx.made.shown(job.id)).map((job) => {   // 누가 보든, 주인을 아는 것은 모두 적는다 (사용 기록을 못 읽으면 주인을 잘못 적으니 적지 않는다)
     const lost = !ctx.usage.makerOf(String(job.id)) && ctx.state.tag(String(job.id)) === null && call.user && madeBy(ctx, call, job);
     return line(job, lost ? call.user.id : ctx.usage.makerOf(String(job.id)) || '');
   }).filter((row) => row.u || row.c));
@@ -158,16 +158,19 @@ export function withHistory(ctx, call, kind, rows, jobs, view) {
   if (!call.user || rows.length < LIST_MAX) return live;   // 100개가 안 되면 받은 것이 전부다
   // 받은 줄의 때 안에 있는데 줄에 없는 것은 Higgsfield 에서 지운 것이다 → 그보다 오래된 것만 잇는다
   const oldest = Math.min(...rows.map((job) => Date.parse(job.created_at)).filter(Number.isFinite));
+  const here = new Set(rows.map((job) => String(job.id)));
+  ctx.made.drop(ctx.made.list(account, kind, (row) => row.at > oldest && !here.has(row.i)));   // 100개 밖으로 밀려난 뒤에 되살아나지 않게 적어 둔다
   fillGaps(ctx, call, kind, oldest, (job) => ctx.made.put([line(job, call.user.id)].filter(() => finished(job))));
   const seen = new Set(live.map((item) => item.id));
   const mine = (row) => (row.u ? row.u === call.user.id : !!call.clientTag && row.c === call.clientTag);
   const old = ctx.made.list(account, kind, (row) => row.at <= oldest && !seen.has(row.i) && (showsAll(call) || mine(row)));
   return [...live, ...old.map((row) => ({ ...row.v, mine: mine(row) }))].sort(newer);
 }
-export const newer = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
+export const newer = (a, b) => { const x = String(a.created_at || ''), y = String(b.created_at || ''); return x < y ? 1 : x > y ? -1 : 0; };
 
 // 아무도 목록을 보지 않는 사이 100개 밖으로 밀려나 적지 못한 내 것: 사용 기록의 번호로 하나씩 되찾는다. 답은 기다리게 하지 않는다 (다음에 볼 때 나온다)
 const FILL_AT_ONCE = 5;
+const tries = new Map();      // 번호 → 묻다가 실패한 횟수 (세 번이면 그만 묻는다)
 const lostJobs = new Set();   // 물어봤는데 없거나 완성되지 않은 것 — 다시 묻지 않는다 (서버를 다시 켜면 한 번 더)
 let filling = false;
 function fillGaps(ctx, call, kind, oldest, keep) {
@@ -177,6 +180,9 @@ function fillGaps(ctx, call, kind, oldest, keep) {
   filling = true;
   (async () => {
     for (const { j: id } of ids) {
+      const n = (tries.get(id) || 0) + 1;
+      tries.set(id, n);
+      if (n >= 3) lostJobs.add(id);
       const job = await readJob(ctx, id);
       if (job && String(job.id) === id) keep(job);
       if (!ctx.made.has(id)) lostJobs.add(id);

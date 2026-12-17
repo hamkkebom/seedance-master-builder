@@ -1,6 +1,7 @@
 // 완성된 것의 목록 — <dataDir>/made.jsonl 에 한 줄씩. Higgsfield 는 계정마다 최근 100개까지만 알려 주므로, 그보다 오래된 내 것을 여기서 이어 보여 준다
 // (2026-12-17 사용자 결정: 영상 파일은 저장하지 않고 목록만 남긴다. 파일은 Higgsfield 에 있고, 거기서 지워지면 볼 수 없다)
 //   줄 { i, at, u, c, a, k, v }   i = 작업 번호 · at = 만든 때 · u = 만든 사람 번호('' = 공용 로그인) · c = 만든 브라우저 표시 · a = 계정 꼬리표
+//   지운 것 { …, gone: 1 }      Higgsfield 에서 지워진 것 — 다시 보여 주지 않으려고 남겨 둔다 (v 는 번호만)
 //                                 k = video | board | voice · v = 목록에 보일 모양 (프롬프트 앞부분과 주소가 들어 있다 — 로그에는 적지 않는다)
 // 이 파일이 없거나 상해도 목록은 최근 100개까지 그대로 나온다
 import { closeSync, openSync, readFileSync, writeSync } from 'node:fs';
@@ -13,12 +14,13 @@ const KEEP_MAX = 20_000;
 export function createMade({ dataDir, now = Date.now, log }) {
   const file = path.join(dataDir, 'made.jsonl');
   let rows = null;        // 작업 번호 → 줄 (null = 아직 읽지 않았거나 읽지 못함 — 그때는 적지도 않는다)
+  let retryAt = 0;        // 읽지 못했으면 1분 뒤에 다시
   let cutTail = false;    // 마지막 줄이 줄바꿈 없이 끝났다
 
   function load() {
     let raw = '';
     try { raw = readFileSync(file, 'utf8'); } catch (e) {
-      if (e.code !== 'ENOENT') { log.error('made list unreadable', { reason: e.code || e.name }); return false; }
+      if (e.code !== 'ENOENT') { log.error('made list unreadable', { reason: e.code || e.name }); retryAt = now() + 60_000; return false; }
     }
     const found = new Map();
     let lines = 0;
@@ -40,12 +42,17 @@ export function createMade({ dataDir, now = Date.now, log }) {
     }
     return true;
   }
-  const usable = () => rows !== null || load();
+  const usable = () => rows !== null || (now() >= retryAt && load());
 
-  // 새로 본 것만 적는다 (이미 있으면 그대로 — 처음 적은 주인이 바뀌지 않는다)
+  // 새로 본 것만 적는다 (이미 있으면 그대로 — 처음 적은 주인이 바뀌지 않는다). 지웠다고 적은 것이 다시 보이면 되살린다
   function put(list) {
-    if (!usable()) return;
-    const fresh = list.filter((row) => Number.isFinite(row.at) && !rows.has(row.i));
+    if (usable()) write(list.filter((row) => Number.isFinite(row.at) && !shown(row.i)));
+  }
+  // Higgsfield 에서 지워진 것
+  function drop(list) {
+    if (usable()) write(list.map((row) => ({ ...row, v: { id: row.i }, gone: 1 })));
+  }
+  function write(fresh) {
     if (!fresh.length) return;
     let fd = null;
     try {
@@ -63,9 +70,10 @@ export function createMade({ dataDir, now = Date.now, log }) {
     }
   }
 
-  const has = (id) => usable() && rows.has(String(id));
+  const has = (id) => usable() && rows.has(String(id));   // 지운 것도 센다
+  const shown = (id) => has(id) && !rows.get(String(id)).gone;
   // 한 계정 · 한 종류에서 test 를 지나는 줄
-  const list = (account, kind, test) => (usable() ? [...rows.values()].filter((row) => row.a === account && row.k === kind && test(row)) : []);
+  const list = (account, kind, test) => (usable() ? [...rows.values()].filter((row) => !row.gone && row.a === account && row.k === kind && test(row)) : []);
 
-  return { put, has, list, file };
+  return { put, drop, has, shown, list, file };
 }

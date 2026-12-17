@@ -365,6 +365,8 @@ test('목록: Higgsfield 가 주는 100개보다 오래된 내 것도 이어서 
   assert.equal(ok(await boss('GET', '/list?all=1&size=200', { account: 'main' })).more, undefined);
   await server.restart();
   assert.deepEqual(await ids(min, '/list'), [unseen, old], '다시 켜도 남는다');
+  scenario(others(t0 + 200_000));   // 「지운 것」의 때까지 100개 밖으로 밀려났다
+  assert.deepEqual(await ids(min, '/list'), [unseen, old], '지운 것이 되살아났다');
   assert.ok(!server.logText().includes(`글 ${old}`), '프롬프트가 로그에 남았다');
 });
 
