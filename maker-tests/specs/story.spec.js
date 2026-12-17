@@ -1,0 +1,133 @@
+import { test, expect } from '@playwright/test';
+import { openMaker, collectErrors, writeVariant, blockNetwork, passGate } from './helpers.js';
+
+/*
+ * ✨ 이야기 중심 글 (Happy Wan 기본, 2026-12-18): 카메라 · 컷 · 초는 영상 AI 에게 맡기고 이야기 · 상태 · 빛 · 소리를 쓴다
+ * 지키는 것: 대사는 글자 그대로 · 참조가 빠지지 않는다 · 실패하면 샷마다 쓴 글 · 칸을 고치면 옛 글이 붙지 않는다 · 고르기로 언제든 견준다
+ */
+const PLAN = { reply: '이렇게 정리했어요.', suggestions: [], plan: {
+  kind: '단편 드라마', turn: '', goal: '유튜브', ratio: '16:9', duration: '15s', subject: '가게 주인과 손님', event: '문 닫는 가게의 마지막 손님', scene: '작은 가게', dialog: '고마웠어요.', tone: '따뜻함', hook: '상자', cta: '없음', ending: '손님이 나간다',
+  cast: [{ name: '주인', gender: '여', voice: '낮은 목소리' }], axes: { task: ['t2v'], lang: ['ko'], duration: ['15s'] },
+  cuts: [{ scene: '주인이 손님에게 상자를 건넨다', dialog: '고마웠어요.', speaker: '주인' }, { scene: '손님이 문을 나선다', dialog: '' }]
+} };
+const CUTS = [
+  { scene: 'The owner hands a box to the guest', dialog: '고마웠어요.', speaker: 'Owner', delivery: 'warm; slow; soft', cam: 'static medium shot', narration: false, light: 'warm lamp', sfx: '', hands: '', sec: 8 },
+  { scene: 'The guest walks out through the door', dialog: '', speaker: '', delivery: '', cam: 'wide shot', narration: false, light: 'evening light', sfx: '', hands: '', sec: 7 }
+];
+const story = (over = {}) => {
+  const p = { line: '고마웠어요.', head: 'Overview: A short drama: a shop says goodbye to its last guest, warm.', extra: '', ...over };
+  return `${p.head}\nOverall Setup\nScene: a small shop in the evening.\nSubject: Owner: a Korean woman in her sixties, gray apron. Guest: a young Korean man, navy coat.\nAesthetics: live action, warm lamp light.\nGlobal controls: Choose the camera work, the cuts and the pacing to suit each moment.\nStory\nThe owner lifts a small box with both hands and gives it to the guest. Owner (Korean) [warm; slow; soft]: "${p.line}"\n\nThe guest opens the door and walks out. ${p.extra}`.trim();
+};
+
+async function runChat(page, answers, { url, plan = {}, seconds = 15, open = {} } = {}) {
+  if (url) { await blockNetwork(page); await page.goto(url); await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0); await passGate(page); }
+  else await openMaker(page, { story: true, ...open });
+  const seen = { writes: [], reviews: [], old: 0, composer: 0 };
+  await page.route('https://api.deepseek.com/**', async route => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    const sys = String(body.messages[0].content), user = body.messages[body.messages.length - 1].content;
+    const send = (message, finish = 'stop') => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: finish, message }] }) });
+    const next = (list, at) => { const value = list[Math.min(at, list.length) - 1]; return value === 'fail' || value === undefined ? route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }) : send({ role: 'assistant', content: typeof value === 'string' ? value : JSON.stringify(value) }); };
+    if (body.tools) {
+      seen.composer++;
+      const fields = await page.evaluate(() => Object.fromEntries(AI_CONTENT_FIELDS.map(f => [f, ''])));
+      const args = { axes: { task: ['t2v'], lang: ['ko'], duration: [`${seconds}s`], voice: ['calm'], speaker: ['mid_f'] }, cast: [{ name: 'Owner', gender: 'f', voice: 'shop owner, female, sixties, low warm voice' }], content: Object.assign(fields, { subject: 'the owner and a guest', event: 'a quiet goodbye', scene: 'a small shop' }), timeline: CUTS };
+      return send({ role: 'assistant', content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: body.tools[0].function.name, arguments: JSON.stringify(args) } }] }, 'tool_calls');
+    }
+    if (/^You write the final prompt/.test(sys)) { seen.writes.push({ input: JSON.parse(user), json: !!body.response_format }); return next(answers.writes, seen.writes.length); }
+    if (/^You are the last reader/.test(sys)) { seen.reviews.push(JSON.parse(user)); return next(answers.reviews || [{ edits: [] }], seen.reviews.length); }
+    if (/꼭 지켜야 할 것|맞춰 보는 검수자|스크립터/.test(sys)) { seen.old++; return send({ role: 'assistant', content: '{}' }); }
+    if (/^너는 번역기다/.test(sys) || /translator/i.test(sys.slice(0, 60))) return send({ role: 'assistant', content: JSON.stringify({ items: JSON.parse(user).map(() => 'Thank you.') }) });
+    if (!/기획/.test(sys) || /작업 유형/.test(sys.slice(0, 200))) return send({ role: 'assistant', content: JSON.stringify({ task: 't2v' }) });
+    return send({ role: 'assistant', content: JSON.stringify({ ...PLAN, plan: { ...PLAN.plan, ...plan } }) });
+  });
+  await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker', persist: false }); AITabs.select('chat'); });
+  await page.fill('#aiChatInput', '오늘 문을 닫는 가게 이야기. 나레이션은 없이.');
+  await page.click('#aiChatSendBtn');
+  await page.waitForTimeout(200);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  for (let i = 0; i < 2 && !seen.composer; i++) { await page.click('#aiChatFinalizeBtn'); await page.waitForTimeout(300); await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 30000 }); }
+  return { seen, text: await page.evaluate(() => lastPromptCn), log: await page.evaluate(() => document.getElementById('aiChatLog').innerText) };
+}
+
+test('마무리하면 이야기 글이 프롬프트가 되고, 고르기로 샷마다 쓴 글과 오갈 수 있다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const { seen, text, log } = await runChat(page, { writes: [story()], reviews: [{ edits: [{ find: 'The guest opens the door and walks out.', replace: 'The guest opens the door with his free hand and walks out.', why: '손이 모자라 빈손을 적었어요' }] }] });
+  expect(seen.writes).toHaveLength(1);
+  expect(seen.writes[0].json).toBe(false);
+  expect(seen.writes[0].input.says.join()).toContain('오늘 문을 닫는 가게');
+  expect(seen.writes[0].input.part.seconds).toBe(15);
+  expect(seen.writes[0].input.draft).toContain('Shot 1 (');
+  expect(seen.old).toBe(0);                       // 샷마다 쓴 글의 대조는 하지 않는다
+  expect(text).toMatch(/^Overview: /);
+  expect(text).toContain('\nStory\n');
+  expect(text).not.toContain('Shot 1 (');
+  expect(text).toContain('with his free hand');
+  expect(text).toContain('"고마웠어요."');
+  expect(log).toContain('이야기 중심으로 썼어요');
+  expect(log).toContain('손이 모자라 빈손을 적었어요');
+  await expect(page.locator('#storyMode')).toBeVisible();
+  await page.click('#storyMode [data-mode="shots"]');
+  expect(await page.evaluate(() => lastPromptCn)).toContain('Shot 1 (');
+  await page.click('#storyMode [data-mode="story"]');
+  expect(await page.evaluate(() => lastPromptCn)).toContain('with his free hand');
+  expect(errors).toEqual([]);
+});
+
+test('새로고침해도 이야기 글이 남고, 칸을 고치면 옛 이야기 글을 쓰지 않는다', async ({ page }) => {
+  const { text } = await runChat(page, { writes: [story()] });
+  const again = await page.evaluate(() => { renderPrompt(); return lastPromptCn; });
+  expect(again).toBe(text);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedance.storyTexts')).length);
+  expect(saved).toBe(1);
+  await page.evaluate(() => { const el = document.getElementById('ci_scene'); el.value = 'a small shop by the sea'; renderPrompt(); });
+  expect(await page.evaluate(() => lastPromptCn)).toContain('by the sea');
+  expect(await page.evaluate(() => lastPromptCn)).toContain('Shot 1 (');
+  await expect(page.locator('#storyWriteBtn')).toBeVisible();
+});
+
+test('대사를 바꾸면 다시 쓰게 하고, 그래도 못 지키면 샷마다 쓴 글을 둔다', async ({ page }) => {
+  const { seen, text, log } = await runChat(page, { writes: [story({ line: '고마웠습니다.' }), story({ line: '고마웠습니다.' })] });
+  expect(seen.writes).toHaveLength(2);
+  expect(seen.writes[1].input.mustFix.join()).toContain('고마웠어요.');
+  expect(seen.reviews).toHaveLength(0);
+  expect(text).toContain('Shot 1 (');
+  expect(text).toContain('고마웠어요.');
+  expect(log).toContain('이야기 중심으로 쓰지 못해');
+});
+
+test('초 · 샷 번호가 섞이면 다시 쓰고, 두 번째 글이 맞으면 그것을 쓴다', async ({ page }) => {
+  const { seen, text } = await runChat(page, { writes: [story({ extra: 'He waits 2–4 seconds.' }), story()] });
+  expect(seen.writes).toHaveLength(2);
+  expect(text).toContain('\nStory\n');
+  expect(text).not.toContain('2–4 seconds');
+});
+
+test('대사나 참조를 건드리는 고침은 받지 않고, 확인이 실패해도 글은 쓴다', async ({ page }) => {
+  const bad = await runChat(page, { writes: [story()], reviews: [{ edits: [{ find: '"고마웠어요."', replace: '"감사합니다."', why: '공손하게 바꿈' }] }] });
+  expect(bad.text).toContain('"고마웠어요."');
+  expect(bad.log).not.toContain('공손하게 바꿈');
+});
+
+test('AI 가 답하지 못하면 샷마다 쓴 글이 남고 다시 쓰기 단추가 보인다', async ({ page }) => {
+  const { text, log } = await runChat(page, { writes: ['fail'] });
+  expect(text).toContain('Shot 1 (');
+  expect(log).toContain('이야기 중심으로 쓰지 못해');
+  await expect(page.locator('#storyWriteBtn')).toBeVisible();
+});
+
+test('고장 격리: 이 조각이 없어도 예전 글로 마무리된다', async ({ page }, testInfo) => {
+  const url = writeVariant(testInfo, 'no-story', html => html.replace("const MODE_KEY = 'seedance.storyMode'", "null.broken; const MODE_KEY = 'seedance.storyMode'"));
+  const { seen, text } = await runChat(page, { writes: [story()] }, { url });
+  expect(seen.writes).toHaveLength(0);
+  expect(text).toContain('Shot 1 (');
+});
+
+test('Seedance · 노래 편에서는 고르기가 보이지 않고 글도 그대로다', async ({ page }) => {
+  await openMaker(page, { story: true });
+  await page.evaluate(() => setMakerTool('seedance_2_5', { source: 'picker', persist: false }));
+  await expect(page.locator('#storyMode')).toBeHidden();
+  await page.evaluate(() => setMakerTool('happy_wan', { source: 'picker', persist: false }));
+  expect(await page.evaluate(() => window.SeedanceStory.supported({ task: 't2v', song: { seconds: 30 } }))).toBe(false);
+  expect(await page.evaluate(() => window.SeedanceStory.supported({ task: 'extend' }))).toBe(false);
+});

@@ -37,7 +37,14 @@ export async function chooseChineseHappyWan(page) {
   await page.addInitScript(() => { window.SeedanceHwLang = 'zh'; });
 }
 
-export async function openMaker(page) {
+/* 글 쓰는 방식을 「샷마다」로 골라 둔 사람으로 연다 — 2026-12-18 부터 Happy Wan 은 이야기 중심이 기본이다 (story.spec.js).
+   샷마다 쓴 글은 그대로 남아 있고 이야기 글의 바탕이 되므로, 예전부터 있던 시험은 모두 이 길로 돌린다. 페이지를 열기 전에 부른다 */
+export async function chooseShots(page) {
+  await page.addInitScript(() => { try { if (localStorage.getItem('seedance.storyMode') === null) localStorage.setItem('seedance.storyMode', 'shots'); } catch (error) { /* 저장소 없음 */ } });
+}
+
+export async function openMaker(page, { story = false } = {}) {
+  if (!story) await chooseShots(page);
   await blockNetwork(page);
   await page.goto(MAKER_URL);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);

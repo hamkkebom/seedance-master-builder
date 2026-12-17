@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { openMaker, collectErrors, writeVariant, blockNetwork, passGate } from './helpers.js';
+import { openMaker, collectErrors, writeVariant, blockNetwork, passGate, chooseShots } from './helpers.js';
+
+test.beforeEach(({ page }) => chooseShots(page));   // 기획 대조는 샷마다 쓰는 글의 일이다
 
 /*
  * 🔎 기획 대조 (Happy Wan 만): 요구 목록 → 쓰기 → 대조 → 걸린 칸만 고치기 → 다시 대조
