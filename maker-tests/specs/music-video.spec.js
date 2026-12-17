@@ -798,7 +798,7 @@ test('영상 창: 노래 없이 마무리한 편에는 노래를 붙이지 않�
   await page.click('#aiChatResetBtn');
   await seedParts(page, TWO_PARTS);
   await page.click('#hfMakeBtn');
-  await expect(page.locator('#hfSongNote')).toHaveText('「노을 산책」 — 노래 파일을 넣어 주세요 (음악 탭에서 넘긴 곡이 아니면)');
+  await expect(page.locator('#hfSongNote')).toHaveText('「노을 산책」 — 노래 파일을 넣어 주세요 (「음악으로 시작」에서 넘긴 곡이 아니면)');
 });
 
 /* 2026-12-15 자유 기획 D2: 편마다 1편의 옷·장면을 강제로 덮어쓰지 않고, 노래를 붙여도 사용자가 다시 켠 영상 소리는 그대로 둔다 */

@@ -436,7 +436,7 @@ test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — �
       toastBottom: px('#toast', 'bottom'), toastTop: px('#toast', 'top') === 'auto' || parseFloat(px('#toast', 'top')) > 200
     };
   });
-  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true, suggestMax: 'none', hud: [], srcShown: true, tabText: '💬 기획 13px', chatTop: true });
+  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true, suggestMax: 'none', hud: [], srcShown: true, tabText: '💬 글로 시작 13px', chatTop: true });
   /* 「콘텐츠 입력」 칸은 넓은 화면의 업그레이드 탭에서 그대로 보인다 */
   await page.click('#aiTabUpgrade');
   expect(await page.evaluate(() => getComputedStyle(document.querySelector('.params-axis[data-axis="content"]')).display)).not.toBe('none');

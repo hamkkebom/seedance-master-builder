@@ -501,7 +501,7 @@ test('격리: 영상 기획 엔진(자유대화)이 없으면 음악 탭 기획 
   await page.click('#aiTabMusic');
   await openSongPlan(page);
   await expect(page.locator('#mvView')).toBeVisible();
-  await expect(page.locator('#mvNote')).toContainText('영상 기획 엔진(자유대화 기능)을 불러오지 못했어요');
+  await expect(page.locator('#mvNote')).toContainText('영상 기획 엔진(「글로 시작」 기능)을 불러오지 못했어요');
   await expect(page.locator('#mvSendBtn')).toBeDisabled();
   await expect(page.locator('#mvFinalize')).toBeDisabled();
   await page.click('#mvBack');
