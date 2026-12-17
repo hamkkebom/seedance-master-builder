@@ -14,7 +14,7 @@ import { FetchError } from './fetch-image.mjs';
 import { removeFolder, TMP_PREFIX } from './images.mjs';
 import { AppError, badInput, fail, INPUT } from './messages.mjs';
 import { runProgram } from './prev-clip.mjs';
-import { asText, isVideoJob, list as videoList, parseRows, readCost, readJob, runCreate, safeUrl, sameAccount, scaleCredits, UUID, videoRoom, withMine } from './routes-video.mjs';
+import { asText, isVideoJob, list as videoList, LIST_MAX, onlyMine, parseRows, readCost, readJob, runCreate, safeUrl, sameAccount, scaleCredits, UUID, videoRoom, withMine } from './routes-video.mjs';
 
 export const VOICE_MODEL = 'seed_audio_1_5';
 /* CLI 견적은 참조 영상 없이만 잴 수 있는데, 영상을 붙이면 실제로 더 든다
@@ -113,13 +113,13 @@ async function listWithVoices(ctx, call) {
   if (!ctx.state.hasVoices()) return out;
   let rows;
   try {
-    rows = await ctx.reader.read('list:voice', ['generate', 'list', '--audio', '--size', '40'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
+    rows = await ctx.reader.read(call.user ? `list:voice:${LIST_MAX}` : 'list:voice', ['generate', 'list', '--audio', '--size', call.user ? String(LIST_MAX) : '40'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
   } catch (e) {
     ctx.log.warn('voice list not read', { reason: e instanceof AppError ? e.code : (e && e.name) || 'error' });
     return out;
   }
-  const voices = rows
-    .filter((job) => String(job.job_type || '') === VOICE_MODEL && ctx.state.sourceOf(String(job.id || '')))
+  const voices = onlyMine(ctx, call, rows
+    .filter((job) => String(job.job_type || '') === VOICE_MODEL && ctx.state.sourceOf(String(job.id || ''))))
     .map((job) => withMine(ctx, call, toVoiceItem(job, ctx.state.sourceOf(String(job.id)))));
   if (!voices.length) return out;
   return { ...out, body: { ...out.body, items: [...out.body.items, ...voices].sort(newer) } };

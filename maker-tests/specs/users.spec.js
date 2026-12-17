@@ -99,6 +99,7 @@ async function world(page, opts = {}) {
     const slot = wanted ? mine.find(s => s.id === wanted) : mine[0];
     if (!slot) return no(403, 'account_not_yours', '이 Higgsfield 계정은 쓸 수 없어요.');
     if (path === '/account') return reply(route, { signedIn: true, credits: slot.credits, account: slot.account, locked: true, lockedAccount: slot.account, accountOk: true, activeAccount: slot.id, accountCount: mine.length, usedToday: 1, dailyLimit: 30, me: { login: u.login, today: 45, month: 300, dailyCredits: u.dailyCredits, monthlyCredits: u.monthlyCredits, extraCredits: u.extraCredits || 0, resetAt: RESET } });
+    if (path === '/list' && w.made) return reply(route, { items: w.made.filter(x => x.by === u.login || (u.role === 'master' && url.searchParams.get('all') === '1')).map(({ by, ...x }) => ({ ...x, mine: by === u.login })), usedToday: 1, dailyLimit: 30 });
     if (path === '/list' || path === '/storyboard/list') return reply(route, { items: [], usedToday: 1, dailyLimit: 30 });
     if (path === '/cost') return reply(route, { credits: 45 });
     if (path === '/generate') { w.generated.push({ who: u.login, slot: slot.id, wanted }); return reply(route, { id: 'job-1', status: 'queued' }); }
@@ -307,6 +308,29 @@ test('쓸 계정: 크레딧이 가장 많이 남은 계정을 저절로 고르�
   await page.evaluate(() => window.SeedanceGate.logout());
   await login(page, 'boss', 'boss-pass-1');
   await expect(sel).toHaveValue('slot-2');
+});
+
+test('생성 결과: 내가 만든 것만 보이고, 마스터만 「모두가 만든 것 보기」로 바꿀 수 있다. 다른 사람이 들어오면 꺼진다', async ({ page }) => {
+  const w = await start(page, {}, ['boss', 'boss-pass-1']);
+  const made = (id, by) => ({ id, by, status: 'completed', job_type: 'seedance_2_5', created_at: '2026-12-16T03:00:00Z', params: {}, prompt: `${by}의 영상` });
+  w.made = [made('a', 'boss'), made('b', 'minsu')];
+  await page.click('#aiTabResults');
+  await page.evaluate(() => window.SeedanceHFApi.reload());
+  const list = page.locator('#hfList'), box = page.locator('#hfHelper');
+  await expect(list.locator('.hf-card')).toHaveCount(1);
+  await expect(list).toContainText('boss의 영상');
+  await expect(box).toContainText('고른 계정으로 내가 만든 영상만 보여요');
+  await expect(list).not.toContainText('내가 만듦');
+  await page.click('#hfAllMakers');
+  await expect(list.locator('.hf-card')).toHaveCount(2);
+  await expect(list.locator('.hf-mine-badge')).toHaveCount(1);
+  await expect(page.locator('#hfAllMakers')).toHaveText('🙋 내가 만든 것만 보기');
+  await page.evaluate(() => window.SeedanceGate.logout());
+  w.calls.length = 0;
+  await login(page, 'minsu', 'minsu-pass-1');
+  await expect(list).toContainText('minsu의 영상');
+  await expect(list.locator('.hf-card')).toHaveCount(1);
+  await expect(page.locator('#hfAllMakers')).toHaveCount(0);
 });
 
 test('크레딧이 없으면 까닭이 보이고, 중지되면 다시 로그인으로 간다. 다른 탭은 그대로 쓴다', async ({ page }) => {

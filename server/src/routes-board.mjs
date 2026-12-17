@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { ImageFetchError } from './fetch-image.mjs';
 import { MAX_IMAGE_BYTES, saveImages } from './images.mjs';
 import { badInput, fail, INPUT, photoCountText } from './messages.mjs';
-import { asText, costPlaceholders, parseRows, readCost, readJob, runCreate, safeUrl, UUID, withMine } from './routes-video.mjs';
+import { asText, costPlaceholders, LIST_MAX, onlyMine, parseRows, readCost, readJob, runCreate, safeUrl, UUID, withMine } from './routes-video.mjs';
 
 const BOARD_MODEL = 'gpt_image_2_6';   // GPT Image 2 — 콘티 그림
 const BOARD_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4'];
@@ -87,6 +87,7 @@ function adopt(ctx, rows) {
     const [claim] = list.splice(i, 1);
     claim.adopted = true;   // 요청 하나에 줄 하나 — 뒤에 「결과 모름」이 또 와도 다시 기다리지 않는다
     if (!ctx.state.remember(id, 'board', claim.tag, ctx.jobTag)) ctx.log.error('job id not saved', { job: id });
+    ctx.usage.finish(claim.usage, 'made', id);   // 누가 만들었는지도 잇는다 — 그 사람의 목록에 나오게
     ctx.log.info('board adopted', { job: id });
   }
 }
@@ -94,10 +95,10 @@ function adopt(ctx, rows) {
 async function boardList(ctx, call) {
   // 만든 콘티도 알아볼 것도 없으면 묻지도 않는다 (번호 없이 끝난 콘티뿐이면 등록된 수가 0 이어도 물어야 한다)
   if (!ctx.state.count('board') && !claimList(ctx).length) return { body: { items: [], ...boardCounters(ctx) } };
-  const rows = await ctx.reader.read('list:board', ['generate', 'list', '--image', '--size', '60'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
+  const rows = await ctx.reader.read(call.user ? `list:board:${LIST_MAX}` : 'list:board', ['generate', 'list', '--image', '--size', call.user ? String(LIST_MAX) : '60'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
   adopt(ctx, rows);
   const mine = rows.filter((x) => ctx.state.has(String(x.id), 'board') && String(x.job_type || '') === BOARD_MODEL);
-  return { body: { items: mine.map((job) => withMine(ctx, call, toBoard(job))), ...boardCounters(ctx) } };
+  return { body: { items: onlyMine(ctx, call, mine).map((job) => withMine(ctx, call, toBoard(job))), ...boardCounters(ctx) } };
 }
 
 function boardRoom(ctx) {

@@ -287,6 +287,52 @@ test('크레딧이 있으면 배정 없이 모든 계정을 쓴다. 한 달 크�
   assert.equal(creates(server).length, 3);
 });
 
+test('목록: 자기가 만든 것만 보인다. 마스터만 모두를 볼 수 있고, 공용 로그인은 예전처럼 모두 보인다', { timeout: 90000 }, async (t) => {
+  const { server, as } = await start(t);
+  const all = { allAccounts: true, monthlyCredits: null };
+  const min = as(1, all), hana = as(2, all), boss = as(3, { ...all, role: 'master' });
+  const tab = { 'x-maker-client': 'old-browser-0001' };
+  const old = ok(await server.request('POST', '/generate', { body: body('공용으로 만든 것'), headers: tab })).id;
+  const a = ok(await min.make('민수 영상', 'main')).id, b = ok(await hana.make('하나 영상', 'main')).id;
+  const pa = ok(await min('POST', '/storyboard', { account: 'main', body: { prompt: '민수 콘티', aspect_ratio: '16:9' } })).id;
+  const row = (id, type) => ({ id, job_type: type, status: 'completed', created_at: '2026-12-16T03:00:00Z', params: { prompt: 'x', duration: 5 }, result_url: 'https://cdn.example.com/x' });
+  server.setScenario({
+    'account status': [{ whenEnv: { HIGGSFIELD_CREDENTIALS_PATH: SLOT2_DIR }, out: SECOND_STATUS }],
+    'generate list': { out: [row(b, 'seedance_2_5'), row(a, 'seedance_2_5'), row(old, 'seedance_2_5'), row(pa, 'gpt_image_2_6')] },
+  });
+  const ids = async (call, where, more = {}) => ok(await call('GET', where, { account: 'main', ...more })).items.map((item) => item.id);
+  assert.deepEqual(await ids(min, '/list'), [a]);
+  assert.deepEqual(await ids(min, '/list?all=1'), [a], '마스터가 아니면 모두 보기는 듣지 않는다');
+  assert.deepEqual(await ids(hana, '/list'), [b]);
+  assert.deepEqual(await ids(hana, '/list', { headers: tab }), [b, old], '공용으로 만든 것은 같은 브라우저에서만 내 것');
+  assert.deepEqual(await ids(boss, '/list'), []);
+  const every = ok(await boss('GET', '/list?all=1', { account: 'main' })).items;
+  assert.deepEqual(every.map((item) => [item.id, item.mine]), [[b, false], [a, false], [old, false]]);
+  assert.equal(ok(await server.request('GET', '/list')).items.length, 3);
+  assert.deepEqual([await ids(min, '/storyboard/list'), await ids(hana, '/storyboard/list')], [[pa], []]);
+  await server.restart();
+  assert.deepEqual(await ids(min, '/list'), [a], '다시 켜도 이어진다');
+});
+
+test('목록: 접수됐는지 모르는 채 끝난 영상 · 콘티도 만든 사람에게 보인다 (다시 눌러 두 번 쓰지 않게). 남과 다른 때의 것은 보이지 않는다', { timeout: 90000 }, async (t) => {
+  const clock = createClock({ startAt: Date.parse('2026-12-16T03:00:00Z') });
+  const { server, as } = await start(t, { clock });
+  const all = { allAccounts: true, monthlyCredits: null };
+  const min = as(1, all), hana = as(2, all);
+  const lost = randomUUID(), outside = randomUUID(), board = randomUUID();
+  const row = (id, type, created_at, prompt = 'x') => ({ id, job_type: type, status: 'completed', created_at, params: { prompt, duration: 5 }, result_url: 'https://cdn.example.com/x' });
+  const scenario = (more) => server.setScenario({ 'account status': [{ whenEnv: { HIGGSFIELD_CREDENTIALS_PATH: SLOT2_DIR }, out: SECOND_STATUS }], ...more });
+  scenario({ 'generate create': { code: 1, err: 'Error: server error (status 502)' } });
+  assertRefusal(await min.make('모름', 'main'), 'unknown_state');
+  assertRefusal(await min('POST', '/storyboard', { account: 'main', body: { prompt: '모르는 콘티', aspect_ratio: '16:9' } }), 'unknown_state_board');
+  scenario({ 'generate list': { out: [row(lost, 'seedance_2_5', '2026-12-16T03:00:05Z'), row(outside, 'seedance_2_5', '2026-12-16T01:00:00Z'), row(board, 'gpt_image_2_6', '2026-12-16T03:00:05Z', '모르는 콘티')] } });
+  const ids = async (call, where) => ok(await call('GET', where, { account: 'main' })).items.map((item) => [item.id, item.mine]);
+  assert.deepEqual([await ids(min, '/list'), await ids(hana, '/list')], [[[lost, true]], []]);
+  assert.deepEqual([await ids(min, '/storyboard/list'), await ids(hana, '/storyboard/list')], [[[board, true]], []]);
+  await server.restart();
+  assert.deepEqual([await ids(min, '/list'), await ids(min, '/storyboard/list')], [[[lost, true]], [[board, true]]], '다시 켜도 보인다');
+});
+
 test('한도가 있는데 값을 모르면 만들지 않는다. 한도가 없으면 모름으로 적고 만든다', { timeout: 60000 }, async (t) => {
   const { server, as } = await start(t, { scenario: { 'generate cost': { code: 1, err: 'Error: something odd' } } });
   assertRefusal(await as(1, { accounts: [tagOf(MAIN)], monthlyCredits: 10 }).make('한도 있음'), 'hf_unreachable');
