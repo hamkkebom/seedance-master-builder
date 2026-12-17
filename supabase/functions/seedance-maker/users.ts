@@ -92,6 +92,7 @@ type Deps = {
 export type MakerUser = {
   id: string; login: string; name: string; role: string;
   accounts: string[]; allAccounts: boolean;   // 크레딧이 있을 때만: 정해 준 계정이 있으면 accounts, 없으면 allAccounts
+  onlyAccounts: string[];                     // 마스터가 정해 준 계정 — 크레딧이 0 이어도 준다 (전에 만든 것을 볼 때도 그 계정만 보게)
   dailyCredits: number | null; monthlyCredits: number | null; extraCredits: number;   // extraCredits = 이번 달에 듣는 것만
 };
 // teamLogin = 공용 비밀번호 로그인이 지금 켜져 있는가
@@ -114,13 +115,13 @@ const onlyOf = (r: any): string[] => (Array.isArray(r.accounts) ? r.accounts.map
 const publicUser = (r: any): MakerUser => {
   const credits = { dailyCredits: limitOf(r.daily_credits), monthlyCredits: limitOf(r.monthly_credits), extraCredits: r.extra_month === kstMonth() ? Number(r.extra_credits) || 0 : 0 };
   const only = onlyOf(r);
-  return { id: String(r.id), login: r.login, name: r.name, role: r.role, accounts: maySpend(credits) ? only : [], allAccounts: maySpend(credits) && !only.length, ...credits };
+  return { id: String(r.id), login: r.login, name: r.name, role: r.role, accounts: maySpend(credits) ? only : [], allAccounts: maySpend(credits) && !only.length, onlyAccounts: only, ...credits };
 };
 // 비밀번호: set(정함) · waiting(첫 로그인을 기다림) · expired(기한 지남 — 초기화해야 한다)
 const overdue = (r: any) => !!r.temp_until && new Date(r.temp_until).getTime() <= Date.now();
 const passState = (r: any) => (!r.must_change ? 'set' : overdue(r) ? 'expired' : 'waiting');
 const adminView = (r: any) => ({
-  ...publicUser(r), onlyAccounts: onlyOf(r), active: !!r.active, password: passState(r), selfSignup: r.self_signup === true,
+  ...publicUser(r), active: !!r.active, password: passState(r), selfSignup: r.self_signup === true,
   createdAt: r.created_at ? new Date(r.created_at).getTime() : null, lastLoginAt: r.last_login_at ? new Date(r.last_login_at).getTime() : null,
 });
 

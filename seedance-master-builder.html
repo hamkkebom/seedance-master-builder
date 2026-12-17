@@ -23191,7 +23191,8 @@ AITabs.register({
         line('오늘 쓴 크레딧', m.dailyCredits == null ? num(m.today) : `${num(m.today)} / ${num(m.dailyCredits)}`);
         if (m.resetAt) line('새로 시작하는 날', resetText(m.resetAt));
       }
-      if (none || (now.me && now.me.monthlyCredits === 0 && !Number(now.me.extraCredits))) note('아직 쓸 수 있는 크레딧이 없어요. 마스터에게 크레딧을 넣어 달라고 해 주세요.');
+      if (now.code === 'account_gone') note(now.error || '마스터가 정해 준 계정이 지금 서버에 없어요.');
+      else if (none || (now.me && now.me.monthlyCredits === 0 && !Number(now.me.extraCredits))) note('아직 쓸 수 있는 크레딧이 없어요. 마스터에게 크레딧을 넣어 달라고 해 주세요.');
       else if (!now.me) note('지금은 사용량을 볼 수 없어요. 잠시 뒤 다시 열어 주세요.');
     }
     // 로그아웃 알림은 누구였는지 지우기 전에 온다 — 판은 바로 닫고 이름은 그 뒤에 다시 쓴다
@@ -23374,6 +23375,7 @@ AITabs.register({
       const set = [...list.users.map(u => joinTags(u.onlyAccounts || [])), ...[...drafts.values(), ...fresh.map(r => r.edit)].map(e => e.accounts || '')].flatMap(tagsOf);
       return [...now, ...[...new Set(set)].filter(tag => !now.some(a => a.tag === tag)).map(tag => ({ tag, number: '', short: `${accounts ? '없는 계정' : '계정'} ${tag.slice(0, 4)}`, text: accounts ? '지금 서버에 없는 계정' : '정해 준 계정' }))];
     }
+    const canPin = () => list.users.every(u => Array.isArray(u.onlyAccounts));   // 예전 중계 함수는 「쓸 계정」을 모른다 (함수를 새로 배포하는 사이) → 칸을 잠근다
     const COLS = [
       { key: 'name', text: '이름', sort: r => r.base.name },
       { key: 'role', text: '팀', sort: r => ['master', 'staff', 'trainee'].indexOf(r.base.role) },
@@ -23466,7 +23468,7 @@ AITabs.register({
                 setValue(r, 'accounts', !a.tag ? '' : joinTags(input.checked ? [...tags, a.tag] : tags.filter(t => t !== a.tag)));
                 cell.draw(); mark();
               });
-              hit.title = a.text; hit.append(input, a.short); set.appendChild(hit);
+              hit.title = canPin() ? a.text : '서버를 새로 바꾸는 중이에요. 잠시 뒤 새로고침해 주세요.'; input.disabled = !canPin(); hit.append(input, a.short); set.appendChild(hit);
               return { input, tag: a.tag };
             });
             td.appendChild(set); cell.input = boxes[0].input;
@@ -23590,6 +23592,7 @@ AITabs.register({
               if (!isNew(r) && !fixed && (off || v === '사용 중')) setValue(r, 'state', off ? 'off' : 'on'); else if (v && v !== stateText(r)) skipped++;
             } else if (c.key === 'accounts') {   // 「1번, 2번」 · 「1 2」 · 「모든 계정」. 빈칸이면 그대로 둔다
               if (!v) return;
+              if (!canPin()) { skipped++; return; }
               const want = /^모든\s*계정$/.test(v) ? [] : v.split(/[,·\s]+/).filter(Boolean).map(t => choices.find(a => a.number && a.number === t.replace(/번$/, '')));
               if (want.includes(undefined)) { if (v !== accountsText(r)) skipped++; } else setValue(r, 'accounts', joinTags(want.map(a => a.tag)));
             } else if (c.key === 'used') return;   // 쓴 양은 고칠 수 없다 — 우리가 내려받은 표를 그대로 붙여 넣어도 된다

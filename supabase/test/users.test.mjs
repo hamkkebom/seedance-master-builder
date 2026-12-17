@@ -257,7 +257,7 @@ test('첫 로그인: 이름만으로 들어와 비밀번호를 정한다. 정한
   assert.equal(done.status, 200);
   assert.match(done.body.token, /^mk2\.\d+\.2\.\d{13}\.[0-9a-f]{64}$/);
   assert.deepEqual(Object.keys(done.body).sort(), ['expiresAt', 'gemini', 'token', 'user']);
-  assert.deepEqual((await s.users.passOf(done.body.token)).user, { id: user.id, login: '김민수', name: '김민수', role: 'trainee', accounts: [], allAccounts: true, dailyCredits: 100, monthlyCredits: 1000.5, extraCredits: 0 });
+  assert.deepEqual((await s.users.passOf(done.body.token)).user, { id: user.id, login: '김민수', name: '김민수', role: 'trainee', accounts: [], allAccounts: true, onlyAccounts: [], dailyCredits: 100, monthlyCredits: 1000.5, extraCredits: 0 });
   // 이미 정했다 → 이름만으로는, 새 비밀번호를 붙여도 들어오지 못한다
   for (const body of [{}, { newPassword: 'other-pass-9' }, { password: '' }]) {
     const no = await s.login({ id: '김민수', ...body });

@@ -152,8 +152,8 @@ test('띄우기 직전에 한 번 더: 접수한 뒤 해제 · 중지 · 확인 
 
 test('발급한 곳이 이상한 사용자 정보를 주면 믿지 않는다', { timeout: 60000 }, async (t) => {
   const { server, as } = await start(t);
-  for (const bad of [{ accounts: 'all' }, { accounts: ['main'] }, { role: 'root' }, { dailyCredits: '100' }, { dailyCredits: -1 }, { monthlyCredits: undefined }, { extraCredits: '5' }, { extraCredits: null }, { extraCredits: -1 }]) {
-    const call = as(1, { accounts: [], role: 'trainee', dailyCredits: null, monthlyCredits: null, extraCredits: 0, ...bad });
+  for (const bad of [{ accounts: 'all' }, { accounts: ['main'] }, { role: 'root' }, { dailyCredits: '100' }, { dailyCredits: -1 }, { monthlyCredits: undefined }, { extraCredits: '5' }, { extraCredits: null }, { extraCredits: -1 }, { onlyAccounts: ['main'] }, { onlyAccounts: null }]) {
+    const call = as(1, { accounts: [], role: 'trainee', dailyCredits: null, monthlyCredits: null, extraCredits: 0, onlyAccounts: [], ...bad });
     assertRefusal(await call('GET', '/accounts', { ip: server.nextIp() }), 'auth_unavailable');
   }
 });
@@ -379,7 +379,13 @@ test('마스터가 정해 준 계정만: 전에 만든 적이 있어도 보기�
   assert.deepEqual(ok(await min('GET', '/accounts')).items.map((item) => item.id), ['slot-2']);
   assertRefusal(await min.make('막힌 계정', 'main'), 'account_not_yours');
   ok(await min.make('정해 준 계정', 'slot-2'));
-  as(1, { accounts: ['9'.repeat(16)] });
+  // 크레딧이 0 이 되어도 볼 수 있는 것은 정해 준 계정뿐
+  as(1, { accounts: [], onlyAccounts: [tagOf(SECOND)], monthlyCredits: 0 });
+  assertRefusal(await min('GET', '/list', { account: 'main' }), 'account_not_yours');
+  ok(await min('GET', '/list', { account: 'slot-2' }));
+  assert.deepEqual(ok(await min('GET', '/accounts')).items.map((item) => item.id), ['slot-2']);
+  assertRefusal(await min.make('크레딧 없음', 'slot-2'), 'account_none');
+  as(1, { monthlyCredits: 500, onlyAccounts: ['9'.repeat(16)], accounts: ['9'.repeat(16)] });
   assertRefusal(await min.make('없는 계정'), 'account_gone');
   assert.deepEqual(ok(await min('GET', '/health')).problems, ['account_gone']);
   assert.equal(creates(server).length, 2);
