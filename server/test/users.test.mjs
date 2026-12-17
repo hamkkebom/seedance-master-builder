@@ -188,15 +188,29 @@ test('Supabase 가 잠깐 안 돼도 확인해 둔 공용 통행증은 예전처
   ok(await server.request('POST', '/generate', { body: body('잠깐 안 됨') }));
 });
 
-test('계정을 바꿔 같은 것을 다시 만들면 앞 계정의 결과를 돌려주지 않는다', { timeout: 60000 }, async (t) => {
-  const { server, as } = await start(t);
+test('같은 요청 번호는 계정을 바꿔 와도 한 번만 만든다 (막힌 계정에서 넘어가며 두 번 쓰지 않게). 새 요청이면 다른 계정에서도 만든다', { timeout: 60000 }, async (t) => {
+  const clock = createClock();
+  const { server, as } = await start(t, { clock });
   const min = as(1, { accounts: [tagOf(MAIN), tagOf(SECOND)] });
-  const send = (id) => min('POST', '/generate', { body: body('같은 것'), headers: { 'x-request-id': 'same-request-0001', 'x-maker-account': id } });
-  ok(await send('main'));
+  const send = (id, request = 'same-request-0001') => min('POST', '/generate', { body: body('같은 것'), headers: { 'x-request-id': request, 'x-maker-account': id } });
+  const made = ok(await send('main')).id;
   ok(await send('main'));
   assert.equal(creates(server).length, 1, '같은 계정의 같은 요청은 한 번만');
-  ok(await send('slot-2'));
+  assert.equal(ok(await send('slot-2')).id, made);
+  assert.equal(creates(server).length, 1);
+  ok(await send('slot-2', 'other-request-0002'));
   assert.equal(creates(server).length, 2);
+  // 접수됐는지 모르는 요청도 다른 계정에서 다시 만들지 않는다
+  server.setScenario({ 'account status': [{ whenEnv: { HIGGSFIELD_CREDENTIALS_PATH: SLOT2_DIR }, out: SECOND_STATUS }], 'generate create': { code: 1, err: 'Error: server error (status 502)' } });
+  assertRefusal(await send('main', 'lost-request-0003'), 'unknown_state');
+  assertRefusal(await send('slot-2', 'lost-request-0003'), 'check_first');
+  assert.equal(creates(server).length, 3);
+  clock.advance(5 * 60_000);   // 같은 계정이면 2분 뒤 다시 할 수 있지만, 다른 계정에서는 15분 동안 막는다
+  assertRefusal(await send('slot-2', 'lost-request-0003'), 'check_first');
+  assert.equal(creates(server).length, 3);
+  clock.advance(11 * 60_000);
+  assertRefusal(await send('slot-2', 'lost-request-0003'), 'unknown_state');   // 다시 시도는 했다 (가짜 서버가 늘 502 를 준다)
+  assert.equal(creates(server).length, 4);
 });
 
 test('관리 경로: 관리자의 통행증만. 공용 통행증 · 일반 사용자 · 로그인 없음은 막힌다', { timeout: 60000 }, async (t) => {
@@ -389,6 +403,27 @@ test('마스터가 정해 준 계정만: 전에 만든 적이 있어도 보기�
   assertRefusal(await min.make('없는 계정'), 'account_gone');
   assert.deepEqual(ok(await min('GET', '/health')).problems, ['account_gone']);
   assert.equal(creates(server).length, 2);
+});
+
+test('여러 계정: 목록은 쓸 수 있는 모든 계정의 내 것을 합치고, 못 읽는 계정은 적어 둔 것으로 준다. 정해 준 계정이 있으면 그 계정 것만', { timeout: 90000 }, async (t) => {
+  const { server, as } = await start(t);
+  const min = as(1, { allAccounts: true, monthlyCredits: null });
+  const a = ok(await min.make('1번에서', 'main')).id, b = ok(await min.make('2번에서', 'slot-2')).id;
+  const board = ok(await min('POST', '/storyboard', { account: 'slot-2', body: { prompt: '콘티', aspect_ratio: '16:9' } })).id;
+  const row = (id, at, type = 'seedance_2_5') => ({ id, job_type: type, status: 'completed', created_at: at, params: { prompt: 'x', duration: 5 }, result_url: 'https://cdn.example.com/x' });
+  const second = { whenEnv: { HIGGSFIELD_CREDENTIALS_PATH: SLOT2_DIR } };
+  const scenario = (two) => server.setScenario({ 'account status': [{ ...second, out: SECOND_STATUS }], 'generate list': [{ ...second, ...two }, { out: [row(a, '2026-12-16T03:00:00Z')] }] });
+  const ids = async (where, account) => ok(await min('GET', where, { account })).items.map((item) => item.id);
+  scenario({ out: [row(b, '2026-12-16T04:00:00Z'), row(board, '2026-12-16T04:00:00Z', 'gpt_image_2_6')] });
+  assert.deepEqual([await ids('/list', 'main'), await ids('/list', 'slot-2')], [[b, a], [b, a]]);
+  assert.deepEqual(await ids('/storyboard/list', 'main'), [board]);
+  as(1, { allAccounts: false, accounts: [tagOf(MAIN)], onlyAccounts: [tagOf(MAIN)] });
+  assert.deepEqual(await ids('/list', 'main'), [a]);
+  as(1, { allAccounts: true, accounts: [], onlyAccounts: [] });
+  await server.restart();
+  scenario({ code: 1, err: 'Error: server error (status 502)' });
+  assert.deepEqual(await ids('/list', 'main'), [b, a], '다른 계정을 못 읽으면 적어 둔 목록으로 대신한다');
+  assert.notEqual((await min('GET', '/list', { account: 'slot-2' })).status, 200, '고른 계정을 못 읽으면 예전처럼 알린다');
 });
 
 test('한도가 있는데 값을 모르면 만들지 않는다. 한도가 없으면 모름으로 적고 만든다', { timeout: 60000 }, async (t) => {

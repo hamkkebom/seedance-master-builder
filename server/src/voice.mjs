@@ -14,7 +14,7 @@ import { FetchError } from './fetch-image.mjs';
 import { MAX_SONG_BYTES, removeFolder, TMP_PREFIX, wavInfo } from './images.mjs';
 import { AppError, badInput, fail, INPUT } from './messages.mjs';
 import { runProgram } from './prev-clip.mjs';
-import { asText, isVideoJob, list as videoList, LIST_MAX, newer, pageOf, parseRows, readCost, readJob, runCreate, safeUrl, sameAccount, SAMPLE_LINK, scaleCredits, UUID, videoRoom, withHistory } from './routes-video.mjs';
+import { acrossAccounts, asText, isVideoJob, list as videoList, LIST_MAX, newer, ownerOrThis, pageOf, parseRows, readCost, readJob, runCreate, safeUrl, sameAccount, SAMPLE_LINK, scaleCredits, UUID, videoRoom, withHistory } from './routes-video.mjs';
 
 export const VOICE_MODEL = 'seed_audio_1_5';
 /* CLI 견적은 참조 영상 없이만 잴 수 있는데, 영상을 붙이면 실제로 더 든다
@@ -80,7 +80,8 @@ async function sourceJob(ctx, id, canUse, job = null) {
 }
 
 /* ---------- 읽기 ---------- */
-async function source(ctx, call) {
+async function source(here, call) {
+  const ctx = ownerOrThis(here, call, call.query.get('id'));
   const { src, seconds } = await sourceJob(ctx, String(call.query.get('id') || ''), call.canUse);
   const p = src.params || {};
   return {
@@ -111,7 +112,7 @@ export function toVoiceItem(job, sourceId) {
 // 영상 목록에 목소리 변경본을 더한다. 목소리 변경본을 만든 적이 없으면 소리 목록은 묻지도 않는다.
 // 소리 목록을 못 읽어도 영상 목록은 그대로 준다
 async function listWithVoices(ctx, call) {
-  const out = await videosAndVoices(ctx, call);
+  const out = await acrossAccounts(ctx, call, ['video', 'voice'], (one) => videosAndVoices(one, call));
   return { ...out, body: pageOf(call, out.body) };
 }
 
@@ -306,7 +307,8 @@ export function createVoiceMerger({ command, fetchVideo, fetchAudio, run = runPr
   };
 }
 
-async function show(ctx, call) {
+async function show(here, call) {
+  const ctx = ownerOrThis(here, call, call.query.get('id'));
   const id = String(call.query.get('id') || '');
   if (!UUID.test(id)) throw badInput(400, INPUT.bad_value);
   const sourceId = ctx.state.sourceOf(id);
