@@ -245,12 +245,12 @@ describe('콘티 (storyboard)', { concurrency: 5 }, () => {
     const gif = `data:image/gif;base64,${Buffer.from('GIF89a\u0001\u0000\u0001\u0000', 'latin1').toString('base64')}`;
     const good = uniquePhoto('png');
     const png = (n) => uniquePhoto(n % 2 ? 'jpeg' : 'png').url;
-    const long = '콘'.repeat(12001);
+    const long = '콘'.repeat(32001);
     const cases = [
       ['프롬프트 없음', { aspect_ratio: '16:9' }, 400, INPUT.boardPromptEmpty],
       ['빈 프롬프트', { prompt: '', aspect_ratio: '16:9' }, 400, INPUT.boardPromptEmpty],
       ['공백뿐인 프롬프트', { prompt: ' \n\t ', aspect_ratio: '16:9' }, 400, INPUT.boardPromptEmpty],
-      ['12001자', { prompt: long, aspect_ratio: '16:9' }, 413, INPUT.boardPromptLong],
+      ['32001자', { prompt: long, aspect_ratio: '16:9' }, 413, INPUT.boardPromptLong],
       ['-로 시작', { prompt: '--quality=low 콘티', aspect_ratio: '16:9' }, 400, INPUT.promptDash],
       ['공백 뒤 -로 시작', { prompt: ' \n-콘티', aspect_ratio: '16:9' }, 400, INPUT.promptDash],
       ['NUL 글자', { prompt: '콘티 a\u0000b', aspect_ratio: '16:9' }, 400, INPUT.promptChars],

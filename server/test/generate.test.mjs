@@ -68,7 +68,7 @@ describe('POST /generate', { concurrency: 5 }, () => {
       ['한자 · 이모지', '图1의 인물이 图2의 골목을 걷는다 😀 ①'],
       ['앞뒤 공백만 뗀다', '  \n 가운데만 남는다 \n\n ', '가운데만 남는다'],
       ['글자가 아닌 값은 글자로 바꾼다', 12345, '12345'],
-      ['12000자', '가'.repeat(12000)],
+      ['25000자', '가'.repeat(25000)],
     ];
     for (const [name, sent, want = sent] of cases) {
       const { r } = await expectCreate(server, videoBody(sent), videoArgv(want), name);
@@ -196,7 +196,7 @@ describe('POST /generate', { concurrency: 5 }, () => {
       ['빈 프롬프트', { prompt: '' }, 400, INPUT.promptEmpty],
       ['공백뿐인 프롬프트', { prompt: ' \n\t ' }, 400, INPUT.promptEmpty],
       ['프롬프트 칸이 없다', { prompt: undefined }, 400, INPUT.promptEmpty],
-      ['12001자', { prompt: '가'.repeat(12001) }, 413, INPUT.promptLong],
+      ['25001자', { prompt: '가'.repeat(25001) }, 413, INPUT.promptLong],
       ['-로 시작', { prompt: '--draft=true 고양이' }, 400, INPUT.promptDash],
       ['공백 뒤 -로 시작 (공백을 떼고 본다)', { prompt: '   -x 고양이' }, 400, INPUT.promptDash],
       ['NUL 이 든 프롬프트', { prompt: '고양이\u0000--draft=true' }, 400, INPUT.promptChars],
@@ -217,7 +217,7 @@ describe('POST /generate', { concurrency: 5 }, () => {
       ['대문자 해상도', { resolution: '720P' }, 400, INPUT.resolution],
       // 순서: 프롬프트(빔 → 김 → -) → 길이 → 비율 → 해상도 → 사진
       ['순서 1: 프롬프트가 먼저', { prompt: '', duration: 3, aspect_ratio: 'x', resolution: 'y', images: ['bad'] }, 400, INPUT.promptEmpty],
-      ['순서 2: 너무 긴 것이 -보다 먼저', { prompt: `-${'가'.repeat(12000)}` }, 413, INPUT.promptLong],
+      ['순서 2: 너무 긴 것이 -보다 먼저', { prompt: `-${'가'.repeat(25000)}` }, 413, INPUT.promptLong],
       ['순서 3: 길이가 비율보다 먼저', { duration: 3, aspect_ratio: 'x', resolution: 'y', images: ['bad'] }, 400, INPUT.duration],
       ['순서 4: 비율이 해상도보다 먼저', { aspect_ratio: 'x', resolution: 'y', images: ['bad'] }, 400, INPUT.ratio],
       ['순서 5: 해상도가 사진보다 먼저', { resolution: 'y', images: ['bad'] }, 400, INPUT.resolution],

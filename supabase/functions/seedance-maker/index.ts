@@ -39,6 +39,7 @@
 import postgres from 'https://deno.land/x/postgresjs@v3.4.5/mod.js';
 import { makeConvo } from './convo.ts';
 import { makeUsers } from './users.ts';
+import { slowJson } from './slow.ts';
 
 const SESSION_HOURS = 12;
 const LOCK_WINDOW_MIN = 15;
@@ -58,7 +59,7 @@ const ALLOWED_ORIGINS = [
 // 메이커가 실제로 쓰는 것만 열어 둔다 (통행증이 새도 비싼 모델·다른 용도로 못 쓰게)
 const DEEPSEEK_PATHS = [/^chat\/completions$/, /^beta\/chat\/completions$/];
 const DEEPSEEK_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
-const DEEPSEEK_MAX_TOKENS = 16000;
+const DEEPSEEK_MAX_TOKENS = 393216;   // 모델의 공식 한계 384K (api-docs.deepseek.com/api/create-chat-completion) — 생각 글도 여기에 들어가므로 우리가 따로 줄이지 않는다
 const DEEPSEEK_MAX_BODY = 15 * 1024 * 1024;   // 자유대화에 첨부한 사진(base64)까지 담을 크기
 const GEMINI_ROUTES = [
   { re: /^v1beta\/models\/gemini-3\.[58]-flash:generateContent$/, methods: ['POST'] },
@@ -614,7 +615,7 @@ Deno.serve(async (req) => {
       if (body.stream) return json(req, 400, { error: { message: '스트리밍 요청은 받지 않습니다.' } });
       if (typeof body.max_tokens === 'number' && body.max_tokens > DEEPSEEK_MAX_TOKENS) body.max_tokens = DEEPSEEK_MAX_TOKENS;
       const headers = new Headers({ 'Content-Type': 'application/json', 'Authorization': `Bearer ${env('DEEPSEEK_API_KEY')}` });
-      return await relay(req, `https://api.deepseek.com/${rest}`, headers, JSON.stringify(body));
+      return await slowJson((signal) => fetch(`https://api.deepseek.com/${rest}`, { method: 'POST', headers, body: JSON.stringify(body), signal }), new Headers(cors(req)));
     }
 
     if (path.startsWith('gemini/')) {
