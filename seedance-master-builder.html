@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>시던스 2.5 프롬프트 메이커 (44축)</title>
+<title>함께봄 Ai영상 메이커</title>
 <style>
   :root {
     /* ===== 시즌2 「편집실」 — 차콜 바탕 + 앰버 한 색 (변수 이름은 하위 호환으로 유지 — 인라인 스타일·JS 참조) ===== */
@@ -2389,7 +2389,7 @@
 <body>
 
 <header>
-  <h1><span class="logo-mark" aria-hidden="true"></span>시던스 2.5 프롬프트 메이커 <span class="badge">44축 · 공식 규칙 준수</span></h1>
+  <h1><span class="logo-mark" aria-hidden="true"></span>함께봄 Ai영상 메이커 <span class="badge">44축 · 공식 규칙 준수</span></h1>
   <!-- 최상단 탭: 만드는 방식 (탭 버튼은 각 탭 스크립트가 AITabs.register()로 #aiTabs에 붙인다) -->
   <nav class="top-tabs" aria-label="만드는 방식">
     <div class="ai-tabs" id="aiTabs" role="tablist" aria-label="AI 구성 방식"></div>
@@ -20019,7 +20019,7 @@ function noticeFinished(next) {
       showToast(ok ? `✅ ${what}이 완성됐어요 — 「🎞 생성 결과」에서 보세요` : `⚠ ${what}을 만들지 못했어요 (${STATUS_KO[item.status] || item.status})`, !ok);
       try {
         if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification(ok ? `시던스 메이커 — ${what} 완성` : '시던스 메이커 — 생성 실패', { body: (item.prompt || '').slice(0, 80) });
+          new Notification(ok ? `함께봄 Ai영상 메이커 — ${what} 완성` : '함께봄 Ai영상 메이커 — 생성 실패', { body: (item.prompt || '').slice(0, 80) });
         }
       } catch (e) { /* 알림 못 띄워도 화면 알림은 있음 */ }
     });
@@ -22192,7 +22192,7 @@ AITabs.register({
     gate.innerHTML = `
       <form class="gate-card" id="gateForm" novalidate>
         <div class="gate-logo"><span class="logo-mark" aria-hidden="true"></span></div>
-        <h2 class="gate-title" id="gateTitle">시던스 2.5 프롬프트 메이커</h2>
+        <h2 class="gate-title" id="gateTitle">함께봄 Ai영상 메이커</h2>
         <p class="gate-sub" id="gateSub"></p>
         <div class="gate-pane">
           <label class="gate-field" data-in="user"><span>이름</span><input id="gateId" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32"></label>
