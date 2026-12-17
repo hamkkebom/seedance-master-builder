@@ -152,8 +152,8 @@ test('띄우기 직전에 한 번 더: 접수한 뒤 해제 · 중지 · 확인 
 
 test('발급한 곳이 이상한 사용자 정보를 주면 믿지 않는다', { timeout: 60000 }, async (t) => {
   const { server, as } = await start(t);
-  for (const bad of [{ accounts: 'all' }, { accounts: ['main'] }, { role: 'root' }, { dailyCredits: '100' }, { dailyCredits: -1 }, { monthlyCredits: undefined }, { extraCredits: '5' }, { extraCredits: null }, { extraCredits: -1 }]) {
-    const call = as(1, { accounts: [], role: 'trainee', dailyCredits: null, monthlyCredits: null, extraCredits: 0, ...bad });
+  for (const bad of [{ accounts: 'all' }, { accounts: ['main'] }, { role: 'root' }, { dailyCredits: '100' }, { dailyCredits: -1 }, { monthlyCredits: undefined }, { extraCredits: '5' }, { extraCredits: null }, { extraCredits: -1 }, { onlyAccounts: ['main'] }, { onlyAccounts: null }]) {
+    const call = as(1, { accounts: [], role: 'trainee', dailyCredits: null, monthlyCredits: null, extraCredits: 0, onlyAccounts: [], ...bad });
     assertRefusal(await call('GET', '/accounts', { ip: server.nextIp() }), 'auth_unavailable');
   }
 });
@@ -368,6 +368,27 @@ test('목록: Higgsfield 가 주는 100개보다 오래된 내 것도 이어서 
   scenario(others(t0 + 200_000));   // 「지운 것」의 때까지 100개 밖으로 밀려났다
   assert.deepEqual(await ids(min, '/list'), [unseen, old], '지운 것이 되살아났다');
   assert.ok(!server.logText().includes(`글 ${old}`), '프롬프트가 로그에 남았다');
+});
+
+test('마스터가 정해 준 계정만: 전에 만든 적이 있어도 보기까지 그 계정뿐이고, 그 계정이 서버에 없으면 까닭을 알려 준다', { timeout: 60000 }, async (t) => {
+  const { server, as } = await start(t);
+  const min = as(1, { allAccounts: true, monthlyCredits: 500 });
+  ok(await min.make('모든 계정일 때', 'main'));
+  as(1, { allAccounts: false, accounts: [tagOf(SECOND)] });
+  for (const where of ['/list', '/account', '/storyboard/list']) assertRefusal(await min('GET', where, { account: 'main' }), 'account_not_yours');
+  assert.deepEqual(ok(await min('GET', '/accounts')).items.map((item) => item.id), ['slot-2']);
+  assertRefusal(await min.make('막힌 계정', 'main'), 'account_not_yours');
+  ok(await min.make('정해 준 계정', 'slot-2'));
+  // 크레딧이 0 이 되어도 볼 수 있는 것은 정해 준 계정뿐
+  as(1, { accounts: [], onlyAccounts: [tagOf(SECOND)], monthlyCredits: 0 });
+  assertRefusal(await min('GET', '/list', { account: 'main' }), 'account_not_yours');
+  ok(await min('GET', '/list', { account: 'slot-2' }));
+  assert.deepEqual(ok(await min('GET', '/accounts')).items.map((item) => item.id), ['slot-2']);
+  assertRefusal(await min.make('크레딧 없음', 'slot-2'), 'account_none');
+  as(1, { monthlyCredits: 500, onlyAccounts: ['9'.repeat(16)], accounts: ['9'.repeat(16)] });
+  assertRefusal(await min.make('없는 계정'), 'account_gone');
+  assert.deepEqual(ok(await min('GET', '/health')).problems, ['account_gone']);
+  assert.equal(creates(server).length, 2);
 });
 
 test('한도가 있는데 값을 모르면 만들지 않는다. 한도가 없으면 모름으로 적고 만든다', { timeout: 60000 }, async (t) => {

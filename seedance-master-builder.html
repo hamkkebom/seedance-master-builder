@@ -1502,6 +1502,10 @@
   .adm-menu { position: fixed; right: auto; }
   .adm-menu small { padding: 4px 10px 8px; }
   .adm-credit { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; overflow-wrap: anywhere; }
+  .adm-accts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 8px; min-height: 36px; min-width: 190px; }
+  .adm-accts label { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; cursor: pointer; white-space: nowrap; }
+  .adm-accts input { width: 16px; height: 16px; accent-color: var(--accent); }
+  @media (max-width: 1000px) { .adm-accts label { min-height: 44px; } }
   .adm-grid td.adm-used { min-width: 130px; padding: 5px 8px; }
   .adm-used small { display: block; }
   .credit-bar { display: block; width: 100%; height: 6px; margin: 3px 0; accent-color: var(--accent); }
@@ -1513,7 +1517,7 @@
   .adm-grid td.id, .adm-grid th:first-child { position: sticky; left: 0; background: #1d2025; font-weight: 700; }
   .adm-grid td.id { z-index: 1; }
   .adm-grid th:first-child { z-index: 3; background: #23262c; }
-  .adm-grid td:has(> input), .adm-grid td:has(> select) { padding: 0; }
+  .adm-grid td:has(> input), .adm-grid td:has(> select), .adm-grid td:has(> .adm-accts) { padding: 0; }
   .adm-grid td input[type=text], .adm-grid select { width: 100%; min-width: 96px; min-height: 36px; background: transparent; border: 0; border-radius: 0; color: var(--text); padding: 0 8px; font: inherit; }
   .adm-grid select option { background: var(--panel); }
   @media (max-width: 1000px) { .adm-grid td input[type=text], .adm-grid select { font-size: 16px; min-height: 44px; } }
@@ -23187,7 +23191,8 @@ AITabs.register({
         line('오늘 쓴 크레딧', m.dailyCredits == null ? num(m.today) : `${num(m.today)} / ${num(m.dailyCredits)}`);
         if (m.resetAt) line('새로 시작하는 날', resetText(m.resetAt));
       }
-      if (none || (now.me && now.me.monthlyCredits === 0 && !Number(now.me.extraCredits))) note('아직 쓸 수 있는 크레딧이 없어요. 마스터에게 크레딧을 넣어 달라고 해 주세요.');
+      if (now.code === 'account_gone') note(now.error || '마스터가 정해 준 계정이 지금 서버에 없어요.');
+      else if (none || (now.me && now.me.monthlyCredits === 0 && !Number(now.me.extraCredits))) note('아직 쓸 수 있는 크레딧이 없어요. 마스터에게 크레딧을 넣어 달라고 해 주세요.');
       else if (!now.me) note('지금은 사용량을 볼 수 없어요. 잠시 뒤 다시 열어 주세요.');
     }
     // 로그아웃 알림은 누구였는지 지우기 전에 온다 — 판은 바로 닫고 이름은 그 뒤에 다시 쓴다
@@ -23217,7 +23222,7 @@ AITabs.register({
    · 사용자는 엑셀처럼 한 사람이 한 줄인 표다: 칸에서 바로 고치고(고친 칸은 색으로), 고친 것이 있을 때만 나오는 「변경 저장」 한 번에 바뀐 것만 보낸다.
      중지 · 비밀번호 초기화 · 마지막 로그인은 줄 끝 「⋯」 안에, 공용 비밀번호 끄기는 「설정」 탭에 있다.
      엑셀에서 복사한 칸을 붙여 넣을 수 있고, 저장하지 않은 고침은 새로고침해도 남는다
-   · 한 달 크레딧(비우면 제한 없음) + 이번 달 추가. 매달 1일 0시(한국 시각)에 새로 시작한다. 힉스필드 계정 배정은 없앴다 (2026-12-17 사용자 결정)
+   · 한 달 크레딧(비우면 제한 없음) + 이번 달 추가. 매달 1일 0시(한국 시각)에 새로 시작한다. 「쓸 계정」은 비우면 모든 계정, 고르면 그 계정만 — 번호가 아니라 꼬리표(tag)로 남긴다 (2026-12-17 사용자 결정)
    · 마스터는 한 사람뿐이고 여기서 만들거나 바꿀 수 없다
    · 서버에서 온 글자는 모두 textContent 로만 넣는다
    이 스크립트가 고장 나면 단추가 안 나올 뿐 메이커는 그대로 동작한다.
@@ -23345,12 +23350,13 @@ AITabs.register({
     /* ---------- 사용자 표 ---------- */
     const TEAMS = [['staff', '관리팀'], ['trainee', '교육생']];
     const teamName = role => (role === 'master' ? '마스터' : (TEAMS.find(t => t[0] === role) || ['', ''])[1]);
-    const BLANK = { name: '', role: 'trainee', state: 'on', daily: '', monthly: '0', extra: '0' };
+    const BLANK = { name: '', role: 'trainee', state: 'on', daily: '', monthly: '0', extra: '0', accounts: '' };   // accounts = 쓸 계정의 꼬리표를 쉼표로 이은 것 ('' = 모든 계정)
+    const tagsOf = text => text.split(',').filter(Boolean), joinTags = tags => [...new Set(tags)].sort().join(',');
     const totalOf = u => (u.monthlyCredits == null ? null : u.monthlyCredits + (Number(u.extraCredits) || 0));   // 이번 달에 쓸 수 있는 양 (null = 제한 없음)
     const waiting = u => u.active && u.password !== 'set', empty = u => u.active && totalOf(u) === 0;
     const stateText = r => (valueOf(r, 'state') === 'off' ? '⛔ 중지' : isNew(r) ? '첫 로그인 때 비밀번호를 정해요' : { waiting: '첫 로그인 전', expired: '⚠ 기한 지남 — 초기화해 주세요' }[r.user.password] || (r.user.selfSignup ? '사용 중 · 직접 가입' : '사용 중'));
     const limitText = v => (v == null ? '' : String(v));
-    const baseOf = u => ({ name: u.name, role: u.role, state: u.active ? 'on' : 'off', daily: limitText(u.dailyCredits), monthly: limitText(u.monthlyCredits), extra: String(Number(u.extraCredits) || 0) });
+    const baseOf = u => ({ name: u.name, role: u.role, state: u.active ? 'on' : 'off', daily: limitText(u.dailyCredits), monthly: limitText(u.monthlyCredits), extra: String(Number(u.extraCredits) || 0), accounts: joinTags(u.onlyAccounts || []) });
     const limitOf = text => { const t = String(text).replace(/[,\s]/g, ''); return t === '' ? null : /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
     const isNew = r => !r.user;
     // 줄 하나: user(없으면 새 사람) · base(서버의 값) · edit(고친 칸만)
@@ -23363,6 +23369,13 @@ AITabs.register({
     const countChanges = () => drafts.size + fresh.filter(touched).length;
     const badCell = (r, key) => (['daily', 'monthly', 'extra'].includes(key) && Number.isNaN(limitOf(valueOf(r, key)))) || (key === 'name' && touched(r) && !valueOf(r, key).trim());
 
+    /* 고를 수 있는 계정: 서버의 계정 + 지금 서버에 없는데 정해져 있는 계정 (조용히 지우지 않는다) */
+    function accountChoices() {
+      const now = (accounts || []).filter(a => a.tag).map(a => ({ tag: a.tag, number: String(a.number), short: `${a.number}번`, text: accountName(a.tag) }));
+      const set = [...list.users.map(u => joinTags(u.onlyAccounts || [])), ...[...drafts.values(), ...fresh.map(r => r.edit)].map(e => e.accounts || '')].flatMap(tagsOf);
+      return [...now, ...[...new Set(set)].filter(tag => !now.some(a => a.tag === tag)).map(tag => ({ tag, number: '', short: `${accounts ? '없는 계정' : '계정'} ${tag.slice(0, 4)}`, text: accounts ? '지금 서버에 없는 계정' : '정해 준 계정' }))];
+    }
+    const canPin = () => list.users.every(u => Array.isArray(u.onlyAccounts));   // 예전 중계 함수는 「쓸 계정」을 모른다 (함수를 새로 배포하는 사이) → 칸을 잠근다
     const COLS = [
       { key: 'name', text: '이름', sort: r => r.base.name },
       { key: 'role', text: '팀', sort: r => ['master', 'staff', 'trainee'].indexOf(r.base.role) },
@@ -23370,6 +23383,7 @@ AITabs.register({
       { key: 'extra', text: '이번 달 추가', num: true, hint: '0' },
       { key: 'used', text: '이번 달 사용', sort: r => (used && used.get(r.user.id)) || 0 },
       { key: 'daily', text: '하루 한도', num: true, hint: '한도 없음' },
+      { key: 'accounts', text: '쓸 계정' },
       { key: 'state', text: '상태', sort: r => stateText(r) }
     ];
     const usedText = r => (isNew(r) ? '' : used ? num(used.get(r.user.id)) : '모름');
@@ -23385,6 +23399,7 @@ AITabs.register({
       const ids = new Set(list.users.map(u => u.id));
       [...drafts.keys()].forEach(id => { if (!ids.has(id)) drafts.delete(id); });
       const people = list.users.map(user => ({ user, base: baseOf(user), edit: drafts.get(user.id) || {} }));
+      const choices = accountChoices(), accountsText = r => tagsOf(valueOf(r, 'accounts')).map(tag => (choices.find(a => a.tag === tag) || { short: tag.slice(0, 4) }).short).join(', ') || '모든 계정';
       const by = COLS.find(c => c.key === sort.key && c.sort);
       if (by) people.sort((a, b) => { const x = by.sort(a), y = by.sort(b); return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'ko')) * (sort.down ? -1 : 1); });
 
@@ -23400,8 +23415,8 @@ AITabs.register({
         b.textContent = v ? `${t} ${list.users.filter(u => u.role === v).length}` : t; b.dataset.team = v || 'all';
       });
       const search = el('input'); search.id = 'admFind'; search.type = 'search'; search.placeholder = '🔍 이름 찾기'; search.value = find; search.setAttribute('aria-label', '이름으로 찾기');
-      const sheet = button('⬇ 엑셀로 받기', 'btn ghost gap', () => saveSheet(`사용자_${new Date().toLocaleDateString('sv')}`, [['이름', '팀', '한 달 크레딧', '이번 달 추가', '이번 달 사용', '하루 한도', '상태', '이번 달 남음', '마지막 로그인'],
-        ...people.map(r => [valueOf(r, 'name'), teamName(valueOf(r, 'role')), valueOf(r, 'monthly'), valueOf(r, 'extra'), usedText(r), valueOf(r, 'daily'), stateText(r), leftText(r), lastText(r)])])); sheet.id = 'admSheet';
+      const sheet = button('⬇ 엑셀로 받기', 'btn ghost gap', () => saveSheet(`사용자_${new Date().toLocaleDateString('sv')}`, [['이름', '팀', '한 달 크레딧', '이번 달 추가', '이번 달 사용', '하루 한도', '쓸 계정', '상태', '이번 달 남음', '마지막 로그인'],
+        ...people.map(r => [valueOf(r, 'name'), teamName(valueOf(r, 'role')), valueOf(r, 'monthly'), valueOf(r, 'extra'), usedText(r), valueOf(r, 'daily'), accountsText(r), stateText(r), leftText(r), lastText(r)])])); sheet.id = 'admSheet';
       const plus = button('＋ 사람 추가', 'btn primary', () => {   // 비어 있는 새 줄이 있으면 그 줄로
         const g = grid.find(x => isNew(x.r) && !touched(x.r)) || more();
         g.tr.scrollIntoView({ block: 'nearest' }); g.cells[0].input.focus();
@@ -23443,6 +23458,22 @@ AITabs.register({
             return input;
           };
           if (c.key === 'state') cell.draw = () => { td.textContent = stateText(r); };
+          else if (c.key === 'accounts') {   // 「모든 계정」 또는 번호를 골라서. 번호를 모두 빼면 「모든 계정」으로 돌아간다
+            const set = el('div', 'adm-accts');
+            const boxes = [{ tag: '', short: '모든 계정', text: '모든 계정' }, ...choices].map(a => {
+              const input = el('input'), hit = el('label');
+              input.type = 'checkbox'; input.dataset.at = i; input.dataset.key = `accounts:${a.tag}`; input.setAttribute('aria-label', `${called} 쓸 계정 ${a.text}`);
+              input.addEventListener('change', () => {
+                const tags = tagsOf(valueOf(r, 'accounts'));
+                setValue(r, 'accounts', !a.tag ? '' : joinTags(input.checked ? [...tags, a.tag] : tags.filter(t => t !== a.tag)));
+                cell.draw(); mark();
+              });
+              hit.title = canPin() ? a.text : '서버를 새로 바꾸는 중이에요. 잠시 뒤 새로고침해 주세요.'; input.disabled = !canPin(); hit.append(input, a.short); set.appendChild(hit);
+              return { input, tag: a.tag };
+            });
+            td.appendChild(set); cell.input = boxes[0].input;
+            cell.draw = () => { const tags = tagsOf(valueOf(r, 'accounts')); boxes.forEach(b => { b.input.checked = b.tag ? tags.includes(b.tag) : !tags.length; }); };
+          }
           else if (c.key === 'used') {   // 쓴 양 / 쓸 수 있는 양 — 저장된 값으로 보여 준다
             td.className = 'adm-used';
             if (!isNew(r)) {
@@ -23537,7 +23568,8 @@ AITabs.register({
         else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target.tagName !== 'SELECT') { e.preventDefault(); move(at, e.key === 'ArrowDown' ? 1 : -1, key); }
         else if (e.key === 'Escape') {
           const g = grid[at.row];
-          if (key in g.r.edit) { e.stopPropagation(); setValue(g.r, key, g.r.base[key]); g.draw(); mark(); }
+          const own = key.split(':')[0];
+          if (own in g.r.edit) { e.stopPropagation(); setValue(g.r, own, g.r.base[own]); g.draw(); mark(); }
         }
       });
       /* 엑셀에서 복사한 여러 칸 붙여 넣기: 누른 칸부터 오른쪽 · 아래로 채운다. 모자라는 줄은 새 사람이 된다 */
@@ -23558,6 +23590,11 @@ AITabs.register({
             } else if (c.key === 'state') {
               const off = /^(⛔\s*)?중지$/.test(v);
               if (!isNew(r) && !fixed && (off || v === '사용 중')) setValue(r, 'state', off ? 'off' : 'on'); else if (v && v !== stateText(r)) skipped++;
+            } else if (c.key === 'accounts') {   // 「1번, 2번」 · 「1 2」 · 「모든 계정」. 빈칸이면 그대로 둔다
+              if (!v) return;
+              if (!canPin()) { skipped++; return; }
+              const want = /^모든\s*계정$/.test(v) ? [] : v.split(/[,·\s]+/).filter(Boolean).map(t => choices.find(a => a.number && a.number === t.replace(/번$/, '')));
+              if (want.includes(undefined)) { if (v !== accountsText(r)) skipped++; } else setValue(r, 'accounts', joinTags(want.map(a => a.tag)));
             } else if (c.key === 'used') return;   // 쓴 양은 고칠 수 없다 — 우리가 내려받은 표를 그대로 붙여 넣어도 된다
             else if (c.key === 'extra' && !list.resetAt) { if (v) skipped++; }   // 예전 중계 함수는 추가를 모른다
             else if (!v && (c.key === 'monthly' || c.key === 'extra')) return;   // 빈칸이 「제한 없음」이 되지 않게 그대로 둔다
@@ -23590,7 +23627,7 @@ AITabs.register({
           say(`저장하는 중… (${done + failed.length + 1}/${rows.length})`);
           try {
             if (isNew(r)) {
-              await users('add', { name: valueOf(r, 'name').trim(), role: valueOf(r, 'role'), dailyCredits: limitOf(valueOf(r, 'daily')), monthlyCredits: limitOf(valueOf(r, 'monthly')), extraCredits: limitOf(valueOf(r, 'extra')) || 0 });
+              await users('add', { name: valueOf(r, 'name').trim(), role: valueOf(r, 'role'), dailyCredits: limitOf(valueOf(r, 'daily')), monthlyCredits: limitOf(valueOf(r, 'monthly')), extraCredits: limitOf(valueOf(r, 'extra')) || 0, onlyAccounts: tagsOf(valueOf(r, 'accounts')) });
               if (mine !== turn) return;
               added++; fresh = fresh.filter(x => x !== r);
             } else {   // 바뀐 것만 보낸다 — 그사이 다른 곳에서 바꾼 것을 덮지 않게
@@ -23601,6 +23638,7 @@ AITabs.register({
               if ('daily' in e) change.dailyCredits = limitOf(e.daily);
               if ('monthly' in e) change.monthlyCredits = limitOf(e.monthly);
               if ('extra' in e) change.extraCredits = limitOf(e.extra) || 0;
+              if ('accounts' in e) change.onlyAccounts = tagsOf(e.accounts);
               await users('update', { id: r.user.id, ...change });
               if (mine !== turn) return;
               drafts.delete(r.user.id);
@@ -23616,7 +23654,7 @@ AITabs.register({
         if (failed.length) say(`${done}명을 저장했고 ${failed.length}명은 저장하지 못했어요 (고친 것은 그대로 남아 있어요). ${failed.join(' / ')}`, true);
         else if (status.className === 'adm-msg') say(`${done}명을 저장했어요. 다음 요청부터 바로 적용돼요.${added ? ' 새 사람은 7일 안에 이름으로 로그인해서 비밀번호를 정하면 돼요.' : ''}`);
       }
-      body.append(el('small', '', '칸을 눌러 바로 고쳐요. 이름이 로그인할 때 쓰는 이름이에요. 여러 명은 「＋ 사람 추가」를 누르고, 엑셀에서 이름 · 팀 · 한 달 크레딧 · 이번 달 추가 순서로 복사해 붙여 넣으면 돼요. 한 달 크레딧은 매달 다시 채워지고, 「이번 달 추가」는 이번 달에만 쓸 수 있어요. 둘 다 0이면 글 쓰는 AI만 써요. 음악(수노)은 이 사용량에 들어가지 않아요.'), saveBar);
+      body.append(el('small', '', '칸을 눌러 바로 고쳐요. 이름이 로그인할 때 쓰는 이름이에요. 여러 명은 「＋ 사람 추가」를 누르고, 엑셀에서 이름 · 팀 · 한 달 크레딧 · 이번 달 추가 순서로 복사해 붙여 넣으면 돼요. 한 달 크레딧은 매달 다시 채워지고, 「이번 달 추가」는 이번 달에만 쓸 수 있어요. 둘 다 0이면 글 쓰는 AI만 써요. 「쓸 계정」은 그대로 두면 모든 힉스필드 계정을 쓰고, 번호를 고르면 그 계정만 써요. 음악(수노)은 이 사용량에 들어가지 않아요.'), saveBar);
     }
     function unlock() { saving = false; body.inert = false; close.disabled = false; Object.values(TABS).forEach(t => { t.disabled = false; }); }
     function teamCard() {

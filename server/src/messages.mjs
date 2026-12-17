@@ -18,6 +18,7 @@ export const MESSAGES = Object.freeze({
   draft_other_account: { status: 409, text: '이 초안은 다른 Higgsfield 계정({account})으로 만들었어요. 그 계정을 고른 뒤 확정해 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
   // 사람별 계정: 마스터가 크레딧을 넣어 준 사람만 만든다
   account_none: { status: 403, text: '아직 쓸 수 있는 크레딧이 없어요. 마스터에게 크레딧을 넣어 달라고 해 주세요.' },
+  account_gone: { status: 403, text: '마스터가 정해 준 Higgsfield 계정이 지금 서버에 없어요. 마스터에게 「쓸 계정」을 다시 정해 달라고 해 주세요.' },
   account_not_yours: { status: 403, text: '이 Higgsfield 계정은 쓸 수 없어요. 계정이 바뀌었을 수 있으니 다시 골라 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
   account_choose: { status: 409, text: '어느 Higgsfield 계정으로 만들지 먼저 골라 주세요 (🎞 만든 영상 → 👤 내가 쓸 계정). 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
   job_not_yours: { status: 403, text: '내가 쓸 수 없는 Higgsfield 계정으로 만든 것이라 가져올 수 없어요.' },
