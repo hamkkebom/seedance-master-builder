@@ -953,7 +953,7 @@
   .tool-ask .tool-ask-btns { display: flex; flex-wrap: wrap; gap: 6px; }
   .tool-ask .tool-ask-pick { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
   .format-chip { margin-left: 6px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel2); font-size: 11px; cursor: pointer; color: inherit; white-space: nowrap; }
-  .story-mode { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 6px 0; font-size: 12px; }
+  .story-mode { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 14px 0; font-size: 12px; }
   .story-mode[hidden] { display: none; }
   .story-mode .sm-pick { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
   .story-mode .sm-pick button { padding: 5px 10px; border: 0; background: var(--panel2); color: var(--muted); font-size: 12px; cursor: pointer; white-space: nowrap; }
@@ -11473,6 +11473,7 @@ async function finalizeChatPlan(force) {
     onStart() { chatThinking = `마무리하는 중 — 장면을 ${composeLangName()}로 쓰고 규칙을 검증하고 있어요`; renderChatLog(); },
     onFinally() { chatThinking = ''; renderChatLog(); }
   });
+  if (applied && chatPlan) setAIStatus('success', '기획을 메이커에 적용했어요.');   // 진행 글이 끝난 뒤에도 남지 않게
   if (applied && chatIsMV()) { chatFinalized = true; renderChatLog(); }
   else if (applied) {
     window.dispatchEvent(new CustomEvent('seedance:finalized'));

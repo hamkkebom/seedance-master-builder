@@ -66,6 +66,7 @@ test('마무리하면 이야기 글이 프롬프트가 되고, 고르기로 샷�
   expect(text).toContain('with his free hand');
   expect(text).toContain('"고마웠어요."');
   expect(log).toContain('이야기 중심으로 썼어요');
+  expect(await page.evaluate(() => document.body.innerText)).not.toContain('어긋난 곳을 찾고 있어요');   // 끝난 뒤 진행 글이 남지 않는다
   expect(log).toContain('손이 모자라 빈손을 적었어요');
   await expect(page.locator('#storyMode')).toBeVisible();
   await page.click('#storyMode [data-mode="shots"]');
