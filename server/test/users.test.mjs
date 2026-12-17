@@ -189,7 +189,8 @@ test('Supabase 가 잠깐 안 돼도 확인해 둔 공용 통행증은 예전처
 });
 
 test('같은 요청 번호는 계정을 바꿔 와도 한 번만 만든다 (막힌 계정에서 넘어가며 두 번 쓰지 않게). 새 요청이면 다른 계정에서도 만든다', { timeout: 60000 }, async (t) => {
-  const { server, as } = await start(t);
+  const clock = createClock();
+  const { server, as } = await start(t, { clock });
   const min = as(1, { accounts: [tagOf(MAIN), tagOf(SECOND)] });
   const send = (id, request = 'same-request-0001') => min('POST', '/generate', { body: body('같은 것'), headers: { 'x-request-id': request, 'x-maker-account': id } });
   const made = ok(await send('main')).id;
@@ -204,6 +205,12 @@ test('같은 요청 번호는 계정을 바꿔 와도 한 번만 만든다 (막�
   assertRefusal(await send('main', 'lost-request-0003'), 'unknown_state');
   assertRefusal(await send('slot-2', 'lost-request-0003'), 'check_first');
   assert.equal(creates(server).length, 3);
+  clock.advance(5 * 60_000);   // 같은 계정이면 2분 뒤 다시 할 수 있지만, 다른 계정에서는 15분 동안 막는다
+  assertRefusal(await send('slot-2', 'lost-request-0003'), 'check_first');
+  assert.equal(creates(server).length, 3);
+  clock.advance(11 * 60_000);
+  assertRefusal(await send('slot-2', 'lost-request-0003'), 'unknown_state');   // 다시 시도는 했다 (가짜 서버가 늘 502 를 준다)
+  assert.equal(creates(server).length, 4);
 });
 
 test('관리 경로: 관리자의 통행증만. 공용 통행증 · 일반 사용자 · 로그인 없음은 막힌다', { timeout: 60000 }, async (t) => {

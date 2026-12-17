@@ -733,7 +733,7 @@ async function startCreate(ctx, call, plan, track) {
   // 번호 없이 본문만 같은 것은 계정마다 따로 본다 (계정을 바꿔 다시 누른 것은 다른 만들기다)
   const who = call.user ? `${call.who}@${ctx.slot.hash || ctx.slot.id}` : call.who;
   const named = call.requestId ? ctx.replay.keyFor({ who: call.who, route: plan.route, requestId: call.requestId }) : null;
-  if (!(named && ctx.replay.has(named))) {
+  if (!(named && ctx.replay.has(named, ctx.slot.id))) {
     plan.room(ctx, 0);
     if (call.user) personalRoom(ctx, call.user, 0);   // 내 한도를 이미 넘었으면 사진을 다 받고 줄을 서기 전에 알려 준다
   }
@@ -741,7 +741,7 @@ async function startCreate(ctx, call, plan, track) {
   let body = parseBody(raw);
   const key = named || ctx.replay.keyFor({ who, route: plan.route, rawBody: raw });
   raw = null;   // 큰 본문은 여기서 놓는다
-  const seen = ctx.replay.begin(key);
+  const seen = ctx.replay.begin(key, ctx.slot.id);
   if (!seen.go) {
     call.releaseBody();
     if (seen.code) throw fail(seen.code);   // 접수 중(409) · 결과를 모르는 중(409)
