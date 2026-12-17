@@ -953,6 +953,13 @@
   .tool-ask .tool-ask-btns { display: flex; flex-wrap: wrap; gap: 6px; }
   .tool-ask .tool-ask-pick { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
   .format-chip { margin-left: 6px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel2); font-size: 11px; cursor: pointer; color: inherit; white-space: nowrap; }
+  .story-mode { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 14px 0; font-size: 12px; }
+  .story-mode[hidden] { display: none; }
+  .story-mode .sm-pick { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+  .story-mode .sm-pick button { padding: 5px 10px; border: 0; background: var(--panel2); color: var(--muted); font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .story-mode .sm-pick button[aria-pressed="true"] { background: rgba(var(--ac-rgb), .16); color: var(--text); font-weight: 600; }
+  .story-mode .btn { padding: 5px 10px; font-size: 12px; }
+  .story-mode .sm-state { color: var(--muted); }
   .format-warn { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: rgba(240, 194, 75, .12); border: 1px solid var(--warn); color: var(--text); font-size: 12px; }
   .format-memo { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--panel3); font-size: 11.5px; color: var(--muted); }
   .format-memo .fm-red { color: var(--danger); font-weight: 600; }
@@ -977,6 +984,7 @@
   .tool-guide .tg-date, .tool-guide .tg-nolink, .tool-guide .tg-foot { color: var(--muted); font-size: 12px; }
   @media (max-width: 1000px) { .tool-guide .tg-tab, .tool-guide .tg-close, .tp-guide { min-height: 44px; } }
   /* 좁은 화면: 헤더의 세 칸은 감추고 프롬프트 칸의 형식 칩으로 고른다 */
+  @media (max-width: 1000px) { .story-mode .sm-pick button, .story-mode .btn { min-height: 44px; } }
   @media (max-width: 1000px) { .tool-picker { display: none; } .tool-ask { top: auto; bottom: 96px; left: 12px; right: 12px; max-width: none; } .format-chip, .tool-ask button { min-height: 44px; } }
   .header-actions .btn { padding: 6px 11px; font-size: 12px; text-decoration: none; }
 
@@ -6068,7 +6076,7 @@ const CN_KO_MAP = [
 ];
 function translateToKorean(cn) {
   /* 영어 Happy Wan 글: 키가 없을 때는 줄 머리만 우리말로 (문장은 번역기가 옮긴다) */
-  if (promptIsEnglish(cn)) return cn.replace(/^Overview: /m, '개요: ').replace(/^Reference Mapping$/m, '참조 소재 연결').replace(/^Overall Setup$/m, '전체 설정').replace(/^Shots$/m, '샷 설계')
+  if (promptIsEnglish(cn)) return cn.replace(/^Overview: /m, '개요: ').replace(/^Reference Mapping$/m, '참조 소재 연결').replace(/^Overall Setup$/m, '전체 설정').replace(/^Shots$/m, '샷 설계').replace(/^Story$/m, '이야기')
     .replace(/^Scene: /m, '장소: ').replace(/^Subject: /m, '주체: ').replace(/^Aesthetics: /m, '미학: ').replace(/^Global controls: /m, '전체 통제: ').replace(/^Shot (\d+) \(/gm, '컷 $1 (');
   /* Happy Wan 형식의 줄 머리 (Seedance 글에는 이런 줄 머리가 없어 Seedance 보기는 그대로) */
   let out = cn.replace(/镜头 (\d+)（/g, '컷 $1（')
@@ -6446,6 +6454,9 @@ function writeForTool(toolId, seedanceText) {
     const result = fn(lastPromptFacts);
     const text = typeof result === 'string' ? result : result && result.text;
     if (!text || !String(text).trim()) throw new Error('빈 글이 나왔어요');
+    /* 이야기 중심 글 (독립 스크립트) — 지금 재료로 쓴 것이 있을 때만. 없거나 고장 나면 샷마다 쓴 글 */
+    const story = (() => { try { return window.SeedanceStory ? window.SeedanceStory.pick(lastPromptFacts, String(text), (result && Array.isArray(result.notes)) ? result.notes : []) : null; } catch (error) { return null; } })();
+    if (story) return { text: story.text, tool: tool.id, warn: '', notes: sharedNotes().concat(story.notes) };
     return { text: String(text), tool: tool.id, warn: '', notes: sharedNotes().concat((result && Array.isArray(result.notes)) ? result.notes : []) };
   } catch (error) {
     if (!(error && (error.unsupported || error.notYet))) console.warn('[Happy Wan 쓰기] Seedance 형식으로 보입니다:', error && error.message);
@@ -6459,6 +6470,7 @@ function writeForTool(toolId, seedanceText) {
 }
 /* 프롬프트 칸 머리의 형식 칩 · 경고 띠 · 형식 메모 — 지금 보이는 글이 어느 도구 형식인지 늘 보인다 */
 function renderFormatState(written, wantedTool) {
+  try { if (window.SeedanceStory) window.SeedanceStory.sync(); } catch (error) { /* 고르기는 덤 */ }
   const chip = document.getElementById('formatChip');
   const tool = toolSpec(written.tool);
   if (chip) {
@@ -9240,7 +9252,7 @@ try {
   window.PromptWriters.register('happy_wan', write);
   /* 본체는 이 조각보다 먼저 한 번 그린다 — Happy Wan 이 골라져 있으면 이제 제 형식으로 다시 그린다 */
   if (typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan' && typeof renderPrompt === 'function') renderPrompt();
-  window.SeedanceHappyWan = { glossCache, subCache, write, glossTexts, missingGloss: text => missingIn(text).length, missingSub: text => String(text || '').includes(SUB_SLOT) || String(text || '').includes(SUB_SLOT_EN) };
+  window.SeedanceHappyWan = { glossCache, subCache, write, glossTexts, withGloss, fillSubs, missingGloss: text => missingIn(text).length, missingSub: text => String(text || '').includes(SUB_SLOT) || String(text || '').includes(SUB_SLOT_EN) };
 } catch (error) { console.warn('[Happy Wan 쓰기] 쓰기 조각을 준비하지 못했어요 — Seedance 글로 보입니다:', error && error.name); }
 })();
 </script>
@@ -9549,6 +9561,234 @@ try {
 } catch (error) { console.warn('[기획 대조] 준비하지 못했어요 — 처음 쓴 글을 그대로 씁니다:', error && error.name); }
 })();
 </script>
+<!-- ===== ✨ 이야기 중심 글 — 독립 스크립트 (여기서 오류가 나거나 AI 가 답하지 못하면 예전처럼 샷마다 쓴 글을 보인다) ===== -->
+<script>
+(() => {
+/* 카메라 · 컷 · 초를 적지 않고, 일어나는 일과 물건의 상태 · 빛 · 소리를 잘 써서 영상 AI 에게 맡긴다.
+   근거: 같은 이야기를 두 방식으로 만든 영상을 보고 사용자가 고름 (2026-12-18 — 카메라와 초를 자세히 적은 쪽은 중요한 행동을 빠뜨리고 컷이 튀었다).
+   · 본체가 쓰던 글(샷마다)은 그대로 만든다. 그 글의 재료(lastPromptFacts)를 열쇠로 이야기 글을 따로 기억해 두고, 고른 방식에 따라 보여 준다.
+     칸을 고치면 재료가 달라져 열쇠가 맞지 않으므로 옛 이야기 글이 새 기획에 붙는 일은 없다 — 다시 쓰라고 알린다
+   · 글머리(Overview · Reference Mapping · Overall Setup)는 같게 둔다 — 참조 붙이기 · 앞 편 잇기 · 언어 알아보기가 그 머리를 읽는다
+   · 노래 편은 쓰지 않는다 (가사와 컷이 노래의 초에 맞아야 한다) */
+try {
+  const MODE_KEY = 'seedance.storyMode', TEXT_KEY = 'seedance.storyTexts', KEEP = 120, TEXT_MAX = 25000;
+  const WRITE = [
+    'You write the final prompt for a video model, in natural English. Input (JSON): says = what the user said, in order; plan = the plan agreed with them; part = which part of the film this is and its length in seconds; previous = the finished prompt of the part before, if any; draft = a text a program filled in from the plan. The user is the highest authority, then the plan. From the draft take names, looks, voices, references, lines and sound; its shots, seconds, camera and cuts are only filler.',
+    'The camera, the shot division, the cuts and the timing belong to the video model. Write no seconds, shot numbers, shot sizes, angles, lenses, camera positions, camera moves or transitions, except what the user asked for in their own words; keep such a wish, at the place in the story where it belongs.',
+    'Your craft goes into the story and its world, in this order: who, where and what happens; then bodies and what they do; then things and their state; then light and picture; then sound, once the picture stands.',
+    '- Tell every event in the order it happens, as flowing paragraphs, one to a stretch of story: its cause, what the body does and with which hand, how heavy or hard it is, what it does to the things around it, and the result that can be seen. The moment the film exists for, and the ending, get the most words. Link the passages so that no step the viewer needs is skipped: someone who enters comes through the door they open.',
+    '- When a small change carries the story, such as something going out, breaking or opening, give it its own sentences, as an event that is waited for and seen to the end; from then on speak of the thing in its new state. What is damaged stays damaged until someone mends it.',
+    '- Say plainly what the model would otherwise choose by itself: the origin, age, face, hair and clothes of people (as the plan has them; with nothing said, Koreans), the form and number of important things, the place, the season and the hour, whether the weather is over or going on, who has left and who is still there. In a crowd each person moves in their own way.',
+    '- Feeling shows in gaze, breath, hands and waiting, not in names of feelings.',
+    '- Sound goes with its event: what is heard and what falls silent, and when the music enters, stops and returns. For a quiet passage name the few sounds that are heard there and say that no music plays.',
+    '- The amount of story fits the length; nothing is added to the plot, and no one speaks beyond the given lines. Korean often has one word for several things (불 is a lamp, a lit window or flames; 눈 is an eye or snow; 배 is a ship, a pear or a belly): settle from the cause, the place and what follows which one the user means, then use one unmistakable English word for it everywhere, in the setting, the light and the sound as well.',
+    '- Every spoken line stands once, at its place in the story, in the form the draft uses: Name (language) [how it is said]: "the line, letter for letter". Words that must be readable on screen stay in the original script in quotation marks; a subtitle the draft puts after a line stays right after that line, in the same form. Forbid only what the user or the plan forbids.',
+    '- The program adds the list of reference files by itself: write no such list and no @ marks. Call each person and thing by its name.',
+    '- If there is a previous part: describe the same people, places and things in the same words, begin exactly where that part ended, and do not tell its events again.',
+    'Output plain text only, with these headings, each at the start of a line:',
+    'Overview: one sentence: the kind of film, the central event, the tone.',
+    'Overall Setup',
+    'Scene: the place and its layout, the time, the weather, its light.',
+    'Subject: each person, creature and important thing as "Name: looks, clothes, bearing, voice". One after another, on one line.',
+    'Aesthetics: medium and style, palette, light, surfaces.',
+    'Global controls: sound, music and what the plan forbids; then hand the camera over in two to four sentences: ask the model to choose the camera work, the cuts and the pacing to suit each moment; give the temper of the filming as one picture that fits this very story (who is watching, and how); name the one or two moments it must stay with until they are complete; ask that an action runs through unbroken and that a changed view is plainly a new view.',
+    'Story',
+    'the paragraphs.'
+  ].join('\n');
+  const REVIEW = [
+    'You are the last reader of a finished video prompt before it goes to the video model. Input (JSON): says, plan, part, prompt. The user is the highest authority, then the plan. The camera, shots, cuts and timing are left to the model on purpose: never add any. Find only what would go wrong on screen or in the sound, and correct those sentences.',
+    '1. Every event, person, object, condition of time and weather, line and sound cue of this part: which sentence brings it about, and could another sentence make the model show something else? Go back to the Korean words of says one by one: where a word can mean several things, does the prompt show the one that the cause and the place call for, in every section? If the wrong one was taken, correct every passage that carries it.',
+    '2. Follow each body and each thing through the story: can this creature do this with the limbs it has, is each step there that the viewer needs, does each thing keep its state after a change, does each person come and go by a way that is shown?',
+    '3. Is the change the story hangs on told as an event of its own, so that it cannot be missed? Does the ending have room?',
+    '4. Are people, places and things described so that they stay the same from beginning to end?',
+    'Each edit replaces one exact passage, copied letter for letter from the prompt and occurring once. Keep what is right, change nothing for taste, add no events, leave headings, @ references and spoken lines untouched.',
+    'Answer with one json object: {"edits":[{"find":"","replace":"","why":"고친 까닭을 한국어 한 문장으로"}]}'
+  ].join('\n');
+
+  const doc = id => document.getElementById(id);
+  let mode = 'story';
+  try { if (localStorage.getItem(MODE_KEY) === 'shots') mode = 'shots'; } catch (error) { /* 저장소 없음 — 이번 화면에서만 */ }
+  let texts = [];
+  try { const saved = JSON.parse(localStorage.getItem(TEXT_KEY) || '[]'); if (Array.isArray(saved)) texts = saved.filter(row => row && typeof row.k === 'string' && typeof row.t === 'string').slice(-KEEP); } catch (error) { /* 깨졌으면 새로 시작 */ }
+  const keep = () => { while (texts.length > 1 && texts.reduce((sum, row) => sum + row.t.length, 0) > 1000000) texts.shift();   // 대화 저장 자리를 먹지 않게
+    while (texts.length) { try { localStorage.setItem(TEXT_KEY, JSON.stringify(texts)); return; } catch (error) { if (texts.length === 1) return; texts.shift(); } } };
+
+  const supported = facts => !!facts && !facts.song && (facts.task === 't2v' || facts.task === 'r2v');
+  const english = () => { try { return composeLang() === 'en'; } catch (error) { return false; } };
+  const active = () => mode === 'story' && english();
+  /* 재료 전체가 열쇠 — 한 글자만 달라져도 다른 글이다 */
+  function keyOf(facts) {
+    const text = JSON.stringify(facts);
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return `${text.length}-${(4294967296 * (2097151 & b) + (a >>> 0)).toString(36)}`;
+  }
+  const find = facts => { const k = keyOf(facts); return texts.find(row => row.k === k) || null; };
+  /* 다음에 들어오는 사람에게 앞사람의 글이 보이지 않게 (대화도 같은 때 비워진다) */
+  window.addEventListener('seedance:logout', () => { texts = []; try { localStorage.removeItem(TEXT_KEY); } catch (error) { /* 저장소 없음 */ } });
+  const pending = text => { try { return subtitlePending(text); } catch (error) { return false; } };   // 번역 자막을 아직 못 받은 글
+
+  /* 본체가 글을 고를 때 부른다: 이야기 글이 있으면 그것, 없으면 null (샷마다 쓴 글 그대로) */
+  function pick(facts, base, notes) {
+    if (!active() || !supported(facts) || pending(base)) return null;
+    const row = find(facts);
+    return row && /^Overall Setup$/m.test(row.t) ? { text: gloss(graft(row.t, base)), notes: ['형식 메모 — 이야기 중심 글이에요. 카메라와 컷, 빠르기는 영상 AI가 정해요.'].concat(notes || []) } : null;
+  }
+  /* 참조 묶음(그림 · 참고 영상 · 앞 편 이음 줄)은 늘 지금 바탕 글의 것을 글자 그대로 — 글을 쓴 뒤 영상을 붙이거나 빼도 맞는다 */
+  const mapping = text => { const rows = String(text).split('\n'), from = rows.indexOf('Reference Mapping'), to = rows.indexOf('Overall Setup'); return from >= 0 && to > from ? rows.slice(from, to) : []; };
+  function graft(text, base) {
+    const old = mapping(text), rows = text.split('\n');
+    if (old.length) rows.splice(rows.indexOf('Reference Mapping'), old.length);
+    rows.splice(Math.max(0, rows.indexOf('Overall Setup')), 0, ...mapping(base));
+    return rows.join('\n');
+  }
+  /* 대사 뜻풀이는 나중에 도착한다 — 보일 때마다 지금 아는 것을 붙인다 */
+  const gloss = text => { try { return window.SeedanceHappyWan.withGloss(text); } catch (error) { return text; } };
+
+  const spoken = text => Array.from(String(text).matchAll(/\)\s*(?:\[[^\]\n]*\])?\s*:\s*"([^"\n]+)"/g), m => m[1].trim());
+  const count = (text, piece) => text.split(piece).length - 1;
+  /* 글이 지켜야 할 것을 코드로 본다 (AI 의 말만 믿지 않는다) */
+  function faults(text, base, facts) {
+    const out = [];
+    if (!/^Overview: \S/m.test(text)) out.push('The text must begin with the line "Overview: …".');
+    if (!/^Overall Setup$/m.test(text) || !/^Story$/m.test(text)) out.push('The headings "Overall Setup" and "Story" must each stand alone on a line.');
+    const lines = spoken(base);
+    Array.from(new Set(lines)).forEach(line => {
+      const need = lines.filter(item => item === line).length, got = spoken(text).filter(item => item === line).length;
+      if (got !== need) out.push(`The spoken line "${line}" must stand exactly ${need} time(s) in the form Name (language) [delivery]: "line"; it stands ${got} time(s).`);
+    });
+    spoken(text).filter(line => !lines.includes(line)).forEach(line => out.push(`"${line}" is not one of the given lines; remove it.`));
+    const body = text.split('\n').filter(row => !mapping(text).includes(row)).join('\n');
+    if (/@(?:Image|Video|Audio)\d/.test(body)) out.push('Write no @ marks; the program adds the references.');
+    /* 화면에 보일 글자: 정해 둔 문구와 번역 자막은 글자 그대로 */
+    const shown = Array.from(base.matchAll(/Subtitle at the bottom of the screen: "([^"\n]+)"/g), m => m[1]), word = String((facts && facts.textWord) || '').trim();
+    if (word && base.includes(word)) shown.push(word);
+    Array.from(new Set(shown)).forEach(piece => { if (!text.includes(piece)) out.push(`The words on screen "${piece}" are missing; keep them letter for letter.`); });
+    if (/^Shot \d+/m.test(body) || /\b\d+(?:\.\d+)?\s?(?:–|-|to)\s?\d+(?:\.\d+)?\s?sec(?:ond)?s?\b|\b\d+\.\d+\s?s\b|\(\d+:\d\d/.test(body)) out.push('Take out shot numbers and times in seconds.');
+    if (text.length > TEXT_MAX) out.push(`The text is ${text.length} characters long; the limit is ${TEXT_MAX}.`);
+    return out;
+  }
+  const clean = text => String(text || '').trim().replace(/^```\w*\n/, '').replace(/\n```$/, '').replace(/[“”]/g, '"').trim();
+
+  async function call(credentials, system, input, json) {
+    const messages = [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(input) }];
+    return callDeepSeek(credentials.apiKey, credentials.model, messages, json ? { effort: 'high' } : { effort: 'high', json: false });
+  }
+
+  /* job: { credentials, says, plan, part:{n,of,seconds}, previous, note, alive } — 지금 메이커에 떠 있는 재료로 쓴다.
+     돌려주는 것: { text, fixed:[까닭], error } — 던지지 않는다. 실패하면 샷마다 쓴 글이 그대로 남는다 */
+  async function write(job) {
+    const report = { text: '', fixed: [], error: '' };
+    const note = text => { try { if (job.note) job.note(text); } catch (error) { /* 진행 글은 덤 */ } };
+    const facts = lastPromptFacts, key = facts ? keyOf(facts) : '';
+    /* 쓰는 사이 칸 · 도구 · 방식이 바뀌면 그만둔다 — 옛 재료로 쓴 글이 새 기획의 글인 척하지 않게 */
+    const alive = () => (!job.alive || job.alive()) && active() && !!lastPromptFacts && keyOf(lastPromptFacts) === key;
+    const gone = () => { if (alive()) return false; report.text = ''; report.error = '쓰는 사이 기획이나 도구가 바뀌었어요'; return true; };
+    try {
+      if (!english() || !supported(facts)) { report.error = '이 작업은 이야기 중심으로 쓰지 않아요'; return report; }
+      const made = window.PromptWriters.get('happy_wan')(facts);
+      let base = String(typeof made === 'string' ? made : made.text);
+      /* 번역 자막은 그린 뒤에 따로 받아 온다 — 있어야 하면 먼저 받는다 */
+      if (pending(base)) { note('번역 자막을 받고 있어요'); const got = await window.SeedanceHappyWan.fillSubs([base]); if (got && got[0]) base = got[0]; }
+      if (gone()) return report;
+      if (pending(base)) { report.error = '번역 자막을 아직 받지 못했어요'; return report; }
+      const input = { says: job.says || [], plan: job.plan || null, part: job.part, ...(job.previous ? { previous: job.previous } : {}), draft: base };
+      note('이야기 중심으로 글을 쓰고 있어요');
+      let text = clean(await call(job.credentials, WRITE, input)), wrong = faults(text, base, facts);
+      if (wrong.length && alive()) {
+        note('빠진 것이 있어 다시 쓰고 있어요');
+        const again = clean(await call(job.credentials, WRITE, { ...input, yourText: text, mustFix: wrong }));
+        const left = faults(again, base, facts);
+        if (left.length <= wrong.length) { text = again; wrong = left; }
+      }
+      if (wrong.length) { console.warn('[이야기 중심 글] 지켜야 할 것을 못 지켰어요:', wrong); report.error = 'AI가 대사나 형식을 지키지 못했어요'; return report; }
+      if (gone()) return report;
+      note('이야기를 따라가며 어긋난 곳을 찾고 있어요');
+      try {
+        const answer = parseAIJson(String(await call(job.credentials, REVIEW, { says: input.says, plan: input.plan, part: input.part, prompt: text }, true) || '')).value;
+        (Array.isArray(answer && answer.edits) ? answer.edits : []).forEach(edit => {
+          if (!edit || typeof edit.find !== 'string' || typeof edit.replace !== 'string' || !edit.find.trim() || count(text, edit.find) !== 1) return;
+          const next = text.replace(edit.find, () => edit.replace.replace(/[“”]/g, '"'));
+          if (faults(next, base, facts).length) return;   // 대사 · 참조 · 머리를 건드린 고침은 받지 않는다
+          text = next; report.fixed.push(String(edit.why || '').trim().slice(0, 160));
+        });
+      } catch (error) { report.unchecked = true; console.warn('[이야기 중심 글] 확인을 못 했어요:', error && error.name); }
+      if (gone()) return report;
+      text = graft(text, 'Overall Setup');   // 혹시 쓴 참조 묶음은 버린다 — 보일 때 바탕 글의 것을 끼운다
+      texts = texts.filter(row => row.k !== key).concat({ k: key, t: text }).slice(-KEEP);
+      keep();
+      report.text = text;
+    } catch (error) {
+      console.warn('[이야기 중심 글] 쓰지 못했어요:', error && error.name);
+      report.error = error && error.status === 402 ? 'AI 사용료가 부족해요' : 'AI가 답하지 못했어요';
+    }
+    return report;
+  }
+
+  /* 대화에 적을 글 */
+  function lines(report) {
+    if (!report) return [];
+    if (!(report.ok || report.text)) return [`· 이야기 중심으로 쓰지 못해 샷마다 쓴 글을 두었어요 (${report.error || '멈췄어요'}). 프롬프트 칸의 「✨ 이야기로 쓰기」로 다시 할 수 있어요.`];
+    const why = report.fixed.filter(Boolean);
+    return ['· 이야기 중심으로 썼어요 — 카메라와 컷, 빠르기는 영상 AI가 정해요. 프롬프트 칸의 「샷마다」를 누르면 예전 방식 글과 견줘 볼 수 있어요.',
+      ...(report.unchecked ? ['  ⚠ 마지막 확인은 AI가 답하지 못해 건너뛰었어요.'] : []),
+      ...why.slice(0, 4).map(text => `  ✓ ${text}`), ...(why.length > 4 ? [`  ✓ 그 밖에 ${why.length - 4}곳`] : [])];
+  }
+
+  /* ---- 프롬프트 칸의 고르기 ---- */
+  let busy = false;
+  const box = document.createElement('div');
+  box.className = 'story-mode'; box.id = 'storyMode'; box.hidden = true;
+  box.innerHTML = '<div class="sm-pick" role="group" aria-label="글 쓰는 방식"><button type="button" data-mode="story" title="무슨 일이 일어나는지를 자세히 쓰고, 카메라와 컷은 영상 AI에게 맡겨요">✨ 이야기 중심</button><button type="button" data-mode="shots" title="샷마다 시간과 카메라를 적어요 (예전 방식)">🎬 샷마다</button></div><button type="button" class="btn ghost" id="storyWriteBtn" hidden>✨ 이야기로 쓰기</button><span class="sm-state" role="status"></span>';
+  const head = document.querySelector('#outCol .out-head');
+  if (head) head.after(box);
+  const writeBtn = box.querySelector('#storyWriteBtn'), state = box.querySelector('.sm-state');
+  let said = '';
+  function sync() {
+    const facts = typeof lastPromptFacts === 'undefined' ? null : lastPromptFacts;
+    box.hidden = !english() || !supported(facts);
+    if (box.hidden) return;
+    box.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
+    const has = !!find(facts), ready = !!(facts.event && facts.subject) || (facts.cuts || []).some(cut => cut && cut.scene && !/^</.test(cut.scene));
+    writeBtn.hidden = mode !== 'story' || has || !ready;
+    writeBtn.disabled = busy;
+    const now = busy ? said : mode === 'story' && !has && ready ? '지금은 샷마다 쓴 글이에요' : mode === 'shots' && has && ready ? '견주어 보는 글이에요 — 기획과 맞춰 보지는 않았어요' : '';
+    if (state.textContent !== now) state.textContent = now;   // 같은 말을 화면 낭독기가 되풀이하지 않게
+  }
+  box.addEventListener('click', event => {
+    const button = event.target.closest('#storyMode button[data-mode]');   // 바깥 상자에도 data-mode 가 있다 — 이 고르기의 단추만
+    if (!button || button.dataset.mode === mode) return;
+    mode = button.dataset.mode;
+    try { localStorage.setItem(MODE_KEY, mode); } catch (error) { /* 이번 화면에서만 */ }
+    renderPrompt();
+    window.dispatchEvent(new CustomEvent('seedance:story-mode', { detail: { mode } }));   // 마무리한 편도 같은 방식으로
+  });
+  writeBtn.addEventListener('click', async () => {
+    if (busy || (window.AITabs && AITabs.isBusy && AITabs.isBusy())) return;
+    const credentials = readDeepSeekCredentials();
+    if (!credentials) return;
+    const brief = (typeof window.SeedancePlanBrief === 'function' && window.SeedancePlanBrief()) || {}, facts = lastPromptFacts;
+    busy = true; said = '글을 쓰고 있어요…'; sync();
+    const report = await write({
+      credentials, says: brief.says, plan: brief.plan, previous: brief.previous,
+      part: { n: facts.partInfo ? facts.partInfo.part : 1, of: facts.partInfo ? facts.partInfo.parts : 1, seconds: facts.seconds },
+      note: text => { said = `${text}…`; sync(); }
+    });
+    busy = false;
+    const focused = document.activeElement === writeBtn || document.activeElement === document.body;
+    renderPrompt();
+    if (focused && writeBtn.hidden) box.querySelector('[data-mode="story"]').focus({ preventScroll: true });   // 단추가 사라져도 초점이 길을 잃지 않게
+    if (report.text) { if (typeof brief.done === 'function') brief.done(); showToast('✨ 이야기 중심으로 썼어요'); }
+    else { sync(); showToast(`이야기 중심으로 쓰지 못했어요 — ${report.error || '기획이 바뀌어 멈췄어요'}`, true); }
+  });
+
+  window.SeedanceStory = Object.freeze({ active, pick, sync, write, lines, supported, mode: () => mode });
+  if (typeof renderPrompt === 'function') renderPrompt();
+} catch (error) { console.warn('[이야기 중심 글] 준비하지 못했어요 — 샷마다 쓴 글을 씁니다:', error && error.name); }
+})();
+</script>
 <!-- ===== AI 컴포저 탭: 💬 자유대화로 기획하기 — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
 <script>
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다 (다른 스크립트와 이름이 겹쳐도 안전)
@@ -9572,6 +9812,7 @@ const CHAT_SYSTEM_RULES = [
   '[남은 질문] plan.open에는 아직 물어봐야 할 것을 중요한 순서로 최대 5개, 각 25자 이내로 적는다. 이번 답에서 묻는 질문이 맨 앞이다. 더 물을 것이 없으면 빈 배열. 사용자가 이미 답한 항목, 그리고 사용자가 "알아서·어울리게·채워서 해 줘"처럼 맡긴 항목은 plan.open에서 반드시 지운다(맡긴 것은 네가 정해서 plan에 채운다). 같은 질문을 두 번 묻지 않는다.',
   '[메이커 축] 아래 "축 메뉴"가 메이커에 실제로 있는 선택지 전부다. 사용자에게는 축 ID나 옵션 키를 말하지 말고 라벨의 뜻을 쉬운 말로 제안한다. plan.axes에는 반드시 메뉴에 있는 축 ID와 옵션 키만 쓴다. single 축은 키 1개, multi 축은 여러 개. 대화에서 정해졌거나 네가 제안해 사용자가 받아들인 것만 넣는다. "필수" 축은 기획에 어울리는 값으로 정한다 — 어울리는 선택지가 없으면(예: 감정이 없는 영상의 감정 축) 억지로 고르지 않고 비워 둔다. "작업 전용"·"조건" 표시가 있는 축은 그 조건이 맞을 때만 고른다.',
   '[길이와 컷] 한 편 길이의 한계와 편 나누기는 아래 [영상 도구]를 따른다. plan.duration에는 보기 10s·15s·20s·30s·auto 중 하나를 적는다 — 보기에 없는 초(예: 25초)를 원하면 가장 가까운 보기를 적고, 메이커 길이의 「직접 입력」으로 그 초를 고를 수 있다고 알린다. 컷 수와 컷 길이는 사용자가 정하면 그대로 따르고(도구 한계 안에서), 정하지 않았으면 기본안으로 짠다: 10s=3컷, 15s=4컷, 20s=5컷, 30s=6컷, auto=4컷(영상 편집 작업은 4컷), 컷 길이는 고르게. 마무리 구성은 카드의 컷 수(1~15컷, 한 컷 1초 이상)와 컷마다 정한 길이를 따른다. 컷은 plan.cuts에 순서대로 넣는다. 첫 컷은 시선을 잡는 훅을 기본으로 한다. 실제 나눔은 [컨텍스트]의 "편 나누기"를 따른다. 30초 넘는 편은 기본 5초에 1컷꼴이다(35초=7컷, 40초=8컷, 45초=9컷 — 30초=6컷과 같은 빠르기). 31초 이상이면 plan.duration을 빈 문자열로 두고 plan.total에 전체 초(31~360)를 숫자로 적는다. 컷 수는 편마다 그 편의 길이로 정해진다: [컨텍스트]의 "편 나누기"에 적힌 총 컷 수만큼 1편의 컷부터 순서대로 plan.cuts에 넣는다. 사용자에게는 "1편·2편"으로 말한다.',
+  '[길이 권하기] 사용자가 길이를 말했으면 그대로 따른다. 이야기가 그 길이에 넘치면 마음대로 줄이지 말고, 무엇을 빼야 들어가는지와 몇 초면 다 들어가는지를 먼저 알린다. 길이를 말하지 않았으면 이야기의 토막마다 화면에 필요한 초를 어림해 더한다 — 처음 보는 장소와 여러 사람이 나오는 장면은 넉넉히, 대사는 말하는 시간에 앞뒤의 숨과 반응까지, 중요한 행동은 시작·순간·결과까지, 가장 센 감정은 길게, 끝에는 여운. 그 합에 맞는 길이 하나를 까닭과 함께 권하고, 더 짧은 길이와 더 긴 길이에서는 무엇이 빠지거나 넉넉해지는지 한 줄씩 덧붙인다(suggestions에 그 길이들을 넣는다). 한 번에 만들 수 있는 한계까지 일부러 채우지 않는다. 초안은 권한 길이로 내고, 정하는 것은 사용자다.',
   '{{영상 도구}}',
   '[컷 규칙] 한 컷에 카메라 움직임은 하나만. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko + ' '; } catch (e) { return ''; } })() + '컷마다 보이는 동작이 달라야 한다(장소는 같아도 된다). 컷의 scene에는 화면에 실제로 보이는 것만 쓴다: 누가, 어떤 동작을, 어디를 보며, 어떤 소품으로. "분위기가 고조된다" 같은 추상적인 말이나 줄거리 요약은 쓰지 않는다. 주체는 모든 컷에서 같은 말로 부른다. 주체의 겉모습(종류나 나이·성별, 색, 옷·소품, 눈에 띄는 특징)은 초안에서 한 번 정해 plan.subject에 함께 적는다. 컷의 scene에는 카메라 움직임을 쓰지 않고 camera 칸에만 쓴다. 한 컷에는 주된 동작을 하나만 넣는다. 인물이나 동물이 직접 말하는 컷은 말하는 이의 얼굴과 입이 화면에 보이게 짠다. 눈에 맺히는 빛·반사·반짝임은 사용자가 원한 연출이 아니면 적지 않는다(눈이 발광하는 영상이 나온다). 빛은 얼굴·털·윤곽에 닿는 것으로 적는다. 컷은 촬영 대본처럼 순서대로 짠다: 컷마다 light에 그 컷의 조명과 질감(빛이 어디서 어떤 색으로 드는지, 앞 컷에서 바뀌면 어떻게 바뀌는지)을, sound에 그 컷에서 실제로 나는 효과음(어떤 동작에서 나는 소리인지)을 적는다. "고급스럽게", "영화처럼", "하이퍼리얼" 같은 추상적인 채움말은 쓰지 않고 보이는 것과 들리는 것으로 풀어 쓴다. 대사는 사용자가 정한 언어로 쓴다(정하지 않았으면 한국어). 사용자가 정한 대사는 기본적으로 그대로 둔다. 분량 기준은 컷 길이 1초당 한글 4자 정도다(3초 컷 12자, 4초 컷 16자, 5초 컷 20자). 실제 생성 시험에서 이보다 많으면 말이 급하고 어색해졌다. 30초 영상 전체로는 120자 안팎이 한계다. 사용자가 준 대본이 이 기준을 넘으면 초안을 내기 전에 먼저 알리고, 대사를 고치지 않는 방법부터 제안한다: 영상을 두 편으로 나누기, 길이 늘리기. 넘는 컷이 있으면 먼저 문장을 통째로 옆 컷으로 옮기는 안을 낸다. 그래도 넘치고, 고쳐도 어색해지지 않는 경우에만 다듬는다: 말투·추임새·끝맺음·핵심 단어·반전 문장은 살리고 겹치는 말만 덜어 낸다. 다듬은 문장은 반드시 "원래 → 수정"으로 나란히 보여 주고 사용자가 좋다고 한 뒤에만 plan에 넣는다. 뚝뚝 끊기는 전보체나 뜻이 바뀌는 축약은 하지 않는다. 자연스럽게 다듬을 수 없으면 손대지 말고 영상 길이를 늘리거나 그대로 두자고 한다. 화면 글자·자막은 사용자가 원할 때만 넣는다. 해상도 같은 생성 파라미터와 최종 프롬프트 문장은 다루지 않는다. 최종 프롬프트는 메이커가 규칙대로 만든다.',
   '[노래 영상] [컨텍스트]에 "붙일 노래"가 있으면 이미 완성된 노래에 맞춰 만드는 뮤직비디오다. 노래를 새로 만들거나 고치지 않는다. 길이는 노래에서 쓸 구간으로 정한다(노래 전체인지 일부인지 사용자에게 묻는다). 노래의 몇 초부터 쓰는지 plan.songStart에 초로 적는다(처음부터면 0). 컷마다 그 컷 동안 나오는 가사를 cuts[].lyric에 가사 원문 그대로 적고, 그 컷이 노래의 어느 부분인지 cuts[].section에 전주·절·후렴·간주·후주 중 하나로 적는다. 가사는 붙여 준 줄을 적힌 순서대로 한 번씩만 쓴다: 가사에 없는 반복(2절·후렴 반복)을 지어 붙이지 않고, 한 번 적힌 줄을 두 컷에 다시 쓰지 않는다(가사에 두 번 적힌 후렴 줄은 두 번째 후렴 자리에서 다시 쓴다). 컷이 가사 줄보다 많으면 남는 컷은 전주·간주·후주 컷(lyric은 빈 문자열)으로 두거나, 긴 줄 하나를 이어지는 두 컷이 나눠 가진다. 가사에 시간이 없으면 [전주 약 4초 → 절 → 후렴 → 후주 약 5초]로 어림하고, 초안의 reply에 어림한 시간표를 한 줄로 보여 주며 실제 노래와 어긋날 수 있다고 알린다. 사용자가 정하지 않았으면 후주 컷은 한 컷까지, 가사 없는 컷(전주·간주·후주)은 전체 컷의 4분의 1 이하를 기본으로 한다 — 넘으면 남는 시간을 후주로 늘리기보다 긴 가사 줄 하나를 이어지는 두 컷이 나눠 가진다. 편 길이는 [컨텍스트]의 "편 나누기"에 적힌 초 그대로 만들어진다(26초 편도 26초로 만든다). 노래가 끝난 뒤에 오는 컷이나 무음 여운을 두지 않는다. 대사·내레이션이 없으면 lang은 none이다(노래는 대사가 아니다). 노래가 곧 음악이므로 음악 장르 축은 고르지 않는다. 노래 영상도 이야기다. 가사 한 줄에 그림 하나를 붙이기 전에 노래 전체를 꿰는 사건 하나(누가 무엇을 하다가 후렴에서 무엇이 드러나거나 바뀌는지)를 먼저 세운다. 아래 구성은 사용자가 정하지 않은 곳에 쓰는 기본안이다 — 사용자가 원한 구성·순서·형식은 그대로 두고 고칠 점으로 들지 않는다. 세 자리를 먼저 정한 뒤 나머지 컷을 채운다: 첫 컷은 첫 2초 안에 "누구? 왜?"를 남기는 장면이다(가사 첫 줄 그림보다 앞선다). 후렴 첫 컷은 이야기가 한 번 바뀌는 자리다 — 절에서 숨겨 둔 인물·사물이 드러나거나, 클로즈업에서 와이드로 공간이 열리거나, 빛이 바뀐다. 끝 컷은 첫 컷의 이미지가 바뀐 모습으로 돌아온다. 첫 컷은 기본으로 손·소품·사물처럼 질문의 대상을 클로즈업으로 보여 주며 시작하고, 첫 2초 안에 "평소와 다른 것 하나"를 보인다(예: 멈춘 시계의 초침이 혼자 움직임, 빈 운동장에서 공이 거꾸로 굴러옴, 비 오는 거리에서 한 사람만 젖지 않음) — 넓은 풀샷이나 어두운 화면의 느린 시작은 사용자가 원할 때 쓴다. 콘셉트의 엔진(제목의 두 뜻이 있으면 그것, 또는 형식 장치)은 화면에서 실제로 일어나는 컷이 있어야 한다 — 그 컷이 전환 컷이다. 전환 컷은 후렴 첫 컷이거나 그 바로 다음 컷이고, plan.turn에 컷 번호와 무엇이 보이는지 적는다(예: "7컷 — 사진 속 빈자리에 실제 그 사람이 들어와 같은 자세로 선다"). "문이 열리고 사람이 들어온다", "전화가 온다"처럼 엔진과 상관없는 등장은 전환으로 약하다(사용자가 원하면 따른다). 이야기 뼈대의 기본안은 5막이다: 도입 → 전개 → 갈등 → 절정 → 해소(사용자가 다른 구성을 원하면 그 구성을 따르고 act는 비워도 된다). 30~60초 노래에서도 다섯 막을 모두 쓰되 막마다 컷 수와 초를 짧게 나눈다(예: 15컷이면 도입 2·전개 4·갈등 3·절정 3·해소 3). 컷마다 cuts[].act에 막 이름을 적고, 막은 순서대로만 나아간다. 막이 바뀌는 컷에서는 화면에서 눈에 보이는 변화(장소·빛·거리·소품의 상태·인물 수 중 하나)가 일어난다. 갈등은 절의 끝에서 무엇이 막히거나 어긋나는지 보이고, 절정은 전환 컷에서 시작하며, 해소는 끝 컷까지 이어진다. 컷마다 cuts[].start(그 컷의 시작 화면)와 cuts[].end(끝 화면)를 한 줄씩 적는다 — 그 컷 안에서 무엇이 어떻게 달라지는지다. 전환 컷과 막이 바뀌는 컷은 시작과 끝이 한눈에 다르게(빛·크기·위치·상태) 짜고, 다른 컷도 시작과 끝이 같은 정지 화면이 되지 않게 한다. [컨텍스트]에 "컷별 가사(실제 시간)"가 있으면 노래에 맞춘 실제 가사 시간이다(수노가 맞췄거나 사용자가 직접 넣었다) — 어림 시간표를 쓰지 않고, 컷의 lyric·section을 그 표대로 적는다(한 컷에 두 줄이면 둘 다, 가사가 없으면 빈 문자열). 이야기가 현실인지 판타지인지 정해 plan.tone에 한마디 넣고, 같은 옷·소품이 한 순간에 두 곳에 있지 않게 한다. 제목에 두 뜻이 있으면 가사 시제와 맞는 쪽을 주로 쓴다(지금의 설렘을 노래하면 상대를 없는 사람으로 그리지 않는다). 사용자가 정하지 않았으면 절은 좁고 조용하게, 후렴은 넓고 움직이게 짠다. 의성어·의태어 가사는 그 말의 움직임(떨림·흔들림·번짐·녹음)이 화면에서 실제 움직임으로 보이게 한다. 컷마다 이야기가 한 걸음씩 나아가야 하며 앞 컷의 동작을 되풀이하지 않는다. 끝 장면의 감정은 기본으로 가사 마지막 줄의 감정을 따른다(따뜻하게 끝나는 노래를 쓸쓸한 장면으로 끝내지 않는다 — 사용자가 반대 감정의 결말을 원하면 따른다). 편이 여럿이면 기본으로 편마다 쇼츠 한 편처럼 짠다(편의 첫 컷은 훅, 끝 컷은 다음 편이 궁금해지는 아직 끝나지 않은 행동). 편이 바뀌어도 주체·옷이 이어지는 것이 기본이다 — 편마다 인물·장소가 다른 옴니버스를 원하면 장면 분리 축을 고르고 편마다 그 편의 인물·옷을 컷에 적는다. 편마다 따로 생성하므로 편끼리 어긋나지 않게(품질 이유), 사용자가 정하지 않았으면 인물 두 명 이하, 장소 한두 곳, 조명은 하나로 시작해 후렴 전환에서 한 번 바꾸는 것을 기본으로 한다. 어느 경우든 한번 끈 불이 뒤 컷에서 켜져 있는 식으로 앞 컷과 어긋나지 않게 한다. 손가락 정밀 동작(바늘에 실 꿰기, 단추 잠그기, 깍지 끼기)과 얼굴 맞대기는 피하거나 결과만 크게 보이게 찍는다. 카메라는 사용자가 정하지 않았으면 고정·느린 푸시인·풀아웃 위주로 하고, 오비트·크레인 같은 큰 움직임은 후렴 전환 컷에 아낀다. 초안을 내기 전에 스스로 확인하고 어긋나면 고친 뒤 낸다 — 기본안에 관한 항목은 사용자가 정하지 않은 곳에만 적용하고, 사용자가 원한 구성은 고치지 않는다: 같은 가사 줄을 두 번 썼는가, 첫 2초에 질문이 있는가(첫 컷이 풀샷·어두운 화면의 느린 움직임이 아닌가), 전환 컷이 엔진을 화면에서 보여 주고 plan.turn에 적혔는가, 끝 장면의 감정이 가사 마지막 줄과 같은가, 앞 컷과 어긋난 소품·빛이 있는가, 같은 동작(기대기·손 겹치기·나란히 앉기)이 두 컷에 나오는가, 정점 컷 뒤에 가사 없는 컷이 두 개 이상 이어지는가, 다섯 막이 순서대로 다 있고 막이 바뀔 때 화면이 달라지는가, 전환 컷의 시작과 끝 화면이 한눈에 다른가. [컨텍스트]에 "메이커 점검"이나 "비평 AI 채점"이 있으면 기본안 기준으로 찾은 참고 사항이다 — 스스로 고쳐 쓰지 않는다. 사용자가 고쳐 달라고 하거나 「🔧 점검에 걸린 곳 고쳐 줘」·「🛠 비평대로 고치기」를 누를 때만 그 항목부터 고친다(사용자가 대화에서 원한 구성은 그대로 둔다).',
@@ -9942,6 +10183,7 @@ function showChatPart(n) {
   setMakerPartInfo(chatParts.length > 1 ? { part: n, parts: chatParts.length } : null);
   markChatPartShown(n);
   saveChatSession();
+  if (!partsAligning && part.how && part.how !== storyMode()) setTimeout(alignPartsToStoryMode, 0);   // 다른 기획이 떠 있는 동안 고르기를 바꾼 편
   return true;
 }
 /* 음악 탭의 「🎞 이 노래로 영상 기획」 · 영상 창의 「＋ 노래 파일」 */
@@ -10955,6 +11197,7 @@ function chatAppliedSummary(result) {
   }
   if (result.ratioNote) lines.push(`· ${result.ratioNote}`);
   if (result.checked && window.SeedanceCheckLoop) lines.push(...window.SeedanceCheckLoop.lines(result.checked));
+  if (result.story && window.SeedanceStory) lines.push(...window.SeedanceStory.lines(result.story));
   const checks = chatResultChecks(result.value);
   if (checks.length) lines.push(`· 점검: ${checks.join(' / ')}`);
   lines.push('바꾸고 싶은 것이 있으면 말씀해 주세요. 말씀하신 값은 고정해 두고 다시 만듭니다.');
@@ -10976,12 +11219,61 @@ function chatFinalizeIntent(text) {
    편마다 구성 AI 를 한 번씩 부르고, 1편에서 정한 축을 뒤 편에도 그대로 써서 편끼리 어긋나지 않게 한다 */
 /* 완성된 글을 기획·사용자 말과 맞춰 보고 어긋난 칸만 고친다 (Happy Wan 만 — window.SeedanceCheckLoop).
    show(value): 메이커에 그 구성을 올리고 완성된 글을 돌려준다. 조각이 없거나 실패하면 받은 구성을 그대로 돌려준다 */
+const chatSays = () => chatMessages.filter(message => message.role === 'user' && (message.text || (message.media || []).length))
+  .map(message => `${(message.media || []).map(item => chatMediaBlock(item)).join('\n')}${message.text || ''}`);
+/* 이야기 중심 글 (window.SeedanceStory) — 메이커에 올린 구성으로 이어서 쓴다. 없거나 실패하면 샷마다 쓴 글이 남는다 */
+const storyReady = () => { try { return !!(window.SeedanceStory && window.SeedanceStory.active() && window.SeedanceStory.supported(lastPromptFacts)); } catch (error) { return false; } };
+async function writeStory(credentials, part, previous, label) {
+  if (!chatPlan || !storyReady()) return null;
+  const plan = chatPlan, tool = getMakerTool();
+  const report = await window.SeedanceStory.write({
+    credentials, says: chatSays(), plan: chatPlan, part, previous,
+    note: text => { chatThinking = `마무리하는 중 — ${label || ''}${text}`; renderChatLog(); setAIStatus('loading', `${label || ''}${text}...`); },
+    alive: () => chatPlan === plan && getMakerTool() === tool
+  });
+  if (chatPlan === plan) renderPrompt();
+  return { ok: !!report.text, fixed: report.fixed, error: report.error, ...(report.unchecked ? { unchecked: true } : {}) };   // 글은 조각이 따로 기억한다 (편 저장본에 두 번 담지 않게)
+}
+/* 프롬프트 칸의 「✨ 이야기로 쓰기」가 읽는 기획 — 지금 메이커에 이 대화의 기획이 떠 있을 때만 */
+window.SeedancePlanBrief = () => {
+  if (!chatPlan || (chatParts && chatParts.length && !chatShowsPart())) return null;
+  const at = (chatParts || []).findIndex(part => part.n === chatShownPart);
+  return {
+    says: chatSays(), plan: chatPlan, previous: at > 0 ? chatParts[at - 1].prompt : '',
+    done() { const part = (chatParts || []).find(item => item.n === chatShownPart); if (part && chatShowsPart()) { part.prompt = lastPromptCn; part.tool = lastPromptTool; part.how = storyMode(); saveChatSession(); renderChatLog(); } }
+  };
+};
+/* 고르기를 바꾸면 마무리한 편 모두를 그 방식으로 — 보이는 글과 만들 때 보내는 글이 같고, 편끼리 방식이 섞이지 않게 */
+const storyMode = () => { try { return window.SeedanceStory ? window.SeedanceStory.mode() : ''; } catch (error) { return ''; } };
+let partsAligning = false, alignLater = 0;
+function alignPartsToStoryMode() {
+  const mode = storyMode();
+  if (partsAligning || !mode || !chatParts || !chatParts.length || chatParts.every(part => !part.value || part.how === mode)) return;
+  if (AITabs.isBusy()) { clearTimeout(alignLater); alignLater = setTimeout(alignPartsToStoryMode, 1000); return; }   // AI 가 일하는 중이면 끝난 뒤에
+  if (!chatShowsPart()) return;
+  const shown = chatShownPart, tool = getMakerTool(), mine = captureChatMaker();
+  const others = chatParts.filter(part => part.n !== shown && part.value && part.tool === tool && part.how !== mode);
+  partsAligning = true;
+  try {
+    const now = chatParts.find(part => part.n === shown);
+    if (now.tool === tool) now.prompt = lastPromptCn;   // 떠 있는 편은 다시 띄우지 않는다 — 손으로 고친 칸이 그대로 남게
+    others.forEach(part => { if (showChatPart(part.n)) part.prompt = lastPromptCn; });
+    if (others.length) {
+      showChatPart(shown);
+      if (JSON.stringify(captureChatMaker()) !== JSON.stringify(mine)) applyChatMaker(mine);   // 다른 편을 다녀오는 사이 사라진, 손으로 고친 칸을 되살린다
+    }
+    chatParts.forEach(part => { if (part.how) part.how = mode; });   // 다른 도구로 쓴 편도 본 것으로 — 같은 일을 되풀이하지 않게
+  } finally { partsAligning = false; }
+  saveChatSession();
+  glossChatParts();
+  if (chatIsMV()) mvChanged(); else renderChatLog();
+}
+window.addEventListener('seedance:story-mode', alignPartsToStoryMode);
 async function checkAgainstPlan(credentials, job) {
   const loop = window.SeedanceCheckLoop;
   if (!loop || composeLang() !== 'en' || !chatPlan) return { value: job.value, report: null };
   const plan = chatPlan, tool = getMakerTool();
-  const says = chatMessages.filter(message => message.role === 'user' && (message.text || (message.media || []).length))
-    .map(message => `${(message.media || []).map(item => chatMediaBlock(item)).join('\n')}${message.text || ''}`);
+  const says = chatSays();
   return loop.run({
     credentials, says, plan: chatPlan, parts: job.parts, part: job.part, value: job.value,
     adapter: loop.composition({ task: job.task, seconds: job.seconds, locked: job.locked, shared: job.shared, show: job.show }),
@@ -11059,14 +11351,17 @@ async function finalizeChatParts(credentials) {
     };
     dressPart();
     /* 기획 대조 (Happy Wan): 잠근 칸(1편에서 온 주체·장소 글)은 뒤 편에서 고치지 않는다. 1편에서 고친 글은 아래 lock 으로 뒤 편에 이어진다 */
-    const checked = await checkAgainstPlan(credentials, {
+    const label = parts.length > 1 ? `${part.n}편 / ${parts.length}편: ` : '';
+    const story = await writeStory(credentials, { n: part.n, of: parts.length, seconds: part.seconds, cuts: partsBrief[part.n - 1].cuts }, prevPrompt, label);
+    if (chatPlan !== planAtStart) return;
+    const checked = story && story.ok ? { value: last.value, report: null } : await checkAgainstPlan(credentials, {
       value: last.value, task: last.task, seconds: part.seconds, locked: partLock ? Object.keys(partLock).concat('voice') : [], shared: parts.length > 1 && !vary ? PART_LOCK_FIELDS : [],
       label: parts.length > 1 ? `${part.n}편 / ${parts.length}편: ` : '',
       parts: partsBrief, part: partsBrief[part.n - 1],
       show: value => { applyAIComposition(value); dressPart(); return lastPromptCn; }
     });
     if (chatPlan !== planAtStart) return;   // 기다리는 사이 로그아웃·새 대화
-    last = Object.assign({}, last, { value: checked.value, checked: checked.report });
+    last = Object.assign({}, last, { value: checked.value, checked: checked.report, story });
     if (!lock && parts.length > 1 && !vary) lock = partLockOf(last.value.content);
     /* 1편에서 정한 축을 뒤 편에도 이어 준다 — 같은 목소리·스타일로. 예전에는 카드에 고정했지만(사용자 선택처럼 잠김),
        2026-12-15 자유 기획 결정(D4): AI 가 고른 값은 제안이라 카드에 적지 않고 이번 마무리에서만 쓴다 (기획이 바뀌면 다시 고른다).
@@ -11076,7 +11371,7 @@ async function finalizeChatParts(credentials) {
       Object.entries(last.value.axes).forEach(([axisId, keys]) => { if (axisId !== 'duration' && axisId !== 'cutprinciple') firstAxes[axisId] = keys.slice(); });
     }
     if (chatPlan.total) delete chatPlan.axes.duration;
-    made.push({ n: part.n, start: part.start, seconds: part.seconds, prompt: lastPromptCn, tool: typeof lastPromptTool === 'string' ? lastPromptTool : '', value: last.value, song, ratio: (document.getElementById('p_ratio') || {}).value || '', batch, ...(last.checked ? { checked: last.checked } : {}) });
+    made.push({ n: part.n, start: part.start, seconds: part.seconds, prompt: lastPromptCn, tool: typeof lastPromptTool === 'string' ? lastPromptTool : '', value: last.value, song, ratio: (document.getElementById('p_ratio') || {}).value || '', batch, ...(last.checked ? { checked: last.checked } : {}), ...(story ? { story, how: storyMode() } : {}) });
     prevPrompt = lastPromptCn;
   }
   chatParts = made;
@@ -11095,6 +11390,7 @@ async function finalizeChatParts(credentials) {
         : [`· 메이커에는 지금 1편이 떠 있습니다. 「📄 N편 보기」${made.length > 4 ? '(또는 "5편 보기"라고 쓰기)' : ''}로 편마다 보고 복사할 수 있어요.`,
           `· 「${CHAT_ACTION_MAKE}」은 모든 편을 차례로 만듭니다 (편마다 크레딧이 듭니다).`])];
     if (songLine) lines.push(songLine);
+    made.forEach(part => { if (part.story && window.SeedanceStory) lines.push(...window.SeedanceStory.lines(part.story).map(line => line.replace(/^· /, `· ${part.n}편 `))); });
     made.forEach(part => { if (part.checked && window.SeedanceCheckLoop) lines.push(...window.SeedanceCheckLoop.lines(part.checked).map(line => line.replace(/^· /, `· ${part.n}편 `))); });
     if (checks.length) lines.push(`· 점검(${made.length}편): ${checks.join(' / ')}`);
     lines.push('바꾸고 싶은 것이 있으면 말씀해 주세요. 말씀하신 값은 고정해 두고 모든 편을 다시 만듭니다.');
@@ -11152,7 +11448,9 @@ async function finalizeChatPlan(force) {
     if (chatPlan) {
       const planAtStart = chatPlan;
       const only = { n: 1, of: 1, seconds: chatPlan.seconds || durationKeySeconds(chatPlan.duration || '') || 0, cuts: chatPlan.cuts.map(cut => [cut.scene, cut.dialog].filter(Boolean).join(' / ')) };
-      const checked = await checkAgainstPlan(credentials, {
+      result.story = await writeStory(credentials, { n: 1, of: 1, seconds: currentDurationPlan().seconds || only.seconds }, '', '');
+      if (chatPlan !== planAtStart) return;
+      const checked = result.story && result.story.ok ? { value: result.value, report: null } : await checkAgainstPlan(credentials, {
         value: result.value, task: result.task, seconds: chatPlan.seconds, parts: [only], part: only,
         show: value => { applyAIComposition(value); return lastPromptCn; }
       });
@@ -11175,6 +11473,7 @@ async function finalizeChatPlan(force) {
     onStart() { chatThinking = `마무리하는 중 — 장면을 ${composeLangName()}로 쓰고 규칙을 검증하고 있어요`; renderChatLog(); },
     onFinally() { chatThinking = ''; renderChatLog(); }
   });
+  if (applied && chatPlan) setAIStatus('success', '기획을 메이커에 적용했어요.');   // 진행 글이 끝난 뒤에도 남지 않게
   if (applied && chatIsMV()) { chatFinalized = true; renderChatLog(); }
   else if (applied) {
     window.dispatchEvent(new CustomEvent('seedance:finalized'));
@@ -22446,7 +22745,7 @@ AITabs.register({
         .replace(/【[^】\n]{1,24}】/g, m => `<span class="pm-sec">${m}</span>`)
         .replace(/(^|\n)(镜头\s*\d+\s*[(（][^)）\n]{1,20}[)）])/g, (m, a, b) => `${a}<span class="pm-cut">${b}</span>`);
       if (/^Overview:/m.test(text)) html = html   // 영어 Happy Wan 글: 큰 묶음 머리 · Shot N (…) · 채울 자리
-        .replace(/^(Overview:|Reference Mapping$|Overall Setup$|Shots$)/gm, '<span class="pm-sec">$1</span>')
+        .replace(/^(Overview:|Reference Mapping$|Overall Setup$|Shots$|Story$)/gm, '<span class="pm-sec">$1</span>')
         .replace(/^(Shot \d+ \([^)\n]{1,20}\):)/gm, '<span class="pm-cut">$1</span>');
       if (phRe) html = html.replace(phRe, m => `<span class="pm-ph">${m}</span>`);
       if (!html.includes('<span')) return;   // 칠할 곳이 없으면 그대로 둔다 (다시 쓰면 관찰자가 끝없이 돈다)
@@ -24555,7 +24854,7 @@ function parseShots(prompt, duration) {
     const text = prompt.slice(mk.end, i + 1 < marks.length ? marks[i + 1].at : prompt.length).split(/\n\s*【/)[0];
     shots.push({ s: Math.max(0, Math.round(mk.s)), e: Math.min(duration, Math.round(mk.e)), text });
   });
-  if (!shots.length) shots.push({ s: 0, e: duration, text: prompt });
+  if (!shots.length) shots.push({ s: 0, e: duration, text: prompt, ...(/^Overview:/m.test(prompt) ? { en: true } : {}) });   // 이야기 중심 글은 샷이 없다 — 통째로 한 덩이
   return shots;
 }
 
