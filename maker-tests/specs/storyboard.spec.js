@@ -65,14 +65,19 @@ async function fakeHelper(page, { version = 6, videoCost = 150 } = {}) {
   return sent;
 }
 /* DeepSeek 가짜: 시스템 글로 어떤 요청인지(대화·점검·프롬프트) 가려 답한다 */
-async function fakeAI(page, { chat = [], audits = [], writer = null } = {}) {
-  const calls = { chat: [], audit: [], writer: [] };
+/* 프롬프트 → 콘티 칸: 샷마다 하나 */
+const goodSheet = input => ({ scene: 'A quiet living room in morning light.', names: input.materials.map(m => ({ name: m.name, called: ({ 순자: 'Sunja', 휴대폰: 'the phone', 거실: 'the living room' })[m.name] || m.name })),
+  panels: Array.from({ length: input.shots || 1 }, (_, i) => ({ moment: `Sunja holds moment ${i + 1}.`, framing: i ? '' : 'medium shot' })) });
+async function fakeAI(page, { chat = [], audits = [], writer = null, sheet = goodSheet, checks = [] } = {}) {
+  const calls = { chat: [], audit: [], writer: [], sheet: [], check: [] };
   await page.route('https://api.deepseek.com/**', async route => {
     const body = JSON.parse(route.request().postData() || '{}');
     if (!Array.isArray(body.messages)) return route.abort();   // 키 확인 같은 다른 요청
     const system = body.messages[0].content;
     let answer;
     if (system.includes('빈 구간을 찾는 점검자')) { calls.audit.push(body); answer = audits[calls.audit.length - 1] || { gaps: [] }; }
+    else if (system.includes('콘티 그림의 칸 설명으로 옮기는')) { calls.sheet.push(body); answer = sheet(JSON.parse(body.messages[1].content), calls.sheet.length); }
+    else if (system.includes('칸마다 대조하는 점검자')) { calls.check.push(body); answer = checks[calls.check.length - 1] || { gaps: [] }; }
     else if (system.includes('프롬프트의 재료를 중국어로')) { calls.writer.push(body); answer = writer(JSON.parse(body.messages[1].content), calls.writer.length); }
     else { calls.chat.push(body); answer = chat[calls.chat.length - 1]; }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(answer) } }] }) });
@@ -124,7 +129,7 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   await page.click('#aiTabBoard');
 
   /* 단계 줄: 9단계가 보이고, 6~9단계는 닫혀 있다 */
-  await expect(page.locator('#sbSteps li')).toHaveText(['1기획', '2이야기', '3재료 그림', '4콘티', '5프롬프트', '6시험', '7편별 생성', '8목소리 교체', '9소리·편집']);
+  await expect(page.locator('#sbSteps li')).toHaveText(['1기획', '2이야기', '3재료 그림', '4프롬프트', '5콘티', '6시험', '7편별 생성', '8목소리 교체', '9소리·편집']);
   await expect(page.locator('#sbSteps li[data-state="later"]')).toHaveCount(1);   // 9 소리·편집
   await expect(page.locator('#sbSteps li button').nth(5)).toBeDisabled();
   await expect(page.locator('#sbGo')).toBeDisabled();
@@ -134,7 +139,7 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   await page.fill('#sbChatInput', '할머니가 손녀 전화를 받고 웃는 24초 애니메이션');
   await page.locator('#sbChatInput').press('Enter');
   await expect(page.locator('#sbChatLog')).toContainText('기획이 정해졌어요');
-  expect(ai.chat[0].messages[0].content).toContain('1 기획 → 2 이야기 → 3 재료 그림 → 4 콘티 → 5 프롬프트');
+  expect(ai.chat[0].messages[0].content).toContain('1 기획 → 2 이야기 → 3 재료 그림 → 4 프롬프트 → 5 콘티');
   expect(ai.chat[0].messages[0].content).not.toMatch(/브랜드 노출|심의/);   // 범용 순서 — 광고 전용 항목은 넣지 않는다
   expect(ai.chat[0].messages.at(-1).content).toContain('지금 단계: 1 기획');
   await expect(page.locator('#sbStage')).toContainText('극장용 3D 애니메이션');
@@ -196,28 +201,11 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   await expect.poll(() => sent.boards.length).toBe(4);
   expect(sent.boards[3].prompt).toContain('진보라 카디건');
   await expect(page.locator('#sbStage .sb-mat[data-name="순자"]')).toContainText('완료');
-  await expect(page.locator('#sbGo')).toHaveText('✓ 재료 그림 확인 — 콘티로');
+  await expect(page.locator('#sbGo')).toHaveText('✓ 재료 그림 확인 — 프롬프트로');
   await page.click('#sbGo');
 
-  /* 4 콘티 — 재료 그림을 붙여 편마다 한 장 */
-  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('4콘티');
-  await page.locator('#sbStage button', { hasText: '안 그린 편 콘티 모두 그리기 (2장)' }).click();
-  await expect.poll(() => sent.boards.length).toBe(6);
-  expect(asked.at(-1)).toContain('콘티 2장을 그릴까요?');
-  /* 3단계 대화 때 AI에 보여 주려고 그린 재료 그림(board-1~3)을 받아 왔다 → 콘티에는 다시 그린 순자(board-4)만 새로 받는다 (재료 그림은 한 번만 받아 온다) */
-  expect(sent.images).toEqual(['board-1', 'board-2', 'board-3', 'board-4']);
-  expect(sent.boards[4].images.length).toBe(3);                                // 1편: 순자·휴대폰·거실
-  expect(sent.boards[5].images.length).toBe(2);                                // 2편: 순자·휴대폰 (그 편에 안 나오는 것은 붙이지 않는다)
-  expect(sent.boards[4].prompt).toContain('exactly 3 panels');
-  expect(sent.boards[4].prompt).toContain('Reference image 1 shows only the appearance of 순자 (인물)');
-  expect(sent.boards[4].prompt).toContain('Panel 3 (8-12s): 순자가 휴대폰을 귀에 댄다. — 순자 is speaking.');
-  expect(sent.boards[4].prompt).not.toContain('여보세요');                      // 콘티에는 대사 글자를 그리지 않는다
-  await expect(page.locator('#sbStage .sb-card img.sb-img')).toHaveCount(2);
-  await expect(page.locator('#sbGo')).toHaveText('✓ 콘티 확인 — 프롬프트로');
-  await page.click('#sbGo');
-
-  /* 5 프롬프트 — 공식 고급 공식 차례(概要→参考素材绑定→整体设定→分镜设计), 대사는 글자 그대로, 영상에는 재료 그림만 */
-  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('5프롬프트');
+  /* 4 프롬프트 — 공식 고급 공식 차례(概要→参考素材绑定→整体设定→分镜设计), 대사는 글자 그대로, 영상에는 재료 그림만 */
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('4프롬프트');
   await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (2편)' }).click();
   await expect(page.locator('#sbStage .sb-prompt em', { hasText: '점검 통과' })).toHaveCount(2);
   const p1 = await page.locator('#sbStage .sb-prompt[data-part="1"] textarea').inputValue();
@@ -243,7 +231,31 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   expect(p2).toContain('「밥은 먹었고?」');
   expect(JSON.parse(ai.writer[0].messages[1].content).part.shots[2].says[0]).toEqual({ who: '순자', tag: '{L1}', text: '여보세요…' });
   await expect(page.locator('#sbStage .sb-prompt[data-part="2"]')).toContainText('붙일 그림: @图片1 1편의 마지막 장면 · @图片2 순자 (인물) · @图片3 휴대폰 (소품)');
-  await expect(page.locator('#sbGo')).toHaveText('✓ 프롬프트 확인 — 한 편 시험으로');
+  await expect(page.locator('#sbGo')).toHaveText('✓ 프롬프트 확인 — 콘티로');
+  await page.click('#sbGo');
+
+  /* 5 콘티 — 완성된 프롬프트의 샷마다 한 칸, 재료 그림을 붙여 편마다 한 장 */
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('5콘티');
+  await page.locator('#sbStage button', { hasText: '안 그린 편 콘티 모두 그리기 (2장)' }).click();
+  await expect.poll(() => sent.boards.length).toBe(6);
+  expect(asked.at(-1)).toContain('콘티 2장을 그릴까요?');
+  /* 3단계 대화 때 AI에 보여 주려고 그린 재료 그림(board-1~3)을 받아 왔다 → 콘티에는 다시 그린 순자(board-4)만 새로 받는다 (재료 그림은 한 번만 받아 온다) */
+  expect(sent.images).toEqual(['board-1', 'board-2', 'board-3', 'board-4']);
+  expect(sent.boards[4].images.length).toBe(3);                                // 1편: 순자·휴대폰·거실
+  expect(sent.boards[5].images.length).toBe(2);                                // 2편: 순자·휴대폰 (그 편에 안 나오는 것은 붙이지 않는다)
+  expect(sent.boards[4].prompt).toContain('exactly 3 panels');
+  /* 칸 설명은 이야기가 아니라 완성된 프롬프트에서 나온다 */
+  const asked1 = JSON.parse(ai.sheet[0].messages[1].content);
+  expect(asked1.prompt).toBe(p1.replace(/参考素材绑定\n[\s\S]*?(?=整体设定\n)/, ''));   // 붙일 그림 줄은 뺀다 (그 번호는 영상에 붙이는 차례다)
+  expect(asked1.shots).toBe(3);
+  expect(sent.boards[4].prompt).toContain('Reference image 1 shows only the appearance of Sunja (person)');
+  expect(sent.boards[4].prompt).toContain('Panel 1: Sunja holds moment 1. Framing: medium shot');
+  expect(sent.boards[4].prompt).not.toContain('순자가 휴대폰을 귀에 댄다');
+  /* 공식 가이드 차례: 쓰임 → 장면 → 대상 → 그림체·배치 → 칸 → 지킬 것 */
+  ['Use:', 'Scene:', 'Subjects:', 'Style:', 'Layout:', 'Panels:', 'Constraints:'].reduce((at, piece) => { const next = sent.boards[4].prompt.indexOf(piece, at); expect(next, piece).toBeGreaterThan(-1); return next; }, 0);
+  expect(sent.boards[4].prompt).not.toContain('여보세요');                      // 콘티에는 대사 글자를 그리지 않는다
+  await expect(page.locator('#sbStage .sb-card img.sb-img')).toHaveCount(2);
+  await expect(page.locator('#sbGo')).toHaveText('✓ 콘티 확인 — 한 편 시험으로');
   await expect(page.locator('#sbGo')).toBeEnabled();
   await expect(page.locator('#sbSteps li[data-state="done"]')).toHaveCount(4);   // 1~4단계 (5단계는 지금 보는 단계)
 
@@ -252,14 +264,14 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   await page.waitForFunction(() => typeof AITabs !== 'undefined');
   await passGate(page);
   await page.click('#aiTabBoard');
-  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('5프롬프트');
-  await expect(page.locator('#sbStage .sb-prompt textarea')).toHaveCount(2);
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('5콘티');
+  await expect(page.locator('#sbStage .sb-card[data-part]')).toHaveCount(2);
   /* 앞 단계를 눌러 다시 볼 수 있고, 「지금 단계로」로 돌아온다 */
   await page.locator('#sbSteps li button').nth(2).click();
   await expect(page.locator('#sbStage .sb-mat')).toHaveCount(3);
-  await expect(page.locator('#sbGo')).toHaveText('→ 지금 단계(5 프롬프트)로');
+  await expect(page.locator('#sbGo')).toHaveText('→ 지금 단계(5 콘티)로');
   await page.click('#sbGo');
-  await expect(page.locator('#sbStage .sb-prompt')).toHaveCount(2);
+  await expect(page.locator('#sbStage .sb-card[data-part]')).toHaveCount(2);
 });
 
 test('콘티 탭: 프롬프트가 점검에 걸리면 무엇이 틀렸는지 보여 주고 끝난 것으로 치지 않는다', async ({ page }) => {
@@ -274,7 +286,7 @@ test('콘티 탭: 프롬프트가 점검에 걸리면 무엇이 틀렸는지 보
   await page.click('#aiTabBoard');
   await page.evaluate(({ brief, part, mats }) => {
     const t = window.__sbTest;
-    t.set({ step: 5, view: 5, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats });
+    t.set({ step: 4, view: 4, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats });
   }, { brief: BRIEF, part: PART1, mats: MATS });
   await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (1편)' }).click();
   const card = page.locator('#sbStage .sb-prompt[data-part="1"]');
@@ -319,20 +331,22 @@ test('콘티 탭: 뒤 단계에서 이야기를 고치면 이야기 단계로 �
   expect(await page.evaluate(() => localStorage.getItem('seedanceBoardWork'))).toBeNull();
 });
 
-test('콘티 탭: 프롬프트 단계에서 재료를 다시 그리면 재료 그림 단계로 돌아오고, 그 편의 콘티는 「내용이 바뀜」이 된다', async ({ page }) => {
+test('콘티 탭: 시험 단계에서 재료를 다시 그리면 재료 그림 단계로 돌아오고, 그 편의 콘티는 「내용이 바뀜」이 된다', async ({ page }) => {
   await openWebMaker(page);
   const sent = await fakeHelper(page);
   page.on('dialog', dialog => dialog.accept());
   await page.click('#aiTabBoard');
-  await page.evaluate(({ brief, part, mats }) => window.__sbTest.set({ step: 5, view: 5, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats }), { brief: BRIEF, part: PART1, mats: MATS });
-  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('5프롬프트');
+  await page.evaluate(({ brief, part, mats }) => window.__sbTest.set({ step: 6, view: 6, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats }), { brief: BRIEF, part: PART1, mats: MATS });
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('6시험');
   await page.locator('#sbSteps li button').nth(2).click();
   await page.locator('#sbStage .sb-mat[data-name="휴대폰"] button', { hasText: '다시 그리기' }).click();
   await expect.poll(() => sent.boards.length).toBe(1);
-  /* 새 그림이 다 그려지기 전에도, 다 그려진 뒤에도 5단계는 끝난 것으로 보이지 않는다 */
+  /* 새 그림이 다 그려지기 전에도, 다 그려진 뒤에도 뒤 단계는 끝난 것으로 보이지 않는다 */
   await expect(page.locator('#sbStage .sb-mat[data-name="휴대폰"]')).toContainText('완료');
-  await expect(page.locator('#sbGo')).toHaveText('✓ 재료 그림 확인 — 콘티로');
+  await expect(page.locator('#sbGo')).toHaveText('✓ 재료 그림 확인 — 프롬프트로');
   await expect(page.locator('#sbSteps li button').nth(4)).toBeDisabled();
+  await page.click('#sbGo');
+  await expect(page.locator('#sbGo')).toHaveText('✓ 프롬프트 확인 — 콘티로');   // 재료의 글은 그대로라 프롬프트는 다시 쓰지 않는다
   await page.click('#sbGo');
   await expect(page.locator('#sbStage .sb-card[data-part="1"]')).toContainText('내용이 바뀜');
   await expect(page.locator('#sbGo')).toBeDisabled();
@@ -658,17 +672,18 @@ test('자유 기획: 최종 프롬프트·재료 그림·콘티에 기획과 상
     const t = window.__sbTest;
     const p1 = { no: 1, title: '아침', story: '손님이 문을 연다.', sec: 8, uses: ['순자'], shots: [{ from: 0, to: 4, what: 'a', says: [] }, { from: 4, to: 8, what: 'b', says: [{ who: '순자', text: '어서 와요' }] }] };
     const p2 = { no: 2, title: '다음 날', story: '다음 날 순자가 시장에 간다.', sec: 8, uses: ['순자'], shots: [{ from: 0, to: 4, what: 'c', says: [] }, { from: 4, to: 8, what: 'd', says: [{ who: '순자', text: 'Good morning' }] }] };
-    t.set({ step: 5, view: 5, brief: { ...brief, total: 16, count: 2 }, parts: [p1, p2], mats });
+    t.set({ step: 4, view: 4, brief: { ...brief, total: 16, count: 2 }, parts: [p1, p2], mats });
     const w = t.get(), [a, b] = w.parts;
     const base = { grade: 'a 8-second scene', overall: 'x', shots: [{ from: 0, to: 4, text: 'one' }, { from: 4, to: 8, cut: 'match cut', text: 'two "{L1}"' }] };
     const plain = t.assemblePrompt(a, base);
     const cam = t.assemblePrompt(a, { ...base, camera: 'one continuous handheld take that follows the guest' });
     const jump = t.assemblePrompt(b, base);                                     // continues 가 없으면 줄거리(「다음 날」)로 본다
     const glued = t.assemblePrompt(b, { ...base, continues: true, lang: 'English with a soft Scottish accent', speech: 'she says it under her breath', sfx: '', music: '' });
+    const plan = { scene: '', names: {}, panels: [{ moment: 'a', framing: '' }, { moment: 'b', framing: '' }] };
     const place2 = { kind: 'place', name: '시장', look: '아침 시장 골목', voice: '' };
-    const sheet = t.sheetPrompt({ ...a, uses: [] }, { cols: 2, rows: 1 }, [], false);
+    const sheet = t.sheetPrompt({ ...a, uses: [] }, plan, { cols: 2, rows: 1 }, [], false);
     w.mats.push(place2); t.set(w);
-    const sheet2 = t.sheetPrompt({ ...t.get().parts[0], uses: [] }, { cols: 2, rows: 1 }, [], false);   // 장소 재료가 둘 → 「같은 장소」로 묶지 않는다
+    const sheet2 = t.sheetPrompt({ ...t.get().parts[0], uses: [] }, plan, { cols: 2, rows: 1 }, [], false);   // 장소 재료가 둘 → 「같은 장소」로 묶지 않는다
     const sign = t.matPrompt({ kind: 'prop', name: '간판', look: '나무 간판에 「OPEN」이라고 적혀 있다' });
     return { plain, cam, jump, glued, sheet, sheet2, person: t.matPrompt(w.mats[0]), place: t.matPrompt(w.mats[2]), prop: t.matPrompt(w.mats[1]), sign };
   }, { brief: BRIEF, mats: MATS });
@@ -748,23 +763,24 @@ test('자유 기획: 「재료 그림 없이 진행」·「콘티 없이 진행�
   await expect(page.locator('#sbStage')).toContainText('재료 그림 없이 진행하기로 했어요');
   await expect(page.locator('#sbGo')).toBeEnabled();
   await page.click('#sbGo');
-  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('4콘티');
-  await expect(page.locator('#sbGo')).toBeDisabled();
-  await page.locator('#sbStage button', { hasText: '콘티 없이 진행' }).click();
-  await expect(page.locator('#sbGo')).toBeEnabled();
-  await page.click('#sbGo');
-  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('5프롬프트');
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('4프롬프트');
   await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (1편)' }).click();
   await expect(page.locator('#sbStage .sb-prompt em', { hasText: '점검 통과' })).toHaveCount(1);
   const pr = await page.evaluate(() => window.__sbTest.get().prompts[1]);
   expect(pr.attach).toEqual([]);                                                // 그린 재료 그림이 없으니 붙일 그림도 없다
   expect(pr.text).not.toContain('参考素材绑定');
+  await page.click('#sbGo');
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('5콘티');
+  await expect(page.locator('#sbGo')).toBeDisabled();
+  await page.locator('#sbStage button', { hasText: '콘티 없이 진행' }).click();
+  await expect(page.locator('#sbGo')).toBeEnabled();
+  await page.click('#sbGo');
   /* 새로고침해도 고른 것이 남는다 */
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   await passGate(page);
   await page.click('#aiTabBoard');
-  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('5프롬프트');
+  await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('6시험');
   expect(await page.evaluate(() => window.__sbTest.get().skip)).toEqual({ mats: true, boards: true });
 });
 
@@ -774,7 +790,7 @@ test('자유 기획: 최종 프롬프트를 손으로 고칠 수 있다 — 고�
   const ai = await fakeAI(page, { writer: (input, n) => { const out = goodWriter(input); if (n === 1) out.shots[2].text = 'Sunja answers.'; return out; } });
   await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
   await page.click('#aiTabBoard');
-  await page.evaluate(({ brief, part, mats }) => window.__sbTest.set({ step: 5, view: 5, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats }), { brief: BRIEF, part: PART1, mats: MATS });
+  await page.evaluate(({ brief, part, mats }) => window.__sbTest.set({ step: 4, view: 4, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats }), { brief: BRIEF, part: PART1, mats: MATS });
   await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (1편)' }).click();
   const card = page.locator('#sbStage .sb-prompt[data-part="1"]');
   await expect(card).toContainText('점검 1건');
@@ -811,7 +827,7 @@ test('콘티 탭 Happy Wan 글: 整体设定 에 场景·美学 칸 · 효과음
   const out = await page.evaluate(({ brief, mats }) => {
     const t = window.__sbTest;
     const p1 = { no: 1, title: '아침', story: '손님이 문을 연다.', sec: 8, uses: ['순자'], shots: [{ from: 0, to: 4, what: 'a', says: [] }, { from: 4, to: 8, what: 'b', says: [{ who: '순자', text: '어서 와요' }] }] };
-    t.set({ step: 5, view: 5, brief: { ...brief, total: 8, count: 1 }, parts: [p1], mats });
+    t.set({ step: 4, view: 4, brief: { ...brief, total: 8, count: 1 }, parts: [p1], mats });
     const part = t.get().parts[0];
     return t.assemblePrompt(part, { grade: '一段8秒的三维动画', overall: '顺子开门', scene: '清晨，老公寓的门口，走廊灯光昏黄', aesthetic: '温暖的三维动画质感，柔和暖光', sfx: '<门铃声>响一次', shots: [{ from: 0, to: 4, text: '顺子走向门口。<脚步声>' }, { from: 4, to: 8, cut: '硬切', text: '顺子（韩语）：「<轻笑>{L1}」' }] }).text;
   }, { brief: BRIEF, mats: MATS });
@@ -835,7 +851,7 @@ test('콘티 탭 Happy Wan 글: 장소 재료는 场景 으로 · ［…］ 끝�
   const run = extra => page.evaluate(({ brief, mats, extra }) => {
     const t = window.__sbTest;
     const p1 = { no: 1, title: '아침', story: '손님이 문을 연다.', sec: 8, uses: ['순자', '거실'], shots: [{ from: 0, to: 4, what: 'a', says: [] }, { from: 4, to: 8, what: 'b', says: [{ who: '순자', text: '어서 와요' }] }] };
-    t.set({ step: 5, view: 5, brief: { ...brief, total: 8, count: 1 }, parts: [p1], mats });
+    t.set({ step: 4, view: 4, brief: { ...brief, total: 8, count: 1 }, parts: [p1], mats });
     const part = t.get().parts[0];
     return t.assemblePrompt(part, Object.assign({ grade: '一段8秒的三维动画', overall: '顺子开门', scene: '清晨', refs: [{ name: '거실', zh: '客厅', look: '老公寓的客厅，晨光照进窗户' }],
       shots: [{ from: 0, to: 4, text: '顺子走向门口。' }, { from: 4, to: 8, text: '顺子（韩语）［温和；招呼］：「{L1}」' }] }, extra)).text;
@@ -954,6 +970,8 @@ test('콘티 탭 참고 영상: 참고 영상 스크립트가 고장 나도 콘�
 /* ---------- 그림 품질 (2026-12-17 사용자 결정: 쓰임에 따라 나눈다) ---------- */
 test('콘티 탭 그림 품질: 인물은 xhigh · 소품과 장소는 high · 콘티는 medium, 인물만 「최고 화질로 다시 그리기」', async ({ page }) => {
   const sent = await openAtStep(page, 3, { version: 11 });
+  await fakeAI(page);
+  await page.evaluate(() => { document.getElementById('aiApiKey').value = 'sk-test-0000-fake-key'; });
   page.on('dialog', dialog => dialog.accept());
   const best = name => page.locator(`#sbStage .sb-mat[data-name="${name}"] button`, { hasText: '최고 화질로 다시 그리기' });
   await expect(best('순자')).toHaveCount(0);                                    // 아직 안 그렸다
@@ -969,7 +987,8 @@ test('콘티 탭 그림 품질: 인물은 xhigh · 소품과 장소는 high · �
   expect([sent.costs[3].quality, sent.boards[3].quality]).toEqual(['max', 'max']);
   await expect(page.locator('#sbStage .sb-mat[data-name="순자"]')).toContainText('다른 그림 1장');   // 앞 그림은 남는다
   await expect(page.locator('#sbGo')).toBeEnabled();
-  await page.click('#sbGo');
+  /* 프롬프트는 쓴 것으로 두고 콘티 단계로 */
+  await page.evaluate(() => { const t = window.__sbTest, w = JSON.parse(JSON.stringify(t.get())); w.step = 5; w.view = 5; t.set(w); });
   await page.locator('#sbStage button', { hasText: '안 그린 편 콘티 모두 그리기 (2장)' }).click();
   await expect.poll(() => sent.boards.length).toBe(6);
   expect(sent.boards.slice(4).map(b => b.quality)).toEqual(['medium', 'medium']);
@@ -983,4 +1002,114 @@ test('콘티 탭 그림 품질: 품질을 모르는 예전 판 도우미에는 �
   expect(sent.boards.some(b => 'quality' in b) || sent.costs.some(c => 'quality' in c)).toBe(false);
   await expect(page.locator('#sbStage .sb-mat[data-name="순자"]')).toContainText('완료');
   await expect(page.locator('#sbStage button', { hasText: '최고 화질' })).toHaveCount(0);
+});
+
+/* ---------- 콘티를 프롬프트로 그리기 · 콘티 점검 (2026-12-17 사용자 결정) ---------- */
+const EN_PROMPT = 'Overview: A scene.\nReference Mapping\n@Image1: the appearance of Sunja.\nOverall Setup\nScene: a living room.\nShots\nShot 1 (0:00–0:04): Sunja eats.\nShot 2 (0:04–0:08): The phone rings.\nShot 3 (0:08–0:12): Sunja answers.';
+const oneBoard = (page, more = {}) => page.evaluate(({ brief, part, mats, text, more }) => {
+  const t = window.__sbTest, b = { ...brief, total: 12, count: 1 };
+  t.set({ step: 5, view: 5, brief: b, parts: [part], mats });
+  const w = t.get(); w.prompts[1].text = text; w.prompts[1].auto = text; t.set(Object.assign(JSON.parse(JSON.stringify(w)), more));
+}, { brief: BRIEF, part: PART1, mats: MATS, text: EN_PROMPT, more });
+async function boardSetup(page, ai = {}) {
+  await openWebMaker(page);
+  const sent = await fakeHelper(page, { version: 11 });
+  const calls = await fakeAI(page, ai);
+  const asked = [];
+  page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
+  await page.click('#aiTabBoard');
+  await oneBoard(page);
+  return { sent, calls, asked };
+}
+const drawOne = page => page.locator('#sbStage .sb-card[data-part="1"] button', { hasText: /^(그리기|다시 그리기)$/ }).click();
+
+test('콘티: 프롬프트를 손으로 고치면 콘티가 「내용이 바뀜」이 되고, 다시 그리면 고친 글로 그린다 · 붙일 그림 줄만 바뀌면 그대로다', async ({ page }) => {
+  const { sent, calls } = await boardSetup(page);
+  const card = page.locator('#sbStage .sb-card[data-part="1"]');
+  await drawOne(page);
+  await expect(card).toContainText('완료');
+  await expect(page.locator('#sbGo')).toBeEnabled();
+  const edit = async text => { await page.locator('#sbSteps li button').nth(3).click(); await page.locator('#sbStage .sb-prompt textarea').fill(text); await page.locator('#sbStage .sb-prompt textarea').blur(); await page.locator('#sbSteps li button').nth(4).click(); };
+  await edit(EN_PROMPT.replace('@Image1: the appearance of Sunja.', '@Image1: the appearance of Sunja.\n@Video1: the movement only.'));
+  await expect(card).toContainText('완료');
+  await edit(EN_PROMPT.replace('The phone rings', 'The red phone rings on the window sill'));
+  await expect(card).toContainText('내용이 바뀜');
+  await expect(page.locator('#sbGo')).toBeDisabled();
+  await drawOne(page);
+  await expect.poll(() => sent.boards.length).toBe(2);
+  expect(JSON.parse(calls.sheet[1].messages[1].content).prompt).toContain('The red phone rings on the window sill');
+  expect(sent.boards.map(b => b.quality)).toEqual(['medium', 'medium']);
+});
+test('콘티: 칸 수가 샷 수와 다르면 한 번 더 묻고, 그래도 다르면 값도 묻지 않고 그리지 않는다', async ({ page }) => {
+  const { sent, calls, asked } = await boardSetup(page, { sheet: () => ({ scene: '', names: [], panels: [{ moment: 'only one', framing: '' }] }) });
+  await drawOne(page);
+  await expect(page.locator('#aiStatus')).toContainText('콘티 칸으로 나누지 못했어요');
+  expect(calls.sheet).toHaveLength(2);
+  expect([sent.boards.length, sent.costs.length, asked.length]).toEqual([0, 0, 0]);
+});
+test('콘티 점검: 그림과 프롬프트를 함께 보내 칸마다 대조하고, 알리기만 하며, 그림이 틀린 곳은 다시 그릴 때 짚어 준다', async ({ page }) => {
+  const gaps = [{ panel: 2, item: '핵심 행동', where: 'picture', problem: '휴대폰이 없다', fix: '식탁 위에 휴대폰을 그린다' }, { panel: 3, item: '앞뒤 이어짐', where: 'prompt', problem: '어느 손인지 없다', fix: '오른손이라고 적는다' }];
+  const { sent, calls } = await boardSetup(page, { checks: [{ gaps }, { gaps: [] }] });
+  const card = page.locator('#sbStage .sb-card[data-part="1"]'), check = page.locator('#sbStage button', { hasText: '콘티 점검 (1장)' });
+  await expect(check).toHaveCount(0);
+  await drawOne(page);
+  await check.click();
+  await expect(card.locator('.sb-check')).toContainText('칸 2 · 핵심 행동 — 휴대폰이 없다 → 식탁 위에 휴대폰을 그린다');
+  await expect(card.locator('.sb-check')).toContainText('프롬프트에서 고칠 곳 1곳');
+  await expect(page.locator('#sbGo')).toBeEnabled();                            // 막지 않는다
+  const asked = calls.check[0].messages[1].content;
+  expect(JSON.parse(asked[0].text).prompt).toBe(EN_PROMPT.replace('Reference Mapping\n@Image1: the appearance of Sunja.\n', ''));
+  expect(asked.filter(x => x.type === 'image_url')).toHaveLength(4);            // 콘티 + 기준 그림 3장
+  await card.locator('button', { hasText: '틀린 곳을 짚어 다시 그리기' }).click();
+  await expect.poll(() => sent.boards.length).toBe(2);
+  expect(JSON.parse(calls.sheet[1].messages[1].content).wrong).toEqual([{ panel: 2, problem: '휴대폰이 없다', fix: '식탁 위에 휴대폰을 그린다' }]);
+  await expect(card.locator('.sb-check')).toHaveCount(0);                       // 새 그림에는 옛 점검을 보이지 않는다
+  await check.click();
+  await expect(card.locator('.sb-check')).toContainText('프롬프트의 샷과 맞아요');
+});
+test('콘티 저장본: 예전 차례(콘티 → 프롬프트)로 저장한 작업은 쓴 글·그린 그림 그대로 새 차례로 옮긴다', async ({ page }) => {
+  await boardSetup(page);
+  const GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  /* 예전 저장본을 만들어 넣고 다시 읽는다 — order 가 없고 콘티 서명이 이야기로 되어 있다 */
+  const reopen = (step, view, withPrompt) => page.evaluate(({ step, view, withPrompt, gif }) => {
+    const t = window.__sbTest, w = JSON.parse(JSON.stringify(t.get()));
+    const stable = v => (Array.isArray(v) ? v.map(stable) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, stable(v[k])])) : v);
+    const p = w.parts[0], order = ['person', 'prop', 'place'];
+    const ids = w.mats.filter(m => p.uses.includes(m.name)).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map(m => [m.name, m.job.id]);
+    w.boards = { 1: { id: 'old-board', at: 1, url: gif, sig: JSON.stringify(stable([w.brief.look, w.brief.ratio, p.sec, p.story, p.shots, ids])) } };
+    if (!withPrompt) w.prompts = {};
+    delete w.order; w.step = step; w.view = view; w.peak = step;
+    localStorage.setItem('seedanceBoardWork', JSON.stringify(w));
+    t.loadWork();
+    const n = t.get();
+    return { order: n.order, step: n.step, view: n.view, board: n.boards[1].id, ok4: t.stepOk(4), ok5: t.stepOk(5), text: (n.prompts[1] || {}).text || '' };
+  }, { step, view, withPrompt, gif: GIF });
+  expect(await reopen(7, 4, true)).toEqual({ order: 2, step: 7, view: 5, board: 'old-board', ok4: true, ok5: true, text: EN_PROMPT });
+  expect(await reopen(5, 5, true)).toEqual({ order: 2, step: 4, view: 4, board: 'old-board', ok4: true, ok5: true, text: EN_PROMPT });   // 콘티도 프롬프트도 된 작업 — 다시 그리라고 하지 않는다
+  expect(await reopen(5, 5, false)).toEqual({ order: 2, step: 4, view: 4, board: 'old-board', ok4: false, ok5: false, text: '' });
+  expect(await reopen(4, 4, false)).toMatchObject({ step: 4, view: 4 });
+});
+test('콘티: 예전 글로 그린 콘티는 한 번에 그대로 쓸 수 있고, 그린 적 있어도 글이 바뀐 편은 「콘티 다시 그려 줘」로 다시 그린다', async ({ page }) => {
+  const { sent } = await boardSetup(page, { chat: [{ reply: '콘티를 다시 그릴게요.', suggestions: [], do: 'boards', targets: [] }] });
+  const stale = () => page.evaluate(({ brief, parts, mats }) => { const t = window.__sbTest; t.set({ step: 6, view: 6, brief, parts, mats }); const w = JSON.parse(JSON.stringify(t.get())); w.step = 5; w.view = 5; Object.values(w.boards).forEach(b => { b.sig = 'old'; }); t.set(w); }, { brief: BRIEF, parts: [V1, V2], mats: MATS });
+  await stale();
+  await expect(page.locator('#sbGo')).toBeDisabled();
+  await page.locator('#sbStage button', { hasText: '그린 콘티 모두 그대로 쓰기 (2장)' }).click();
+  await expect(page.locator('#sbGo')).toBeEnabled();
+  expect(sent.boards).toHaveLength(0);                                          // 크레딧 없이
+  await stale();
+  await page.fill('#sbChatInput', '콘티 다시 그려 줘');
+  await page.locator('#sbChatInput').press('Enter');
+  await expect.poll(() => sent.boards.length).toBe(2);
+});
+test('콘티: 시험·편별 생성까지 간 뒤 프롬프트를 다듬어도 콘티 단계로 끌려 내려오지 않는다', async ({ page }) => {
+  await boardSetup(page);
+  await page.evaluate(() => { const t = window.__sbTest, w = JSON.parse(JSON.stringify(t.get())); w.step = 6; w.view = 6; t.set(w); });
+  await page.locator('#sbSteps li button').nth(3).click();
+  await page.locator('#sbStage .sb-prompt textarea').fill(EN_PROMPT.replace('eats', 'eats slowly'));
+  await page.locator('#sbStage .sb-prompt textarea').blur();
+  await page.locator('#sbSteps li button').nth(4).click();
+  await expect(page.locator('#sbStage .sb-card[data-part="1"]')).toContainText('내용이 바뀜');
+  expect(await page.evaluate(() => window.__sbTest.get().step)).toBe(6);
 });
