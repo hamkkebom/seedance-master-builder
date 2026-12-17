@@ -164,7 +164,7 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   await expect(card.locator('pre.mu-negative')).toHaveText('vocals, humming');
   await expect(card).not.toContainText('아직 정할 것');
   expect(st.chats).toHaveLength(1);
-  expect(st.chats[0]).toMatchObject({ reasoning_effort: 'high', max_tokens: 16000 });   // 음악은 다른 탭(low)보다 깊게 생각한다
+  expect(st.chats[0]).toMatchObject({ reasoning_effort: 'high', max_tokens: 393216 });
   const system = st.chats[0].messages[0].content;
   expect(system).toContain('instrumental');
   expect(system).toContain('[Chorus]');
@@ -1130,7 +1130,7 @@ test('음악감독 M8: 첫 노래 카드는 따로 채점해 점수·고칠 점�
   await idle(page);
   expect(st.reviews).toHaveLength(1);
   expect(st.chats).toHaveLength(1);                                                    // 자동 고쳐 쓰기 없음
-  expect(st.reviews[0].reasoning_effort).toBe('low');                                  // 모의 서버가 바로 답하니 60초 안 → 한 단계 생각
+  expect(st.reviews[0].reasoning_effort).toBe('high');   // 검수도 깊게 생각한다
   const asked = st.reviews[0].messages[1].content;
   expect(asked).toContain(SONG_STYLE);
   expect(asked).toContain('천천히 걸어가요 라는 제목으로');

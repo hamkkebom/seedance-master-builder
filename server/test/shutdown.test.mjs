@@ -12,7 +12,7 @@ import { fakeProgram, freePort, removeDir, runStub, startMain, tempDir, unexpect
 
 const TEXT = {
   draining: '서버를 새로 켜는 중이에요. 1분 뒤 다시 눌러 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.',
-  unknown_state: '접수됐는지 확인하지 못했어요. 「생성 결과」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.',
+  unknown_state: '접수됐는지 확인하지 못했어요. 「만든 영상」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.',
   unknown_state_board: '접수됐는지 확인하지 못했어요. 콘티 목록에 새 그림이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.',
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

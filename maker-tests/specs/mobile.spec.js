@@ -144,7 +144,7 @@ for (const size of PHONES) {
       };
     });
     expect(r.height).toBeLessThanOrEqual(60);
-    expect(r).toMatchObject({ tabs: 5, oneRow: true, allShown: true, scrolls: false, labels: ['대화', '업그레이드', '콘티', '음악', '결과'], named: true, gone: [], sideways: false });
+    expect(r).toMatchObject({ tabs: 5, oneRow: true, allShown: true, scrolls: false, labels: ['글로', '그림으로', '음악으로', '영상으로', '만든 영상'], named: true, gone: [], sideways: false });
     /* ☰ 메뉴 — 감춘 것이 모두 들어 있고, 화면 안에 뜬다. Esc·바깥 누르기로 닫힌다 */
     await page.click('#mkMenuBtn');
     await expect(page.locator('#mkSheet')).toBeVisible();
@@ -314,7 +314,7 @@ for (const size of PHONES) {
     await page.click('#mkMenuBtn');
     await page.click('.mk-item[data-mk="new"]');
     expect(await page.evaluate(() => window.__hit.upResetBtn)).toBe(1);
-    /* 생성 결과: 누를 큰 단추가 없으니 띠도 없다 — 새로고침은 ☰ 메뉴에 */
+    /* 만든 영상: 누를 큰 단추가 없으니 띠도 없다 — 새로고침은 ☰ 메뉴에 */
     await page.click('#aiTabResults');
     await expect(bar).toBeHidden();
     expect(await page.evaluate(() => ({ top: document.querySelector('#aiPanelResults > .chat-top').getBoundingClientRect().height > 0, pad: getComputedStyle(document.body).paddingBottom }))).toEqual({ top: false, pad: '0px' });
@@ -436,7 +436,7 @@ test('데스크톱 폭에서는 휴대폰 다듬기가 걸리지 않는다 — �
       toastBottom: px('#toast', 'bottom'), toastTop: px('#toast', 'top') === 'auto' || parseFloat(px('#toast', 'top')) > 200
     };
   });
-  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true, suggestMax: 'none', hud: [], srcShown: true, tabText: '💬 기획 13px', chatTop: true });
+  expect(r).toEqual({ chatFont: '14px', keyFont: '12px', btnTall: false, chipTall: false, iconW: '38px', oneRow: true, title: true, toastBottom: '30px', toastTop: true, suggestMax: 'none', hud: [], srcShown: true, tabText: '💬 글로 시작 13px', chatTop: true });
   /* 「콘텐츠 입력」 칸은 넓은 화면의 업그레이드 탭에서 그대로 보인다 */
   await page.click('#aiTabUpgrade');
   expect(await page.evaluate(() => getComputedStyle(document.querySelector('.params-axis[data-axis="content"]')).display)).not.toBe('none');

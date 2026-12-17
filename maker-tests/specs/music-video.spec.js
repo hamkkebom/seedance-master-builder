@@ -638,13 +638,13 @@ test('영상 창: 편 이어 만들기 — 1편을 보내고 창을 닫은 뒤, 
   expect(st.generate).toHaveLength(1);
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfPartsList')).toContainText('⏳ 만드는 중');
-  await expect(page.locator('#hfWarn')).toHaveText('이 편들은 지금 차례로 만드는 중이에요 — 「🎞 생성 결과」 위에서 차례를 볼 수 있어요.');
+  await expect(page.locator('#hfWarn')).toHaveText('이 편들은 지금 차례로 만드는 중이에요 — 「🎞 만든 영상」 위에서 차례를 볼 수 있어요.');
   await expect(page.locator('#hfGo')).toBeDisabled();
   await page.click('#hfCancel');
   /* 그사이 다른 기획(다시 마무리한 편)으로 바뀌어도 새 이어 만들기는 시작하지 않는다 — 앞 것이 멈추기 단추 없이 뒤에서 돌지 않게 */
   await seedParts(page, TWO_PARTS.map(part => Object.assign({}, part, { prompt: part.prompt.replace('편 프롬프트', '편 새 프롬프트') })));
   await page.click('#hfMakeBtn');
-  await expect(page.locator('#hfWarn')).toHaveText('다른 편들을 아직 차례로 만드는 중이에요 — 「🎞 생성 결과」 위에서 멈추거나 다 끝난 뒤 만들어 주세요.');
+  await expect(page.locator('#hfWarn')).toHaveText('다른 편들을 아직 차례로 만드는 중이에요 — 「🎞 만든 영상」 위에서 멈추거나 다 끝난 뒤 만들어 주세요.');
   await expect(page.locator('#hfGo')).toBeDisabled();
   await page.click('#hfCancel');
   await seedParts(page, TWO_PARTS);
@@ -798,7 +798,7 @@ test('영상 창: 노래 없이 마무리한 편에는 노래를 붙이지 않�
   await page.click('#aiChatResetBtn');
   await seedParts(page, TWO_PARTS);
   await page.click('#hfMakeBtn');
-  await expect(page.locator('#hfSongNote')).toHaveText('「노을 산책」 — 노래 파일을 넣어 주세요 (음악 탭에서 넘긴 곡이 아니면)');
+  await expect(page.locator('#hfSongNote')).toHaveText('「노을 산책」 — 노래 파일을 넣어 주세요 (「음악으로 시작」에서 넘긴 곡이 아니면)');
 });
 
 /* 2026-12-15 자유 기획 D2: 편마다 1편의 옷·장면을 강제로 덮어쓰지 않고, 노래를 붙여도 사용자가 다시 켠 영상 소리는 그대로 둔다 */

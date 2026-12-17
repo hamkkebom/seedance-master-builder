@@ -10,7 +10,7 @@ test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 test.beforeEach(({ page }) => chooseSeedance(page));
 
 /* Higgsfield 바로 생성: 각자 자기 컴퓨터의 로컬 도우미(127.0.0.1:8766)가 자기 CLI로 만든다.
-   짝맞춤 코드 → 복사하면 「바로 생성할까요?」 → 도우미 /generate 로 프롬프트·길이·비율을 보낸다 → 「생성 결과」 탭.
+   짝맞춤 코드 → 복사하면 「바로 생성할까요?」 → 도우미 /generate 로 프롬프트·길이·비율을 보낸다 → 「만든 영상」 탭.
    실제 도우미·Higgsfield는 부르지 않는다 (가짜 응답) */
 const HELPER = 'http://127.0.0.1:8766';
 const CODE = 'K7M2Q9XA';
@@ -87,7 +87,7 @@ test('짝맞춤 후 복사하면 「바로 생성할까요?」 → 생성하기�
   await expect(page.locator('#aiPanelResults')).toBeVisible();
 });
 
-test('「생성 결과」 탭은 내 Higgsfield 기록을 카드로 보여 주고, https가 아닌 영상 주소는 쓰지 않는다', async ({ page }) => {
+test('「만든 영상」 탭은 내 Higgsfield 기록을 카드로 보여 주고, https가 아닌 영상 주소는 쓰지 않는다', async ({ page }) => {
   await openWebMaker(page);
   await fakeHelper(page, { items: [
     { id: 'job-a', created_at: '2026-11-29T05:00:00Z', status: 'completed', prompt: '【任务类型】文生视频', params: { duration: 15, aspect_ratio: '9:16', resolution: '720p', generate_audio: true }, video_url: 'https://example.com/a.mp4' },
@@ -478,7 +478,7 @@ test('연결한 적이 없는 컴퓨터에서는 도우미가 꺼져 있으면 �
   await expect(page.locator('#hfMakeBtn')).toBeHidden();
 });
 
-/* 버그(사용자 제보 2026-12-03): 생성 결과에서 영상을 재생하다가 멈췄다.
+/* 버그(사용자 제보 2026-12-03): 만든 영상에서 영상을 재생하다가 멈췄다.
    만드는 중인 영상이 있으면 목록을 10초마다 새로 받는데, 그때마다 카드를 모두 지우고 다시 그려 보고 있던 영상까지 새로 만들었다 */
 test('결과 목록을 새로 받아도 그대로인 카드는 다시 그리지 않아, 보고 있던 영상이 그대로 남는다', async ({ page }) => {
   let n = 0, finish = false;

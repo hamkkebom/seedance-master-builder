@@ -143,9 +143,9 @@ test('브라우저가 차단한 상태면 푸는 방법을 안내하고, 허용�
 });
 
 /* 2026-12-03 사용자 제보: 「막 두 번 뜬다」.
-   도우미 접속·켜기·설치 안내를 「생성 결과」 탭과 설치 안내가 따로따로 해서, 허용 창·「열까요?」 창·설치 안내가 두 번씩 떴다.
+   도우미 접속·켜기·설치 안내를 「만든 영상」 탭과 설치 안내가 따로따로 해서, 허용 창·「열까요?」 창·설치 안내가 두 번씩 떴다.
    → 설치 안내 한 곳만 맡는다 */
-test('허용 전에는 「생성 결과」 탭이 따로 접속하지 않고, 로그인해도 설치 안내 창을 한 번 더 띄우지 않는다', async ({ page }) => {
+test('허용 전에는 「만든 영상」 탭이 따로 접속하지 않고, 로그인해도 설치 안내 창을 한 번 더 띄우지 않는다', async ({ page }) => {
   const WEB = 'http://localhost:5500/seedance-master-builder.html';
   let tries = 0;
   await blockNetwork(page);
@@ -163,7 +163,7 @@ test('허용 전에는 「생성 결과」 탭이 따로 접속하지 않고, �
   const gate = page.locator('#helperGate');
   await expect(gate).toContainText('도우미와 아직 연결되지 않았어요');
   await page.waitForTimeout(1200);
-  expect(tries).toBe(1);                                    // 설치 안내의 한 번뿐 — 「생성 결과」 탭은 접속하지 않았다
+  expect(tries).toBe(1);                                    // 설치 안내의 한 번뿐 — 「만든 영상」 탭은 접속하지 않았다
   await page.click('#hgSkip');                              // 「나중에 — 프롬프트만 쓸게요」
   await page.waitForTimeout(1000);
   expect(tries).toBe(1);                                    // 다시 접속하지 않는다 (허용 창이 또 뜨지 않는다)

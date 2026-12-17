@@ -19,7 +19,7 @@ export const MESSAGES = Object.freeze({
   // 사람별 계정: 마스터가 크레딧을 넣어 준 사람만 만든다
   account_none: { status: 403, text: '아직 쓸 수 있는 크레딧이 없어요. 마스터에게 크레딧을 넣어 달라고 해 주세요.' },
   account_not_yours: { status: 403, text: '이 Higgsfield 계정은 쓸 수 없어요. 계정이 바뀌었을 수 있으니 다시 골라 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
-  account_choose: { status: 409, text: '어느 Higgsfield 계정으로 만들지 먼저 골라 주세요 (🎞 생성 결과 → 👤 내가 쓸 계정). 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  account_choose: { status: 409, text: '어느 Higgsfield 계정으로 만들지 먼저 골라 주세요 (🎞 만든 영상 → 👤 내가 쓸 계정). 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
   job_not_yours: { status: 403, text: '내가 쓸 수 없는 Higgsfield 계정으로 만든 것이라 가져올 수 없어요.' },
   admin_only: { status: 403, text: '마스터만 볼 수 있어요.' },
   user_limit_day: { status: 429, text: '오늘 내가 쓸 수 있는 크레딧({limit})을 넘어요 (지금까지 {used}). 내일 다시 만들거나 마스터에게 하루 한도를 늘려 달라고 해 주세요.' },
@@ -45,7 +45,7 @@ export const MESSAGES = Object.freeze({
   hf_unreachable: { status: 503, retryAfter: 60, text: 'Higgsfield와 연결이 잠시 안 되고 있어요. 1분 뒤 다시 눌러 주세요.' },
   hf_credits: { status: 402, text: 'Higgsfield 크레딧이 부족해요. 관리자가 충전한 뒤 다시 눌러 주세요.' },
   hf_error: { status: 502, text: 'Higgsfield가 요청을 받지 않았어요. 잠시 뒤 다시 눌러 주세요.' },
-  unknown_state: { status: 504, text: '접수됐는지 확인하지 못했어요. 「생성 결과」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
+  unknown_state: { status: 504, text: '접수됐는지 확인하지 못했어요. 「만든 영상」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
   unknown_state_board: { status: 504, text: '접수됐는지 확인하지 못했어요. 콘티 목록에 새 그림이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
   in_progress: { status: 409, text: '같은 요청을 이미 접수하고 있어요. 잠시 뒤 목록을 확인해 주세요.' },
   check_first: { status: 409, text: '방금 요청이 접수됐는지 확인하지 못했어요. 목록을 먼저 확인하고, 없으면 2분 뒤 다시 눌러 주세요.' },
@@ -70,7 +70,7 @@ export const MESSAGES = Object.freeze({
   voice_not_ours: { status: 404, text: '메이커에서 목소리를 바꾼 영상이 아니라서 보여 줄 수 없어요.' },
   voice_show_fetch: { status: 502, text: '원본 영상이나 새 목소리를 받지 못했어요. 잠시 뒤 다시 눌러 주세요.' },
   voice_merge: { status: 500, text: '새 목소리를 영상에 입히지 못했어요. 잠시 뒤 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요.' },
-  unknown_state_voice: { status: 504, text: '접수됐는지 확인하지 못했어요. 「생성 결과」에 새 목소리 변경본이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
+  unknown_state_voice: { status: 504, text: '접수됐는지 확인하지 못했어요. 「만든 영상」에 새 목소리 변경본이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
   internal: { status: 500, text: '서버에서 오류가 났어요. 잠시 뒤 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요.' },
 });
 
@@ -110,7 +110,7 @@ export const INPUT = Object.freeze({
   // 앞 편 영상 (서버에만 있는 칸 — 도우미는 받지 않는다)
   prev_id: '앞 편 영상 번호가 올바르지 않습니다.',
   prev_seconds: '앞 편에서 가져올 길이는 2~30초여야 합니다.',
-  prev_missing: '앞 편 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
+  prev_missing: '앞 편 영상을 찾지 못했어요. 「🎞 만든 영상」에 있는지 확인해 주세요.',
   prev_pending: '앞 편 영상이 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 보내 주세요.',
   prev_frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 앞 편 영상을 함께 쓸 수 없어요.',
   // 참고 영상 (Happy Wan @视频N — 도우미 9판도 같은 문장)
@@ -123,7 +123,7 @@ export const INPUT = Object.freeze({
   ref_video_frames: 'Happy Wan은 첫 장면·끝 장면 사진과 참고 영상을 함께 쓸 수 없어요.',
   // 목소리 바꾸기 (서버에만 있는 길)
   voice_id: '원본 영상 번호가 올바르지 않습니다.',
-  voice_missing: '원본 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
+  voice_missing: '원본 영상을 찾지 못했어요. 「🎞 만든 영상」에 있는지 확인해 주세요.',
   voice_pending: '영상이 다 만들어진 뒤에 목소리를 바꿀 수 있어요.',
   voice_long: '2분이 넘는 영상은 목소리를 바꿀 수 없어요.',
   voice_audio_pending: '새 목소리가 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 눌러 주세요.',

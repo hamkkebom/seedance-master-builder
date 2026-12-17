@@ -501,7 +501,7 @@ test('격리: 영상 기획 엔진(자유대화)이 없으면 음악 탭 기획 
   await page.click('#aiTabMusic');
   await openSongPlan(page);
   await expect(page.locator('#mvView')).toBeVisible();
-  await expect(page.locator('#mvNote')).toContainText('영상 기획 엔진(자유대화 기능)을 불러오지 못했어요');
+  await expect(page.locator('#mvNote')).toContainText('영상 기획 엔진(「글로 시작」 기능)을 불러오지 못했어요');
   await expect(page.locator('#mvSendBtn')).toBeDisabled();
   await expect(page.locator('#mvFinalize')).toBeDisabled();
   await page.click('#mvBack');
@@ -639,7 +639,7 @@ test('노래 영상 만들기: 음악 탭에서 2편을 만들면 탭을 옮기�
   await expect(page.locator('#mvPreview video')).toHaveAttribute('src', 'https://cdn.video.example/job-1.mp4');
   await page.getByRole('button', { name: '✕ 이어보기 닫기' }).click();
   await expect(page.locator('#mvPreview')).toBeHidden();
-  /* 「생성 결과 보기」는 결과 탭으로 */
+  /* 「만든 영상 보기」는 결과 탭으로 */
   await page.click('#mvResults');
   expect(await page.evaluate(() => AITabs.active)).toBe('results');
 });
