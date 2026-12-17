@@ -733,7 +733,7 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log('');
   console.log('  시던스 메이커 ↔ Higgsfield 도우미가 켜졌습니다');
   console.log(`  주소        http://127.0.0.1:${PORT}`);
-  console.log(`  짝맞춤 코드  ${state.token}    ← 메이커 「🎞 생성 결과」 탭에 한 번 넣으세요`);
+  console.log(`  짝맞춤 코드  ${state.token}    ← 메이커 「🎞 만든 영상」 탭에 한 번 넣으세요`);
   console.log(`  Higgsfield CLI  ${CLI ? '찾음' : '없음 — npm install -g @higgsfield/cli 후 다시 실행'}`);
   console.log(`  고정 계정    ${LOCK_ACCOUNT ? maskEmail(LOCK_ACCOUNT) : '없음 (아무 계정이나 — hf-helper.config.json 으로 고정)'}${LOCK_WORKSPACE ? ` · 작업공간 ${LOCK_WORKSPACE}` : ''}`);
   console.log(`  오늘 생성 ${usedToday()} / ${DAILY_LIMIT}개 · ${secondsToday()} / ${DAILY_SECONDS}초 · 콘티 ${boardsToday()} / ${BOARD_DAILY}장`);

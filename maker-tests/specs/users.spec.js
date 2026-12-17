@@ -639,7 +639,7 @@ for (const width of [1001, 1180, 1440]) {
         buttons: [...document.querySelectorAll('.header-actions button, .header-actions a')].filter(n => box(n).width).map(n => n.id), high: box(document.querySelector('header')).height < 70
       };
     });
-    expect(r).toEqual({ names: ['기획', '업그레이드', '콘티', '음악', '결과'], seen: true, apart: true, scrolls: false, buttons: ['hdTool', 'hdMenu', 'hdUser'], high: true });
+    expect(r).toEqual({ names: ['글로 시작', '그림으로 시작', '음악으로 시작', '영상으로 시작', '만든 영상'], seen: true, apart: true, scrolls: false, buttons: ['hdTool', 'hdMenu', 'hdUser'], high: true });
   });
 }
 

@@ -638,13 +638,13 @@ test('영상 창: 편 이어 만들기 — 1편을 보내고 창을 닫은 뒤, 
   expect(st.generate).toHaveLength(1);
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfPartsList')).toContainText('⏳ 만드는 중');
-  await expect(page.locator('#hfWarn')).toHaveText('이 편들은 지금 차례로 만드는 중이에요 — 「🎞 생성 결과」 위에서 차례를 볼 수 있어요.');
+  await expect(page.locator('#hfWarn')).toHaveText('이 편들은 지금 차례로 만드는 중이에요 — 「🎞 만든 영상」 위에서 차례를 볼 수 있어요.');
   await expect(page.locator('#hfGo')).toBeDisabled();
   await page.click('#hfCancel');
   /* 그사이 다른 기획(다시 마무리한 편)으로 바뀌어도 새 이어 만들기는 시작하지 않는다 — 앞 것이 멈추기 단추 없이 뒤에서 돌지 않게 */
   await seedParts(page, TWO_PARTS.map(part => Object.assign({}, part, { prompt: part.prompt.replace('편 프롬프트', '편 새 프롬프트') })));
   await page.click('#hfMakeBtn');
-  await expect(page.locator('#hfWarn')).toHaveText('다른 편들을 아직 차례로 만드는 중이에요 — 「🎞 생성 결과」 위에서 멈추거나 다 끝난 뒤 만들어 주세요.');
+  await expect(page.locator('#hfWarn')).toHaveText('다른 편들을 아직 차례로 만드는 중이에요 — 「🎞 만든 영상」 위에서 멈추거나 다 끝난 뒤 만들어 주세요.');
   await expect(page.locator('#hfGo')).toBeDisabled();
   await page.click('#hfCancel');
   await seedParts(page, TWO_PARTS);

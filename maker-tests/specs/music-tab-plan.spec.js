@@ -639,7 +639,7 @@ test('노래 영상 만들기: 음악 탭에서 2편을 만들면 탭을 옮기�
   await expect(page.locator('#mvPreview video')).toHaveAttribute('src', 'https://cdn.video.example/job-1.mp4');
   await page.getByRole('button', { name: '✕ 이어보기 닫기' }).click();
   await expect(page.locator('#mvPreview')).toBeHidden();
-  /* 「생성 결과 보기」는 결과 탭으로 */
+  /* 「만든 영상 보기」는 결과 탭으로 */
   await page.click('#mvResults');
   expect(await page.evaluate(() => AITabs.active)).toBe('results');
 });

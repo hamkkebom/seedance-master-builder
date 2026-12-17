@@ -1359,6 +1359,7 @@
     font-size: 13px; font-weight: 700; color: var(--muted); box-shadow: none; text-align: center;
   }
   header .ai-tab:hover { color: var(--text); background: var(--panel2); }
+  @media (min-width: 641px) { header #aiTabResults { margin-left: 10px; border-left: 1px solid var(--border); } }   /* 앞의 넷은 시작 방법, 이것은 결과 */
   header .ai-tab[aria-selected="true"] { color: var(--text); background: none; box-shadow: inset 0 -3px 0 var(--accent); }
   /* 작업 공간 카드: 머리 없이 바로 연결 띠 + 고른 탭의 내용 */
   .ai-composer > .axis-head { display: none; }
@@ -1414,7 +1415,6 @@
     .hd-on .tool-picker .tp-btn small { white-space: normal; text-align: left; }
     .hd-on header .ai-tab[data-mk-label] { font-size: 0; }
     .hd-on header .ai-tab[data-mk-label]::after { content: attr(data-mk-icon) ' ' attr(data-mk-label); font-size: 13px; white-space: nowrap; }
-    .hd-on header #aiTabChat[data-mk-label]::after { content: attr(data-mk-icon) ' 기획'; }
     .hd-on .top-tabs { flex: 0 0 auto; }
   }
   @media (max-width: 1000px) { .hd-item { min-height: 44px; } .hd-me { left: 12px; right: 12px; width: auto; } }
@@ -2109,7 +2109,7 @@
   /* 음악 탭에서는 자유대화의 마무리 상자를 보이지 않는다 (노래 영상은 자기 마무리 단추) */
   body[data-mode="music"] #aiChatReady { display: none !important; }
 
-  /* ===== 🎞 생성 결과 (Higgsfield) ===== */
+  /* ===== 🎞 만든 영상 (Higgsfield) ===== */
   .hf-helper { border: 1px solid var(--border); border-radius: 12px; background: var(--panel2); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
   .hf-helper:empty { display: none; }
   .hf-helper[data-state="on"] { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; border-left: 3px solid var(--accent2); }
@@ -2332,7 +2332,7 @@
     body.mk-on header .ai-tab { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 5px 0 4px; }
     body.mk-on header .ai-tab[data-mk-icon] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 0; }
     body.mk-on header .ai-tab[data-mk-icon]::before { content: attr(data-mk-icon); font-size: 19px; line-height: 1.2; }
-    body.mk-on header .ai-tab[data-mk-icon]::after { content: attr(data-mk-label); font-size: 10.5px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+    body.mk-on header .ai-tab[data-mk-icon]::after { content: attr(data-mk-short); font-size: 10.5px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
     body.mk-on .mk-menu-btn { display: flex; flex: 0 0 50px; align-items: center; justify-content: center; min-height: 52px; padding: 0; border: 0; border-left: 1px solid var(--border); background: none; color: var(--text); font: inherit; font-size: 20px; cursor: pointer; touch-action: manipulation; }
     body.mk-on .preset-pop { top: 60px; }
     body.mk-on .pane-tabs { display: none; }
@@ -2469,7 +2469,7 @@
         </details>
       </div>
     </div>
-    <!-- 「🎨 콘티」 탭일 때 기획 카드 자리: 그린 콘티를 크게 (콘티 스크립트가 채운다) -->
+    <!-- 「🎨 그림으로 시작」 탭일 때 기획 카드 자리: 그린 콘티를 크게 (콘티 스크립트가 채운다) -->
     <div class="rail-pane rail-board" id="railBoard" aria-label="콘티">
       <div class="rail-pane-head">🎨 콘티 <span id="sbHistoryCount"></span></div>
       <div class="rail-board-empty" id="sbEmpty">아직 그린 그림이 없어요.<br>재료 그림과 콘티를 그리면 여기에 크게 보여요.</div>
@@ -2518,7 +2518,7 @@
               </select>
             </div>
             <div class="ai-field">
-              <label for="upGeminiKey">Gemini API 키 (영상 업그레이드의 영상 분석)</label>
+              <label for="upGeminiKey">Gemini API 키 (「영상으로 시작」의 영상 분석)</label>
               <input id="upGeminiKey" name="gemini-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="AIza...">
             </div>
           </div>
@@ -2560,7 +2560,7 @@
   <!-- ===================== 오른쪽: 프롬프트 프리뷰 ===================== -->
   <main class="preview">
     <!-- 「자유대화로 기획」 바로가기는 AI 탭과 겹쳐 시즌2에서 화면에 내지 않는다 (기존 처리기와 호환용으로 남김) -->
-    <button class="btn ghost" id="chatOpenBtn" hidden title="DeepSeek와 대화하며 영상을 기획하고 메이커 규칙대로 프롬프트 생성">💬 자유대화로 기획</button>
+    <button class="btn ghost" id="chatOpenBtn" hidden title="DeepSeek와 대화하며 영상을 기획하고 메이커 규칙대로 프롬프트 생성">💬 글로 시작</button>
 
 
     <!-- ===== AI 컴포저 (DeepSeek task-first JSON 생성) ===== -->
@@ -2578,9 +2578,9 @@
         <form class="ai-form" id="aiComposerForm" novalidate>
           <!-- 탭 버튼은 각 탭 스크립트가 AITabs.register()로 만든다. 패널만 여기에 둔다 (data-tab-label = 탭 이름) -->
           <div class="ai-make">
-          <div class="ai-panel" id="aiPanelChat" data-tab-label="자유대화로 기획하기" hidden>
+          <div class="ai-panel" id="aiPanelChat" data-tab-label="글로 시작" hidden>
             <div class="chat-top">
-              <span class="chat-title">💬 기획 대화</span>
+              <span class="chat-title">💬 글로 시작</span>
               <span class="chat-meta" id="aiChatMeta"></span>
               <button class="btn ghost chat-new" id="aiChatResetBtn" type="button" title="대화·기획 카드·메이커에 들어가 있던 지난 영상 내용을 모두 비우고 새로 시작">＋ 새 대화</button>
             </div>
@@ -2611,13 +2611,13 @@
             </div>
             </div>
           </div>
-          <div class="ai-panel up-panel chat-like" id="aiPanelUpgrade" data-tab-label="영상 업그레이드 (A→B)" hidden>
+          <div class="ai-panel up-panel chat-like" id="aiPanelUpgrade" data-tab-label="영상으로 시작" hidden>
             <div class="chat-top">
-              <span class="chat-title">🔁 영상 업그레이드</span>
+              <span class="chat-title">🎬 영상으로 시작</span>
               <span class="chat-meta" id="upMeta"></span>
               <button class="btn ghost chat-new" id="upResetBtn" type="button" title="영상 A·대화·결과를 비우고 새로 시작 (메이커 설정은 그대로)">＋ 새로 시작</button>
             </div>
-            <div class="ai-chat-log" id="upChatLog" role="log" aria-live="polite" aria-label="업그레이드 대화"></div>
+            <div class="ai-chat-log" id="upChatLog" role="log" aria-live="polite" aria-label="영상 고치기 대화"></div>
             <div class="ai-suggest" id="upChatSuggest" aria-label="빠른 답"></div>
             <div class="chat-composer">
               <div class="ai-chat-input-row">
@@ -2630,9 +2630,9 @@
             </div>
             <div class="up-result" id="upResult" hidden></div>
           </div>
-          <div class="ai-panel sb-panel chat-like" id="aiPanelBoard" data-tab-label="콘티" hidden>
+          <div class="ai-panel sb-panel chat-like" id="aiPanelBoard" data-tab-label="그림으로 시작" hidden>
             <div class="chat-top">
-              <span class="chat-title">🎨 콘티</span>
+              <span class="chat-title">🎨 그림으로 시작</span>
               <button class="btn ghost chat-new" id="sbResetBtn" type="button" title="지금 작업을 비우고 처음부터 (그린 그림은 그대로)">＋ 새로 시작</button>
               <button class="btn ghost sb-refresh" id="sbRefresh" type="button" title="연결 상태와 그림 목록 다시 보기">↻ 새로고침</button>
             </div>
@@ -2659,9 +2659,9 @@
               <button class="btn primary" id="sbGo" type="button" disabled>✓ 기획 확인 — 이야기로</button>
             </div>
           </div>
-          <div class="ai-panel mu-panel chat-like" id="aiPanelMusic" data-tab-label="음악" hidden>
+          <div class="ai-panel mu-panel chat-like" id="aiPanelMusic" data-tab-label="음악으로 시작" hidden>
             <div class="chat-top">
-              <span class="chat-title">🎵 음악</span>
+              <span class="chat-title">🎵 음악으로 시작</span>
               <button class="btn ghost chat-new" id="muResetBtn" type="button" title="대화와 정한 음악을 비우고 새로 시작 (만든 음악 목록은 그대로)">＋ 새 대화</button>
               <button class="btn ghost mu-refresh" id="muRefresh" type="button" title="만든 음악 목록 다시 보기">↻ 새로고침</button>
             </div>
@@ -2685,7 +2685,7 @@
               <div class="chat-top">
                 <span class="chat-title">🎞 영상 기획</span>
                 <span class="chat-meta" id="mvTitle"></span>
-                <button class="btn ghost chat-new" id="mvReset" type="button" title="이 곡의 영상 기획만 처음부터 (다른 곡·자유대화는 그대로)">↺ 처음부터</button>
+                <button class="btn ghost chat-new" id="mvReset" type="button" title="이 곡의 영상 기획만 처음부터 (다른 곡·「글로 시작」의 대화는 그대로)">↺ 처음부터</button>
                 <button class="btn ghost" id="mvBack" type="button" title="음악 대화로 돌아가기 (이 곡의 기획은 저장돼 있어요)">← 노래 대화</button>
               </div>
               <!-- 지금 어디쯤인지 — 기획 대화 → 마무리 → 영상 만들기 → 완성 -->
@@ -2710,7 +2710,7 @@
               </div>
               <!-- 마무리한 편 — 편마다 상태·보기·다시 만들기, 다 되면 내려받기·이어보기 (대화 위에 두어 늘 보이게) -->
               <section class="mv-board" id="mvBoard" aria-label="편" hidden>
-                <div class="mv-progress" id="mvProgress"><span id="mvProgressText"></span><button class="btn primary" id="mvBoardMake" type="button">🎞 영상 만들기</button><button class="btn ghost" id="mvResults" type="button">🎞 생성 결과 보기</button></div>
+                <div class="mv-progress" id="mvProgress"><span id="mvProgressText"></span><button class="btn primary" id="mvBoardMake" type="button">🎞 영상 만들기</button><button class="btn ghost" id="mvResults" type="button">🎞 만든 영상 보기</button></div>
                 <div class="mv-parts" id="mvParts"></div>
                 <div class="mv-done" id="mvDone" hidden>
                   <span class="mv-done-msg">🎉 모든 편이 완성됐어요</span>
@@ -2756,9 +2756,9 @@
               </div>
             </div>
           </div>
-          <div class="ai-panel" id="aiPanelResults" data-tab-label="생성 결과" hidden>
+          <div class="ai-panel" id="aiPanelResults" data-tab-label="만든 영상" hidden>
             <div class="chat-top">
-              <span class="chat-title">🎞 생성 결과</span>
+              <span class="chat-title">🎞 만든 영상</span>
               <span class="chat-meta" id="hfCount"></span>
               <button class="btn ghost chat-new" id="hfRefresh" type="button">↻ 새로고침</button>
             </div>
@@ -2959,7 +2959,7 @@
     <div class="format-warn" id="formatWarn" role="status" hidden></div>
     <div class="empty-hint" id="emptyHint">
       <span class="eh-icon">✨</span>
-      <div><b>💬 자유대화</b>로 만들고 싶은 영상을 말하면 프롬프트가 여기에 바로 조립됩니다. 직접 고르려면 왼쪽 <b>⚙ 세부 조정</b>에서 축을 고르세요.</div>
+      <div><b>💬 글로 시작</b>에서 만들고 싶은 영상을 말하면 프롬프트가 여기에 바로 조립됩니다. 직접 고르려면 왼쪽 <b>⚙ 세부 조정</b>에서 축을 고르세요.</div>
     </div>
     <div id="promptOut" contenteditable="false"></div>
     <details class="rule-note"><summary>✓ 공식 규칙 적용됨 · 영상미 규칙 적용됨</summary><div class="rn-body">⚠️ 공식 규칙 자동 적용: 파라미터(비율·fps·길이)는 프롬프트에 미포함 · 대사는 대사언어 명시 · 효과음 &lt;&gt; / 음악 () / 대사 {} 기호 · 네거티브 최소화<br>🎬 영상미 연출 규칙: 컷마다 다른 카메라 움직임 1개 · 운경 이름은 공식 용어로</div></details>
@@ -3672,7 +3672,7 @@ const DEEPSEEK_BETA_ENDPOINT = 'https://api.deepseek.com/beta/chat/completions';
 /* 비밀번호 로그인(중계 서버) — 로그인하면 시작 화면이 proxy를 채운다. 그때는 키 칸에 서버 통행증이 들어가고,
    DeepSeek·Gemini 호출은 이 서버로 가서 서버가 진짜 키를 붙인다 (키는 브라우저에 오지 않는다) */
 const MAKER_PROXY_URL = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
-/* 팀 영상 서버(Railway) — 비밀번호로 로그인하면 「🎞 생성 결과」·「🎨 콘티」가 이 컴퓨터의 도우미 대신 이 서버로 만든다.
+/* 팀 영상 서버(Railway) — 비밀번호로 로그인하면 「🎞 만든 영상」·「🎨 콘티」가 이 컴퓨터의 도우미 대신 이 서버로 만든다.
    들어갈 때는 키 칸의 통행증(공용 mk1.… · 사람별 mk2.…)을 쓰고, Higgsfield 로그인은 서버에만 있다.
    (「내 키로 로그인」은 2026-12-16 사용자 결정으로 없앴다 — 이 컴퓨터의 도우미로 가는 길은 로그인 화면에 없다)
    빈 문자열로 바꾸면 모두 예전처럼 도우미를 쓴다 (되돌리기) */
@@ -6499,6 +6499,7 @@ const AITabs = (() => {
       button.className = 'ai-tab';
       button.id = def.buttonId || `aiTab-${def.key}`;
       button.textContent = def.label;
+      if (def.hint) button.title = def.hint;
       button.tabIndex = -1;
       button.setAttribute('role', 'tab');
       button.setAttribute('aria-selected', 'false');
@@ -9705,7 +9706,7 @@ let chatFailedText = null; // 보내지 못한 메시지 (다시 보내기 버�
 const CHAT_ACTION_COPY = '📋 프롬프트 복사';
 const CHAT_ACTION_KO = '🇰🇷 한글로 보기';
 const CHAT_ACTION_MAKE = '🎞 바로 영상 만들기';
-// 「🎞 생성 결과」 탭이 참조 사진으로 쓰도록 대화에 넣은 사진을 순서대로 내보낸다 (图1, 图2 …)
+// 「🎞 만든 영상」 탭이 참조 사진으로 쓰도록 대화에 넣은 사진을 순서대로 내보낸다 (图1, 图2 …)
 window.SeedanceChatPhotos = () => chatMessages.filter(message => message.role === 'user').flatMap(message => message.images || []);
 /* 영상 탭이 읽는 편 목록 — 탭끼리는 이 창구와 이벤트로만 이야기한다. 지금 메이커에 떠 있는 편은 메이커의 프롬프트(손으로 고친 것까지)를 쓴다 */
 window.SeedanceVideoPlan = () => {
@@ -10968,7 +10969,7 @@ async function finalizeChatPlan(force) {
   }
 
   /* 노래 영상: 이미 만든 영상이 있으면 다시 마무리 전에 묻는다 — 편 프롬프트가 모두 새로 써져 만든 영상 연결이 끊기고, 새로 만들면 크레딧이 다시 든다 */
-  if (chatIsMV() && chatPartsMade() && !confirm('이 곡은 이미 만든 영상이 있어요. 다시 마무리하면 편 프롬프트가 모두 새로 써져서, 만든 영상이 이 기획의 편에 더는 연결되지 않아요 (🎞 생성 결과에는 남아요). 새 프롬프트로 만드는 편은 크레딧이 다시 들어요. 다시 마무리할까요?')) return;
+  if (chatIsMV() && chatPartsMade() && !confirm('이 곡은 이미 만든 영상이 있어요. 다시 마무리하면 편 프롬프트가 모두 새로 써져서, 만든 영상이 이 기획의 편에 더는 연결되지 않아요 (🎞 만든 영상에는 남아요). 새 프롬프트로 만드는 편은 크레딧이 다시 들어요. 다시 마무리할까요?')) return;
   const byParts = !!(chatPlan && (chatPlan.total || chatSong));
   const applied = await runAIJob(async () => {
     applyMyDefaultsToPlan(chatPlan, chatDefaultOverrides);
@@ -11664,7 +11665,7 @@ window.addEventListener('seedance:mv-lyrics', event => {
   }
   mvTakeLyrics(lyrics, '📝 가사를 붙였어요');
 });
-/* 이 곡의 기획만 처음부터 (다른 곡·자유대화는 그대로) */
+/* 이 곡의 기획만 처음부터 (다른 곡·「글로 시작」의 대화는 그대로) */
 window.addEventListener('seedance:mv-reset', () => {
   if (!mvHere()) return;
   const id = chatCtx.slice(3);
@@ -11703,7 +11704,7 @@ window.SeedanceMV = {
 };
 
 AITabs.register({
-  key: 'chat', label: '💬 자유대화로 기획하기', panelId: 'aiPanelChat', buttonId: 'aiTabChat', order: 20,
+  key: 'chat', label: '💬 글로 시작', hint: '말로 기획해서 영상을 만들어요', panelId: 'aiPanelChat', buttonId: 'aiTabChat', order: 20,
   onShow: renderChatLog,
   setLocked(busy) {
     ['aiChatInput', 'aiChatSendBtn', 'aiChatAttachBtn', 'aiChatMicBtn', 'aiChatFinalizeBtn', 'aiChatResetBtn'].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = busy; });
@@ -11818,7 +11819,7 @@ async function upGeminiFetch(url, init, label) {
     const text = await response.text();
     /* 하루 사용량 소진(무료 등급 등)은 기다려도 풀리지 않으므로 바로 알린다 */
     if (response.status === 429 && /per day|PerDay|free_tier/i.test(text)) {
-      throw new Error(`Gemini ${label} 실패 — 이 키의 하루 사용량을 다 썼습니다(무료 등급은 하루 약 20회, 업그레이드 1회에 2회 사용). 내일 다시 시도하거나 결제를 연결한 키를 쓰세요.`);
+      throw new Error(`Gemini ${label} 실패 — 이 키의 하루 사용량을 다 썼습니다(무료 등급은 하루 약 20회, 영상 고치기 1회에 2회 사용). 내일 다시 시도하거나 결제를 연결한 키를 쓰세요.`);
     }
     if ([429, 500, 503].includes(response.status) && attempt < 3) {
       upStatus('loading', `Gemini가 혼잡합니다. ${attempt * 5}초 뒤 다시 시도합니다... (${attempt}/2)`);
@@ -12362,7 +12363,7 @@ async function upSend(presetText) {
   let ready = false;
   const gen = upGen;
   await runAIJob(async () => {
-    upStatus('loading', '업그레이드 도우미가 생각하며 답하고 있습니다...');
+    upStatus('loading', '도우미가 생각하며 답하고 있습니다...');
     /* 자유대화와 같은 방식: 생각 모드(low)로 묻고, 거부(400·422)되거나 잘리면 그 답만 생각 없이 다시 묻는다 */
     let content = '', payload = null, reply = '', think = true;
     const noThink = message => { think = false; upThinking = '답을 쓰고 있어요'; upRenderChat(); upStatus('loading', message); };
@@ -12561,7 +12562,7 @@ function upRefsNote(result) {
 function upRecordText() {
   const result = upState.result;
   const source = upState.source === 'link' ? upState.link : upState.file ? upState.file.name : '';
-  const lines = ['# 영상 업그레이드 기록 (A → B)', '', `원본 A: ${source}`, '', '## A 분석', upEl('upAnalysis').value, '', '## 바꿀 점 (대화로 정리)', upBrief.feedback || '(없음)'];
+  const lines = ['# 영상 고치기 기록 (A → B)', '', `원본 A: ${source}`, '', '## A 분석', upEl('upAnalysis').value, '', '## 바꿀 점 (대화로 정리)', upBrief.feedback || '(없음)'];
   if (upBrief.keep) lines.push('', '## 바꾸지 말 것', upBrief.keep);
   const talk = upChat.filter(message => message.role === 'user').map(message => `- ${message.text}`);
   if (talk.length) lines.push('', '## 내가 한 말', ...talk);
@@ -12787,11 +12788,11 @@ upEl('upResetBtn').addEventListener('click', () => {
   upEl('upFileInfo').textContent = UP_SOURCE_HINT;
   upAutoGrow();
   upRenderChat();
-  upStatus('default', '업그레이드 탭을 비웠습니다. 메이커의 현재 설정은 그대로입니다.');
+  upStatus('default', '「영상으로 시작」을 비웠습니다. 메이커의 현재 설정은 그대로입니다.');
 });
 upRenderChat();
 /* onSubmit이 없으므로 이 탭의 입력칸에서 Enter가 폼으로 번져도 아무 일도 일어나지 않는다 */
-AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', panelId: 'aiPanelUpgrade', buttonId: 'aiTabUpgrade', order: 30, setLocked: upSetLocked, onShow: upRenderChat });
+AITabs.register({ key: 'upgrade', label: '🎬 영상으로 시작', hint: '있는 영상을 고쳐 새 영상으로 만들어요', panelId: 'aiPanelUpgrade', buttonId: 'aiTabUpgrade', order: 40, setLocked: upSetLocked, onShow: upRenderChat });
 })();
 </script>
 <!-- ===== AI 컴포저 탭: 🎨 콘티 — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
@@ -12803,7 +12804,7 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
      (2026-12-15 자유 기획 결정: 도구 한계만 막고, 샷 길이·대사 분량·재료 그림·콘티는 기본안 — 어기면 알리기만 한다)
      6 시험(한 편만 먼저) → 7 편별 생성(앞 편의 마지막 장면을 @图片1로 붙이고, 편마다 합격/다시)
      8 목소리 교체 · 9 소리·편집은 다음 판에서 연다(단계 줄에는 보인다).
-   · 영상은 Happy Wan(한 번에 45초까지)으로 만든다 — 이 순서가 검증된 조합이다. 「🎞 생성 결과」 탭과 같은 /generate 로 보낸다.
+   · 영상은 Happy Wan(한 번에 45초까지)으로 만든다 — 이 순서가 검증된 조합이다. 「🎞 만든 영상」 탭과 같은 /generate 로 보낸다.
    · 한 편은 45초까지. 더 길면 45초 편 여러 개로 나눈다.
    · 재료 그림(인물·소품·장소 한 장씩)을 콘티보다 먼저 그린다 — 틀린 설정을 여기서 잡는다.
    · 콘티는 사람이 보고 합의하는 그림이다. 영상 모델에는 재료 그림만 붙이고, 콘티 내용은 프롬프트의 샷 목록 글로 옮긴다
@@ -12814,7 +12815,7 @@ AITabs.register({ key: 'upgrade', label: '🔁 영상 업그레이드 (A→B)', 
    · 이 탭은 메이커의 축·컷을 읽지도 바꾸지도 않는다(탭끼리 독립). 작업은 이 브라우저에만 저장하고 로그아웃하면 지운다.
    ================================================================ */
 const HELPER = 'http://127.0.0.1:8766';
-const TOKEN_KEY = 'seedanceHfHelperToken';   // 「🎞 생성 결과」 탭에서 맺은 연결을 같이 쓴다
+const TOKEN_KEY = 'seedanceHfHelperToken';   // 「🎞 만든 영상」 탭에서 맺은 연결을 같이 쓴다
 const NEED_VERSION = 5;
 const SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL.replace(/\/+$/, '') : '';
 const PASS_RE = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;   // 공용 비밀번호(mk1) · 사람별 계정(mk2)
@@ -13485,7 +13486,7 @@ function makeBlock(part) {
   const pr = work.prompts[part.no], n = refNeed(pr && pr.text);
   if (n < 0) return '프롬프트에 참고 영상 줄이 있는데 참고 영상 칸을 열지 못했어요. 새로 고침해 주세요.';
   if (n > 0) {
-    if (health && !refOk()) return viaServer() ? '팀 영상 서버가 참고 영상을 아직 받지 못해요. 관리자에게 서버를 새 판으로 올려 달라고 알려 주세요.' : '참고 영상은 새 판 도우미(9판)가 필요해요. 「🎞 생성 결과」 탭에서 설치 파일을 다시 받아 실행해 주세요.';
+    if (health && !refOk()) return viaServer() ? '팀 영상 서버가 참고 영상을 아직 받지 못해요. 관리자에게 서버를 새 판으로 올려 달라고 알려 주세요.' : '참고 영상은 새 판 도우미(9판)가 필요해요. 「🎞 만든 영상」 탭에서 설치 파일을 다시 받아 실행해 주세요.';
     try { const problem = refStore().board.check(pr.text, 0, part.no); if (problem) return problem; } catch (e) { return '참고 영상을 확인하지 못했어요. 새로 고침해 주세요.'; }
   }
   return '';
@@ -13496,7 +13497,7 @@ function videoOk() {
 }
 function videoWhy() {
   if (!ready) return $('sbState').textContent || '영상을 만들 준비가 아직 안 됐어요.';
-  return viaServer() ? '팀 영상 서버가 아직 Happy Wan을 몰라요. 관리자에게 서버를 새 판으로 올려 달라고 알려 주세요.' : '영상은 새 판 도우미가 필요해요. 「🎞 생성 결과」 탭에서 설치 파일을 다시 받아 실행해 주세요.';
+  return viaServer() ? '팀 영상 서버가 아직 Happy Wan을 몰라요. 관리자에게 서버를 새 판으로 올려 달라고 알려 주세요.' : '영상은 새 판 도우미가 필요해요. 「🎞 만든 영상」 탭에서 설치 파일을 다시 받아 실행해 주세요.';
 }
 /* ---------- 목소리 교체 (8단계) ----------
    합격된 편의 대사를 인물별로 정한 목소리로 다시 입힌다 (팀 영상 서버의 /voice/* — Seed Audio 1.5 가 영상을 보고 입 모양에 맞춘다).
@@ -13690,7 +13691,7 @@ async function makeVoice(part) {
     const keySig = bodySig(body), kind = `voice${part.no}`;
     const sent = readPend(kind);   // 답을 못 받은 채 끝난 요청 (새로고침 · 서버 답 없음) — 같은 내용이면 같은 번호로 다시 보낸다
     const again = !!(work.dubs[part.no] && work.dubs[part.no].job);
-    const lost = sent || (again && !work.dubs[part.no].job.done) ? '⚠ 앞서 부탁한 목소리가 아직 만들어지는 중일 수 있어요 — 「🎞 생성 결과」 탭을 먼저 확인해 주세요.\n' : '';
+    const lost = sent || (again && !work.dubs[part.no].job.done) ? '⚠ 앞서 부탁한 목소리가 아직 만들어지는 중일 수 있어요 — 「🎞 만든 영상」 탭을 먼저 확인해 주세요.\n' : '';
     if (!window.confirm(`${lost}${part.no}편 목소리를 ${again ? '다시 ' : ''}만들까요?\nSeed Audio 1.5 · ${part.sec}초 · 약 ${credits.toLocaleString('ko-KR')} 크레딧 (실제 값은 조금 다를 수 있어요)\n새 소리에는 목소리만 담겨요 (효과음·배경음악 없음). 원본 영상은 그대로 남아요.`)) { setAIStatus('default', '만들지 않았어요.'); return; }
     if (gen !== session || myGen !== talkGen) return;
     if (dubJobSig(part, dubBuild(part).text) !== sig) throw new Error('확인하는 사이 내용이 바뀌었어요. 다시 눌러 주세요.');
@@ -13703,7 +13704,7 @@ async function makeVoice(part) {
       if (gen !== session) return;
       if (!(e.unknown || e.code === 'in_progress' || e.code === 'check_first')) writePend(kind, null);   // 분명히 거절됐을 때만 잊는다
       if (passLost(e)) return;
-      throw new Error(e.unknown && !e.code ? '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 생성 결과」 탭에 새 목소리 변경본이 있는지 먼저 보고, 없을 때만 다시 눌러 주세요.' : `목소리를 만들지 못했어요: ${String(e.message || e)}`);
+      throw new Error(e.unknown && !e.code ? '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 만든 영상」 탭에 새 목소리 변경본이 있는지 먼저 보고, 없을 때만 다시 눌러 주세요.' : `목소리를 만들지 못했어요: ${String(e.message || e)}`);
     }
     if (gen !== session) return;
     writePend(kind, null);
@@ -14486,8 +14487,8 @@ function drawStage(locked) {
     }
     work.parts.forEach(part => box.appendChild(dubCard(part, locked)));
     box.appendChild(el('p', stepOk(8) ? 'sb-done' : 'sb-hint', stepOk(8)
-      ? '✓ 모든 편의 새 목소리를 확인했어요. 목소리 입힌 영상은 「🎞 생성 결과」 탭의 「🎙 목소리 변경본」 카드에서 내려받을 수 있어요. 효과음·배경음악은 원본 영상의 소리를 참고해 9단계(소리·편집)에서 얹어요.'
-      : '새 목소리는 원본 소리를 통째로 바꿔요 (목소리만 남아요). 원본 영상은 「🎞 생성 결과」에 그대로 있어요 — 효과음·배경음악은 9단계(소리·편집)에서 얹어요.'));
+      ? '✓ 모든 편의 새 목소리를 확인했어요. 목소리 입힌 영상은 「🎞 만든 영상」 탭의 「🎙 목소리 변경본」 카드에서 내려받을 수 있어요. 효과음·배경음악은 원본 영상의 소리를 참고해 9단계(소리·편집)에서 얹어요.'
+      : '새 목소리는 원본 소리를 통째로 바꿔요 (목소리만 남아요). 원본 영상은 「🎞 만든 영상」에 그대로 있어요 — 효과음·배경음악은 9단계(소리·편집)에서 얹어요.'));
   } else {
     const test = view === 6;
     head.appendChild(el('span', '', test ? '한 편만 먼저 만들어 방향을 확인해요 — 영상에는 재료 그림만 붙여요' : '앞 편의 마지막 장면에 이어 편마다 만들고, 편마다 합격을 눌러요'));
@@ -14505,7 +14506,7 @@ function drawStage(locked) {
     refBox(box);
     (test ? work.parts.slice(0, 1) : work.parts).forEach(part => box.appendChild(videoCard(part, locked, test)));
     if (test) box.appendChild(el('p', 'sb-hint', '영상을 보고 방향이 맞으면 아래 단추로 넘어가요. 고칠 곳이 있으면 아래 대화에서 말해 주세요 — 이야기·프롬프트를 고친 뒤 다시 만들어요.'));
-    else if (stepOk(7)) box.appendChild(el('p', 'sb-done', '✓ 모든 편이 합격됐어요. 영상은 「🎞 생성 결과」 탭에서 내려받을 수 있어요. 아래 단추로 목소리 교체로 넘어가요.'));
+    else if (stepOk(7)) box.appendChild(el('p', 'sb-done', '✓ 모든 편이 합격됐어요. 영상은 「🎞 만든 영상」 탭에서 내려받을 수 있어요. 아래 단추로 목소리 교체로 넘어가요.'));
   }
 }
 const GO_TEXT = ['✓ 기획 확인 — 이야기로', '✓ 이야기 확인 — 재료 그림으로', '✓ 재료 그림 확인 — 콘티로', '✓ 콘티 확인 — 프롬프트로', '✓ 프롬프트 확인 — 한 편 시험으로', '✓ 시험 영상 확인 — 편별 생성으로', '✓ 모든 편 합격 — 목소리 교체로', '✓ 8단계까지 끝'];
@@ -14582,7 +14583,7 @@ function syncJobs() {
     if (item && item.status === 'completed' && /^https:\/\//i.test(item.video_url || '') && v.url !== item.video_url) {
       const first = !v.url;
       v.url = item.video_url; changed = true;
-      if (first && typeof showToast === 'function') showToast(`🎬 ${part.no}편 영상이 완성됐어요 — 「🎨 콘티」 탭에서 확인해 주세요`);
+      if (first && typeof showToast === 'function') showToast(`🎬 ${part.no}편 영상이 완성됐어요 — 「🎨 그림으로 시작」 탭에서 확인해 주세요`);
     }
   });
   work.parts.forEach(part => {
@@ -14590,7 +14591,7 @@ function syncJobs() {
     const item = job && !job.done ? vids.find(x => String(x.id) === String(job.id)) : null;
     if (item && item.status === 'completed') {
       job.done = true; changed = true;
-      if (typeof showToast === 'function') showToast(`🎙 ${part.no}편 목소리가 완성됐어요 — 「🎨 콘티」 탭에서 들어 보세요`);
+      if (typeof showToast === 'function') showToast(`🎙 ${part.no}편 목소리가 완성됐어요 — 「🎨 그림으로 시작」 탭에서 들어 보세요`);
     }
   });
   if (changed) saveWork();
@@ -14639,14 +14640,14 @@ async function refresh() {
       else if (!h.paired) setState(PASS_TEXT[h.auth] || PASS_TEXT.none, true, h.auth === 'unavailable' ? null : RELOGIN);
       else { ready = true; setState(h.ready ? INTRO : `⚠ ${h.notice || '팀 영상 서버가 아직 준비되지 않았어요. 관리자에게 알려 주세요.'}`, !h.ready); }
     }
-    else if (h.app !== 'seedance-hf-helper' || !h.cli) setState('Higgsfield 도우미가 준비되지 않았어요. 「🎞 생성 결과」 탭에서 먼저 연결해 주세요.', true);
-    else if (!h.paired) setState('이 컴퓨터의 도우미와 아직 연결되지 않았어요. 「🎞 생성 결과」 탭에서 「연결하기」를 눌러 주세요.', true);
+    else if (h.app !== 'seedance-hf-helper' || !h.cli) setState('Higgsfield 도우미가 준비되지 않았어요. 「🎞 만든 영상」 탭에서 먼저 연결해 주세요.', true);
+    else if (!h.paired) setState('이 컴퓨터의 도우미와 아직 연결되지 않았어요. 「🎞 만든 영상」 탭에서 「연결하기」를 눌러 주세요.', true);
     else if (!(Number(h.version) >= NEED_VERSION)) setState('그림은 새 판 도우미가 필요해요. 설치 파일을 다시 받아 한 번 실행하면 바뀝니다.', true, { text: '설치 파일 받기', href: 'tools/seedance-helper-setup.cmd', download: '시던스-도우미-설치.cmd' });
     else { ready = true; setState(INTRO); }
   } catch (e) {
     if (gen !== session) return;
     if (viaServer()) setState(String(e.message || e), true);
-    else setState('Higgsfield 도우미가 꺼져 있거나 설치되지 않았어요. 「🎞 생성 결과」 탭에서 설치·연결해 주세요. 기획·이야기·프롬프트는 그대로 할 수 있어요.', true);
+    else setState('Higgsfield 도우미가 꺼져 있거나 설치되지 않았어요. 「🎞 만든 영상」 탭에서 설치·연결해 주세요. 기획·이야기·프롬프트는 그대로 할 수 있어요.', true);
   }
   render();
   if (ready) load();
@@ -14926,7 +14927,7 @@ async function submitVideo(fields, no, key) {
     writePend('video', pendingVideo);
     if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none));
     const message = server && e.unknown
-      ? (e.code ? String(e.message || e) : '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 생성 결과」 탭의 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.')
+      ? (e.code ? String(e.message || e) : '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 만든 영상」 탭의 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.')
       : `영상을 만들지 못했어요: ${String(e.message || e)}`;
     setState(message, true);
     throw new Error(message);
@@ -14961,7 +14962,7 @@ async function makeVideo(part) {
     } catch (e) { if (passLost(e)) throw new Error(String(e.message || PASS_TEXT.none)); }
     if (gen !== session || myTalk !== talkGen) return;
     if (!(credits > 0)) throw new Error('영상 값을 확인하지 못해 만들지 않았어요. 잠시 뒤 다시 눌러 주세요.');
-    const lost = again && !work.videos[part.no].url ? '⚠ 앞서 부탁한 영상이 아직 만들어지는 중일 수 있어요 — 「🎞 생성 결과」 탭을 먼저 확인해 주세요.\n' : '';
+    const lost = again && !work.videos[part.no].url ? '⚠ 앞서 부탁한 영상이 아직 만들어지는 중일 수 있어요 — 「🎞 만든 영상」 탭을 먼저 확인해 주세요.\n' : '';
     const ask = `${lost}${part.no}편 영상을 ${again ? '다시 ' : ''}만들까요?\nHappy Wan · ${part.sec}초 · ${work.brief.ratio} · ${work.res}\n붙이는 그림 ${attach.length}장: ${attach.map((item, i) => `${imageTag(pr.text, i + 1)} ${item.label}`).join(', ')}\n${reels.videos.length ? `참고 영상 ${reels.videos.length}개 (${videoTag(pr.text, 1)}${reels.videos.length > 1 ? `~${videoTag(pr.text, reels.videos.length)}` : ''})\n` : ''}약 ${credits.toLocaleString('ko-KR')} 크레딧 · 보통 10~20분 걸려요.`;
     if (!window.confirm(ask)) { declined = true; return; }
     if (sig !== videoSig(part)) throw new Error('확인하는 사이 내용이 바뀌었어요. 다시 눌러 주세요.');
@@ -15006,7 +15007,7 @@ function videoCard(part, locked, test) {
     video.setAttribute('aria-label', `${part.no}편 영상`);
     card.appendChild(video);
   } else card.appendChild(el('div', 'sb-wait', view.text === '만드는 중' ? '만들고 있어요… (보통 10~20분 — 다른 탭을 써도 돼요)' : view.text === '확인 중' ? '영상 목록을 확인하고 있어요… 안 바뀌면 「↻ 새로고침」을 눌러 주세요.'
-    : view.text === '목록에서 못 찾음' ? '영상 목록에서 찾지 못했어요. 「🎞 생성 결과」 탭에 있는지 먼저 보고, 없을 때만 다시 만들어 주세요.' : view.tone === 'bad' ? '만들지 못했어요. 다시 만들어 주세요.' : '아직 만들지 않았어요.'));
+    : view.text === '목록에서 못 찾음' ? '영상 목록에서 찾지 못했어요. 「🎞 만든 영상」 탭에 있는지 먼저 보고, 없을 때만 다시 만들어 주세요.' : view.tone === 'bad' ? '만들지 못했어요. 다시 만들어 주세요.' : '아직 만들지 않았어요.'));
   if (pr && pr.attach && pr.attach.length) card.appendChild(el('p', 'sb-hint sb-pad', `붙이는 그림: ${pr.attach.map((label, i) => `${imageTag(pr.text, i + 1)} ${label}`).join(' · ')}`));
   const btns = el('div', 'sb-row sb-pad');
   const making = view.text === '만드는 중' || view.text === '확인 중';
@@ -15155,7 +15156,7 @@ async function writePrompts(list) {
 }
 
 /* ---------- 대화 ---------- */
-const OPENING = '어떤 영상을 만들까요? 무엇을 전하고 싶은지 편하게 말씀해 주세요. 기획 → 이야기 → 재료 그림(인물·소품·장소) → 콘티 → 프롬프트 순서로 같이 준비해요. 단계마다 확인하고 넘어가고, 그림을 그릴 때는 값을 먼저 보여 드려요.';
+const OPENING = '어떤 영상을 만들까요? 무엇을 전하고 싶은지 편하게 말씀해 주세요. 쓰고 싶은 사진이나 그림이 있으면 같이 올려 주세요. 기획 → 이야기 → 재료 그림(인물·소품·장소) → 콘티 → 프롬프트 순서로 같이 준비해요. 단계마다 확인하고 넘어가고, 그림을 그릴 때는 값을 먼저 보여 드려요.';
 const RULES = [
   '너는 영상 제작 파트너다. 사용자와 한국어로 대화하며 정해진 순서로 영상을 준비한다: 1 기획 → 2 이야기 → 3 재료 그림 → 4 콘티 → 5 프롬프트. 이야기 영상·노래 영상·광고 어디에나 쓰는 범용 순서다 — 사용자가 광고라고 하지 않으면 브랜드·제품·문의 안내 같은 광고 항목을 묻지 않는다. 결과물은 한국 사람이 보는 영상이다: 대사·내레이션은 한국어, 사람은 한국인, 배경은 한국 현대가 기본이다.',
   '영상 한 편은 45초까지다. 더 길면 45초 편 여러 개로 나눈다(마지막 편은 남는 길이). 사용자가 말한 전체 길이를 임의로 줄이지 않는다.',
@@ -15550,7 +15551,7 @@ $('sbFile').addEventListener('change', event => {
 $('sbResetBtn').addEventListener('click', () => {
   if (busy || AITabs.isBusy()) return;
   const started = work.talk.length || work.parts.length || work.mats.length;
-  if (started && !window.confirm('지금 작업(기획·이야기·재료·콘티·프롬프트·영상·목소리 기록)을 비우고 처음부터 새로 시작할까요?\n이미 그린 그림은 왼쪽 「🎨 콘티」 칸에, 만든 영상은 「🎞 생성 결과」 탭에 그대로 있어요.')) return;
+  if (started && !window.confirm('지금 작업(기획·이야기·재료·콘티·프롬프트·영상·목소리 기록)을 비우고 처음부터 새로 시작할까요?\n이미 그린 그림은 왼쪽 「🎨 콘티」 칸에, 만든 영상은 「🎞 만든 영상」 탭에 그대로 있어요.')) return;
   clearWork();
   try { window.dispatchEvent(new CustomEvent('seedance:board-reset')); } catch (e) { /* 참고 영상 칸 없이 */ }
   render();
@@ -15621,7 +15622,7 @@ loadPhotos();
 photoChain = loadPhotosBig();
 render(false);
 AITabs.register({
-  key: 'board', label: '🎨 콘티', panelId: 'aiPanelBoard', buttonId: 'aiTabBoard', order: 30,
+  key: 'board', label: '🎨 그림으로 시작', hint: '인물·장소 그림과 콘티를 먼저 만들고 영상으로 이어 가요', panelId: 'aiPanelBoard', buttonId: 'aiTabBoard', order: 30,
   onShow() { refresh(); },
   /* AI 컴포저가 일하는 동안(어느 탭이든) 이 탭의 입력칸도 잠근다 */
   setLocked(locked) {
@@ -18057,10 +18058,9 @@ window.addEventListener('seedance:login', () => {
 muRenderTalk(false);
 muRenderGo(false);
 muRenderList();
-/* 순서 30: 같은 순서 값끼리는 등록한 차례대로 놓인다. 이 스크립트는 콘티 뒤 · 생성 결과 앞에 있어서
-   탭 줄이 「… 🎨 콘티 · 🎵 음악 · 🎞 생성 결과」가 된다 (스크립트 자리를 옮기면 순서도 바뀐다) */
+/* 탭은 「무엇을 가지고 시작하느냐」 순서다: 글(20) → 그림(30) → 음악(30, 콘티 뒤에 등록) → 영상(40) → 만든 영상(50). 2026-12-17 사용자 결정 */
 AITabs.register({
-  key: 'music', label: '🎵 음악', panelId: 'aiPanelMusic', buttonId: 'aiTabMusic', order: 30,
+  key: 'music', label: '🎵 음악으로 시작', hint: '노래를 먼저 만들고 영상으로 이어 가요 — 배경음악만 만들기도 돼요', panelId: 'aiPanelMusic', buttonId: 'aiTabMusic', order: 30,
   onShow() { muRenderTalk(); muRenderGo(); muLoadList(); },
   /* AI 컴포저가 일하는 동안(어느 탭이든) 이 탭의 입력칸도 잠근다 */
   setLocked(locked) {
@@ -18800,7 +18800,7 @@ window.SeedanceRefVideos = Object.assign({}, chat, { board, withLines });
    · 대화는 음악 탭 전용, 곡마다 따로 저장 (자유대화와 섞이지 않음)
    · 기획 규칙·마무리 계약·편 나눔·편 이어 만들기는 자유대화 엔진 한 벌을 그대로 쓴다 — 이 스크립트는 화면만.
      엔진에는 이벤트로만 부탁하고(seedance:mv-*), 읽기는 window.SeedanceMV.view() 로만 한다.
-   · 영상은 영상 창(🎞 생성 결과 스크립트)이 만든다 — seedance:make-video { stay, parts }
+   · 영상은 영상 창(🎞 만든 영상 스크립트)이 만든다 — seedance:make-video { stay, parts }
    ================================================================ */
 const $ = id => document.getElementById(id);
 const panel = $('aiPanelMusic'), view = $('mvView'), rail = $('railMusic');
@@ -18872,7 +18872,7 @@ function render() {
   $('mvRailSong').textContent = song.title;
   if (!window.SeedanceMV) {
     note.hidden = false;
-    note.textContent = '⚠ 영상 기획 엔진(자유대화 기능)을 불러오지 못했어요. 페이지를 새로 고쳐 주세요 — 노래는 그대로 쓸 수 있어요.';
+    note.textContent = '⚠ 영상 기획 엔진(「글로 시작」 기능)을 불러오지 못했어요. 페이지를 새로 고쳐 주세요 — 노래는 그대로 쓸 수 있어요.';
     ['mvSendBtn', 'mvFinalize', 'mvMake'].forEach(id => { $(id).disabled = true; });
     return;
   }
@@ -19106,7 +19106,7 @@ function commitRange() {
   /* 마무리한 편이 있으면 묻는다 — 구간을 바꾸면 엔진이 옛 구간의 편 프롬프트를 지운다 (막대를 잘못 건드려 다 지워지지 않게) */
   const v = engine();
   const same = v && v.plan && v.plan.seconds && (v.plan.songStart || 0) === start && v.plan.seconds === length;
-  if (!same && v && v.parts && v.parts.length && !confirm('구간을 바꾸면 마무리한 편 프롬프트가 지워지고, 이미 만든 영상도 이 기획의 편에 더는 연결되지 않아요 (🎞 생성 결과에는 남아요). 새 구간으로 🎬 마무리를 다시 해야 해요. 바꿀까요?')) { render(); return; }
+  if (!same && v && v.parts && v.parts.length && !confirm('구간을 바꾸면 마무리한 편 프롬프트가 지워지고, 이미 만든 영상도 이 기획의 편에 더는 연결되지 않아요 (🎞 만든 영상에는 남아요). 새 구간으로 🎬 마무리를 다시 해야 해요. 바꿀까요?')) { render(); return; }
   if (!same) send('seedance:mv-range', { start, end: start + length });
   render();
 }
@@ -19368,11 +19368,11 @@ window.SeedanceMVReady = true;
 })();
 </script>
 
-<!-- ===== AI 컴포저 탭: 🎞 생성 결과 (Higgsfield) — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
+<!-- ===== AI 컴포저 탭: 🎞 만든 영상 (Higgsfield) — 독립 스크립트 (여기서 오류가 나도 메이커와 다른 탭은 동작) ===== -->
 <script>
 (() => {   // 탭 안의 이름은 이 함수 밖으로 새지 않는다
 /* ================================================================
-   🎞 생성 결과 — 복사한 프롬프트로 Higgsfield(Seedance 2.5)에서 바로 영상을 만들고 결과를 모아 본다.
+   🎞 만든 영상 — 복사한 프롬프트로 Higgsfield(Seedance 2.5)에서 바로 영상을 만들고 결과를 모아 본다.
    각자 자기 컴퓨터의 Higgsfield CLI(정해진 계정 하나)로 만든다: 메이커 → 로컬 도우미(tools/hf-helper.mjs, 127.0.0.1) → CLI.
    설치는 「설치 파일 받기」(tools/seedance-helper-setup.cmd → install-helper.ps1) 더블클릭 한 번으로 끝나고,
    도우미는 윈도우를 켤 때 자동으로 숨어서 뜬다. 짝맞춤은 설치가 연 주소(#hfpair=코드)로 저절로 된다.
@@ -20016,7 +20016,7 @@ function updateBadge() {
   const button = $('aiTabResults');
   if (!button) return;
   const active = items.filter(i => ACTIVE.includes(i.status)).length;
-  button.textContent = `🎞 생성 결과${active ? ` ⏳${active}` : ''}${unseen ? ` ✅${unseen}` : ''}`;
+  button.textContent = `🎞 만든 영상${active ? ` ⏳${active}` : ''}${unseen ? ` ✅${unseen}` : ''}`;
 }
 function noticeFinished(next) {
   if (lastStatus) {
@@ -20028,7 +20028,7 @@ function noticeFinished(next) {
       if (!panel || panel.hidden) unseen += 1;
       const ok = item.status === 'completed';
       const what = item.job_type === 'voice' ? '목소리 변경본' : item.draft ? '초안' : '영상';
-      showToast(ok ? `✅ ${what}이 완성됐어요 — 「🎞 생성 결과」에서 보세요` : `⚠ ${what}을 만들지 못했어요 (${STATUS_KO[item.status] || item.status})`, !ok);
+      showToast(ok ? `✅ ${what}이 완성됐어요 — 「🎞 만든 영상」에서 보세요` : `⚠ ${what}을 만들지 못했어요 (${STATUS_KO[item.status] || item.status})`, !ok);
       try {
         if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
           new Notification(ok ? `함께봄 Ai영상 메이커 — ${what} 완성` : '함께봄 Ai영상 메이커 — 생성 실패', { body: (item.prompt || '').slice(0, 80) });
@@ -20167,8 +20167,8 @@ function checkReady() {
     /* 이어 만들기: 앞 편을 고르지 않았으면 앞 편이 이미 있어야(실패하지 않은 작업) 이어 붙일 수 있다 */
     const needPrev = chain ? picked.find(part => part.n > 1 && !picked.some(other => other.n === part.n - 1)
       && (!chain.jobs[part.n - 1] || FAIL_STATES.includes(jobStatus(chain.jobs[part.n - 1])))) : null;
-    const block = running ? '이 편들은 지금 차례로 만드는 중이에요 — 「🎞 생성 결과」 위에서 차례를 볼 수 있어요.'
-      : busyChain ? '다른 편들을 아직 차례로 만드는 중이에요 — 「🎞 생성 결과」 위에서 멈추거나 다 끝난 뒤 만들어 주세요.'
+    const block = running ? '이 편들은 지금 차례로 만드는 중이에요 — 「🎞 만든 영상」 위에서 차례를 볼 수 있어요.'
+      : busyChain ? '다른 편들을 아직 차례로 만드는 중이에요 — 「🎞 만든 영상」 위에서 멈추거나 다 끝난 뒤 만들어 주세요.'
       : !picked.length ? '만들 편을 하나 이상 골라 주세요.'
       : needPrev ? `${needPrev.n}편은 ${needPrev.n - 1}편 영상에 이어 만들어요 — ${needPrev.n - 1}편도 골라 주세요.`
       : PHOTO_TASKS.includes(task) && !refs.length ? '이 작업은 참조 사진이 필요해요. 「＋ 사진 추가」로 넣어 주세요.'
@@ -20640,7 +20640,7 @@ async function waitForPart(id, n, run) {
     const status = jobStatus(id);
     if (status === 'completed') return;
     if (FAIL_STATES.includes(status)) throw new Error(`${n}편을 만들지 못했어요 (${STATUS_KO[status] || status}). 「🎞 만들기」에서 ${n}편부터 다시 만들 수 있어요.`);
-    if (Date.now() - started > 90 * 60 * 1000) throw new Error(`${n}편이 90분이 지나도 끝나지 않았어요. 「🎞 생성 결과」를 보고 다시 눌러 주세요.`);
+    if (Date.now() - started > 90 * 60 * 1000) throw new Error(`${n}편이 90분이 지나도 끝나지 않았어요. 「🎞 만든 영상」을 보고 다시 눌러 주세요.`);
     await new Promise(resolve => { run.wake = resolve; setTimeout(resolve, Number(window.SeedanceTestPollMs) || 15000); });
     run.wake = null;
     if (!run.stop && run.session === session) await load();
@@ -20741,7 +20741,7 @@ function renderSong() {
   if (!allowed) note.textContent = routeMode() === 'server' && helper.server
     ? '팀 영상 서버가 아직 노래 붙이기를 몰라요 (서버를 새 판으로 올리면 돼요) — 지금은 화면만 만들어요'
     : '노래 붙이기는 팀 영상 서버(비밀번호 로그인)에서만 돼요 — 지금은 화면만 만들어요';
-  else if (!song) note.textContent = partsPlan && partsPlan.song ? `「${partsPlan.song.title}」 — 노래 파일을 넣어 주세요 (음악 탭에서 넘긴 곡이 아니면)` : '없음 — 노래 없이 화면만 만들어요';
+  else if (!song) note.textContent = partsPlan && partsPlan.song ? `「${partsPlan.song.title}」 — 노래 파일을 넣어 주세요 (「음악으로 시작」에서 넘긴 곡이 아니면)` : '없음 — 노래 없이 화면만 만들어요';
   else if (!partsHaveSong()) note.textContent = `「${song.title}」 — 이 편들은 노래 없이 마무리했어요. 노래를 붙이려면 대화에서 🎬 마무리를 다시 눌러 주세요`;
   else note.textContent = `「${song.title}」${song.seconds ? ` (${fmtClock(song.seconds)})` : ''} — 편마다 그 구간을 잘라 붙여요`;
   const from = Number(start.value) || 0;
@@ -20913,7 +20913,7 @@ async function generateParts() {
     if (mine.session !== session) return;
     const head = done ? `${done}편은 접수했어요. ` : '';
     failure = error.changed ? head + String(error.message) : error.stopped ? `${head}멈췄어요 — 「🎞 만들기」에서 남은 편을 이어 만들 수 있어요.` : head + (server && error.unknown && !error.code
-      ? '팀 영상 서버의 답을 받지 못해 이 편이 접수됐는지 모르겠어요. 「🎞 생성 결과」 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.'
+      ? '팀 영상 서버의 답을 받지 못해 이 편이 접수됐는지 모르겠어요. 「🎞 만든 영상」 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.'
       : String(error.message || error));
     if (left) { chainError = failure; chainErrorCtx = run.ctx; }
     if (done || (server && error.unknown)) load();
@@ -21076,7 +21076,7 @@ async function openBoardPick() {
   try { items = ((await call('/storyboard/list')).items || []).filter(b => b.status === 'completed' && (b.thumb_url || b.image_url)); }
   catch (e) { box.textContent = ''; box.appendChild(el('small', '', String(e.message || e))); return; }
   box.textContent = '';
-  if (!items.length) { box.appendChild(el('small', '', '아직 만든 콘티가 없어요. 「🎨 콘티」 탭에서 먼저 만들어 주세요.')); return; }
+  if (!items.length) { box.appendChild(el('small', '', '아직 만든 콘티가 없어요. 「🎨 그림으로 시작」 탭에서 먼저 만들어 주세요.')); return; }
   box.appendChild(el('small', '', '눌러서 참조 사진으로 넣어요. 구도는 따라오지만 빛·질감이 그림 수준으로 눌릴 수 있어요 — 보통은 넣지 않는 게 나아요. 연필 콘티는 그림체까지 영상에 옮겨져요.'));
   const row = el('div', 'hf-board-row');
   items.slice(0, 12).forEach(item => {
@@ -21166,7 +21166,7 @@ async function confirmGenerate() {
        목록에 없던 번호면 서버가 이번에 새로 만든 것이다 (처음 요청이 서버에 닿지 않았거나, 서버가 다시 켜졌거나, 시간이 지났다) → 보통 안내.
        번호는 이제 버렸으니, 같은 설정으로 하나 더 만들려면 한 번 더 누르면 된다 */
     const already = reused && !!r && listed.has(r.id);
-    showToast(already ? '🎞 앞에서 누른 요청이 이미 접수돼 있었어요 — 「🎞 생성 결과」에 있는 그 영상이에요.'
+    showToast(already ? '🎞 앞에서 누른 요청이 이미 접수돼 있었어요 — 「🎞 만든 영상」에 있는 그 영상이에요.'
       : finalize ?'✅ 확정을 접수했어요 — 완성되면 알려 드릴게요' : body.draft ? '✏️ 초안을 접수했어요 — 완성되면 알려 드릴게요' : '🎞 생성을 접수했어요 — 완성되면 알려 드릴게요');
     try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ }
     load();
@@ -21175,7 +21175,7 @@ async function confirmGenerate() {
     /* 접수됐는지 모르면 번호를 남긴다 — 목록에 없어서 같은 설정으로 다시 누르면 서버가 같은 요청으로 알아봐 두 번 만들지 않는다 */
     pendingCreate = server && (error.unknown || error.code === 'in_progress' || error.code === 'check_first') ? { sig: text, id: requestId } : null;
     $('hfWarn').textContent = server && error.unknown && !error.code
-      ? '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 생성 결과」 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.'
+      ? '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 만든 영상」 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.'
       : String(error.message || error);
     if (server && error.unknown) load();   // 목록을 새로 받아 둔다 (접수됐으면 거기 보인다)
   } finally {
@@ -21214,7 +21214,7 @@ window.addEventListener('seedance:make-video', event => {
   const d = (event && event.detail) || {};
   if (!canUse()) {
     askedWhileOff = { parts: d.parts, refs: d.refs, at: Date.now() };
-    if (d.stay) showToast('영상 서버에 연결되지 않았어요 — 「🎞 생성 결과」에서 연결을 확인해 주세요', true); else { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } }
+    if (d.stay) showToast('영상 서버에 연결되지 않았어요 — 「🎞 만든 영상」에서 연결을 확인해 주세요', true); else { try { AITabs.select('results'); } catch (e) { /* 탭 없음 */ } }
     return;
   }
   askedWhileOff = null;
@@ -21321,7 +21321,7 @@ function firstProbe() { if (!SERVER || !window.SeedanceGate) probe(); }
 if (!FILE_MODE) pairFromLink.then(() => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', firstProbe, { once: true }); else firstProbe(); });
 
 AITabs.register({
-  key: 'results', label: '🎞 생성 결과', panelId: 'aiPanelResults', buttonId: 'aiTabResults', order: 30,
+  key: 'results', label: '🎞 만든 영상', panelId: 'aiPanelResults', buttonId: 'aiTabResults', order: 50,
   onShow() { unseen = 0; updateBadge(); load(); }
 });
 })();
@@ -21672,15 +21672,17 @@ AITabs.register({
     const go = k => { const b = paneBtn(k); if (b) b.click(); };
     const LEFT = '<span class="rt-for-plan">기획 카드</span><span class="rt-for-up">영상 A</span><span class="rt-for-board">콘티</span><span class="rt-for-music">음악</span>';
 
-    /* ① 탭에 아이콘·짧은 이름 — 모르는 탭은 원래 글자 그대로 둔다. 「생성 결과」의 ⏳·✅ 숫자는 이름 뒤에 붙인다 */
-    const SHORT = { aiTabChat: ['💬', '대화'], aiTabUpgrade: ['🔁', '업그레이드'], aiTabBoard: ['🎨', '콘티'], aiTabMusic: ['🎵', '음악'], aiTabResults: ['🎞', '결과'] };
+    /* ① 탭에 아이콘·짧은 이름 — 모르는 탭은 원래 글자 그대로 둔다. 「만든 영상」의 ⏳·✅ 숫자는 이름 뒤에 붙인다 */
+    const SHORT = { aiTabChat: ['💬', '글로 시작'], aiTabBoard: ['🎨', '그림으로 시작'], aiTabMusic: ['🎵', '음악으로 시작'], aiTabUpgrade: ['🎬', '영상으로 시작'], aiTabResults: ['🎞', '만든 영상'] };
     const markTabs = () => tabs.querySelectorAll('.ai-tab').forEach(tab => {
       const short = SHORT[tab.id];
       if (!short) return;
-      const extra = tab.id === 'aiTabResults' ? (/생성 결과(.*)$/.exec(tab.textContent) || ['', ''])[1] : '';
+      const extra = tab.id === 'aiTabResults' ? (/만든 영상(.*)$/.exec(tab.textContent) || ['', ''])[1] : '';
       const label = short[1] + extra;
       if (tab.dataset.mkIcon !== short[0]) tab.dataset.mkIcon = short[0];
       if (tab.dataset.mkLabel !== label) tab.dataset.mkLabel = label;
+      const tiny = extra.trim() || short[1].replace(/ 시작$/, '');   // 폰은 칸이 좁다: 「글로」, 만든 영상은 숫자가 있으면 숫자만
+      if (tab.dataset.mkShort !== tiny) tab.dataset.mkShort = tiny;
       if (!tab.getAttribute('aria-label')) tab.setAttribute('aria-label', tab.textContent.trim());
     });
     new MutationObserver(markTabs).observe(tabs, { childList: true, subtree: true, characterData: true });
@@ -21700,7 +21702,7 @@ AITabs.register({
       ['out', '📄', '프롬프트', () => go('out')],
       ['axes', '⚙️', '세부 조정', () => { go('axes'); press('railTabAxes'); }],
       ['new', '＋', '새 대화', item => { go('make'); press(item.dataset.target); }],              // 탭마다 그 탭의 「새 대화」·「새로 시작」
-      ['refresh', '↻', '새로고침', item => { go('make'); press(item.dataset.target); }],     // 콘티·음악·생성 결과
+      ['refresh', '↻', '새로고침', item => { go('make'); press(item.dataset.target); }],     // 콘티·음악·만든 영상
       ['summary', '👁️', '현재 선택', () => press('summaryToggleBtn')],
       ['preset', '📁', '프리셋', () => setTimeout(() => press('presetBtn'), 0)],   // 이 누름이 끝난 뒤에 연다 (바깥을 누른 것으로 보고 바로 닫히지 않게)
       ['guide', '📖', '사용 가이드', null],
@@ -21809,7 +21811,7 @@ AITabs.register({
       Object.keys(show).forEach(k => { part(k).hidden = !show[k]; });
       part('finalize').disabled = !!(fin && fin.disabled);
       /* 대화를 시작하기 전(기획도 프롬프트도 아직 없다)에는 띠를 감춘다 — 볼 것은 ☰ 메뉴에 있다 */
-      bar.hidden = home && ((chat && state === 'empty' && !done) || mode === 'results');   // 생성 결과: 누를 큰 단추가 없다
+      bar.hidden = home && ((chat && state === 'empty' && !done) || mode === 'results');   // 만든 영상: 누를 큰 단추가 없다
       bar.classList.toggle('tight', srcs.length > 1);
       /* 📋 옆 숫자 — 자유대화에서 기획 카드가 찬 정도 */
       const count = ($('railPlanCount') || {}).textContent || '';
@@ -23225,7 +23227,7 @@ AITabs.register({
       clearTimeout(timer);
       const wasOpen = !!gate;
       release();
-      window.dispatchEvent(new CustomEvent('seedance:helper-ready'));   // 「생성 결과」 탭이 이 신호로 다시 본다
+      window.dispatchEvent(new CustomEvent('seedance:helper-ready'));   // 「만든 영상」 탭이 이 신호로 다시 본다
       if (!wasOpen && !skipped) return;
       if (typeof showToast === 'function') showToast('🎞 도우미를 찾았어요');
     }
@@ -23347,7 +23349,7 @@ AITabs.register({
 <script>
 (() => {   // 🎙 목소리 바꾸기 — 이 스크립트가 고장 나도 다른 탭·결과 카드는 그대로 돈다 (결과 카드는 try 로만 부른다)
 /* ================================================================
-   「🎞 생성 결과」의 완성된 영상에 「🎙 목소리 변경」 버튼을 붙인다 (팀 영상 서버에 로그인했고 서버가 'voice' 를 알릴 때만).
+   「🎞 만든 영상」의 완성된 영상에 「🎙 목소리 변경」 버튼을 붙인다 (팀 영상 서버에 로그인했고 서버가 'voice' 를 알릴 때만).
    방식(2026-12-03 시험 A): Seed Audio 1.5 에 원본 영상을 참조로 붙이고, 화면 속 말하는 사람의 입 모양에 맞춰
    같은 대사를 새 목소리로 다시 말하게 한다 → 서버가 원본 화면에 새 소리를 입혀 새 카드로 보여 준다 (원본은 그대로).
    프롬프트는 Seed Audio 1.5 공식 가이드 1.3 형식 2 로 쓴다 (헐버트기념사업회_홍보영상/나레이션_프롬프트/SeedAudio_규칙.md):
@@ -23814,12 +23816,12 @@ async function openVoice(sourceId) {
     try {
       await a.call('/voice/generate', { method: 'POST', body }, { long: true, requestId });
       pending = null;
-      toast('🎙 목소리 변경을 접수했어요 — 완성되면 「🎞 생성 결과」에 새 카드로 보여요');
+      toast('🎙 목소리 변경을 접수했어요 — 완성되면 「🎞 만든 영상」에 새 카드로 보여요');
       close();
       a.showResults(); a.reload();
     } catch (e) {
       pending = e.unknown || e.code === 'in_progress' || e.code === 'check_first' ? { sig: body, id: requestId } : null;
-      warn.textContent = e.unknown && !e.code ? '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 생성 결과」 목록을 먼저 보고, 새 목소리 변경본이 없을 때만 다시 눌러 주세요.' : String(e.message || e);
+      warn.textContent = e.unknown && !e.code ? '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 만든 영상」 목록을 먼저 보고, 새 목소리 변경본이 없을 때만 다시 눌러 주세요.' : String(e.message || e);
       if (e.unknown) a.reload();
     } finally { go.textContent = '🎙 이대로 만들기'; refresh(); }
   });

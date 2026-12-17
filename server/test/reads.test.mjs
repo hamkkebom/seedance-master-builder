@@ -83,7 +83,7 @@ describe('읽기: 함께 쓰는 기억과 한 번만 띄우기', { concurrency: 
     const create = (label) => server.request('POST', '/generate', { body: videoBody(uniquePrompt(label)) });
     server.setScenario({ 'generate list': { out: [row(old)] } });
     assert.deepEqual(idsOf(ok(await list(server))), [old]);
-    // 성공 → 바로 다음 목록에 보인다 (「생성 결과」에 방금 만든 영상이 5초 동안 안 보이면 또 누른다)
+    // 성공 → 바로 다음 목록에 보인다 (「만든 영상」에 방금 만든 영상이 5초 동안 안 보이면 또 누른다)
     server.setScenario({ 'generate create': { out: [made] }, 'generate list': { out: [row(made), row(old)] } });
     assert.equal(ok(await create('목록에 바로')).json.id, made);
     assert.deepEqual(idsOf(ok(await list(server), '만든 바로 뒤')), [made, old]);

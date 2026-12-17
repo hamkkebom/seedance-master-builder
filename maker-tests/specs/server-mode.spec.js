@@ -4,7 +4,7 @@ import { blockNetwork, passGate, MAKER_FILE, chooseSeedance } from './helpers.js
 /* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
 test.beforeEach(({ page }) => chooseSeedance(page));
 
-/* 팀 영상 서버: 비밀번호로 로그인하면 「🎞 생성 결과」·「🎨 콘티」가 이 컴퓨터의 도우미 대신 팀 영상 서버(Railway)로 만든다.
+/* 팀 영상 서버: 비밀번호로 로그인하면 「🎞 만든 영상」·「🎨 콘티」가 이 컴퓨터의 도우미 대신 팀 영상 서버(Railway)로 만든다.
    통행증(mk1.…)으로 들어가고 설치·연결은 없다. 「내 키로 로그인」은 예전처럼 이 컴퓨터의 도우미.
    진짜 서버·도우미·Higgsfield는 부르지 않는다 (가짜 응답) */
 const SRV = 'https://video-server-production-48af057e.up.railway.app';
@@ -50,7 +50,7 @@ async function fakeServer(page, opts = {}) {
     if (url.pathname === '/generate') {
       st.generate.push({ body: JSON.parse(req.postData() || '{}'), rid: h['x-request-id'] || '' });
       if (st.hold) await st.hold;                                       // 시험이 풀어 줄 때까지 답하지 않는다 (사진 올리기처럼 오래 걸리는 접수)
-      if (st.generateFails > 0) { st.generateFails--; return ok({ error: '접수됐는지 확인하지 못했어요. 「생성 결과」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.', code: 'unknown_state' }, 504); }
+      if (st.generateFails > 0) { st.generateFails--; return ok({ error: '접수됐는지 확인하지 못했어요. 「만든 영상」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.', code: 'unknown_state' }, 504); }
       return ok({ id: 'job-new', status: 'queued' });
     }
     if (url.pathname === '/storyboard') {
@@ -362,7 +362,7 @@ test('로그아웃하면 팀 서버의 목록·연결이 지워지고, 내 키�
   const before = st.calls.length;
   await passGate(page);                                                // 내 키로 다시 로그인
   await expect.poll(() => helper.hits).toBeGreaterThan(0);             // 이번엔 이 컴퓨터의 도우미를 찾는다
-  /* 「생성 결과」 탭도 도우미 쪽으로 바뀌었다 (설치 안내가 위를 덮고 있어 글만 읽는다) */
+  /* 「만든 영상」 탭도 도우미 쪽으로 바뀌었다 (설치 안내가 위를 덮고 있어 글만 읽는다) */
   await expect.poll(() => page.evaluate(() => document.getElementById('hfHelper').textContent)).toContain('도우미');
   expect(await page.evaluate(() => document.getElementById('hfHelper').textContent)).not.toContain('팀 영상 서버');
   expect(st.calls.length).toBe(before);                                // 팀 서버에는 더 가지 않는다
@@ -395,9 +395,9 @@ test('서버 주소를 비우면(되돌리기) 비밀번호로 로그인해도 �
   expect(st.calls).toHaveLength(0);
 });
 
-/* 생성 결과 목록: 처음엔 최근 40개. 서버가 「더 있다」고 하면 끝까지 내렸을 때 100개로 다시 받는다 (2026-12-14 사용자 제보: 30개쯤에서 끊긴다) */
+/* 만든 영상 목록: 처음엔 최근 40개. 서버가 「더 있다」고 하면 끝까지 내렸을 때 100개로 다시 받는다 (2026-12-14 사용자 제보: 30개쯤에서 끊긴다) */
 const many = n => Array.from({ length: n }, (_, i) => job(`v-${String(i).padStart(3, '0')}`, 'completed', false));
-test('생성 결과: 서버가 더 있다고 하면 아래로 내렸을 때 100개까지 이어서 불러오고, 끝에서는 한도를 알린다', async ({ page }) => {
+test('만든 영상: 서버가 더 있다고 하면 아래로 내렸을 때 100개까지 이어서 불러오고, 끝에서는 한도를 알린다', async ({ page }) => {
   const all = many(100);
   const { st } = await setup(page, { list: (url, ok) => (url.searchParams.get('size') === '100' ? ok({ items: all, usedToday: 3, dailyLimit: 30, full: true }) : ok({ items: all.slice(0, 40), usedToday: 3, dailyLimit: 30, more: true })) });
   await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
@@ -418,7 +418,7 @@ test('생성 결과: 서버가 더 있다고 하면 아래로 내렸을 때 100�
   await expect(page.locator('.hf-card')).toHaveCount(100);
 });
 
-test('생성 결과: 서버가 더 있다고 하지 않으면(옛 서버·적은 목록) 큰 목록을 묻지 않고 안내도 없다', async ({ page }) => {
+test('만든 영상: 서버가 더 있다고 하지 않으면(옛 서버·적은 목록) 큰 목록을 묻지 않고 안내도 없다', async ({ page }) => {
   const { st } = await setup(page, { items: many(12) });
   await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
   await page.click('#aiTabResults');
@@ -429,7 +429,7 @@ test('생성 결과: 서버가 더 있다고 하지 않으면(옛 서버·적은
   expect(st.listQueries.every(q => q === '')).toBe(true);
 });
 
-test('생성 결과: 더 불러오기에 실패하면 받아 둔 40개는 그대로 두고, 눌러서 다시 해 볼 수 있다', async ({ page }) => {
+test('만든 영상: 더 불러오기에 실패하면 받아 둔 40개는 그대로 두고, 눌러서 다시 해 볼 수 있다', async ({ page }) => {
   const all = many(100);
   let fail = true;
   const { st } = await setup(page, { list: (url, ok) => {
@@ -451,7 +451,7 @@ test('생성 결과: 더 불러오기에 실패하면 받아 둔 40개는 그대
   await expect(page.locator('.hf-card')).toHaveCount(100);
 });
 
-test('생성 결과: 최근 40개가 모두 메이커 밖에서 만든 영상이라 보이는 게 없어도, 더 있다고 하면 바로 더 받아 보여 준다 — 꽉 차지 않았으면 한도 안내는 없다', async ({ page }) => {
+test('만든 영상: 최근 40개가 모두 메이커 밖에서 만든 영상이라 보이는 게 없어도, 더 있다고 하면 바로 더 받아 보여 준다 — 꽉 차지 않았으면 한도 안내는 없다', async ({ page }) => {
   const older = many(7);
   const { st } = await setup(page, { list: (url, ok) => (url.searchParams.get('size') === '100' ? ok({ items: older, usedToday: 3, dailyLimit: 30 }) : ok({ items: [], usedToday: 3, dailyLimit: 30, more: true })) });
   await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);

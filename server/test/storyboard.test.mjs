@@ -383,11 +383,11 @@ describe('콘티 (storyboard)', { concurrency: 5 }, () => {
     }
     assert.equal(auditLines(server).length, 0, '실패한 콘티는 create 줄을 남기지 않는다');
     assert.deepEqual(Object.keys((server.files.readState() || { jobs: {} }).jobs), [], '번호도 등록하지 않는다');
-    // 영상 쪽 문장(「생성 결과」)이 아니라 콘티 쪽 문장(「콘티 목록」)이다
+    // 영상 쪽 문장(「만든 영상」)이 아니라 콘티 쪽 문장(「콘티 목록」)이다
     server.setScenario({ 'generate create': { code: 0, out: '{}' } });
     const unknown = await post(server, { prompt: uniquePrompt('문장 확인'), aspect_ratio: '16:9' });
     assert.equal(unknown.json.code, 'unknown_state_board');
-    assert.ok(unknown.json.error.includes('콘티 목록') && !unknown.json.error.includes('생성 결과'), unknown.json.error);
+    assert.ok(unknown.json.error.includes('콘티 목록') && !unknown.json.error.includes('만든 영상'), unknown.json.error);
     // 로그인을 잃지 않았다 → 고쳐지면 바로 만든다
     server.setScenario({});
     ok(await post(server, { prompt: uniquePrompt('실패들 뒤'), aspect_ratio: '16:9' }));

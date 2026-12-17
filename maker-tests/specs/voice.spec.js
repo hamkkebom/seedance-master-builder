@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { blockNetwork, MAKER_FILE } from './helpers.js';
 
-/* 🎙 목소리 바꾸기 — 「🎞 생성 결과」의 완성된 영상에 붙는 버튼 (팀 영상 서버가 'voice' 를 알릴 때만).
+/* 🎙 목소리 바꾸기 — 「🎞 만든 영상」의 완성된 영상에 붙는 버튼 (팀 영상 서버가 'voice' 를 알릴 때만).
    Seed Audio 1.5 공식 가이드 1.3 형식 2 로 프롬프트를 쓰고, 점검표를 다 통과해야 견적·만들기를 누를 수 있다.
    진짜 서버·Higgsfield 는 부르지 않는다 (가짜 응답) */
 const SRV = 'https://video-server-production-48af057e.up.railway.app';
