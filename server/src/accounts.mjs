@@ -108,14 +108,14 @@ export function createAccounts({ base, slots, state, replay, log, now = Date.now
   }
 
   /* ---------- 목록 · 고르기 ---------- */
-  async function itemOf(slot, current, soft = multi()) {
+  async function itemOf(slot, current, soft = multi(), show = maskEmail) {
     const tail = { main: slot.n === 1, active: slot.id === current };
-    const off = (problem) => ({ id: slot.id, account: maskEmail(slot.account), credits: null, signedIn: false, ok: false, ...tail, problem });
+    const off = (problem) => ({ id: slot.id, account: show(slot.account), credits: null, signedIn: false, ok: false, ...tail, problem });
     const blocked = slot.login.gate('read');
     if (blocked) return off(blocked);
     try {
       const a = await slot.login.account();
-      return { id: slot.id, account: maskEmail(a.email), credits: creditsOf(slot, a), signedIn: true, ok: true, ...tail };
+      return { id: slot.id, account: show(a.email), credits: creditsOf(slot, a), signedIn: true, ok: true, ...tail };
     } catch (e) {
       if (!soft || !(e instanceof AppError)) throw e;   // 공용 로그인에서 하나뿐이면 예전처럼 그 오류로 답한다
       return off(e.code);
@@ -161,9 +161,9 @@ export function createAccounts({ base, slots, state, replay, log, now = Date.now
   }
   const unsureElsewhere = (who, slot) => { const row = unsure.get(who); return !!row && row.until > now() && row.slot !== slot; };
 
-  // 관리자 화면: 배정할 수 있는 모든 계정과 꼬리표
+  // 관리자 화면(마스터만): 배정할 수 있는 모든 계정과 꼬리표. 어느 계정인지 알아보게 이메일을 가리지 않는다 (2026-12-17 사용자 결정) — 다른 답과 로그는 그대로 가린다
   async function listAll() {
-    const items = await Promise.all(slots.map((slot) => itemOf(slot, activeId, true)));
+    const items = await Promise.all(slots.map((slot) => itemOf(slot, activeId, true, (email) => String(email || ''))));
     return { items: items.map(({ active: _active, main: _main, ...item }, i) => ({ ...item, number: slots[i].n, tag: slots[i].hash })) };
   }
 

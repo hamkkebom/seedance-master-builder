@@ -213,8 +213,11 @@ test('관리 경로: 관리자의 통행증만. 공용 통행증 · 일반 사�
   ok(await server.request('GET', '/diag'));
   const { items } = ok(await admin('GET', '/admin/accounts'));
   assert.deepEqual(items.map(({ id, number, tag, account, credits }) => [id, number, tag, account, credits]), [
-    ['main', 1, tagOf(MAIN), 'ma***@example.com', items[0].credits], ['slot-2', 2, tagOf(SECOND), 'se***@example.com', 120]]);
-  assert.ok(!/refresh|access_token|second-team@/.test(JSON.stringify(items)));
+    ['main', 1, tagOf(MAIN), MAIN, items[0].credits], ['slot-2', 2, tagOf(SECOND), SECOND, 120]]);
+  assert.ok(!/refresh|access_token/.test(JSON.stringify(items)));
+  // 이메일 전체는 관리 화면에서만 — 일반 사용자의 답과 로그에는 가려서 나온다
+  assert.equal(ok(await user('GET', '/accounts')).items[0].account, 'ma***@example.com');
+  assert.ok(!/(maker|second)-team@/.test(JSON.stringify(ok(await user('GET', '/account')))));
   // 관리자도 배정이 없으면 만들지 못한다
   assertRefusal(await admin.make('관리자'), 'account_none');
   // 관리자에서 빼면 다음 요청부터
