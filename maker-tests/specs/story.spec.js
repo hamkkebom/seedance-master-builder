@@ -37,6 +37,7 @@ async function runChat(page, answers, { url, plan = {}, seconds = 15, open = {} 
     if (/^You write the final prompt/.test(sys)) { seen.writes.push({ input: JSON.parse(user), json: !!body.response_format }); return next(answers.writes, seen.writes.length); }
     if (/^You are the last reader/.test(sys)) { seen.reviews.push(JSON.parse(user)); return next(answers.reviews || [{ edits: [] }], seen.reviews.length); }
     if (/꼭 지켜야 할 것|맞춰 보는 검수자|스크립터/.test(sys)) { seen.old++; return send({ role: 'assistant', content: '{}' }); }
+    if (/^너는 영상 대사 번역가다/.test(sys)) return send({ role: 'assistant', content: JSON.stringify({ items: JSON.parse(user).lines.map(() => 'Thank you.') }) });
     if (/^너는 번역기다/.test(sys) || /translator/i.test(sys.slice(0, 60))) return send({ role: 'assistant', content: JSON.stringify({ items: JSON.parse(user).map(() => 'Thank you.') }) });
     if (!/기획/.test(sys) || /작업 유형/.test(sys.slice(0, 200))) return send({ role: 'assistant', content: JSON.stringify({ task: 't2v' }) });
     return send({ role: 'assistant', content: JSON.stringify({ ...PLAN, plan: { ...PLAN.plan, ...plan } }) });
@@ -110,9 +111,10 @@ test('대사나 참조를 건드리는 고침은 받지 않고, 확인이 실패
 });
 
 test('AI 가 답하지 못하면 샷마다 쓴 글이 남고 다시 쓰기 단추가 보인다', async ({ page }) => {
-  const { text, log } = await runChat(page, { writes: ['fail'] });
+  const { seen, text, log } = await runChat(page, { writes: ['fail'] });
   expect(text).toContain('Shot 1 (');
   expect(log).toContain('이야기 중심으로 쓰지 못해');
+  expect(seen.old).toBeGreaterThan(0);            // 남은 글은 예전처럼 기획과 맞춰 본다
   await expect(page.locator('#storyWriteBtn')).toBeVisible();
 });
 
@@ -130,4 +132,51 @@ test('Seedance · 노래 편에서는 고르기가 보이지 않고 글도 그�
   await page.evaluate(() => setMakerTool('happy_wan', { source: 'picker', persist: false }));
   expect(await page.evaluate(() => window.SeedanceStory.supported({ task: 't2v', song: { seconds: 30 } }))).toBe(false);
   expect(await page.evaluate(() => window.SeedanceStory.supported({ task: 'extend' }))).toBe(false);
+});
+
+test('여러 편: 고르기를 바꾸면 안 보이는 편까지 만들 글이 함께 바뀌고, 다시 바꾸면 이야기 글로 돌아온다', async ({ page }) => {
+  const { seen } = await runChat(page, { writes: [story(), story().replace(/ Owner \(Korean\)[^\n]*/, '')] }, { seconds: 30, plan: { duration: '30s', total: 60, axes: { task: ['t2v'], lang: ['ko'], duration: ['30s'] },
+    cuts: [{ scene: '주인이 상자를 건넨다', dialog: '고마웠어요.', speaker: '주인' }, { scene: '손님이 나선다', dialog: '' }, { scene: '주인이 문을 닫는다', dialog: '고마웠어요.', speaker: '주인' }, { scene: '불이 꺼진다', dialog: '' }] } });
+  const n = await page.evaluate(() => (window.SeedanceVideoPlan() || { parts: [] }).parts.length);
+  expect(n).toBe(2);
+  expect(seen.writes.length).toBe(n);
+  const all = () => page.evaluate(() => window.SeedanceVideoPlan().parts.map(part => (/^Story$/m.test(part.prompt) ? 'story' : /^Shot 1 \(/m.test(part.prompt) ? 'shots' : '?')));
+  expect(new Set(await all())).toEqual(new Set(['story']));
+  await page.click('#storyMode [data-mode="shots"]');
+  expect(new Set(await all())).toEqual(new Set(['shots']));
+  await page.click('#storyMode [data-mode="story"]');
+  expect(new Set(await all())).toEqual(new Set(['story']));
+});
+
+test('참조 묶음은 지금 붙인 것 그대로 — 글을 쓴 뒤 붙이거나 빼도 맞는다', async ({ page }) => {
+  await runChat(page, { writes: [story()] });
+  const r = await page.evaluate(() => {
+    const base = line => ['Overview: x.', ...(line ? ['Reference Mapping', line] : []), 'Overall Setup', 'Scene: y.', 'Shots', 'Shot 1 (0:00–0:15): z.'].join('\n');
+    const pick = line => window.SeedanceStory.pick(lastPromptFacts, base(line)).text;
+    return { one: pick('@Video1: the last 5 seconds of finished part 1. Keep it.'), two: pick('@Video1: follow its camera.'), none: pick('') };
+  });
+  expect(r.one).toContain('Reference Mapping\n@Video1: the last 5 seconds of finished part 1. Keep it.\nOverall Setup\n');
+  expect(r.two).toContain('@Video1: follow its camera.');
+  expect(r.none).not.toContain('@Video1');
+  expect(r.none).not.toContain('Reference Mapping');
+});
+
+test('AI 가 본문에 @ 표시나 참조 묶음을 쓰면 다시 쓰게 한다', async ({ page }) => {
+  const { seen, text } = await runChat(page, { writes: [story({ extra: 'He looks like @Image1.' }), story()] });
+  expect(seen.writes).toHaveLength(2);
+  expect(text).not.toContain('@Image1');
+});
+
+test('로그아웃하면 적어 둔 이야기 글을 지운다', async ({ page }) => {
+  await runChat(page, { writes: [story()] });
+  expect(await page.evaluate(() => localStorage.getItem('seedance.storyTexts'))).toContain('Overview');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:logout')));
+  expect(await page.evaluate(() => localStorage.getItem('seedance.storyTexts'))).toBeNull();
+});
+
+test('대사 뜻풀이가 나중에 와도 이야기 글에 붙는다 · 나이 표현은 초로 보지 않는다', async ({ page }) => {
+  const { seen, text } = await runChat(page, { writes: [story({ extra: 'Two people in their 20-30s pass by.' })] });
+  expect(seen.writes).toHaveLength(1);
+  expect(text).toContain('20-30s');
+  await expect.poll(() => page.evaluate(() => lastPromptCn), { timeout: 8000 }).toContain('"고마웠어요." (Thank you).');
 });
