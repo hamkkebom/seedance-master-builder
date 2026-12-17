@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { ImageFetchError } from './fetch-image.mjs';
 import { saveImages } from './images.mjs';
 import { badInput, fail, INPUT, photoCountText } from './messages.mjs';
-import { asText, costPlaceholders, LIST_MAX, MAX_GEN_BODY, parseRows, readCost, readJob, runCreate, safeUrl, UUID, withHistory } from './routes-video.mjs';
+import { acrossAccounts, asText, costPlaceholders, LIST_MAX, MAX_GEN_BODY, parseRows, readCost, readJob, runCreate, safeUrl, UUID, withHistory } from './routes-video.mjs';
 
 const BOARDS_SHOWN = 300;   // 콘티 목록은 한 번에 다 그린다 → 최근 300개까지만
 const BOARD_MODEL = 'gpt_image_2_6';   // GPT Image 2 — 콘티 그림
@@ -94,12 +94,17 @@ function adopt(ctx, rows) {
 }
 
 async function boardList(ctx, call) {
+  const out = await acrossAccounts(ctx, call, (one) => boardsOf(one, call));
+  return { ...out, body: { ...out.body, items: out.body.items.slice(0, BOARDS_SHOWN) } };
+}
+
+async function boardsOf(ctx, call) {
   // 만든 콘티도 알아볼 것도 없으면 묻지도 않는다 (번호 없이 끝난 콘티뿐이면 등록된 수가 0 이어도 물어야 한다)
   if (!ctx.state.count('board') && !claimList(ctx).length) return { body: { items: [], ...boardCounters(ctx) } };
   const rows = await ctx.reader.read(call.user ? `list:board:${LIST_MAX}` : 'list:board', ['generate', 'list', '--image', '--size', call.user ? String(LIST_MAX) : '60'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
   adopt(ctx, rows);
   const mine = rows.filter((x) => ctx.state.has(String(x.id), 'board') && String(x.job_type || '') === BOARD_MODEL);
-  return { body: { items: withHistory(ctx, call, 'board', rows, mine, toBoard).slice(0, BOARDS_SHOWN), ...boardCounters(ctx) } };
+  return { body: { items: withHistory(ctx, call, 'board', rows, mine, toBoard), ...boardCounters(ctx) } };
 }
 
 function boardRoom(ctx) {

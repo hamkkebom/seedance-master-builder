@@ -192,6 +192,25 @@ function fillGaps(ctx, call, kind, oldest, keep) {
   })().catch((e) => ctx.log.warn('old jobs not read', { reason: e instanceof AppError ? e.code : (e && e.name) || 'error' })).finally(() => { filling = false; });
 }
 
+// 사람에게는 쓸 수 있는 모든 계정의 것을 합쳐 준다 (막힌 계정에서 다른 계정으로 넘어가며 만들면 결과가 나뉜다 — 2026-12-17 사용자 요청).
+// 이 요청의 계정은 예전처럼 오류를 그대로 알리고, 나머지 계정은 못 읽으면 빼고 준다
+export async function acrossAccounts(ctx, call, read) {
+  if (!call.user) return read(ctx);
+  const [first, ...rest] = await Promise.all(ctx.accounts.readable(call.user, ctx).map((one) => (one === ctx ? read(one) : read(one).catch((e) => {
+    ctx.log.warn('other account not listed', { account: one.slot.id, reason: e instanceof AppError ? e.code : (e && e.name) || 'error' });
+    return null;
+  }))));
+  const seen = new Set();   // 두 자리가 같은 작업공간을 보면 같은 것이 겹친다
+  const items = [first, ...rest].flatMap((out) => (out ? out.body.items : [])).filter((item) => !seen.has(item.id) && seen.add(item.id));
+  return rest.length ? { ...first, body: { ...first.body, items: items.sort(newer) } } : first;
+}
+
+// 사람이 전에 만든 것을 다시 볼 때: 지금 고른 계정이 아니라 그것을 만든 계정으로 읽는다
+export function ownerOrThis(ctx, call, id) {
+  const owner = call.user && UUID.test(String(id || '')) ? ctx.ownerCtx(String(id)) : null;
+  return owner && owner !== ctx && call.canUse(owner.slot) && !owner.login.gate('read') ? owner : ctx;
+}
+
 // 사람에게는 한 번에 100개씩. 화면을 끝까지 내리면 메이커가 size 를 100 씩 키워 다시 묻는다
 export function pageOf(call, body) {
   if (!call.user) return body;
@@ -313,7 +332,7 @@ async function cost(ctx, call) {
     model, duration, aspect, resolution, audio: q.get('generate_audio') !== 'false',
     draft: q.get('draft') === 'true', fromDraft, images: q.get('images'), songs: q.get('songs'), videos: q.get('videos'), audios: q.get('audios'),
   });
-  return { body: { credits: await readCost(ctx, args) } };
+  return { body: { credits: await readCost(ownerOrThis(ctx, call, fromDraft), args) } };
 }
 
 /* ---------- 만들기: 영상 ---------- */

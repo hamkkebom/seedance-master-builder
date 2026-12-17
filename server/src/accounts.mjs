@@ -127,6 +127,9 @@ export function createAccounts({ base, slots, state, replay, log, now = Date.now
   const canUse = (user, slot) => !!slot.hash && (user.allAccounts || user.accounts.includes(slot.hash));
   const allowed = (user) => slots.filter((slot) => canUse(user, slot));
 
+  // 이 사람의 목록에 합쳐 보일 계정들의 ctx: 이 요청의 계정 + 지금 읽을 수 있는 나머지
+  const readable = (user, ctx) => [ctx, ...allowed(user).filter((slot) => slot.ctx !== ctx && !slot.login.gate('read')).map((slot) => slot.ctx)];
+
   // 이 요청이 쓸 계정 → { slot } 또는 { code }. wanted = 메이커가 고른 자리. must = 만들기(여러 개면 꼭 골라야 한다)
   function pick(user, wanted, must) {
     const mine = allowed(user);
@@ -225,7 +228,7 @@ export function createAccounts({ base, slots, state, replay, log, now = Date.now
   }
 
   return {
-    start, phase, active, multi, list, select, canUse, allowed, pick, listFor, selectFor, listAll, noteUnknownFor, unsureElsewhere, hold, noteUnknown, ownerOf, listGate, selectGate, diagAccounts, slots,
+    start, phase, active, multi, list, select, canUse, allowed, readable, pick, listFor, selectFor, listAll, noteUnknownFor, unsureElsewhere, hold, noteUnknown, ownerOf, listGate, selectGate, diagAccounts, slots,
     activeId: () => activeId,
     count: () => slots.length,
     creating: () => creating,

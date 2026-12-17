@@ -391,6 +391,27 @@ test('마스터가 정해 준 계정만: 전에 만든 적이 있어도 보기�
   assert.equal(creates(server).length, 2);
 });
 
+test('여러 계정: 목록은 쓸 수 있는 모든 계정의 내 것을 합치고, 못 읽는 계정은 빼고 준다. 정해 준 계정이 있으면 그 계정 것만', { timeout: 90000 }, async (t) => {
+  const { server, as } = await start(t);
+  const min = as(1, { allAccounts: true, monthlyCredits: null });
+  const a = ok(await min.make('1번에서', 'main')).id, b = ok(await min.make('2번에서', 'slot-2')).id;
+  const board = ok(await min('POST', '/storyboard', { account: 'slot-2', body: { prompt: '콘티', aspect_ratio: '16:9' } })).id;
+  const row = (id, at, type = 'seedance_2_5') => ({ id, job_type: type, status: 'completed', created_at: at, params: { prompt: 'x', duration: 5 }, result_url: 'https://cdn.example.com/x' });
+  const second = { whenEnv: { HIGGSFIELD_CREDENTIALS_PATH: SLOT2_DIR } };
+  const scenario = (two) => server.setScenario({ 'account status': [{ ...second, out: SECOND_STATUS }], 'generate list': [{ ...second, ...two }, { out: [row(a, '2026-12-16T03:00:00Z')] }] });
+  const ids = async (where, account) => ok(await min('GET', where, { account })).items.map((item) => item.id);
+  scenario({ out: [row(b, '2026-12-16T04:00:00Z'), row(board, '2026-12-16T04:00:00Z', 'gpt_image_2_6')] });
+  assert.deepEqual([await ids('/list', 'main'), await ids('/list', 'slot-2')], [[b, a], [b, a]]);
+  assert.deepEqual(await ids('/storyboard/list', 'main'), [board]);
+  as(1, { allAccounts: false, accounts: [tagOf(MAIN)], onlyAccounts: [tagOf(MAIN)] });
+  assert.deepEqual(await ids('/list', 'main'), [a]);
+  as(1, { allAccounts: true, accounts: [], onlyAccounts: [] });
+  await server.restart();
+  scenario({ code: 1, err: 'Error: server error (status 502)' });
+  assert.deepEqual(await ids('/list', 'main'), [a], '다른 계정을 못 읽어도 내 목록은 나온다');
+  assert.notEqual((await min('GET', '/list', { account: 'slot-2' })).status, 200, '고른 계정을 못 읽으면 예전처럼 알린다');
+});
+
 test('한도가 있는데 값을 모르면 만들지 않는다. 한도가 없으면 모름으로 적고 만든다', { timeout: 60000 }, async (t) => {
   const { server, as } = await start(t, { scenario: { 'generate cost': { code: 1, err: 'Error: something odd' } } });
   assertRefusal(await as(1, { accounts: [tagOf(MAIN)], monthlyCredits: 10 }).make('한도 있음'), 'hf_unreachable');

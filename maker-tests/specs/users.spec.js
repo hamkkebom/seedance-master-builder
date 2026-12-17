@@ -79,7 +79,7 @@ async function world(page, opts = {}) {
     const req = route.request(), url = new URL(req.url()), h = req.headers(), path = url.pathname, wanted = h['x-maker-account'] || '';
     w.calls.push({ at: 'video', path, wanted, token: h['x-helper-token'] || '' });
     const u = byToken(h['x-helper-token']);
-    const mine = u && (u.monthlyCredits === null || u.monthlyCredits + (u.extraCredits || 0) > 0) ? SLOTS.filter(s => !(w.gone || []).includes(s.tag) && (!(u.onlyAccounts || []).length || u.onlyAccounts.includes(s.tag))).map(s => ({ ...s, credits: (w.left || {})[s.id] ?? s.credits })) : [];
+    const mine = u && (u.monthlyCredits === null || u.monthlyCredits + (u.extraCredits || 0) > 0) ? SLOTS.filter(s => !(w.gone || []).includes(s.tag) && (!(u.onlyAccounts || []).length || u.onlyAccounts.includes(s.tag))).map(s => ({ ...s, credits: (w.left || {})[s.id] ?? s.credits, ...((w.closed || []).includes(s.id) ? { ok: false, signedIn: false, credits: null, problem: 'hf_login' } : {}) })) : [];
     const no = (status, code, error) => reply(route, { error, code }, status);
     if (path === '/health') return reply(route, { ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: ['video', 'board', 'board-ref', 'user-accounts', 'happy-wan', 'accounts'], cli: true, ready: mine.length > 0, notice: mine.length ? '' : '아직 쓸 수 있는 크레딧이 없어요.', paired: !!u, auth: u ? 'ok' : 'invalid' });
     if (!u) return no(401, 'pass_invalid', '로그인 정보가 더는 맞지 않아요. 다시 로그인해 주세요.');
@@ -102,6 +102,7 @@ async function world(page, opts = {}) {
     if (path === '/list' && w.made) return reply(route, { items: w.made.filter(x => x.by === u.login || (u.role === 'master' && url.searchParams.get('all') === '1')).map(({ by, ...x }) => ({ ...x, mine: by === u.login })).slice(0, Number(url.searchParams.get('size')) || 100), ...(w.made.filter(x => x.by === u.login).length > (Number(url.searchParams.get('size')) || 100) ? { more: true } : {}), usedToday: 1, dailyLimit: 30 });
     if (path === '/list' || path === '/storyboard/list') return reply(route, { items: [], usedToday: 1, dailyLimit: 30 });
     if (path === '/cost') return reply(route, { credits: 45 });
+    if (path === '/generate' && (w.refuse || {})[slot.id]) { w.refused = (w.refused || []).concat(slot.id); return no(...w.refuse[slot.id]); }
     if (path === '/generate') { w.generated.push({ who: u.login, slot: slot.id, wanted }); return reply(route, { id: 'job-1', status: 'queued' }); }
     return no(404, 'not_found', '없는 경로입니다.');
   });
@@ -319,7 +320,7 @@ test('만든 영상: 내가 만든 것만 보이고, 마스터만 「모두가 �
   const list = page.locator('#hfList'), box = page.locator('#hfHelper');
   await expect(list.locator('.hf-card')).toHaveCount(1);
   await expect(list).toContainText('boss의 영상');
-  await expect(box).toContainText('고른 계정으로 내가 만든 영상만 보여요');
+  await expect(box).toContainText('내가 만든 영상만 보여요');
   await expect(list).not.toContainText('내가 만듦');
   await page.click('#hfAllMakers');
   await expect(list.locator('.hf-card')).toHaveCount(2);
@@ -351,6 +352,57 @@ test('만든 영상: 100개가 넘으면 「더 보기」로 100개씩 이어서
   await page.evaluate(() => document.getElementById('hfMore').click());
   await expect(cards).toHaveCount(230);
   await expect(more).toHaveText('');
+});
+
+test('고른 계정이 막히면 다른 계정으로 넘어가 만든다. 접수됐는지 모르면 넘어가지 않고, 갈 곳이 없으면 처음 까닭을 알린다', async ({ page }) => {
+  const w = await start(page), sel = page.locator('#hfAccountSel');
+  await page.click('#aiTabResults');
+  await expect(sel).toHaveValue('main');
+  const make = () => page.evaluate(() => window.SeedanceHFApi.call('/generate', { method: 'POST', body: '{}' }, { long: true, requestId: 'same-request-01' }).then(r => r.id, e => e.code));
+  const left = () => page.evaluate(() => Object.keys(sessionStorage).filter(k => k.startsWith('seedanceHfAccount.')).map(k => sessionStorage.getItem(k))[0]);
+
+  w.refuse = { main: [504, 'unknown_state', '접수됐는지 확인하지 못했어요.'] };
+  expect(await make()).toBe('unknown_state');
+  expect([w.refused, w.generated, await left()]).toEqual([['main'], [], 'main']);   // 두 번 만들지 않는다
+  w.refuse = { main: [429, 'user_limit_month', '이번 달 한도를 넘어요.'] };
+  expect(await make()).toBe('user_limit_month');
+  expect(w.generated).toEqual([]);   // 내 한도는 계정을 바꿔도 같다
+
+  w.refuse = { main: [402, 'hf_credits', '크레딧이 부족해요.'] };
+  expect(await make()).toBe('job-1');
+  expect(w.generated).toEqual([{ who: 'minsu', slot: 'slot-2', wanted: 'slot-2' }]);
+  await expect(page.locator('body')).toContainText('tw***@example.com 계정으로 만들어요');
+  expect(await left()).toBe('slot-2');
+
+  w.refuse = { 'slot-2': [402, 'hf_credits', '2번도 부족해요.'], main: [409, 'draft_other_account', '이 초안은 다른 계정'] };
+  expect(await make()).toBe('hf_credits');
+  expect(await left()).toBe('slot-2');   // 처음 자리로
+  w.refuse = { 'slot-2': [409, 'draft_other_account', '이 초안은 다른 계정으로 만들었어요.'] };
+  expect(await make()).toBe('job-1');   // 초안을 만든 계정을 찾아간다
+  expect(w.generated.at(-1).slot).toBe('main');
+
+  /* 로그인이 풀린 계정은 새로고침만 해도 다른 계정으로 */
+  w.refuse = {}; w.closed = ['main'];
+  await page.evaluate(() => window.SeedanceHFApi.reload());
+  await expect(sel).toHaveValue('slot-2');
+});
+
+test('콘티 그림 요청(/storyboard)도 고른 계정이 막히면 다른 계정으로 넘어간다', async ({ page }) => {
+  const w = await start(page);
+  await page.click('#aiTabResults');
+  await expect(page.locator('#hfAccountSel')).toHaveValue('main');
+  await page.click('#aiTabBoard');
+  let first = true;
+  await page.route('**/storyboard', route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const slot = route.request().headers()['x-maker-account'];
+    (w.boards = w.boards || []).push(slot);
+    const bad = first; first = false;
+    return route.fulfill({ status: bad ? 503 : 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(bad ? { code: 'hf_login', error: '로그인이 풀렸어요.' } : { id: 'b1', status: 'queued' }) });
+  });
+  expect(await page.evaluate(() => typeof window.SeedanceHFApi.elsewhere)).toBe('function');
+  await page.evaluate(() => window.SeedanceHFApi.call('/storyboard', { method: 'POST', body: '{}' }));
+  expect(w.boards).toEqual(['main', 'slot-2']);
 });
 
 test('크레딧이 없으면 까닭이 보이고, 중지되면 다시 로그인으로 간다. 다른 탭은 그대로 쓴다', async ({ page }) => {
