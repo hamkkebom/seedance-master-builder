@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { checkPassword, hashPassword, HASH_ROUNDS, makeUsers } from '../functions/seedance-maker/users.ts';
+import { checkPassword, hashPassword, HASH_ROUNDS, makeUsers, maySpend } from '../functions/seedance-maker/users.ts';
 import { makeConvo } from '../functions/seedance-maker/convo.ts';
 
 const TAG_A = 'a'.repeat(16), TAG_B = 'b'.repeat(16);
@@ -18,7 +18,7 @@ const KEY = 'signing-key-for-test';
 /* ---------- 가짜 DB: 쿼리 글로 무엇을 하는지 알아본다 ---------- */
 function fakeDb() {
   const users = [], attempts = [], audit = [];
-  const settings = { team_login: true };
+  const settings = { team_login: true, signup: true };
   const copy = (row) => (row ? [{ ...row }] : []);
   const split = (text) => (text ? text.split(',') : []);
   const days = (n) => new Date(Date.now() + n * 86_400_000);
@@ -38,6 +38,13 @@ function fakeDb() {
     const is = (head) => text.startsWith(head);
     if (is('select pg_advisory_xact_lock')) return [];
     if (is('select team_login from maker.user_settings')) return [{ ...settings }];
+    if (is('select signup from maker.user_settings')) { if (sql.noSignup) throw Object.assign(new Error('column'), { code: '42703' }); return [{ signup: settings.signup }]; }
+    if (is('insert into maker.user_settings (id, signup)')) { if (sql.noSignup) throw Object.assign(new Error('column'), { code: '42703' }); settings.signup = v[0]; return []; }
+    if (is('select count(*) filter (where client = ?)::int as here, count(*)::int as all')) {
+      const made = attempts.filter((a) => a.client.startsWith('signup:'));
+      return [{ here: made.filter((a) => a.client === v[0]).length, all: made.length }];
+    }
+    if (is('insert into maker.users (login, name, pass, role, must_change, self_signup)')) return add({ login: v[0], name: v[1], pass: v[2], must_change: false, self_signup: true });
     if (is('insert into maker.user_settings')) { settings.team_login = v[0]; return []; }
     if (is('select count(*) filter (where client = ?')) {
       const bad = attempts.filter((a) => !a.ok);
@@ -47,7 +54,7 @@ function fakeDb() {
         spread: bad.filter((a) => a.client.startsWith('user:') && a.client.endsWith(mark)).length,
       }];
     }
-    if (is('insert into maker.login_attempts')) { attempts.push({ client: v[0], ok: false }); return [{ id: attempts.length }]; }
+    if (is('insert into maker.login_attempts')) { attempts.push({ client: v[0], ok: text.includes('true') }); return [{ id: attempts.length }]; }
     if (is('update maker.login_attempts')) { attempts[v[0] - 1].ok = true; return []; }
     if (is('delete from maker.login_attempts')) return [];
     if (text.includes('from maker.users where id = ?::bigint for update')) return copy(users.find((u) => String(u.id) === v[0]));
@@ -89,7 +96,7 @@ async function realDb() {
   const { PGlite } = await import(pathToFileURL(process.env.MAKER_TEST_PGLITE).href);
   const pg = new PGlite();
   await pg.exec('create role anon; create role authenticated; create schema maker;');
-  for (const name of ['20261129000000_maker_login_attempts', '20261216000000_maker_users']) {
+  for (const name of ['20261129000000_maker_login_attempts', '20261216000000_maker_users', '20261217000000_maker_signup']) {
     const dir = new URL('../migrations/', import.meta.url);
     const { readdirSync } = await import('node:fs');
     const file = readdirSync(dir).find((f) => f.includes(name.replace(/^\d+_maker_/, '')));
@@ -112,9 +119,11 @@ async function realDb() {
   };
 }
 
-async function setup(over = {}) {
+// 가입은 켜는 시험에서만 켠다 — 나머지는 「마스터가 더한 사람만」일 때의 약속을 본다
+async function setup(over = {}, signup = false) {
   const db = process.env.MAKER_TEST_PGLITE ? await realDb() : fakeDb();
   const envs = { MAKER_PASSWORD: 'team-password', MAKER_ADMIN_PASSWORD: ROOT, DEEPSEEK_API_KEY: 'k', GEMINI_API_KEY: 'g', ...over };
+  if (!signup) await db.sql`insert into maker.user_settings (id, signup) values (1, ${false}) on conflict (id) do update set signup = excluded.signup`;
   const slept = [], roots = [];
   const where = { client: 'office' };
   const json = (_req, status, body, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...extra } });
@@ -138,8 +147,8 @@ async function setup(over = {}) {
 
 // 마스터 한 명(README 5-2 처럼 데이터베이스에서 만든다)과 그 통행증
 const seedMaster = (s, name = 'Boss') => s.db.sql`insert into maker.users (login, name, pass, role) values (${name.toLowerCase()}, ${name}, '', 'master') returning id`;
-async function withAdmin(over) {
-  const s = await setup(over);
+async function withAdmin(over, signup) {
+  const s = await setup(over, signup);
   await seedMaster(s);
   const boss = (await s.login({ id: 'boss', password: ROOT, newPassword: FIRST })).body.token;
   assert.ok(boss);
@@ -358,7 +367,7 @@ test('중지 · 비밀번호 재설정 · 배정 변경은 이미 로그인한 �
 test('관리 기능: 로그인하지 않은 사람 · 일반 사용자 · 공용 통행증은 모두 막힌다', async () => {
   const s = await withAdmin();
   const min = await s.person('minsu');
-  const routes = [['GET', 'list'], ['POST', 'add', { name: 'x1' }], ['POST', 'update', { id: min.id, role: 'staff' }], ['POST', 'reset', { id: '1' }], ['POST', 'team-login', { enabled: false }]];
+  const routes = [['GET', 'list'], ['POST', 'add', { name: 'x1' }], ['POST', 'update', { id: min.id, role: 'staff' }], ['POST', 'reset', { id: '1' }], ['POST', 'team-login', { enabled: false }], ['POST', 'signup', { enabled: true }]];
   for (const [method, rest, body] of routes) {
     for (const [auth, status] of [[undefined, 401], ['mk2.1.1.1.x', 401], [ROOT, 401], ['team-pass', 403], [min.token, 403]]) {
       assert.equal((await s.call(method, rest, { auth, body })).status, status, `${rest} ${auth}`);
@@ -386,7 +395,7 @@ test('공용 비밀번호: 끄면 이미 내준 공용 통행증도 바로 막�
   assert.equal((await s.admin('POST', 'team-login', { enabled: 'no' })).status, 400);
   assert.deepEqual((await s.admin('POST', 'team-login', { enabled: false })).body, { teamLogin: false });
   assert.equal(await s.users.passOf('team-pass'), null);
-  assert.deepEqual((await s.options()).body, { teamLogin: false });
+  assert.deepEqual((await s.options()).body, { teamLogin: false, signup: false });
   assert.equal((await s.users.passOf(s.boss)).teamLogin, false);
   await s.admin('POST', 'team-login', { enabled: true });
   assert.ok(await s.users.passOf('team-pass'));
@@ -427,11 +436,84 @@ test('동시에 여러 번 보내도 잠금을 건너뛰지 못한다', async ()
 test('표가 아직 없으면 예전 서버처럼, 다른 DB 오류면 아무도 들이지 않는다', async () => {
   const s = await withAdmin();
   s.db.sql.broken = '42P01';
-  assert.deepEqual((await s.options()).body, { teamLogin: true });
+  assert.deepEqual((await s.options()).body, { teamLogin: true, signup: false });
   assert.ok(await s.users.passOf('team-pass'));
   assert.equal(await s.users.passOf(s.boss), null);
   s.db.sql.broken = '08006';
   await assert.rejects(s.users.passOf('team-pass'));
   await assert.rejects(s.users.passOf(s.boss));
   await assert.rejects(s.users.teamLoginOn());
+});
+
+test('바로 가입: 처음 보는 이름이면 비밀번호를 정하고 교육생으로 들어온다. 계정은 배정되지 않는다', async () => {
+  const s = await withAdmin({}, true);
+  assert.equal((await s.options()).body.signup, true);
+  for (const password of [undefined, '', 'typed-anyway']) {
+    assert.deepEqual((await s.login({ id: ' 김 민수 ', password })).body, { mustChange: true, signup: true, name: '김민수' });
+  }
+  assert.equal((await s.admin('GET', 'list')).body.users.length, 1, '비밀번호를 정하기 전에는 만들지 않는다');
+  assert.equal((await s.login({ id: '김민수', newPassword: '1234567' })).status, 400);
+  const done = await s.login({ id: '김 민수', password: '', newPassword: NEXT });
+  assert.equal(done.status, 200);
+  assert.deepEqual([done.body.user.name, done.body.user.role, done.body.user.accounts], ['김민수', 'trainee', []]);
+  await s.admin('POST', 'add', { name: '이하나' });
+  assert.deepEqual((await s.admin('GET', 'list')).body.users.filter((u) => u.selfSignup).map((u) => u.name), ['김민수'], '스스로 가입한 사람만 표시한다');
+  const pass = await s.users.passOf(done.body.token);
+  assert.equal(maySpend(pass.user), false);
+  assert.equal((await s.call('GET', 'list', { auth: done.body.token })).status, 403);
+  // 가입한 이름은 비밀번호가 있어야 들어온다
+  assert.equal((await s.login({ id: '김민수' })).body.code, 'need_password');
+  assert.equal((await s.login({ id: '김민수', newPassword: 'steal-it-99' })).status, 401);
+  assert.equal((await s.login({ id: '김민수', password: NEXT })).status, 200);
+  await s.admin('POST', 'update', { id: done.body.user.id, accounts: [TAG_A] });
+  assert.equal(maySpend((await s.users.passOf(done.body.token)).user), true, '배정하면 바로 열린다');
+  const audit = await s.db.audit();
+  assert.ok(audit.some((a) => a.action === 'signup' && a.actor === null));
+  assert.ok(!JSON.stringify(audit).includes(NEXT));
+});
+
+test('크레딧: 마스터 · 배정된 사람 · 공용 로그인만 쓸 수 있다', () => {
+  assert.deepEqual([null, { role: 'master', accounts: [] }, { role: 'staff', accounts: [] }, { role: 'trainee', accounts: [TAG_A] }].map(maySpend), [true, true, false, true]);
+});
+
+test('바로 가입: 마스터 이름 · 이상한 이름은 안 되고, 마스터의 첫 로그인은 여전히 관리자 비밀번호가 있어야 한다', async () => {
+  const s = await setup({}, true);
+  await seedMaster(s, '홍길동');
+  for (const id of ['마스터', '관 리 자', 'Admin', '마스터1', '관리자님', 'admin_', '운영자.', 'a', 'a@b.com']) assert.equal((await s.login({ id, newPassword: NEXT })).status, 400, id);
+  assert.equal((await s.login({ id: '홍길동', newPassword: NEXT })).status, 401);
+});
+
+test('바로 가입: 둘이 동시에 같은 이름이면 한 사람만 된다', async () => {
+  const s = await setup({}, true);
+  const got = await Promise.all(['first-pass-1', 'second-pass-2'].map((newPassword) => s.login({ id: '김민수', newPassword })));
+  assert.equal(got.filter((r) => r.status === 200).length, 1, JSON.stringify(got));
+});
+
+test('바로 가입: 교육장 한 곳에서 40명까지, 하루 모두 200명까지. 이름을 살펴본 것은 틀린 횟수로 세지 않는다', async () => {
+  const s = await setup({}, true);
+  for (let i = 0; i < 40; i += 1) {
+    assert.equal((await s.login({ id: `p${i}` })).status, 200);
+    assert.equal((await s.login({ id: `p${i}`, newPassword: NEXT })).status, 200, String(i));
+  }
+  assert.equal((await s.login({ id: 'late', newPassword: NEXT })).status, 429);
+  assert.equal((await s.login({ id: 'p1', password: NEXT })).status, 200, '가입한 사람은 그대로 들어온다');
+  for (let i = 40; i < 200; i += 1) { s.where.client = `ip${i % 8}`; assert.equal((await s.login({ id: `p${i}`, newPassword: NEXT })).status, 200, String(i)); }
+  s.where.client = 'fresh';
+  assert.equal((await s.login({ id: 'late', newPassword: NEXT })).status, 429);
+});
+
+test('바로 가입: 마스터가 끄면 새 이름은 막히고 가입한 사람은 그대로다. 칸이 아직 없는 DB 에서는 꺼진 것', async () => {
+  const s = await withAdmin({}, true);
+  const min = (await s.login({ id: '김민수', newPassword: NEXT })).body.token;
+  assert.equal((await s.admin('POST', 'signup', { enabled: 'no' })).status, 400);
+  assert.deepEqual((await s.admin('POST', 'signup', { enabled: false })).body, { signup: false });
+  assert.deepEqual([(await s.options()).body.signup, (await s.admin('GET', 'list')).body.signup], [false, false]);
+  assert.equal((await s.login({ id: '이하나', newPassword: NEXT })).status, 401);
+  assert.ok(await s.users.passOf(min));
+  await s.admin('POST', 'signup', { enabled: true });
+  assert.equal((await s.login({ id: '이하나' })).body.signup, true);
+  if (process.env.MAKER_TEST_PGLITE) await s.db.sql`alter table maker.user_settings drop column signup`; else s.db.sql.noSignup = true;
+  assert.equal((await s.options()).body.signup, false);
+  assert.equal((await s.login({ id: '이하나', newPassword: NEXT })).status, 401);
+  assert.equal((await s.admin('POST', 'signup', { enabled: true })).status, 503);
 });
