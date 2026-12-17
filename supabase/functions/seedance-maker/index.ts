@@ -591,7 +591,7 @@ Deno.serve(async (req) => {
     if (path === 'login/options' && req.method === 'GET') return await users.options(req);
     if (path.startsWith('users/')) return await users.route(req, path.slice('users/'.length));
     if (path === 'health') return json(req, 200, { ok: true, configured: !!(env('MAKER_PASSWORD') && env('DEEPSEEK_API_KEY')), gemini: !!env('GEMINI_API_KEY') });
-    // 통행증 확인 — 영상 서버(Railway)가 묻는다. 사람의 통행증이면 지금의 역할 · 배정 · 한도도 함께 준다 (외부 호출 없음)
+    // 통행증 확인 — 영상 서버(Railway)가 묻는다. 사람의 통행증이면 지금의 역할 · 크레딧도 함께 준다 (외부 호출 없음)
     // teamLogin 이 false 면 영상 서버는 기억해 둔 공용 통행증을 바로 버린다
     if (path === 'session' && req.method === 'GET') {
       if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) return json(req, 503, { ok: false, reason: 'not_configured' }, { 'Cache-Control': 'no-store' });
@@ -638,10 +638,10 @@ Deno.serve(async (req) => {
       const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
       const pass = await users.passOf(bearer);
       if (!pass) return json(req, 401, { error: { message: '로그인이 만료되었습니다. 메이커에서 다시 로그인하세요.' } });
-      // 누구나 가입할 수 있으므로, 팀의 수노 크레딧과 팀이 만든 노래는 마스터가 계정을 배정한 사람에게만 연다 (users.ts 의 maySpend)
+      // 누구나 가입할 수 있으므로, 팀의 수노 크레딧과 팀이 만든 노래는 크레딧이 있는 사람에게만 연다 (users.ts 의 maySpend)
       if (!maySpend(pass.user) && rest !== 'status') {
         if (rest === 'list' && req.method === 'GET') return json(req, 200, { items: [] }, { 'Cache-Control': 'no-store' });
-        return json(req, 403, { error: { message: '음악은 마스터가 쓸 계정을 배정한 뒤에 만들 수 있어요. 마스터에게 부탁해 주세요.' } });
+        return json(req, 403, { error: { message: '아직 쓸 수 있는 크레딧이 없어요. 마스터에게 크레딧을 넣어 달라고 해 주세요.' } });
       }
       if (rest === 'status' && req.method === 'GET') return await sunoStatus(req);
       if (rest === 'generate' && req.method === 'POST') return await sunoGenerate(req);

@@ -1501,14 +1501,10 @@
   .adm-save span { margin-right: auto; }
   .adm-menu { position: fixed; right: auto; }
   .adm-menu small { padding: 4px 10px 8px; }
-  .adm-accts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 8px; min-height: 36px; }
-  .adm-accts label { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; cursor: pointer; }
-  .adm-accts input { width: 16px; height: 16px; accent-color: var(--accent); }
-  .adm-accts em { color: var(--accent); font-style: normal; font-size: 12px; }
-  .adm-all { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 12px; }
-  @media (max-width: 1000px) { .adm-accts label { min-height: 44px; } .adm-all { flex-wrap: nowrap; } }
-  .adm-month { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding-left: 8px; }
-  .adm-grid .adm-month input[type=text] { width: 84px; padding-left: 0; }
+  .adm-credit { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; overflow-wrap: anywhere; }
+  .adm-grid td.adm-used { min-width: 130px; padding: 5px 8px; }
+  .adm-used small { display: block; }
+  .credit-bar { display: block; width: 100%; height: 6px; margin: 3px 0; accent-color: var(--accent); }
   .adm-grid { max-height: 68vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
   .adm-grid table { border-collapse: separate; border-spacing: 0; }
   .adm-grid th, .adm-grid td { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 0 8px; }
@@ -1517,7 +1513,7 @@
   .adm-grid td.id, .adm-grid th:first-child { position: sticky; left: 0; background: #1d2025; font-weight: 700; }
   .adm-grid td.id { z-index: 1; }
   .adm-grid th:first-child { z-index: 3; background: #23262c; }
-  .adm-grid td:has(> input), .adm-grid td:has(> select), .adm-grid td:has(> .adm-accts), .adm-grid td:has(> .adm-month) { padding: 0; }
+  .adm-grid td:has(> input), .adm-grid td:has(> select) { padding: 0; }
   .adm-grid td input[type=text], .adm-grid select { width: 100%; min-width: 96px; min-height: 36px; background: transparent; border: 0; border-radius: 0; color: var(--text); padding: 0 8px; font: inherit; }
   .adm-grid select option { background: var(--panel); }
   @media (max-width: 1000px) { .adm-grid td input[type=text], .adm-grid select { font-size: 16px; min-height: 44px; } }
@@ -13011,7 +13007,7 @@ function token() { if (FILE_MODE) return ''; try { return localStorage.getItem(T
 /* 어디로 보낼지: 비밀번호 로그인 = 팀 영상 서버, 내 키 로그인 = 이 컴퓨터의 도우미 (서버 주소가 비어 있으면 늘 도우미) */
 function viaServer() { return !!SERVER && !FILE_MODE && !FRAMED && (window.SeedanceRoute || {}).via === 'server'; }
 function serverPass() { const v = String(($('aiApiKey') || {}).value || '').trim(); return PASS_RE.test(v) ? v : ''; }
-/* 사람별 계정(통행증 mk2): 배정된 Higgsfield 계정 가운데 내가 고른 것. 이 창은 처음 고른 것을 계속 쓴다(다른 창에서 바꿔도 이 창의 크레딧 계정이 몰래 바뀌지 않게).
+/* 사람별 계정(통행증 mk2): 서버의 Higgsfield 계정 가운데 내가 고른 것. 이 창은 처음 고른 것을 계속 쓴다(다른 창에서 바꿔도 이 창의 크레딧 계정이 몰래 바뀌지 않게).
    고른 것이 맞는지는 서버가 요청마다 확인한다 */
 function accountKey() { const m = /^mk2\.(\d+)\./.exec(serverPass()); return m ? `seedanceHfAccount.${m[1]}` : ''; }
 function pickedAccount() {
@@ -19465,7 +19461,7 @@ function routeMode() {
 }
 function serverPass() { const v = String(($('aiApiKey') || {}).value || '').trim(); return PASS_RE.test(v) ? v : ''; }
 let memAccount = '';
-/* 사람별 계정(통행증 mk2): 배정된 Higgsfield 계정 가운데 내가 고른 것. 이 창은 처음 고른 것을 계속 쓴다(다른 창에서 바꿔도 이 창의 크레딧 계정이 몰래 바뀌지 않게).
+/* 사람별 계정(통행증 mk2): 서버의 Higgsfield 계정 가운데 내가 고른 것. 이 창은 처음 고른 것을 계속 쓴다(다른 창에서 바꿔도 이 창의 크레딧 계정이 몰래 바뀌지 않게).
    고른 것이 맞는지는 서버가 요청마다 확인한다 */
 function accountKey() { const m = /^mk2\.(\d+)\./.exec(serverPass()); return m ? `seedanceHfAccount.${m[1]}` : ''; }
 function pickedAccount() {
@@ -19582,12 +19578,15 @@ async function probeServer() {
     features: ok && Array.isArray(h.features) ? h.features.map(String) : [], failure: ok ? '' : (failure || '팀 영상 서버가 답하지 않아요.'),
     account: null, passError: '', mine: null
   };
-  if (next.found && next.paired && accountKey()) {   // 사람별 계정: 배정된 계정부터 본다. 고른 것이 배정에서 빠졌으면 잊는다
+  if (next.found && next.paired && accountKey()) {   // 사람별 계정: 고른 계정이 없거나 사라졌으면 쓸 수 있는 것 가운데 크레딧이 가장 많이 남은 계정을 저절로 고른다
     try {
       next.mine = await call('/accounts');
       if (gen !== session) return helper;
-      const ids = (Array.isArray(next.mine.items) ? next.mine.items : []).map(item => item.id);
-      if (pickedAccount() && !ids.includes(pickedAccount())) pickAccount('');
+      const mine = Array.isArray(next.mine.items) ? next.mine.items : [];
+      if (!mine.some(item => item.id === pickedAccount())) {
+        const best = mine.filter(item => item.ok).sort((a, b) => (Number(b.credits) || 0) - (Number(a.credits) || 0))[0];
+        if (best || pickedAccount()) pickAccount(best ? best.id : '');
+      }
       const again = await call('/health');   // 준비 상태는 고른 계정의 것
       next.ready = !!again.ready; next.notice = String(again.notice || '');
     } catch (e) { if (e.status === 401) { next.paired = false; next.passError = String(e.message || ''); } }
@@ -19694,7 +19693,7 @@ function renderServer(box) {
   const me = a.me;   // 사람별 계정일 때만: 내가 쓴 크레딧과 한도
   const used = (spent, limit) => `${Number(spent || 0).toLocaleString('ko-KR')}${limit != null ? `/${Number(limit).toLocaleString('ko-KR')}` : ''}`;
   const line = a.error ? `⚠ ${a.error}`
-    : me ? `🟢 팀 영상 서버 · Higgsfield ${a.account || ''}${a.credits != null ? ` · 남은 크레딧 ${Number(a.credits).toLocaleString('ko-KR')}` : ''} · 내가 쓴 크레딧 오늘 ${used(me.today, me.dailyCredits)} · 이번 달 ${used(me.month, me.monthlyCredits)}`
+    : me ? `🟢 팀 영상 서버 · Higgsfield ${a.account || ''}${a.credits != null ? ` · 남은 크레딧 ${Number(a.credits).toLocaleString('ko-KR')}` : ''} · 내가 쓴 크레딧 오늘 ${used(me.today, me.dailyCredits)} · 이번 달 ${used(me.month, me.monthlyCredits == null ? null : me.monthlyCredits + (Number(me.extraCredits) || 0))}`
     : `🟢 팀 영상 서버 · Higgsfield ${a.account || ''}${a.credits != null ? ` · 크레딧 ${Number(a.credits).toLocaleString('ko-KR')}` : ''} · 오늘 팀 전체 ${a.usedToday || 0}/${a.dailyLimit || 0}개${a.dailySeconds ? ` · ${a.secondsToday || 0}/${a.dailySeconds}초` : ''}`;
   box.appendChild(el('div', 'hf-h-line', line));
   if (!helper.ready && !(a.error && accountKey())) box.appendChild(el('small', 'hf-h-warn', `⚠ ${helper.notice || '팀 영상 서버가 아직 준비되지 않았어요. 관리자에게 알려 주세요.'}`));
@@ -19828,7 +19827,7 @@ async function renderAccounts(box) {
   drawAccounts(wrap, data);
   if (data.adding) watchAdding();
 }
-/* 사람별 계정: 마스터가 배정해 준 계정만 나온다. 고르면 이 브라우저의 나만 바뀐다 */
+/* 사람별 계정: 크레딧이 있으면 서버의 모든 계정이 나온다. 고르면 이 브라우저의 나만 바뀐다 */
 function drawMyAccounts(wrap, accts) {
   const label = el('label', 'hf-accts-label', '👤 내가 쓸 계정 ');
   const sel = document.createElement('select'); sel.id = 'hfAccountSel';
@@ -19849,7 +19848,7 @@ function drawMyAccounts(wrap, accts) {
   });
   label.appendChild(sel);
   wrap.appendChild(label);
-  wrap.appendChild(el('small', picked ? '' : 'hf-accts-err', picked ? '고른 계정의 크레딧으로 만들어요. 쓸 수 있는 계정은 마스터가 정해요.' : '⚠ 영상이나 그림을 만들기 전에 어느 계정의 크레딧을 쓸지 먼저 골라 주세요.'));
+  wrap.appendChild(el('small', picked ? '' : 'hf-accts-err', picked ? '처음에는 크레딧이 가장 많이 남은 계정으로 골라 둬요. 다른 계정으로 바꿔도 내 크레딧은 똑같이 세요.' : '⚠ 영상이나 그림을 만들기 전에 어느 계정의 크레딧을 쓸지 먼저 골라 주세요.'));
 }
 function drawAccounts(wrap, data) {
   wrap.textContent = '';
@@ -22474,6 +22473,7 @@ AITabs.register({
         return (await res.json()) || {};
       } catch (e) { return {}; } finally { clearTimeout(timer); }
     }
+    const resetText = at => `${new Date(at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' })} (${Math.max(1, Math.ceil((at - Date.now()) / 86400000))}일 뒤)`;
     async function drawMe() {
       const { user } = route(), mine = turn;
       const head = el('h3', '', user ? user.name : '공용 로그인'), info = el('div', 'hd-info');
@@ -22485,21 +22485,26 @@ AITabs.register({
       add('logout', '로그아웃', 'sep', () => window.SeedanceGate.logout());
       me.querySelector('.hd-item').focus();
       const note = text => info.appendChild(el('small', '', text));
-      if (!user) { note('공용 비밀번호로 들어왔어요. 자기 이름으로 들어오면 쓸 수 있는 계정과 한도가 여기에 보여요.'); return; }
+      if (!user) { note('공용 비밀번호로 들어왔어요. 자기 이름으로 들어오면 내 크레딧과 쓴 양이 여기에 보여요.'); return; }
       if (!SERVER) return;
-      note('내 계정과 사용량을 불러오는 중…');
-      const [list, now] = await Promise.all([ask('/accounts'), ask('/account')]);
+      note('내 크레딧을 불러오는 중…');
+      const now = await ask('/account');
       if (mine !== turn) return;
       info.textContent = '';
       const line = (name, value) => { const d = el('div'); d.append(el('small', '', name), el('span', '', value)); info.appendChild(d); };
-      const none = list.code === 'account_none' || (Array.isArray(list.items) && !list.items.length);
-      if (none) line('쓸 수 있는 계정', '아직 없어요'); else if (Array.isArray(list.items)) line('쓸 수 있는 계정', `${list.items.length}개`);
+      const none = now.code === 'account_none';
       if (now.me) {
-        const of = (used, limit) => `${num(used)} / ${limit == null ? '한도 없음' : num(limit)}`;
-        line('오늘 쓴 크레딧', of(now.me.today, now.me.dailyCredits));
-        line('이번 달 쓴 크레딧', of(now.me.month, now.me.monthlyCredits));
+        const m = now.me, extra = Number(m.extraCredits) || 0, total = m.monthlyCredits == null ? null : m.monthlyCredits + extra;
+        line('남은 크레딧', total == null ? '제한 없음' : num(Math.max(0, total - m.month)));
+        line('이번 달 쓴 크레딧', total == null ? num(m.month) : `${num(m.month)} / ${num(total)}`);
+        if (total != null) {
+          const bar = el('progress', 'credit-bar'); bar.max = total || 1; bar.value = Math.min(m.month, total); bar.setAttribute('aria-label', '이번 달 쓴 크레딧'); info.appendChild(bar);
+          if (extra) line('받은 크레딧', `매달 ${num(m.monthlyCredits)} + 이번 달 추가 ${num(extra)}`);
+        }
+        line('오늘 쓴 크레딧', m.dailyCredits == null ? num(m.today) : `${num(m.today)} / ${num(m.dailyCredits)}`);
+        if (m.resetAt) line('새로 시작하는 날', resetText(m.resetAt));
       }
-      if (none) note('마스터에게 계정을 배정해 달라고 해 주세요.');
+      if (none || (now.me && now.me.monthlyCredits === 0 && !Number(now.me.extraCredits))) note('아직 쓸 수 있는 크레딧이 없어요. 마스터에게 크레딧을 넣어 달라고 해 주세요.');
       else if (!now.me) note('지금은 사용량을 볼 수 없어요. 잠시 뒤 다시 열어 주세요.');
     }
     // 로그아웃 알림은 누구였는지 지우기 전에 온다 — 판은 바로 닫고 이름은 그 뒤에 다시 쓴다
@@ -22522,14 +22527,14 @@ AITabs.register({
 <script>
 /* ================================================================
    사용자 관리 — 독립 스크립트 (2026-12-16 · 17 사용자 결정)
-   마스터만 쓴다. 사용자 추가·중지·비밀번호 초기화, 관리팀·교육생 나누기, 사람마다 쓸 수 있는 Higgsfield 계정과 크레딧 한도, 사용 기록, 공용 비밀번호 끄기.
+   마스터만 쓴다. 사용자 추가·중지·비밀번호 초기화, 관리팀·교육생 나누기, 사람마다 한 달 크레딧과 이번 달 추가, 사용 기록, 공용 비밀번호 끄기.
    · 마스터로 로그인했을 때만 오른쪽 위 내 이름 메뉴에 나온다 (「윗줄 정리」가 고장 나면 「AI 연결」의 단추). 단추는 편의일 뿐이고, 마스터인지는 두 서버가 요청마다 확인한다
    · 사용자 정보는 중계 서버(/users/…), Higgsfield 계정 목록과 사용 기록은 팀 영상 서버(/admin/…)에서 온다.
      한쪽이 안 돼도 다른 쪽은 쓸 수 있다
    · 사용자는 엑셀처럼 한 사람이 한 줄인 표다: 칸에서 바로 고치고(고친 칸은 색으로), 고친 것이 있을 때만 나오는 「변경 저장」 한 번에 바뀐 것만 보낸다.
      중지 · 비밀번호 초기화 · 마지막 로그인은 줄 끝 「⋯」 안에, 공용 비밀번호 끄기는 「설정」 탭에 있다.
      엑셀에서 복사한 칸을 붙여 넣을 수 있고, 저장하지 않은 고침은 새로고침해도 남는다
-   · 배정은 계정 번호가 아니라 계정 꼬리표(tag)로 한다. 지금 서버에 없는 계정의 배정도 조용히 지우지 않고 보여 준다
+   · 한 달 크레딧(비우면 제한 없음) + 이번 달 추가. 매달 1일 0시(한국 시각)에 새로 시작한다. 힉스필드 계정 배정은 없앴다 (2026-12-17 사용자 결정)
    · 마스터는 한 사람뿐이고 여기서 만들거나 바꿀 수 없다
    · 서버에서 온 글자는 모두 textContent 로만 넣는다
    이 스크립트가 고장 나면 단추가 안 나올 뿐 메이커는 그대로 동작한다.
@@ -22586,7 +22591,7 @@ AITabs.register({
 
     let view = 'users', turn = 0, month = '';
     let list = null, accounts = null, accountsError = '', used = null, saving = false;
-    let team = '', only = '';    // 보고 있는 팀 · waiting(첫 로그인 전) / none(계정 배정 필요). '' = 모두
+    let team = '', only = '';    // 보고 있는 팀 · waiting(첫 로그인 전) / none(크레딧 없음). '' = 모두
     let drafts = new Map(), fresh = [];   // 저장하지 않은 고침: 사용자 번호 → { 칸: 값 } · 새 사람 줄
     let find = '', sort = { key: '', down: false };
     let menu = null;   // 펼쳐진 「⋯」 { panel, dots, at }
@@ -22657,57 +22662,53 @@ AITabs.register({
     /* ---------- 사용자 표 ---------- */
     const TEAMS = [['staff', '관리팀'], ['trainee', '교육생']];
     const teamName = role => (role === 'master' ? '마스터' : (TEAMS.find(t => t[0] === role) || ['', ''])[1]);
-    const BLANK = { name: '', role: 'trainee', state: 'on', daily: '', monthly: '', accounts: [] };
-    const waiting = u => u.active && u.password !== 'set', unassigned = u => u.active && !u.accounts.length;
+    const BLANK = { name: '', role: 'trainee', state: 'on', daily: '', monthly: '0', extra: '0' };
+    const totalOf = u => (u.monthlyCredits == null ? null : u.monthlyCredits + (Number(u.extraCredits) || 0));   // 이번 달에 쓸 수 있는 양 (null = 제한 없음)
+    const waiting = u => u.active && u.password !== 'set', empty = u => u.active && totalOf(u) === 0;
     const stateText = r => (valueOf(r, 'state') === 'off' ? '⛔ 중지' : isNew(r) ? '첫 로그인 때 비밀번호를 정해요' : { waiting: '첫 로그인 전', expired: '⚠ 기한 지남 — 초기화해 주세요' }[r.user.password] || (r.user.selfSignup ? '사용 중 · 직접 가입' : '사용 중'));
     const limitText = v => (v == null ? '' : String(v));
-    const baseOf = u => ({ name: u.name, role: u.role, state: u.active ? 'on' : 'off', daily: limitText(u.dailyCredits), monthly: limitText(u.monthlyCredits), accounts: u.accounts });
+    const baseOf = u => ({ name: u.name, role: u.role, state: u.active ? 'on' : 'off', daily: limitText(u.dailyCredits), monthly: limitText(u.monthlyCredits), extra: String(Number(u.extraCredits) || 0) });
     const limitOf = text => { const t = String(text).replace(/[,\s]/g, ''); return t === '' ? null : /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
     const isNew = r => !r.user;
     // 줄 하나: user(없으면 새 사람) · base(서버의 값) · edit(고친 칸만)
-    const valueOf = (r, key) => (key.startsWith('@') ? (r.edit[key] ?? r.base.accounts.includes(key.slice(1))) : (r.edit[key] ?? r.base[key]));
+    const valueOf = (r, key) => r.edit[key] ?? r.base[key];
     function setValue(r, key, value) {
-      const was = key.startsWith('@') ? r.base.accounts.includes(key.slice(1)) : r.base[key];
-      if (value === was) delete r.edit[key]; else r.edit[key] = value;
+      if (value === r.base[key]) delete r.edit[key]; else r.edit[key] = value;
       if (!isNew(r)) { if (Object.keys(r.edit).length) drafts.set(r.user.id, r.edit); else drafts.delete(r.user.id); }
     }
     const touched = r => Object.keys(r.edit).length > 0;
     const countChanges = () => drafts.size + fresh.filter(touched).length;
-    const badCell = (r, key) => ((key === 'daily' || key === 'monthly') && Number.isNaN(limitOf(valueOf(r, key)))) || (key === 'name' && touched(r) && !valueOf(r, key).trim());
+    const badCell = (r, key) => (['daily', 'monthly', 'extra'].includes(key) && Number.isNaN(limitOf(valueOf(r, key)))) || (key === 'name' && touched(r) && !valueOf(r, key).trim());
 
-    /* 고를 수 있는 계정: 서버의 계정 + 지금 서버에 없는데 배정돼 있는 계정 (조용히 지우지 않는다) */
-    function accountList() {
-      const now = (accounts || []).filter(a => a.tag).map(a => ({ key: `@${a.tag}`, number: String(a.number), short: `${a.number}번`, text: accountName(a.tag), note: `${a.credits != null ? `크레딧 ${num(a.credits)}` : ''}${a.ok ? '' : ' ⚠ 지금 쓸 수 없음'}` }));
-      const kept = new Set([...list.users.flatMap(u => u.accounts.map(t => `@${t}`)), ...[...drafts.values(), ...fresh.map(r => r.edit)].flatMap(e => Object.keys(e).filter(k => k.startsWith('@')))]);
-      return [...now, ...[...kept].filter(key => !now.some(a => a.key === key)).map(key => { const text = `${accounts ? '지금 서버에 없는 계정' : '배정된 계정'} (${key.slice(1, 7)})`; return { key, number: '', short: text, text, note: '' }; })];
-    }
-    // 「쓸 계정」 칸에는 계정마다 체크 하나(@꼬리표)가 들어간다
     const COLS = [
       { key: 'name', text: '이름', sort: r => r.base.name },
       { key: 'role', text: '팀', sort: r => ['master', 'staff', 'trainee'].indexOf(r.base.role) },
-      { key: 'accounts', text: '쓸 계정' },
-      { key: 'daily', text: '하루 한도', num: true },
-      { key: 'monthly', text: '이번 달 사용 / 한도', num: true, sort: r => (used && used.get(r.user.id)) || 0 },
+      { key: 'monthly', text: '한 달 크레딧', num: true, hint: '제한 없음' },
+      { key: 'extra', text: '이번 달 추가', num: true, hint: '0' },
+      { key: 'used', text: '이번 달 사용', sort: r => (used && used.get(r.user.id)) || 0 },
+      { key: 'daily', text: '하루 한도', num: true, hint: '한도 없음' },
       { key: 'state', text: '상태', sort: r => stateText(r) }
     ];
     const usedText = r => (isNew(r) ? '' : used ? num(used.get(r.user.id)) : '모름');
+    const leftText = r => { const total = totalOf(r.user || {}); return isNew(r) || !used ? '' : total == null ? '제한 없음' : String(Math.max(0, total - (used.get(r.user.id) || 0))); };
     const lastText = r => (isNew(r) ? '' : r.user.lastLoginAt ? new Date(r.user.lastLoginAt).toLocaleDateString('ko-KR') : '아직 없음');
 
     function drawUsers() {
       body.textContent = '';
-      if (!accounts) body.appendChild(el('small', '', `⚠ 힉스필드 계정 목록을 불러오지 못했어요. ${accountsError}`));
+      const top = el('div', 'adm-credit'); top.id = 'admCredit'; body.appendChild(top);
+      if (list.resetAt) top.appendChild(el('b', '', `크레딧은 ${new Date(list.resetAt).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' })}에 새로 시작해요 (${Math.max(1, Math.ceil((list.resetAt - Date.now()) / 86400000))}일 뒤)`));
+      top.appendChild(el('small', '', accounts ? `힉스필드에 남은 크레딧: ${accounts.map(a => `${a.number}번 ${a.account || ''} ${a.ok && a.credits != null ? num(a.credits) : '⚠ 지금 쓸 수 없음'}`).join(' · ')}` : `⚠ 힉스필드에 남은 크레딧을 불러오지 못했어요. ${accountsError}`));
 
       const ids = new Set(list.users.map(u => u.id));
       [...drafts.keys()].forEach(id => { if (!ids.has(id)) drafts.delete(id); });
       const people = list.users.map(user => ({ user, base: baseOf(user), edit: drafts.get(user.id) || {} }));
-      const accts = accountList();
       const by = COLS.find(c => c.key === sort.key && c.sort);
       if (by) people.sort((a, b) => { const x = by.sort(a), y = by.sort(b); return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'ko')) * (sort.down ? -1 : 1); });
 
       /* 거르기: 위의 숫자 셋과 팀 단추 */
       const cards = el('div', 'adm-cards'), bar = el('div', 'adm-row adm-bar'), filters = [];
       const filter = (where, cls, on, run) => { const b = button('', cls, () => { run(); mark(); }); filters.push(() => b.setAttribute('aria-pressed', String(on()))); where.appendChild(b); return b; };
-      [['', '전체', () => true], ['waiting', '첫 로그인 전', waiting], ['none', '계정 배정 필요', unassigned]].forEach(([key, text, test]) => {
+      [['', '전체', () => true], ['waiting', '첫 로그인 전', waiting], ['none', '크레딧 없음', empty]].forEach(([key, text, test]) => {
         const n = list.users.filter(test).length, b = filter(cards, `adm-num${key && n ? ' warn' : ''}`, () => only === key, () => { only = only === key ? '' : key; });
         b.append(text, el('b', '', `${n}명`)); b.dataset.only = key || 'all';
       });
@@ -22716,8 +22717,8 @@ AITabs.register({
         b.textContent = v ? `${t} ${list.users.filter(u => u.role === v).length}` : t; b.dataset.team = v || 'all';
       });
       const search = el('input'); search.id = 'admFind'; search.type = 'search'; search.placeholder = '🔍 이름 찾기'; search.value = find; search.setAttribute('aria-label', '이름으로 찾기');
-      const sheet = button('⬇ 엑셀로 받기', 'btn ghost gap', () => saveSheet(`사용자_${new Date().toLocaleDateString('sv')}`, [['이름', '팀', '쓸 계정', '하루 한도', '한 달 한도', '상태', '이번 달 사용', '마지막 로그인'],
-        ...people.map(r => [valueOf(r, 'name'), teamName(valueOf(r, 'role')), accts.filter(a => valueOf(r, a.key)).map(a => a.short).join(', '), valueOf(r, 'daily'), valueOf(r, 'monthly'), stateText(r), usedText(r), lastText(r)])])); sheet.id = 'admSheet';
+      const sheet = button('⬇ 엑셀로 받기', 'btn ghost gap', () => saveSheet(`사용자_${new Date().toLocaleDateString('sv')}`, [['이름', '팀', '한 달 크레딧', '이번 달 추가', '이번 달 사용', '하루 한도', '상태', '이번 달 남음', '마지막 로그인'],
+        ...people.map(r => [valueOf(r, 'name'), teamName(valueOf(r, 'role')), valueOf(r, 'monthly'), valueOf(r, 'extra'), usedText(r), valueOf(r, 'daily'), stateText(r), leftText(r), lastText(r)])])); sheet.id = 'admSheet';
       const plus = button('＋ 사람 추가', 'btn primary', () => {   // 비어 있는 새 줄이 있으면 그 줄로
         const g = grid.find(x => isNew(x.r) && !touched(x.r)) || more();
         g.tr.scrollIntoView({ block: 'nearest' }); g.cells[0].input.focus();
@@ -22741,17 +22742,6 @@ AITabs.register({
           if (sort.key === c.key) th.setAttribute('aria-sort', sort.down ? 'descending' : 'ascending');
           b.title = '눌러서 정렬'; th.appendChild(b);
         } else th.textContent = c.text;
-        if (c.key === 'accounts') {
-          const all = el('div', 'adm-all');
-          accts.forEach(a => {
-            const b = button(a.text, 'adm-sort', () => {   // 보이는 줄을 한 번에 켜거나 끈다 (저장 전까지는 바뀌지 않는다)
-              const rows = grid.filter(g => !isNew(g.r) && !g.tr.hidden), on = !rows.every(g => valueOf(g.r, a.key));
-              rows.forEach(g => { setValue(g.r, a.key, on); g.draw(); }); mark();
-            });
-            const one = el('div'); b.title = '눌러서 보이는 사람 모두 켜기 / 끄기'; one.append(b, el('small', '', a.note)); all.appendChild(one);
-          });
-          th.appendChild(all);
-        }
         hr.appendChild(th);
       });
       const tail = el('th'); tail.scope = 'col'; tail.setAttribute('aria-label', '더 보기'); hr.appendChild(tail);
@@ -22770,27 +22760,24 @@ AITabs.register({
             return input;
           };
           if (c.key === 'state') cell.draw = () => { td.textContent = stateText(r); };
-          else if (c.key === 'accounts') {
-            const set = el('div', 'adm-accts'), need = el('em', '', '배정 필요');
-            const boxes = accts.map(a => {
-              const input = el('input'), hit = el('label');
-              input.type = 'checkbox'; wire(input, a.key, a.text);
-              hit.title = a.text; hit.append(input, a.short); set.appendChild(hit);
-              return input;
-            });
-            set.appendChild(need); td.appendChild(set);
-            cell.input = boxes[0] || null;
-            cell.draw = () => { boxes.forEach(b => { b.checked = valueOf(r, b.dataset.key); }); need.hidden = (isNew(r) && !touched(r)) || valueOf(r, 'state') === 'off' || boxes.some(b => b.checked); };
-          } else if (c.key === 'role' && r.base.role === 'master') { td.className = 'fixed'; td.textContent = '⭐ 마스터'; }   // 마스터의 팀은 바꿀 수 없다
+          else if (c.key === 'used') {   // 쓴 양 / 쓸 수 있는 양 — 저장된 값으로 보여 준다
+            td.className = 'adm-used';
+            if (!isNew(r)) {
+              const total = totalOf(r.user), spent = used ? used.get(r.user.id) || 0 : null;
+              td.appendChild(el('span', '', spent == null ? '모름' : total == null ? `${num(spent)} · 제한 없음` : total || spent ? `${num(spent)} / ${num(total)}` : '크레딧 없음'));
+              if (total && spent != null) { const bar = el('progress', 'credit-bar'); bar.max = total; bar.value = Math.min(spent, total); bar.setAttribute('aria-label', `${called} 이번 달 사용량`); td.append(bar, el('small', '', `${num(leftText(r))} 남음`)); }
+            }
+          }
+          else if (c.key === 'role' && r.base.role === 'master') { td.className = 'fixed'; td.textContent = '⭐ 마스터'; }   // 마스터의 팀은 바꿀 수 없다
           else {
             const input = cell.input = el(c.key === 'role' ? 'select' : 'input');
             if (c.key === 'role') TEAMS.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; input.appendChild(o); });
             else { input.type = 'text'; input.autocomplete = 'off'; }
-            wire(input, c.key, c.key === 'monthly' ? '한 달 한도' : c.text);
+            wire(input, c.key, c.text);
             if (c.key === 'name') { input.maxLength = 32; if (isNew(r)) input.placeholder = '새 사람 이름'; td.className = 'id'; }
-            if (c.num) { input.inputMode = 'decimal'; input.placeholder = '한도 없음'; }
+            if (c.num) { input.inputMode = 'decimal'; input.placeholder = c.hint; if (c.key === 'extra' && !list.resetAt) { input.disabled = true; input.title = '서버를 새로 바꾸는 중이에요. 잠시 뒤 새로고침해 주세요.'; } }
             cell.draw = () => { input.value = valueOf(r, c.key); };
-            if (c.key === 'monthly' && !isNew(r)) { const both = el('div', 'adm-month'); both.append(el('span', '', `${usedText(r)} /`), input); td.appendChild(both); } else td.appendChild(input);
+            td.appendChild(input);
           }
           cell.draw();
         });
@@ -22834,14 +22821,14 @@ AITabs.register({
           const { r, tr } = g, u = r.user;
           g.cells.forEach(c => {
             const bad = badCell(r, c.key);
-            c.td.classList.toggle('changed', c.key === 'accounts' ? Object.keys(r.edit).some(k => k.startsWith('@')) : c.key in r.edit);
+            c.td.classList.toggle('changed', c.key in r.edit);
             c.td.classList.toggle('bad', bad);
             if (c.input) c.input.setAttribute('aria-invalid', String(bad));
-            if (c.key === 'accounts' || c.key === 'state') c.draw();
+            if (c.key === 'state') c.draw();
           });
           tr.classList.toggle('off', valueOf(r, 'state') === 'off');
           // 거르기는 저장된 값으로 본다 — 고치는 동안 그 줄이 사라지지 않게
-          tr.hidden = !!u && !tr.querySelector('td.bad') && ((!!find && !u.name.toLowerCase().includes(find.toLowerCase())) || (!!team && r.base.role !== team) || (only === 'waiting' && !waiting(u)) || (only === 'none' && !unassigned(u)));
+          tr.hidden = !!u && !tr.querySelector('td.bad') && ((!!find && !u.name.toLowerCase().includes(find.toLowerCase())) || (!!team && r.base.role !== team) || (only === 'waiting' && !waiting(u)) || (only === 'none' && !empty(u)));
         });
         filters.forEach(f => f());
         const n = countChanges();
@@ -22867,7 +22854,7 @@ AITabs.register({
         else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target.tagName !== 'SELECT') { e.preventDefault(); move(at, e.key === 'ArrowDown' ? 1 : -1, key); }
         else if (e.key === 'Escape') {
           const g = grid[at.row];
-          if (key in g.r.edit) { e.stopPropagation(); setValue(g.r, key, key.startsWith('@') ? g.r.base.accounts.includes(key.slice(1)) : g.r.base[key]); g.draw(); mark(); }
+          if (key in g.r.edit) { e.stopPropagation(); setValue(g.r, key, g.r.base[key]); g.draw(); mark(); }
         }
       });
       /* 엑셀에서 복사한 여러 칸 붙여 넣기: 누른 칸부터 오른쪽 · 아래로 채운다. 모자라는 줄은 새 사람이 된다 */
@@ -22882,17 +22869,16 @@ AITabs.register({
           line.split('\t').forEach((raw, i) => {
             const c = COLS[at.col + i], { r } = grid[row], v = raw.trim(), fixed = r.base.role === 'master';
             if (!c) { if (v) skipped++; return; }
-            if (c.key === 'accounts') {   // 「1번, 2번」 · 「1 2」 · 「없음」. 빈칸이면 그대로 두고, 지금 서버에 없는 계정의 배정은 건드리지 않는다
-              if (!v) return;
-              const want = v === '없음' ? [] : v.split(/[,·\s]+/).filter(Boolean).map(t => accts.find(a => a.number && a.number === t.replace(/번$/, '')));
-              if (want.includes(undefined)) skipped++; else accts.filter(a => a.number).forEach(a => setValue(r, a.key, want.includes(a)));
-            } else if (c.key === 'role') {
+            if (c.key === 'role') {
               const hit = !fixed && TEAMS.find(([, t]) => t === v);
               if (hit) setValue(r, 'role', hit[0]); else if (v && v !== teamName(r.base.role)) skipped++;
             } else if (c.key === 'state') {
               const off = /^(⛔\s*)?중지$/.test(v);
               if (!isNew(r) && !fixed && (off || v === '사용 중')) setValue(r, 'state', off ? 'off' : 'on'); else if (v && v !== stateText(r)) skipped++;
-            } else setValue(r, c.key, c.key === 'name' ? v.slice(0, 32) : v);
+            } else if (c.key === 'used') return;   // 쓴 양은 고칠 수 없다 — 우리가 내려받은 표를 그대로 붙여 넣어도 된다
+            else if (c.key === 'extra' && !list.resetAt) { if (v) skipped++; }   // 예전 중계 함수는 추가를 모른다
+            else if (!v && (c.key === 'monthly' || c.key === 'extra')) return;   // 빈칸이 「제한 없음」이 되지 않게 그대로 둔다
+            else setValue(r, c.key, c.key === 'name' ? v.slice(0, 32) : v);
           });
           grid[row].draw();
           row++;
@@ -22905,22 +22891,23 @@ AITabs.register({
         const rows = grid.map(g => g.r).filter(touched);
         if (!rows.length || saving) return;
         const bad = grid.find(g => g.cells.some(c => c.input && badCell(g.r, c.key)));
-        if (bad) { bad.cells.find(c => c.input && badCell(bad.r, c.key)).input.focus(); say('빨간 칸을 고쳐 주세요. 이름은 꼭 있어야 하고, 한도는 0 이상의 숫자예요 (비우면 한도 없음).', true); return; }
+        if (bad) { bad.cells.find(c => c.input && badCell(bad.r, c.key)).input.focus(); say('빨간 칸을 고쳐 주세요. 이름은 꼭 있어야 하고, 크레딧은 0 이상의 숫자예요.', true); return; }
         const old = rows.filter(r => !isNew(r)), asks = [];
         const stops = old.filter(r => r.edit.state === 'off').map(r => r.user.name);
         const renames = old.filter(r => 'name' in r.edit).map(r => `${r.user.name} → ${r.edit.name.trim()}`);
         if (stops.length) asks.push(`${stops.join(', ')} 님의 계정을 중지할까요?\n로그인해 있어도 다음 요청부터 막혀요. 이미 시작한 만들기는 그대로 끝나요.`);
         if (renames.length) asks.push(`로그인할 때 쓰는 이름을 바꿀까요?\n${renames.join('\n')}`);
+        const open = rows.filter(r => r.base.role !== 'master' && limitOf(valueOf(r, 'monthly')) === null && (isNew(r) || 'monthly' in r.edit)).map(r => valueOf(r, 'name').trim());
+        if (open.length) asks.push(`${open.join(', ')} 님은 한 달 크레딧이 비어 있어요. 제한 없이 쓰게 할까요?\n쓰지 못하게 하려면 0 을 넣어 주세요.`);
         if (asks.length && !confirm(asks.join('\n\n'))) return;
         saving = true; body.inert = true; refresh.disabled = close.disabled = true; Object.values(TABS).forEach(t => { t.disabled = true; });
         const mine = turn, failed = [];
         let done = 0, added = 0;
         for (const r of rows) {
           say(`저장하는 중… (${done + failed.length + 1}/${rows.length})`);
-          const picked = () => accts.filter(a => valueOf(r, a.key)).map(a => a.key.slice(1));
           try {
             if (isNew(r)) {
-              await users('add', { name: valueOf(r, 'name').trim(), role: valueOf(r, 'role'), accounts: picked(), dailyCredits: limitOf(valueOf(r, 'daily')), monthlyCredits: limitOf(valueOf(r, 'monthly')) });
+              await users('add', { name: valueOf(r, 'name').trim(), role: valueOf(r, 'role'), dailyCredits: limitOf(valueOf(r, 'daily')), monthlyCredits: limitOf(valueOf(r, 'monthly')), extraCredits: limitOf(valueOf(r, 'extra')) || 0 });
               if (mine !== turn) return;
               added++; fresh = fresh.filter(x => x !== r);
             } else {   // 바뀐 것만 보낸다 — 그사이 다른 곳에서 바꾼 것을 덮지 않게
@@ -22930,7 +22917,7 @@ AITabs.register({
               if ('state' in e) change.active = e.state === 'on';
               if ('daily' in e) change.dailyCredits = limitOf(e.daily);
               if ('monthly' in e) change.monthlyCredits = limitOf(e.monthly);
-              if (Object.keys(e).some(k => k.startsWith('@'))) change.accounts = picked();
+              if ('extra' in e) change.extraCredits = limitOf(e.extra) || 0;
               await users('update', { id: r.user.id, ...change });
               if (mine !== turn) return;
               drafts.delete(r.user.id);
@@ -22946,15 +22933,15 @@ AITabs.register({
         if (failed.length) say(`${done}명을 저장했고 ${failed.length}명은 저장하지 못했어요 (고친 것은 그대로 남아 있어요). ${failed.join(' / ')}`, true);
         else if (status.className === 'adm-msg') say(`${done}명을 저장했어요. 다음 요청부터 바로 적용돼요.${added ? ' 새 사람은 7일 안에 이름으로 로그인해서 비밀번호를 정하면 돼요.' : ''}`);
       }
-      body.append(el('small', '', '칸을 눌러 바로 고쳐요. 이름이 로그인할 때 쓰는 이름이에요. 여러 명은 「＋ 사람 추가」를 누르고, 엑셀에서 이름 · 팀 · 쓸 계정(1번, 2번 또는 없음) · 하루 한도 · 한 달 한도 순서로 복사해 붙여 넣으면 돼요.'), saveBar);
+      body.append(el('small', '', '칸을 눌러 바로 고쳐요. 이름이 로그인할 때 쓰는 이름이에요. 여러 명은 「＋ 사람 추가」를 누르고, 엑셀에서 이름 · 팀 · 한 달 크레딧 · 이번 달 추가 순서로 복사해 붙여 넣으면 돼요. 한 달 크레딧은 매달 다시 채워지고, 「이번 달 추가」는 이번 달에만 쓸 수 있어요. 둘 다 0이면 글 쓰는 AI만 써요. 음악(수노)은 이 사용량에 들어가지 않아요.'), saveBar);
     }
     function unlock() { saving = false; body.inert = false; close.disabled = false; Object.values(TABS).forEach(t => { t.disabled = false; }); }
     function teamCard() {
       const on = list.teamLogin, card = el('section', 'adm-card'); card.id = 'admTeam';
       card.appendChild(el('h3', '', `공용 비밀번호 로그인 — ${on ? '켜져 있음' : '꺼져 있음'}`));
-      card.appendChild(el('small', '', on ? '공용 비밀번호로 들어온 사람은 계정 배정과 한도를 받지 않고, 누가 썼는지도 남지 않아요. 모두의 계정을 만든 뒤 꺼 주세요.' : '「사람」 표에 있는 사람만 들어올 수 있어요.'));
+      card.appendChild(el('small', '', on ? '공용 비밀번호로 들어온 사람은 크레딧 한도를 받지 않고, 누가 썼는지도 남지 않아요. 모두의 계정을 만든 뒤 꺼 주세요.' : '「사람」 표에 있는 사람만 들어올 수 있어요.'));
       const go = button(on ? '공용 비밀번호 끄기' : '공용 비밀번호 다시 켜기', on ? 'btn primary' : 'btn ghost', () => {
-        if (!confirm(on ? '공용 비밀번호 로그인을 끌까요?\n계정이 없는 사람은 바로 못 쓰게 돼요. 공용으로 로그인해 있던 사람도 나가져요.' : '공용 비밀번호 로그인을 다시 켤까요?\n공용으로 들어온 사람은 계정 배정과 한도를 받지 않아요.')) return;
+        if (!confirm(on ? '공용 비밀번호 로그인을 끌까요?\n계정이 없는 사람은 바로 못 쓰게 돼요. 공용으로 로그인해 있던 사람도 나가져요.' : '공용 비밀번호 로그인을 다시 켤까요?\n공용으로 들어온 사람은 크레딧 한도를 받지 않아요.')) return;
         act(go, async () => {
           const got = await users('team-login', { enabled: !on });
           // 영상 서버가 기억해 둔 공용 통행증을 바로 버리게 한다 (못 하면 다음에 누가 쓸 때 버린다)
@@ -22971,7 +22958,7 @@ AITabs.register({
     function signupCard() {
       const on = list.signup, card = el('section', 'adm-card'); card.id = 'admSignup';
       card.appendChild(el('h3', '', `이름으로 바로 가입 — ${on ? '켜져 있음' : '꺼져 있음'}`));
-      card.appendChild(el('small', '', on ? '메이커 주소를 아는 사람은 누구나 이름을 넣고 교육생으로 가입해요. 글을 쓰는 AI는 바로 쓸 수 있고, 영상 · 그림 · 목소리 · 음악은 「사람」 표에서 계정을 배정해야 만들 수 있어요. 「직접 가입」이라고 나오는 사람은 본인이 맞는지 확인하고 배정해 주세요.' : '「사람」 표에 더해 둔 사람만 들어올 수 있어요.'));
+      card.appendChild(el('small', '', on ? '메이커 주소를 아는 사람은 누구나 이름을 넣고 교육생으로 가입해요. 글을 쓰는 AI는 바로 쓸 수 있고, 영상 · 그림 · 목소리 · 음악은 「사람」 표에서 크레딧을 넣어 줘야 만들 수 있어요. 「직접 가입」이라고 나오는 사람은 본인이 맞는지 확인하고 넣어 주세요.' : '「사람」 표에 더해 둔 사람만 들어올 수 있어요.'));
       const go = button(on ? '바로 가입 끄기' : '바로 가입 켜기', 'btn ghost', () => act(go, () => users('signup', { enabled: !on }), on ? '바로 가입을 껐어요. 이미 가입한 사람은 그대로 쓸 수 있어요.' : '바로 가입을 켰어요.'));
       go.id = 'admSignupBtn';
       card.appendChild(go);

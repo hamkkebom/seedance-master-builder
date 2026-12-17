@@ -17,6 +17,8 @@ const ENDS = ['made', 'none', 'unknown'];
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 
 export const kstMonth = (ms) => kstDay(ms).slice(0, 7);
+// 한 달 크레딧이 새로 시작하는 때 = 한국 시각 다음 달 1일 0시
+export const nextMonthAt = (ms) => { const [y, m] = kstMonth(ms).split('-').map(Number); return Date.UTC(y, m, 1) - 9 * 3_600_000; };
 
 const startOf = (row) => ({ t: 's', i: row.i, at: row.at, u: row.u, l: row.l, a: row.a, k: row.k, m: row.m, sec: row.sec, c: row.c });
 const endOf = (row) => ({ t: 'e', i: row.i, at: row.end, r: row.r, ...(row.j ? { j: row.j } : {}) });
@@ -105,6 +107,9 @@ export function createUsage({ dataDir, now = Date.now, log }) {
 
   const counted = (row) => row.r !== 'none';
 
+  // 한 번이라도 만든 적이 있는 사람인가 (크레딧이 0 이 되어도 전에 만든 것은 보게)
+  const has = (user) => usable() && [...rows.values()].some((row) => row.u === user && counted(row));
+
   // 한 사람이 오늘 · 이번 달(한국 시간)에 쓴 예상 크레딧
   function spent(user) {
     const at = now(), day = kstDay(at), month = kstMonth(at);
@@ -139,5 +144,5 @@ export function createUsage({ dataDir, now = Date.now, log }) {
     };
   }
 
-  return { usable, start, finish, spent, report, file };
+  return { usable, start, finish, has, spent, report, file };
 }

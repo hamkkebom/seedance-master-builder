@@ -5,7 +5,7 @@
 //     (A 에서 결과 모름 → B 로 바꿈 → 목록에 안 보여 다시 누름 → B 에서 또 결제, 를 막는다)
 //   · 하루 한도는 팀 전체 하나다 — 계정마다 따로 두면 하루에 쓸 수 있는 양이 조용히 늘어난다
 //   · 고른 계정은 state.json 에 적는다. 적지 못하면 바꾸지 않는다 (다시 켜도 같은 계정)
-//   · 사람별 계정(통행증 mk2)은 「팀이 고른 계정」을 쓰지도 바꾸지도 않는다 — 관리자가 배정한 계정 가운데 그 사람이 요청마다 고른다
+//   · 사람별 계정(통행증 mk2)은 「팀이 고른 계정」을 쓰지도 바꾸지도 않는다 — 서버의 계정 가운데 그 사람이 요청마다 고른다
 //   · 계정을 더하고 빼는 일은 관리자가 서버 변수로만 한다 (메이커에서는 고르기만)
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -122,9 +122,9 @@ export function createAccounts({ base, slots, state, replay, log, now = Date.now
     }
   }
 
-  /* ---------- 사람별 계정: 배정된 계정만 ---------- */
-  // 배정은 자리 번호가 아니라 계정 꼬리표로 본다 — 같은 번호에 다른 계정을 넣어도 권한이 따라가지 않는다
-  const canUse = (user, slot) => !!slot.hash && user.accounts.includes(slot.hash);
+  /* ---------- 사람별 계정 ---------- */
+  // 배정은 없앴다 (2026-12-17): 크레딧이 있는 사람은 중계 서버가 allAccounts 를 준다 → 서버의 모든 계정 (user.accounts 는 예전 중계 함수가 주던 배정)
+  const canUse = (user, slot) => !!slot.hash && (user.allAccounts || user.accounts.includes(slot.hash));
   const allowed = (user) => slots.filter((slot) => canUse(user, slot));
 
   // 이 요청이 쓸 계정 → { slot } 또는 { code }. wanted = 메이커가 고른 자리. must = 만들기(여러 개면 꼭 골라야 한다)
@@ -133,7 +133,7 @@ export function createAccounts({ base, slots, state, replay, log, now = Date.now
     if (!mine.length) return { code: 'account_none' };
     if (wanted) {
       const slot = mine.find((one) => one.id === wanted);
-      return slot ? { slot } : { code: 'account_not_yours' };   // 없는 자리와 배정되지 않은 자리를 가르지 않는다
+      return slot ? { slot } : { code: 'account_not_yours' };   // 없는 자리와 쓸 수 없는 자리를 가르지 않는다
     }
     return must && mine.length > 1 ? { code: 'account_choose' } : { slot: mine[0] };
   }
@@ -161,7 +161,7 @@ export function createAccounts({ base, slots, state, replay, log, now = Date.now
   }
   const unsureElsewhere = (who, slot) => { const row = unsure.get(who); return !!row && row.until > now() && row.slot !== slot; };
 
-  // 관리자 화면(마스터만): 배정할 수 있는 모든 계정과 꼬리표. 어느 계정인지 알아보게 이메일을 가리지 않는다 (2026-12-17 사용자 결정) — 다른 답과 로그는 그대로 가린다
+  // 관리자 화면(마스터만): 모든 계정과 꼬리표. 어느 계정인지 알아보게 이메일을 가리지 않는다 (2026-12-17 사용자 결정) — 다른 답과 로그는 그대로 가린다
   async function listAll() {
     const items = await Promise.all(slots.map((slot) => itemOf(slot, activeId, true, (email) => String(email || ''))));
     return { items: items.map(({ active: _active, main: _main, ...item }, i) => ({ ...item, number: slots[i].n, tag: slots[i].hash })) };
