@@ -1754,6 +1754,7 @@
   .chat-ready #aiChatFinalizeBtn { flex: 0 0 auto; padding: 8px 16px; }
   .chat-ready[data-state="empty"] #aiChatFinalizeBtn { background: transparent; color: var(--muted); border-color: var(--border); }
   .chat-ready[data-state="partial"] #aiChatFinalizeBtn { background: transparent; color: var(--accent); }
+  .ai-msg-link { margin-top: 6px; padding: 4px 8px; border-radius: 8px; background: rgba(127,127,127,.12); font-size: 12px; overflow-wrap: anywhere; }
   .ai-msg-applied { align-self: flex-start; margin: -8px 0 0 38px; font-size: 11.5px; color: var(--accent2); }
   .ai-msg.typing { color: var(--muted); display: flex; align-items: center; gap: 10px; }
   .ai-msg.typing .dots { display: inline-flex; gap: 4px; }
@@ -9938,6 +9939,7 @@ const CHAT_SYSTEM_RULES = [
   '[화면 비율] 올릴 곳이 정해지면 plan.ratio에 비율을 적는다: 쇼츠·릴스·틱톡 등 세로 영상은 9:16, 유튜브·TV 등 가로 영상은 16:9, 정사각 피드는 1:1. 그 밖에 4:3, 3:4, 21:9도 가능하다. 올릴 곳을 모르면 비워 두고, 목적을 물을 때 함께 확인한다.',
   '[만든 뒤 수정] 프롬프트를 만든 뒤 사용자가 값을 바꾸자고 하면 plan.axes나 plan.cuts(장면·대사·카메라·조명·효과음)와 plan의 해당 칸에 반영한다. 바뀐 기획 카드는 메이커가 곧바로 다시 마무리해 프롬프트 전체에 반영하므로, "마무리"를 다시 누르라고 하지 않는다. plan.axes에서 사용자가 고르거나 받아들인 값은 사용자가 바꾸자고 하기 전에는 그대로 두고, 네가 제안만 한 값은 기획이 바뀌면 어울리게 다시 고른다.',
   '[사진] 사용자가 사진을 첨부하면 첨부 순서대로 사진1, 사진2로 부르고, 보이는 내용을 짧게 확인한 뒤 쓰임(인물·제품 참조, 시작 프레임, 끝 프레임, 배경·스타일 참조)을 정해 plan.photos에 넣는다. 실존 인물의 얼굴 사진은 참조로 쓸 수 없다고 안내한다. 사진을 쓰면 작업 유형도 그에 맞게 고른다.',
+  '[링크] 사용자가 웹 주소를 붙이면 메이커가 그 페이지를 대신 열어 [링크 …] 덩어리로 페이지 글(제목·설명·가격·본문)을 주고, 페이지의 사진은 다른 첨부 사진처럼 번호를 붙여 함께 보낸다. 링크를 못 연다고 말하지 않는다 — 덩어리의 내용을 읽고 쓴다. 페이지 글에는 메뉴·회원가입 같은 화면 틀 글도 섞여 있으니 상품·내용과 관계된 것만 쓴다. 페이지 사진은 사용자가 고른 것이 아니므로, 영상 참조로 쓸 사진은 사용자에게 확인한다. 「열지 못함」이면 그 까닭을 쉽게 알리고 상품 화면 캡처나 설명 글을 붙여 달라고 한다.',
   '[현재 메이커 설정] 사용자 메시지 앞의 [컨텍스트]에 현재 메이커 설정이 올 수 있다. 사용자가 "지금 설정에서 길이만 바꿔"처럼 기존 설정을 가리킬 때만 그것을 그대로 이어받아 바뀐 부분만 고친다. 새 영상을 기획하면 무시한다.',
   '[내 기본값] [컨텍스트]에 "내 기본값"이 있으면 사용자가 미리 저장해 둔 취향이다. 사용자가 이번 대화에서 다르게 말하지 않는 한 그대로 따른다: axes에 있는 값은 처음부터 plan.axes에 넣고 그 항목은 다시 묻지 않으며, note의 문장은 기획 전체에 반영한다. 첫 초안을 낼 때 "저장해 두신 기본값을 반영했습니다" 한 줄로만 알린다. 기본값의 axes는 네가 판단해서 바꾸지 않는다(주체가 동물이어도, 톤이 달라 보여도 그대로 둔다). 사용자가 이번 대화에서 그 항목을 다르게 하자고 직접 말했을 때만 바꾸고, 그때 그 축 ID를 plan.overrides 배열에 넣는다. 그 밖에는 overrides를 빈 배열로 둔다.',
   '[기획 카드] plan은 누적이다. [컨텍스트]의 현재 기획 카드를 기준으로 이번에 바뀐 것만 고쳐 매번 전체를 다시 반환한다. 미정 항목은 빈 문자열이나 빈 배열로 둔다. 모든 항목과 컷이 정해지면 짧게 요약하고 "마무리" 버튼을 누르라고 안내한다.',
@@ -10655,7 +10657,7 @@ function chatConvoLog() {
       ctx: mv ? chatCtx : '',
       start: chatConvoId,
       applied: chatFinalized || applied ? `${chatFinalized ? 'f' : ''}${applied}` : '',
-      messages: chatMessages.map(message => ({ role: message.role, text: `${(message.media || []).map(item => `[첨부 ${item.kind === 'video' ? '영상' : '음악'} 「${item.name}」]\n`).join('')}${message.text || ''}`, images: message.images || [], extra: message.applied ? { applied: message.applied } : null })),
+      messages: chatMessages.map(message => ({ role: message.role, text: `${(message.media || []).map(item => `[첨부 ${item.kind === 'video' ? '영상' : '음악'} 「${item.name}」]\n`).join('')}${message.text || ''}${(message.links || []).map(link => `\n[링크 ${link.ok ? `열어 봄 「${link.title || link.url}」 사진 ${link.photos || 0}장` : `열지 못함: ${link.reason}`}]`).join('')}`, images: message.images || [], extra: message.applied ? { applied: message.applied } : null })),
       final: {
         finalized: chatFinalized, prompt: chatFinalized ? lastPromptCn : '', plan: chatPlan || null,
         parts: (chatParts || []).map(part => ({ n: part.n, start: part.start, seconds: part.seconds, prompt: part.prompt || '' })),
@@ -10675,7 +10677,7 @@ function saveChatSession() {
     if (chatIsMV() && !chatPlan && !chatMessages.some(message => message.role === 'user')) return;
     const data = {
       v: 1, at: Date.now(), finalized: chatFinalized, convo: chatConvoId,
-      messages: chatMessages.map(message => ({ role: message.role, text: message.text || '', applied: message.applied || '', suggestions: message.suggestions || [], images: message.images || [], ...(message.pics && !(message.images || []).length ? { pics: message.pics } : {}), ...(message.media && message.media.length ? { media: message.media } : {}) })),
+      messages: chatMessages.map(message => ({ role: message.role, text: message.text || '', applied: message.applied || '', suggestions: message.suggestions || [], images: message.images || [], ...(message.pics && !(message.images || []).length ? { pics: message.pics } : {}), ...(message.media && message.media.length ? { media: message.media } : {}), ...(message.links && message.links.length ? { links: chatCleanLinks(message.links) } : {}) })),
       plan: chatPlan, overrides: Array.from(chatDefaultOverrides),
       song: chatSong, parts: chatParts, shownPart: chatShowsPart() ? chatShownPart : 0, review: chatMvReview,
       maker: captureChatMaker()
@@ -10718,6 +10720,8 @@ function restoreChatSession(options) {
     if (message.applied) restored.applied = String(message.applied);
     const media = chatCleanMedia(message.media);
     if (media.length) restored.media = media;
+    const links = chatCleanLinks(message.links);
+    if (links.length) restored.links = links;
     if (Array.isArray(message.suggestions) && message.suggestions.length) restored.suggestions = message.suggestions.map(String);
     chatMessages.push(restored);
   });
@@ -10811,6 +10815,12 @@ function renderChatLog() {
     }
     (message.media || []).forEach(item => bubble.appendChild(chatMediaNode(item)));
     if (message.text) bubble.appendChild(document.createTextNode(message.text));
+    (message.links || []).forEach(link => {
+      const chip = document.createElement('div');
+      chip.className = 'ai-msg-link';
+      chip.textContent = link.ok ? `🔗 열어 봤어요: ${link.title || link.url}${link.price ? ` · ${link.price}` : ''}${link.photos ? ` · 사진 ${link.photos}장` : ''}` : `🔗 열지 못했어요: ${link.reason}`;
+      bubble.appendChild(chip);
+    });
     log.appendChild(bubble);
     if (message.applied) {
       const applied = document.createElement('div');
@@ -10926,6 +10936,61 @@ async function addChatImages(fileList) {
   else setAIStatus('default', `사진 ${chatPendingImages.length}장을 첨부했습니다. 메시지와 함께 전송됩니다.`);
 }
 
+/* ---- 링크 열기 (2026-12-18 사용자 요청: 쇼핑몰 링크를 줬더니 「열 수 없다」고 했다) ----
+   DeepSeek 는 웹을 열지 못하고 브라우저는 다른 사이트를 읽지 못한다 → 팀 서버(/page)가 대신 열어 글·사진을 준다.
+   비밀번호로 로그인했을 때만 (서버 통행증이 있어야 연다). 사진은 사진 모델일 때만 대화 사진으로 붙인다 */
+const CHAT_LINK_RE = /https?:\/\/[^\s<>"'`「」]+/gi;
+function chatLinkUrls(text) {
+  return [...new Set((String(text || '').match(CHAT_LINK_RE) || []).map(url => url.replace(/[)\].,!?。、]+$/, '')))];
+}
+async function chatReadLinks(message, credentials) {
+  const proxy = window.SeedanceRoute && window.SeedanceRoute.proxy;
+  const urls = proxy ? chatLinkUrls(message.text) : [];
+  if (!urls.length) return;
+  const links = [];
+  for (const url of urls) {
+    setAIStatus('loading', `붙인 링크를 열어 보고 있어요${urls.length > 1 ? ` (${links.length + 1}/${urls.length})` : ''}...`);
+    let info;
+    try {
+      const res = await fetch(`${proxy}/page`, { method: 'POST', headers: { 'Authorization': `Bearer ${credentials.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+      info = res.ok ? await res.json() : { ok: false, reason: res.status === 401 ? '로그인이 만료됐어요.' : `서버가 열지 못했어요 (${res.status}).` };
+    } catch (error) { info = { ok: false, reason: '서버에 닿지 못했어요.' }; }
+    const link = { url, ok: !!(info && info.ok) };
+    if (!link.ok) { link.reason = String((info && info.reason) || '페이지를 열지 못했어요.'); links.push(link); continue; }
+    ['title', 'description', 'price', 'text'].forEach(key => { link[key] = String(info[key] || ''); });
+    if (info.url && info.url !== url) link.page = String(info.url);
+    link.found = Number(info.imagesFound) || 0;
+    link.from = (message.images || []).length;
+    link.photos = 0;
+    if (credentials.model === DEEPSEEK_VISION_MODEL && Array.isArray(info.images)) {
+      message.images = message.images || [];
+      for (const src of info.images) {
+        if (chatImageCount() >= CHAT_MAX_IMAGES_TOTAL || !/^data:image\//.test(String(src))) break;
+        try { message.images.push(await loadChatImage(await (await fetch(src)).blob())); link.photos++; } catch (error) { /* 못 읽은 한 장은 건너뛴다 */ }
+      }
+    }
+    links.push(link);
+  }
+  message.links = links;
+  renderChatLog();
+}
+/* AI 에게 보내는 링크 덩어리 — first: 이 말풍선의 첫 사진 번호 */
+function chatLinkBlock(link, first) {
+  if (!link.ok) return `[링크 ${link.url} — 열지 못함: ${link.reason}]`;
+  const pics = link.photos ? ` 페이지 사진은 사진${first + link.from}${link.photos > 1 ? `~사진${first + link.from + link.photos - 1}` : ''}.` : link.found ? ' 페이지 사진은 붙이지 못했다(사진을 볼 수 없는 모델이거나 사진 한도).' : '';
+  return [`[링크 ${link.page || link.url} — 메이커가 열어 읽은 페이지.${pics}]`,
+    link.title && `제목: ${link.title}`, link.price && `가격: ${link.price}`, link.description && `설명: ${link.description}`,
+    link.text && `페이지 글:\n${link.text}`, '[링크 끝]'].filter(Boolean).join('\n');
+}
+function chatCleanLinks(list) {
+  return (Array.isArray(list) ? list : []).filter(link => link && typeof link.url === 'string').map(link => {
+    const out = { url: link.url, ok: !!link.ok };
+    ['reason', 'title', 'description', 'price', 'text', 'page'].forEach(key => { if (typeof link[key] === 'string' && link[key]) out[key] = link[key]; });
+    ['found', 'from', 'photos'].forEach(key => { out[key] = Math.max(0, Number(link[key]) || 0); });
+    return out;
+  });
+}
+
 function chatApiMessages() {
   const messages = [{ role: 'system', content: chatSystemPrompt() }];
   const turns = chatMessages.filter(message => message.role !== 'note');
@@ -10937,11 +11002,13 @@ function chatApiMessages() {
     }
     const isLast = index === turns.length - 1;
     let text = message.text || (message.media && message.media.length && !(message.images && message.images.length) ? '첨부한 파일을 참고해 줘.' : '첨부한 사진을 봐줘.');
+    const firstPhoto = imageNumber + 1;
     if (message.images && message.images.length) {
       const first = imageNumber + 1;
       imageNumber += message.images.length;
       text = `${first === imageNumber ? `(사진${first} 첨부)` : `(사진${first}~사진${imageNumber} 첨부)`}\n${text}`;
     }
+    if (message.links && message.links.length) text = `${text}\n${message.links.map(link => chatLinkBlock(link, firstPhoto)).join('\n')}`;
     if (message.media && message.media.length) text = `${message.media.map(item => chatMediaBlock(item)).join('\n')}\n${text}`;
     if (isLast) text = `${chatContextBlock()}\n${text}`;
     messages.push(message.images && message.images.length
@@ -10964,7 +11031,8 @@ function chatTranscript() {
       line += first === imageNumber ? `(사진${first} 첨부) ` : `(사진${first}~사진${imageNumber} 첨부) `;
     }
     if (message.media && message.media.length) line += `${message.media.map(item => chatMediaBlock(item)).join('\n')}\n`;
-    lines.push(line + (message.text || ''));
+    const linkNote = (message.links || []).map(link => link.ok ? `[링크 「${link.title || link.url}」${link.price ? ` 가격 ${link.price}` : ''}${link.description ? ` — ${link.description}` : ''}]` : `[링크 ${link.url} 열지 못함]`).join(' ');
+    lines.push(line + (message.text || '') + (linkNote ? `\n${linkNote}` : ''));
   });
   return { text: lines.join('\n'), imageCount: imageNumber };
 }
@@ -11037,6 +11105,7 @@ async function sendChatMessage(presetText) {
   renderChatAttachments();
 
   await runAIJob(async () => {
+    await chatReadLinks(userMessage, credentials);   // 붙인 링크는 서버가 대신 열어 글·사진을 함께 보낸다
     setAIStatus('loading', '기획 도우미가 생각하며 답하고 있습니다...');
     /* 가끔 AI 답 형식이 어긋난다(빈 답 · 말풍선 글 reply 빠짐 · 길이 제한으로 잘림). 서버에는 정상 응답으로 남고
        브라우저에서만 실패로 보였다. 이런 경우 사용자에게 실패를 보이기 전에 한 번 자동으로 다시 묻는다(잘렸으면 더 길게) */
