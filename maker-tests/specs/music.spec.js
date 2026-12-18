@@ -2452,3 +2452,27 @@ test('음악 탭: 이름과 크기가 같은 다른 노래를 올려도 먼저 �
   await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(1);
   expect(await page.evaluate(() => Array.from(window.SeedanceOwnSongs.values())[0].lastModified)).toBe(first);
 });
+
+/* 2026-12-18 점검: 📎 로 붙인 노래는 파일 읽기(SeedanceMedia)가 없거나 실패해도 올린 노래 칸에 들어간다 (기능끼리 격리) */
+test('음악 탭: 파일 읽기가 고장 나도 📎 로 붙인 노래는 「올린 노래」 칸에 들어가 영상 기획에 쓸 수 있다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await setup(page);
+  await page.click('#aiTabMusic');
+  const items = page.locator('#muUpList .mu-up-item');
+  /* ① 파일 읽기 조각이 아예 없을 때 */
+  await page.evaluate(() => { window.__media = window.SeedanceMedia; window.SeedanceMedia = undefined; });
+  await page.setInputFiles('#muFile', { name: '붙인 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(items).toHaveCount(1);
+  await expect(items.first().locator('.mu-to-video')).toHaveCount(1);
+  await expect(page.locator('#aiStatus')).toContainText('올린 노래 칸');
+  /* ② 있지만 읽다가 실패할 때 */
+  await page.evaluate(() => { window.SeedanceMedia = Object.assign({}, window.__media, { attach: async () => { throw new Error('읽기 실패'); } }); });
+  await page.setInputFiles('#muFile', { name: '둘째 노래.wav', mimeType: 'audio/wav', buffer: silentWav(30) });
+  await expect(items).toHaveCount(2);
+  await expect(page.locator('#aiStatus')).toContainText('읽지 못했어요');
+  await page.evaluate(() => { window.SeedanceMedia = window.__media; });
+  await items.nth(1).locator('.mu-to-video').click();
+  await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
+  expect(errors).toEqual([]);
+});
