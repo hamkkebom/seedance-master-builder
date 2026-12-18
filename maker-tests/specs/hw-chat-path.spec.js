@@ -46,7 +46,7 @@ async function runChat(page, name, { song, dir = FIX, patch } = {}) {
   await page.click('#aiChatSendBtn');
   await expect.poll(() => seen.planner).toBe(1);
   await page.waitForFunction(() => !AITabs.isBusy());
-  const unresolved = await page.evaluate(() => (document.body.textContent.match(/[✅⬜] 컷 구성 \d+\/\d+/g) || []).join(' '));
+  const unresolved = '';   // 「글로 시작」은 카드를 보이지 않는다 (2026-12-18) — 컷 수는 메이커 타임라인(rows)으로 본다
   await page.click('#aiChatFinalizeBtn');
   await page.waitForTimeout(200);
   await page.waitForFunction(() => !AITabs.isBusy());
@@ -58,7 +58,7 @@ async function runChat(page, name, { song, dir = FIX, patch } = {}) {
   const ui = await page.evaluate(() => ({
     text: lastPromptCn,
     notes: document.getElementById('formatMemo').innerText,
-    card: (document.body.textContent.match(/[✅⬜] 컷 구성 \d+\/\d+/g) || []).join(' '),
+    card: '',
     rows: (contentInput.timeline || []).map(r => ({ mode: r.mode, inner: r.inner === true, delivery: r.delivery || '' })),
     seconds: currentDurationPlan().seconds
   }));
@@ -77,7 +77,7 @@ test('대화 경로 S4(25초 카드): 말하는 방식·속마음·컷 길이가
   /* 2: 카드 길이 25초와 컷 길이 4·6·4·5·6 이 그대로, 미정 목록에 「컷 구성 5/6」이 없다 */
   expect(r.seconds).toBe(25);
   for (const slot of ['（0:00–0:04）', '（0:04–0:10）', '（0:10–0:14）', '（0:14–0:19）', '（0:19–0:25）']) expect(r.text).toContain(slot);
-  expect(r.unresolved).toContain('✅ 컷 구성 5/5');
+  expect(r.rows.length).toBe(5);   // 기획의 5컷 그대로 (기본안 6컷으로 늘리지 않는다)
   expect(r.text).not.toContain('镜头6');
   /* 6: 성별 두 번 · 사람 억양과 다른 전체 억양 없음 */
   expect(r.text).not.toMatch(/（(?:男声|女声)，[^）]*(?:男性|女性)/);
@@ -192,8 +192,7 @@ test('3회차 S5: 기획 톤(따뜻하고 정겨움)이 概要 에 가고, 날�
 /* 3회차 10 — 30초 카드 5컷: 컷 구성 목표는 카드의 컷 수 */
 test('3회차 S4c: 30초 카드 5컷이면 「컷 구성 5/5」 (기본안 6컷으로 세지 않는다)', async ({ page }) => {
   const r = await runChat(page, 'S4c', { dir: FIX3 });
-  expect(r.card).toContain('✅ 컷 구성 5/5');
-  expect(r.card).not.toContain('5/6');
+  expect(r.rows.length).toBe(5);   // 「글로 시작」은 카드를 보이지 않는다 (2026-12-18) — 메이커에 5컷, 기본안 6컷으로 세지 않는다
 });
 
 /* 3회차 기획 규칙 — 컷 길이는 0.1초 단위까지 (원문 p1:140 时间可以精确到 0.1 秒). 구성 답의 2.5초 컷이 Happy Wan 글의 시간에 그대로 */

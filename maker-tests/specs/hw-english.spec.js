@@ -319,9 +319,7 @@ test('컷을 짜 놓고 기획 카드를 빠뜨린 답이면 카드만 한 번 �
   await page.fill('#aiChatInput', '1분 애니메이션, 편을 나눠 줘');
   await page.click('#aiChatSendBtn');
   await expect(page.locator('#aiChatLog')).toContainText('12컷을 1편과 2편으로 나눴어요.');
-  await page.click('#aiChatFinalizeBtn');
-  await expect(page.locator('#aiChatLog')).toContainText('정해지지 않았습니다');
-  await page.click('#aiChatFinalizeBtn');   // 같은 안내를 보고 다시 누르면 채워서 만든다
+  await page.click('#aiChatFinalizeBtn');   // 「글로 시작」은 덜 정해졌어도 묻지 않고 바로 쓴다 (2026-12-18 카드 없앰)
   await expect.poll(() => seen.includes('compose')).toBe(true);
   expect(seen.slice(0, 3)).toEqual(['chat', 'card', 'compose']);
   expect(asked).toContain('1편');

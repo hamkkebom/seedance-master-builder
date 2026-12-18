@@ -44,7 +44,7 @@ test('탭 전환·방향키가 동작하고 자유대화 탭을 열면 대화창
   await expect(page.locator('#railPlan')).toBeVisible();
   await expect(page.locator('#railBoard')).toBeHidden();
   await expect(page.locator('#railMusic')).toBeHidden();
-  await expect(page.locator('#railTabPlan')).toHaveText(/📋 기획 카드/);
+  await expect(page.locator('#railTabPlan')).toHaveText(/📝 하신 말/);
 });
 
 test('업그레이드 탭 입력칸에서 Enter를 눌러도 페이지가 새로고침되거나 다른 탭이 실행되지 않는다', async ({ page }) => {

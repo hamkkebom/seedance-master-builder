@@ -56,9 +56,16 @@ test('마무리하면 이야기 글이 프롬프트가 되고, 고르기로 샷�
   const { seen, text, log } = await runChat(page, { writes: [story()], reviews: [{ edits: [{ find: 'The guest opens the door and walks out.', replace: 'The guest opens the door with his free hand and walks out.', why: '손이 모자라 빈손을 적었어요' }] }] });
   expect(seen.writes).toHaveLength(1);
   expect(seen.writes[0].json).toBe(false);
-  expect(seen.writes[0].input.says.join()).toContain('오늘 문을 닫는 가게');
-  expect(seen.writes[0].input.part.seconds).toBe(15);
-  expect(seen.writes[0].input.draft).toContain('Shot 1 (');
+  /* 「글로 시작」은 카드 · 바탕 글 없이 대화로 쓴다 (2026-12-18) — 대사 글자 · 설정만 따로 받는다 */
+  const input = seen.writes[0].input;
+  expect(input.talk.filter(turn => turn.who === 'user').map(turn => turn.text).join()).toContain('오늘 문을 닫는 가게');
+  expect(input.talk.some(turn => turn.who === 'assistant' && turn.text === '이렇게 정리했어요.')).toBe(true);   // AI 답은 날 JSON 이 아니라 말만
+  expect(input.part.seconds).toBe(15);
+  expect(input.settings).toMatchObject({ tool: 'Happy Wan', seconds: 15 });
+  expect(input.keep.lines).toEqual(['고마웠어요.']);
+  expect(input).not.toHaveProperty('draft');
+  expect(input).not.toHaveProperty('plan');
+  expect(JSON.stringify(input)).not.toContain('Shot 1 (');   // 카드로 짠 샷 · 초 · 카메라가 섞여 들어가지 않는다
   expect(seen.old).toBe(0);                       // 샷마다 쓴 글의 대조는 하지 않는다
   expect(text).toMatch(/^Overview: /);
   expect(text).toContain('\nStory\n');
@@ -222,4 +229,42 @@ test('칸을 고친 뒤 다시 쓰면 새 글이 된다 · 따옴표로 묶인 �
   await page.waitForFunction(() => !AITabs.isBusy());
   await expect.poll(() => page.evaluate(() => lastPromptCn)).toContain('\nStory\n');
   expect(await page.evaluate(() => [window.SeedanceStory.mode(), localStorage.getItem('seedance.storyMode')])).toEqual(['story', null]);   // 쓰기 단추는 고르기를 바꾸지 않는다
+});
+
+/* 2026-12-18 카드 없앰: 대사는 사용자 말이 이긴다. 사용자가 말하지 않은 기획의 대사는 빼도 되고, 아무도 말하지 않은 대사는 안 된다 */
+test('「글로 시작」: 사용자가 말하지 않은 기획의 대사는 빼도 글을 받고, 새로 지어낸 대사는 다시 쓰게 한다', async ({ page }) => {
+  const quiet = story().replace(/ Owner \(Korean\) \[warm; slow; soft\]: "고마웠어요\."/, '');
+  expect(quiet).not.toContain('고마웠어요');
+  const dropped = await runChat(page, { writes: [quiet] });
+  expect(dropped.seen.writes).toHaveLength(1);
+  expect(dropped.text).toContain('\nStory\n');
+  expect(dropped.text).not.toContain('고마웠어요');
+  expect(dropped.log).toContain('이야기 중심으로 썼어요');
+});
+
+test('「글로 시작」: 아무도 말하지 않은 대사를 넣으면 다시 쓰게 하고, 고칠 것에 쓸 수 있는 대사를 알려 준다', async ({ page }) => {
+  const { seen } = await runChat(page, { writes: [story({ line: '또 오세요.' }), story()] });
+  expect(seen.writes).toHaveLength(2);
+  expect(seen.writes[1].input.mustFix.join()).toContain('"또 오세요."');
+  expect(seen.writes[1].input.mustFix.join()).toContain('"고마웠어요."');
+});
+
+/* 리뷰 2026-12-18: 문장부호만 다른 두 줄(「네.」 · 「네?」)을 둘 다 바르게 쓰면 받는다 — 예전 셈은 늘 틀렸다 하고 샷 글로 돌아갔다 */
+test('「글로 시작」: 문장부호만 다른 두 대사를 셈 · 짧은 낱말이 설명에 섞였다고 사용자 대사로 치지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const out = await page.evaluate(() => {
+    const t = window.SeedanceStory.__test;
+    const base = 'Shot 1 (0:00–0:03) A: Mom (Korean) [soft]: "네." Shot 2 B: Son (Korean) [rising]: "네?"';
+    const head = 'Overview: x\nOverall Setup\nStory\n';
+    const both = head + 'Mom (Korean) [soft]: "네." Son (Korean) [rising]: "네?"';
+    const none = head + 'Mom nods.';
+    return {
+      both: t.faults(both, base, {}, '엄마랑 아들이 네 하고 대답하는 장면').filter(f => /spoken|stand|neither/.test(f)),
+      none: t.faults(none, base, {}, '엄마랑 아들이 네 하고 대답하는 장면').filter(f => /spoken|stand|neither/.test(f)),
+      quoted: t.faults(none, base, {}, '아들이 "네?" 하고 되묻는다').filter(f => /spoken|stand|neither/.test(f))
+    };
+  });
+  expect(out.both).toEqual([]);
+  expect(out.none).toEqual([]);              // 사용자가 대사를 주지 않았으니 기획 대사는 빼도 된다
+  expect(out.quoted.join()).toContain('must stand exactly 2');   // 사용자가 따옴표로 준 대사는 꼭 (문장부호만 다른 줄은 한 무리)
 });

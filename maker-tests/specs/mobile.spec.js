@@ -220,7 +220,7 @@ for (const size of PHONES) {
     const talking = await look();
     expect(talking).toMatchObject({ shown: ['left', 'out', 'finalize'], aboveInput: true, inside: true, small: 0, pageScrolls: false, sideways: false });
     expect(talking.big).toBeGreaterThan(150);                    // 큰 단추가 띠의 절반 넘게
-    await expect(bar.locator('[data-mk="left"] .mk-n')).toHaveText(/^\d+\/13$/);
+    await expect(bar.locator('[data-mk="left"] .mk-n')).toHaveText('');   // 「글로 시작」은 채울 카드 칸이 없다 (2026-12-18) — 숫자를 달지 않는다
     /* 「마무리」는 원래 마무리 단추를 대신 누른다 (여기서는 눌린 것만 센다 — 실제 마무리는 chat 시험이 본다) */
     await page.evaluate(() => { window.__fin = 0; document.getElementById('aiChatFinalizeBtn').addEventListener('click', e => { e.stopImmediatePropagation(); window.__fin += 1; }, true); });
     await bar.locator('[data-mk="finalize"]').click();

@@ -146,7 +146,7 @@ for (const [name, wrap] of [['줄바꿈·탭을 날것으로 넣은 답', s => s
     await page.fill('#aiApiKey', 'sk-test-live-0000');
     await page.fill('#aiChatInput', '15초 사주 광고');
     await page.click('#aiChatSendBtn');
-    await expect(page.locator('#aiChatPlan')).toContainText('저녁 카페');
+    await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').plan || {}).scene)).toBe('저녁 카페');   // 「글로 시작」은 카드를 보이지 않지만 기획은 읽어 둔다 (길이·비율·편)
     await page.waitForFunction(() => !AITabs.isBusy());
     const bubble = page.locator('#aiChatLog .ai-msg.assistant').last();
     await expect(bubble).toContainText('1컷 골목');
@@ -183,15 +183,17 @@ async function openChatWithPlan(page, plan) {
   return seen;
 }
 
-test('마무리: 미정 안내를 한 번 본 뒤 다시 누르면 같은 안내를 되풀이하지 않고 진행한다', async ({ page }) => {
+/* 2026-12-18 사용자 결정: 「글로 시작」은 기획 카드를 없앴다 — 덜 정해졌어도 묻지 않고 바로 쓴다 (노래 영상은 예전처럼 묻는다 — music-tab-plan 시험) */
+test('마무리: 「글로 시작」은 미정 항목이 있어도 「아직 정해지지 않았습니다」를 묻지 않고 바로 마무리한다', async ({ page }) => {
   const seen = await openChatWithPlan(page, OPEN_PLAN);
   await page.click('#aiChatFinalizeBtn');
-  await expect(page.locator('#aiChatLog')).toContainText(/아직 \d+가지가 정해지지 않았습니다/);
-  expect(seen.finals).toBe(0);                       // 처음엔 묻기만 한다
-  await page.click('#aiChatFinalizeBtn');            // 같은 안내를 보고 다시 누름 → 진행
   await expect.poll(() => seen.finals).toBeGreaterThan(0);
   await page.waitForFunction(() => !AITabs.isBusy());
-  expect(await page.locator('#aiChatLog').evaluate(el => el.textContent.split('정해지지 않았습니다').length - 1)).toBe(1);
+  await expect(page.locator('#aiChatLog')).not.toContainText('정해지지 않았습니다');
+  await expect(page.locator('#aiChatPlan')).toContainText('📝 하신 말');
+  await expect(page.locator('#aiChatPlan')).toContainText('15초 사주 광고');
+  await expect(page.locator('#aiChatPlan')).not.toContainText('미정');
+  await expect(page.locator('#aiChatReadyText')).not.toContainText('남은 것');
 });
 
 for (const typed of ['어울리게', '어울리게 채워서 만들어줘', '네 마무리', '다 했는데']) {
