@@ -1576,12 +1576,7 @@ test('음악감독 S2: 배경음악 칸의 「no vocals」는 스타일에서 �
   expect(system).toContain('"no drums"·"without vocals"처럼 아니라는 말은 스타일 칸에 쓰지 않고');
 });
 
-/* 규칙이 늘어 말이 길어지면 DeepSeek가 앞쪽 규칙을 흘린다 — 지금 길이(2026-12, 15667자) 보다 300자 넘게 늘면 먼저 줄이고 넣는다 */
-test('음악감독: 음악 AI 규칙(system)은 정해 둔 길이 안에 있다', async ({ page }) => {
-  const st = await setup(page);
-  await talkUntilCard(page);
-  expect(st.chats[0].messages[0].content.length).toBeLessThan(15667 + 300);
-});
+/* 규칙 글 길이를 재던 시험은 뺐다 (2026-12-18 사용자 결정) — 「그때 길이 + 300자」는 우리가 정한 숫자였고, 한도는 외부 서비스의 공식 한도만 기준으로 한다 */
 
 /* ---- 검토 지적 고침 ---- */
 test('검토: 배경음악 칸에서 narrative·singer-songwriter 같은 말은 지우지 않고, 진짜 목소리 말만 지우며 알린다', async ({ page }) => {
