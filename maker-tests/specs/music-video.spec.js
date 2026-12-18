@@ -189,11 +189,11 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   await page.waitForFunction(() => !AITabs.isBusy());
   expect(chats[0].messages[0].content).toContain('[노래 영상]');
   expect(chats[0].messages.at(-1).content).toContain('붙일 노래: {"title":"노을 산책","seconds":95,"style":"Korean ballad","lyrics":"[Verse]\\n노을 진 거리"}');
-  /* 기획 카드: 컷마다 편과 시간, 가사 */
+  /* 기획 카드는 없앴다 (2026-12-18) — 왼쪽에는 하신 말과 노래에 맞춘 편 나눔만 */
   const card = page.locator('#mvPlanSlot');
-  await expect(card).toContainText('1편 0-');
-  await expect(card).toContainText('2편 45-');
-  await expect(card).toContainText('가사 10번 줄');
+  await expect(card).toContainText('📝 하신 말');
+  await expect(card).toContainText('노래에 맞춘 편 나눔: 60초 — 1편 45초 + 2편 15초');
+  await expect(card).not.toContainText('가사 10번 줄');
 
   await expect(page.locator('#mvFinalize')).toHaveText('🎬 마무리 (2편 한 번에)');
   await page.click('#mvFinalize');

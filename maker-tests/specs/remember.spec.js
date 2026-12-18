@@ -81,7 +81,8 @@ test('대화하다 새로고침해도 대화·기획 카드·메이커 선택이
   await expect(page.locator('#aiChatLog')).toContainText('15초 사주 광고');
   await expect(page.locator('#aiChatLog')).toContainText('이렇게 짜 봤어요');
   const after = await page.evaluate(() => ({ prompt: buildPrompt(), duration: [...state.duration] }));
-  await expect(page.locator('#aiChatPlan')).toContainText('30대 여성');
+  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').plan || {}).subject)).toBe('30대 여성');   // 카드는 보이지 않아도 기획은 이어진다
+  await expect(page.locator('#aiChatPlan')).toContainText('15초 사주 광고');           // 왼쪽 열 「하신 말」
   expect(after.duration).toEqual(before.duration);
   expect(after.prompt).toBe(before.prompt);
   await passGate(page);   // 내 키 로그인은 기억하지 않으므로 다시

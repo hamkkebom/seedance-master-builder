@@ -2447,7 +2447,7 @@
     <!-- 왼쪽 열: 기획 카드(기본) / 세부 조정(44축). 전환은 시즌2 도우미가 data-view로 한다 — 그 스크립트가 없으면 둘 다 보인다 -->
     <div class="rail-switch" role="tablist" aria-label="왼쪽 열 보기">
       <button type="button" role="tab" class="rail-tab" data-view="plan" id="railTabPlan">
-        <span class="rt-top"><span class="rt-label"><span class="rt-for-plan">📋 기획 카드</span><span class="rt-for-up">🎬 영상 A</span><span class="rt-for-board">🎨 콘티</span><span class="rt-for-music">🎵 음악</span></span><span class="rt-num" id="railPlanCount">0/13</span></span>
+        <span class="rt-top"><span class="rt-label"><span class="rt-for-plan">📝 하신 말</span><span class="rt-for-up">🎬 영상 A</span><span class="rt-for-board">🎨 콘티</span><span class="rt-for-music">🎵 음악</span></span><span class="rt-num" id="railPlanCount"></span></span>
         <span class="rt-bar"><i id="railPlanBar"></i></span>
       </button>
       <button type="button" role="tab" class="rail-tab" data-view="axes" id="railTabAxes">
@@ -2462,7 +2462,7 @@
         <div class="sk-sub"></div>
         <div class="sk-cut" style="width:92%"></div><div class="sk-cut" style="width:80%"></div><div class="sk-cut" style="width:88%"></div><div class="sk-cut" style="width:74%"></div>
       </div>
-      <div class="ai-plan" id="aiChatPlan" aria-label="기획 카드" hidden></div>
+      <div class="ai-plan" id="aiChatPlan" aria-label="하신 말" hidden></div>
     </div>
     <!-- 「🔁 영상 업그레이드」 탭일 때 기획 카드 자리: 영상 A (링크·첨부·미리보기·분석). 업그레이드 스크립트가 id로 찾는다 -->
     <div class="rail-pane rail-up" id="railUpgrade" aria-label="영상 A">
@@ -2508,7 +2508,7 @@
       <!-- 🎞 노래 영상 기획 중에는 음악 목록 대신 그 곡의 기획 카드 -->
       <div class="mv-rail" id="mvRail" hidden>
         <div class="rail-pane-head mv-rail-head">🎞 <span id="mvRailSong"></span><small>영상 기획</small></div>
-        <div id="mvPlanSlot"><div class="rail-music-empty">대화로 콘셉트를 고르면 여기에 길이·편 나눔·컷 구성이 채워져요.</div></div>
+        <div id="mvPlanSlot"><div class="rail-music-empty">대화를 시작하면 여기에 하신 말과 노래에 맞춘 편 나눔이 보여요.</div></div>
       </div>
     </div>
     <div class="rail-axes" id="railAxes">
@@ -2599,7 +2599,7 @@
             <div class="chat-top">
               <span class="chat-title">💬 글로 시작</span>
               <span class="chat-meta" id="aiChatMeta"></span>
-              <button class="btn ghost chat-new" id="aiChatResetBtn" type="button" title="대화·기획 카드·메이커에 들어가 있던 지난 영상 내용을 모두 비우고 새로 시작">＋ 새 대화</button>
+              <button class="btn ghost chat-new" id="aiChatResetBtn" type="button" title="대화와 메이커에 들어가 있던 지난 영상 내용을 모두 비우고 새로 시작">＋ 새 대화</button>
             </div>
             <div class="song-opts" id="aiChatSongOpts" hidden>
               <div class="song-lip" role="group" aria-label="립싱크">
@@ -2991,13 +2991,13 @@
     <!-- 마무리 전에는 프롬프트를 흐리게 가리고 가운데에 마무리. 마무리하면 걷히고 마무리 상자는 복사 아래로 (시즌2 도우미) -->
     <div class="out-gate" id="outGate">
       <div class="og-box">
-        <div class="og-title"><span class="og-t-empty">대화부터 나눠주세요</span><span class="og-t-ready">기획 카드로 프롬프트를 완성할 차례예요</span></div>
+        <div class="og-title"><span class="og-t-empty">대화부터 나눠주세요</span><span class="og-t-ready">하신 말로 프롬프트를 완성할 차례예요</span></div>
         <div class="chat-ready" id="aiChatReady" aria-live="polite">
               <div class="cr-info">
                 <div class="cr-bar" aria-hidden="true"><i id="aiChatReadyBar"></i></div>
                 <span class="cr-text" id="aiChatReadyText">대화로 기획을 시작하세요</span>
               </div>
-              <button class="btn primary" id="aiChatFinalizeBtn" type="button" title="장면 문장까지 채우고 검증해 프롬프트를 완성합니다">🎬 마무리 — 기획 카드로 프롬프트 완성</button>
+              <button class="btn primary" id="aiChatFinalizeBtn" type="button" title="하신 말로 프롬프트를 씁니다. 말하지 않은 것은 어울리게 채워요">🎬 마무리 — 프롬프트 완성</button>
             </div>
         <button type="button" class="og-peek" id="outGatePeek">그냥 보기</button>
       </div>
@@ -9604,6 +9604,37 @@ try {
     'Each edit replaces one exact passage, copied letter for letter from the prompt and occurring once. Keep what is right, change nothing for taste, add no events, leave headings, @ references and spoken lines untouched.',
     'Answer with one json object: {"edits":[{"find":"","replace":"","why":"고친 까닭을 한국어 한 문장으로"}]}'
   ].join('\n');
+  /* 「글로 시작」: 기획 카드 없이 대화에서 바로 쓴다 (2026-12-18 사용자 결정 — 같은 이야기 3개를 카드 있음 · 없음으로 써서 눈을 가리고 채점하니
+     카드 없음이 평균 93.7 대 84.2. 카드를 거치며 사용자 말이 바뀌고(「못 잡아」→「멈춘다」) 안 시킨 장면이 붙었다).
+     대사 · 화면 글자 · 참조 이름만 바탕 글에서 받는다 — 코드가 그것을 글자 그대로 지켰는지 본다 */
+  const WRITE_TALK = [
+    'You write the final prompt for a video model, in natural English. Input (JSON): talk = the whole conversation in order, the user\'s words and the assistant\'s; settings = the video tool, aspect ratio and length in seconds the user chose; part = which part of the film this is and its length in seconds (and, for a film in several parts, what this part covers); previous = the finished prompt of the part before, if any; keep = what the program will check letter for letter: lines = the words of each spoken line a planning program wrote down for this part, in order; subtitles = subtitle texts, each with the line it translates; keep a subtitle exactly when its line stands; edited = maker fields the user changed by hand, if any; screenWords = words that must be readable on screen; references = the files the program attaches and the name each one belongs to.',
+    'The user is the highest authority: everything in the prompt comes from what the user said. The assistant\'s words are there only so that you understand what the user points at ("number 2", "that one", "yes, like that"): take from them only the idea the user picked or said yes to, in the user\'s sense. Take nothing else from the assistant: not its cut lists, seconds, camera, music plan, extra scenes or summaries of what the user said (where its summary differs from the user\'s words, the user\'s words count). "Do the rest as you see fit" leaves the choices to you; it does not accept what the assistant said. Where the user is silent, choose what suits the story and say it plainly.',
+    'The camera, the shot division, the cuts and the timing belong to the video model. Write no seconds, shot numbers, shot sizes, angles, lenses, camera positions, camera moves or transitions, except what the user asked for in their own words; keep such a wish, at the place in the story where it belongs.',
+    'Your craft goes into the story and its world, in this order: who, where and what happens; then bodies and what they do; then things and their state; then light and picture; then sound, once the picture stands.',
+    '- Tell every event in the order it happens, as flowing paragraphs, one to a stretch of story: its cause, what the body does and with which hand, how heavy or hard it is, what it does to the things around it, and the result that can be seen. The moment the film exists for, and the ending, get the most words. Link the passages so that no step the viewer needs is skipped: someone who enters comes through the door they open.',
+    '- When a small change carries the story, such as something going out, breaking or opening, give it its own sentences, as an event that is waited for and seen to the end; from then on speak of the thing in its new state. What is damaged stays damaged until someone mends it.',
+    '- Say plainly what the model would otherwise choose by itself: the origin, age, face, hair and clothes of people (as the user said; with nothing said, Koreans), the form and number of important things, the place, the season and the hour, whether the weather is over or going on, who has left and who is still there. In a crowd each person moves in their own way.',
+    '- Feeling shows in gaze, breath, hands and waiting, not in names of feelings.',
+    '- Sound goes with its event: what is heard and what falls silent, and when the music enters, stops and returns. For a quiet passage name the few sounds that are heard there and say that no music plays.',
+    '- The amount of story fits the length; nothing is added to the plot, and no one speaks beyond the given lines. Korean often has one word for several things (불 is a lamp, a lit window or flames; 눈 is an eye or snow; 배 is a ship, a pear or a belly): settle from the cause, the place and what follows which one the user means, then use one unmistakable English word for it everywhere, in the setting, the light and the sound as well.',
+    '- keep.edited, when present, holds maker fields the user changed by hand after the talk (subject, scene, look and so on): they win over the talk and over keep.lines.',
+    '- Spoken lines: the user\'s own words win. Every line the user gave (for this part, when the film is cut into parts: part.cuts tells which lines belong here) stands once, at its place in the story, letter for letter as the user wrote it, in this form: Name (language) [how it is said]: "the line". keep.lines are the lines a planning program wrote down: use one only where the user left the lines to the assistant or it is the user\'s own line; drop it when the user said which lines there are and it is not among them. No other line may be spoken. A line the user gives as narration is written as Narrator (language) [how it is said, voice-over]: "the line". Each text in keep.subtitles stands right after the line it translates, as: Subtitle at the bottom of the screen: "the text". Words in keep.screenWords stay in the original script in quotation marks. Add no translations of your own. Forbid only what the user forbids.',
+    '- The program adds the list of reference files by itself: write no such list and no @ marks. Call each person and thing by its name, the same name keep.references gives it.',
+    '- If there is a previous part: describe the same people, places and things in the same words, begin exactly where that part ended, and do not tell its events again.',
+    'Output plain text only, with these headings, each at the start of a line:',
+    'Overview: one sentence: the kind of film, the central event, the tone.',
+    'Overall Setup',
+    'Scene: the place and its layout, the time, the weather, its light.',
+    'Subject: each person, creature and important thing as "Name: looks, clothes, bearing, voice". One after another, on one line.',
+    'Aesthetics: medium and style, palette, light, surfaces.',
+    'Global controls: sound, music and what the user forbids; then hand the camera over in two to four sentences: ask the model to choose the camera work, the cuts and the pacing to suit each moment; give the temper of the filming as one picture that fits this very story (who is watching, and how); name the one or two moments it must stay with until they are complete; ask that an action runs through unbroken and that a changed view is plainly a new view.',
+    'Story',
+    'the paragraphs.'
+  ].join('\n');
+  const REVIEW_TALK = REVIEW
+    .replace('Input (JSON): says, plan, part, prompt. The user is the highest authority, then the plan.', 'Input (JSON): talk, settings, part, prompt. The user is the highest authority; the assistant\'s words count only for an idea the user picked or said yes to, and never against the user\'s own words.')
+    .replace('Korean words of says', 'Korean words the user said in talk');
 
   const doc = id => document.getElementById(id);
   let mode = 'story';
@@ -9650,20 +9681,58 @@ try {
   const spoken = text => Array.from(String(text).matchAll(/\)\s*(?:\[[^\]\n]*\])?\s*:\s*"([^"\n]+)"/g), m => m[1].trim());
   const count = (text, piece) => text.split(piece).length - 1;
   /* 글이 지켜야 할 것을 코드로 본다 (AI 의 말만 믿지 않는다) */
-  function faults(text, base, facts) {
+  /* said: 대화에서 사용자가 한 말을 이은 글 (「글로 시작」). 있으면 대사는 사용자 말이 이긴다 —
+     사용자가 말한 줄은 꼭, 기획이 지어낸 줄은 써도 되고 안 써도 되고(사용자가 대사를 맡긴 때), 그 밖의 줄은 안 된다
+     (2026-12-18 시험: 사용자가 「대사는 그 두 마디만」이라 했는데 기획이 한 줄을 지어내고 「아니에요」를 뺐다) */
+  const bare = value => String(value || '').replace(/[\s.,!?…~·'"“”‘’「」『』()\-]/g, '');
+  /* 사용자가 직접 준 대사: 따옴표 안의 말, 또는 한 줄 전체. 짧은 낱말(「네」 · 「엄마」)이 설명 속에 섞여 있다고 사용자 대사로 치지 않는다 */
+  const userQuotes = said => {
+    const out = [];
+    String(said || '').split('\n').forEach(row => {
+      for (const m of row.matchAll(/["“”]([^"“”\n]+)["“”]|「([^」\n]+)」|『([^』\n]+)』|'([^'\n]{2,})'|‘([^’\n]+)’/g)) out.push(bare(m[1] || m[2] || m[3] || m[4] || m[5]));
+      if (bare(row)) out.push(bare(row));
+    });
+    return out.filter(Boolean);
+  };
+  /* 바탕 글의 번역 자막은 바로 앞 대사 줄의 것 — 그 대사를 빼면 자막도 빠진다 */
+  const subtitlePairs = base => {
+    const pairs = [];
+    let last = '';
+    String(base).split('\n').forEach(row => {
+      const words = spoken(row);
+      if (words.length) last = words[words.length - 1];
+      for (const m of row.matchAll(/Subtitle at the bottom of the screen: "([^"\n]+)"/g)) pairs.push({ line: last, text: m[1] });
+    });
+    return pairs;
+  };
+  /* said: 대화에서 사용자가 한 말 (「글로 시작」). multi: 여러 편 중 한 편 — 다른 편의 사용자 대사를 이 편에 되풀이하지 않게 */
+  function faults(text, base, facts, said, multi) {
     const out = [];
     if (!/^Overview: \S/m.test(text)) out.push('The text must begin with the line "Overview: …".');
     if (!/^Overall Setup$/m.test(text) || !/^Story$/m.test(text)) out.push('The headings "Overall Setup" and "Story" must each stand alone on a line.');
-    const lines = spoken(base);
-    Array.from(new Set(lines)).forEach(line => {
-      const need = lines.filter(item => item === line).length, got = spoken(text).filter(item => item === line).length;
-      if (got !== need) out.push(`The spoken line "${line}" must stand exactly ${need} time(s) in the form Name (language) [delivery]: "line"; it stands ${got} time(s).`);
-    });
-    spoken(text).filter(line => !lines.includes(line)).forEach(line => out.push(`"${line}" is not one of the given lines; remove it.`));
+    const lines = spoken(base), wrote = spoken(text);
+    if (said) {
+      /* 문장부호만 다른 줄(「네.」 · 「네?」)은 한 무리로 센다 */
+      const quotes = userQuotes(said);
+      const fromUser = line => bare(line).length > 0 && (quotes.includes(bare(line)) || (bare(line).length >= 6 && quotes.some(quote => quote.includes(bare(line)))));
+      Array.from(new Set(lines.map(bare))).filter(Boolean).forEach(group => {
+        const sample = lines.find(item => bare(item) === group), need = lines.filter(item => bare(item) === group).length, got = wrote.filter(item => bare(item) === group).length;
+        if (!fromUser(sample)) { if (got > need) out.push(`The line "${sample}" may stand at most ${need} time(s).`); return; }
+        if (got !== need) out.push(`The spoken line "${sample}" must stand exactly ${need} time(s) in the form Name (language) [delivery]: "line"; it stands ${got} time(s).`);
+      });
+      wrote.filter(line => !lines.some(item => bare(item) === bare(line)) && (multi || !fromUser(line)))
+        .forEach(line => out.push(`"${line}" is neither a line the user gave${multi ? ' for this part' : ''} nor one of keep.lines (${Array.from(new Set(lines)).map(item => `"${item}"`).join(', ') || 'none'}); remove it.`));
+    } else {
+      Array.from(new Set(lines)).forEach(line => {
+        const need = lines.filter(item => item === line).length, got = wrote.filter(item => item === line).length;
+        if (got !== need) out.push(`The spoken line "${line}" must stand exactly ${need} time(s) in the form Name (language) [delivery]: "line"; it stands ${got} time(s).`);
+      });
+      wrote.filter(line => !lines.includes(line)).forEach(line => out.push(`"${line}" is not one of the given lines; remove it.`));
+    }
     const body = text.split('\n').filter(row => !mapping(text).includes(row)).join('\n');
     if (/@(?:Image|Video|Audio)\d/.test(body)) out.push('Write no @ marks; the program adds the references.');
-    /* 화면에 보일 글자: 정해 둔 문구와 번역 자막은 글자 그대로 */
-    const shown = Array.from(base.matchAll(/Subtitle at the bottom of the screen: "([^"\n]+)"/g), m => m[1]), word = String((facts && facts.textWord) || '').trim();
+    /* 화면에 보일 글자: 정해 둔 문구와 번역 자막은 글자 그대로 (대화로 쓸 때는 남긴 대사의 자막만) */
+    const shown = subtitlePairs(base).filter(pair => !said || !pair.line || wrote.some(item => bare(item) === bare(pair.line))).map(pair => pair.text), word = String((facts && facts.textWord) || '').trim();
     if (word && base.includes(word)) shown.push(word);
     Array.from(new Set(shown)).forEach(piece => { if (!text.includes(piece)) out.push(`The words on screen "${piece}" are missing; keep them letter for letter.`); });
     if (/^Shot \d+/m.test(body) || /\b\d+(?:\.\d+)?\s?(?:–|-|to)\s?\d+(?:\.\d+)?\s?sec(?:ond)?s?\b|\b\d+\.\d+\s?s\b|\(\d+:\d\d/.test(body)) out.push('Take out shot numbers and times in seconds.');
@@ -9679,6 +9748,7 @@ try {
 
   /* job: { credentials, says, plan, part:{n,of,seconds}, previous, note, alive } — 지금 메이커에 떠 있는 재료로 쓴다.
      돌려주는 것: { text, fixed:[까닭], error } — 던지지 않는다. 실패하면 샷마다 쓴 글이 그대로 남는다 */
+  let lastTalkFacts = null;   // 마무리 때 대화로 쓴 메이커 칸 — ✨ 로 다시 쓸 때 손으로 바꾼 칸을 찾는다
   async function write(job) {
     const report = { text: '', fixed: [], error: '' };
     const note = text => { try { if (job.note) job.note(text); } catch (error) { /* 진행 글은 덤 */ } };
@@ -9694,24 +9764,52 @@ try {
       if (pending(base)) { note('번역 자막을 받고 있어요'); const got = await window.SeedanceHappyWan.fillSubs([base]); if (got && got[0]) base = got[0]; }
       if (gone()) return report;
       if (pending(base)) { report.error = '번역 자막을 아직 받지 못했어요'; return report; }
-      const input = { says: job.says || [], plan: job.plan || null, part: job.part, ...(job.previous ? { previous: job.previous } : {}), draft: base };
+      /* 대화가 있으면(「글로 시작」) 카드 · 바탕 글 없이 대화로 쓴다. 대사 줄 · 화면 글자 · 참조 이름만 바탕 글에서 넘긴다 */
+      const talked = Array.isArray(job.talk) && job.talk.some(turn => turn && turn.who === 'user');
+      const writer = talked ? WRITE_TALK : WRITE, reviewer = talked ? REVIEW_TALK : REVIEW;
+      const keepOf = () => {
+        const refs = mapping(base), rows = base.split('\n').filter(row => !refs.includes(row));
+        const word = String((facts && facts.textWord) || '').trim();
+        return {
+          /* 대사 글자만 — 줄 전체를 넘기면 샷 · 초 · 카메라 · 번역이 함께 들어가 카드를 거친 글이 다시 섞였다 (2026-12-18 채점) */
+          lines: spoken(rows.join('\n')),
+          subtitles: subtitlePairs(rows.join('\n')).map(pair => pair.line ? { line: pair.line, subtitle: pair.text } : { subtitle: pair.text }),
+          screenWords: word && base.includes(word) ? [word] : [],
+          references: refs.slice(1).map(row => row.trim()).filter(Boolean),
+          ...(edited() ? { edited: edited() } : {})
+        };
+      };
+      /* 마무리 뒤 메이커 칸을 손으로 바꾸고 ✨ 로 다시 쓰면 — 바뀐 칸만 넘긴다 (카드 글은 넘기지 않고, 손으로 고친 것은 잃지 않게) */
+      const edited = () => {
+        if (!lastTalkFacts || job.final) return null;
+        const out = {};
+        Object.keys(facts || {}).forEach(name => { const now = facts[name]; if (typeof now === 'string' && now.trim() && now !== lastTalkFacts[name]) out[name] = now.trim(); });
+        return Object.keys(out).length ? out : null;
+      };
+      const input = talked
+        ? { talk: job.talk, settings: job.settings || {}, part: job.part, ...(job.previous ? { previous: job.previous } : {}), keep: keepOf() }
+        : { says: job.says || [], plan: job.plan || null, part: job.part, ...(job.previous ? { previous: job.previous } : {}), draft: base };
       note('이야기 중심으로 글을 쓰고 있어요');
-      let text = clean(await call(job.credentials, WRITE, input)), wrong = faults(text, base, facts);
+      const said = talked ? job.talk.filter(turn => turn && turn.who === 'user').map(turn => turn.text).join('\n') : '';
+      const multi = !!(job.part && job.part.of > 1);
+      let text = clean(await call(job.credentials, writer, input)), wrong = faults(text, base, facts, said, multi);
       if (wrong.length && alive()) {
         note('빠진 것이 있어 다시 쓰고 있어요');
-        const again = clean(await call(job.credentials, WRITE, { ...input, yourText: text, mustFix: wrong }));
-        const left = faults(again, base, facts);
+        const again = clean(await call(job.credentials, writer, { ...input, yourText: text, mustFix: wrong }));
+        const left = faults(again, base, facts, said, multi);
         if (left.length <= wrong.length) { text = again; wrong = left; }
       }
       if (wrong.length) { console.warn('[이야기 중심 글] 지켜야 할 것을 못 지켰어요:', wrong); report.error = 'AI가 대사나 형식을 지키지 못했어요'; return report; }
       if (gone()) return report;
       note('이야기를 따라가며 어긋난 곳을 찾고 있어요');
       try {
-        const answer = parseAIJson(String(await call(job.credentials, REVIEW, { says: input.says, plan: input.plan, part: input.part, prompt: text }, true) || '')).value;
+        const answer = parseAIJson(String(await call(job.credentials, reviewer, talked
+          ? { talk: input.talk, settings: input.settings, part: input.part, prompt: text }
+          : { says: input.says, plan: input.plan, part: input.part, prompt: text }, true) || '')).value;
         (Array.isArray(answer && answer.edits) ? answer.edits : []).forEach(edit => {
           if (!edit || typeof edit.find !== 'string' || typeof edit.replace !== 'string' || !edit.find.trim() || count(text, edit.find) !== 1) return;
           const next = text.replace(edit.find, () => edit.replace.replace(/[“”]/g, '"'));
-          if (faults(next, base, facts).length) return;   // 대사 · 참조 · 머리를 건드린 고침은 받지 않는다
+          if (faults(next, base, facts, said, multi).length) return;   // 대사 · 참조 · 머리를 건드린 고침은 받지 않는다
           text = next; report.fixed.push(String(edit.why || '').trim().slice(0, 160));
         });
       } catch (error) { report.unchecked = true; console.warn('[이야기 중심 글] 확인을 못 했어요:', error && error.name); }
@@ -9720,6 +9818,7 @@ try {
       texts = texts.filter(row => row.k !== key).concat({ k: key, t: text }).slice(-KEEP);
       keep();
       report.text = text;
+      if (talked && job.final) lastTalkFacts = JSON.parse(JSON.stringify(facts));
     } catch (error) {
       console.warn('[이야기 중심 글] 쓰지 못했어요:', error && error.name);
       report.error = error && error.status === 402 ? 'AI 사용료가 부족해요' : 'AI가 답하지 못했어요';
@@ -9772,7 +9871,7 @@ try {
     const brief = (typeof window.SeedancePlanBrief === 'function' && window.SeedancePlanBrief()) || {}, facts = lastPromptFacts;
     busy = true; said = '글을 쓰고 있어요…'; sync();
     const report = await write({
-      credentials, says: brief.says, plan: brief.plan, previous: brief.previous,
+      credentials, says: brief.says, plan: brief.plan, talk: brief.talk, settings: brief.settings, previous: brief.previous,
       part: { n: facts.partInfo ? facts.partInfo.part : 1, of: facts.partInfo ? facts.partInfo.parts : 1, seconds: facts.seconds },
       note: text => { said = `${text}…`; sync(); }
     });
@@ -9784,7 +9883,7 @@ try {
     else { sync(); showToast(`이야기 중심으로 쓰지 못했어요 — ${report.error || '기획이 바뀌어 멈췄어요'}`, true); }
   });
 
-  window.SeedanceStory = Object.freeze({ active, pick, sync, write, lines, supported, mode: () => mode });
+  window.SeedanceStory = Object.freeze({ active, pick, sync, write, lines, supported, mode: () => mode, __test: Object.freeze({ faults }) });   // __test: 시험이 대사 셈을 직접 본다
   if (typeof renderPrompt === 'function') renderPrompt();
 } catch (error) { console.warn('[이야기 중심 글] 준비하지 못했어요 — 샷마다 쓴 글을 씁니다:', error && error.name); }
 })();
@@ -10026,6 +10125,8 @@ function chatPartsLine(plan) {
 function chatContextBlock() {
   const lines = ['[컨텍스트]', `현재 기획 카드: ${chatPlan ? JSON.stringify(chatPlan) : '없음'}`];
   try { const tool = toolSpec(getMakerTool()); lines.push(`영상 도구: ${tool.name} (한 번에 ${tool.max}초까지)`); } catch (error) { /* 도구 상태가 없으면 줄 없이 */ }
+  /* 「글로 시작」은 기획 카드를 보여 주지 않는다 (2026-12-18 사용자 결정) — 프롬프트는 대화에서 바로 쓴다 */
+  lines.push('화면: 사용자에게 기획 카드는 보이지 않는다. 마무리하면 이 대화에서 사용자가 한 말(과 사용자가 받아들인 네 제안)로 프롬프트를 쓰고, 말하지 않은 것은 어울리게 채운다. 그러니 답에서 카드·정해진 항목 수·남은 항목 목록을 말하지 않고, 이미 답한 것을 다시 묻지 않는다. 꼭 필요한 것만 한 번에 하나 묻고, 사용자가 맡기면 더 묻지 않고 마무리를 누르라고 한다. plan은 메이커 설정(길이·화면 비율·편 나누기)을 위해 지금처럼 채운다.');
   if (chatSong) lines.push(`붙일 노래: ${JSON.stringify({ title: chatSong.title, seconds: chatSong.seconds || null, style: chatSong.style || '', lyrics: chatSong.lyrics || (chatSong.instrumental ? '(가사 없는 배경음악)' : '(가사 모름)'), ...(chatSong.concept ? { concept: chatSong.concept } : {}) })}`);
   /* 가사를 모르는 노래: 제목으로 가사를 지어내지 않는다 (2026-12-07 실제 시험: 「너를 그리는 밤」을 제목만 보고 이별 산책으로 짐작했다) */
   if (chatIsMV() && chatSong && !chatSong.lyrics && !chatSong.instrumental) lines.push('이 노래의 가사를 모른다. 제목만으로 가사 내용·화자·사연을 지어내거나 짐작하지 않는다. 노래 스타일과 사용자가 말한 것에서만 이야기를 세우고, 가사를 위 「📝 가사」 칸에 붙여 주면 컷을 가사에 맞출 수 있다고 한 번만 알린다.');
@@ -10291,83 +10392,51 @@ function renderChatSuggestions() {
   });
 }
 
-function renderChatPlan(into) {
-  const card = into || document.getElementById('aiChatPlan');   // 음악 탭은 자기 칸에 그려 달라고 한다 (SeedanceMV.planCard)
-  card.textContent = '';
-  if (!chatPlan) { card.hidden = true; return card; }
+/* 「글로 시작」의 왼쪽 열: 하신 말 그대로 — 프롬프트는 이 말로 쓴다 (카드가 정리한 칸이 아니라) */
+function renderChatSaid(card) {
+  const said = chatMessages.filter(message => message.role === 'user' && (message.text || (message.images || []).length || (message.media || []).length));
+  card.setAttribute('aria-label', '하신 말');
+  if (!said.length) { card.hidden = true; return card; }
   card.hidden = false;
-  const lengthText = chatPlan.total ? `${chatPlan.total}초 — ${planVideoParts(chatPlan).map(part => `${part.n}편 ${part.seconds}초`).join(' + ')}` : chatPlan.duration ? axisLabel('duration', chatPlan.duration) : '';
-  const items = [['duration', '길이', lengthText], ['ratio', '화면 비율', chatPlan.ratio]]
-    .concat(PLAN_TEXT_FIELDS.map(([field, label]) => [field, label, chatPlan[field]]));
-  const target = chatPlanCutTarget(chatPlan);
-  const filledCuts = chatPlan.cuts.filter(cut => cut.scene).length;
-  const cutsDone = target > 0 && filledCuts >= target && filledCuts === chatPlan.cuts.length;
-  const done = items.filter(item => item[2]).length + (cutsDone ? 1 : 0);
-
   const head = document.createElement('div');
   head.className = 'ai-plan-head';
   const title = document.createElement('span');
-  title.textContent = '📋 기획 카드';
+  title.textContent = '📝 하신 말';
   const progress = document.createElement('span');
   progress.className = 'ai-plan-progress';
-  progress.textContent = `${done}/${items.length + 1} 정해짐`;
-  head.appendChild(title);
-  head.appendChild(progress);
+  progress.textContent = `${said.length}번`;
+  head.appendChild(title); head.appendChild(progress);
   card.appendChild(head);
-
-  const grid = document.createElement('div');
-  grid.className = 'ai-plan-grid';
-  items.forEach(([, label, value]) => {
-    const row = document.createElement('div');
-    row.className = `ai-plan-item${value ? ' done' : ''}`;
-    const mark = document.createElement('span');
-    mark.className = 'mark';
-    mark.textContent = value ? '✅' : '⬜';
-    const name = document.createElement('span');
-    name.className = 'label';
-    name.textContent = label;
-    const text = document.createElement('span');
-    text.textContent = value || '미정';
-    row.appendChild(mark); row.appendChild(name); row.appendChild(text);
-    grid.appendChild(row);
-  });
-  card.appendChild(grid);
-
-  const cuts = document.createElement('div');
-  cuts.className = 'ai-plan-cuts';
-  const cutHead = document.createElement('div');
-  cutHead.textContent = `${cutsDone ? '✅' : '⬜'} 컷 구성 ${filledCuts}/${target || chatPlan.cuts.length}`;
-  cuts.appendChild(cutHead);
-  const slots = chatCutSlots(chatPlan);
-  for (let i = 0; i < Math.max(target, chatPlan.cuts.length); i++) {
-    const cut = chatPlan.cuts[i];
+  const settings = chatSettings();
+  const about = document.createElement('div');
+  about.className = 'ai-plan-axes';
+  const parts = chatIsMV() && chatPlan && chatPlan.total ? `${chatPlan.total}초 — ${planVideoParts(chatPlan).map(part => `${part.n}편 ${part.seconds}초`).join(' + ')}` : '';
+  about.textContent = chatIsMV()
+    ? `마무리하면 이 말 그대로 편마다 프롬프트를 써요. 말하지 않은 것은 어울리게 채워요.${parts ? ` (노래에 맞춘 편 나눔: ${parts})` : ''}`
+    : `마무리하면 이 말 그대로 프롬프트를 써요. 말하지 않은 것은 어울리게 채워요.${settings.seconds || settings.ratio ? ` (지금 ${[settings.seconds ? `${settings.seconds}초` : '', settings.ratio && settings.ratio !== 'adaptive' ? settings.ratio : ''].filter(Boolean).join(' · ')})` : ''}`;
+  card.appendChild(about);
+  const list = document.createElement('div');
+  list.className = 'ai-plan-cuts';
+  const top = document.createElement('div');
+  top.textContent = '대화 차례대로';
+  list.appendChild(top);
+  said.forEach(message => {
     const line = document.createElement('div');
-    const time = slots && slots[i] ? ` (${slots[i].text}초)` : '';
-    const cutMax = slots && slots[i] ? slots[i].seconds * DIALOG_SYLLABLES_PER_SECOND : 0;
-    const overLong = cut && cutMax && hangulCount(cut.dialog) > cutMax ? ` ⚠ 대사 ${hangulCount(cut.dialog)}자 (이 컷은 ${cutMax}자까지)` : '';
-    if (cut && cut.scene) {
-      line.textContent = `컷 ${i + 1}${time}: ${cut.scene}${cut.camera ? ` · ${cut.camera}` : ''}${cut.light ? ` · 빛: ${cut.light}` : ''}${cut.sound ? ` · 소리: ${cut.sound}` : ''}${cut.dialog ? ` · ${cut.narration ? '내레이션' : '대사'} "${cut.dialog}"` : ''}${cut.section ? ` · [${cut.section}]` : ''}${cut.lyric ? ` · 🎵 "${cut.lyric}"` : ''}${cut.start || cut.end ? ` · ▶ ${cut.start || '?'} → ${cut.end || '?'}` : ''}${overLong}`;
-      if (cut.act) line.textContent = `【${cut.act}】 ${line.textContent}`;
-    } else {
-      line.className = 'cut-missing';
-      line.textContent = `컷 ${i + 1}${time}: 미정`;
-    }
-    cuts.appendChild(line);
-  }
-  if (target || chatPlan.cuts.length) card.appendChild(cuts);
+    const files = (message.images || []).length + (message.media || []).length;
+    line.textContent = `${message.text || ''}${files ? `${message.text ? ' ' : ''}📎 ${files}개` : ''}`;
+    list.appendChild(line);
+  });
+  card.appendChild(list);
+  return card;
+}
 
-  const extras = [];
-  const voice = chatPlanVoice(chatPlan);
-  if (chatSong) extras.push(`🎵 노래: ${chatSong.title}${chatSong.seconds ? ` (${Math.floor(chatSong.seconds / 60)}:${String(chatSong.seconds % 60).padStart(2, '0')})` : ''}${chatPlan.songStart ? ` — ${chatPlan.songStart}초부터` : ''}`);
-  if ((chatPlan.cast || []).length) extras.push(`👥 인물: ${chatPlan.cast.map(person => `${person.name}${person.gender ? `(${person.gender})` : ''}${person.voice ? ` — ${person.voice}` : ''}`).join(' / ')}`);
-  if (chatPlan.photos.length) extras.push(`사진: ${chatPlan.photos.map(photo => `사진${photo.n}=${photo.use}`).join(', ')}`);
-  if (chatIsMV() && chatPlan.cuts.some(cut => cut.lyric || cut.section)) extras.push(chatPlan.turn ? `🔀 전환 컷: ${chatPlan.turn}` : '⬜ 전환 컷 미정');
-  if (chatSong && Array.isArray(chatSong.times) && chatSong.times.length) extras.push(`⏱ 가사 시간: ${chatSong.timesFrom === 'user' ? '직접 넣음' : '수노에서 받음'} (${chatSong.times.length}줄) — 컷과 편 경계를 실제 노래에 맞춤`);
-  if (chatSong && chatSong.lipSync) extras.push(chatSong.lipSync === 'sing' ? '🎤 립싱크: 가수가 화면에서 노래 (입 맞춤)' : '🎬 립싱크 없음');
-  if (chatIsMV() && chatMvReview) extras.push(`🧐 비평 AI: ${mvReviewLine(chatMvReview)}`);
-  if (chatIsMV() && chatMvReview && !chatMvReview.pass) chatMvReview.fixes.slice(0, 4).forEach(text => extras.push(`　· ${text}`));
-  if (chatIsMV()) mvChecks(chatPlan).forEach(text => extras.push(`⚠ 점검: ${text}`));
-  extras.forEach(text => {
+function renderChatPlan(into) {
+  const card = into || document.getElementById('aiChatPlan');   // 음악 탭은 자기 칸에 그려 달라고 한다 (SeedanceMV.planCard)
+  card.textContent = '';
+  /* 기획 카드 없앰 (2026-12-18 사용자 결정 — 「글로 시작」 먼저, 같은 날 「노래 영상」도): 카드 대신 하신 말.
+     노래 영상은 칸을 채우는 카드가 아니라 노래에 대한 알림(편 나눔 · 가사 시간 · 립싱크 · 비평 · 점검)만 그 밑에 남긴다 */
+  renderChatSaid(card);
+  if (chatIsMV() && !card.hidden && chatPlan) chatMvNotes().forEach(text => {
     const line = document.createElement('div');
     line.className = 'ai-plan-axes';
     line.textContent = text;
@@ -10375,17 +10444,24 @@ function renderChatPlan(into) {
   });
   return card;
 }
-
+/* 노래 영상의 알림 줄 — 카드가 없어도 사용자가 알아야 하는 것만 */
+function chatMvNotes() {
+  const notes = [];
+  if (chatSong) notes.push(`🎵 노래: ${chatSong.title}${chatSong.seconds ? ` (${Math.floor(chatSong.seconds / 60)}:${String(chatSong.seconds % 60).padStart(2, '0')})` : ''}${chatPlan.songStart ? ` — ${chatPlan.songStart}초부터` : ''}`);
+  if (chatSong && Array.isArray(chatSong.times) && chatSong.times.length) notes.push(`⏱ 가사 시간: ${chatSong.timesFrom === 'user' ? '직접 넣음' : '수노에서 받음'} (${chatSong.times.length}줄) — 컷과 편 경계를 실제 노래에 맞춤`);
+  if (chatSong && chatSong.lipSync) notes.push(chatSong.lipSync === 'sing' ? '🎤 립싱크: 가수가 화면에서 노래 (입 맞춤)' : '🎬 립싱크 없음');
+  if (chatMvReview) notes.push(`🧐 비평 AI: ${mvReviewLine(chatMvReview)}`);
+  if (chatMvReview && !chatMvReview.pass) chatMvReview.fixes.slice(0, 4).forEach(text => notes.push(`　· ${text}`));
+  mvChecks(chatPlan).forEach(text => notes.push(`⚠ 점검: ${text}`));
+  return notes;
+}
 /* 입력창 안내 문구를 대화 상황에 맞춘다 — AI가 지금 묻는 것 / 다 됐으면 마무리 안내 */
 function updateChatPlaceholder() {
   const input = document.getElementById('aiChatInput');
   if (!input) return;
   let hint = '만들고 싶은 영상을 편하게 말해 보세요';
-  if (chatMessages.length && chatPlan) {
-    const missing = chatPlanUnresolved(chatPlan);
-    if (chatPlan.open.length) hint = `「${chatPlan.open[0]}」에 대해 답해 보세요 · 맡기면 제가 정해요`;
-    else if (missing.length) hint = `남은 것: ${missing.slice(0, 2).join(', ')} — 말해 주거나 「채워서 만들어줘」`;
-    else hint = '바꿀 게 있으면 말해 주세요 · 다 됐으면 🎬 마무리';
+  if (chatMessages.length && (!chatIsMV() || chatPlan)) {
+    hint = '더 말하거나, 다 됐으면 🎬 마무리 · 말하지 않은 것은 어울리게 채워요';
   } else if (chatMessages.length) {
     hint = '이어서 말해 보세요';
   }
@@ -10403,24 +10479,15 @@ function syncSendState() {
   if (send) send.classList.toggle('empty', !input.value.trim() && !chatPendingImages.length && !chatPendingMedia.length);
 }
 
-/* 마무리 준비도: 기획 카드가 얼마나 찼는지와 남은 것 — 마무리 버튼 바로 옆에서 늘 보이게 */
+/* 마무리 준비도 — 마무리 버튼 바로 옆에서 늘 보이게 */
 /* 마무리 준비도 { state: empty|partial|ready, text, pct } — 자유대화의 마무리 상자와 음악 탭이 같이 쓴다 */
 function chatReadyInfo() {
-  if (!chatPlan) return { state: 'empty', pct: 0, text: chatMessages.length ? '기획 카드를 만드는 중입니다' : '원하는 영상을 말하면 기획이 시작됩니다' };
-  const fields = [chatPlan.duration || (chatPlan.total ? `${chatPlan.total}` : ''), chatPlan.ratio].concat(PLAN_TEXT_FIELDS.map(([field]) => chatPlan[field]));
-  const target = chatPlanCutTarget(chatPlan);
-  const cutsDone = target > 0 && chatPlan.cuts.filter(cut => cut.scene).length === target;
-  const total = fields.length + 1;
-  const done = fields.filter(Boolean).length + (cutsDone ? 1 : 0);
-  /* 「목소리」와 「목소리(말투·화자)」처럼 겹치는 항목은 자세한 쪽만 남긴다 */
-  const raw = chatPlanUnresolved(chatPlan);
-  const missing = raw.filter(item => !raw.some(other => other !== item && other.startsWith(item)));
-  return {
-    state: missing.length ? 'partial' : 'ready', pct: Math.round(done / total * 100),
-    text: missing.length
-      ? `기획 ${done}/${total} · 남은 것: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` 외 ${missing.length - 3}` : ''}`
-      : '기획 준비 완료 · 마무리하면 장면까지 채워 완성합니다'
-  };
+  /* 채울 카드 칸이 없다 (2026-12-18 카드 없앰) — 한 번이라도 말했으면 마무리할 수 있다. 노래 영상은 편 나눔이 정해져야 한다 */
+  const turns = chatMessages.filter(message => message.role === 'user').length;
+  if (chatIsMV() && !chatPlan) return { state: 'empty', pct: 0, text: chatMessages.length ? '노래에 맞춰 편을 나누는 중입니다' : '원하는 영상을 말하면 시작됩니다' };
+  return turns
+    ? { state: 'ready', pct: 100, text: `대화 ${turns}번 · 마무리하면 하신 말 그대로 프롬프트를 씁니다` }
+    : { state: 'empty', pct: 0, text: '원하는 영상을 말하면 시작됩니다' };
 }
 function renderChatReady() {
   const text = document.getElementById('aiChatReadyText');
@@ -11018,15 +11085,15 @@ async function sendChatMessage(presetText) {
     catch (error) { console.warn('[자유대화] 프롬프트 바로 반영 실패:', error && error.name); }
     if (previewed) assistantMessage.applied = describeMakerChange(before, makerDigest());
     if (hold) {
-      assistantMessage.text += '\n\n✏ 기획 카드를 고쳤어요. 이미 만든 영상이 있어서 편 프롬프트는 자동으로 다시 쓰지 않았어요 — 바뀐 내용을 반영하려면 「🎬 다시 마무리」를 눌러 주세요 (새 프롬프트로 만드는 편은 크레딧이 다시 들어요).';   // 빠른 답 칩이 남게 같은 말풍선에
-      setAIStatus('default', '기획 카드를 고쳤어요 · 반영하려면 「🎬 다시 마무리」');
+      assistantMessage.text += '\n\n✏ 기획을 고쳤어요. 이미 만든 영상이 있어서 편 프롬프트는 자동으로 다시 쓰지 않았어요 — 바뀐 내용을 반영하려면 「🎬 다시 마무리」를 눌러 주세요 (새 프롬프트로 만드는 편은 크레딧이 다시 들어요).';   // 빠른 답 칩이 남게 같은 말풍선에
+      setAIStatus('default', '기획을 고쳤어요 · 반영하려면 「🎬 다시 마무리」');
       return;
     }
     refinalize = !!(payload && chatFinalized && chatPlan && JSON.stringify(chatPlan) !== planBefore);
     if (refinalize) { setAIStatus('loading', '바뀐 내용을 프롬프트 전체에 다시 반영하고 있습니다...'); return; }
     setAIStatus('default', previewed
       ? '정해진 내용을 프롬프트에 바로 반영했습니다. 장면 문장까지 채우려면 「🎬 마무리」를 누르세요.'
-      : '기획 카드가 채워지면 「🎬 마무리」를 누르세요.');
+      : '다 말했으면 「🎬 마무리」를 누르세요.');
   }, [credentials.apiKey], {
     onStart() { chatThinking = '생각하며 답을 쓰고 있어요'; renderChatLog(); },
     /* 실패하면 보낸 메시지를 되돌려 다시 보낼 수 있게 한다 */
@@ -11135,20 +11202,6 @@ function describeMakerChange(before, after) {
   return parts.join(' · ');
 }
 
-/* 아직 안 정해진 것 목록 (버튼을 눌렀을 때 먼저 확인) */
-function chatPlanUnresolved(plan) {
-  const items = plan.open.slice();
-  if (!plan.duration && !plan.total) items.push('길이');
-  const target = chatPlanCutTarget(plan);
-  const filled = plan.cuts.filter(cut => cut.scene).length;
-  if (target && filled < target) items.push(`컷 구성 ${filled}/${target}`);   // 사용자가 컷을 더 많이 정한 것은 막지 않는다 (2026-12-15 D5 — 마무리는 카드의 컷 수를 그대로 쓴다)
-  if (!plan.subject) items.push('주체');
-  const voice = chatPlanVoice(plan);
-  if (voice.missing.length) items.push(`목소리(${voice.missing.join('·')})`);
-  /* 긴 대사는 여기서 막지 않는다: 카드에 ⚠로 보이고, 사용자가 그대로 두기로 할 수 있다 */
-  return Array.from(new Set(items));
-}
-
 /* 적용된 결과 점검: 컷 대사 분량, 중복 장면, 남은 자리표시자, 모순 (프롬프트 전체 글자 수는 제한하지 않는다) */
 function chatResultChecks(value) {
   const notes = [];
@@ -11204,7 +11257,6 @@ function chatAppliedSummary(result) {
   return lines.join('\n');
 }
 
-let chatUnresolvedShown = '';   // 마지막으로 보여 준 「아직 정해지지 않은 것」 목록
 /* 글로 친 「채워서 만들어줘 / 어울리게 / 알아서 해줘 / 마무리」는 버튼을 누른 것과 같게 본다.
    다른 요청이 섞인 긴 글(예: "어울리게 만들고 효과음도 넣어줘")은 대화로 보낸다 */
 function chatFinalizeIntent(text) {
@@ -11223,11 +11275,29 @@ const chatSays = () => chatMessages.filter(message => message.role === 'user' &&
   .map(message => `${(message.media || []).map(item => chatMediaBlock(item)).join('\n')}${message.text || ''}`);
 /* 이야기 중심 글 (window.SeedanceStory) — 메이커에 올린 구성으로 이어서 쓴다. 없거나 실패하면 샷마다 쓴 글이 남는다 */
 const storyReady = () => { try { return !!(window.SeedanceStory && window.SeedanceStory.active() && window.SeedanceStory.supported(lastPromptFacts)); } catch (error) { return false; } };
+/* 「글로 시작」은 기획 카드 없이 쓴다 (2026-12-18 사용자 결정): 이야기 글에 카드 대신 대화 전체와 설정(도구·화면 비율·길이)을 준다.
+   AI 의 말도 넣는다 — 「2번으로」처럼 AI 가 낸 안을 고른 말은 그 안이 있어야 뜻이 통한다 (쓰는 규칙이 사용자가 받아들인 것만 따르게 한다).
+   노래 영상(음악 탭)은 예전처럼 카드로 쓴다 */
+const chatTalk = () => chatIsMV() ? null : chatMessages.filter(message => (message.role === 'user' || message.role === 'assistant') && (message.text || (message.media || []).length))
+  .map(message => ({ who: message.role, text: `${(message.media || []).map(item => chatMediaBlock(item)).join('\n')}${chatTalkText(message)}` }));
+/* AI 답이 날 JSON 으로 남은 때가 있다 (형식이 어긋난 답을 그대로 보인 것) — 이야기 글에는 말(reply)만 넘긴다 */
+function chatTalkText(message) {
+  const text = message.text || '';
+  if (message.role !== 'assistant' || !/^\s*\{/.test(text)) return text;
+  try { const value = parseAIJson(text).value; return isPlainObject(value) && typeof value.reply === 'string' && value.reply.trim() ? value.reply : text; } catch (error) { return text; }
+}
+function chatSettings(seconds) {
+  let tool = '';
+  try { tool = toolSpec(getMakerTool()).name; } catch (error) { /* 도구 상태가 없으면 비움 */ }
+  return { tool, ratio: (document.getElementById('p_ratio') || {}).value || '', seconds: seconds || currentDurationPlan().seconds || 0 };
+}
 async function writeStory(credentials, part, previous, label) {
-  if (!chatPlan || !storyReady()) return null;
-  const plan = chatPlan, tool = getMakerTool();
+  if ((!chatPlan && chatIsMV()) || !storyReady()) return null;
+  const plan = chatPlan, tool = getMakerTool(), talk = chatTalk();
   const report = await window.SeedanceStory.write({
-    credentials, says: chatSays(), plan: chatPlan, part, previous,
+    credentials, says: chatSays(), plan: talk ? null : chatPlan, talk, settings: talk ? chatSettings(part.seconds) : null, previous, final: true,
+    /* 대화로 쓰는 한 편짜리에는 카드 컷 요약을 넘기지 않는다 (여러 편일 때만 — 이 편이 어디까지인지 알려 주는 데 쓴다) */
+    part: talk && !(part.of > 1) ? { n: part.n, of: part.of, seconds: part.seconds } : part,
     note: text => { chatThinking = `마무리하는 중 — ${label || ''}${text}`; renderChatLog(); setAIStatus('loading', `${label || ''}${text}...`); },
     alive: () => chatPlan === plan && getMakerTool() === tool
   });
@@ -11236,10 +11306,12 @@ async function writeStory(credentials, part, previous, label) {
 }
 /* 프롬프트 칸의 「✨ 이야기로 쓰기」가 읽는 기획 — 지금 메이커에 이 대화의 기획이 떠 있을 때만 */
 window.SeedancePlanBrief = () => {
-  if (!chatPlan || (chatParts && chatParts.length && !chatShowsPart())) return null;
+  const noCardTalk = !chatPlan && !chatIsMV() && chatSays().length && document.body.dataset.mode === 'chat';   // 카드 없이 대화만 있어도 (「글로 시작」 탭에서)
+  if ((!chatPlan && !noCardTalk) || (chatParts && chatParts.length && !chatShowsPart())) return null;
   const at = (chatParts || []).findIndex(part => part.n === chatShownPart);
+  const talk = chatTalk();
   return {
-    says: chatSays(), plan: chatPlan, previous: at > 0 ? chatParts[at - 1].prompt : '',
+    says: chatSays(), plan: talk ? null : chatPlan, talk, settings: talk ? chatSettings() : null, previous: at > 0 ? chatParts[at - 1].prompt : '',
     done() { const part = (chatParts || []).find(item => item.n === chatShownPart); if (part && chatShowsPart()) { part.prompt = lastPromptCn; part.tool = lastPromptTool; part.how = storyMode(); saveChatSession(); renderChatLog(); } }
   };
 };
@@ -11418,22 +11490,9 @@ async function finalizeChatPlan(force) {
 
   /* 덜 정해졌으면 먼저 묻는다 — 단, 같은 안내를 이미 보고도 다시 누른 것이면 「채워서 만들어 달라」는 뜻으로 보고 진행한다.
      (실제 대화에서 이 안내가 10번 넘게 되풀이되며 마무리가 막혔다) */
-  if (chatPlan && force !== true) {
-    const unresolved = chatPlanUnresolved(chatPlan);
-    const key = unresolved.join('|');
-    if (unresolved.length && key === chatUnresolvedShown) force = true;
-    chatUnresolvedShown = unresolved.length ? key : '';
-    if (unresolved.length && force !== true) {
-      chatMessages.push({
-        role: 'assistant', images: [],
-        text: `아직 ${unresolved.length}가지가 정해지지 않았습니다: ${unresolved.join(', ')}.\n제가 어울리게 채워서 만들까요, 아니면 더 이야기할까요?`,
-        suggestions: [CHAT_FORCE_FINALIZE, '더 이야기할래']
-      });
-      renderChatLog();
-      setAIStatus('default', '남은 항목을 확인해 주세요.');
-      return;
-    }
-  }
+  /* 「글로 시작」은 묻지 않고 바로 쓴다 — 말하지 않은 것은 어울리게 채운다 (2026-12-18 사용자 결정: 카드 없앰.
+     시험에서 이미 답한 화면 방향을 「아직 정해지지 않았다」며 다시 물었다). 노래 영상은 예전처럼 묻는다 */
+  /* 「아직 N가지가 정해지지 않았습니다」 묻기는 없앴다 (2026-12-18 카드 없앰 — 덜 정해졌으면 어울리게 채운다) */
 
   /* 노래 영상: 이미 만든 영상이 있으면 다시 마무리 전에 묻는다 — 편 프롬프트가 모두 새로 써져 만든 영상 연결이 끊기고, 새로 만들면 크레딧이 다시 든다 */
   if (chatIsMV() && chatPartsMade() && !confirm('이 곡은 이미 만든 영상이 있어요. 다시 마무리하면 편 프롬프트가 모두 새로 써져서, 만든 영상이 이 기획의 편에 더는 연결되지 않아요 (🎞 만든 영상에는 남아요). 새 프롬프트로 만드는 편은 크레딧이 다시 들어요. 다시 마무리할까요?')) return;
@@ -11466,14 +11525,17 @@ async function finalizeChatPlan(force) {
       const canMake = !!(window.SeedanceHF && window.SeedanceHF.connected);
       chatMessages.push({ role: 'assistant', images: [], text: chatAppliedSummary(result), suggestions: [...(canMake ? [CHAT_ACTION_MAKE] : []), CHAT_ACTION_COPY, CHAT_ACTION_KO, '바꾸고 싶은 게 있어'] });
     } else {
-      chatMessages.push({ role: 'note', text: '이 기획을 메이커에 적용했습니다. 아래 축 선택과 프롬프트를 확인한 뒤 복사하세요.', images: [] });
+      /* 카드 없이(AI 가 기획을 정리하지 못한 대화도) 이야기 글은 대화로 쓴다 */
+      const story = chatIsMV() ? null : await writeStory(credentials, { n: 1, of: 1, seconds: currentDurationPlan().seconds || 0 }, '', '');
+      const storyLines = story && window.SeedanceStory ? window.SeedanceStory.lines(story) : [];
+      chatMessages.push({ role: 'note', text: ['이 기획을 메이커에 적용했습니다. 아래 축 선택과 프롬프트를 확인한 뒤 복사하세요.', ...storyLines].join('\n'), images: [] });
     }
     showToast('🎬 기획을 메이커에 적용했습니다');
   }, [credentials.apiKey], {
     onStart() { chatThinking = `마무리하는 중 — 장면을 ${composeLangName()}로 쓰고 규칙을 검증하고 있어요`; renderChatLog(); },
     onFinally() { chatThinking = ''; renderChatLog(); }
   });
-  if (applied && chatPlan) setAIStatus('success', '기획을 메이커에 적용했어요.');   // 진행 글이 끝난 뒤에도 남지 않게
+  if (applied && (chatPlan || !chatIsMV())) setAIStatus('success', '기획을 메이커에 적용했어요.');   // 진행 글이 끝난 뒤에도 남지 않게
   if (applied && chatIsMV()) { chatFinalized = true; renderChatLog(); }
   else if (applied) {
     window.dispatchEvent(new CustomEvent('seedance:finalized'));
@@ -11626,7 +11688,6 @@ function resetChat(statusText) {
   chatPlan = null;
   chatFailedText = null;
   chatFinalized = false;
-  chatUnresolvedShown = '';
   chatSong = null;
   chatParts = null;
   chatShownPart = 0;
@@ -11699,7 +11760,6 @@ function clearChatMemory() {
   chatPlan = null;
   chatFailedText = null;
   chatFinalized = false;
-  chatUnresolvedShown = '';
   chatSong = null;
   chatSongUrl = '';
   chatParts = null;
@@ -20135,7 +20195,7 @@ $('mvBack').addEventListener('click', closeSong);
 $('mvReset').addEventListener('click', () => {
   const v = engine();
   if (!v || !v.open || v.busy) return;
-  if (!confirm('이 곡의 영상 기획(대화·기획 카드·편 프롬프트)을 지우고 처음부터 할까요? 이 곡의 편을 차례로 만드는 중이면 남은 편은 보내지 않고 멈춰요 (이미 보낸 편은 그대로 만들어져요). 다른 곡과 자유대화는 그대로예요.')) return;
+  if (!confirm('이 곡의 영상 기획(대화·편 프롬프트)을 지우고 처음부터 할까요? 이 곡의 편을 차례로 만드는 중이면 남은 편은 보내지 않고 멈춰요 (이미 보낸 편은 그대로 만들어져요). 다른 곡과 자유대화는 그대로예요.')) return;
   send('seedance:mv-reset');
 });
 window.addEventListener('seedance:logout', () => { if (song) closeSong(); });
@@ -20319,7 +20379,7 @@ function renderPlan() {
   try { card = window.SeedanceMV.planCard(); } catch (error) { card = null; }
   slot.textContent = '';
   if (card && !card.hidden) slot.appendChild(card);
-  else slot.appendChild(el('div', 'rail-music-empty', '대화로 콘셉트를 고르면 여기에 길이·편 나눔·컷 구성이 채워져요.'));
+  else slot.appendChild(el('div', 'rail-music-empty', '대화를 시작하면 여기에 하신 말과 노래에 맞춘 편 나눔이 보여요.'));
 }
 function renderLyricsBox(v) {
   const box = $('mvLyricsBox');
@@ -22999,8 +23059,15 @@ AITabs.register({
         rail.classList.toggle('core-ready', core.length > 0 && coreDone === core.length);
       }
       if (planCount && card) {
-        const m = /(\d+)\/(\d+)/.exec((card.querySelector('.ai-plan-progress') || {}).textContent || '');
-        const done = m ? Number(m[1]) : 0, total = m ? Number(m[2]) : 13;
+        const said = ((card.querySelector('.ai-plan-progress') || {}).textContent || '').trim();
+        const m = /(\d+)\/(\d+)/.exec(said);
+        if (!m) {   // 「글로 시작」: 카드 대신 하신 말 — 채울 칸이 없으니 몇 번 말했는지만
+          planCount.textContent = card.hidden ? '' : said;
+          if (planBar) planBar.style.width = card.hidden ? '0%' : '100%';
+          rail.classList.remove('plan-ready');
+          return;
+        }
+        const done = Number(m[1]), total = Number(m[2]);
         planCount.textContent = `${card.hidden ? 0 : done}/${total}`;
         if (planBar) planBar.style.width = `${card.hidden ? 0 : Math.round(done / total * 100)}%`;
         rail.classList.toggle('plan-ready', !card.hidden && done === total);
@@ -23059,7 +23126,7 @@ AITabs.register({
   /* ④ 좁은 화면 아래 탭바 — 축 설정 / 만들기 / 프롬프트 + 복사. 넓은 화면에서는 CSS가 숨긴다 */
   part('아래 탭바', () => {
     /* 왼쪽 열 이름은 지금 탭에 따라 바뀐다 (CSS가 넷 중 하나만 보인다) */
-    const PANES = [['axes', '<span class="rt-for-plan">기획 카드</span><span class="rt-for-up">영상 A</span><span class="rt-for-board">콘티</span><span class="rt-for-music">음악</span>'], ['make', '대화'], ['out', '프롬프트']];
+    const PANES = [['axes', '<span class="rt-for-plan">하신 말</span><span class="rt-for-up">영상 A</span><span class="rt-for-board">콘티</span><span class="rt-for-music">음악</span>'], ['make', '대화'], ['out', '프롬프트']];
     const bar = document.createElement('nav');
     bar.className = 'pane-tabs';
     bar.setAttribute('aria-label', '화면 바꾸기');
@@ -23112,7 +23179,7 @@ AITabs.register({
     if (!header || !tabs || !paneBtn('make') || !paneBtn('axes') || !paneBtn('out')) return;
     const press = id => { const b = $(id); if (b) b.click(); };
     const go = k => { const b = paneBtn(k); if (b) b.click(); };
-    const LEFT = '<span class="rt-for-plan">기획 카드</span><span class="rt-for-up">영상 A</span><span class="rt-for-board">콘티</span><span class="rt-for-music">음악</span>';
+    const LEFT = '<span class="rt-for-plan">하신 말</span><span class="rt-for-up">영상 A</span><span class="rt-for-board">콘티</span><span class="rt-for-music">음악</span>';
 
     /* ① 탭에 아이콘·짧은 이름 — 모르는 탭은 원래 글자 그대로 둔다. 「만든 영상」의 ⏳·✅ 숫자는 이름 뒤에 붙인다 */
     const SHORT = { aiTabChat: ['💬', '글로 시작'], aiTabBoard: ['🎨', '그림으로 시작'], aiTabMusic: ['🎵', '음악으로 시작'], aiTabUpgrade: ['🎬', '영상으로 시작'], aiTabResults: ['🎞', '만든 영상'] };
@@ -23187,7 +23254,7 @@ AITabs.register({
     bar.className = 'mk-bar'; bar.id = 'mkBar'; bar.hidden = true;
     bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', '바로 가기');
     bar.innerHTML = '<button type="button" class="mk-pill" data-mk="back">← 돌아가기</button>'
-      + '<button type="button" class="mk-pill" data-mk="left" aria-label="기획 카드·왼쪽 화면 보기"><span aria-hidden="true">📋</span><span class="mk-t">' + LEFT + '</span><span class="mk-n"></span></button>'
+      + '<button type="button" class="mk-pill" data-mk="left" aria-label="하신 말·왼쪽 화면 보기"><span aria-hidden="true">📋</span><span class="mk-t">' + LEFT + '</span><span class="mk-n"></span></button>'
       + '<button type="button" class="mk-pill" data-mk="out" aria-label="프롬프트 보기"><span aria-hidden="true">📄</span><span class="mk-t">프롬프트</span><span class="mk-warn" hidden></span></button>'
       + '<button type="button" class="mk-big go" data-mk="finalize">🎬 마무리</button>'
       + '<button type="button" class="mk-big copy" data-mk="copy">📋 복사</button>'

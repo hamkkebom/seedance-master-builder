@@ -301,7 +301,7 @@ test('노래 영상 기획: 이야기 규칙(한 줄 사건·엔진·훅·후렴
   await page.waitForFunction(() => !AITabs.isBusy());
   const sections = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:rule-song')).plan.cuts.map(cut => cut.section || ''));
   expect(sections).toEqual(['전주', '절', '절', '절', '절', '후렴', '후렴', '후렴', '후렴', '', '후렴', '후렴', '후렴']);   // '2절' 같은 값은 버린다
-  await expect(page.locator('body')).toContainText('[후렴] · 🎵 "가사 6번 줄"');
+  await expect(page.locator('#mvPlanSlot')).toContainText('📝 하신 말');   // 기획 카드는 없앴다 (2026-12-18) — 컷의 부분은 저장된 기획으로 본다 (위)
 });
 
 /* 2026-12-08 2차 (재채점 Codex 19·Claude 26점): 엔진을 말로만 하고 화면에서 안 함, 후주를 10초로 늘려 무음 여운 — 규칙만으로는 비켜 가니 메이커가 카드를 점검한다 */
@@ -340,7 +340,6 @@ test('노래 영상 기획: 메이커 점검 — 같은 가사 두 번·가사 �
   await expect(body).toContainText('⚠ 점검: 같은 가사를 두 번 씀: 2·6컷 「가사 2번 줄」');
   await expect(body).toContainText('⚠ 점검: 가사 없는 컷이 4개');
   await expect(body).toContainText('⚠ 점검: 후주 컷이 3개 (한 컷까지)');
-  await expect(body).toContainText('⬜ 전환 컷 미정');
   expect((await mvView(page)).suggestions).toEqual(['🔧 점검에 걸린 곳 고쳐 줘', '좋아요']);
   await page.locator('#mvSuggest button', { hasText: '🔧 점검에 걸린 곳 고쳐 줘' }).click();
   await expect.poll(() => chats.length).toBe(3);
@@ -349,7 +348,7 @@ test('노래 영상 기획: 메이커 점검 — 같은 가사 두 번·가사 �
   expect(asked).toContain('전환 컷(엔진이 화면에서 일어나는 컷)이 정해지지 않음');
   await page.waitForFunction(() => !AITabs.isBusy());
   await expect(body).not.toContainText('⚠ 점검');
-  await expect(body).toContainText('🔀 전환 컷: 6컷 — 그림 속 연필선과 실제 사람이 한 화면에서 겹친다');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:check-song')).plan.turn)).toBe('6컷 — 그림 속 연필선과 실제 사람이 한 화면에서 겹친다');   // 카드 없앰 (2026-12-18) — 저장된 기획으로 본다
   expect((await mvView(page)).suggestions).toEqual(['좋아요']);
 });
 
@@ -407,8 +406,7 @@ test('노래 영상 기획: 5막·시작/끝 화면 규칙이 AI 에게 가고, 
   await expect.poll(() => chats.critic.length).toBe(2);
   await page.waitForFunction(() => !AITabs.isBusy());
   await expect(body).toContainText('🧐 비평 AI: 훅 5 · 전환 5 · 결말 4 · 반복 4 · 끝 여운 5 (25점 중 23점, 통과)');
-  await expect(body).toContainText('【절정】 컷 7');
-  await expect(body).toContainText('▶ 연필선이 멈춰 있다 → 연필선이 문가의 남자와 겹친다');
+  /* 컷 7 의 막 · 시작/끝 화면은 기획 카드 대신 저장된 기획으로 본다 (아래, 2026-12-18 카드 없앰) */
   await expect(body).not.toContainText('⚠ 점검');
   v = await mvView(page);
   expect(v.suggestions).toEqual(['좋아요']);
