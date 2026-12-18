@@ -2325,3 +2325,43 @@ test('음악 탭: 올린 노래의 칸에 글을 치는 중에 목록이 다시 
   await page.keyboard.type(', piano');
   await expect(page.locator('#muUpList .mu-up-item').first().locator('.mu-up-style')).toHaveValue('Korean ballad, piano');
 });
+
+/* 2026-12-18 실제 대화: 자기 노래를 붙이고 "이 노래 듣고 기획해 줘"라고 했는데 비슷한 새 노래를 지었고, "그대로 쓸 수 없냐"에는 안 된다고 답했다.
+   있는 곡(올린 파일 · 왼쪽 목록)은 새로 짓지 않고 그 곡의 영상 기획 화면을 연다 */
+test('음악 탭: 올린 노래에도 「🎞 이 노래로 영상 기획」이 있고, 누르면 그 노래 그대로 영상 기획 화면이 열린다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await setup(page);
+  await page.click('#aiTabMusic');
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  const plan = page.locator('#muUpList .mu-up-item .mu-to-video');
+  await expect(plan).toHaveText('🎞 이 노래로 영상 기획');
+  await plan.click();
+  await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
+  await expect(page.locator('#mvTitle')).toContainText('우리 노래');
+  expect(await page.evaluate(() => [window.SeedanceOwnSongs.size, /^blob:/.test(document.getElementById('mvAudio').src)])).toEqual([1, true]);
+  expect(errors).toEqual([]);
+});
+
+test('음악 탭: 있는 곡을 그대로 쓰겠다고 하면 새 음악을 짓지 않고 그 곡의 영상 기획을 연다 · 목록에 없는 이름이면 열지 않고 알린다', async ({ page }) => {
+  const st = await setup(page, { replies: [
+    { reply: '올려 주신 「우리 노래」 그대로 영상 기획 화면을 열게요.', suggestions: [], useSong: '우리 노래', brief: BGM },
+    { reply: '그 곡으로 열게요.', suggestions: [], useSong: '없는 노래' }
+  ] });
+  await page.click('#aiTabMusic');
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(page.locator('#muUpList .mu-to-video')).toHaveCount(1);
+  await say(page, st, '올린 노래 그대로 영상 기획해 줘', 1);
+  const sent = st.chats[0].messages.map(m => String(m.content)).join('\n');
+  expect(sent).toContain('[있는 곡 그대로 쓰기]');
+  expect(sent).toContain('그대로 쓸 수 있는 곡(왼쪽 목록 · 올린 파일): 「우리 노래」');
+  await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
+  await expect(page.locator('#mvTitle')).toContainText('우리 노래');
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(0);   // 새 음악 카드를 만들지 않았다
+  expect(st.generate).toHaveLength(0);
+
+  await page.click('#mvBack');
+  await say(page, st, '아까 그 노래로', 2);
+  await expect(page.locator('#muChatLog')).toContainText('그 곡을 목록에서 찾지 못했어요');
+  expect(await page.locator('#aiPanelMusic').getAttribute('data-view')).toBeNull();
+});
