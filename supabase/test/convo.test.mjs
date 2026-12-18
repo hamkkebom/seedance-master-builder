@@ -2,11 +2,13 @@
 //   node --test supabase/test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanLog, redact, parseExportQuery, makeConvo, CONVO_DAILY_NEW, CONVO_DAILY_NEW_PER_BROWSER, CONVO_DAILY_BYTES, CONVO_MAX_BODY } from '../functions/seedance-maker/convo.ts';
+import { cleanLog, redact, parseExportQuery, makeConvo, summarize, CONVO_DAILY_NEW, CONVO_DAILY_NEW_PER_BROWSER, CONVO_DAILY_BYTES, CONVO_MAX_BODY } from '../functions/seedance-maker/convo.ts';
 
 const PASS = `mk1.${Date.now() + 3600_000}.${'a'.repeat(64)}`;
 const ADMIN = 'admin-pass-0123456789';
 
+const NAMES = { 7: '가람', 9: '나래' };   // 가짜 사람 (maker.users)
+const PASS_OF = { 'mk2.user7': 7, 'mk2.user9': 9 };
 /* 가짜 DB: 표 둘(convo_logs · login_attempts)을 메모리에 두고, 쿼리 글로 무엇을 하는지 알아본다 */
 function fakeDb() {
   const logs = new Map();
@@ -24,10 +26,13 @@ function fakeDb() {
     if (text.startsWith('insert into maker.convo_logs')) {
       // 진짜 postgres.js 는 ::jsonb 자리에 넣은 글자를 JSON 으로 한 번 더 감싼다 → ::text::jsonb 로 받아야 객체로 저장된다
       if (!text.includes('?::text::jsonb')) throw new Error('data 를 ::text::jsonb 로 받지 않음 — 실제 DB 에서는 글자 한 덩어리로 저장된다');
-      const [session, browser, tab, ctx, startedAt, turns, data, bytes] = values;
+      const withUser = text.includes('user_id');
+      if (withUser && sql.noUserColumn) throw Object.assign(new Error('column "user_id" does not exist'), { code: '42703' });
+      const [session, browser, tab, ctx, startedAt, turns, data, bytes, uid] = values;
+      const user_id = withUser && uid != null ? uid : null;
       const old = logs.get(session);
-      if (!old) logs.set(session, { id: nextId++, session_id: session, browser_id: browser, tab, ctx, started_at: startedAt, updated_at: new Date(), turns, data: JSON.parse(data), bytes });
-      else if (old.browser_id === browser) Object.assign(old, { tab, ctx, turns, data: JSON.parse(data), bytes, updated_at: new Date() });
+      if (!old) logs.set(session, { id: nextId++, session_id: session, browser_id: browser, tab, ctx, started_at: startedAt, updated_at: new Date(), turns, data: JSON.parse(data), bytes, user_id });
+      else if (old.browser_id === browser) Object.assign(old, { tab, ctx, turns, data: JSON.parse(data), bytes, updated_at: new Date(), user_id: user_id ?? old.user_id });
       return [];
     }
     if (text.startsWith('select pg_advisory_xact_lock')) return [];
@@ -36,14 +41,33 @@ function fakeDb() {
       return [{ fails: bad.filter((a) => a.client === values[0]).length, all: bad.length + (sql.adminElsewhere || 0) }];
     }
     if (text.startsWith('insert into maker.login_attempts')) { attempts.push({ client: values[0], ok: values[1] }); return []; }
-    if (text.startsWith('select id, session_id')) {
+    if (text.startsWith('select l.user_id, coalesce') || text.startsWith('select l.user_id as made_user')) {
+      if (sql.noUserColumn) throw Object.assign(new Error('no column'), { code: '42703' });
+      const eventsQuery = text.includes('made_user');
+      const groups = new Map();
+      for (const r of logs.values()) {
+        const browser = r.user_id == null ? r.browser_id : '';
+        for (const type of eventsQuery ? (r.data.events || []).map((e) => e.type) : ['']) {
+          const key = [r.user_id, browser, r.tab, type].join('|');
+          const g = groups.get(key) || { user_id: r.user_id, made_user: r.user_id, user_name: NAMES[r.user_id] || '', browser, tab: r.tab, type, n: 0, convos: 0, turns: 0, last: r.updated_at };
+          g.n++; g.convos++; g.turns += r.turns; if (r.updated_at > g.last) g.last = r.updated_at;
+          groups.set(key, g);
+        }
+      }
+      return [...groups.values()];
+    }
+    if (text.startsWith('select l.id, l.session_id')) {
+      if (sql.noUserColumn) throw Object.assign(new Error('no column'), { code: '42703' });
       const [tab1, tab2] = values;
+      const user = values[values.length - 7];
+      const browserOnly = values[values.length - 5];
       const before = values[values.length - 3];
       const limit = values[values.length - 1];
       return [...logs.values()]
-        .filter((r) => (!tab1 || r.tab === tab2) && (!before || r.id < before))
+        .filter((r) => (!tab1 || r.tab === tab2) && (!before || r.id < before) && (!user || r.user_id === user) && (!browserOnly || (r.user_id == null && r.browser_id === browserOnly)))
         .sort((a, b) => b.id - a.id)
-        .slice(0, limit);
+        .slice(0, limit)
+        .map((r) => ({ ...r, user_name: NAMES[r.user_id] || '' }));
     }
     throw new Error(`모르는 쿼리: ${text}`);
   };
@@ -60,7 +84,8 @@ function setup(envOver = {}) {
   const convo = makeConvo({
     db: () => db.sql,
     json: (req, status, body, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...extra } }),
-    tokenValid: async (t) => t === PASS,
+    tokenValid: async (t) => t === PASS || t in PASS_OF,
+    userOf: async (t) => { if (envs.USER_LOOKUP_FAILS) throw new Error('잠깐 못 읽음'); return t in PASS_OF ? { id: PASS_OF[t] } : null; },
     env: (n) => envs[n] || '',
     sha256, sameBytes,
     clientId: async () => 'client-1',
@@ -229,14 +254,78 @@ test('/convo/export: 다섯 번 틀리면 잠기고, 비밀번호가 없거나 �
 
 test('내보내기 거르기 값 읽기', () => {
   const q = (s) => parseExportQuery(new URL(`https://x.test/e${s}`));
-  assert.deepEqual(q(''), { tab: '', from: '', to: '', limit: 20, before: 0 });
-  assert.deepEqual(q('?tab=board&from=2026-12-01&to=2026-12-09&limit=999&before=77'), { tab: 'board', from: '2026-12-01', to: '2026-12-09', limit: 50, before: 77 });
-  assert.deepEqual(q('?tab=evil&from=12/01&limit=-3'), { tab: '', from: '', to: '', limit: 1, before: 0 });
-  assert.deepEqual(q('?from=2026-02-31&to=2026-13-01&before=1e20'), { tab: '', from: '', to: '', limit: 20, before: 0 });   // 달력에 없는 날 · 너무 큰 번호
+  assert.deepEqual(q(''), { tab: '', from: '', to: '', limit: 20, before: 0, user: 0, browser: '' });
+  assert.deepEqual(q('?tab=board&from=2026-12-01&to=2026-12-09&limit=999&before=77'), { tab: 'board', from: '2026-12-01', to: '2026-12-09', limit: 50, before: 77, user: 0, browser: '' });
+  assert.deepEqual(q('?tab=evil&from=12/01&limit=-3'), { tab: '', from: '', to: '', limit: 1, before: 0, user: 0, browser: '' });
+  assert.deepEqual(q('?from=2026-02-31&to=2026-13-01&before=1e20'), { tab: '', from: '', to: '', limit: 20, before: 0, user: 0, browser: '' });   // 달력에 없는 날 · 너무 큰 번호
 });
 
 test('없는 기록 경로는 404', async () => {
   const { call } = setup();
   assert.equal((await call('GET', 'log')).status, 404);
   assert.equal((await call('POST', 'nothing')).status, 404);
+});
+
+/* 2026-12-18: 기록에 「누가」를 남긴다 — 어떤 사람이 어떤 탭에서 무엇을 했는지 관리자가 본다 */
+test('/convo/log: 사람별 계정으로 로그인한 기록에는 그 사람이 남고, 공용 비밀번호 기록에는 없다 · 한 번 적힌 사람은 지워지지 않는다', async () => {
+  const { db, call } = setup();
+  assert.equal((await call('POST', 'log', { body: LOG(), auth: 'mk2.user7' })).status, 200);
+  assert.equal(db.logs.get('sess-0000-aaaa').user_id, 7);
+  await call('POST', 'log', { body: LOG(), auth: PASS });                       // 같은 대화를 공용 비밀번호로 이어 씀
+  assert.equal(db.logs.get('sess-0000-aaaa').user_id, 7);
+  await call('POST', 'log', { body: LOG({ session: 'sess-0000-team' }), auth: PASS });
+  assert.equal(db.logs.get('sess-0000-team').user_id, null);
+});
+
+test('/convo/log: 사람을 못 알아내도, 새 칸이 아직 없어도 기록은 남는다', async () => {
+  const a = setup({ USER_LOOKUP_FAILS: '1' });
+  assert.equal((await a.call('POST', 'log', { body: LOG(), auth: 'mk2.user7' })).status, 200);
+  assert.equal(a.db.logs.get('sess-0000-aaaa').user_id, null);
+  const b = setup();
+  b.db.sql.noUserColumn = true;
+  assert.equal((await b.call('POST', 'log', { body: LOG(), auth: 'mk2.user7' })).status, 200);
+  assert.equal(b.db.logs.size, 1);
+  assert.equal((await b.call('GET', 'export', { auth: ADMIN })).status, 503);
+  assert.equal((await b.call('GET', 'summary', { auth: ADMIN })).status, 503);
+});
+
+test('/convo/export: 기록마다 사람 이름이 붙고, 사람이나 브라우저로 거른다', async () => {
+  const { call } = setup();
+  await call('POST', 'log', { body: LOG({ session: 'sess-0000-0001' }), auth: 'mk2.user7' });
+  await call('POST', 'log', { body: LOG({ session: 'sess-0000-0002', tab: 'chat' }), auth: 'mk2.user9' });
+  await call('POST', 'log', { body: LOG({ session: 'sess-0000-0003', browser: 'brow-0000-team' }), auth: PASS });
+  const all = await call('GET', 'export', { auth: ADMIN });
+  assert.deepEqual(all.body.items.map((i) => [i.userId, i.userName]), [[null, ''], [9, '나래'], [7, '가람']]);
+  const one = await call('GET', 'export', { auth: ADMIN, query: '?user=9' });
+  assert.deepEqual(one.body.items.map((i) => i.session), ['sess-0000-0002']);
+  const anon = await call('GET', 'export', { auth: ADMIN, query: '?browser=brow-0000-team' });
+  assert.deepEqual(anon.body.items.map((i) => i.session), ['sess-0000-0003']);
+  assert.deepEqual([parseExportQuery(new URL('https://x.test/?user=abc&browser=<b>')).user, parseExportQuery(new URL('https://x.test/?user=abc&browser=<b>')).browser], [0, '']);
+});
+
+test('/convo/summary: 관리자만 보고, 사람(없으면 브라우저) × 탭마다 대화 수 · 말 수 · 만든 것을 준다', async () => {
+  const { call } = setup();
+  await call('POST', 'log', { body: LOG({ session: 'sess-0000-0001' }), auth: 'mk2.user7' });
+  await call('POST', 'log', { body: LOG({ session: 'sess-0000-0002' }), auth: 'mk2.user7' });
+  await call('POST', 'log', { body: LOG({ session: 'sess-0000-0003', tab: 'chat', events: [] }), auth: 'mk2.user7' });
+  await call('POST', 'log', { body: LOG({ session: 'sess-0000-0004', browser: 'brow-0000-team' }), auth: PASS });
+  assert.equal((await call('GET', 'summary', { auth: PASS })).status, 401);
+  assert.equal((await call('GET', 'summary', { auth: 'mk2.user7' })).status, 401);
+  const { status, body } = await call('GET', 'summary', { auth: ADMIN });
+  assert.equal(status, 200);
+  const me = body.people.find((p) => p.userId === 7);
+  assert.deepEqual([me.name, me.convos, me.turns], ['가람', 3, 6]);
+  const music = me.tabs.find((x) => x.tab === 'music');
+  assert.deepEqual([music.convos, music.made], [2, { music_make: 2 }]);
+  assert.deepEqual(me.tabs.find((x) => x.tab === 'chat').made, {});
+  const anon = body.people.find((p) => p.userId === null);
+  assert.deepEqual([anon.name, anon.browser, anon.convos], ['', 'brow-0000-team', 1]);
+});
+
+test('요약 묶기: 최근에 쓴 사람이 먼저, 모르는 줄은 버린다', () => {
+  const people = summarize(
+    [{ user_id: 1, user_name: 'A', browser: '', tab: 'chat', convos: 1, turns: 2, last: '2026-12-17T00:00:00Z' }, { user_id: 2, user_name: 'B', browser: '', tab: 'music', convos: 1, turns: 1, last: '2026-12-18T00:00:00Z' }],
+    [{ made_user: 2, browser: '', tab: 'music', type: 'music_make', n: 3 }, { made_user: 5, browser: '', tab: 'music', type: 'music_make', n: 1 }]);
+  assert.deepEqual(people.map((p) => p.name), ['B', 'A']);
+  assert.deepEqual(people[0].tabs[0].made, { music_make: 3 });
 });
