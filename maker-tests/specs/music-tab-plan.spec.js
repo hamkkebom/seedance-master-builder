@@ -718,3 +718,25 @@ test('음악감독 M9: 가사에 두 번 적힌 후렴 줄은 두 번까지 써�
   expect(flags.notWritten).toHaveLength(1);
   expect(flags.shortKey).toHaveLength(1);              // 짧은 말은 줄 전체가 같을 때만 센다 — 한 번 적힌 「함께」를 두 번 쓰면 잡는다
 });
+
+test('올린 노래로 만든 기획: 영상 창에 그 파일이 붙고, 파일을 잃었으면(새로 고침) 노래 없는 영상을 만들지 않고 다시 올리라고 알린다', async ({ page }) => {
+  await openServerMaker(page);
+  await stubComposer(page);
+  await page.click('#aiTabMusic');
+  const wav = makeWav(80).toString('base64');
+  await page.evaluate(b64 => { const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0)); window.__own = new File([bytes], '내 노래.wav', { type: 'audio/wav' }); }, wav);
+  await openSongPlan(page, { id: 'up-test-1', title: '내 노래', url: '', seconds: 80 });
+  await expect(page.locator('#mvLog')).toContainText('2편으로 나눠 짰어요');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.click('#mvFinalize');
+  await expect(page.locator('#mvMake')).toHaveText('🎞 영상 만들기 (2편)');
+  /* 파일이 없다 */
+  await page.click('#mvMake');
+  await expect(page.locator('#toastMsg')).toContainText('올린 노래 파일이 이 화면에 없어요');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  /* 다시 올렸다 */
+  await page.evaluate(() => window.SeedanceOwnSongs.set('up-test-1', window.__own));
+  await page.click('#mvMake');
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+  await expect(page.locator('#hfSongNote')).toContainText('「내 노래」');
+});
