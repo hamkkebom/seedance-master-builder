@@ -34,12 +34,13 @@ async function runChat(page, answers, { url, plan = {}, seconds = 15, open = {} 
       const args = { axes: { task: ['t2v'], lang: ['ko'], duration: [`${seconds}s`], voice: ['calm'], speaker: ['mid_f'] }, cast: [{ name: 'Owner', gender: 'f', voice: 'shop owner, female, sixties, low warm voice' }], content: Object.assign(fields, { subject: 'the owner and a guest', event: 'a quiet goodbye', scene: 'a small shop' }), timeline: CUTS };
       return send({ role: 'assistant', content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: body.tools[0].function.name, arguments: JSON.stringify(args) } }] }, 'tool_calls');
     }
-    if (/^You write the final prompt/.test(sys)) { seen.writes.push({ input: JSON.parse(user), json: !!body.response_format }); return next(answers.writes, seen.writes.length); }
+    if (/^You write the final prompt/.test(sys)) { seen.writes.push({ input: JSON.parse(user), json: !!body.response_format, sys }); return next(answers.writes, seen.writes.length); }
     if (/^You are the last reader/.test(sys)) { seen.reviews.push(JSON.parse(user)); return next(answers.reviews || [{ edits: [] }], seen.reviews.length); }
     if (/꼭 지켜야 할 것|맞춰 보는 검수자|스크립터/.test(sys)) { seen.old++; return send({ role: 'assistant', content: '{}' }); }
     if (/^너는 영상 대사 번역가다/.test(sys)) return send({ role: 'assistant', content: JSON.stringify({ items: JSON.parse(user).lines.map(() => 'Thank you.') }) });
     if (/^너는 번역기다/.test(sys) || /translator/i.test(sys.slice(0, 60))) return send({ role: 'assistant', content: JSON.stringify({ items: JSON.parse(user).map(() => 'Thank you.') }) });
     if (!/기획/.test(sys) || /작업 유형/.test(sys.slice(0, 200))) return send({ role: 'assistant', content: JSON.stringify({ task: 't2v' }) });
+    seen.chatSys = sys;
     return send({ role: 'assistant', content: JSON.stringify({ ...PLAN, plan: { ...PLAN.plan, ...plan } }) });
   });
   await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker', persist: false }); AITabs.select('chat'); });
@@ -267,4 +268,32 @@ test('「글로 시작」: 문장부호만 다른 두 대사를 셈 · 짧은 �
   expect(out.both).toEqual([]);
   expect(out.none).toEqual([]);              // 사용자가 대사를 주지 않았으니 기획 대사는 빼도 된다
   expect(out.quoted.join()).toContain('must stand exactly 2');   // 사용자가 따옴표로 준 대사는 꼭 (문장부호만 다른 줄은 한 무리)
+});
+
+/* 2026-12-18: 공식 가이드에 있는 쓰기 규칙 · 길이 권하는 기준 · 대사가 길이에 들어가는지 알리기 */
+test('이야기 글 규칙에 공식 가이드의 대사 전달 순서 · 감정 단서 한두 개 · 군중 생김새 · 왼쪽 오른쪽 · 음악은 목소리보다 작게 · 스타일 먼저가 들어 있다', async ({ page }) => {
+  const { seen } = await runChat(page, { writes: [story()] });
+  const sys = seen.writes[0].sys;
+  ['the emotion and how strong it is, the tone and what the speaker wants, the pace, the volume', 'Pin a pause or a stress to the word it falls on',
+   'one or two visible reactions', 'differ in age, build, hair, clothes and accessories', "whether left and right are the character's or the screen's",
+   'Music stays quieter than the voices', 'leave a moment without words', 'one to three plain terms', 'only the words in quotation marks are spoken']
+    .forEach(piece => expect(sys).toContain(piece));
+  expect(sys).toContain('Write no seconds, shot numbers');   // 카메라는 그대로 모델에게 맡긴다 (사용자 결정 유지)
+});
+
+test('길이를 권할 때 토막마다 초와 까닭을 보이라는 기준이 대화 규칙에 있다', async ({ page }) => {
+  const { seen } = await runChat(page, { writes: [story()] });
+  expect(seen.chatSys).toContain('토막 — 초 — 까닭');
+  expect(seen.chatSys).toContain('1초 4.5자');
+  expect(seen.chatSys).toContain('정하는 것은 사용자다');
+});
+
+test('대사가 길이에 빠듯하면 메이커가 어림한 초를 한 줄 알리고, 막거나 줄이지는 않는다', async ({ page }) => {
+  const long = '오늘이 정말 마지막이라니 믿기지가 않네요 그동안 고마웠어요 정말로요';
+  const { log, seen } = await runChat(page, { writes: [story()] }, { plan: { duration: '10s', axes: { task: ['t2v'], lang: ['ko'], duration: ['10s'] },
+    cuts: [{ scene: '주인이 말한다', dialog: long, speaker: '주인' }, { scene: '손님이 답한다', dialog: '저도 고마웠어요 사장님 건강하세요 꼭이요', speaker: '손님' }] }, seconds: 10 });
+  expect(log).toContain('⏱ 대사만 어림해도 약');
+  expect(log).toContain('대사를 줄이거나 길이를 늘리는 걸 생각해 보세요');
+  expect(seen.writes.length).toBeGreaterThan(0);   // 알리기만 하고 마무리는 그대로 된다
+  expect(log).toContain('다 들어가지 않거나');   // 대사 50자 · 2줄 → 약 14초 > 10초
 });

@@ -210,7 +210,7 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   await expect(page.locator('#sbStage .sb-prompt em', { hasText: '점검 통과' })).toHaveCount(2);
   const p1 = await page.locator('#sbStage .sb-prompt[data-part="1"] textarea').inputValue();
   const p2 = await page.locator('#sbStage .sb-prompt[data-part="2"] textarea').inputValue();
-  const order = ['概要：一段12秒的三维动画电影场景，顺子接到孙女的电话，孤独转为温暖的惊喜。\n', '\n参考素材绑定\n', '顺子的外貌参考@图片1，只参考外貌，不参考原图的姿势、构图和纯色背景。', '\n整体设定\n', '主体：顺子：七十出头的韩国奶奶，声音低沉温暖；', '全局控制：台词全部用韩语按原文逐字说出；音效：手机在木桌上震动；配乐：结尾轻柔钢琴淡入；方括号内为表演指令，只念引号内的台词。', '\n分镜设计\n', '镜头 1（0:00–0:04）顺子的动作。', '镜头 3（0:08–0:12）顺子的动作。'];
+  const order = ['概要：一段12秒的三维动画电影场景，顺子接到孙女的电话，孤独转为温暖的惊喜。\n', '\n参考素材绑定\n', '顺子：@图片1，参考其面部、发型、服装和体型，不参考设定图的姿势和纯色背景。', '\n整体设定\n', '主体：顺子：七十出头的韩国奶奶，声音低沉温暖；', '全局控制：台词全部用韩语按原文逐字说出；音效：手机在木桌上震动；配乐：结尾轻柔钢琴淡入；方括号内为表演指令，只念引号内的台词。', '\n分镜设计\n', '镜头 1（0:00–0:04）顺子的动作。', '镜头 3（0:08–0:12）顺子的动作。'];
   order.reduce((at, piece) => { const next = p1.indexOf(piece, at); expect(next, piece).toBeGreaterThan(-1); return next; }, 0);
   expect(p1.split('\n')[0].slice(0, -1)).not.toMatch(/[。！？]/);               // 概要은 한 문장
   for (const old of ['Reference images:', 'Overall:', 'Shot 1 [', 'Sound:', 'Choose all camera angles']) expect(p1).not.toContain(old);
@@ -224,7 +224,7 @@ test('콘티 탭: 기획 → 이야기(빈 구간 점검) → 재료 그림 → 
   /* 기획과 상관없이 늘 붙던 문장은 기본 출력에 없다 (2026-12-15 자유 기획 결정 D2) */
   for (const forced of ['seen from the front', 'completely blank', 'no on-screen text', 'natural room sounds', 'lips move only']) { expect(p1).not.toContain(forced); expect(p2).not.toContain(forced); }
   expect(p2).toContain('@图片1：上一段成片的最后一帧。本段从这一帧开始');   // 편 이음
-  expect(p2).toContain('顺子的外貌参考@图片2');
+  expect(p2).toContain('顺子：@图片2，');
   expect(p2).toContain('不要出现：거실；');                                     // 2편에 안 나오는 재료
   expect(p2).toContain('方括号内为表演指令，只念引号内的台词。');               // ［…］를 쓰면 안내 줄 (3회차 채점 9, 원문 p5:1966)
   expect(p2).toContain('「아이고, 우리 강아지!」');
@@ -1112,4 +1112,24 @@ test('콘티: 시험·편별 생성까지 간 뒤 프롬프트를 다듬어도 �
   await page.locator('#sbSteps li button').nth(4).click();
   await expect(page.locator('#sbStage .sb-card[data-part="1"]')).toContainText('내용이 바뀜');
   expect(await page.evaluate(() => window.__sbTest.get().step)).toBe(6);
+});
+
+/* 2026-12-18 사용자 결정: 참조 그림은 공식 가이드대로 — 재료마다 가져올 것 · 뺄 것. 장소 그림은 배치까지 가져온다 */
+test('그림 탭 편 프롬프트: 재료 그림마다 가져올 것과 뺄 것을 적고, 장소 그림은 배치를 가져온다', async ({ page }) => {
+  await openWebMaker(page);
+  await fakeHelper(page);
+  await fakeAI(page, { writer: goodWriter });
+  await page.fill('#aiApiKey', 'sk-test-0000-fake-key');
+  await page.click('#aiTabBoard');
+  const drawn = MATS.map((m, i) => ({ ...m, job: { id: `j${i}`, url: `https://example.invalid/${i}.png` } }));
+  await page.evaluate(({ brief, part, mats }) => window.__sbTest.set({ step: 3, view: 3, brief: { ...brief, total: 12, count: 1 }, parts: [part], mats }), { brief: BRIEF, part: PART1, mats: drawn });
+  for (let i = 0; i < 3; i++) await page.locator('#sbStage button', { hasText: '이 그림 그대로 쓰기' }).first().click();
+  await page.click('#sbGo');
+  await page.locator('#sbStage button', { hasText: '프롬프트 쓰기 (1편)' }).click();
+  await expect(page.locator('#sbStage .sb-prompt[data-part="1"]')).toBeVisible();
+  const text = await page.evaluate(() => window.__sbTest.get().prompts[1].text);   // 이 시험의 글은 중국어로 쓴다
+  expect(text).toContain('顺子：@图片1，参考其面部、发型、服装和体型，不参考设定图的姿势和纯色背景。');
+  expect(text).toContain('：@图片2，参考其形状、大小、颜色、材质和标记，不参考设定图的姿势和纯色背景。');
+  expect(text).toContain('：@图片3，参考其空间布局、建筑、材质和光线，不参考画面里的人物和文字。');
+  expect(text).not.toContain('只参考外貌');
 });
