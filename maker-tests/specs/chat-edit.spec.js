@@ -162,6 +162,64 @@ for (const [name, wrap] of [['줄바꿈·탭을 날것으로 넣은 답', s => s
   });
 }
 
+/* 실사용(2026-12-18, 자유대화): 생각 모드의 긴 답이 깨진 채 왔다 — 맨 끝 닫는 괄호 하나가 없거나, 앞의 reply 가 통째로 없었다.
+   메이커가 받은 글을 그대로 띄워 날 JSON 이 세 번 말풍선에 떴다. 고친 뒤: 빠진 괄호는 채워 읽고, 그래도 못 읽으면 한 번 더 묻고,
+   또 깨졌으면 reply 글만 건지고, 그것도 없으면 실패를 알린다 — 어떤 경우에도 날 JSON 은 보이지 않는다 */
+async function chatAnswers(page, contents) {
+  await openMaker(page);
+  let n = 0;
+  await page.route('https://api.deepseek.com/**', route => {
+    const content = contents[Math.min(n, contents.length - 1)]; n++;
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content } }] }) });
+  });
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.fill('#aiChatInput', '15초 사주 광고');
+  await page.click('#aiChatSendBtn');
+  return () => n;
+}
+const GOOD = JSON.stringify({ reply: '쇼츠 세로 20초로 다시 짰습니다', suggestions: ['좋아요'], plan: PLAN });
+const NO_END = GOOD.slice(0, -1);   // 맨 끝 } 하나 빠짐
+const NO_FRONT = GOOD.slice(GOOD.indexOf('['));   // {"reply":…,"suggestions": 까지 빠짐
+test('대화: 맨 끝 닫는 괄호가 빠진 답도 채워 읽는다 (다시 묻지 않는다)', async ({ page }) => {
+  expect(() => JSON.parse(NO_END)).toThrow();
+  const calls = await chatAnswers(page, [NO_END]);
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').plan || {}).scene)).toBe('저녁 카페');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#aiChatLog .ai-msg.assistant').last()).toHaveText(/쇼츠 세로 20초로 다시 짰습니다/);
+  await expect(page.locator('#aiChatLog')).not.toContainText('"reply"');
+  expect(calls()).toBe(1);
+  expect(await page.evaluate(() => [
+    parseAIJson('{"a":{"b":[1,2]}').value,
+    parseAIJson('{"a":"끝이 잘린 글').value,   // 글 도중에 끊긴 답은 채우지 않는다 (내용이 빠졌다)
+    parseAIJson('["x"],"plan":{}}').value,   // 앞이 빠진 답은 고쳐 읽지 않는다
+  ])).toEqual([{ a: { b: [1, 2] } }, null, null]);
+});
+test('대화: 앞(reply)이 빠진 답은 띄우지 않고 한 번 더 물어 제대로 된 답을 보여 준다', async ({ page }) => {
+  const calls = await chatAnswers(page, [NO_FRONT, GOOD]);
+  await expect(page.locator('#aiChatLog')).toContainText('쇼츠 세로 20초로 다시 짰습니다');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#aiChatLog')).not.toContainText('"plan"');
+  await expect(page.locator('#aiChatLog')).not.toContainText('좋아요"');
+  expect(calls()).toBe(2);
+});
+test('대화: 다시 물어도 깨졌으면 reply 글만 건져 보여 준다', async ({ page }) => {
+  const broken = '{"reply":"건진 답\\n둘째 줄","suggestions":["a"],"plan":{"scene":"x" "cuts":[]}}';   // 가운데가 어긋남
+  const calls = await chatAnswers(page, [NO_FRONT, broken]);
+  await expect(page.locator('#aiChatLog')).toContainText('건진 답');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#aiChatLog')).not.toContainText('"reply"');
+  await expect(page.locator('#aiChatLog')).not.toContainText('"plan"');
+  expect(calls()).toBe(2);
+});
+test('대화: 두 번 다 reply 가 없는 깨진 답이면 날 JSON 대신 실패를 알리고 보낸 글을 되돌린다', async ({ page }) => {
+  const calls = await chatAnswers(page, [NO_FRONT]);
+  await expect.poll(() => page.inputValue('#aiChatInput')).toBe('15초 사주 광고');
+  await expect(page.locator('#aiStatus')).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('#aiStatus')).toContainText('AI 답이 깨져서');
+  await expect(page.locator('#aiChatLog')).not.toContainText('"plan"');
+  expect(calls()).toBe(2);
+});
+
 /* 버그(실제 사용자 대화): 「아직 N가지가 정해지지 않았습니다」가 10번 넘게 되풀이되며 마무리가 막혔다.
    · 기획 도우미가 답 받은 항목을 미정 목록에서 지우지 않았고
    · "어울리게 채워서 만들어줘"를 글로 치면 강제 마무리가 아니라 대화로 갔다 */

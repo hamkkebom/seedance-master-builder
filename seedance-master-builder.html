@@ -4613,8 +4613,14 @@ function repairAIJson(content) {
   const fence = text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
   if (fence) text = fence[1];
   let out = '', inString = false, escaped = false;
+  const open = [];   // 따옴표 밖에서 연 괄호 — 끝에서 빠진 닫는 괄호를 채운다
   for (const ch of text) {
-    if (!inString) { if (ch === '"') inString = true; out += ch; continue; }
+    if (!inString) {
+      if (ch === '"') inString = true;
+      else if (ch === '{' || ch === '[') open.push(ch === '{' ? '}' : ']');
+      else if ((ch === '}' || ch === ']') && open[open.length - 1] === ch) open.pop();
+      out += ch; continue;
+    }
     if (escaped) { escaped = false; out += ch; continue; }
     if (ch === '\\') { escaped = true; out += ch; continue; }
     if (ch === '"') { inString = false; out += ch; continue; }
@@ -4622,7 +4628,19 @@ function repairAIJson(content) {
     if (code >= 0x20) { out += ch; continue; }
     out += ch === '\n' ? '\\n' : ch === '\r' ? '\\r' : ch === '\t' ? '\\t' : '\\u' + code.toString(16).padStart(4, '0');
   }
+  /* 실사용(2026-12-18, 자유대화): 생각 모드의 긴 답이 맨 끝 닫는 괄호 하나 없이 왔다 → 날 JSON 이 말풍선에 떴다.
+     값을 다 쓰고 닫는 괄호만 모자란 답(끝 글자가 } 나 ])만 채운다. 글·값 도중에 끊긴 답은 내용이 빠졌으니 채우지 않고 다시 묻게 둔다 */
+  if (!inString && open.length && /[}\]]\s*$/.test(out)) out += open.reverse().join('');
   return out;
+}
+
+/* JSON 처럼 보이는데 읽지 못한 답은 말풍선에 그대로 띄우지 않는다 (2026-12-18 실사용: 날 JSON 이 세 번 떴다) */
+function aiLooksJson(content) { return /^\s*[[{]|"reply"\s*:/.test(String(content == null ? '' : content)); }
+/* 다시 물어도 깨진 답에서 사용자에게 보일 글(reply)만 건진다. 없으면 빈 글 */
+function aiReplyOnly(content) {
+  const found = String(content == null ? '' : content).match(/"reply"\s*:\s*"((?:[^"\\]|\\[\s\S])*)"/);
+  if (!found) return '';
+  try { const text = JSON.parse(repairAIJson(`"${found[1]}"`)); return typeof text === 'string' ? text : ''; } catch (error) { return ''; }
 }
 
 function parseAIJson(content) {
@@ -11050,11 +11068,12 @@ async function sendChatMessage(presetText) {
       }
       const parsed = parseAIJson(content);
       payload = isPlainObject(parsed.value) ? parsed.value : null;
-      /* JSON이 아니면 받은 글을 그대로 답으로 보여 주고 기획 카드는 유지한다 */
-      reply = payload ? planText(payload.reply) : content;
+      /* JSON 이 아닌 평범한 글은 그대로 답으로 보여 준다. JSON 처럼 보이는데 못 읽었으면 한 번 더 묻는다 */
+      reply = payload ? planText(payload.reply) : aiLooksJson(content) ? '' : content;
       if (reply) break;
       if (!last) { setAIStatus('loading', '답 형식이 어긋나 한 번 더 묻고 있습니다...'); continue; }
-      throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
+      if (!payload && (reply = planText(aiReplyOnly(content)))) break;   // 다시 물어도 깨졌으면 글만 건진다
+      throw new Error('AI 답이 깨져서 받지 못했어요. 다시 보내 보세요.');
     }
     const suggestions = payload && Array.isArray(payload.suggestions)
       ? payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 4)
@@ -12931,10 +12950,11 @@ async function upSend(presetText) {
       }
       const parsed = parseAIJson(content);
       payload = isPlainObject(parsed.value) ? parsed.value : null;
-      reply = payload ? planText(payload.reply) : content;
+      reply = payload ? planText(payload.reply) : aiLooksJson(content) ? '' : content;
       if (reply) break;
       if (!last) { upStatus('loading', '답 형식이 어긋나 한 번 더 묻고 있습니다...'); continue; }
-      throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
+      if (!payload && (reply = planText(aiReplyOnly(content)))) break;   // 다시 물어도 깨졌으면 글만 건진다
+      throw new Error('AI 답이 깨져서 받지 못했어요. 다시 보내 보세요.');
     }
     if (gen !== upGen) return;   // 기다리는 사이 비웠다(로그아웃·새로 시작) — 이 답은 버린다
     const suggestions = payload && Array.isArray(payload.suggestions)
