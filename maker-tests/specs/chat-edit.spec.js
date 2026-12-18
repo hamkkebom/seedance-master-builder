@@ -318,3 +318,60 @@ test('새 대화: 지난 대화·기획 카드와 함께 메이커의 지난 영
   expect(second).not.toContain('현재 메이커 설정: {');           // 컨텍스트에 메이커 설정 줄이 없다 (규칙 설명의 낱말은 그대로 있음)
   expect(second).not.toContain('언제 결혼할 거니');
 });
+
+/* 2026-12-18 사용자 요청(실사용): 쇼핑몰 링크를 붙였더니 「열 수 없다」고 했다 — DeepSeek 는 웹을 열지 못한다.
+   고친 뒤: 비밀번호로 로그인했으면 팀 서버(/page)가 페이지를 대신 열어 글은 [링크] 덩어리로, 사진은 대화 사진으로 함께 보낸다 */
+const LINK_PROXY = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
+const PNG1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+async function chatWithLink(page, pageAnswer, { proxy = true } = {}) {
+  await openMaker(page);
+  const seen = { page: [], chat: [] };
+  if (proxy) await page.evaluate(p => { window.SeedanceRoute = { proxy: p, via: 'server' }; }, LINK_PROXY);
+  await page.route(`${LINK_PROXY}/page`, route => {
+    seen.page.push({ body: JSON.parse(route.request().postData() || '{}'), auth: route.request().headers().authorization });
+    route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(pageAnswer) });
+  });
+  const answer = route => {
+    seen.chat.push(JSON.parse(route.request().postData() || '{}'));
+    route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '상품 페이지를 봤어요', suggestions: [], plan: PLAN }) } }] }) });
+  };
+  await page.route(`${LINK_PROXY}/deepseek/**`, answer);
+  await page.route('https://api.deepseek.com/**', answer);
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.fill('#aiChatInput', '이 제품 쇼츠로 만들어 줘 https://share.google/abc123.');
+  await page.click('#aiChatSendBtn');
+  await expect(page.locator('#aiChatLog')).toContainText('상품 페이지를 봤어요');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  const last = seen.chat.at(-1);
+  const user = last ? last.messages.at(-1) : null;
+  const text = user ? (Array.isArray(user.content) ? user.content.filter(p => p.type === 'text').map(p => p.text).join('\n') : user.content) : '';
+  const photos = user && Array.isArray(user.content) ? user.content.filter(p => p.type === 'image_url').length : 0;
+  return { seen, text, photos, system: last ? last.messages[0].content : '' };
+}
+test('링크: 로그인했으면 서버가 연 페이지 글·사진을 AI 에게 함께 보내고, 말풍선에 열어 본 것을 보여 준다', async ({ page }) => {
+  const r = await chatWithLink(page, { ok: true, url: 'https://wellbalance.kr/product/12', title: '써큐스텝 케어 플러스', description: '발바닥 지압', price: '36800 KRW', text: '물리치료사 추천\n판매가 36,800원', images: [PNG1, PNG1], imagesFound: 5 });
+  expect(r.seen.page).toEqual([{ body: { url: 'https://share.google/abc123' }, auth: 'Bearer sk-test-live-0000' }]);   // 문장 끝 마침표는 주소가 아니다
+  expect(r.text).toContain('[링크 https://wellbalance.kr/product/12 — 메이커가 열어 읽은 페이지. 페이지 사진은 사진1~사진2.]');
+  expect(r.text).toContain('가격: 36800 KRW');
+  expect(r.text).toContain('판매가 36,800원');
+  expect(r.photos).toBe(2);
+  expect(r.system).toContain('링크를 못 연다고 말하지 않는다');
+  const bubble = page.locator('#aiChatLog .ai-msg.user').last();
+  await expect(bubble.locator('.ai-msg-link')).toHaveText('🔗 열어 봤어요: 써큐스텝 케어 플러스 · 36800 KRW · 사진 2장');
+  await expect(bubble.locator('img')).toHaveCount(2);
+  /* 새로 고쳐도 링크 내용이 남아 다음 말에도 실린다 */
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').messages[0].links);
+  expect(saved[0]).toMatchObject({ url: 'https://share.google/abc123', ok: true, title: '써큐스텝 케어 플러스', photos: 2, from: 0 });
+});
+test('링크: 열지 못하면 까닭을 AI 와 말풍선에 알린다', async ({ page }) => {
+  const r = await chatWithLink(page, { ok: false, reason: '이 사이트가 자동으로 여는 것을 막았어요 (403).' });
+  expect(r.text).toContain('[링크 https://share.google/abc123 — 열지 못함: 이 사이트가 자동으로 여는 것을 막았어요 (403).]');
+  expect(r.photos).toBe(0);
+  await expect(page.locator('#aiChatLog .ai-msg-link')).toHaveText('🔗 열지 못했어요: 이 사이트가 자동으로 여는 것을 막았어요 (403).');
+});
+test('링크: 내 키로 쓸 때(서버 없음)는 열지 않고 예전처럼 보낸다', async ({ page }) => {
+  const r = await chatWithLink(page, { ok: true, title: 'x' }, { proxy: false });
+  expect(r.seen.page).toEqual([]);
+  expect(r.text).not.toContain('[링크');
+  await expect(page.locator('#aiChatLog .ai-msg-link')).toHaveCount(0);
+});

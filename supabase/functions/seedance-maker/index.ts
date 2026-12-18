@@ -34,6 +34,7 @@
 //   GET  /suno/lyrics-time?id=<taskId>&audio=<곡 id> → { words: [{ w, s, e }], cer } (수노 가사 시간 — 노래 영상 컷 맞추기)
 //   POST /suno/callback?seat=&sig=   수노가 완성 알림을 보내는 곳 — 서명이 맞으면 그 자리에 작업 번호만 채운다 (만들기 답을 못 받았을 때 대비).
 //                                    곡 상태는 메이커가 /suno/task 로 직접 본다
+//   POST /page                       (Authorization: Bearer <통행증>) { url } → 웹 페이지의 글·사진 (page.ts — 대화에 붙인 링크 열기)
 //   POST /convo/log                  (Authorization: Bearer <통행증>) AI 대화 기록 하나를 남긴다 (같은 session 이면 새 내용으로 바꾼다)
 //   GET  /convo/export               (Authorization: Bearer <관리자 비밀번호>) 대화 기록 보기 — convo.ts 와 tools/convo-viewer.html
 //   GET  /convo/summary              (Authorization: Bearer <관리자 비밀번호>) 누가 어느 탭에서 무엇을 했나 (사람 × 탭)
@@ -42,6 +43,7 @@ import { makeConvo } from './convo.ts';
 import { makeUsers, maySpend, type MakerUser } from './users.ts';
 import { slowJson } from './slow.ts';
 import { MAX_BODY, rewrite } from './bigbody.ts';
+import { readPage } from './page.ts';
 
 const SESSION_HOURS = 12;
 const LOCK_WINDOW_MIN = 15;
@@ -676,6 +678,15 @@ Deno.serve(async (req) => {
       if (rest === 'list' && req.method === 'GET') return await sunoList(req, pass.user);
       if (rest === 'lyrics-time' && req.method === 'GET') return await sunoLyricsTime(req, url);
       return json(req, 404, { error: { message: '허용되지 않은 수노 경로입니다.' } });
+    }
+    // 링크 열기 — DeepSeek 는 웹을 열지 못하고 브라우저는 다른 사이트를 읽지 못해서 서버가 대신 연다 (page.ts)
+    if (path === 'page' && req.method === 'POST') {
+      const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+      if (!(await tokenValid(bearer))) return json(req, 401, { error: { message: '로그인이 만료되었습니다. 메이커에서 다시 로그인하세요.' } });
+      let target = '';
+      try { target = String((await req.json())?.url || ''); } catch { /* 아래에서 막는다 */ }
+      if (!target || target.length > 4000) return json(req, 400, { error: { message: '열 주소가 없어요.' } });
+      return json(req, 200, await readPage(target), { 'Cache-Control': 'no-store' });
     }
     if (path.startsWith('convo/')) return await convo.route(req, path.slice('convo/'.length), url);
     return json(req, 404, { error: '없는 경로입니다.' });
