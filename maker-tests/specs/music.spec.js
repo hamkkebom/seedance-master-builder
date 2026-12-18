@@ -2345,7 +2345,7 @@ test('음악 탭: 올린 노래에도 「🎞 이 노래로 영상 기획」이 
 
 test('음악 탭: 있는 곡을 그대로 쓰겠다고 하면 새 음악을 짓지 않고 그 곡의 영상 기획을 연다 · 목록에 없는 이름이면 열지 않고 알린다', async ({ page }) => {
   const st = await setup(page, { replies: [
-    { reply: '올려 주신 「우리 노래」 그대로 영상 기획 화면을 열게요.', suggestions: [], useSong: '우리 노래', brief: BGM },
+    { reply: '올려 주신 「우리 노래」 그대로 영상 기획 화면을 열게요.', suggestions: [], useSong: '「우리 노래.wav」', brief: BGM },
     { reply: '그 곡으로 열게요.', suggestions: [], useSong: '없는 노래' }
   ] });
   await page.click('#aiTabMusic');
@@ -2354,7 +2354,7 @@ test('음악 탭: 있는 곡을 그대로 쓰겠다고 하면 새 음악을 짓�
   await say(page, st, '올린 노래 그대로 영상 기획해 줘', 1);
   const sent = st.chats[0].messages.map(m => String(m.content)).join('\n');
   expect(sent).toContain('[있는 곡 그대로 쓰기]');
-  expect(sent).toContain('그대로 쓸 수 있는 곡(왼쪽 목록 · 올린 파일): 「우리 노래」');
+  expect(sent).toContain('그대로 쓸 수 있는 곡(왼쪽 목록 · 올린 파일): 「우리 노래 (올린 파일)」');
   await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
   await expect(page.locator('#mvTitle')).toContainText('우리 노래');
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(0);   // 새 음악 카드를 만들지 않았다
@@ -2364,4 +2364,25 @@ test('음악 탭: 있는 곡을 그대로 쓰겠다고 하면 새 음악을 짓�
   await say(page, st, '아까 그 노래로', 2);
   await expect(page.locator('#muChatLog')).toContainText('그 곡을 목록에서 찾지 못했어요');
   expect(await page.locator('#aiPanelMusic').getAttribute('data-view')).toBeNull();
+});
+
+test('음악 탭: 이름이 같은 곡은 (2)로 갈라 보이고, 어느 것인지 모르면 열지 않으며, 올린 곡을 빼면 그 곡만 빠진다', async ({ page }) => {
+  const st = await setup(page, { replies: [{ reply: '그 곡으로 열게요.', suggestions: [], useSong: '우리 노래' }, { reply: '열게요.', suggestions: [], useSong: '우리 노래 (올린 파일)' }] });
+  await page.click('#aiTabMusic');
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(page.locator('#muUpList .mu-to-video')).toHaveCount(1);
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(30) });
+  await expect(page.locator('#muUpList .mu-to-video')).toHaveCount(2);
+  const line = n => st.chats[n].messages.map(m => String(m.content)).join('\n').split('\n').find(row => row.startsWith('그대로 쓸 수 있는 곡'));
+  await say(page, st, '우리 노래로 영상 기획', 1);
+  expect(line(0)).toContain('「우리 노래 (올린 파일)」, 「우리 노래 (올린 파일) (2)」');
+  await expect(page.locator('#muChatLog')).toContainText('그 곡을 목록에서 찾지 못했어요');   // 둘 중 어느 것인지 모른다
+  expect(await page.locator('#aiPanelMusic').getAttribute('data-view')).toBeNull();
+  await page.locator('#muUpList .mu-up-drop').first().click();
+  await expect(page.locator('#muUpList .mu-to-video')).toHaveCount(1);
+  expect(await page.evaluate(() => window.SeedanceOwnSongs.size)).toBe(1);
+  await say(page, st, '남은 그 노래로', 2);
+  expect(line(1)).toContain('): 「우리 노래 (올린 파일)」');
+  expect(line(1)).not.toContain('(2)');
+  await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
 });
