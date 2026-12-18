@@ -85,7 +85,7 @@
 </form>
 <div id="state">관리자 비밀번호를 넣고 「불러오기」를 누르세요.</div>
 <section id="who" hidden>
-  <h2>누가 어느 탭에서 무엇을 했나 <button id="whoAll" type="button" hidden>모든 사람 보기</button></h2>
+  <h2>누가 어느 탭에서 무엇을 했나<span class="sub" id="whoRange"></span> <button id="whoAll" type="button" hidden>모든 사람 보기</button></h2>
   <table id="whoTable"><thead><tr><th>사람</th><th>탭</th><th>대화</th><th>말</th><th>만든 것</th><th>마지막</th></tr></thead><tbody></tbody></table>
   <div class="sub">사람 이름을 누르면 아래에 그 사람의 대화만 보여요.</div>
 </section>
@@ -135,20 +135,27 @@
       if (!more) { picked = null; $('detail').textContent = ''; $('detail').append(el('div', 'empty', items.length ? '왼쪽에서 대화를 고르세요.' : '조건에 맞는 기록이 없어요.')); }
     } catch (error) {
       say(String(error && error.message || error), true);
+      if (!more) { whoSeq++; $('who').hidden = true; }
     } finally {
       busy = false; $('go').disabled = false; $('dl').disabled = !items.length;
     }
   }
 
   /* 누가 어느 탭에서 무엇을 했나 — 못 불러와도 아래 목록은 그대로 */
+  let whoSeq = 0;
   async function loadWho(base, pw) {
+    const seq = ++whoSeq;   // 늦게 온 옛 답이 새 표를 덮지 않게
     try {
       const q = new URLSearchParams();
       if ($('from').value) q.set('from', $('from').value);
       if ($('to').value) q.set('to', $('to').value);
       const res = await fetch(`${base}/convo/summary?${q}`, { headers: { Authorization: `Bearer ${pw}` }, cache: 'no-store' });
+      if (seq !== whoSeq) return;
       if (!res.ok) { $('who').hidden = true; return; }
-      const people = (await res.json()).people || [];
+      const answer = await res.json();
+      if (seq !== whoSeq) return;
+      const people = answer.people || [];
+      $('whoRange').textContent = answer.from && !$('from').value && !$('to').value ? ` (${answer.from}부터 — 더 예전 것은 시작일을 넣어 주세요)` : '';
       const body = $('whoTable').querySelector('tbody');
       body.textContent = '';
       people.forEach(p => {
@@ -159,7 +166,7 @@
           if (i === 0) {
             const pick = el('button', '', label);
             pick.type = 'button';
-            pick.addEventListener('click', () => { only = p.userId != null ? { user: p.userId, label } : { browser: p.browser, label }; $('whoAll').hidden = false; fetchPage(false); });
+            pick.addEventListener('click', () => { if (busy) return; only = p.userId != null ? { user: p.userId, label } : { browser: p.browser, label }; $('whoAll').hidden = false; fetchPage(false); });
             name.append(pick, el('div', 'sub', `대화 ${p.convos} · 말 ${p.turns}`));
           }
           const made = Object.keys(t.made || {}).map(type => `${EVENT_KO[type] || type} ${t.made[type]}번`).join(', ');
@@ -168,7 +175,7 @@
         });
       });
       $('who').hidden = !people.length;
-    } catch (e) { $('who').hidden = true; }
+    } catch (e) { if (seq === whoSeq) $('who').hidden = true; }
   }
 
   function renderList() {
@@ -225,8 +232,8 @@
     d.append(el('h2', '', '최종 결과'), jsonBlock('최종 결과 (마지막 프롬프트·기획)', data.final, true), jsonBlock('선택값', data.choices));
   }
 
-  $('f').addEventListener('submit', event => { event.preventDefault(); only = null; $('whoAll').hidden = true; fetchPage(false); });
-  $('whoAll').addEventListener('click', () => { only = null; $('whoAll').hidden = true; fetchPage(false); });
+  $('f').addEventListener('submit', event => { event.preventDefault(); if (busy) return; only = null; $('whoAll').hidden = true; fetchPage(false); });
+  $('whoAll').addEventListener('click', () => { if (busy) return; only = null; $('whoAll').hidden = true; fetchPage(false); });
   $('dl').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');

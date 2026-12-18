@@ -17970,9 +17970,14 @@ function muAddUpload(file) {
   if (!type) { showToast('mp3·wav·m4a·aac·ogg·flac 소리 파일만 올릴 수 있어요. 영상이면 소리만 뽑아 올려 주세요.', true); return; }
   if (file.size > MU_UP_PLAN_MAX) { showToast('파일이 너무 커요 (80MB까지). mp3 로 바꿔서 올려 주세요.', true); return; }
   const own = muOwnId(file);
+  const twin = muUps.find(other => other.own === own);
+  if (twin) {   // 같은 파일은 한 번만 — 이미 있는 곡의 파일을 바꿔치지 않는다 (미리 듣기와 영상에 붙는 노래가 달라지지 않게)
+    if ((twin.file.lastModified || 0) !== (file.lastModified || 0)) showToast(`「${twin.name}」은 이미 올린 노래 칸에 있어요. 다른 노래라면 파일 이름을 바꿔서 올려 주세요.`);
+    return;
+  }
   muOwnSongs.set(own, file);
-  try { window.dispatchEvent(new CustomEvent('seedance:own-song', { detail: { id: own } })); } catch (e) { /* 알림은 덤 */ }   // 그 곡의 영상 기획이 열려 있으면 파일을 다시 잇는다 (새로 고친 뒤)
-  if (muUps.some(other => other.own === own)) return;   // 같은 파일은 한 번만
+  /* 그 곡의 영상 기획이 열려 있으면 파일을 다시 잇는다 (새로 고친 뒤). 예전 판이 만든 곡 번호(수정 시각 포함)로 저장된 기획도 잇는다 */
+  try { window.dispatchEvent(new CustomEvent('seedance:own-song', { detail: { id: own, file, size: file.size } })); } catch (e) { /* 알림은 덤 */ }
   const item = { id: `u${++muUpSeq}`, own, file, name: String(file.name || '노래').replace(/\.[A-Za-z0-9]{2,5}$/, '').slice(0, MU_LIMITS.title) || '노래', url: URL.createObjectURL(file), duration: 0, kind: 'song', style: '', type, up: null, upAt: 0, note: '길이를 읽는 중이에요…' };
   muUps.push(item);
   muRenderUps();
@@ -18352,9 +18357,10 @@ const MU_MAKE_WORDS = /만들|생성|다시\s*만들|ㄱㄱ|고고|가자|시작
 const MU_NO_MAKE_RE = /만들기\s*전|만들지\s*(?:마|말)|아직/;
 const MU_YES_RE = /^(?:네|넵|넹|예|응|웅|좋아|좋아요|좋습니다|ㅇㅋ|ㅇㅇ|해\s*줘|해\s*주세요|부탁해요?|부탁드려요)[.!~\s]*$/;
 /* 영상을 만들거나 기획하자는 말, 올린·붙인·왼쪽 곡을 쓰자는 말은 새 음악을 만들라는 말이 아니다 — 「그대로」「진행」이 들어 있어도 말로는 만들지 않고 단추만 보인다 (AI 가 한 번 헷갈려도 수노 2곡이 나가지 않게) */
-const MU_VIDEO_TALK_RE = /영상\s*(?:을|를|도|부터)?\s*(?:기획|만들|제작|생성|뽑|짜)|영상\s*기획|뮤비|뮤직\s*비디오/;
-const MU_OWN_SONG_RE = /(?:올린|올려\s*둔|붙인|첨부한?|왼쪽|목록)(?:\s*(?:의|에\s*있는))?\s*(?:노래|곡|음악|파일|mp3)/i;
-const muWantsMake = text => !MU_NO_MAKE_RE.test(text) && !MU_VIDEO_TALK_RE.test(text) && !MU_OWN_SONG_RE.test(text) && (MU_MAKE_WORDS.test(text) || MU_YES_RE.test(String(text).trim()));
+const MU_VIDEO_TALK_RE = /영상\s*(?:을|를|도|부터|으로|로)?\s*(?:기획|만들|생성|뽑|짜|진행|가자|시작)|(?:뮤비|뮤직\s*비디오|\bMV\b)\s*(?:를|을|도|로)?\s*(?:기획|만들|생성|뽑|짜|진행|가자|시작)/i;
+const MU_OWN_SONG_RE = /(?:올린|올려\s*둔|업로드한?|붙인|첨부한?|왼쪽|목록)(?:\s*(?:의|에\s*있는))?\s*(?:노래|곡|음악|파일|걸|거|것|mp3|wav|m4a)|(?:노래|곡|음악|파일)\s*(?:을|를)?\s*그대로\s*(?:쓸|써|쓰)/i;
+const MU_NEW_SONG_RE = /느낌|비슷|다르게|참고|새\s*(?:곡|노래|음악)|새로|깔\s|쓸\s*(?:음악|노래|곡|bgm|배경)|용\s*(?:음악|노래|곡|bgm|배경)/i;   // 새 음악을 지어 달라는 말 — 위의 두 말이 섞여 있어도 만들기 말로 친다
+const muWantsMake = text => !MU_NO_MAKE_RE.test(text) && (MU_NEW_SONG_RE.test(text) || (!MU_VIDEO_TALK_RE.test(text) && !MU_OWN_SONG_RE.test(text))) && (MU_MAKE_WORDS.test(text) || MU_YES_RE.test(String(text).trim()));
 const MU_RULES = [
   '너는 짧은 영상에 쓸 음악을 함께 만드는 음악감독이다(화면 이름은 음악 도우미). 사용자는 개발자가 아닌 한국 사람이고 휴대폰으로도 쓴다. 한국어로, 짧고 친절한 해요체로, 어려운 말 없이 답한다. reply는 마크다운 없는 일반 텍스트로 짧게.',
   '만들 수 있는 것은 두 가지다: "bgm" = 영상 배경음악(가사·목소리 없는 연주곡), "song" = 가사 있는 노래. 음악은 수노(Suno) 최신 모델 V6로 만들고, 한 번 만들면 2곡이 나온다.',
@@ -18864,6 +18870,8 @@ async function muSend(presetText) {
       /* 칩(고칠 점·감독 지적·다른 방향)은 카드까지만 — 만들기는 사용자 말이나 「이대로 만들기」로만.
          AI가 make 라고 해도 사용자 말에 만들라는 뜻이 없으면(「템포만 봐 줘」) 만들지 않고 단추만 보인다 (돈이 드는 일) */
       wantMake = payload.make === true && !unseen && !fromChip && muWantsMake(text);
+      /* AI 는 만든다고 했는데 말로는 만들지 않을 때 — 영상·있는 곡 이야기면 까닭을 한 줄 알린다 (아무 일도 없는 것처럼 보이지 않게) */
+      if (payload.make === true && !unseen && !fromChip && !wantMake && (MU_VIDEO_TALK_RE.test(text) || MU_OWN_SONG_RE.test(text))) reply += '\n\n(새 음악은 아직 만들지 않았어요 — 이 카드의 음악을 새로 만들려면 「🎵 이대로 만들기」를 눌러 주세요. 있는 곡으로 영상을 기획하려면 그 곡의 「🎞 영상 기획」 단추를 누르면 돼요.)';
       modelReady = payload.ready === true || payload.make === true;
     }
     /* 음악감독 검수: 첫 노래 카드·가사가 크게 바뀐 노래만. 만들라는 답에는 돌지 않는다 (카드를 보고 누르는 것이 유일한 멈춤) */
@@ -20100,7 +20108,7 @@ function openSong(info) {
   rail.dataset.mv = '1';
   $('mvRail').hidden = false;
   const audio = $('mvAudio');
-  if (audio.dataset.src !== info.url) { audio.dataset.src = info.url || ''; if (info.url) audio.src = info.url; else { audio.removeAttribute('src'); audio.load(); } }   // load(): 앞 곡의 길이가 남지 않게
+  if (audio.dataset.src !== info.url) { dropOwnUrl(); audio.dataset.src = info.url || ''; if (info.url) audio.src = info.url; else { audio.removeAttribute('src'); audio.load(); } }   // load(): 앞 곡의 길이가 남지 않게
   if (!info.url) hearOwnFile();   // 올린 노래: 파일이 이 화면에 있으면 미리 듣기를 다시 잇는다
   if (!window.SeedanceMV) { render(); return; }
   send('seedance:mv-open', info);
@@ -20109,6 +20117,7 @@ function openSong(info) {
 }
 function closeSong() {
   stopListen(); stopPreview();
+  if ($('mvAudio').dataset.mine === '1') { dropOwnUrl(); $('mvAudio').dataset.src = ''; $('mvAudio').removeAttribute('src'); try { $('mvAudio').load(); } catch (error) { /* 무시 */ } }   // 다시 이은 파일은 닫을 때 놓는다 (다음 사람에게 남지 않게)
   song = null;
   try { sessionStorage.removeItem(OPEN_KEY); } catch (error) { /* 무시 */ }
   delete panel.dataset.view;
@@ -20135,13 +20144,19 @@ window.addEventListener('seedance:logout', () => { if (song) closeSong(); });
    올린 노래 파일은 이 화면의 메모리에만 있다 — 새로 고치면 기획은 남고 파일만 사라진다.
    같은 파일을 음악 탭에 다시 올리거나(seedance:own-song), 여기서 바로 고르면 지금 연 곡에 붙는다 */
 const ownSongs = () => window.SeedanceOwnSongs || null;
+/* 이 화면이 만든 임시 주소만 버린다 — 음악 목록 카드가 쓰는 주소는 건드리지 않는다 */
+function dropOwnUrl() {
+  const audio = $('mvAudio');
+  try { if (audio.dataset.mine === '1' && /^blob:/.test(audio.dataset.src || '')) URL.revokeObjectURL(audio.dataset.src); } catch (error) { /* 이미 버린 주소 */ }
+  delete audio.dataset.mine; delete audio.dataset.own;
+}
 const ownMissing = () => !!song && /^up-/.test(songKey()) && !(ownSongs() && ownSongs().get(songKey()));
 function hearOwnFile() {
   const file = song && /^up-/.test(songKey()) && ownSongs() ? ownSongs().get(songKey()) : null;
   if (!file) return;
   const audio = $('mvAudio');
   if (song.url && audio.dataset.src === song.url && audio.dataset.own === songKey()) return;
-  try { if (/^blob:/.test(audio.dataset.src || '') && audio.dataset.mine === '1') URL.revokeObjectURL(audio.dataset.src); } catch (error) { /* 이미 버린 주소 */ }
+  dropOwnUrl();
   song.url = URL.createObjectURL(file);
   audio.dataset.src = song.url; audio.dataset.own = songKey(); audio.dataset.mine = '1';
   audio.src = song.url;
@@ -20156,7 +20171,9 @@ relink.addEventListener('click', () => relinkPick.click());
 relinkPick.addEventListener('change', () => {
   const file = relinkPick.files && relinkPick.files[0];
   relinkPick.value = '';
-  if (!file || !song || !/^up-/.test(songKey()) || !ownSongs()) return;
+  if (!file || !song || !/^up-/.test(songKey())) return;
+  if (!ownSongs()) { showToast('음악 탭을 불러오지 못해 파일을 이을 수 없어요. 페이지를 새로 고쳐 주세요.', true); return; }
+  if (!/^audio\//.test(file.type || '') && !/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name || '')) { showToast('mp3·wav·m4a·aac·ogg·flac 소리 파일을 골라 주세요.', true); return; }
   if (file.size > 80 * 1024 * 1024) { showToast('노래 파일은 80MB까지예요', true); return; }
   const firstSize = parseInt(songKey().split('-').pop(), 36);
   if (Number.isFinite(firstSize) && firstSize !== file.size && !confirm('처음 올린 파일과 크기가 달라요 — 다른 노래일 수 있어요. 그래도 이 파일로 이을까요? (기획한 가사·구간과 맞지 않을 수 있어요)')) return;
@@ -20166,8 +20183,12 @@ relinkPick.addEventListener('change', () => {
   showToast('노래 파일을 다시 이었어요 — 기획은 그대로예요.');
 });
 window.addEventListener('seedance:own-song', event => {
-  const id = event && event.detail && String(event.detail.id || '');
-  if (song && id && id === songKey()) { hearOwnFile(); render(); }
+  const d = (event && event.detail) || {};
+  const id = String(d.id || '');
+  if (!song || !id || !/^up-/.test(songKey())) return;
+  if (id === songKey()) { hearOwnFile(); render(); return; }
+  /* 예전 판의 곡 번호(수정 시각 포함)로 저장된 기획: 파일을 잃었고 크기가 같으면 같은 노래로 보고 잇는다 */
+  if (ownMissing() && ownSongs() && d.file instanceof Blob && parseInt(songKey().split('-').pop(), 36) === Number(d.size)) { ownSongs().set(songKey(), d.file); hearOwnFile(); render(); showToast('노래 파일을 다시 이었어요 — 기획은 그대로예요.'); }
 });
 
 /* ---------- 그리기 ---------- */

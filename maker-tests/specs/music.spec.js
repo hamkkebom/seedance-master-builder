@@ -2401,12 +2401,19 @@ test('음악 탭: 같은 노래를 다시 올리면(수정 시각이 달라도, 
 test('음악 탭: 25MB가 넘는 노래도 영상 기획에는 쓴다 (수노로 보내는 단추만 없다) · 80MB가 넘으면 알린다', async ({ page }) => {
   await setup(page);
   await page.click('#aiTabMusic');
-  /* 26MB · 약 68초 (96kHz 스테레오 16비트) */
-  const n = 26 * 1024 * 1024, big = Buffer.alloc(44 + n, 0);
-  big.write('RIFF', 0); big.writeUInt32LE(36 + n, 4); big.write('WAVEfmt ', 8); big.writeUInt32LE(16, 16);
-  big.writeUInt16LE(1, 20); big.writeUInt16LE(2, 22); big.writeUInt32LE(96000, 24); big.writeUInt32LE(384000, 28);
-  big.writeUInt16LE(4, 32); big.writeUInt16LE(16, 34); big.write('data', 36); big.writeUInt32LE(n, 40);
-  await page.setInputFiles('#muUpFile', { name: '큰 노래.wav', mimeType: 'audio/wav', buffer: big });
+  /* 26MB · 약 68초 (96kHz 스테레오 16비트) — 큰 파일을 시험 도구로 보내지 않고 페이지 안에서 만든다 */
+  await page.evaluate(() => {
+    const n = 26 * 1024 * 1024, bytes = new Uint8Array(44 + n), v = new DataView(bytes.buffer);
+    const put = (at, text) => { for (let i = 0; i < text.length; i++) bytes[at + i] = text.charCodeAt(i); };
+    put(0, 'RIFF'); v.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, 96000, true); v.setUint32(28, 384000, true);
+    v.setUint16(32, 4, true); v.setUint16(34, 16, true); put(36, 'data'); v.setUint32(40, n, true);
+    const box = new DataTransfer();
+    box.items.add(new File([bytes], '큰 노래.wav', { type: 'audio/wav' }));
+    const input = document.getElementById('muUpFile');
+    input.files = box.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   const card = page.locator('#muUpList .mu-up-item');
   await expect(card.locator('.mu-to-video')).toHaveCount(1);
   await expect(card).toContainText('25MB가 넘는 파일은 수노가 받지 않아요');
@@ -2423,11 +2430,25 @@ test('음악 탭: 영상을 만들자는 말·올린 곡을 쓰자는 말은 음
   ] });
   await page.click('#aiTabMusic');
   const words = await page.evaluate(() => ['올린 노래 그대로 영상 만들어 줘', '이 곡으로 영상 기획 진행해 줘', '왼쪽 노래 그대로 가자', '뮤비 만들어 줘', '첨부한 파일 그대로 진행',
-    '영상에 쓸 음악 이대로 만들어 줘', '이대로 만들어 줘', '그대로 진행해'].map(text => window.__muTest.muWantsMake(text)));
-  expect(words).toEqual([false, false, false, false, false, true, true, true]);
+    '이 노래로 영상 진행해 줘', '이 노래로 영상으로 만들어 줘', '업로드한 노래 그대로 가자', '올린 wav 그대로 진행', '올린걸로 진행', 'MV 만들어 줘', '이 곡 그대로 쓸게요 진행해',
+    '영상에 쓸 음악 이대로 만들어 줘', '이대로 만들어 줘', '그대로 진행해', '유튜브 영상 만들 때 깔 배경음악 이대로 만들어 줘', '영상 제작용 bgm 이대로 만들어 줘', '뮤비 느낌 노래로 이대로 만들어 줘', '올린 노래 느낌으로 새 곡 만들어 줘', '목록에 있는 노래랑 비슷하게 새로 만들어 줘', '왼쪽 곡이랑 다르게 다시 만들어 줘'].map(text => window.__muTest.muWantsMake(text)));
+  expect(words).toEqual([false, false, false, false, false, false, false, false, false, false, false, false, true, true, true, true, true, true, true, true, true]);
   page.on('dialog', dialog => dialog.accept());
   await say(page, st, '할머니 영상에 쓸 잔잔한 배경음악', 1);
   await say(page, st, '올린 노래 그대로 영상 만들어 줘', 2);
-  await page.waitForTimeout(300);
+  await expect(page.locator('#muChatLog')).toContainText('새 음악은 아직 만들지 않았어요');
   expect(st.generate).toHaveLength(0);
+});
+
+test('음악 탭: 이름과 크기가 같은 다른 노래를 올려도 먼저 올린 곡의 파일을 바꿔치지 않고 알린다', async ({ page }) => {
+  await setup(page);
+  await page.click('#aiTabMusic');
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(1);
+  const first = await page.evaluate(() => Array.from(window.SeedanceOwnSongs.values())[0].lastModified);
+  await page.waitForTimeout(30);
+  await page.setInputFiles('#muUpFile', { name: '우리 노래 (1).wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(page.locator('#toastMsg')).toContainText('이미 올린 노래 칸에 있어요');
+  await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(1);
+  expect(await page.evaluate(() => Array.from(window.SeedanceOwnSongs.values())[0].lastModified)).toBe(first);
 });

@@ -8,7 +8,8 @@
 //                        → { items: [{ id, session, browser, tab, ctx, startedAt, updatedAt, turns, data }], next }
 //
 // 지키는 것
-//   · 사람 이름을 받지 않는다. browser 는 브라우저마다 메이커가 만든 무작위 번호 (같은 사람의 대화끼리 묶는 데만 쓴다)
+//   · 사람 이름은 메이커에게서 받지 않는다 — 사람별 계정의 통행증에서 서버가 읽은 사람 번호만 남긴다 (2026-12-18). 내보내기·요약에는 그 사람의 이름이 붙는다
+//     browser 는 브라우저마다 메이커가 만든 무작위 번호 (계정이 없는 기록을 묶는 데 쓴다)
 //   · 비밀번호·키·통행증처럼 보이는 글자는 서버에서도 한 번 더 지운다 (메이커가 먼저 지우고 보낸다)
 //   · 사진·노래 파일은 받지 않는다 — 이름·크기·종류만. data: 주소(사진 데이터)는 글에서 지운다
 //   · 지우지 않는다 (보관 기간 없음 — 사용자 결정). 대신 하루 상한을 둔다 (통행증이 새어 쓰레기가 쌓이지 않게):
@@ -197,6 +198,7 @@ type Deps = {
 };
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
+const SUMMARY_DEFAULT_DAYS = 30;
 const noColumn = (e: unknown) => !!e && typeof e === 'object' && (e as any).code === '42703';   // 새 칸(user_id)이 아직 없다 — 마이그레이션 전
 const bearerOf = (req: Request) => (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
 
@@ -237,7 +239,8 @@ export function makeConvo(deps: Deps) {
               bytes = excluded.bytes, updated_at = now(), user_id = coalesce(excluded.user_id, maker.convo_logs.user_id)
           where maker.convo_logs.browser_id = excluded.browser_id`;
     } catch (e) {
-      if (!noColumn(e)) throw e;
+      // 23503: 사람을 확인한 직후에 그 사람이 지워졌다 — 드물지만 기록을 잃지 않게 사람 없이 남긴다
+      if (!noColumn(e) && !(e && typeof e === 'object' && (e as any).code === '23503')) throw e;
       // 새 칸이 아직 없으면 예전처럼 사람 없이 남긴다 — 기록을 잃지 않는다
       await sql`
         insert into maker.convo_logs (session_id, browser_id, tab, ctx, started_at, turns, data, bytes)
@@ -324,6 +327,8 @@ export function makeConvo(deps: Deps) {
     const denied = await admin(req);
     if (denied) return denied;
     const q = parseExportQuery(url);
+    // 날짜를 안 적으면 최근 30일만 — 만든 것 세기는 기록의 data 를 풀어 읽어서, 전체 기간을 매번 읽지 않는다
+    if (!q.from && !q.to) q.from = new Date(Date.now() + 9 * 3600_000 - SUMMARY_DEFAULT_DAYS * 86400_000).toISOString().slice(0, 10);
     const sql = db();
     let rows, made;
     try {
@@ -347,7 +352,7 @@ export function makeConvo(deps: Deps) {
       if (noColumn(e)) return json(req, 503, { error: { message: '데이터베이스에 새 칸(user_id)이 아직 없어요. 마이그레이션을 먼저 적용해 주세요.' } }, NO_STORE);
       throw e;
     }
-    return json(req, 200, { people: summarize(rows, made) }, NO_STORE);
+    return json(req, 200, { people: summarize(rows, made), from: q.from, to: q.to }, NO_STORE);
   }
 
   return {
