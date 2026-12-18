@@ -36,6 +36,7 @@
 //                                    곡 상태는 메이커가 /suno/task 로 직접 본다
 //   POST /convo/log                  (Authorization: Bearer <통행증>) AI 대화 기록 하나를 남긴다 (같은 session 이면 새 내용으로 바꾼다)
 //   GET  /convo/export               (Authorization: Bearer <관리자 비밀번호>) 대화 기록 보기 — convo.ts 와 tools/convo-viewer.html
+//   GET  /convo/summary              (Authorization: Bearer <관리자 비밀번호>) 누가 어느 탭에서 무엇을 했나 (사람 × 탭)
 import postgres from 'https://deno.land/x/postgresjs@v3.4.5/mod.js';
 import { makeConvo } from './convo.ts';
 import { makeUsers, maySpend, type MakerUser } from './users.ts';
@@ -586,7 +587,7 @@ async function sunoList(req: Request, user: MakerUser | null) {
   return json(req, 200, { items }, { 'Cache-Control': 'no-store' });
 }
 
-const convo = makeConvo({ db, json, tokenValid, env, sha256, sameBytes, clientId });
+const convo = makeConvo({ db, json, tokenValid, env, sha256, sameBytes, clientId, userOf: async (token: string | null) => (await users.passOf(token))?.user ?? null });
 const users = makeUsers({
   db, json, env, clientId, teamTokenExp,
   sign: async (text: string) => hex(new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(), enc.encode(text)))),

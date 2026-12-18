@@ -740,3 +740,23 @@ test('올린 노래로 만든 기획: 영상 창에 그 파일이 붙고, 파일
   await expect(page.locator('#hfConfirm')).toBeVisible();
   await expect(page.locator('#hfSongNote')).toContainText('「내 노래」');
 });
+
+test('올린 노래 다시 잇기: 새로 고쳐 파일을 잃은 곡은 「📁 이 곡 파일 다시 고르기」로 그 자리에서 잇고, 미리 듣기와 영상 만들기가 다시 된다', async ({ page }) => {
+  await openServerMaker(page);
+  await stubComposer(page);
+  await page.click('#aiTabMusic');
+  const wav = makeWav(80);
+  const id = `up-test-${wav.length.toString(36)}`;
+  await openSongPlan(page, { id, title: '내 노래', url: '', seconds: 80 });
+  await expect(page.locator('#mvLog')).toContainText('2편으로 나눠 짰어요');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.click('#mvFinalize');
+  await expect(page.locator('#mvRelink')).toBeVisible();
+  await page.setInputFiles('#mvRelinkFile', { name: '내 노래 (2).wav', mimeType: 'audio/wav', buffer: wav });
+  await expect(page.locator('#toastMsg')).toContainText('노래 파일을 다시 이었어요');
+  await expect(page.locator('#mvRelink')).toBeHidden();
+  expect(await page.evaluate(() => /^blob:/.test(document.getElementById('mvAudio').src))).toBe(true);
+  await page.click('#mvMake');
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+  await expect(page.locator('#hfSongNote')).toContainText('「내 노래」');
+});

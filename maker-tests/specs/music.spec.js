@@ -2381,3 +2381,53 @@ test('음악 탭: 이름이 같은 곡은 (2)로 갈라 보이고, 어느 것인
   expect(line(1)).not.toContain('(2)');
   await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
 });
+
+/* 2026-12-18 점검: 올린 노래 다시 잇기 · 기획용 크기 · 만들기 말 */
+test('음악 탭: 같은 노래를 다시 올리면(수정 시각이 달라도, 이름 뒤 (1)이 붙어도) 같은 곡 번호라 기획과 이어진다', async ({ page }) => {
+  await setup(page);
+  await page.click('#aiTabMusic');
+  const key = () => page.evaluate(() => Array.from(window.SeedanceOwnSongs.keys()).join(','));
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(1);
+  const first = await key();
+  await page.locator('#muUpList .mu-up-drop').first().click();
+  await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(0);
+  await page.waitForTimeout(30);
+  await page.setInputFiles('#muUpFile', { name: '우리 노래 (1).wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(1);
+  expect(await key()).toBe(first);
+});
+
+test('음악 탭: 25MB가 넘는 노래도 영상 기획에는 쓴다 (수노로 보내는 단추만 없다) · 80MB가 넘으면 알린다', async ({ page }) => {
+  await setup(page);
+  await page.click('#aiTabMusic');
+  /* 26MB · 약 68초 (96kHz 스테레오 16비트) */
+  const n = 26 * 1024 * 1024, big = Buffer.alloc(44 + n, 0);
+  big.write('RIFF', 0); big.writeUInt32LE(36 + n, 4); big.write('WAVEfmt ', 8); big.writeUInt32LE(16, 16);
+  big.writeUInt16LE(1, 20); big.writeUInt16LE(2, 22); big.writeUInt32LE(96000, 24); big.writeUInt32LE(384000, 28);
+  big.writeUInt16LE(4, 32); big.writeUInt16LE(16, 34); big.write('data', 36); big.writeUInt32LE(n, 40);
+  await page.setInputFiles('#muUpFile', { name: '큰 노래.wav', mimeType: 'audio/wav', buffer: big });
+  const card = page.locator('#muUpList .mu-up-item');
+  await expect(card.locator('.mu-to-video')).toHaveCount(1);
+  await expect(card).toContainText('25MB가 넘는 파일은 수노가 받지 않아요');
+  await expect(card).toContainText('영상 기획에는 쓸 수 있어요');
+  await card.locator('.mu-to-video').click();
+  await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
+  await expect(page.locator('#mvTitle')).toContainText('큰 노래');
+});
+
+test('음악 탭: 영상을 만들자는 말·올린 곡을 쓰자는 말은 음악 만들기 말이 아니다 — AI 가 make 라고 해도 수노로 보내지 않는다', async ({ page }) => {
+  const st = await setup(page, { replies: [
+    { reply: '초안이에요.', suggestions: [], brief: BGM, ready: true, make: false },
+    { reply: '만들게요.', suggestions: [], brief: BGM, ready: true, make: true }
+  ] });
+  await page.click('#aiTabMusic');
+  const words = await page.evaluate(() => ['올린 노래 그대로 영상 만들어 줘', '이 곡으로 영상 기획 진행해 줘', '왼쪽 노래 그대로 가자', '뮤비 만들어 줘', '첨부한 파일 그대로 진행',
+    '영상에 쓸 음악 이대로 만들어 줘', '이대로 만들어 줘', '그대로 진행해'].map(text => window.__muTest.muWantsMake(text)));
+  expect(words).toEqual([false, false, false, false, false, true, true, true]);
+  page.on('dialog', dialog => dialog.accept());
+  await say(page, st, '할머니 영상에 쓸 잔잔한 배경음악', 1);
+  await say(page, st, '올린 노래 그대로 영상 만들어 줘', 2);
+  await page.waitForTimeout(300);
+  expect(st.generate).toHaveLength(0);
+});
