@@ -274,9 +274,9 @@ test('「글로 시작」: 문장부호만 다른 두 대사를 셈 · 짧은 �
 test('이야기 글 규칙에 공식 가이드의 대사 전달 순서 · 감정 단서 한두 개 · 군중 생김새 · 왼쪽 오른쪽 · 음악은 목소리보다 작게 · 스타일 먼저가 들어 있다', async ({ page }) => {
   const { seen } = await runChat(page, { writes: [story()] });
   const sys = seen.writes[0].sys;
-  ['the emotion and how strong it is, the tone and what the speaker wants, the pace, the volume', 'Pin a pause or a stress to the word it falls on',
+  ['the emotion and how strong it is, the tone and what the speaker wants, the pace, the volume', 'pin a pause or a stress to the word of the line it falls on',
    'one or two visible reactions', 'differ in age, build, hair, clothes and accessories', "whether left and right are the character's or the screen's",
-   'Music stays quieter than the voices', 'leave a moment without words', 'one to three plain terms', 'only the words in quotation marks are spoken']
+   'the music stays quieter than the voices unless the user asks otherwise', 'leave a moment without words', 'one to three plain terms', 'Never add anything inside the quotation marks of a line']
     .forEach(piece => expect(sys).toContain(piece));
   expect(sys).toContain('Write no seconds, shot numbers');   // 카메라는 그대로 모델에게 맡긴다 (사용자 결정 유지)
 });
@@ -284,7 +284,7 @@ test('이야기 글 규칙에 공식 가이드의 대사 전달 순서 · 감정
 test('길이를 권할 때 토막마다 초와 까닭을 보이라는 기준이 대화 규칙에 있다', async ({ page }) => {
   const { seen } = await runChat(page, { writes: [story()] });
   expect(seen.chatSys).toContain('토막 — 초 — 까닭');
-  expect(seen.chatSys).toContain('1초 4.5자');
+  expect(seen.chatSys).toContain('한글 글자 수 ÷ 4초');
   expect(seen.chatSys).toContain('정하는 것은 사용자다');
 });
 
@@ -296,4 +296,10 @@ test('대사가 길이에 빠듯하면 메이커가 어림한 초를 한 줄 알
   expect(log).toContain('대사를 줄이거나 길이를 늘리는 걸 생각해 보세요');
   expect(seen.writes.length).toBeGreaterThan(0);   // 알리기만 하고 마무리는 그대로 된다
   expect(log).toContain('다 들어가지 않거나');   // 대사 50자 · 2줄 → 약 14초 > 10초
+});
+
+test('길이를 아직 정하지 않은 기획에는 대사 시간 알림을 띄우지 않는다 (20초로 잘못 셈하지 않게)', async ({ page }) => {
+  const { log } = await runChat(page, { writes: [story()] }, { plan: { duration: '', axes: { task: ['t2v'], lang: ['ko'] },
+    cuts: [{ scene: '주인이 말한다', dialog: '가'.repeat(80), speaker: '주인' }] } });
+  expect(log).not.toContain('⏱ 대사만 어림해도');
 });

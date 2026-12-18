@@ -1130,6 +1130,6 @@ test('그림 탭 편 프롬프트: 재료 그림마다 가져올 것과 뺄 것�
   const text = await page.evaluate(() => window.__sbTest.get().prompts[1].text);   // 이 시험의 글은 중국어로 쓴다
   expect(text).toContain('顺子：@图片1，参考其面部、发型、服装和体型，不参考设定图的姿势和纯色背景。');
   expect(text).toContain('：@图片2，参考其形状、大小、颜色、材质和标记，不参考设定图的姿势和纯色背景。');
-  expect(text).toContain('：@图片3，参考其空间布局、建筑、材质和光线，不参考画面里的人物和文字。');
+  expect(text).toContain('：@图片3，参考其空间布局、结构、陈设和材质，不参考画面里的人物和文字。');
   expect(text).not.toContain('只参考外貌');
 });
