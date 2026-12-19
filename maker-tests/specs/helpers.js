@@ -43,8 +43,23 @@ export async function chooseShots(page) {
   await page.addInitScript(() => { try { if (localStorage.getItem('seedance.storyMode') === null) localStorage.setItem('seedance.storyMode', 'shots'); } catch (error) { /* 저장소 없음 */ } });
 }
 
-export async function openMaker(page, { story = false } = {}) {
+/* 공식 Happy Wan 프롬프트 스킬 (「💬 글로 시작」 마무리가 같은 곳에서 읽는다). 메이커는 file:// 로 열려 fetch 가 막히므로 시험은 진짜 파일을 넘겨 준다 */
+export const SKILL_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills', 'happywan-pe', 'SKILL.en.md');
+export async function routeSkill(page, { missing = false } = {}) {
+  await page.route('**/skills/happywan-pe/SKILL.en.md', route => (missing
+    ? route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' })
+    : route.fulfill({ status: 200, contentType: 'text/markdown; charset=utf-8', body: readFileSync(SKILL_FILE, 'utf8') })));
+}
+
+/* 「💬 글로 시작」은 2026-12-19 부터 카드 없이 공식 프롬프트 스킬로 쓴다. 노래 영상(음악 탭 · 노래를 붙인 대화)은 아직 기획 카드 길(구성 AI · 기획 대조)을 쓰므로,
+   그 길을 노래 없이 시험하던 예전 시험은 이 스위치로 카드 길을 켜고 돈다 (시험 전용 — 화면에는 없다). 페이지를 열기 전에 부른다 */
+export async function chooseCardChat(page) {
+  await page.addInitScript(() => { window.SeedanceTestCardChat = true; });
+}
+
+export async function openMaker(page, { story = false, skill = true } = {}) {
   if (!story) await chooseShots(page);
+  if (skill) await routeSkill(page);
   await blockNetwork(page);
   await page.goto(MAKER_URL);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);

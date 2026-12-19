@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openMaker, collectErrors, writeVariant, blockNetwork, passGate } from './helpers.js';
+import { openMaker, collectErrors, writeVariant, blockNetwork, passGate, chooseCardChat } from './helpers.js';
 
 /*
  * Happy Wan 프롬프트는 영어로 (2026-12-16 사용자 결정 「모든 걸 다 영어로」 → 「Happy Wan 먼저」)
@@ -302,6 +302,7 @@ test('나레이션만 하는 사람의 이름을 화면 속 숨소리에 붙이�
 });
 
 test('컷을 짜 놓고 기획 카드를 빠뜨린 답이면 카드만 한 번 더 받는다 — 1분 기획을 편으로 나눠 마무리할 수 있다', async ({ page }) => {
+  await chooseCardChat(page);   // 노래 영상과 같은 기획 카드 길 (「글로 시작」은 2026-12-19 부터 카드 없이 스킬로)
   await openMaker(page);
   const cut = i => ({ scene: `장면 ${i}`, dialog: i === 7 ? '이게 초록색이에요?' : '', narration: false, camera: '고정', light: '', sound: '' });
   const plan = { kind: '애니메이션', ratio: '16:9', duration: '60s', total: 60, subject: '로봇과 아이', event: '마지막 편지', scene: '달 기지', dialog: '', tone: '', hook: '', cta: '', ending: '', cuts: Array.from({ length: 12 }, (_, i) => cut(i + 1)), photos: [], open: [], overrides: [], axes: { task: ['t2v'], lang: ['ko'] } };
@@ -446,15 +447,13 @@ test('DeepSeek 요청에 시간 제한이 없다 — 오래 걸려도 답이 올
   await expect.poll(() => page.evaluate(() => window.__got)).toBe('{"ok":true}');
 });
 
-test('긴 대화의 가운데 부탁과 긴 소리 설명이 프롬프트를 쓰는 AI 에게 그대로 가고, 생각 깊이는 high 다', async ({ page }) => {
+test('긴 대화의 가운데 부탁과 긴 도우미 답이 프롬프트를 쓰는 AI(공식 스킬 초안)에게 그대로 가고, 생각 깊이는 high 다', async ({ page }) => {
   await openMaker(page);
-  const sound = `빗방울이 양철 지붕을 두드리는 소리, ${'처마 끝에서 물이 떨어지는 소리가 점점 잦아든다, '.repeat(12)}끝소리표시`;
-  const plan = { kind: '드라마', ratio: '16:9', duration: '15s', subject: '노인', event: '비를 본다', scene: '마루', dialog: '', tone: '', hook: '', cta: '', ending: '', cuts: [{ scene: '노인이 마루에 앉는다', dialog: '', narration: false, camera: '고정', light: '', sound }], photos: [], open: [], overrides: [], axes: { task: ['t2v'], lang: ['ko'] } };
-  let compose = null;
+  let draft = null;
   await page.route('https://api.deepseek.com/**', route => {
-    const body = route.request().postDataJSON();
-    if (/^너는 Seedance 축 선택/.test(body.messages[0].content)) { compose = compose || body; return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); }
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '긴 설명이에요. '.repeat(350), plan }) } }] }) });
+    const body = route.request().postDataJSON(), sys = String(body.messages[0].content);
+    if (sys.startsWith('---\nname: happywan-pe-en') || sys.startsWith('---\r\nname: happywan-pe-en')) { draft = draft || body; return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: `${'긴 설명이에요. '.repeat(350)}끝소리표시` }) } }] }) });
   });
   await page.fill('#aiApiKey', 'sk-test-live-0000');
   for (const text of ['비 오는 날 마루 이야기', '노인은 왼손잡이야 — 가운데부탁표시', '좋아']) {
@@ -463,11 +462,12 @@ test('긴 대화의 가운데 부탁과 긴 소리 설명이 프롬프트를 쓰
     await page.waitForTimeout(200);
     await page.waitForFunction(() => !AITabs.isBusy());
   }
-  for (let i = 0; i < 2 && !compose; i++) { await page.click('#aiChatFinalizeBtn'); await page.waitForTimeout(300); await page.waitForFunction(() => !AITabs.isBusy()); }
-  const sent = JSON.stringify(compose.messages);
+  await page.click('#aiChatFinalizeBtn');
+  await expect.poll(() => !!draft).toBe(true);
+  const sent = JSON.stringify(draft.messages);
   expect(sent).toContain('가운데부탁표시');
   expect(sent).toContain('끝소리표시');
-  expect(compose).toMatchObject({ reasoning_effort: 'high', max_tokens: 393216 });
+  expect(draft).toMatchObject({ reasoning_effort: 'high', max_tokens: 393216 });
 });
 
 test('서버가 먼저 200 으로 시작한 뒤의 실패도 까닭을 보여 준다', async ({ page }) => {

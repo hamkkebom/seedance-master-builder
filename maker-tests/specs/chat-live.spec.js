@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { openMaker, chooseChineseHappyWan } from './helpers.js';
+import { openMaker, chooseChineseHappyWan, chooseCardChat } from './helpers.js';
+/* 노래 영상과 같은 기획 카드 길을 시험한다 (「글로 시작」은 2026-12-19 부터 카드 없이 스킬로 — chat-skill.spec.js) */
+test.beforeEach(({ page }) => chooseCardChat(page));
 
 /* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
 test.beforeEach(({ page }) => chooseChineseHappyWan(page));
