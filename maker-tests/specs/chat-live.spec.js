@@ -92,6 +92,8 @@ test('입력창: 보내기 전 쓰던 글은 새로고침해도 남고, 비었�
   await page.fill('#aiChatInput', '20초짜리 카페 광고');
   await page.click('#aiChatSendBtn');
   await expect(page.locator('#aiChatInput')).toHaveValue('');
+  /* 보내면 입력칸을 비우고 답이 올 때까지 잠근다(disabled). 잠긴 칸에 누른 ↑는 버려진다 — 부하가 걸리면 가끔 실패했다 */
+  await expect(page.locator('#aiChatInput')).toBeEnabled();
   await page.locator('#aiChatInput').press('ArrowUp');
   await expect(page.locator('#aiChatInput')).toHaveValue('20초짜리 카페 광고');
   await page.fill('#aiChatInput', '아직 안 보낸 글');
