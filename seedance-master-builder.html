@@ -4087,14 +4087,19 @@ const DURATION_MAX = 30;
 const GEN_MAX = 45;
 /* ---- 영상 도구 먼저 고르기 (tool-first) ----
    시작할 때 영상 도구를 고르고 그 도구 형식으로 프롬프트를 쓴다. id·max 는 결과 탭의 VIDEO_MODELS 와 같아야 한다 (테스트로 묶음 — 탭 격리라 표는 따로 둔다).
-   format: 쓰기 조각 이름 — seedance(지금 형식) · magi_2(지금은 Seedance 와 같은 글, 2026-11-30 결정) · happy_wan(공식 가이드 형식).
+   format: 쓰기 조각 이름 — seedance(지금 형식) · magi_2(지금은 Seedance 와 같은 글, 2026-11-30 결정) · happy_wan(공식 가이드 형식)
+   · muse(Muse Video 2 공식 가이드 형식 — dev.meta.ai/docs/skills/muse-video-2-guide.md · Higgsfield 가이드, 2026-12-20 확인).
    고른 값은 이 브라우저에 남긴다 (없으면 Happy Wan — DEFAULT_TOOL). 노래 영상 맥락의 도구는 대화 스크립트가 곡마다 따로 정한다 */
-/* 늘어선 순서 = 화면 순서 — Happy Wan 이 맨 앞 (2026-12-16 사용자 결정 「Seedance 2.5 말고 Happy Wan이 앞으로」) */
+/* 늘어선 순서 = 화면 순서 — Happy Wan 이 맨 앞 (2026-12-16 사용자 결정 「Seedance 2.5 말고 Happy Wan이 앞으로」). Muse Video 2 는 맨 뒤에 더한다 (2026-12-20) */
 const VIDEO_TOOLS = Object.freeze([
   Object.freeze({ id: 'happy_wan', name: 'Happy Wan', max: 45, format: 'happy_wan', hint: '45초까지' }),
   Object.freeze({ id: 'seedance_2_5', name: 'Seedance 2.5', max: 30, format: 'seedance', hint: '30초까지' }),
-  Object.freeze({ id: 'magi_2', name: 'MAGI-2', max: 30, format: 'magi_2', hint: '30초 · 1080p · 싸게' })
+  Object.freeze({ id: 'magi_2', name: 'MAGI-2', max: 30, format: 'magi_2', hint: '30초 · 1080p · 싸게' }),
+  /* Muse Video 2: 4~30초 · 720p 하나 · 소리는 늘 켜짐 (Higgsfield 블로그 「Muse 2.0 on Higgsfield」 설정 표 · 모델 표, 2026-12-20 확인) */
+  Object.freeze({ id: 'muse_video_2_0', name: 'Muse Video 2', max: 30, format: 'muse', hint: '30초 · 720p · 소리 늘 켜짐' })
 ]);
+/* 영어로 쓰는 형식 — Happy Wan(2026-12-16 결정) · Muse Video 2(공식 가이드가 영어, 2026-12-20) */
+const ENGLISH_FORMATS = Object.freeze(['happy_wan', 'muse']);
 /* 두 뜻을 나눠 둔다:
    · DEFAULT_TOOL — 처음 쓰는 사람이 시작하는 도구. 2026-12-15 사용자 결정 「Happy Wan을 기본으로 해」 (기본값일 뿐 — 고른 값이 있으면 그것, 언제든 바꿀 수 있다)
    · LEGACY_TOOL — 도구 표시가 없는 글(예전 저장 작업·예전 편)과 Happy Wan 쓰기가 실패했을 때 대신 보이는 글의 형식. 그 글은 Seedance 형식이라 바꾸지 않는다 */
@@ -4105,8 +4110,8 @@ const LEGACY_TOOL = 'seedance_2_5';
 const VIDEO_TOOL_KEY = 'seedance.videoTool.v2';
 const toolKnown = id => VIDEO_TOOLS.some(tool => tool.id === id);
 const toolSpec = id => VIDEO_TOOLS.find(tool => tool.id === id) || VIDEO_TOOLS.find(tool => tool.id === LEGACY_TOOL);   // 모르는 id 는 예전 형식(Seedance)
-/* 같은 글을 쓰는 도구끼리 묶음 — Seedance·MAGI-2 는 같은 형식, Happy Wan 은 다른 형식 */
-const toolFormatGroup = id => (toolSpec(id || LEGACY_TOOL).format === 'happy_wan' ? 'happy_wan' : 'seedance');
+/* 같은 글을 쓰는 도구끼리 묶음 — Seedance·MAGI-2 는 같은 형식, Happy Wan · Muse Video 2 는 저마다 다른 형식 */
+const toolFormatGroup = id => { const format = toolSpec(id || LEGACY_TOOL).format; return format === 'happy_wan' || format === 'muse' ? format : 'seedance'; };
 function readSavedTool() { try { const saved = localStorage.getItem(VIDEO_TOOL_KEY); return toolKnown(saved) ? saved : DEFAULT_TOOL; } catch (error) { return DEFAULT_TOOL; } }
 let makerTool = readSavedTool();
 function getMakerTool() { return makerTool; }
@@ -4374,11 +4379,15 @@ function containsHan(text) {
 }
 
 /* 구성 AI 에게 어느 언어로 쓰게 할지 — Happy Wan 은 영어(2026-12-16 사용자 결정), Seedance · MAGI-2 는 중국어.
-   영어 재료 조각이 없거나 SeedanceHwLang 이 'zh' 면 Happy Wan 도 예전처럼 중국어 */
+   영어 재료 조각이 없거나 SeedanceHwLang 이 'zh' 면 Happy Wan 도 예전처럼 중국어.
+   Muse Video 2 는 늘 영어 (공식 가이드가 영어 · 「프롬프트 언어가 영상 언어를 정한다」 Higgsfield 도움말) — 중국어로 되돌리는 스위치(SeedanceHwLang)는 Happy Wan 것이라 보지 않는다 */
 function composeLang(toolId) {
   try {
-    if (!window.SeedanceHwEn || window.SeedanceHwLang === 'zh') return 'zh';
-    return toolSpec(toolId || getMakerTool()).format === 'happy_wan' ? 'en' : 'zh';
+    const format = toolSpec(toolId || getMakerTool()).format;
+    if (!window.SeedanceHwEn) return 'zh';
+    if (format === 'muse') return 'en';
+    if (window.SeedanceHwLang === 'zh') return 'zh';
+    return format === 'happy_wan' ? 'en' : 'zh';
   } catch (error) { return 'zh'; }
 }
 const enKit = toolId => (composeLang(toolId) === 'en' ? window.SeedanceHwEn : null);
@@ -4391,7 +4400,7 @@ const camRuleForRequest = () => { try { const kit = enKit(); return kit ? kit.co
 const composeLangName = () => (composeLang() === 'en' ? '영어' : '중국어');
 /* 화면 안내글(예시 · 경고)만 고른 도구의 언어로. 처음 그릴 때는 영어 재료 조각이 아직 안 읽혔을 수 있어 도구만 본다 */
 const hintLang = (zh, en) => {
-  const wan = (() => { try { return window.SeedanceHwLang !== 'zh' && toolSpec(getMakerTool()).format === 'happy_wan'; } catch (error) { return false; } })();
+  const wan = (() => { try { const format = toolSpec(getMakerTool()).format; return format === 'muse' || (window.SeedanceHwLang !== 'zh' && format === 'happy_wan'); } catch (error) { return false; } })();
   return wan && (window.SeedanceHwEn || document.readyState === 'loading') ? en : zh;
 };
 /* 이미 쓴 글이 어느 언어인지 — 도구가 아니라 글을 본다 (예전에 저장한 중국어 작업도 그대로 열린다) */
@@ -4491,13 +4500,14 @@ function buildAIAllowedContract(task) {
       'By default do not describe light, highlights, reflections or sparkle on or in the eyes (no 眼睛里的亮点/倒影/光点, no 眼神发亮), in scene, light or emotion text: the model tends to render it as glowing eyes. Describe light on the face, fur or outline instead, unless the plan asks for that effect.',
       'timeline[].light is required for every cut: the lighting and surface texture visible in that cut, in Chinese (light source, direction, colour temperature, what texture it reveals). When the light changes from the previous cut, say how it changes.',
       'timeline[].sfx: the sounds that occur in that cut, each wrapped in <> and tied to the action that makes them (for example <雨点打在伞面上的噼啪声> or <篮球砸在木地板上的咚咚声>). Leave it empty for a cut with no sound effect. When cuts carry sfx, leave content.fx empty.',
-      /* Happy Wan 은 복합 운경을 허용한다 (원문 p4:1117) — 기획 규칙과 같게 (4회차 남은 것 K) */
-      (typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan'
+      /* Happy Wan 은 복합 운경을 허용한다 (원문 p4:1117) — 기획 규칙과 같게 (4회차 남은 것 K).
+         Muse Video 2 도 같게: 컷 안에서 움직임이 바뀌는 때를 적는 예(Higgsfield 가이드 「the lens holds … then zooms out」, 2026-12-20 확인) */
+      (typeof getMakerTool === 'function' && ['happy_wan', 'muse_video_2_0'].includes(getMakerTool())
         ? 'timeline[].cam is optional: the camera movement for that cut, in Chinese. One decisive move by default; a compound move (for example 先缓慢推近再环绕) is allowed when the plan asks for it. Give it when the request specifies a camera move for the cut.'
         : 'timeline[].cam is optional: exactly one decisive camera movement for that cut, in Chinese. Give it when the request specifies a camera move for the cut.'),
       CAM_WRITING_RULE.en,
       NATURAL_RULE.en,
-      'Scene sentences must never describe camera movement (no 镜头推近/拉远/横移/环绕, no 机位). Camera movement goes only in timeline[].cam' + (typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan' ? '.' : ', one move per cut.'),
+      'Scene sentences must never describe camera movement (no 镜头推近/拉远/横移/环绕, no 机位). Camera movement goes only in timeline[].cam' + (typeof getMakerTool === 'function' && ['happy_wan', 'muse_video_2_0'].includes(getMakerTool()) ? '.' : ', one move per cut.'),
       'Dialog wording: when the request gives dialog lines, keep them as written. For Korean dialog aim for at most 4 Hangul syllables per second of a cut (for another language, a comfortable speaking pace); cut lengths are in cutSecondsByDuration[axes.duration[0]] or timeline[].sec when you set it. When a line does not fit, first move whole sentences of it to a neighbouring cut, including a cut that would otherwise be silent, keeping the original order.',
       'Only if a line still does not fit may you tighten it lightly: remove redundant words while keeping the speaker tone, the fillers and sentence endings that carry the character, and every key word and punchline. Never produce clipped, telegraphic fragments, and never change the meaning. If the line cannot be tightened without sounding unnatural, leave it exactly as written.',
       'Sound must match the content. Choose an fxpreset option only when its listed sounds really occur in this video; otherwise leave fxpreset out and write content.fx with the sounds that do occur, each wrapped in <> (for example <锅铲翻炒声><自行车铃声>). When axes.audio includes amb, write content.amb: one short phrase describing the ambient sound of the scene.',
@@ -6453,7 +6463,7 @@ function renderTimeline() {
         <div class="tl-fields">
           <div class="tl-field"><div class="tl-label">장면·동작</div><input class="tl-scene" type="text" value="${escapeHtml(p.scene||'')}" placeholder="예: 제품 클로즈업, 포장 뜯는 손" oninput="renderPrompt()"></div>
           <div class="tl-field"><div class="tl-label">대사</div><input class="tl-dialog" type="text" value="${escapeHtml(p.dialog||'')}" placeholder="예: 이거 진짜 좋아요" oninput="renderPrompt()"><select class="tl-mode" onchange="renderPrompt()" title="인물이 직접 말하는 대사인지, 화면 밖 내레이션인지, 화면 속 인물의 속마음(입을 열지 않음)인지"><option value="say"${p.mode === 'vo' ? '' : ' selected'}>인물 대사</option><option value="vo"${p.mode === 'vo' && !p.inner ? ' selected' : ''}>내레이션</option><option value="inner"${p.mode === 'vo' && p.inner ? ' selected' : ''}>속마음</option></select></div>
-          <div class="tl-field"><div class="tl-label">말하는 방식 <span class="tl-hint">(Happy Wan — 대사 앞 ${hintLang('［…］', '[…]')})</span></div><input class="tl-delivery" type="text" value="${escapeHtml(p.delivery||'')}"${p.delivery && containsKorean(p.delivery) ? ' style="outline:2px solid #d97706"' : ''} placeholder="${hintLang('중국어 — 감정과 세기；말투와 의도；빠르기；크기 (예: 压着委屈；试探地问；语速慢；音量低)', '영어 — 감정과 세기; 말투와 의도; 빠르기; 크기 (예: holding back hurt; asking cautiously; slow; low volume)')}" oninput="renderPrompt()"></div>
+          <div class="tl-field"><div class="tl-label">말하는 방식 <span class="tl-hint">(${typeof getMakerTool === 'function' && getMakerTool() === 'muse_video_2_0' ? 'Muse Video 2 — 「says in Korean, 말투:」' : `Happy Wan — 대사 앞 ${hintLang('［…］', '[…]')}`})</span></div><input class="tl-delivery" type="text" value="${escapeHtml(p.delivery||'')}"${p.delivery && containsKorean(p.delivery) ? ' style="outline:2px solid #d97706"' : ''} placeholder="${hintLang('중국어 — 감정과 세기；말투와 의도；빠르기；크기 (예: 压着委屈；试探地问；语速慢；音量低)', '영어 — 감정과 세기; 말투와 의도; 빠르기; 크기 (예: holding back hurt; asking cautiously; slow; low volume)')}" oninput="renderPrompt()"></div>
           <div class="tl-field"><div class="tl-label">카메라·운경</div><input class="tl-cam" type="text" list="camTermList" value="${escapeHtml(p.cam||'')}"${p.cam && containsKorean(p.cam) ? ` style="outline:2px solid #d97706" title="카메라 칸 값은 번역 없이 ${hintLang('중국어', '영어')} 프롬프트에 들어갑니다. ${hintLang('중국어', '영어')}로 적어 주세요 (대사만 한국어)."` : ''} placeholder="${hintLang('중국어 · 목록에서 고르기 — 예: 缓慢推近', '영어 · 목록에서 고르기 — 예: slow push in')}" oninput="renderPrompt()"></div>
           <div class="tl-field"><div class="tl-label">말하는 사람</div><input class="tl-speaker" type="text" list="castNameList" value="${escapeHtml(p.speaker||'')}"${p.speaker && containsKorean(p.speaker) ? ' style="outline:2px solid #d97706"' : ''} placeholder="${hintLang('중국어 — 예: 老张, 艾米丽（女） (비우면 他说/她说)', '영어 — 예: Minsu, Emily (비우면 주체를 보고 부른다)')}" oninput="renderPrompt()"></div>
           <div class="tl-field"><div class="tl-label">그동안 손은</div><input class="tl-hands" type="text" value="${escapeHtml(p.hands||'')}"${p.hands && containsKorean(p.hands) ? ` style="outline:2px solid #d97706" title="이 칸 값은 번역 없이 ${hintLang('중국어', '영어')} 프롬프트에 들어갑니다. ${hintLang('중국어', '영어')}로 적어 주세요."` : ''} placeholder="${hintLang('중국어 — 예: 把晾干的毛巾叠好', '영어 — 예: folding the dried towels')}" oninput="renderPrompt()"></div>
@@ -6565,7 +6575,7 @@ function naturalnessWarnings(timeline, slots) {
 
 /* ---- 도구별 쓰기 조각 (격리) ----
    Seedance · MAGI-2 는 본체의 buildPrompt 글 그대로 (MAGI-2 는 따로 등록하지만 지금은 같은 글 — 나중에 달라져도 서로 안 엉킨다).
-   Happy Wan 은 따로 떨어진 스크립트가 등록한다. 조각이 없거나 오류가 나면 Seedance 글을 보이고 경고 띠로 알린다 (말없이 바꾸지 않음) */
+   Happy Wan · Muse Video 2 는 따로 떨어진 스크립트가 등록한다 ('happy_wan' · 'muse'). 조각이 없거나 오류가 나면 Seedance 글을 보이고 경고 띠로 알린다 (말없이 바꾸지 않음) */
 window.PromptWriters = (() => {
   const writers = new Map();
   return Object.freeze({
@@ -6599,25 +6609,26 @@ function sharedNotes() {
 /* 고른 도구의 형식으로 쓴다 → { text, tool(실제로 쓴 형식의 도구), warn, notes } */
 function writeForTool(toolId, seedanceText) {
   const tool = toolSpec(toolId);
-  if (tool.format !== 'happy_wan') return { text: seedanceText, tool: tool.id, warn: '', notes: sharedNotes().concat(window.SeedanceHwEn && scenesInEnglish() ? [`형식 메모 — 장면이 영어로 적혀 있어요. ${tool.name} 글은 중국어가 기본이에요 — 다시 마무리하면 중국어로 써요.`] : []) };
+  if (!ENGLISH_FORMATS.includes(tool.format)) return { text: seedanceText, tool: tool.id, warn: '', notes: sharedNotes().concat(window.SeedanceHwEn && scenesInEnglish() ? [`형식 메모 — 장면이 영어로 적혀 있어요. ${tool.name} 글은 중국어가 기본이에요 — 다시 마무리하면 중국어로 써요.`] : []) };
   try {
-    const fn = window.PromptWriters.get('happy_wan');
+    const fn = window.PromptWriters.get(tool.format);
     /* 페이지를 읽는 중에는 쓰기 조각(뒤쪽 스크립트)이 아직 등록 전이다 — 그 조각이 등록하자마자 다시 그리므로 콘솔 경고를 남기지 않는다 (결함9) */
-    if (!fn) { const e = new Error('Happy Wan 쓰기 조각을 불러오지 못했어요'); e.notYet = document.readyState === 'loading'; throw e; }
+    if (!fn) { const e = new Error(`${tool.name} 쓰기 조각을 불러오지 못했어요`); e.notYet = document.readyState === 'loading'; throw e; }
     const result = fn(lastPromptFacts);
     const text = typeof result === 'string' ? result : result && result.text;
     if (!text || !String(text).trim()) throw new Error('빈 글이 나왔어요');
-    /* 이야기 중심 글 (독립 스크립트) — 지금 재료로 쓴 것이 있을 때만. 없거나 고장 나면 샷마다 쓴 글 */
-    const story = (() => { try { return window.SeedanceStory ? window.SeedanceStory.pick(lastPromptFacts, String(text), (result && Array.isArray(result.notes)) ? result.notes : []) : null; } catch (error) { return null; } })();
+    /* 이야기 중심 글 (독립 스크립트) — 지금 재료로 쓴 것이 있을 때만. 없거나 고장 나면 샷마다 쓴 글.
+       Muse Video 2 는 이야기 중심으로 쓰지 않는다 — 공식 안내가 시간 표시가 붙은 샷 묶음을 권한다(Higgsfield 블로그 「Use time codes」·「Plan multi-shot clips in blocks」, 2026-12-20 확인) */
+    const story = tool.format !== 'happy_wan' ? null : (() => { try { return window.SeedanceStory ? window.SeedanceStory.pick(lastPromptFacts, String(text), (result && Array.isArray(result.notes)) ? result.notes : []) : null; } catch (error) { return null; } })();
     if (story) return { text: story.text, tool: tool.id, warn: '', notes: sharedNotes().concat(story.notes) };
     return { text: String(text), tool: tool.id, warn: '', notes: sharedNotes().concat((result && Array.isArray(result.notes)) ? result.notes : []) };
   } catch (error) {
-    if (!(error && (error.unsupported || error.notYet))) console.warn('[Happy Wan 쓰기] Seedance 형식으로 보입니다:', error && error.message);
+    if (!(error && (error.unsupported || error.notYet))) console.warn(`[${tool.name} 쓰기] Seedance 형식으로 보입니다:`, error && error.message);
     return {
       text: seedanceText, tool: LEGACY_TOOL, notes: sharedNotes(),
       warn: error && error.unsupported
-        ? '⚠ 이 작업(영상 편집·영상 연장)은 아직 Happy Wan 형식으로 못 써요 — Seedance로 만들거나 작업을 바꿔 주세요. 지금은 Seedance 형식으로 보여요.'
-        : '⚠ Happy Wan 형식 쓰기에 문제가 생겨 Seedance 형식으로 보여요. 만들기 창에서 Happy Wan을 고르면 다시 묻습니다.'
+        ? `⚠ 이 작업(영상 편집·영상 연장)은 아직 ${tool.name} 형식으로 못 써요 — Seedance로 만들거나 작업을 바꿔 주세요. 지금은 Seedance 형식으로 보여요.`
+        : `⚠ ${tool.name} 형식 쓰기에 문제가 생겨 Seedance 형식으로 보여요. 만들기 창에서 ${tool.name}${/(\d|[aeiouy])$/i.test(tool.name) ? '를' : '을'} 고르면 다시 묻습니다.`
     };
   }
 }
@@ -6631,6 +6642,7 @@ function renderFormatState(written, wantedTool) {
     chip.dataset.wanted = toolSpec(wantedTool).id;
     chip.textContent = written.warn ? `✍️ Seedance 형식 (${toolSpec(wantedTool).name} 형식 아님)`
       : tool.format === 'happy_wan' ? '✍️ Happy Wan 형식'
+      : tool.format === 'muse' ? '✍️ Muse Video 2 형식'
       : tool.format === 'magi_2' ? '✍️ MAGI-2 형식 (Seedance와 같은 글)' : '✍️ Seedance 2.5 형식';
   }
   const warn = document.getElementById('formatWarn');
@@ -7016,8 +7028,9 @@ function normalizePlanCard(raw, previous) {
   /* AI 가 total 도 길이도 적지 않으면 앞 카드의 전체 초를 이어받는다 (노래 영상이 짧은 영상으로 바뀌지 않게) */
   const keptTotal = previous && previous.total && raw.total === undefined && !raw.duration && !(isPlainObject(raw.axes) && Array.isArray(raw.axes.duration) && raw.axes.duration.length) ? previous.total : 0;
   const longSeconds = Math.round(Number(raw.total || (/^(\d{1,3})s$/.exec(String(raw.duration || '')) || [])[1] || keptTotal));
-  /* Happy Wan 은 4~45초 아무 초나 한 편 (25초 같은 보기 밖 초도 total 로 받는다) // 원문: p1:6. 다른 도구는 예전대로 30초 넘을 때만 */
-  const anySeconds = typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan' && !PLAN_DURATION_KEYS.includes(`${longSeconds}s`) && longSeconds >= DURATION_MIN;
+  /* Happy Wan 은 4~45초 아무 초나 한 편 (25초 같은 보기 밖 초도 total 로 받는다) // 원문: p1:6. 다른 도구는 예전대로 30초 넘을 때만.
+     Muse Video 2 도 4~30초 아무 초나 (Higgsfield 모델 표 duration 4~30, 2026-12-20 확인) */
+  const anySeconds = typeof getMakerTool === 'function' && ['happy_wan', 'muse_video_2_0'].includes(getMakerTool()) && !PLAN_DURATION_KEYS.includes(`${longSeconds}s`) && longSeconds >= DURATION_MIN;
   if (Number.isFinite(longSeconds) && (longSeconds > DURATION_MAX || anySeconds) && longSeconds <= VIDEO_TOTAL_MAX) plan.total = longSeconds;   // 없으면 칸도 없다 (짧은 영상의 카드 모양은 예전 그대로)
   const duration = plan.total ? '' : PLAN_DURATION_KEYS.includes(raw.duration) ? raw.duration : (plan.axes.duration ? plan.axes.duration[0] : '');
   plan.duration = duration;
@@ -7738,6 +7751,34 @@ try {
         '대사 양 공식 기준은 중국어 1초 10자 · 영어 1초 5단어뿐 (한국어는 메이커 기본안 1초 4자)',
         '예전에 저장한 중국어 글은 그대로 열리고 그대로 보낼 수 있어요'
       ]
+    },
+    /* Muse Video 2 — Meta 공식 문서 · Higgsfield 안내 (2026-12-20 확인). 규칙 줄은 메이커가 실제로 하는 것만 */
+    muse_video_2_0: {
+      name: 'Muse Video 2',
+      links: [
+        ['Meta 공식 문서 — Muse Video (영어)', 'https://dev.meta.ai/docs/muse-video'],
+        ['Meta 공식 프롬프트 가이드 (영어 · 기준본)', 'https://dev.meta.ai/docs/skills/muse-video-2-guide.md'],
+        ['Higgsfield 도움말 — Muse 쓰는 법 (영어)', 'https://higgsfield.ai/help-center/ai-models/how-do-i-use-muse'],
+        ['Higgsfield 블로그 — Muse 2.0 on Higgsfield (영어)', 'https://higgsfield.ai/blog/muse-2-0-on-higgsfield'],
+        ['Higgsfield 가이드 — Muse Video 2 (영어)', 'https://higgsfield.ai/guides/muse-video-2'],
+        ['Higgsfield 모델 페이지 (영어)', 'https://higgsfield.ai/meta-muse/video-2']
+      ],
+      checked: '원문 확인 2026-12-20',
+      rules: [
+        '본문은 영어로 써요 — 프롬프트 언어가 영상 언어를 정해요 (대사는 한글 그대로 따옴표 안에)',
+        '글머리는 Happy Wan과 같은 차례(Overview→Reference Mapping→Overall Setup→Shots), 컷은 Shot 1 (0:00–0:05):처럼 시간을 붙여요 — 시간 표시를 약 0.5초 안으로 따라요',
+        '대사는 「이름 says in Korean, 말투: "대사".」 — 누가 어떤 말투로 말하는지 함께, 한 줄은 한 번만. 영어 뜻풀이 · [연기 지시]는 넣지 않아요',
+        '내레이션 · 속마음은 화면 속 입을 다물고 있게 적어요',
+        '참조는 @Image1 · @Video1 · @Audio1 (종류마다 1부터) — 인물은 처음에 「이름 from @Image1」, 목소리는 「speaks with the voice of @Audio1」 (목소리 형용사는 빼요)',
+        '첫·끝 장면은 참조 사진으로 보내고 「The clip opens directly on @Image1 and ends on @Image2」로 적어요',
+        '소리는 「Sound: …」 문장으로, 대사 없음을 고르면 「No speech」, 음악 없음은 「No music」',
+        '노래는 마지막 줄에 「Copy the audio from @Audio1 exactly without any changes.」',
+        '화질 유행어(cinematic · film grain · 50mm lens · shallow depth of field · 8K …)와 피할 스타일 이름은 넣지 않아요',
+        '한 컷으로 20초 이상이면 「One continuous shot, no cuts」',
+        '글은 32,000자까지, 한 번에 4~30초, 720p 하나, 소리는 늘 켜짐, 초안 없음',
+        '참조 사진 20장 · 참고 영상 5개(한 개 4초 이상, 모두 30초까지) · 참고 소리 5개',
+        '이야기 중심 쓰기는 쓰지 않아요 (공식 안내가 시간 표시가 붙은 샷 묶음을 권해요) · 영상 편집 · 연장은 아직 안 돼요'
+      ]
     }
   });
   const esc = text => String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -8456,6 +8497,8 @@ try {
 try {
   if (!window.PromptWriters || typeof window.PromptWriters.register !== 'function') return;
   const HW_TEXT_MAX = 25000;
+  /* Muse Video 2 프롬프트 한도 — Higgsfield 블로그 「Muse 2.0 on Higgsfield」 설정 표 「Up to 32,000 characters」 (2026-12-20 확인) */
+  const MUSE_TEXT_MAX = 32000;
   /* 뜻풀이: 대사 원문 → 중국어 뜻 (이 탭에서만 기억) */
   const glossCache = new Map();
   const glossFailed = new Map();   // 원문 묶음 → 실패 까닭 (같은 묶음을 계속 다시 묻지 않게)
@@ -8507,7 +8550,21 @@ try {
     const han = (text.match(/[一-鿿]/g) || []).length, latin = (text.match(/[A-Za-z]/g) || []).length;
     return !(han > 0 && han * 3 > latin);
   }
-  function writeEn(f) {
+  /* Muse Video 2 (opt.muse) — 같은 재료 · 같은 글머리(Overview · Reference Mapping · Overall Setup · Shots — 참조 붙이기 · 앞 편 잇기 · 언어 알아보기가 그 머리를 읽는다)에
+     Muse 공식 안내(dev.meta.ai/docs/skills/muse-video-2-guide.md · Higgsfield 블로그 · 가이드 · 도움말, 2026-12-20 확인)대로 다른 것만 바꾼다:
+     · 대사: 「Name says in Korean, 말투: "대사".」 — 말하는 사람과 말투를 함께, 한 줄은 한 번만 (Meta 2장 Dialogue · Higgsfield 「Say who speaks and in what tone」).
+       뜻풀이(영어 번역)는 붙이지 않는다 — 보이지도 들리지도 않는 글이고 같은 줄이 두 번 들어간다 (Meta 1장 「Describe only what should be seen and heard」 · 2장 「Each line should appear exactly once」)
+     · 화면 밖 목소리 · 속마음: 입을 다물고 있게 적는다 (Meta 4장 Off-screen speech 「ask for a closed mouth」)
+     · 목소리 참조: 「Name speaks with the voice of @AudioN and says, …」 · 그 사람의 목소리 형용사는 빼다 (Meta 4장 Bind each voice · Skip voice adjectives)
+     · 소리: 「Sound: …」 문장 (Higgsfield 「Describe sound explicitly」 — { } · "< >" 는 Happy Wan 표기)
+     · 첫·끝 장면: 「The clip opens directly on @Image1 and ends on @Image2」 (Meta 3장 Keyframes)
+     · 노래: 마지막 줄에 「Copy the audio from @Audio1 exactly without any changes.」 (Meta 4장 Copying audio — 따로 끝줄)
+     · 대사 없음(마임): 「No speech」 (Meta 1장 Sound) · 빼고 싶은 화풍 이름은 적지 않는다 (Meta 1장 「Naming an unwanted item can make it appear」)
+     · 화질 유행어(cinematic · film grain · 50mm lens · shallow depth of field · studio lighting · 8K · muted palette)는 뺀다 (Higgsfield 블로그 「Skip quality buzzwords」)
+     · 편 안내(「This is part X of Y」)는 쓰지 않는다 — 제작 메모는 영상에 그려진다 (Meta 1장)
+     · 한 컷으로 20초 이상이면 「One continuous shot, no cuts」 (Meta 2장 Long clips) */
+  function writeEn(f, opt) {
+    const muse = !!(opt && opt.muse), toolName = muse ? 'Muse Video 2' : 'Happy Wan', textMax = muse ? MUSE_TEXT_MAX : HW_TEXT_MAX;
     const kit = kitOf(), ax = kit.axis;
     const notes = [], missingGloss = [], missingSub = [], unnamedCuts = [];
     let usedDirection = false;
@@ -8569,7 +8626,10 @@ try {
       free.filter(r => r.role).forEach(r => people.push({ name: r.role, gender: '', voice: trait(r.id, r.keys) }));
       if (!roles.length && sel('speaker').length && spokenCuts.length) people.push({ name: speakerNames[0] || '', gender: '', voice: trait('speaker', sel('speaker')) });
     } else speakerNames.filter(n => !together(n) && !people.some(p => p.name === n)).forEach(name => people.push({ name, gender: '', voice: '' }));
-    const voices = people.map(p => {
+    /* Muse: 목소리 참조가 붙은 인물 (이름 → @AudioN) — 노래가 @Audio1 이면 한 칸씩 뒤 */
+    const voiceRef = new Map(muse && f.task === 'r2v' ? (f.subjects || []).filter(s => s.aud).map(s => [bare(ascii(s.name)).toLowerCase(), `@Audio${Number(s.aud) + (f.song ? 1 : 0)}`]) : []);
+    const voiceOf = name => voiceRef.get(bare(String(name || '')).toLowerCase()) || '';
+    const voices = people.filter(p => !(muse && voiceRef.size && p.name && voiceRef.has(bare(p.name).toLowerCase()))).map(p => {
       const g = p.gender === 'f' ? 'female' : p.gender === 'm' ? 'male' : '';
       const d = [g && !genderOf(p.voice) ? g : '', p.voice].filter(Boolean).join(', ');
       return p.name ? (d ? `${p.name} (${d})` : '') : d;
@@ -8599,7 +8659,24 @@ try {
       return ` Subtitle at the bottom of the screen: "${got ? String(got).replace(/"/g, "'") : SUB_SLOT_EN}".`;
     };
     const VOCAL = /\b(speaking|shouting|singing|whispering|murmuring|muttering|calling out|asking|answering|reading)$/i;
+    /* Muse: 「Name says in Korean, 말투: "대사".」 — 말투는 쉼표로 (끝의 speaking 은 says 와 겹쳐 뺀다), 뜻풀이 · 대괄호 없이 */
+    const museLine = (d, cutNo) => {
+      const tag = lineLang(d.text);
+      const how = String(d.delivery || '').replace(/[\[\]]/g, '').split(/\s*;\s*/).map(x => x.trim()).filter(x => x && !/^speaking( aloud)?$/i.test(x)).join(', ');
+      const manner = how ? `, ${how}` : '';
+      const quote = `: "${d.text}".${subLine(d)}`;
+      const voice = name => (voiceOf(name) ? ` speaks with the voice of ${voiceOf(name)} and` : '');
+      if (d.inner) return `${d.who ? `${cap(d.who)}'s inner voice` : 'An inner voice'} says in ${tag}${manner}, as a voice-over while ${d.who ? `${d.who}'s` : 'the'} mouth stays closed${quote}`;
+      if (d.narration) {
+        const named = d.who && !/^(the )?(narrat|voice-?over|VO\b|off-screen)/i.test(d.who);
+        return `${named ? `${cap(d.who)}, unseen,${voice(d.who)}` : 'An unseen narrator'} says in ${tag}${manner}, as a voice-over with every mouth on screen closed${quote}`;
+      }
+      let who = d.who || end(contentInput.speaker) || (castCount === 1 ? people[0].name : '') || (roleCount < 2 ? subjectName : '');
+      if (!who) { who = 'The speaker'; if (roleCount >= 2) unnamedCuts.push(cutNo); }
+      return `${cap(who)}${voice(who)} says in ${tag}${manner}${quote}`;
+    };
     const dialogLine = (d, cutNo) => {
+      if (muse) return museLine(d, cutNo);
       const tag = lineLang(d.text), gloss = tag === 'English' ? '' : glossCache.get(`en\u0001${d.text}`);
       if (!gloss && tag !== 'English') missingGloss.push(d.text);
       if (d.delivery) usedDirection = true;
@@ -8624,6 +8701,8 @@ try {
     const cutSound = sfx => {
       const t = ascii(sfx);
       if (!t) return { b: '', v: [] };
+      /* Muse: 소리는 문장으로 — 「Sound: 무엇이 어디서 나는 소리, ….」 (사람의 숨 · 웃음도 그 사람 이름을 붙인 그대로) */
+      if (muse) { const items = (/<[^<>]+>/.test(t) ? Array.from(t.matchAll(/<([^<>]+)>/g), m => m[1]) : [t]).map(x => x.replace(/[{}<>]/g, '').trim().replace(/[.;,\s]+$/, '')).filter(Boolean); return { b: items.length ? `Sound: ${items.join(', ')}` : '', v: [] }; }
       if (!/<[^<>]+>/.test(t)) return { b: `{${t.replace(/[{}]/g, '').replace(/[.;,\s]+$/, '')}}`, v: [] };
       const v = [];
       const b = t.replace(/<([^<>]+)>/g, (all, x) => {
@@ -8651,7 +8730,8 @@ try {
     const singerVoice = singer ? (people.find(p => p.name === singer) || {}).voice || '' : '';
     const singLang = lipSync ? (cuts.filter(c => c.lyric).map(c => lineLang(c.lyric))[0] || '') : '';
     const singHead = [singerVoice, 'the original vocals of @Audio1', singLang ? `singing in ${singLang}` : ''].filter(Boolean).join(', ');
-    const lyricLine = c => !c.lyric || !timed ? '' : lipSync ? `${cap(singer || 'the lead vocalist')} (${singHead}): "${inQuote(c.lyric).trim()}".` : `Lyrics of @Audio1 here: "${inQuote(c.lyric).trim()}".`;
+    const lyricLine = c => !c.lyric || !timed ? '' : muse ? (lipSync ? `${cap(singer || 'the lead vocalist')} sings with the original vocals of @Audio1${singLang ? `, in ${singLang}` : ''}: "${inQuote(c.lyric).trim()}".` : `The song in @Audio1 sings here: "${inQuote(c.lyric).trim()}".`)
+      : lipSync ? `${cap(singer || 'the lead vocalist')} (${singHead}): "${inQuote(c.lyric).trim()}".` : `Lyrics of @Audio1 here: "${inQuote(c.lyric).trim()}".`;
 
     /* ---- Shots: 누가·무엇을 → 빛 → 카메라 → 대사·소리 → 다음 컷으로 ---- */
     const SPEAKS = /\b(say|says|speak|speaks|speaking|ask|asks|answers?|repl(y|ies)|calls?|shouts?|mutters?|murmurs?|whispers?|talks?)\b/i, ORDERED = /\b(after|then|before|once)\b/i;
@@ -8679,14 +8759,18 @@ try {
       (f.subjects || []).forEach(s => {
         const n = String(s.img).split(/[-至]/).map(x => parseInt(x, 10)).filter(Number.isFinite);
         const list = n.length === 2 && n[1] > n[0] ? Array.from({ length: n[1] - n[0] + 1 }, (_, k) => `@Image${n[0] + k}`) : n.map(x => `@Image${x}`);
-        if (list.length) refs.push(`${cap(ascii(s.name))}: appearance from ${list.join(', ')}${s.aud ? `, speaking voice from @Audio${Number(s.aud) + (f.song ? 1 : 0)}` : ''}.`);
+        /* Muse: 「Name from @ImageN」 (Meta 3장 Naming subjects) · 목소리는 「speaks with the voice of @AudioN」 (Meta 4장) */
+        if (list.length) refs.push(muse ? `${cap(ascii(s.name))} from ${list.join(' and ')}${s.aud ? `, who speaks with the voice of @Audio${Number(s.aud) + (f.song ? 1 : 0)}` : ''}.`
+          : `${cap(ascii(s.name))}: appearance from ${list.join(', ')}${s.aud ? `, speaking voice from @Audio${Number(s.aud) + (f.song ? 1 : 0)}` : ''}.`);
       });
       const bound = String(f.refbind || '').split('\n').map(end).filter(Boolean);
       const count = { '@ImageN': 0, '@VideoN': 0, '@AudioN': f.song ? 1 : 0 };
       const chosen = sel('refmat').filter(k => k !== 'none');
       const face = chosen.filter(k => k.startsWith('img')).findIndex(k => ['imgchar', 'imgface', 'imgview'].includes(k));
       const templ = chosen.map(k => { const line = ax('refmat', k), tag = Object.keys(count).find(t => line.includes(t)); return tag ? (count[tag] += 1, line.split(tag).join(tag.replace('N', count[tag]))) : line; })
-        .concat(face >= 0 && chosen.includes('audiovoice') ? [`The person in @Image${face + 1} speaks with the voice of @Audio${f.song ? 2 : 1}`] : [], ['storyboard', 'subjectdef', 'whitemodel', 'keyframe'].map(pick)).filter(Boolean);
+        .concat(face >= 0 && chosen.includes('audiovoice') ? [`The person in @Image${face + 1} speaks with the voice of @Audio${f.song ? 2 : 1}`] : [], ['storyboard', 'subjectdef', 'whitemodel', 'keyframe'].map(pick)).filter(Boolean)
+        /* Muse: 배치 그림은 「layout」으로 부르고 render 같은 말은 쓰지 않는다 — 마네킹 같은 인물이 나온다 (Meta 3장 Composition and blocking images) */
+        .map(line => (muse ? line.replace(/\bgrey-box reference\b/gi, m => (m[0] === 'G' ? 'Layout reference' : 'layout reference')).replace(/re-render the materials and the visual style/, 'the materials and the visual style follow the text') : line));
       if (bound.length) {
         bound.forEach(line => refs.push(`${refsEn(line)}.`));
         if (templ.length) notes.push('형식 메모 — Reference Mapping 은 「재료마다 쓰임」 칸으로 썼어요 (참고 자료 축의 문장은 넣지 않았어요).');
@@ -8696,15 +8780,17 @@ try {
         if (skipped.length) notes.push(`형식 메모 — Reference Mapping: 참고 자료 축 문장 중 무엇을 가리키는지 정해지지 않은 것(${skipped.join(' / ')}…)은 넣지 않았어요. 「재료마다 쓰임」 칸에 재료마다 무엇을 어디까지 참고할지 적어 주세요.`);
       }
     }
-    if (f.task === 'fl') refs.push('@Image1 is the first frame and @Image2 is the last frame.');
+    if (f.task === 'fl') refs.push(muse ? 'The clip opens directly on @Image1 and ends on @Image2.' : '@Image1 is the first frame and @Image2 is the last frame.');
     try {
       const rv = window.SeedanceRefVideos;
-      if (f.task === 'fl') { if (rv && typeof rv.count === 'function' && rv.count()) notes.push({ red: true, text: '첫·끝 장면 작업에는 참고 영상을 넣지 않았어요 — Happy Wan은 첫·끝 장면과 참고 영상을 함께 받지 않아요.' }); }
+      /* Muse 는 첫·끝 장면도 참조 사진으로 보내므로 참고 영상과 함께 받는다 (Higgsfield 모델 표 — 첫·끝 장면 칸이 따로 없다) */
+      if (f.task === 'fl' && !muse) { if (rv && typeof rv.count === 'function' && rv.count()) notes.push({ red: true, text: '첫·끝 장면 작업에는 참고 영상을 넣지 않았어요 — Happy Wan은 첫·끝 장면과 참고 영상을 함께 받지 않아요.' }); }
       else if (rv && typeof rv.bindLines === 'function') rv.bindLines(f.partInfo && f.partInfo.part > 1 && window.SeedancePartChain ? 1 : 0, undefined, 'en').forEach(line => refs.push(line));
     } catch (e) { /* 참고 영상 칸이 고장 나도 글은 쓴다 */ }
     if (f.song) {
       const follow = lipSync && !timed && cuts.some(c => c.lyric) ? ', with the lyrics following the uploaded track' : '';
-      refs.push(`@Audio1: use @Audio1 as the background music of the whole video (${f.song.seconds} seconds in total)${lipSync ? `, and drive the visible lead vocalist's lip movements with its original speed and sound${follow}` : ''}; the mood of the picture, the edit points and the camera movement follow the song.`);
+      refs.push(muse ? `@Audio1: the song for the whole video (${f.song.seconds} seconds in total)${lipSync ? `; the visible lead vocalist lip-syncs to its vocals${follow}` : ''}; the mood of the picture, the edit points and the camera movement follow the song.`
+        : `@Audio1: use @Audio1 as the background music of the whole video (${f.song.seconds} seconds in total)${lipSync ? `, and drive the visible lead vocalist's lip movements with its original speed and sound${follow}` : ''}; the mood of the picture, the edit points and the camera movement follow the song.`);
       if (f.song.to > f.song.from) notes.push(`형식 메모 — @Audio1 은 노래의 ${f.song.from}~${f.song.to}초를 잘라 붙여요 (「영상 만들기」가 자동으로 잘라요). 글을 다른 곳에서 쓸 때는 그 구간만 잘라 붙여 주세요.`);
     }
 
@@ -8731,8 +8817,12 @@ try {
     const axisBeauty = [f.qText ? pick('quality') : '', f.styleText ? pick('stylepreset') : '', f.lightText ? pick('lighting') : '', f.compText ? pick('composition') : '', f.optLine ? pick('optical') : '']
       .map(x => x.replace(/\s*\([^)]*(office|indoors?|outdoors?)[^)]*\)/gi, '')).flatMap(clausesOf).filter(x => !VAGUE.test(x));
     const planBeauty = clausesOf(f.planAesthetic);
+    /* Muse: 화질 유행어는 뺀다 — 「make results look plastic」 (Higgsfield 블로그 「Skip quality buzzwords」, 2026-12-20 확인) */
+    const BUZZ = /\b(cinematic|film grain|\d+\s?mm( lens)?|shallow depth of field|studio lighting|[48]K|muted (palette|colou?rs?|natural colou?rs?))\b/i, buzzed = [];
     const beauty = [...(planBeauty.length ? planBeauty : [...axisBeauty, ...mood]), f.lightLock ? end(pick('lightlock')).replace(/^[A-Z]/, c => c.toLowerCase()) : '', f.styleLock === 'refimg' ? 'the style follows the reference images or videos' : '']
-      .filter(x => { const key = x.toLowerCase().replace(/\W/g, ''); if (!key || beautySeen.has(key)) return false; beautySeen.add(key); return true; });
+      .filter(x => { const key = x.toLowerCase().replace(/\W/g, ''); if (!key || beautySeen.has(key)) return false; beautySeen.add(key); return true; })
+      .filter(x => { if (!muse || !BUZZ.test(x)) return true; buzzed.push(x); return false; });
+    if (buzzed.length) notes.push(`형식 메모 — Muse Video 2 공식 안내대로 화질 유행어가 든 미학 문장은 뺐어요 (${buzzed.map(x => `「${x.slice(0, 40)}」`).join(' · ')}). 빛 · 초점은 보이는 모습으로 적어 주세요 (예: 창에서 들어오는 낮은 오후 빛, 뒤 배경이 흐릿하게).`);
 
     const subBody = !spokenLangs.length || spokenLangs.every(sameAsSub) ? 'matching each spoken line word for word'
       : spokenLangs.some(sameAsSub) ? `with ${tw} lines shown word for word and lines in other languages shown as a ${tw} translation` : `showing a ${tw} translation of each line`;
@@ -8762,7 +8852,10 @@ try {
       notes.push('형식 메모 — 제약에 「화면 속 사람은 말하지 않는다」가 있는데 어떤 컷 소리에 사람이 외치거나 말하는 소리가 있어요. 둘 중 하나를 고쳐 주세요.');
     if (droppedHook) notes.push('형식 메모 — 여는 장면(hook)이 1번 컷 장면과 같아 따로 쓰지 않았어요.');
     if (contentInput.ending && cuts[last] && !cuts[last].ending) notes.push('형식 메모 — 끝 장면(ending)이 마지막 컷 장면과 같아 덧붙이지 않았어요.');
-    const noBgm = f.noMusic ? 'No BGM, keep the ambient and action sounds' : '';
+    const noBgm = f.noMusic ? (muse ? 'No music, keep the ambient and action sounds' : 'No BGM, keep the ambient and action sounds') : '';   // Muse: 「say "no music"」 (Meta 1장 Sound)
+    /* Muse: 대사 없음(마임)을 골랐으면 「No speech」 — 대사가 없어도 인물이 말할 수 있다 (Meta 1장 Sound) */
+    const noSpeech = muse && f.lang === 'none' && !spokenCuts.length ? 'No speech' : '';
+    if (muse && styleExclude) notes.push('형식 메모 — 「피할 스타일」은 Muse Video 2 글에 넣지 않았어요 — 원하지 않는 것을 이름으로 적으면 오히려 나올 수 있어요 (Meta 공식 가이드). 원하는 스타일을 적어 주세요.');
     /* 우선순위는 「컷에 쓴 움직임 > 카메라 몸체」(CAM_WRITING_RULE). 「삼각대 고정」과 「따라가며 찍기」가 한 글에 있으면 모델이 어느 쪽도 못 따른다
        → 컷 움직임을 살리고 몸체 문장을 빼며, 뺐다고 알린다 (2026-12-17 실제 시험) */
     const BODY_CLASH = { tripod: /\b(track(s|ing)?|follow(s|ing)?|orbit(s|ing)?|pan(s|ning)?|tilt(s|ing)?|crane|dolly|aerial|handheld)\b/i, selfie: NATURAL_CHECKS_EN.bodyMove.selfie, drone: NATURAL_CHECKS_EN.bodyMove.drone };
@@ -8770,7 +8863,7 @@ try {
     if (clashCuts.length) notes.push(`${clashCuts.join('·')}번 컷에 적은 카메라 움직임이 카메라 몸체(${AXES.find(a => a.id === 'cambody').options.find(o => o.k === bodyKey).label.split(' — ')[0]})와 맞지 않아, 컷 움직임을 살리고 몸체 문장은 뺐어요. 몸체를 지키려면 그 컷의 카메라 칸을 바꿔 주세요.`);
     const control = [...sound, cap(mix), f.camBody && !clashCuts.length ? pick('cambody') : '', f.cutLine ? pick('cutprinciple') : '', textHw,
       f.textgen === 'none' ? (saysNoText ? '' : 'No subtitles or added on-screen text') : textHw ? 'Apart from the text above, no other text or subtitles' : '',
-      noBgm || (f.negAudioLine ? cap(pick('negaudio')) : ''), styleExclude ? `Avoid these styles: ${styleExclude.replace(/;/g, ',')}` : '', cap(constraint),
+      noBgm || (f.negAudioLine ? cap(pick('negaudio')) : ''), noSpeech, styleExclude && !muse ? `Avoid these styles: ${styleExclude.replace(/;/g, ',')}` : '', cap(constraint),
       keepLook ? "Keep every character's appearance consistent throughout" : '',
       cuts.some(c => c.lyric) && timed && !lipSync ? 'The lyrics are only for matching the mood and rhythm; do not show them as subtitles' : '',
       usedDirection ? 'Square brackets hold acting directions; only the lines inside the quotation marks are spoken' : ''].map(x => String(x || '').replace(/[.;,\s]+$/, '')).filter(Boolean)
@@ -8804,9 +8897,11 @@ try {
     const span = !spanA || /[<>]/.test(spanA + spanB) ? '' : cuts.length > 1 ? `${low(spanA)}, through to ${low(spanB)}` : low(spanA);
     const partToneText = f.partInfo ? toneText(cleanTone(f.planPartTone) || (planTone ? '' : axisTone)) : '';
     const missingSubject = subject ? '' : '<fill in: subject>, ';
+    /* Muse: 한 컷으로 20초 이상이면 끊김 없는 한 샷을 부탁한다 (Meta 2장 「Long clips (about 20 seconds or more) can add a jump cut」) */
+    const oneTake = muse && cuts.length === 1 && Number(f.seconds) >= 20 ? ' One continuous shot, no cuts.' : '';
     const overview = f.partInfo
-      ? `Overview: ${article} ${head}: ${missingSubject}${named(one(f.planPartEvent)) || span || event}${partToneText ? `, ${partToneText}` : ''}. This is part ${f.partInfo.part} of ${f.partInfo.parts} of the full film; show only what is written in the shots below.`
-      : `Overview: ${article} ${head}: ${missingSubject}${event}${planTone || axisTone ? `, ${toneText(planTone || axisTone)}` : ''}.`;
+      ? `Overview: ${article} ${head}: ${missingSubject}${named(one(f.planPartEvent)) || span || event}${partToneText ? `, ${partToneText}` : ''}.${muse ? oneTake : ` This is part ${f.partInfo.part} of ${f.partInfo.parts} of the full film; show only what is written in the shots below.`}`
+      : `Overview: ${article} ${head}: ${missingSubject}${event}${planTone || axisTone ? `, ${toneText(planTone || axisTone)}` : ''}.${oneTake}`;
     const perf = [one(f.planPerf), ...microLeft].filter(Boolean);
     let out = [overview, refs.length ? `Reference Mapping\n${refs.join('\n')}` : '', global.length ? `Overall Setup\n${global.join('\n')}` : '', `Shots\n${cutLines.join('\n')}${perf.length ? `\nOverall performance: ${perf.join('; ')}.` : ''}`].filter(Boolean).join('\n') + '\n';
     out = outside(out.split('<CTA 문구>').join(f.cta ? inQuote(f.cta) : '<CTA 문구>'), bit => refsEn(bit).replace(/([^.][.!?])\.(?=\s)/g, '$1').replace(/ +/g, ' '));
@@ -8815,13 +8910,13 @@ try {
     const dropped = [];
     if (f.extraName) dropped.push(`추가 능력(${f.extraName})`);
     if (f.includeParams) dropped.push('생성 파라미터 블록 (만들기 창에서 정해요)');
-    if (f.dialogfmt === 'official' || f.dialogfmt === 'kodef') dropped.push('대사 표기 방식 선택 (Happy Wan 대사 형식으로 씀)');
-    if (dropped.length) notes.push(`형식 메모 — Happy Wan 형식에 없어 뺀 것: ${dropped.join(', ')}`);
+    if (f.dialogfmt === 'official' || f.dialogfmt === 'kodef') dropped.push(`대사 표기 방식 선택 (${toolName} 대사 형식으로 씀)`);
+    if (dropped.length) notes.push(`형식 메모 — ${toolName} 형식에 없어 뺀 것: ${dropped.join(', ')}`);
     if (unnamedCuts.length) notes.push(`${unnamedCuts.join('·')}번 컷 대사의 말하는 사람이 정해지지 않았어요 — 「The speaker」로 썼어요. 컷의 말하는 사람 칸을 채우면 그 이름으로 써요.`);
     /* 따옴표(대사·화면 글자) 밖에 한국어·중국어가 남았으면 알린다 — 고쳐 쓰지는 않는다 */
     if (/[가-힣㐀-鿿]/.test(out.replace(/"[^"\n]*"/g, '').split('<CTA 문구>').join(''))) notes.push('형식 메모 — 영어 글에 한국어나 중국어로 적힌 칸이 섞여 있어요. 대사와 화면 글자가 아닌 칸은 영어로 적어 주세요 (다시 마무리하면 영어로 써요).');
-    if (out.length > HW_TEXT_MAX) notes.push({ red: true, text: `글이 ${out.length.toLocaleString('ko-KR')}자예요 — Happy Wan은 ${HW_TEXT_MAX.toLocaleString('ko-KR')}자까지라 만들 수 없어요. 컷·문장을 줄여 주세요.` });
-    if (f.lang === 'zh' || f.lang === 'en') {
+    if (out.length > textMax) notes.push({ red: true, text: `글이 ${out.length.toLocaleString('ko-KR')}자예요 — ${toolName}${muse ? '는' : '은'} ${textMax.toLocaleString('ko-KR')}자까지라 만들 수 없어요. 컷·문장을 줄여 주세요.` });
+    if (!muse && (f.lang === 'zh' || f.lang === 'en')) {   // 1초에 중국어 10자 · 영어 5단어는 Happy Wan 공식 숫자 — Muse 공식 안내에는 숫자가 없다
       const crowded = cuts.map((c, i) => {
         if (!c.dialog || !c.slot) return '';
         const [a, b] = c.slot.split('-').map(Number), zh = f.lang === 'zh';
@@ -8837,9 +8932,20 @@ try {
     }
     if (missingGloss.length) notes.push(...glossNotes(Array.from(new Set(missingGloss)), [out]));
     if (missingSub.length) notes.push(...subNotes(Array.from(new Set(missingSub)), twKey, SUB_SLOT_EN));
+    /* Muse: 노래를 그대로 쓰는 줄은 따로 맨 끝 줄에 (Meta 4장 Copying audio 「put the sentence on its own final line」) */
+    if (muse && f.song) out = `${out.replace(/\n+$/, '')}\nCopy the audio from @Audio1 exactly without any changes.\n`;
     return { text: out, notes };
   }
 
+  /* Muse Video 2 글 — 늘 영어 (중국어판이 없다). 영상 편집 · 연장(mode video_edit · video_extend)은 아직 쓰지 않는다 */
+  function writeMuse(f) {
+    if (!f) throw new Error('Muse 쓰기 재료가 없습니다');   // Happy Wan write() 의 문장과 다르게 (격리 시험이 그 문장으로 Happy Wan 쓰기만 고장 낸다)
+    if (f.task === 'edit' || f.task === 'ext') { const e = new Error('이 작업은 아직 Muse Video 2 형식으로 못 써요'); e.unsupported = true; throw e; }
+    if (!kitOf()) throw new Error('영어 재료 조각이 없어 Muse Video 2 글을 쓰지 못했어요');
+    const result = writeEn(f, { muse: true });
+    if (!writesEnglish()) result.notes.unshift('형식 메모 — 내용 칸이 중국어로 적혀 있어요. Muse Video 2 글은 영어라 다시 마무리하면 영어로 채워요.');
+    return result;
+  }
   function write(f) {
     if (!f) throw new Error('빌더 재료가 없습니다');
     if (f.task === 'edit' || f.task === 'ext') {
@@ -9316,7 +9422,7 @@ try {
     glossBusy = sig;
     try { await requestGloss(lines, texts); } catch (error) { glossFailed.set(sig, glossError(error)); } finally {
       glossBusy = '';
-      try { if (typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan') renderPrompt(); } catch (e) { /* 다음에 그릴 때 */ }
+      try { if (typeof getMakerTool === 'function' && ['happy_wan', 'muse_video_2_0'].includes(getMakerTool())) renderPrompt(); } catch (e) { /* 다음에 그릴 때 */ }
       /* 만들기 창이 이미 열려 있으면 새 글로 바꿔 끼우게 알린다 */
       try { window.dispatchEvent(new CustomEvent('seedance:prompt-glossed')); } catch (e) { /* 무시 */ }
     }
@@ -9379,13 +9485,13 @@ try {
     subBusy = sig;
     try { await requestSub(lines, tw); } catch (error) { subFailed.set(sig, glossError(error)); } finally {
       subBusy = '';
-      try { if (typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan') renderPrompt(); } catch (e) { /* 다음에 그릴 때 */ }
+      try { if (typeof getMakerTool === 'function' && ['happy_wan', 'muse_video_2_0'].includes(getMakerTool())) renderPrompt(); } catch (e) { /* 다음에 그릴 때 */ }
       try { window.dispatchEvent(new CustomEvent('seedance:prompt-glossed')); } catch (e) { /* 무시 */ }
     }
   }
   /* 다 쓴 편 글의 자막 자리를 채운다 — 대사 「…」 뒤(뜻풀이 있으면 그 뒤)의 画面底部字幕："<台词字幕译文>" */
   const SUB_SLOT_LINE = /「([^」\n]+)」((?:（意为：[^）\n]*）)?。)画面底部字幕："<台词字幕译文>"/g;
-  const SUB_SLOT_LINE_EN = /"([^"\n]+)"((?: \([^()\n]*\)\.)?) Subtitle at the bottom of the screen: "<subtitle text pending>"/g;
+  const SUB_SLOT_LINE_EN = /"([^"\n]+)"((?: \([^()\n]*\)\.|\.)?) Subtitle at the bottom of the screen: "<subtitle text pending>"/g;   // 가운데: Happy Wan 뜻풀이 「 (…).」 · Muse 마침표 「.」
   const SUB_LANG_EN = { Korean: '韩文', English: '英文', Japanese: '日文', Chinese: '中文', Spanish: '西班牙文', French: '法文' };
   const slotLine = text => (isEn(text) ? SUB_SLOT_LINE_EN : SUB_SLOT_LINE);
   const subLangOf = text => isEn(text) ? SUB_LANG_EN[(/(Korean|English|Japanese|Chinese|Spanish|French) subtitles appear at the bottom/.exec(text) || [])[1]] || '韩文' : (/画面底部显示(\S{1,5}?)字幕/.exec(String(text || '')) || [])[1] || '韩文';
@@ -9403,8 +9509,9 @@ try {
     return texts.map(withSubs);
   }
   window.PromptWriters.register('happy_wan', write);
-  /* 본체는 이 조각보다 먼저 한 번 그린다 — Happy Wan 이 골라져 있으면 이제 제 형식으로 다시 그린다 */
-  if (typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan' && typeof renderPrompt === 'function') renderPrompt();
+  window.PromptWriters.register('muse', writeMuse);
+  /* 본체는 이 조각보다 먼저 한 번 그린다 — Happy Wan · Muse Video 2 가 골라져 있으면 이제 제 형식으로 다시 그린다 */
+  if (typeof getMakerTool === 'function' && ['happy_wan', 'muse_video_2_0'].includes(getMakerTool()) && typeof renderPrompt === 'function') renderPrompt();
   window.SeedanceHappyWan = { glossCache, subCache, write, glossTexts, withGloss, fillSubs, missingGloss: text => missingIn(text).length, missingSub: text => String(text || '').includes(SUB_SLOT) || String(text || '').includes(SUB_SLOT_EN) };
 } catch (error) { console.warn('[Happy Wan 쓰기] 쓰기 조각을 준비하지 못했어요 — Seedance 글로 보입니다:', error && error.name); }
 })();
@@ -9800,7 +9907,8 @@ try {
     while (texts.length) { try { localStorage.setItem(TEXT_KEY, JSON.stringify(texts)); return; } catch (error) { if (texts.length === 1) return; texts.shift(); } } };
 
   const supported = facts => !!facts && !facts.song && (facts.task === 't2v' || facts.task === 'r2v');
-  const english = () => { try { return composeLang() === 'en'; } catch (error) { return false; } };
+  /* 이야기 중심 글은 Happy Wan 영어 글에만 — Muse Video 2 는 시간 표시가 붙은 샷 묶음을 권한다 (Higgsfield 블로그 「Use time codes」, 2026-12-20 확인) */
+  const english = () => { try { return composeLang() === 'en' && toolFormatGroup(getMakerTool()) === 'happy_wan'; } catch (error) { return false; } };
   const active = () => mode === 'story' && english();
   /* 재료 전체가 열쇠 — 한 글자만 달라져도 다른 글이다 */
   function keyOf(facts) {
@@ -10165,7 +10273,7 @@ const CHAT_SYSTEM_RULES = [
   '[내 기본값] [컨텍스트]에 "내 기본값"이 있으면 사용자가 미리 저장해 둔 취향이다. 사용자가 이번 대화에서 다르게 말하지 않는 한 그대로 따른다: axes에 있는 값은 처음부터 plan.axes에 넣고 그 항목은 다시 묻지 않으며, note의 문장은 기획 전체에 반영한다. 첫 초안을 낼 때 "저장해 두신 기본값을 반영했습니다" 한 줄로만 알린다. 기본값의 axes는 네가 판단해서 바꾸지 않는다(주체가 동물이어도, 톤이 달라 보여도 그대로 둔다). 사용자가 이번 대화에서 그 항목을 다르게 하자고 직접 말했을 때만 바꾸고, 그때 그 축 ID를 plan.overrides 배열에 넣는다. 그 밖에는 overrides를 빈 배열로 둔다.',
   '[기획 카드] plan은 누적이다. [컨텍스트]의 현재 기획 카드를 기준으로 이번에 바뀐 것만 고쳐 매번 전체를 다시 반환한다. 미정 항목은 빈 문자열이나 빈 배열로 둔다. 모든 항목과 컷이 정해지면 짧게 요약하고 "마무리" 버튼을 누르라고 안내한다.',
   '[출력] 반드시 아래 형태의 JSON 객체 하나만 출력한다. suggestions는 사용자가 눌러서 바로 답할 수 있는 짧은 답 2~4개(각 20자 이내)이고, 필요 없으면 빈 배열이다.',
-  '{"reply":"사용자에게 보일 한국어 답","suggestions":["답1","답2"],"plan":{"kind":"영상 유형","turn":"노래 영상일 때만: 전환 컷 번호와 무엇이 보이는지, 아니면 빈 문자열","goal":"목적·볼 사람·올릴 곳","ratio":"9:16","duration":"15s","subject":"주체","event":"사건·동작","scene":"장면·배경","dialog":"핵심 대사 또는 없음","tone":"전체 톤","hook":"첫 훅","cta":"CTA 또는 없음","ending":"끝 장면","cast":[{"name":"말하는 사람 이름","gender":"여 또는 남","voice":"인물 설명·성별·나이·음색·언어·억양 (이 차례로)"}],"total":0,"songStart":0,"cuts":[{"scene":"컷1 피사체와 구체적 행동","dialog":"컷1 대사·내레이션 문장 또는 빈 문자열","speaker":"말하는 사람 또는 빈 문자열","narration":false,"inner":false,"delivery":"Happy Wan일 때만: 그 줄의 말하는 방식(중국어 — 감정과 세기；말투와 의도；빠르기；크기), 아니면 빈 문자열","sec":0,"camera":"카메라 움직임 하나","light":"이 컷의 조명·질감","sound":"이 컷에서 나는 효과음","lyric":"노래 영상일 때만: 이 컷 동안 나오는 가사, 아니면 빈 문자열","section":"노래 영상일 때만: 전주·절·후렴·간주·후주 중 하나, 아니면 빈 문자열","act":"노래 영상일 때만: 도입·전개·갈등·절정·해소 중 하나, 아니면 빈 문자열","start":"노래 영상일 때만: 이 컷의 시작 화면 한 줄, 아니면 빈 문자열","end":"노래 영상일 때만: 이 컷의 끝 화면 한 줄, 아니면 빈 문자열"}],"photos":[{"n":1,"use":"제품 참조"}],"open":["전체 분위기","대사 필요 여부"],"overrides":[],"axes":{"task":["t2v"],"duration":["15s"]}}}'
+  '{"reply":"사용자에게 보일 한국어 답","suggestions":["답1","답2"],"plan":{"kind":"영상 유형","turn":"노래 영상일 때만: 전환 컷 번호와 무엇이 보이는지, 아니면 빈 문자열","goal":"목적·볼 사람·올릴 곳","ratio":"9:16","duration":"15s","subject":"주체","event":"사건·동작","scene":"장면·배경","dialog":"핵심 대사 또는 없음","tone":"전체 톤","hook":"첫 훅","cta":"CTA 또는 없음","ending":"끝 장면","cast":[{"name":"말하는 사람 이름","gender":"여 또는 남","voice":"인물 설명·성별·나이·음색·언어·억양 (이 차례로)"}],"total":0,"songStart":0,"cuts":[{"scene":"컷1 피사체와 구체적 행동","dialog":"컷1 대사·내레이션 문장 또는 빈 문자열","speaker":"말하는 사람 또는 빈 문자열","narration":false,"inner":false,"delivery":"Happy Wan·Muse Video 2일 때만: 그 줄의 말하는 방식(중국어 — 감정과 세기；말투와 의도；빠르기；크기), 아니면 빈 문자열","sec":0,"camera":"카메라 움직임 하나","light":"이 컷의 조명·질감","sound":"이 컷에서 나는 효과음","lyric":"노래 영상일 때만: 이 컷 동안 나오는 가사, 아니면 빈 문자열","section":"노래 영상일 때만: 전주·절·후렴·간주·후주 중 하나, 아니면 빈 문자열","act":"노래 영상일 때만: 도입·전개·갈등·절정·해소 중 하나, 아니면 빈 문자열","start":"노래 영상일 때만: 이 컷의 시작 화면 한 줄, 아니면 빈 문자열","end":"노래 영상일 때만: 이 컷의 끝 화면 한 줄, 아니면 빈 문자열"}],"photos":[{"n":1,"use":"제품 참조"}],"open":["전체 분위기","대사 필요 여부"],"overrides":[],"axes":{"task":["t2v"],"duration":["15s"]}}}'
 ].join('\n');
 /* 도구마다 다른 규칙 조각 (tool-first) — 길이 한계·편 나누기·그 도구에서 쓸 수 있는 것. 공통 규칙은 위 CHAT_SYSTEM_RULES.
    조각을 읽지 못하면 Seedance 조각으로 대신한다 (조각끼리 독립). 예시는 여러 분야로 — 특정 작업 이름 금지 */
@@ -10200,6 +10308,30 @@ const TOOL_RULES = Object.freeze({
     '- 화면 느낌(미학): 빛·색·재질·구도·질감·분위기를 보이는 것으로 적는다(예: "비 오는 밤의 차가운 파란 톤에 가로등 주황빛, 젖은 아스팔트의 반사, 매트한 피부"). "고화질·8K·사진 같은·초사실·영화 같은" 같은 두루뭉술한 화질 말은 쓰지 않는다.',   // 원문: p1:82 美学 · p6:2461 少用"照片级""8K""超写实"等笼统画质词
     '- 같게 둘 것: 같은 인물·물건은 처음부터 끝까지 같은 이름으로 부른다. 위치는 문·탁자·창·계산대처럼 고정된 물건을 기준으로 쓴다(화면 왼쪽·오른쪽은 카메라가 움직이면 바뀐다). 옮겨 가면 출발 → 길 → 도착 → 방향.',   // 원문: p6_faq.txt 一致性·位置参考·移动路线
     '- 참조(photos.use): 대상 + 참고할 내용 + 쓰는 범위 + 따를 것·바꿀 것·뺄 것(예: "주인공의 얼굴과 머리 모양만 — 옷과 배경은 따르지 않음", "2번 컷의 카메라 움직임만"). 콘티 그림(故事板)은 순서와 대략의 구도만 주는 느슨한 안내라 외모·세부는 글로 채우고, 칸 그림(宫格分镜)은 칸마다 그대로 맞추는 엄격한 기준이다. 참조 사진·영상·소리는 모두 70개까지.'   // 원문: p1_gen_a.txt 引用参考素材 · p4_adv_a.txt 镜头语言 宫格分镜/故事板 · p1_gen_a.txt 视频生成场景示例
+  ].join('\n'),
+  /* Muse Video 2: 공식 안내대로 기획한다 (2026-12-20 원문 확인) — 줄마다 근거 자리를 적어 둔다.
+     Meta = dev.meta.ai/docs/skills/muse-video-2-guide.md (장 번호) · HF블로그 = higgsfield.ai/blog/muse-2-0-on-higgsfield · HF도움말 = higgsfield.ai/help-center/ai-models/how-do-i-use-muse.
+     고정은 도구 한계(4~30초 · 32,000자 · 720p · 참조 수)뿐, 그 밖엔 사용자 뜻이 먼저 */
+  muse_video_2_0: [
+    '[영상 도구: Muse Video 2] 한 편은 4~30초로 한 번에 만든다(화면은 720p 하나, 소리는 늘 함께 만든다). 30초를 넘는 영상은 메이커가 30초씩 편으로 나눠 편마다 따로 만든다(노래 영상도 30초씩 — 60초=30초+30초. 끝 편이 10초보다 짧으면 앞 편을 줄여 끝 편을 10초로). 사용자가 31~45초를 한 번에 원하면 "위에서 영상 도구를 Happy Wan으로 바꾸면 한 번에 만들 수 있다"고 제안한다 — 도구를 바꾸는 것은 사용자다. 프롬프트 글은 32,000자까지다.',   // 근거: HF블로그 설정 표(Duration 4–30 · 720p · Audio Always on · Up to 32,000 characters) · Higgsfield 모델 표 duration 4~30
+    '[Muse 길이와 컷 — 위 [길이와 컷]보다 먼저] 길이는 4~30초 사이 어느 초든 된다. 보기(10s·15s·20s·30s)에 없는 초(예: 25초)면 plan.duration을 빈 문자열로 두고 plan.total에 그 초를 숫자로 적는다. 약 10초가 화질과 지시 따르기에 가장 좋고, 길게 한 번에 찍는 것은 박자가 적은 한 흐름에 어울린다 — 사용자가 길이를 정하지 않았으면 이 점을 짧게 알린다. 컷 수는 15초에 3~6컷, 30초에 17컷까지가 공식 권장이다. 정한 컷 길이는 cuts[].sec에 초로 적고(정수가 기본, 필요하면 0.5초 단위 — 예: 2.5), 모든 컷에 적어 합이 영상 길이와 같게 한다(정하지 않았으면 0). 메이커가 컷마다 시간 표시를 붙이고, 모델은 그 시간을 약 0.5초 안으로 따른다.',   // 근거: Meta 1장 Clip length(About 10 seconds is the sweet spot) · HF블로그 Use time codes(within about half a second) · Plan multi-shot clips in blocks(3 to 6 shots for 15 seconds, up to 17 shots for 30 seconds)
+    '[Muse Video 2 공식 가이드대로 기획] 아래는 Meta 공식 가이드와 Higgsfield 안내의 쓰는 법이다. 사용자가 다르게 말하면 사용자 뜻을 따른다. 예시는 쓰는 방법일 뿐 — 예시의 장면·물건·말을 끌어오지 않는다.',
+    '- 사용자의 말: 사용자가 쓴 표현은 크게 고쳐 쓰지 않고 살린다 — 지나치게 다시 쓰면 결과가 나빠진다. 길게보다 구체적으로: 장면과 행동을 몸으로 보이는 말로 쓰고, 참조를 그대로 재현하는 경우가 아니면 글을 짧게 둔다.',   // 근거: Meta 2장 Keep the user's own wording · HF블로그 「the biggest gains come from being concrete, not long」
+    '- 보이고 들리는 것만: 화면에 보이고 들리는 것만 쓴다. "나중에 자막을 넣음", "여기에 내레이션", "이 부분은 자름" 같은 제작 메모는 영상에 그대로 그려진다.',   // 근거: Meta 1장 Describe only what should be seen and heard
+    '- 바라는 모습으로: "~이 아니다" 대신 바라는 모습을 쓴다(예: "수술복이 아닌" 대신 "파란 정장 차림"). 원하지 않는 것을 이름으로 적으면 오히려 나올 수 있다 — 사용자가 「~없이」로 정한 것만 constraint에 짧게 둔다.',   // 근거: Meta 1장 Prefer positive phrasing(Naming an unwanted item can make it appear)
+    '- 소리: 대사가 없어도 인물이 말할 수 있다. 말이 전혀 없어야 하면 사용자에게 확인하고 대사 언어를 「대사 없음」으로 둔다(메이커가 "No speech"를 넣는다). 음악이 없어야 하면 tone에 "음악 없음". 둘 다 사용자가 원할 때만 — 필요 없는 제약으로 채우지 않는다. 소리는 무엇이 어디서 언제 나는지 sound 칸에 구체적으로(예: "문이 닫히는 순간 쾅", "멀리서 기차 경적이 두 번").',   // 근거: Meta 1장 Sound(say "no speech" · say "no music" · Only add these constraints when you actually want them) · HF블로그 Describe sound explicitly
+    '- 화면 글자: 간판·메뉴·종이의 글자는 정확한 글자를 따옴표로 적고, 어느 면에 있는지와 읽는 차례를 쓴다. "메뉴판"처럼 내용 없이 적으면 지어낸 글자나 번진 자국이 나온다.',   // 근거: Meta 1장 On-screen text(write the exact words in the prompt)
+    '- 대사: speaker를 꼭 적고, 대사는 그 언어 원문 그대로 쓴다(기본은 한국어). 한 줄은 짧게, 같은 줄은 한 번만. 말하는 방식은 줄마다 그 컷의 cuts[].delivery에 감정과 세기 / 말투와 의도 / 빠르기 / 크기 순으로 적는다(중국어, ；로 나눔, 예: "压着委屈；试探地问；语速慢；音量低") — 메이커가 「이름 says in Korean, 말투: "대사"」로 쓴다. 줄마다 다르게 쓴다.',   // 근거: Meta 2장 Dialogue(say who speaks them · Each line should appear exactly once) · HF도움말 「Keep each line short and say who speaks and in what tone」
+    '- 화면 밖 목소리: 화면 속 인물의 속마음은 cuts[].inner=true(narration도 true), 화면에 없는 내레이터의 해설은 narration=true·inner=false로 나눠 적는다 — 메이커가 그동안 화면 속 입을 다물게 적는다.',   // 근거: Meta 4장 Off-screen speech(ask for a closed mouth during them)
+    '- 행동: cuts.scene의 행동은 동사를 일어나는 차례대로 이어 쓴다(시작 상태 → 동작 → 보이는 결과). 동작이 너무 많으면 모델이 지어내거나 빼먹는다 — 한 컷에 한두 개.',   // 근거: HF블로그 Give actions as a chain of verbs, in order · HF도움말 Describe actions in order
+    '- 감정: 감정 이름 대신 몸의 행동으로 보인다(예: "울컥한다" 대신 "입술을 깨물고 시선을 바닥으로 떨군다"). 감정 이름은 판에 박힌 연기를 부른다.',   // 근거: HF블로그 Show emotion through physical action(Naming an emotion can trigger stock acting)
+    '- 카메라: 카메라가 어디에 서 있고 누구의 시선인지로 쓴다(예: "계산대 뒤 허리 높이에서 손님을 올려다봄"). 동작에 맞는 카메라를 고른다 — 빠른 달리기에 고정 카메라는 잘 되지 않고, 큰 움직임·빠른 카메라는 세부가 줄어든다.',   // 근거: HF블로그 Set the camera as a place and a person · Meta 2장 Camera
+    '- 빛과 화면 느낌: 빛이 어디서 오는지와 초점이 어디에 있는지를 보이는 모습으로 쓴다(예: "왼쪽 창에서 낮은 오후 빛, 뒤 배경이 흐릿함"). "cinematic·film grain·50mm 렌즈·얕은 심도·스튜디오 조명·8K·muted palette" 같은 화질 유행어는 쓰지 않는다(결과가 플라스틱처럼 보인다). 모델은 어두운 장면에 빛을 더하는 편이라, 꼭 어둡거나 실루엣이어야 하면 그 모습의 참조 그림을 쓰자고 알린다.',   // 근거: HF블로그 Spell out the light and depth of field · Skip quality buzzwords · Meta 2장 Darkness and silhouettes
+    '- 소품과 이어짐: 인물이 든 물건은 컷마다 이름으로 적고, 컷이 바뀌면 달라진 것을 그 컷 첫머리에 쓴다(물건이 손에서 사라지거나 부서진 것이 되돌아가는 일이 있다). 싸움·추격은 짧은 컷으로 나눈다.',   // 근거: Meta 2장 Props and continuity in action scenes
+    '- 긴 한 샷: 20초 이상을 한 컷으로 찍으면 끊김이 들어갈 수 있다 — 메이커가 "One continuous shot, no cuts"를 넣는다. 길게 한 번에 찍으면 자세한 대본을 덜 따르니(컷을 빼거나 순서를 바꾼다), 박자가 많으면 컷을 나눈다.',   // 근거: Meta 2장 Long clips · 1장 Clip length
+    '- 참조(photos.use): 무엇을 위한 것인지 함께 적는다(예: "주인공 민지의 얼굴·머리·옷", "가게 안 — 이 장면 전체의 장소"). 인물·소품은 한 장 사진보다 여러 각도 시트가 낫다. 장소 사진은 "이 장면 전체의 장소"로 정해야 포스터·화면 속 그림이 되지 않는다. 사람이 아닌 캐릭터는 키를 적는다(예: "1미터 키의 살아 있는 캐릭터"). 참조 사진 20장, 참고 영상 5개(한 개 4초 이상, 모두 30초까지), 참고 소리 5개까지.',   // 근거: Meta 3장 Character and product sheets · Naming subjects · Combining places · HF블로그 설정 표(Up to 20 images, 5 videos and 5 audio files)
+    '- 목소리 참조: 참고 소리로 목소리를 정한 인물은 cast.voice에 음색 형용사(굵은 바리톤 같은)를 쓰지 않는다 — 모델이 참조 대신 형용사를 따른다. 목소리 참조는 10~12초가 가장 잘 맞고, 목소리가 비슷한 두 사람은 한 편에 한 사람씩이 낫다.',   // 근거: Meta 4장 Voice cloning(Skip voice adjectives · about 10–12 seconds) · Two speakers
+    '- 노래: 노래를 그대로 쓰면 메이커가 끝줄에 "Copy the audio from @Audio1 exactly without any changes."를 넣는다. 가사를 컷마다 시간과 함께 적으면 입 모양이 더 잘 맞는다.'   // 근거: Meta 4장 Copying audio and lip sync
   ].join('\n')
 });
 /* Happy Wan 은 영어로 쓴다 — 규칙 글 속의 중국어 형식 이름·예시를 공식 영어 표기로 (다른 도구는 그대로) */
@@ -10469,10 +10601,10 @@ window.SeedanceVideoPlan = () => {
     }))
   };
 };
-/* Happy Wan 으로 쓴 편들의 대사 뜻풀이（意为）를 한 번에 붙인다 — 편마다 그리면 마지막 편만 붙었다. 실패해도 편은 그대로 (만들기 창이 빠졌다고 알린다) */
+/* Happy Wan 으로 쓴 편들의 대사 뜻풀이（意为）를 한 번에 붙인다 (Muse 편은 번역 자막 자리만) — 편마다 그리면 마지막 편만 붙었다. 실패해도 편은 그대로 (만들기 창이 빠졌다고 알린다) */
 function glossChatParts() {
   const hw = window.SeedanceHappyWan;
-  const targets = (chatParts || []).filter(part => part.tool === 'happy_wan' && part.prompt);
+  const targets = (chatParts || []).filter(part => (part.tool === 'happy_wan' || part.tool === 'muse_video_2_0') && part.prompt);   // Muse: 뜻풀이는 없고 번역 자막 자리만 채운다
   if (!hw || typeof hw.glossTexts !== 'function' || !targets.length) return;
   const asked = targets.map(part => part.prompt);
   hw.glossTexts(asked).then(texts => {
@@ -12584,11 +12716,12 @@ function upNode(tag, className, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
-/* 지금 고른 영상 도구 — Happy Wan 이면 공식 가이드대로 기획하고 4~45초, 다른 도구는 예전대로 10~30초 (2026-12-16) */
+/* 지금 고른 영상 도구 — Happy Wan 이면 공식 가이드대로 기획하고 4~45초, 다른 도구는 예전대로 10~30초 (2026-12-16).
+   Muse Video 2 도 공식 가이드대로 4~30초 (컷 길이 자유 · 말하는 방식 칸 — 대화 탭의 TOOL_RULES.muse_video_2_0 과 같은 규칙) */
 function upTool() {
   let id = '', name = 'Seedance 2.5', max = 30;
   try { id = getMakerTool(); const spec = toolSpec(id); name = spec.name; max = spec.max; } catch (error) { /* 도구 상태가 없으면 예전대로 */ }
-  const wan = id === 'happy_wan';
+  const wan = id === 'happy_wan' || id === 'muse_video_2_0';
   return wan ? { id, name, wan, min: DURATION_MIN, max } : { id, name, wan, min: 10, max: 30 };
 }
 /* B 컷의 시간 칸 — Happy Wan 은 기획이 정한 컷 길이 그대로, 다른 도구는 예전대로 고르게 */
@@ -13269,7 +13402,8 @@ function upDurationKeyFor(seconds) {
 function upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice, usePhoto, wan) {
   const slots = timeSlotsForSeconds(seconds);
   /* Happy Wan: 대화 탭과 같은 공식 가이드 기획 규칙. 규칙을 읽지 못해도(대화 탭 고장) 아래 컷 길이·말하는 방식 칸은 남는다 */
-  const guide = wan ? (() => { try { return window.SeedanceToolGuideRules('happy_wan'); } catch (error) { return ''; } })() : '';
+  const guideTool = (() => { try { return upTool().id === 'muse_video_2_0' ? 'muse_video_2_0' : 'happy_wan'; } catch (error) { return 'happy_wan'; } })();
+  const guide = wan ? (() => { try { return window.SeedanceToolGuideRules(guideTool); } catch (error) { return ''; } })() : '';
   return [
     '너는 한국 숏폼 광고 연출가다. 영상 A의 분석과 광고주 피드백을 받아, 피드백을 모두 반영한 새 광고 영상 B의 컷 기획을 만든다.',
     '[규칙]',
@@ -13281,7 +13415,7 @@ function upPlanPrompt(analysisText, feedback, keep, format, seconds, keepVoice, 
     format === 'song'
       ? '5. CM송이다. 각 컷의 dialog에 그 컷에서 부르는 가사를 한국어로 적고 narration은 true(화면 밖 보컬)로 한다. 화면 속 인물은 노래하지 않는다. 피드백이 "노래는 그대로"라고 하면 가사·멜로디 느낌을 A와 같게 둔다.'
       : '5. 대사 광고다. 각 컷의 dialog에 그 컷의 한국어 대사를 한 화자 기준으로 적고(말하는 사람이 둘이면 더 중요한 대사), 화면 밖 내레이션이면 narration을 true로 한다.',
-    ...(wan && format !== 'song' ? [((text, id) => { const kit = enKit(id); return kit ? kit.chat(text) : text; })('   컷마다 speaker에 말하는 사람 이름(cast와 같은 이름)을 적는다. delivery에는 그 줄의 말하는 방식을 중국어로 적는다(감정과 세기；말투와 의도；빠르기；크기). 화면 속 인물의 속마음이면 inner와 narration을 둘 다 true로, 화면에 없는 해설이면 narration만 true로 한다.', 'happy_wan')] : []),
+    ...(wan && format !== 'song' ? [((text, id) => { const kit = enKit(id); return kit ? kit.chat(text) : text; })('   컷마다 speaker에 말하는 사람 이름(cast와 같은 이름)을 적는다. delivery에는 그 줄의 말하는 방식을 중국어로 적는다(감정과 세기；말투와 의도；빠르기；크기). 화면 속 인물의 속마음이면 inner와 narration을 둘 다 true로, 화면에 없는 해설이면 narration만 true로 한다.', guideTool)] : []),
     ...(wan && format === 'song' ? ['   노래하는 컷의 delivery는 비우고 inner는 false로 둔다. 부르는 방식은 voiceNote에 적는다.'] : []),
     '6. 대사·가사는 컷 길이 1초당 한글 4자 안쪽이 자연스럽다. 피드백이 정한 문장은 길어도 그대로 두고 대신 컷 시간을 그 문장에 맞게 배치한다.',
     '7. scene은 그 컷에 보이는 장소·인물·동작·표정을 한국어로 구체적으로, camera는 샷 크기와 카메라 움직임 하나, light는 빛, sound는 효과음을 적는다. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko; } catch (e) { return ''; } })(),
@@ -19729,7 +19863,7 @@ async function attach(files, opts) {
 window.SeedanceMedia = { ACCEPT, kindOf, unavailable, analyze, attach, upload, clean, block, chip, bubble, title };
 })();
 </script>
-<!-- ===== 🎬 참고 영상 (Happy Wan @视频N) — 독립 스크립트 (여기서 오류가 나도 대화·사진·영상 만들기는 참고 영상 없이 그대로 동작) ===== -->
+<!-- ===== 🎬 참고 영상 (Happy Wan @视频N · Muse Video 2 @VideoN) — 독립 스크립트 (여기서 오류가 나도 대화·사진·영상 만들기는 참고 영상 없이 그대로 동작) ===== -->
 <script>
 (() => {   // 이 안의 이름은 밖으로 새지 않는다 — 밖에는 window.SeedanceRefVideos 하나만 둔다
 /* ================================================================
@@ -19752,6 +19886,14 @@ const MAX_COUNT = 10;            // 공식: reference_video 최대 10개 (앞 �
 const MIN_SEC = 2, MAX_SEC = 45; // 공식: 한 개 [2, 45]초
 const TOTAL_SEC = 45;            // 공식: 모두 합쳐 45초 이하 (앞 편 이음 영상 포함)
 const MAX_BYTES = 200 * 1024 * 1024;  // 공식: 한 개 200MB (팀 영상 서버 · PC 도우미도 같은 한계)
+/* 모델마다의 한도 — 위 네 값은 Happy Wan(가장 넓다: 붙여 두기 · 되살리기의 바깥 한도).
+   Muse Video 2 — 근거: dev.meta.ai/docs/muse-video (reference_videos 5개까지) · Higgsfield 모델 정보 muse_video_2_0
+   (참고 영상 한 개 4초 이상 · 모두 합쳐 30초까지), 2026-12-20 확인. 앞 편 이음 영상도 그 안에 든다 (팀 영상 서버와 같은 셈) */
+const MUSE = 'muse_video_2_0';
+const LIMITS = {
+  happy_wan: { name: 'Happy Wan', is: 'Happy Wan은', count: MAX_COUNT, min: MIN_SEC, max: MAX_SEC, total: TOTAL_SEC },
+  [MUSE]: { name: 'Muse Video 2', is: 'Muse Video 2는', count: 5, min: 4, max: 30, total: 30 },
+};
 const MIME = { mp4: 'video/mp4', mov: 'video/quicktime' };
 const USES = [
   { id: 'camera', label: '🎥 카메라 움직임만', hint: '运镜' },
@@ -19857,6 +19999,8 @@ function withLines(text, lines) {
 
 /* ================= 가게 하나 (목록 · 저장 · 칸 · 보내기) — cfg: { name, key, boxes, shown(id), parts, onChange } ================= */
 function createStore(cfg) {
+/* 이 가게가 지금 따르는 한도 — model 을 주면 그 모델, 아니면 가게가 정한 모델(cfg.model) */
+const limit = model => LIMITS[model] || LIMITS[cfg.model ? cfg.model() : 'happy_wan'] || LIMITS.happy_wan;
 let items = [];    // { id, name, kind: 'mp4'|'mov', size, seconds, blob, use, target, shots, from, to, text, parts, ex: { person, scene, sound } }
 const sendBlobs = new Map();   // 영상 id → 보낼 Blob
 let offers = [];   // 대화 📎 로 붙인 영상 — 참고 영상으로도 쓸지 묻는다 { id, file } (chat 만)
@@ -19910,12 +20054,13 @@ const total = list => list.reduce((sum, v) => sum + Number(v.seconds || 0), 0);
 async function add(file) {
   const kind = kindOf(file);
   if (!kind) throw new Error(`「${file.name}」 — 참고 영상은 MP4 · MOV 만 붙일 수 있어요.`);
-  if (items.length >= MAX_COUNT) throw new Error(`참고 영상은 ${MAX_COUNT}개까지예요 (Happy Wan 한계).`);
+  const L = limit();
+  if (items.length >= L.count) throw new Error(`참고 영상은 ${L.count}개까지예요 (${L.name} 한계).`);
   if (file.size > MAX_BYTES) throw new Error(`「${file.name}」이 ${Math.round(file.size / 1048576)}MB예요 — 참고 영상은 한 개 200MB까지예요 (Happy Wan 한계). 필요한 구간만 잘라 주세요.`);
   const seconds = await secondsOf(file);
   if (!seconds) throw new Error(`「${file.name}」의 길이를 읽지 못했어요 — MP4(H.264)로 다시 저장해 주세요.`);
-  if (seconds < MIN_SEC || seconds > MAX_SEC + 0.05) throw new Error(`「${file.name}」이 ${fmtSec(seconds)}초예요 — 참고 영상은 한 개 ${MIN_SEC}~${MAX_SEC}초여야 해요 (Happy Wan 한계).`);
-  if (total(items) + seconds > TOTAL_SEC + 0.05) throw new Error(`참고 영상을 모두 합쳐 ${TOTAL_SEC}초까지예요 — 지금 ${fmtSec(total(items))}초에 ${fmtSec(seconds)}초를 더하면 넘어요.`);
+  if (seconds < L.min || seconds > L.max + 0.05) throw new Error(`「${file.name}」이 ${fmtSec(seconds)}초예요 — 참고 영상은 한 개 ${L.min}~${L.max}초여야 해요 (${L.name} 한계).`);
+  if (total(items) + seconds > L.total + 0.05) throw new Error(`참고 영상을 모두 합쳐 ${L.total}초까지예요${L.name === 'Happy Wan' ? '' : ` (${L.name})`} — 지금 ${fmtSec(total(items))}초에 ${fmtSec(seconds)}초를 더하면 넘어요.`);
   const item = { id: `rv${++seq}`, name: clean(file.name, 80) || '영상', kind, size: file.size, seconds: Math.round(seconds * 100) / 100, blob: file,
     use: 'camera', target: '', shots: '', from: '', to: '', text: '', parts: '', ex: { person: true, scene: true, sound: true } };
   items.push(item);
@@ -19979,9 +20124,9 @@ function lineOfEn(v, n) {
   const ex = list.length ? `; do not take the ${list.length > 1 ? `${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}` : list[0]} from the video` : '';
   return `${tag}: ${body}${ex}.`;
 }
-/* 지금 Happy Wan 글을 어느 말로 쓰는지 (칸의 미리보기) */
+/* 지금 Happy Wan 글을 어느 말로 쓰는지 (칸의 미리보기) — Muse Video 2 로 쓰는 중이면 늘 영어 (Muse 글은 영어) */
 const tagWord = () => (writesEn() ? '@Video' : '@视频');
-const writesEn = () => { try { return composeLang('happy_wan') === 'en'; } catch (e) { return false; } };
+const writesEn = () => { try { return composeLang(nowModel() === MUSE ? MUSE : 'happy_wan') === 'en'; } catch (e) { return false; } };
 function lineOf(v, n, lang) {
   if (lang ? lang === 'en' : writesEn()) return lineOfEn(v, n);
   const tag = `@视频${n}`;
@@ -20017,15 +20162,18 @@ function renumber(text, hasPrev) {
   return String(text || '').split('\n').map(line => (PREV_LINE.test(line) ? line : line.replace(/@(视频|Video)(\d+)/g, (_, word, n) => `@${word}${Number(n) + delta}`))).join('\n');
 }
 /* 보내기 전 점검 — 문제면 글, 아니면 '' (만들기 창의 경고 줄 · 단추 막기) */
-function check(text, prevSeconds, part) {
+/* model: 보낼 모델 (없으면 가게의 모델) — 한도가 모델마다 다르다 (Happy Wan 10개 · 2~45초 · 45초 / Muse 5개 · 4~30초 · 30초) */
+function check(text, prevSeconds, part, model) {
   const n = need(text);
   if (!n) return '';
-  const items = pick(part);
+  const items = pick(part), L = limit(model);
   if (n > items.length) return `글에 참고 영상이 ${n}개 있는데 붙인 영상은 ${items.length}개예요 — 「🎬 참고 영상」에 다시 붙이거나 글을 다시 써 주세요.`;
   const prev = Number(prevSeconds) > 0 ? Number(prevSeconds) : 0;
-  if (n + (prev ? 1 : 0) > MAX_COUNT) return `참고 영상이 앞 편 이음 영상까지 ${n + 1}개예요 — Happy Wan은 ${MAX_COUNT}개까지예요.`;
+  if (n + (prev ? 1 : 0) > L.count) return prev ? `참고 영상이 앞 편 이음 영상까지 ${n + 1}개예요 — ${L.is} ${L.count}개까지예요.` : `참고 영상이 ${n}개예요 — ${L.is} ${L.count}개까지예요.`;
+  const odd = items.slice(0, n).find(v => Number(v.seconds) < L.min - 0.05 || Number(v.seconds) > L.max + 0.05);
+  if (odd) return `참고 영상 「${odd.name}」이 ${fmtSec(odd.seconds)}초예요 — ${L.is} 한 개 ${L.min}~${L.max}초예요. 다른 영상으로 바꾸거나 모델을 바꿔 주세요.`;
   const sum = total(items.slice(0, n)) + prev;
-  if (sum > TOTAL_SEC + 0.05) return `참고 영상이 모두 ${fmtSec(sum)}초예요${prev ? ` (앞 편 이음 ${prev}초 포함)` : ''} — Happy Wan은 합쳐서 ${TOTAL_SEC}초까지예요. 참고 영상을 줄이거나 짧게 잘라 주세요.`;
+  if (sum > L.total + 0.05) return `참고 영상이 모두 ${fmtSec(sum)}초예요${prev ? ` (앞 편 이음 ${prev}초 포함)` : ''} — ${L.is} 합쳐서 ${L.total}초까지예요. 참고 영상을 줄이거나 짧게 잘라 주세요.`;
   return '';
 }
 function toDataUrl(v) {
@@ -20042,7 +20190,7 @@ async function payload(text, opts) {
   const n = need(text);
   if (!n) return { text: String(text || ''), videos: [] };
   const part = opts ? opts.part : undefined;
-  const problem = check(text, prev, part);
+  const problem = check(text, prev, part, opts && opts.model);
   if (problem) throw new Error(problem);
   /* blobs: 파일 그대로 (window.SeedanceUpload 가 큰 것은 먼저 올린다). 같은 영상은 늘 같은 Blob — 다시 눌러도 새로 올리지 않게 */
   const blobOf = v => { if (!sendBlobs.has(v.id)) sendBlobs.set(v.id, new Blob([v.blob], { type: MIME[v.kind] || 'video/mp4' })); return sendBlobs.get(v.id); };
@@ -20075,7 +20223,10 @@ function renderBox(box, id) {
   box.textContent = '';
   const head = el('div', 'rv-head');
   head.appendChild(el('b', '', '🎬 참고 영상'));
-  head.appendChild(el('span', 'rv-sub', items.length ? `${items.length}개 · ${fmtSec(total(items))}초 / ${TOTAL_SEC}초 — Happy Wan 글에 ${tagWord()} 줄로 들어가요${cfg.parts ? ' (편마다 그 편에 쓰는 영상만, 그 차례로 @视频1부터)' : ''}` : 'Happy Wan만 — 카메라 움직임·동작·색과 빛을 영상에서 가져와요 (한 개 2~45초 · 모두 45초 · 10개까지)'));
+  const L = limit();
+  head.appendChild(el('span', 'rv-sub', items.length ? `${items.length}개 · ${fmtSec(total(items))}초 / ${L.total}초 — ${L.name} 글에 ${tagWord()} 줄로 들어가요${cfg.parts ? ' (편마다 그 편에 쓰는 영상만, 그 차례로 @视频1부터)' : ''}`
+    : L.name === 'Happy Wan' ? 'Happy Wan만 — 카메라 움직임·동작·색과 빛을 영상에서 가져와요 (한 개 2~45초 · 모두 45초 · 10개까지)'
+    : `${L.name} — 카메라 움직임·동작·색과 빛을 영상에서 가져와요 (한 개 ${L.min}초 이상 · 모두 ${L.total}초 · ${L.count}개까지)`));
   const pick = el('label', 'btn ghost rv-add', '＋ 영상');
   const input = document.createElement('input');
   input.type = 'file'; input.accept = 'video/mp4,video/quicktime,.mp4,.mov,.m4v'; input.multiple = true; input.hidden = true; input.className = 'rv-file';
@@ -20084,13 +20235,13 @@ function renderBox(box, id) {
   head.appendChild(pick);
   box.appendChild(head);
   if (note) box.appendChild(el('div', `rv-note${note.startsWith('⚠') ? ' bad' : ''}`, note));
-  if (id === 'rvDialogBox' && items.length && dialogModel() && dialogModel() !== 'happy_wan') box.appendChild(el('div', 'rv-note bad', '⚠ 참고 영상은 Happy Wan만 받아요 — 다른 모델로는 보내지 않아요.'));
+  if (id === 'rvDialogBox' && items.length && dialogModel() && !LIMITS[dialogModel()]) box.appendChild(el('div', 'rv-note bad', '⚠ 참고 영상은 Happy Wan · Muse Video 2만 받아요 — 다른 모델로는 보내지 않아요.'));
   if (id === 'rvChatBox') offers.forEach(offer => box.appendChild(offerRow(offer)));
   items.forEach((v, i) => box.appendChild(itemRow(v, i, box)));
 }
 function offerRow(offer) {
   const row = el('div', 'rv-offer');
-  row.appendChild(el('span', '', `📎 「${offer.file.name}」을 Happy Wan 참고 영상(${tagWord()})으로도 쓸까요?`));
+  row.appendChild(el('span', '', `📎 「${offer.file.name}」을 ${limit().name} 참고 영상(${tagWord()})으로도 쓸까요?`));
   const yes = el('button', 'btn ghost', '참고 영상으로 쓰기'); yes.type = 'button';
   yes.addEventListener('click', async () => { offers = offers.filter(o => o !== offer); await addFiles([offer.file]); });
   const no = el('button', 'btn ghost', '아니요'); no.type = 'button';
@@ -20174,18 +20325,24 @@ return {
 
 /* ---------- 두 가게 ---------- */
 function dialogModel() { const on = document.querySelector('input[name="hfModel"]:checked'); return on ? on.value : ''; }
-function hwTool() { try { return typeof getMakerTool === 'function' && getMakerTool() === 'happy_wan'; } catch (e) { return false; } }
-/* 대화 · 기획 · 만들기 창 (메이커의 Happy Wan 쓰기 조각이 읽는다) */
+function hwTool() { try { return typeof getMakerTool === 'function' && !!LIMITS[getMakerTool()]; } catch (e) { return false; } }   // Happy Wan · Muse 로 쓰는 중
+/* 지금 따를 모델 — 만들기 창이 열려 있으면 거기서 고른 모델, 아니면 메이커의 도구 (Muse 가 아니면 Happy Wan) */
+function nowModel() {
+  const dlg = document.getElementById('hfConfirm');
+  if (dlg && !dlg.hidden && dialogModel()) return LIMITS[dialogModel()] ? dialogModel() : 'happy_wan';
+  try { return typeof getMakerTool === 'function' && getMakerTool() === MUSE ? MUSE : 'happy_wan'; } catch (e) { return 'happy_wan'; }
+}
+/* 대화 · 기획 · 만들기 창 (메이커의 Happy Wan · Muse 쓰기 조각이 읽는다) */
 const chat = createStore({
-  name: 'chat', key: 'list', boxes: ['rvChatBox', 'rvFormBox', 'rvDialogBox'],
-  shown: (id, count, offerCount) => (id === 'rvChatBox' ? count > 0 || offerCount > 0 : id === 'rvDialogBox' ? count > 0 || dialogModel() === 'happy_wan' : true),
+  name: 'chat', key: 'list', boxes: ['rvChatBox', 'rvFormBox', 'rvDialogBox'], model: nowModel,
+  shown: (id, count, offerCount) => (id === 'rvChatBox' ? count > 0 || offerCount > 0 : id === 'rvDialogBox' ? count > 0 || !!LIMITS[dialogModel()] : true),
   onChange: () => { if (typeof renderPrompt === 'function') renderPrompt(); },
 });
 /* 🎨 콘티 탭 (그 탭의 5~7단계 칸 — 탭이 칸을 그린 뒤 render 를 부른다) */
-const board = createStore({ name: 'board', key: 'board', boxes: ['sbRvBox'], parts: true });
+const board = createStore({ name: 'board', key: 'board', boxes: ['sbRvBox'], parts: true, model: () => 'happy_wan' });   // 콘티 탭은 Happy Wan 만
 
 /* ---------- 다른 곳과 이어지는 것 (모두 이벤트 — 이 스크립트가 없으면 아무 일도 없다) ---------- */
-/* 대화 📎 로 영상을 붙이면 (Gemini 가 보고 적는 것과 따로) 참고 영상으로도 쓸지 묻는다 — Happy Wan 으로 쓰는 중일 때만 */
+/* 대화 📎 로 영상을 붙이면 (Gemini 가 보고 적는 것과 따로) 참고 영상으로도 쓸지 묻는다 — Happy Wan · Muse 로 쓰는 중일 때만 */
 window.addEventListener('seedance:chat-videos', event => {
   const files = Array.from((event.detail && event.detail.files) || []).filter(kindOf);
   if (!files.length || !hwTool()) return;
@@ -20274,13 +20431,21 @@ window.SeedanceUpload = { pack, forget, sign, send };
 })();
 </script>
 
-<!-- ===== 🎵 참고 소리 (Happy Wan @Audio N) — 독립 스크립트 (여기서 오류가 나도 참고 소리 없이 만드는 것은 그대로) ===== -->
+<!-- ===== 🎵 참고 소리 (Happy Wan · Muse Video 2 @Audio N) — 독립 스크립트 (여기서 오류가 나도 참고 소리 없이 만드는 것은 그대로) ===== -->
 <script>
 (() => {
 /* Happy Wan 공식 한도: reference_audio 10개까지(노래 조각 포함), 한 개 2~45초, 모두 합쳐 45초, 한 개 15MB.
    공식 가이드의 쓰임: 목소리 음색 · 배경 음악 · 효과음. 파일을 붙이고 쓰임을 고른 만큼만 글에 한 줄씩 들어가고, 칸에 그 줄을 그대로 보여 준다.
    어떤 소리 파일이든 이 브라우저에서 풀어 고른 구간만 WAV 로 잘라 보낸다. 파일은 이 브라우저(IndexedDB)에만 둔다 */
 const MAX_COUNT = 10, MIN_SEC = 2, TOTAL_SEC = 45;
+/* Muse Video 2 — 근거: dev.meta.ai/docs/muse-video (reference_audios 5개까지 · 길이 한도는 적혀 있지 않다), 2026-12-20 확인.
+   노래 조각도 그 안에 든다 (팀 영상 서버와 같은 셈). 모두 합친 길이 한도는 공식 안내에 적혀 있지 않아 보지 않는다.
+   한 개 2~45초는 공식 숫자가 아니라 팀 영상 서버의 먼저 올리기(server/src/uploads.mjs — 모델을 모르고 받는다) 한도라 Muse 도 그대로 둔다.
+   Meta 가이드: 목소리 참고는 10~12초 정도가 가장 좋다 (권장 — 막지 않는다) */
+const LIMITS = {
+  happy_wan: { name: 'Happy Wan', is: 'Happy Wan은', count: MAX_COUNT, min: MIN_SEC, max: TOTAL_SEC, total: TOTAL_SEC },
+  muse_video_2_0: { name: 'Muse Video 2', is: 'Muse Video 2는', count: 5, min: MIN_SEC, max: TOTAL_SEC, total: Infinity },
+};
 const USES = [['voice', '🗣 목소리 (음색)'], ['music', '🎵 배경 음악'], ['sound', '🔊 효과음'], ['free', '✍️ 직접 적기'], ['none', '글에 이미 적었어요']];
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const clean = v => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim().replace(/[.。；;，,]+$/, '');
@@ -20339,33 +20504,35 @@ function lineOf(a, n, en) {
   }
   return a.use === 'music' ? `${tag}：使用${tag}作为背景音乐。` : a.use === 'sound' ? `${tag}：${who || '对应动作'}的音效参考${tag}。` : `${tag}：${who || '说话人'}的说话音色参考${tag}。`;
 }
-function createStore(key, boxId, shown) {
+function createStore(key, boxId, shown, modelOf) {
   let items = [], note = '', timer = null;
+  const limit = model => LIMITS[model] || LIMITS[modelOf ? modelOf() : 'happy_wan'] || LIMITS.happy_wan;
   const lenOf = a => Math.max(0, Number(a.to) - Number(a.from));
   const total = () => items.reduce((sum, a) => sum + lenOf(a), 0);
   const save = () => { clearTimeout(timer); timer = setTimeout(() => dbDo('readwrite', s => (items.length ? s.put(items, key) : s.delete(key))).catch(() => {}), 200); };
   async function add(files) {
     const errors = [];
+    const L = limit();
     for (const file of Array.from(files || [])) {
-      if (items.length >= MAX_COUNT) { errors.push(`참고 소리는 ${MAX_COUNT}개까지예요 (Happy Wan 한계).`); break; }
+      if (items.length >= L.count) { errors.push(`참고 소리는 ${L.count}개까지예요 (${L.name} 한계).`); break; }
       try {
         const seconds = (await decode(file)).duration;
-        if (seconds < MIN_SEC) throw new Error(`${fmt(seconds)}초예요 — 한 개 ${MIN_SEC}초 이상이어야 해요 (Happy Wan 한계).`);
-        const room = TOTAL_SEC - total();
-        items.push({ id: `ra${Date.now()}${++seq}`, name: String(file.name || '소리').slice(0, 80), seconds, blob: file, use: 'voice', target: '', text: '', from: 0, to: Math.floor(Math.min(seconds, room >= MIN_SEC ? room : TOTAL_SEC) * 10) / 10 });
+        if (seconds < L.min) throw new Error(`${fmt(seconds)}초예요 — 한 개 ${L.min}초 이상이어야 해요 (${L.name} 한계).`);
+        const room = L.total - total();
+        items.push({ id: `ra${Date.now()}${++seq}`, name: String(file.name || '소리').slice(0, 80), seconds, blob: file, use: 'voice', target: '', text: '', from: 0, to: Math.floor(Math.min(seconds, L.max, room >= L.min ? room : L.total) * 10) / 10 });
       } catch (e) { errors.push(`「${file.name}」 — ${e && /[가-힣]/.test(String(e.message)) ? e.message : '소리 파일을 읽지 못했어요 (mp3·wav·m4a 를 넣어 주세요).'}`); }
     }
     note = errors.join(' ');
     changed();
   }
-  /* 보내기 전 점검 — songSeconds: 함께 가는 노래 조각의 길이(없으면 0). 문제면 글, 아니면 '' */
-  function check(songSeconds) {
+  /* 보내기 전 점검 — songSeconds: 함께 가는 노래 조각의 길이(없으면 0) · model: 보낼 모델(없으면 가게의 모델). 문제면 글, 아니면 '' */
+  function check(songSeconds, model) {
     if (!items.length) return '';
-    const song = Number(songSeconds) || 0;
-    if (items.length + (song ? 1 : 0) > MAX_COUNT) return `참고 소리가 노래까지 ${items.length + 1}개예요 — Happy Wan은 ${MAX_COUNT}개까지예요.`;
-    const bad = items.find(a => !(lenOf(a) >= MIN_SEC) || a.from < 0 || a.to > a.seconds + 0.1);
-    if (bad) return `참고 소리 「${bad.name}」의 구간을 확인해 주세요 — ${MIN_SEC}초 이상, 파일 길이(${fmt(bad.seconds)}초) 안이어야 해요.`;
-    if (song + total() > TOTAL_SEC + 0.05) return `참고 소리가 ${song ? `노래 ${fmt(song)}초까지 ` : ''}모두 ${fmt(song + total())}초예요 — Happy Wan은 합쳐서 ${TOTAL_SEC}초까지예요. 구간을 줄여 주세요.`;
+    const song = Number(songSeconds) || 0, L = limit(model);
+    if (items.length + (song ? 1 : 0) > L.count) return song ? `참고 소리가 노래까지 ${items.length + 1}개예요 — ${L.is} ${L.count}개까지예요.` : `참고 소리가 ${items.length}개예요 — ${L.is} ${L.count}개까지예요.`;
+    const bad = items.find(a => !(lenOf(a) >= L.min) || lenOf(a) > L.max + 0.05 || a.from < 0 || a.to > a.seconds + 0.1);
+    if (bad) return `참고 소리 「${bad.name}」의 구간을 확인해 주세요 — ${L.min}~${L.max}초, 파일 길이(${fmt(bad.seconds)}초) 안이어야 해요.`;
+    if (song + total() > L.total + 0.05) return `참고 소리가 ${song ? `노래 ${fmt(song)}초까지 ` : ''}모두 ${fmt(song + total())}초예요 — ${L.is} 합쳐서 ${L.total}초까지예요. 구간을 줄여 주세요.`;
     return '';
   }
   /* 글의 참고 묶음에 소리 줄을 넣는다. 노래 조각이 @Audio1 이면 참고 소리는 @Audio2 부터 */
@@ -20382,9 +20549,9 @@ function createStore(key, boxId, shown) {
     return rows.join('\n');
   }
   const cut = new Map();   // 같은 파일 · 같은 구간이면 같은 조각 (다시 눌러도 새로 올리지 않게)
-  async function payload(text, songSeconds) {
+  async function payload(text, songSeconds, model) {
     if (!items.length) return { text: String(text || ''), audios: [] };
-    const problem = check(songSeconds);
+    const problem = check(songSeconds, model);
     if (problem) throw new Error(problem);
     const audios = [];
     for (const a of items) {
@@ -20442,7 +20609,10 @@ function createStore(key, boxId, shown) {
     if (box.hidden) return;
     const head = el('div', 'rv-head');
     head.appendChild(el('b', '', '🎵 참고 소리'));
-    head.appendChild(el('span', 'rv-sub', items.length ? `${items.length}개 · ${fmt(total())}초 / ${TOTAL_SEC}초` : `Happy Wan만 — 목소리 · 음악 · 효과음을 ${MAX_COUNT}개까지, 모두 합쳐 ${TOTAL_SEC}초`));
+    const L = limit();
+    head.appendChild(el('span', 'rv-sub', items.length ? (Number.isFinite(L.total) ? `${items.length}개 · ${fmt(total())}초 / ${L.total}초` : `${items.length}개 · ${fmt(total())}초 / ${L.count}개 (${L.name})`)
+      : L.name === 'Happy Wan' ? `Happy Wan만 — 목소리 · 음악 · 효과음을 ${MAX_COUNT}개까지, 모두 합쳐 ${TOTAL_SEC}초`
+      : `${L.name} — 목소리 · 음악 · 효과음을 노래까지 ${L.count}개까지 (목소리는 10~12초쯤이 가장 좋아요)`));
     const pick = el('label', 'btn ghost rv-add', '＋ 소리'), input = el('input', 'ra-file');
     input.type = 'file'; input.accept = 'audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac'; input.multiple = true; input.hidden = true;
     input.addEventListener('change', event => { const files = Array.from(event.target.files || []); event.target.value = ''; add(files); });
@@ -20464,10 +20634,11 @@ function createStore(key, boxId, shown) {
     clear: () => { items = []; note = ''; changed(); },
   };
 }
-const wan = () => { const on = document.querySelector('input[name="hfModel"]:checked'); return !!on && on.value === 'happy_wan'; };
+const picked = () => { const on = document.querySelector('input[name="hfModel"]:checked'); return on ? on.value : ''; };
+const wan = () => !!LIMITS[picked()];   // 참고 소리를 받는 모델 (Happy Wan · Muse)
 const knows = () => { try { return window.SeedanceHFApi.features().includes('ref-audio'); } catch (e) { return false; } };
-const chat = createStore('chat', 'raDialogBox', count => count > 0 || (wan() && knows()));
-const board = createStore('board', 'sbRaBox', count => count > 0 || knows());
+const chat = createStore('chat', 'raDialogBox', count => count > 0 || (wan() && knows()), () => (picked() === 'muse_video_2_0' ? picked() : 'happy_wan'));
+const board = createStore('board', 'sbRaBox', count => count > 0 || knows(), () => 'happy_wan');   // 콘티 탭은 Happy Wan 만
 document.addEventListener('change', event => { if (event.target && event.target.name === 'hfModel') chat.render(); });
 window.addEventListener('seedance:logout', () => { chat.clear(); board.clear(); });
 window.addEventListener('seedance:chat-reset', () => chat.clear());
@@ -21900,7 +22071,7 @@ const VIDEO_TASKS = ['edit', 'ext'];     // 영상이 있어야 하는 작업 (�
 const ALL_REFS = 50;                     // 담아 두는 사진 (가장 많이 받는 모델 = Happy Wan)
 /* 참조 사진 수 — 모델마다의 공식 한도. 예전 판 서버 · 도우미는 9장까지만 안다 */
 const newLimits = () => (helper.server ? Array.isArray(helper.features) && helper.features.includes('upload') : Number(helper.version) >= 10);
-const maxRefs = () => (newLimits() ? ({ happy_wan: 50, magi_2: 10 })[chosenModel()] || 30 : 9);
+const maxRefs = () => (newLimits() ? ({ happy_wan: 50, magi_2: 10, muse_video_2_0: 20 })[chosenModel()] || 30 : 9);   // Muse 20장 (dev.meta.ai/docs/muse-video, 2026-12-20)
 let refs = [];                           // 이번에 보낼 참조 사진 (data URL)
 function renderRefs() {
   const list = $('hfRefsList'), note = $('hfRefsNote');
@@ -21944,12 +22115,13 @@ function checkReady() {
   /* 고른 모델을 지금 도우미 · 서버가 모르면 만들지 않는다 (모르는 모델은 Seedance 로 만들어졌다) */
   const checked = document.querySelector('input[name="hfModel"]:checked');
   const unknown = checked ? VIDEO_MODELS.find(m => m.id === checked.value && !modelAllowed(m)) : null;
-  if (unknown) { go.disabled = true; warn.textContent = `${unknown.name}은 지금 연결된 ${helper.server ? '팀 영상 서버' : 'PC 도우미'}가 몰라요 — 다른 모델을 골라 주세요.`; return; }
-  /* 도구 한계: Happy Wan 프롬프트는 25,000자까지 (공식 가이드) — 넘으면 보내지 않는다 */
-  if (checked && checked.value === 'happy_wan') {
+  if (unknown) { go.disabled = true; warn.textContent = `${topicOf(unknown.name)} 지금 연결된 ${helper.server ? '팀 영상 서버' : 'PC 도우미'}가 몰라요 — 다른 모델을 골라 주세요.`; return; }
+  /* 도구 한계: Happy Wan 프롬프트는 25,000자까지 (공식 가이드) · Muse Video 2 는 32,000자까지 (Higgsfield 모델 정보, 2026-12-20) — 넘으면 보내지 않는다 */
+  const textMax = checked ? ({ happy_wan: 25000, muse_video_2_0: 32000 })[checked.value] : 0;
+  if (textMax) {
     const texts = dlg.dataset.mode === 'parts' ? pickedParts().map(part => part.prompt) : [dlg.dataset.prompt || ''];
-    const long = texts.map(t => String(t || '')).find(t => t.length > 25000);
-    if (long) { go.disabled = true; warn.textContent = `프롬프트가 ${long.length.toLocaleString('ko-KR')}자예요 — Happy Wan은 25,000자까지라 만들 수 없어요. 컷·문장을 줄여 주세요.`; return; }
+    const long = texts.map(t => String(t || '')).find(t => t.length > textMax);
+    if (long) { go.disabled = true; warn.textContent = `프롬프트가 ${long.length.toLocaleString('ko-KR')}자예요 — ${topicOf(modelSpec(checked.value).name)} ${textMax.toLocaleString('ko-KR')}자까지라 만들 수 없어요. 컷·문장을 줄여 주세요.`; return; }
   }
   /* 참고 영상(@视频): Happy Wan · 받는 곳 · 붙인 영상 · 한 개 2~45초 · 모두 45초 · 10개 (앞 편 이음 영상 포함) */
   if (dlg.dataset.mode !== 'finalize') {
@@ -21957,7 +22129,7 @@ function checkReady() {
     if (rvBlock) { go.disabled = true; warn.textContent = rvBlock; return; }
     const raBlock = refAudioBlock(checked ? checked.value : chosenModel());
     if (raBlock) { go.disabled = true; warn.textContent = raBlock; return; }
-    if (refs.length > maxRefs()) { go.disabled = true; warn.textContent = `${modelSpec(chosenModel()).name}은 참조 사진을 ${maxRefs()}장까지 받아요 — ${refs.length - maxRefs()}장을 빼 주세요.`; return; }
+    if (refs.length > maxRefs()) { go.disabled = true; warn.textContent = `${topicOf(modelSpec(chosenModel()).name)} 참조 사진을 ${maxRefs()}장까지 받아요 — ${refs.length - maxRefs()}장을 빼 주세요.`; return; }
   }
   /* 45초 편을 만들 수 있는 모델이 없다 (Happy Wan 을 모르는 예전 서버 · 도우미) — Seedance 로 보내면 CLI 가 거절한다 */
   if (dlg.dataset.mode === 'parts' && !VIDEO_MODELS.some(modelUsable)) {
@@ -22002,12 +22174,19 @@ function checkReady() {
      만들었다(값이 크게 다르다) → 아는 곳에서만 고르게 한다. 없으면 어디서나 */
 const VIDEO_MODELS = [   // 늘어선 순서 = 창의 선택지 순서 — Happy Wan 이 맨 앞 (2026-12-16 사용자 결정)
   { id: 'happy_wan', name: 'Happy Wan', costId: 'hfCostWan', labelId: 'hfModelWan', noteId: 'hfWanNote', max: 45,
-    hint: '한 번에 45초까지 · 해상도 선택 · 초안 없음', feature: 'happy-wan', helperVersion: 8, prevDoubles: true, typedRefs: true, noNegative: true },   // prevDoubles: 앞 편 영상(video_references)을 붙이면 값이 두 배 (2026-12-08 견적)
+    hint: '한 번에 45초까지 · 해상도 선택 · 초안 없음', feature: 'happy-wan', helperVersion: 8, prevDoubles: true, typedRefs: true, noNegative: true, refMedia: true },   // prevDoubles: 앞 편 영상(video_references)을 붙이면 값이 두 배 (2026-12-08 견적)
   { id: 'seedance_2_5', name: 'Seedance 2.5', costId: 'hfCostSeedance', max: 30, draft: true },
   { id: 'magi_2', name: 'MAGI-2', costId: 'hfCostMagi', max: 30, fixedRes: '1080p' },
+  /* Muse Video 2 — 근거: Higgsfield 모델 정보(muse_video_2_0: duration 4~30 · 해상도 · 소리 인자 없음, 2026-12-20 확인) ·
+     dev.meta.ai/docs/muse-video (720p · 소리 늘 함께 · 참고 사진 20 · 영상 5 · 소리 5, 2026-12-20 확인).
+     첫·끝 장면 칸이 없어 두 장은 참조 사진(@Image1 · @Image2)으로 간다 (framesAsRefs) */
+  { id: 'muse_video_2_0', name: 'Muse Video 2', costId: 'hfCostMuse', labelId: 'hfModelMuse', max: 30, fixedRes: '720p', audioAlways: true, framesAsRefs: true,
+    hint: '한 번에 30초까지 · 720p 고정 · 소리 늘 켜짐 · 초안 없음', feature: 'muse-video', helperVersion: 12, refMedia: true },
 ];
 /*   · typedRefs: 첨부를 종류별 순번으로 부른다 — 「图片1 / 视频1 / 音频1」(공식: Image 1 · Video 1 · Audio 1). 메이커의 「图 1」을 「图片1」로
      · noNegative: 네거티브 칸이 없다 (표시만 — 보낼 때 덧붙이는 것은 없다)
+     · refMedia: 참고 영상 · 참고 소리를 받는다 (Happy Wan · Muse Video 2 — 한도는 SeedanceRefVideos · SeedanceRefAudios 가 모델마다)
+     · audioAlways: 소리 켜고 끄기가 없다 (늘 켜짐 — 「소리 만들기」를 켠 채 잠근다) · framesAsRefs: 첫·끝 장면 두 장을 참조 사진으로 보낸다
    (Happy Wan 공식 API 문서, 2026-12-08. 화면에 보이는 프롬프트는 그대로 두고 보낼 때만 바꾼다) */
 const DEFAULT_MODEL = VIDEO_MODELS.find(m => m.id === 'seedance_2_5');   // 초안 확정 · 모르는 id 의 기본 (맨 앞 줄이 아니다)
 function adaptPrompt(modelId, text) {
@@ -22017,6 +22196,8 @@ function adaptPrompt(modelId, text) {
   return out;
 }
 const MODEL_NAMES = Object.fromEntries(VIDEO_MODELS.map(m => [m.id, m.name]));
+/* 이름 + 은/는 — 숫자(투 · 오)나 모음으로 끝나면 「는」 (Muse Video 2는 · Happy Wan은) */
+const topicOf = name => `${name}${/[\daeiouy]$/i.test(String(name || '')) ? '는' : '은'}`;
 const modelSpec = id => VIDEO_MODELS.find(m => m.id === id) || DEFAULT_MODEL;
 function modelAllowed(m) {
   if (!m.feature) return true;
@@ -22079,8 +22260,15 @@ function applyModelUI() {
   });
   const model = modelSpec(chosenModel());
   const res = $('hfRes'), draftRow = $('hfDraftRow'), dur = $('hfDur');
+  /* 고정 해상도가 선택지에 없으면(Muse 720p — 창의 선택지는 1080p 하나) 그 모델일 때만 잠깐 붙인다 */
+  res.querySelectorAll('option[data-fixed]').forEach(option => { if (option.value !== model.fixedRes) option.remove(); });
+  if (model.fixedRes && !Array.from(res.options).some(option => option.value === model.fixedRes)) { const option = el('option', '', model.fixedRes); option.value = model.fixedRes; option.dataset.fixed = '1'; res.appendChild(option); }
   if (model.fixedRes) { if (!res.dataset.before) res.dataset.before = res.value; res.value = model.fixedRes; res.disabled = true; }
   else { res.disabled = false; if (res.dataset.before) { res.value = res.dataset.before; delete res.dataset.before; } }
+  /* 소리가 늘 켜지는 모델(Muse): 「소리 만들기」를 켠 채 잠근다 — 다른 모델로 돌아가면 사용자가 고른 값으로 */
+  const audio = $('hfAudio');
+  if (model.audioAlways) { if (audio.dataset.before == null) audio.dataset.before = audio.checked ? '1' : '0'; audio.checked = true; audio.disabled = true; audio.title = `${topicOf(model.name)} 소리가 늘 함께 만들어져요`; }
+  else if (audio.dataset.before != null) { audio.checked = audio.dataset.before === '1'; delete audio.dataset.before; audio.disabled = false; audio.title = ''; }
   /* 30초 넘는 길이는 그만큼 만들 수 있는 모델일 때만 (다른 모델로 바꾸면 그 모델의 끝 길이로) */
   dur.querySelectorAll('option[data-long]').forEach(option => { const off = Number(option.value) > model.max; option.hidden = off; option.disabled = off; });
   if (Number(dur.value) > model.max) dur.value = String(model.max);
@@ -22195,7 +22383,7 @@ document.querySelectorAll('input[name="hfModel"]').forEach(input => input.addEve
 window.addEventListener('seedance:prompt-glossed', () => {
   const dlg = $('hfConfirm');
   if (!dlg || dlg.hidden || dlg.dataset.mode !== 'new' || createBusy()) return;
-  if (typeof lastPromptTool !== 'string' || lastPromptTool !== 'happy_wan' || dlg.dataset.promptTool !== 'happy_wan') return;
+  if (typeof lastPromptTool !== 'string' || !['happy_wan', 'muse_video_2_0'].includes(lastPromptTool) || dlg.dataset.promptTool !== lastPromptTool) return;   // Muse: 번역 자막이 늦게 온다
   if (typeof lastPromptCn === 'string' && lastPromptCn && dlg.dataset.prompt !== lastPromptCn) { dlg.dataset.prompt = lastPromptCn; renderRetool(); checkReady(); }
 });
 window.addEventListener('seedance:parts-glossed', () => {
@@ -22246,6 +22434,7 @@ function openConfirm() {
   const res = $('hfRes'); res.disabled = false; delete res.dataset.before; res.value = '1080p';
   $('hfDraft').checked = false;
   $('hfAudio').checked = (($('p_audio') || {}).value || 'true') !== 'false';
+  $('hfAudio').disabled = false; delete $('hfAudio').dataset.before;   // 소리 잠금(Muse)은 모델을 고른 뒤 applyModelUI 가 다시
   songAudioFor = null;   // 창을 열 때마다 처음부터 — 노래가 붙어 있으면 한 번 꺼 둔다
   dlg.dataset.prompt = text;
   openParts();
@@ -22298,10 +22487,11 @@ function refVideoBlock(model) {
   const texts = refVideoTexts().filter(t => t.text.split('\n').some(line => /@(?:视频|Video)\d/.test(line) && !prevLine.test(line)));
   if (!texts.length) return '';
   if (!rv) return '글에 참고 영상이 있는데 참고 영상 기능을 불러오지 못했어요 — 페이지를 새로 고쳐 주세요.';
-  if (model !== 'happy_wan') return '이 글에는 참고 영상이 있어요 — 참고 영상은 Happy Wan만 받아요. Happy Wan을 골라 주세요.';
+  if (!modelSpec(model).refMedia || modelSpec(model).id !== model) return '이 글에는 참고 영상이 있어요 — 참고 영상은 Happy Wan · Muse Video 2만 받아요. 둘 중 하나를 골라 주세요.';
+  if (model === 'muse_video_2_0' && !modelAllowed(modelSpec(model))) return '';   // 모르는 모델은 checkReady 가 먼저 막는다
   if (!refVideoAllowed()) return helper.server ? '팀 영상 서버가 참고 영상을 아직 받지 못해요 — 관리자에게 서버를 새 판으로 올려 달라고 알려 주세요.' : '참고 영상을 보내려면 새 판 도우미가 필요해요. 설치 파일을 다시 받아 한 번 실행해 주세요.';
-  if ($('hfConfirm').dataset.mode !== 'parts' && currentTask() === 'fl' && refs.length === 2) return '첫·끝 장면 사진과 참고 영상은 함께 보낼 수 없어요 (Happy Wan 한계).';
-  for (const t of texts) { const problem = rv.check(t.text, t.prev); if (problem) return problem; }
+  if (!modelSpec(model).framesAsRefs && $('hfConfirm').dataset.mode !== 'parts' && currentTask() === 'fl' && refs.length === 2) return '첫·끝 장면 사진과 참고 영상은 함께 보낼 수 없어요 (Happy Wan 한계).';
+  for (const t of texts) { const problem = rv.check(t.text, t.prev, undefined, model); if (problem) return problem; }
   return '';
 }
 /* 🎵 참고 소리 (독립 스크립트 — 없으면 아무 일도 없다) */
@@ -22309,15 +22499,15 @@ const refAudios = () => { try { return window.SeedanceRefAudios ? window.Seedanc
 const refAudioCount = () => { const ra = refAudios(); return ra ? ra.count() : 0; };
 function refAudioBlock(model) {
   if (!refAudioCount()) return '';
-  if (model !== 'happy_wan') return '붙인 참고 소리는 Happy Wan만 받아요 — Happy Wan을 고르거나 참고 소리를 빼 주세요.';
+  if (!modelSpec(model).refMedia || modelSpec(model).id !== model) return '붙인 참고 소리는 Happy Wan · Muse Video 2만 받아요 — 둘 중 하나를 고르거나 참고 소리를 빼 주세요.';
   if (!window.SeedanceRefAudios.knows()) return '지금 연결된 곳은 참고 소리를 아직 받지 못해요 (팀 영상 서버의 새 판에서 돼요) — 참고 소리를 빼 주세요.';
   const parts = $('hfConfirm').dataset.mode === 'parts';
-  if (!parts && currentTask() === 'fl' && refs.length === 2) return '첫·끝 장면 사진과 참고 소리는 함께 보낼 수 없어요 (Happy Wan 한계).';
-  return refAudios().check(parts && songAttached() ? Math.max(0, ...pickedParts().map(part => part.seconds)) : 0);
+  if (!modelSpec(model).framesAsRefs && !parts && currentTask() === 'fl' && refs.length === 2) return '첫·끝 장면 사진과 참고 소리는 함께 보낼 수 없어요 (Happy Wan 한계).';
+  return refAudios().check(parts && songAttached() ? Math.max(0, ...pickedParts().map(part => part.seconds)) : 0, model);
 }
 async function addRefAudios(body, songSeconds) {
-  if (!refAudioCount() || body.model !== 'happy_wan') return;
-  const r = await refAudios().payload(body.prompt, songSeconds);
+  if (!refAudioCount() || !modelSpec(body.model).refMedia || modelSpec(body.model).id !== body.model) return;
+  const r = await refAudios().payload(body.prompt, songSeconds, body.model);
   body.prompt = r.text;
   body.refAudios = r.audios;
 }
@@ -22380,7 +22570,7 @@ function planJobs(plan) {
 function jobStatus(id) { const item = id ? items.find(i => i.id === id) : null; return item ? String(item.status || '') : ''; }
 /* 노래(音频1)를 붙이지 못하는 편: 마무리한 프롬프트의 音频1 줄을 빼고 보낸다 — 있지도 않은 音频1 을 가리키면 모델이 헤맨다 */
 function withoutSongLines(prompt) {
-  return String(prompt || '').split('\n').filter(line => !line.startsWith('【参考素材】音频1') && !line.startsWith('@音频1：') && !line.startsWith('@Audio1: '))
+  return String(prompt || '').split('\n').filter(line => !line.startsWith('【参考素材】音频1') && !line.startsWith('@音频1：') && !line.startsWith('@Audio1: ') && line !== 'Copy the audio from @Audio1 exactly without any changes.')   // 마지막 줄: Muse 의 노래 그대로 옮기기 (Meta 가이드)
     .map(line => (line.startsWith('【声音】') && line.includes('音频1') ? '【声音】不加背景音乐（之后会另外配上这首歌）。'
       : line.startsWith('Global controls: ') ? line.replace('The background music is the song in @Audio1, with no other music added', 'No background music (the song is added later)')
       : line.startsWith('全局控制：') ? line.replace('背景音乐就是@音频1这首歌，不另加其他音乐', '不加背景音乐（之后会另外配上这首歌）') : line))
@@ -22583,7 +22773,7 @@ function renderSong() {
   /* 노래가 곧 소리 — 노래를 처음 붙일 때만 영상 소리를 꺼 둔다. 그 뒤 사용자가 다시 켠 값은 화면을 다시 그려도 지킨다
      (2026-12-15 자유 기획 결정 D2 — 예전에는 그릴 때마다 다시 꺼졌다) */
   const tune = songAttached() ? song : null;
-  if (tune && tune !== songAudioFor) $('hfAudio').checked = false;
+  if (tune && tune !== songAudioFor) { if ($('hfAudio').dataset.before != null) $('hfAudio').dataset.before = '0'; else $('hfAudio').checked = false; }
   songAudioFor = tune;
 }
 /* 노래 파일 → 소리 데이터 (한 번만 푼다). 수노 파일 주소는 브라우저가 바로 받을 수 있다 */
@@ -22695,8 +22885,8 @@ async function generateParts() {
       const body = Object.assign({ model, prompt: adaptPrompt(model, prev ? withPrevLine(text, part.n - 1, PREV_SECONDS) : withoutPrevLine(text)), duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
       if (prev) body.prev = prev;
       if (tune) body.audio = await songClip(tune, songFrom + part.start, part.seconds);
-      if (model === 'happy_wan' && window.SeedanceRefVideos && refVideoCount(body.prompt)) {   // 참고 영상(@视频): 앞 편 영상이 붙으면 @视频2 부터
-        const rv = await window.SeedanceRefVideos.payload(body.prompt, { prevSeconds: prev ? PREV_SECONDS : 0, blobs: canPack() });
+      if (modelSpec(model).refMedia && window.SeedanceRefVideos && refVideoCount(body.prompt)) {   // 참고 영상(@视频 · @Video): 앞 편 영상이 붙으면 2번부터
+        const rv = await window.SeedanceRefVideos.payload(body.prompt, { prevSeconds: prev ? PREV_SECONDS : 0, blobs: canPack(), model });
         body.prompt = rv.text;
         if (rv.videos.length) body.refVideos = rv.videos;
       }
@@ -22808,9 +22998,9 @@ async function updateCost() {
     const q = new URLSearchParams({ ...base, model: m.id, resolution: modelRes(m) });
     if (finalize) { q.set('draft_job_id', dlg.dataset.draftId || ''); return q; }
     if (m.draft && $('hfDraft').checked && !frames) q.set('draft', 'true');
-    if (refs.length && (m.draft || !frames)) q.set('images', String(refs.length));   // 첫·끝 장면은 참조 사진이 아니다 (Seedance 는 예전처럼 사진 수로 묻는다)
-    if (m.id === 'happy_wan' && refVideoCount(dlg.dataset.prompt || '')) q.set('videos', String(refVideoCount(dlg.dataset.prompt || '')));   // 참고 영상(@视频)
-    if (m.id === 'happy_wan' && refAudioCount()) q.set('audios', String(refAudioCount()));
+    if (refs.length && (m.draft || m.framesAsRefs || !frames)) q.set('images', String(refs.length));   // 첫·끝 장면은 참조 사진이 아니다 (Seedance 는 예전처럼 사진 수로 · Muse 는 두 장이 참조 사진으로 간다)
+    if (m.refMedia && refVideoCount(dlg.dataset.prompt || '')) q.set('videos', String(refVideoCount(dlg.dataset.prompt || '')));   // 참고 영상(@视频 · @Video)
+    if (m.refMedia && refAudioCount()) q.set('audios', String(refAudioCount()));
     return q;
   };
   const ask = q => (q ? call(`/cost?${q}`).then(r => r.credits).catch(() => null) : Promise.resolve(null));
@@ -22849,9 +23039,9 @@ async function updatePartsCost() {
     if (m.draft && !chained && $('hfDraft').checked) q.set('draft', 'true');
     if (refs.length) q.set('images', String(refs.length));
     if (withSong) q.set('songs', '1');
-    const videos = (linked(part) ? 1 : 0) + (m.id === 'happy_wan' ? refVideoCount(part.prompt) : 0);   // 앞 편 영상 + 참고 영상(@视频)
+    const videos = (linked(part) ? 1 : 0) + (m.refMedia ? refVideoCount(part.prompt) : 0);   // 앞 편 영상 + 참고 영상(@视频 · @Video)
     if (videos) q.set('videos', String(videos));
-    if (m.id === 'happy_wan' && refAudioCount()) q.set('audios', String(refAudioCount()));
+    if (m.refMedia && refAudioCount()) q.set('audios', String(refAudioCount()));
     return q;
   };
   const ask = q => call(`/cost?${q}`).then(r => r.credits).catch(() => null);
@@ -22969,15 +23159,15 @@ async function confirmGenerate() {
     frames: currentTask() === 'fl' && refs.length === 2
   };
   go.disabled = true; go.textContent = refs.length && !finalize ? '사진 올리고 접수하는 중…' : '접수하는 중…';
-  /* 참고 영상(@视频): 글에 있는 만큼 붙이고 번호를 맞춘다 (Happy Wan 만 — checkReady 가 다른 모델은 막았다). 참고 소리 · 큰 사진도 여기서 올린다 */
+  /* 참고 영상(@视频 · @Video): 글에 있는 만큼 붙이고 번호를 맞춘다 (Happy Wan · Muse 만 — checkReady 가 다른 모델은 막았다). 참고 소리 · 큰 사진도 여기서 올린다 */
   let fields = body;
   if (!finalize) {
     const opening = creating = { session };   // 올리는 동안(몇 분) 창을 닫았다 다시 열어 또 누르지 않게
     let problem = '';
     try {
-      if (model === 'happy_wan' && window.SeedanceRefVideos && refVideoCount(body.prompt)) {
+      if (modelSpec(model).refMedia && window.SeedanceRefVideos && refVideoCount(body.prompt)) {
         go.textContent = '참고 영상 읽는 중…';
-        const rv = await window.SeedanceRefVideos.payload(body.prompt, { prevSeconds: 0, blobs: canPack() });
+        const rv = await window.SeedanceRefVideos.payload(body.prompt, { prevSeconds: 0, blobs: canPack(), model });
         body.prompt = rv.text;
         if (rv.videos.length) body.refVideos = rv.videos;
         go.textContent = '영상 올리고 접수하는 중…';
@@ -26666,7 +26856,7 @@ function parseCast(prompt) {
   return cast;
 }
 
-/* 영어 Happy Wan 글의 컷 · 대사: 「Shot 1 (0:00–0:05): … Minsu (Korean) [감정; …]: "대사" (뜻).」 · 「Voiceover (VO, Korean) …」 · 「Minsu, inner monologue (Korean) …」 */
+/* 영어 Happy Wan · Muse 글의 컷 · 대사: 「Shot 1 (0:00–0:05): … Minsu (Korean) [감정; …]: "대사" (뜻).」 · 「Voiceover (VO, Korean) …」 · 「Minsu, inner monologue (Korean) …」 */
 function parseShotsEn(prompt, duration) {
   const head = /^Shot \d+ \((\d+):(\d+(?:\.\d+)?)–(\d+):(\d+(?:\.\d+)?)\):/gm, marks = [];
   let m; while ((m = head.exec(prompt))) marks.push({ at: m.index, end: head.lastIndex, s: Number(m[1]) * 60 + Number(m[2]), e: Number(m[3]) * 60 + Number(m[4]) });
@@ -26683,8 +26873,22 @@ function parseLinesEn(shot) {
     const who = m[1].replace(/,?\s*(?:inner monologue|voiceover)\s*$/i, '').trim() || m[1].trim();
     lines.push({ at: m.index, who, say, mood: moodOf(m[3] || '') || moodOfSay(say) });
   }
+  /* Muse Video 2 글 (Meta 가이드의 「Maya says, "…"」 모양): 「Minsu[ speaks with the voice of @Audio2 and] says in Korean[, 말투]: "대사".」 ·
+     「Minsu's inner voice says in Korean…: "…"」 · 「An unseen narrator says in Korean…: "…"」 · 「Minsu, unseen, says in Korean…: "…"」 */
+  const muse = /(?:^\s*|[.}!?"]\s*|\)\.?\s+)((?:(?:Mr|Mrs|Ms|Dr|St)\.\s)?[^.:"{}[\]()\n]{1,90}?)\s+says in [A-Za-z][A-Za-z ]{0,30}?((?:,[^:"\n]*)?):\s*"([^"\n]+)"/g;
+  while ((m = muse.exec(shot.text))) {
+    muse.lastIndex -= 1;
+    const say = m[3].replace(/<[^<>]*>/g, '').trim();
+    if (!say) continue;
+    const raw = m[1].replace(/\s+speaks with the voice of @Audio\d+ and$/i, '').trim();
+    const who = /^an unseen narrator$/i.test(raw) ? 'Narrator' : /^an inner voice$/i.test(raw) ? 'Inner voice' : raw.replace(/'s inner voice$/i, '').replace(/,\s*unseen,?$/i, '').trim() || raw;
+    lines.push({ at: m.index, who, say, mood: moodOf(m[2] || '') || moodOfSay(say) });
+  }
+  lines.sort((a, b) => a.at - b.at);
   const fx = /\{([^{}\n]+)\}/g;
   while ((m = fx.exec(shot.text))) sfx.push(m[1].trim());
+  const museFx = /(?:^|[.!?"]\s+)Sound: ([^\n]+?)\.(?=\s|$)/g;   // Muse: 「Sound: 무엇이 어디서 나는 소리, ….」
+  while ((m = museFx.exec(shot.text))) sfx.push(m[1].trim());
   return { lines, sfx };
 }
 

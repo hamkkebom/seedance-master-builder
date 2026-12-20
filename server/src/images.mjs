@@ -89,11 +89,12 @@ export function wavInfo(buf) {
 export const wavInfoFile = (file) => wavInfo(readFileSync(file));   // 소리는 15MB 까지라 통째로 읽는다
 
 // 참고 소리 (Happy Wan @Audio N) → 파일들. 공식 한도: 한 개 2~45초 · 노래 조각까지 모두 합쳐 45초 · 10개까지 (노래 조각 포함)
-export function saveRefAudios(list, { max = 10, usedSeconds = 0, take } = {}) {
+// range: 한 개의 [최소, 최대] 초 — null 이면 길이를 보지 않는다 (Muse: 공식 문서에 길이 한도가 없다) · countText: 개수가 넘을 때의 글
+export function saveRefAudios(list, { max = 10, usedSeconds = 0, take, range = REF_VIDEO_SECONDS, countText = INPUT.ref_audio_count } = {}) {
   if (list === undefined || list === null || list === '' || (Array.isArray(list) && !list.length)) return { paths: [], cleanup: () => true };
   if (!Array.isArray(list)) throw badInput(400, INPUT.ref_audio_type);
-  if (list.length > max) throw badInput(400, INPUT.ref_audio_count);
-  const [min, most] = REF_VIDEO_SECONDS;
+  if (list.length > max) throw badInput(400, countText);
+  const [min, most] = range || [0, Infinity];
   let dir = '', gone = false, seconds = usedSeconds;
   const held = [];
   const cleanup = clean(() => { if (dir && !gone) gone = removeFolder(dir); return !dir || gone; }, held);
@@ -115,7 +116,7 @@ export function saveRefAudios(list, { max = 10, usedSeconds = 0, take } = {}) {
       }
       if (length < min || length > most + 0.05) throw badInput(400, INPUT.ref_audio_length);
       seconds += length;
-      if (seconds > REF_VIDEO_TOTAL_SECONDS + 0.05) throw badInput(400, INPUT.ref_audio_total);
+      if (range && seconds > REF_VIDEO_TOTAL_SECONDS + 0.05) throw badInput(400, INPUT.ref_audio_total);
       return path;
     });
     return { paths, cleanup };
@@ -204,11 +205,12 @@ export function mp4SecondsFile(file) {
 
 // 참고 영상 → 임시 파일들. max = 이번에 받을 수 있는 개수, usedSeconds = 먼저 붙는 앞 편 영상의 길이 (모두 합쳐 45초에 든다)
 // 도우미의 saveRefVideos 와 같은 검사 · 같은 문장. 모두 검사한 뒤에 쓴다
-export function saveRefVideos(list, { max = 10, usedSeconds = 0, take } = {}) {
+// range · total · lengthText · totalText: 모델마다 다른 한도 (없으면 Happy Wan — 한 개 2~45초 · 모두 45초. Muse 는 한 개 4초 이상 · 모두 30초)
+export function saveRefVideos(list, { max = 10, usedSeconds = 0, take, range = REF_VIDEO_SECONDS, total = REF_VIDEO_TOTAL_SECONDS, lengthText = INPUT.ref_video_length, totalText = INPUT.ref_video_total } = {}) {
   if (list === undefined || list === null || list === '' || (Array.isArray(list) && !list.length)) return { paths: [], seconds: 0, cleanup: () => true };
   if (!Array.isArray(list)) throw badInput(400, INPUT.ref_video_type);
   if (list.length > max) throw badInput(400, refVideoCountText(max));
-  const [min, most] = REF_VIDEO_SECONDS;
+  const [min, most] = range;
   let seconds = 0;
   const held = [];
   const free = () => held.forEach((e) => e.release());
@@ -218,8 +220,9 @@ export function saveRefVideos(list, { max = 10, usedSeconds = 0, take } = {}) {
     if (id) {
       const e = take(id, 'video');
       held.push(e);
+      if (e.seconds < min || e.seconds > most + 0.05) throw badInput(400, lengthText);
       seconds += e.seconds;
-      if (seconds + usedSeconds > REF_VIDEO_TOTAL_SECONDS + 0.05) throw badInput(400, INPUT.ref_video_total);
+      if (seconds + usedSeconds > total + 0.05) throw badInput(400, totalText);
       return { path: e.path };
     }
     let m = null;
@@ -229,9 +232,9 @@ export function saveRefVideos(list, { max = 10, usedSeconds = 0, take } = {}) {
     if (!buf.length || buf.length > MAX_REF_VIDEO_BYTES) throw badInput(413, INPUT.ref_video_size);
     const s = mp4Seconds(buf);
     if (!s) throw badInput(400, INPUT.ref_video_broken);
-    if (s < min || s > most + 0.05) throw badInput(400, INPUT.ref_video_length);
+    if (s < min || s > most + 0.05) throw badInput(400, lengthText);
     seconds += s;
-    if (seconds + usedSeconds > REF_VIDEO_TOTAL_SECONDS + 0.05) throw badInput(400, INPUT.ref_video_total);
+    if (seconds + usedSeconds > total + 0.05) throw badInput(400, totalText);
     return { buf, ext: m[1] === 'quicktime' ? 'mov' : 'mp4' };
   }); } catch (e) { free(); throw e; }
   const dir = mkdtempSync(join(tmpdir(), `${TMP_PREFIX}${process.pid}-`));

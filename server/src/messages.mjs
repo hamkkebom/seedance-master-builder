@@ -143,7 +143,7 @@ export const INPUT = Object.freeze({
   ref_video_broken: '참고 영상 파일이 올바르지 않아요 (길이를 읽지 못했어요).',
   ref_video_length: '참고 영상은 한 개 2~45초여야 합니다.',
   ref_video_total: '참고 영상은 모두 합쳐 45초까지예요.',
-  ref_video_model: '참고 영상은 Happy Wan만 받아요.',
+  ref_video_model: '참고 영상은 Happy Wan · Muse Video 2만 받아요.',
   ref_video_frames: 'Happy Wan은 첫 장면·끝 장면 사진과 참고 영상을 함께 쓸 수 없어요.',
   // 목소리 바꾸기 (서버에만 있는 길)
   ref_audio_type: '참고 소리는 WAV 파일만 보낼 수 있어요.',
@@ -151,8 +151,13 @@ export const INPUT = Object.freeze({
   ref_audio_length: '참고 소리는 한 개 2~45초여야 합니다.',
   ref_audio_total: '참고 소리는 노래까지 모두 합쳐 45초까지예요.',
   ref_audio_count: '참고 소리는 노래까지 10개까지예요.',
-  ref_audio_model: '참고 소리는 Happy Wan만 받아요.',
+  ref_audio_model: '참고 소리는 Happy Wan · Muse Video 2만 받아요.',
   ref_audio_frames: 'Happy Wan은 첫 장면·끝 장면 사진과 참고 소리를 함께 쓸 수 없어요.',
+  // Muse Video 2 공식 한도 (dev.meta.ai/docs/muse-video · Higgsfield 모델 표): 참고 영상 5개 · 한 개 4초 이상 · 앞 편 영상까지 모두 30초 · 참고 소리 5개
+  ref_video_length_muse: '참고 영상은 한 개 4초 이상이어야 합니다 (Muse Video 2).',
+  ref_video_total_muse: 'Muse Video 2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.',
+  ref_audio_count_muse: '참고 소리는 노래까지 5개까지예요 (Muse Video 2).',
+  prompt_long_muse: '프롬프트가 너무 깁니다 (Muse Video 2는 32,000자까지).',
   upload_gone: '먼저 올려 둔 파일이 사라졌어요. 다시 눌러 주세요 — 파일을 새로 올려요.',
   voice_samples: '목소리 견본을 쓸 수 없어요. 견본을 다시 만들어 주세요.',
   voice_sample_pending: '목소리 견본이 아직 만들어지는 중이에요.',
