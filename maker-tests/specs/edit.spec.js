@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collectErrors, openMaker, blockNetwork, passGate, writeVariant } from './helpers.js';
+import { collectErrors, openMaker, blockNetwork, passGate, writeVariant, chooseSeedance } from './helpers.js';
 
 /* ✂ 편집 탭 — 편집 문서 하나를 사람(끌기·글쇠)과 AI(말)가 같은 명령으로 고치고, 같은 기록으로 되돌린다.
    영상 파일 없이 문서만으로 본다 (재생은 파일이 있어야 해서 여기서 보지 않는다) */
@@ -216,11 +216,12 @@ test('편집 폴더 열기 — 폴더 안의 편집문서.json이 그대로 열�
 
 test('편집 탭 스크립트가 고장 나도 메이커와 다른 탭은 그대로 동작한다', async ({ page }, testInfo) => {
   const url = writeVariant(testInfo, 'edit-throws', html => html.replace("const SAVE_KEY = 'makerEdit.doc.v1';", "throw new Error('고장 시험');"));
+  await chooseSeedance(page);   // 【任务类型】 은 Seedance 글에만 있다 — 기본 도구가 Happy Wan(2026-12-15)이라 isolation.spec 처럼 골라 두고 연다
   await blockNetwork(page);
   await page.goto(url);
   await page.waitForFunction(() => document.querySelectorAll('#slots > *').length > 0);
   await expect(page.locator('#promptOut')).toContainText('【任务类型】');
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'upgrade', 'board', 'music', 'results']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'board', 'music', 'upgrade', 'results']);
   await expect(page.locator('#aiStatus')).toContainText('「편집」 탭을 불러오지 못했습니다');
   await passGate(page);
   await page.click('#aiTabChat');
@@ -229,5 +230,5 @@ test('편집 탭 스크립트가 고장 나도 메이커와 다른 탭은 그대
   const url2 = writeVariant(testInfo, 'edit-core-throws', html => html.replace("const FORMAT = 'maker-edit';", "throw new Error('고장 시험');"));
   await page.goto(url2);
   await page.waitForFunction(() => document.querySelectorAll('#slots > *').length > 0);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'upgrade', 'board', 'music', 'results']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'board', 'music', 'upgrade', 'results']);
 });

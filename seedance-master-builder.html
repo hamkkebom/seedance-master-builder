@@ -2474,6 +2474,9 @@
   .ed-who[data-by=AI] { background: rgba(60,207,145,.2); color: var(--accent2); }
   /* 휴대폰 머리말은 탭 다섯으로 맞춰 둔 화면이다 — 편집은 넓은 화면이 필요해 휴대폰에서는 탭을 내지 않는다 */
   @media (max-width: 560px) { #aiTabEdit { display: none !important; } }
+  /* 윗줄(2026-12-17)은 탭과 단추 셋이 한 줄에 다 보여야 한다 — 편집 탭이 붙어 탭이 여섯 개가 되면 1001~1099px 에서 약 48px 넘친다
+     → 그 폭에서만 탭 좌우 여백(11→8px)과 이름 글자(13→12px)를 줄인다 */
+  @media (min-width: 1001px) and (max-width: 1099px) { .hd-on header .ai-tab { padding: 0 8px; } .hd-on header .ai-tab[data-mk-label]::after { font-size: 12px; } }
   @media (max-width: 860px) {
     .ed-main { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
     .ed-stage-wrap { min-height: 180px; flex: 0 0 auto; }
@@ -24453,7 +24456,7 @@ window.MakerEdit = Object.freeze({
 
 renderAll();
 AITabs.register({
-  key: 'edit', label: '✂ 편집', panelId: 'aiPanelEdit', buttonId: 'aiTabEdit', order: 40,
+  key: 'edit', label: '✂ 편집', panelId: 'aiPanelEdit', buttonId: 'aiTabEdit', order: 60,   // 만든 영상(50) 다음 — 마지막 탭
   onShow() { layout(); },
   onSubmit() {},
   setLocked(busy) { ['edAiBtn', 'edAiInput'].forEach(id => { el(id).disabled = busy; }); }
@@ -24816,7 +24819,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
     const LEFT = '<span class="rt-for-plan">하신 말</span><span class="rt-for-up">영상 A</span><span class="rt-for-board">콘티</span><span class="rt-for-music">음악</span>';
 
     /* ① 탭에 아이콘·짧은 이름 — 모르는 탭은 원래 글자 그대로 둔다. 「만든 영상」의 ⏳·✅ 숫자는 이름 뒤에 붙인다 */
-    const SHORT = { aiTabChat: ['💬', '글로 시작'], aiTabBoard: ['🎨', '그림으로 시작'], aiTabMusic: ['🎵', '음악으로 시작'], aiTabUpgrade: ['🎬', '영상으로 시작'], aiTabResults: ['🎞', '만든 영상'] };
+    const SHORT = { aiTabChat: ['💬', '글로 시작'], aiTabBoard: ['🎨', '그림으로 시작'], aiTabMusic: ['🎵', '음악으로 시작'], aiTabUpgrade: ['🎬', '영상으로 시작'], aiTabResults: ['🎞', '만든 영상'], aiTabEdit: ['✂', '편집'] };
     const markTabs = () => tabs.querySelectorAll('.ai-tab').forEach(tab => {
       const short = SHORT[tab.id];
       if (!short) return;

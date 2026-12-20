@@ -754,7 +754,7 @@ for (const width of [360, 412]) {
 
 /* ---------- 윗줄 (2026-12-17) ---------- */
 for (const width of [1001, 1180, 1440]) {
-  test(`윗줄 ${width}px: 탭 다섯 개와 단추 셋이 잘리지 않고 한 줄에 다 보인다`, async ({ page }) => {
+  test(`윗줄 ${width}px: 탭 여섯 개(편집 포함)와 단추 셋이 잘리지 않고 한 줄에 다 보인다`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await start(page, { people: people([['minsu', '아주아주긴이름을가진사람이에요정말로', {}]]) });
     const r = await page.evaluate(() => {
@@ -767,7 +767,7 @@ for (const width of [1001, 1180, 1440]) {
         buttons: [...document.querySelectorAll('.header-actions button, .header-actions a')].filter(n => box(n).width).map(n => n.id), high: box(document.querySelector('header')).height < 70
       };
     });
-    expect(r).toEqual({ names: ['글로 시작', '그림으로 시작', '음악으로 시작', '영상으로 시작', '만든 영상'], seen: true, apart: true, scrolls: false, buttons: ['hdTool', 'hdMenu', 'hdUser'], high: true });
+    expect(r).toEqual({ names: ['글로 시작', '그림으로 시작', '음악으로 시작', '영상으로 시작', '만든 영상', '편집'], seen: true, apart: true, scrolls: false, buttons: ['hdTool', 'hdMenu', 'hdUser'], high: true });
   });
 }
 
