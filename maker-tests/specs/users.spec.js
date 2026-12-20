@@ -94,7 +94,7 @@ async function world(page, opts = {}) {
           { at: Date.parse('2026-12-15T03:00:00Z'), user: '', login: '', account: TAG2, kind: 'board', model: 'x', seconds: 0, credits: null, result: 'unknown', job: '' }] });
     }
     if (path === '/accounts') return reply(route, { items: mine.map(({ tag, number, ...s }) => s), active: (mine[0] || { id: '' }).id, max: mine.length, personal: true });
-    if (path === '/accounts/select') return reply(route, { ok: true, active: JSON.parse(req.postData()).id });
+    if (path === '/accounts/select') { if (w.holdSelect) await w.holdSelect; return reply(route, { ok: true, active: JSON.parse(req.postData()).id }); }   // holdSelect: 답을 늦게 보내는 시험
     if (!mine.length) return no(403, 'account_none', '아직 쓸 수 있는 크레딧이 없어요. 마스터에게 크레딧을 넣어 달라고 해 주세요.');
     const slot = wanted ? mine.find(s => s.id === wanted) : mine[0];
     if (!slot) return no(403, 'account_not_yours', '이 Higgsfield 계정은 쓸 수 없어요.');
@@ -284,6 +284,7 @@ test('쓸 계정: 크레딧이 가장 많이 남은 계정을 저절로 고르�
   await expect(sel.locator('option')).toHaveText([/on\*\*\*/, /tw\*\*\*/]);
   await expect(sel).toHaveValue('main');
   await sel.selectOption('slot-2');
+  await expect(page.locator('#toastMsg')).toHaveText('👤 쓸 계정을 바꿨어요');   // 서버 답까지 기다린다 — tw***·slot-2 는 고르자마자 이미 보여서 기다려 주지 않는다 (CI 에서 가끔 main 으로 만들었다)
   await expect(box).toContainText('tw***@example.com');
   await expect(sel).toHaveValue('slot-2');
   await page.evaluate(() => window.SeedanceHFApi.call('/generate', { method: 'POST', body: '{}' }));
@@ -431,6 +432,7 @@ test('다른 사람이 같은 브라우저로 들어오면 앞 사람이 고른 
   w.people.push({ id: '3', login: 'jiyu', name: '이지유', password: 'jiyu-pass-1', role: 'trainee', active: true, ver: 1, dailyCredits: null, monthlyCredits: 10 });
   await page.click('#aiTabResults');
   await page.locator('#hfAccountSel').selectOption('slot-2');
+  await expect(page.locator('#toastMsg')).toHaveText('👤 쓸 계정을 바꿨어요');   // 앞 사람이 정말 바꾼 뒤에 나간다
   await expect(page.locator('#hfHelper')).toContainText('900');
   await page.evaluate(() => window.SeedanceGate.logout());
   w.calls.length = 0;
@@ -438,6 +440,28 @@ test('다른 사람이 같은 브라우저로 들어오면 앞 사람이 고른 
   await expect(page.locator('#keyGate')).toBeHidden();
   await expect(page.locator('#hfHelper')).toContainText('on***@example.com');
   expect(w.calls.filter(c => c.at === 'video' && c.wanted === 'slot-2')).toEqual([]);
+});
+
+test('계정을 바꾸는 답이 늦게 와도, 그사이 들어온 다음 사람의 계정으로 기억하지 않는다', async ({ page }) => {
+  const w = await start(page);
+  w.people.push({ id: '3', login: 'jiyu', name: '이지유', password: 'jiyu-pass-1', role: 'trainee', active: true, ver: 1, dailyCredits: null, monthlyCredits: 10 });
+  await page.click('#aiTabResults');
+  await expect(page.locator('#hfAccountSel')).toHaveValue('main');
+  let release;
+  w.holdSelect = new Promise(r => { release = r; });
+  await page.locator('#hfAccountSel').selectOption('slot-2');
+  await expect.poll(() => w.calls.some(c => c.path === '/accounts/select')).toBe(true);   // 앞 사람의 요청은 나갔고 답은 아직
+  await page.evaluate(() => window.SeedanceGate.logout());
+  await login(page, 'jiyu', 'jiyu-pass-1');
+  await expect(page.locator('#keyGate')).toBeHidden();
+  await expect(page.locator('#hfHelper')).toContainText('on***@example.com');
+  w.calls.length = 0;
+  release();   // 이제 앞 사람의 답이 온다 → 화면은 목록을 다시 묻는다
+  await expect.poll(() => w.calls.some(c => c.path === '/account')).toBe(true);
+  expect(w.calls.filter(c => c.at === 'video' && c.wanted === 'slot-2')).toEqual([]);
+  await expect(page.locator('#toastMsg')).not.toHaveText('👤 쓸 계정을 바꿨어요');
+  await page.evaluate(() => window.SeedanceHFApi.call('/generate', { method: 'POST', body: '{}' }));
+  expect(w.generated).toEqual([{ who: 'jiyu', slot: 'main', wanted: 'main' }]);
 });
 
 const dots = async (page, login, act) => { await page.locator(`tr[data-user=${login}] [data-act=more]`).click(); await page.locator(`#admMenu [data-act=${act}]`).click(); };   // 줄 끝의 「⋯」
