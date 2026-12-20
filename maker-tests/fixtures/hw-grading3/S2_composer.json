@@ -1,0 +1,190 @@
+{
+  "axes": {
+    "task": [
+      "t2v"
+    ],
+    "extra": [],
+    "genre": [
+      "mv"
+    ],
+    "duration": [
+      "40s"
+    ],
+    "shotseq": [],
+    "lang": [
+      "none"
+    ],
+    "voice": [],
+    "speaker": [],
+    "speakerflow": [],
+    "sp1_role": [],
+    "sp1_char": [],
+    "sp2_role": [],
+    "sp2_char": [],
+    "sp3_role": [],
+    "sp3_char": [],
+    "sp4_role": [],
+    "sp4_char": [],
+    "emotion": [
+      "sad"
+    ],
+    "microact": [],
+    "emotionflow": [],
+    "shotsize": [],
+    "timeweather": [
+      "snow"
+    ],
+    "cutprinciple": [],
+    "camera": [
+      "B"
+    ],
+    "cambody": [],
+    "angle": [],
+    "optical": [],
+    "composition": [],
+    "transition": [],
+    "audio": [
+      "fx",
+      "amb"
+    ],
+    "musicgenre": [],
+    "fxpreset": [],
+    "quality": [
+      "hd",
+      "nat"
+    ],
+    "negaudio": [],
+    "stylepreset": [
+      "docu"
+    ],
+    "stylelock": [],
+    "lighting": [],
+    "lightlock": [],
+    "textgen": [
+      "none"
+    ]
+  },
+  "content": {
+    "subject": "年轻女人",
+    "event": "下雪的冬日傍晚，年轻女人独自慢慢走过老旧住宅区的小巷，画面只随歌曲的氛围连接，没有情节",
+    "scene": "下雪的冬日傍晚，韩国老旧住宅区的小巷，窄台阶，红砖围墙，一路排开的路灯",
+    "dialog": "",
+    "ending": "",
+    "constraint": "人物全程不开口，不对口型；年轻女人的服装全程一致",
+    "cta": "",
+    "hook": "",
+    "amb": "雪夜小巷的寂静与远处隐约的风声",
+    "fx": "",
+    "emo": "",
+    "speaker": "",
+    "look": "近三十岁的韩国女人，黑色长大衣，红色围巾，过肩的黑色直发",
+    "refbind": ""
+  },
+  "cast": [],
+  "timeline": [
+    {
+      "scene": "雪中小巷上方的一盏路灯，雪花在灯光里缓缓飘落",
+      "dialog": "",
+      "light": "路灯暖橙色的光落在雪花轮廓上，周围是蓝色暮光",
+      "sfx": "<风吹过雪花的细微声>",
+      "cam": "下摇，从路灯近景缓缓摇到积雪的巷子地面停住",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 0
+    },
+    {
+      "scene": "年轻女人停在小巷入口，抬头望着飘落的雪",
+      "dialog": "",
+      "light": "蓝色暮光落在脸的一侧，路灯橙光落在另一侧脸颊轮廓上",
+      "sfx": "",
+      "cam": "年轻女人面部中近景，固定",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 0
+    },
+    {
+      "scene": "年轻女人沿着红砖围墙一级级慢慢走上积雪的台阶",
+      "dialog": "",
+      "light": "墙头的积雪映着路灯光微微发亮",
+      "sfx": "<踩在台阶积雪上的咯吱声>",
+      "cam": "跟拍，在年轻女人身后低机位跟随",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 0
+    },
+    {
+      "scene": "年轻女人停在台阶上，闭着嘴长长呼出一口白气，望向小巷深处",
+      "dialog": "",
+      "light": "呼出的白气映着路灯光散开",
+      "sfx": "<年轻女人长长的呼气声>",
+      "cam": "缓慢拉远，从年轻女人侧脸特写拉到能看见小巷深处的中景停住",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 0
+    },
+    {
+      "scene": "空无一人的长巷里，年轻女人独自朝画面深处走去",
+      "dialog": "",
+      "light": "沿巷排开的路灯在雪地上投下一圈圈光晕",
+      "sfx": "<远处一声狗叫>",
+      "cam": "缓慢推近，从小巷高处俯拍的全景推进",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 0
+    },
+    {
+      "scene": "雪地上，年轻女人的脚印一个接一个向前延伸",
+      "dialog": "",
+      "light": "脚印里积着蓝色的阴影",
+      "sfx": "<踩在雪上的脚步声>",
+      "cam": "跟拍，脚印高度的近景跟随年轻女人的脚",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 0
+    },
+    {
+      "scene": "年轻女人停下脚步，回头望着自己走过来的一行脚印",
+      "dialog": "",
+      "light": "路灯橙光落在年轻女人的头发和肩膀轮廓上",
+      "sfx": "",
+      "cam": "过肩中景，从年轻女人肩后拍向延伸着脚印的小巷，固定",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 0
+    },
+    {
+      "scene": "年轻女人转身沿小巷走下去，雪地上只延续着她的一行脚印，雪落在脚印上",
+      "dialog": "",
+      "light": "蓝色暮光中的路灯一盏盏远去",
+      "sfx": "<渐渐远去的脚步声>",
+      "cam": "升镜，从小巷上方俯拍的全景缓缓升高到整条小巷停住",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "inner": false,
+      "delivery": "",
+      "sec": 0
+    }
+  ]
+}

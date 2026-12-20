@@ -1,0 +1,159 @@
+{
+  "axes": {
+    "task": [
+      "t2v"
+    ],
+    "extra": [],
+    "genre": [
+      "drama"
+    ],
+    "duration": [
+      "30s"
+    ],
+    "shotseq": [],
+    "lang": [
+      "ko"
+    ],
+    "voice": [
+      "calm"
+    ],
+    "speaker": [],
+    "speakerflow": [],
+    "sp1_role": [],
+    "sp1_char": [],
+    "sp2_role": [],
+    "sp2_char": [],
+    "sp3_role": [],
+    "sp3_char": [],
+    "sp4_role": [],
+    "sp4_char": [],
+    "emotion": [
+      "anx"
+    ],
+    "microact": [
+      "breath",
+      "swallow"
+    ],
+    "emotionflow": [],
+    "shotsize": [],
+    "timeweather": [],
+    "cutprinciple": [],
+    "camera": [
+      "B"
+    ],
+    "cambody": [],
+    "angle": [],
+    "optical": [],
+    "composition": [],
+    "transition": [],
+    "audio": [
+      "fx",
+      "amb"
+    ],
+    "musicgenre": [],
+    "fxpreset": [],
+    "quality": [
+      "hd",
+      "nat",
+      "skin"
+    ],
+    "negaudio": [
+      "nobgm"
+    ],
+    "stylepreset": [
+      "docu"
+    ],
+    "stylelock": [],
+    "lighting": [
+      "fluoro"
+    ],
+    "lightlock": [],
+    "textgen": [
+      "none"
+    ]
+  },
+  "content": {
+    "subject": "智媛",
+    "event": "面试等候室里，智媛表面平静地等待，心里给自己打气，被叫到名字后应声站起",
+    "scene": "白天，公司面试等候室，白墙，墙上的圆形挂钟，并排的椅子，灰色的面试室门",
+    "dialog": "떨지 마, 연습한 대로만 하자",
+    "ending": "",
+    "constraint": "智媛的服装全程一致；内心独白时智媛不开口",
+    "cta": "",
+    "hook": "",
+    "amb": "等候室里低低的交谈声",
+    "fx": "",
+    "emo": "",
+    "speaker": "",
+    "look": "二十五岁左右的韩国女人，藏青色西装外套配白衬衫，低马尾，膝上放着透明文件夹"
+  },
+  "cast": [
+    {
+      "name": "智媛",
+      "gender": "f",
+      "voice": "二十五岁左右，声音低沉平静，内心独白像耳语一样缓慢，应答时清亮有力"
+    },
+    {
+      "name": "工作人员",
+      "gender": "m",
+      "voice": "三十多岁，声音清晰干练，语速适中"
+    }
+  ],
+  "timeline": [
+    {
+      "scene": "墙上圆形挂钟的秒针一格格跳动，下方椅子上智媛的手把膝上文件夹的边角折起又抚平",
+      "dialog": "",
+      "light": "天花板荧光灯均匀冷白的光落在手背和文件夹上",
+      "sfx": "<挂钟秒针的嘀嗒声><文件夹折起的沙沙声>",
+      "cam": "下摇，从挂钟秒针特写缓缓摇到智媛的手部特写停住",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "sec": 0
+    },
+    {
+      "scene": "智媛平静地直视前方，嘴唇紧闭，膝上双手紧紧攥住文件夹",
+      "dialog": "떨지 마, 연습한 대로만 하자.",
+      "light": "同样的荧光灯冷白光均匀落在脸上",
+      "sfx": "<秒针的嘀嗒声><远处等候室低低的交谈声>",
+      "cam": "智媛面部中近景，极缓慢推近",
+      "hands": "",
+      "speaker": "智媛",
+      "narration": true,
+      "sec": 0
+    },
+    {
+      "scene": "旁边的应聘者起身走进面试室，灰色门关上后，智媛垂下肩膀长长呼出一口气",
+      "dialog": "",
+      "light": "门上小窗透进的日光在地面拉出长长的光斑",
+      "sfx": "<面试室门关上的声音><智媛长长的呼气声>",
+      "cam": "过肩中景固定，从智媛肩后拍面试室的门",
+      "hands": "",
+      "speaker": "",
+      "narration": false,
+      "sec": 0
+    },
+    {
+      "scene": "面试室的门打开，工作人员探出头看着名单叫名字",
+      "dialog": "김지원 님?",
+      "light": "门内更亮的白光从门口涌进等候室",
+      "sfx": "<门把手转动、门被推开的声音>",
+      "cam": "中景，从门口的工作人员缓慢摇到坐着的智媛",
+      "hands": "",
+      "speaker": "工作人员",
+      "narration": false,
+      "sec": 0
+    },
+    {
+      "scene": "智媛大声应答后猛地站起，走向面试室门口",
+      "dialog": "네!",
+      "light": "门内明亮的白光照在走过去的智媛脸上",
+      "sfx": "<椅子在地面拖动的声音><皮鞋脚步声>",
+      "cam": "跟拍中景，从她起身一直跟到门前",
+      "hands": "扣上西装外套的扣子",
+      "speaker": "智媛",
+      "narration": false,
+      "sec": 0
+    }
+  ]
+}

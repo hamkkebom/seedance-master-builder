@@ -119,7 +119,7 @@ test('대화 탭: Gemini 연결이 없으면 영상·음악은 받지 않고 까
   await page.click('#aiTabChat');
   await page.setInputFiles('#aiChatFile', fakeVideo);
   await expect(page.locator('#aiStatus')).toHaveAttribute('data-state', 'error');
-  await expect(page.locator('#aiStatus')).toContainText('Gemini 키');
+  await expect(page.locator('#aiStatus')).toContainText('다시 로그인해 주세요');
   await expect(page.locator('#aiChatAttachList .ai-media-chip')).toHaveCount(0);
   expect(calls).toBe(0);
   /* 사진은 그대로 */
@@ -155,7 +155,7 @@ async function openWithPassword(page, replies) {
   await page.addInitScript(() => { window.SeedanceTestPollMs = 150; });
   await page.goto(MAKER_URL);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  await page.fill('#gatePw', '0000');
+  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
   return st;

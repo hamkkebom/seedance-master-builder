@@ -33,7 +33,7 @@ test('비밀번호로 로그인하면 새로고침해도 다시 묻지 않고, �
   await page.addInitScript(() => { window.SeedanceHelperGateOff = true; });   // 이 시험들은 설치 안내 화면을 따로 보지 않는다 (helper-gate.spec.js)
   await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined');
-  await page.fill('#gatePw', '0000');
+  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
   await page.reload();
@@ -81,7 +81,8 @@ test('대화하다 새로고침해도 대화·기획 카드·메이커 선택이
   await expect(page.locator('#aiChatLog')).toContainText('15초 사주 광고');
   await expect(page.locator('#aiChatLog')).toContainText('이렇게 짜 봤어요');
   const after = await page.evaluate(() => ({ prompt: buildPrompt(), duration: [...state.duration] }));
-  await expect(page.locator('#aiChatPlan')).toContainText('30대 여성');
+  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').plan || {}).subject)).toBe('30대 여성');   // 카드는 보이지 않아도 기획은 이어진다
+  await expect(page.locator('#aiChatPlan')).toContainText('15초 사주 광고');           // 왼쪽 열 「하신 말」
   expect(after.duration).toEqual(before.duration);
   expect(after.prompt).toBe(before.prompt);
   await passGate(page);   // 내 키 로그인은 기억하지 않으므로 다시
@@ -98,7 +99,7 @@ test('파일로 연 메이커는 비밀번호 로그인도 기억하지 않는�
   await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: TOKEN, expiresAt: Date.now() + 3600000, gemini: true }) }));
   await page.goto(MAKER_URL);
   await page.waitForFunction(() => typeof AITabs !== 'undefined');
-  await page.fill('#gatePw', '0000');
+  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
   expect(await page.evaluate(() => localStorage.getItem('seedanceLogin'))).toBeNull();

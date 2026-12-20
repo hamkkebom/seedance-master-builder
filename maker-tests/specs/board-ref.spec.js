@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, passGate, MAKER_FILE } from './helpers.js';
+import { blockNetwork, passGate, MAKER_FILE, chooseSeedance } from './helpers.js';
+/* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
+test.beforeEach(({ page }) => chooseSeedance(page));
 
 /* 콘티 → 영상 참조: 만들기 창의 「🎨 콘티 가져오기」로 사람이 고를 때만 콘티 그림을 참조 사진(图N)으로 넣는다.
    콘티 탭의 「이 콘티로 영상 만들기」는 그림을 자동으로 붙이지 않는다 (그림이 영상 표현을 깎았다 — 2026-12-04 비교).

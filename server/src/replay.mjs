@@ -4,7 +4,8 @@
 //   running  접수하는 중            → 같은 요청은 409 in_progress
 //   done     작업 번호를 받음        → 첫 응답이 전해지지 못했으면 같은 요청에 그 번호를 다시 준다
 //                                     전해졌으면: 본문 열쇠는 잊는다(일부러 다시 누르면 새 영상), 요청 번호 열쇠는 계속 같은 답
-//   unknown  504로 답함(결과 모름)   → 2분 동안 409 check_first, 그 뒤에는 다시 해도 된다
+//   unknown  504로 답함(결과 모름)   → 2분 동안 409 check_first, 그 뒤에는 다시 해도 된다. 다른 계정(place)으로 왔으면 15분 동안 계속 막는다
+//                                     (막힌 계정의 것은 목록에 다 보이지 않아, 먼저 확인하고 다시 누를 수가 없다)
 //   (만들어지지 않은 것이 확실하면 줄을 지운다)
 import { createHash } from 'node:crypto';
 
@@ -50,25 +51,26 @@ export function createReplay({ now = Date.now, ttlMs = 900_000, unknownBlockMs =
 
   // begin 이 표에서 답할 열쇠인가 (접수 중 · 기억한 답 · 2분 막기) — 보기만 하고 아무것도 바꾸지 않는다.
   // 한도가 막 찼을 때도 이미 접수한 요청 번호에는 「한도를 다 썼어요」가 아니라 그 요청의 답을 주려고 먼저 묻는다
-  function has({ key }) {
+  const blocking = (row, place) => now() - row.at < (place === row.place ? unknownBlockMs : ttlMs);
+  function has({ key }, place = '') {
     const row = table.get(key);
     if (!row) return false;
     const age = now() - row.at;
     if (row.state === 'running') return true;
     if (row.state === 'done') return age < ttlMs;
-    return age < unknownBlockMs;
+    return blocking(row, place);
   }
 
   // 새 요청이면 { go:true, entry }. 아니면 { go:false, code } 또는 { go:false, result, entry } (기억해 둔 답)
-  function begin({ key, explicit }) {
+  function begin({ key, explicit }, place = '') {
     prune();
     const row = table.get(key);
     if (row) {
       if (row.state === 'running') return { go: false, code: 'in_progress' };
       if (row.state === 'done') return { go: false, result: row.result, entry: handle(key, row) };
-      if (now() - row.at < unknownBlockMs) return { go: false, code: 'check_first' };
+      if (blocking(row, place)) return { go: false, code: 'check_first' };
     }
-    const next = { state: 'running', explicit: !!explicit, result: null, delivered: false, at: now() };
+    const next = { state: 'running', explicit: !!explicit, result: null, delivered: false, at: now(), place };
     table.delete(key);
     table.set(key, next);
     return { go: true, entry: handle(key, next) };

@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, collectErrors, openMaker, MAKER_FILE } from './helpers.js';
+import { blockNetwork, collectErrors, openMaker, MAKER_FILE, chooseSeedance } from './helpers.js';
+/* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
+test.beforeEach(({ page }) => chooseSeedance(page));
 
 /* 대화 기록 (2026-12-09): 비밀번호로 로그인한 팀원이 메이커 AI와 나눈 대화·최종 결과·만들기 기록을 중계 서버(/convo/log)에 남긴다.
    이름 없음(브라우저 번호) · 비밀처럼 보이는 글자·사진 데이터는 빼고 · 「내 키로 로그인」은 기록 안 함 · 실패해도 메이커는 그대로.
@@ -74,7 +76,7 @@ async function openWithPassword(page, transform) {
   await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
   await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  await page.fill('#gatePw', '0000');
+  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
 }
@@ -322,4 +324,44 @@ test('대화 기록: 영상 만들기 기록은 메이커를 채운 쪽을 따�
   await expect.poll(() => (lastLog(st, 'music').body.events || []).map(e => e.detail.prompt)).toEqual(['p2']);
   await page.evaluate(() => { SeedanceConvoLog.claim({ tab: 'chat' }); SeedanceConvoLog.event('video_make', { prompt: 'p3' }, { applied: true }); });
   await expect.poll(() => (lastLog(st, 'chat').body.events || []).map(e => e.detail.prompt)).toEqual(['p1', 'p3']);
+});
+
+test('관리자 화면: 누가 어느 탭에서 무엇을 했는지 표로 보이고, 사람을 누르면 그 사람의 대화만 불러온다', async ({ page }) => {
+  const VIEWER = 'http://localhost:5500/tools/convo-viewer.html';
+  const ADMIN_TEST = 'viewer-test-admin-pass';   // 시험용 값
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'GET, OPTIONS' };
+  const asked = [];
+  await blockNetwork(page);
+  const viewerFile = MAKER_FILE.replace(/seedance-master-builder\.html$/, 'tools/convo-viewer.html');
+  await page.route(VIEWER, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: readFileSync(viewerFile, 'utf8') }));
+  const item = (id, userId, userName, text) => ({ id, session: `sess-${id}`.padEnd(12, '0'), browser: 'b'.repeat(32), userId, userName, tab: 'music', ctx: '', startedAt: Date.now() - 60000, updatedAt: Date.now(), turns: 1, data: { messages: [{ role: 'user', text }], final: {}, events: [], choices: {} } });
+  await page.route(`${PROXY}/convo/**`, route => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const url = new URL(req.url());
+    const send = body => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(body) });
+    if (url.pathname.endsWith('/summary')) return send({ people: [
+      { userId: 7, name: '<b>가람</b>', browser: '', convos: 3, turns: 9, last: Date.now(), tabs: [{ tab: 'music', convos: 2, turns: 6, last: Date.now(), made: { music_make: 2 } }, { tab: 'chat', convos: 1, turns: 3, last: Date.now() - 5000, made: {} }] },
+      { userId: null, name: '', browser: 'c'.repeat(32), convos: 1, turns: 1, last: Date.now() - 9000, tabs: [{ tab: 'board', convos: 1, turns: 1, last: Date.now() - 9000, made: {} }] } ] });
+    asked.push({ user: url.searchParams.get('user'), browser: url.searchParams.get('browser') });
+    return send({ items: url.searchParams.get('user') === '7' ? [item(5, 7, '가람', '가람의 대화')] : [item(5, 7, '가람', '가람의 대화'), item(4, null, '', '이름 없는 대화')], next: null });
+  });
+  await page.goto(VIEWER);
+  await page.fill('#url', PROXY);
+  await page.fill('#pw', ADMIN_TEST);
+  await page.click('#go');
+  const table = page.locator('#whoTable tbody');
+  await expect(table.locator('tr')).toHaveCount(3);
+  await expect(table).toContainText('<b>가람</b>');                      // 이름도 글자 그대로
+  await expect(table.locator('b')).toHaveCount(0);
+  await expect(table.locator('tr').first()).toContainText('🎵 음악 만들기 2번');
+  await expect(table).toContainText('브라우저 cccccc (계정 없음)');
+  await expect(page.locator('#list')).toContainText('이름 없는 대화');
+  await expect(page.locator('#list .row').first()).toContainText('가람');
+  await table.getByRole('button', { name: '<b>가람</b>' }).click();
+  await expect(page.locator('#list .row')).toHaveCount(1);
+  expect(asked.at(-1)).toEqual({ user: '7', browser: null });
+  await page.click('#whoAll');
+  await expect(page.locator('#list .row')).toHaveCount(2);
+  expect(asked.at(-1)).toEqual({ user: null, browser: null });
 });

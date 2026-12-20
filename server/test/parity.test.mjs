@@ -49,7 +49,7 @@ const DIFF = Object.freeze({
   catalogue: Object.freeze({
     hf_credits: /^Higgsfield 크레딧이 부족해요\. 관리자가 충전한 뒤 다시 눌러 주세요\.$/,
     hf_error: /^Higgsfield가 요청을 받지 않았어요\. 잠시 뒤 다시 눌러 주세요\.( \(원문: [^<>\n]{1,160}\))?$/,
-    unknown_state: /^접수됐는지 확인하지 못했어요\. 「생성 결과」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요\.$/,
+    unknown_state: /^접수됐는지 확인하지 못했어요\. 「만든 영상」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요\.$/,
   }),
   // 사용자에게 보이는 문장에 쓰면 안 되는 낱말 (spec 0)
   bannedWords: Object.freeze(['도우미', '이 컴퓨터', '터미널', 'npm', 'CLI', 'SEEDANCE_', 'HIGGSFIELD_', 'Railway', 'Supabase']),

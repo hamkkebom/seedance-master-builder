@@ -1,0 +1,11 @@
+Overview: A 30-second short-drama narrative style short video: <fill in: subject>, <fill in: event>.
+Overall Setup
+Aesthetics: live-action colour feature film.
+Global controls: Ambient sound: natural ambient sound that fits each scene; Music: background music that fits the mood of the picture; Avoid these styles: black and white, monochrome, greyscale, desaturated, hand drawing, sketch, line art, illustration, comics, animation, plastic-looking CG, greasy overexposed CG, doll-like look, tilt-shift miniature.
+Shots
+Shot 1 (0:00–0:05): <fill in: shot 1>. Slow push in.
+Shot 2 (0:05–0:10): <fill in: shot 2>. Slow orbit.
+Shot 3 (0:10–0:15): <fill in: shot 3>. Static camera.
+Shot 4 (0:15–0:20): <fill in: shot 4>. Slow orbit.
+Shot 5 (0:20–0:25): <fill in: shot 5>. Static camera.
+Shot 6 (0:25–0:30): <fill in: shot 6>. Slow pull out.

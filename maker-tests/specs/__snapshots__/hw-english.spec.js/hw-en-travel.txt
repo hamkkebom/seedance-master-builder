@@ -1,0 +1,11 @@
+Overview: A 20-second travel vlog style short video: <fill in: subject>, <fill in: event>, overall tone: cheerful.
+Overall Setup
+Scene: evening, golden sunset, long shadows.
+Aesthetics: natural colours, soft light and shadow, warm tones, natural everyday vlog texture, golden-hour light (warm low-angle sunlight), rule-of-thirds composition, shallow depth of field (background blurred into soft blocks of colour).
+Global controls: Sound effects: {ocean waves}{birdsong}{wind}; Ambient sound: natural ambient sound that fits each scene; Music: light acoustic guitar music, very low volume; No subtitles or added on-screen text; Avoid these styles: film-grade colour grading, sci-fi effects, animated rendering.
+Shots
+Shot 1 (0:00–0:04): <fill in: shot 1>, the corners of the mouth keep rising, brows relax, steps turn light. Wide shot, eye level, slow handheld follow. At second 4, cross dissolve into the next shot.
+Shot 2 (0:04–0:08): <fill in: shot 2>. Medium shot, eye level, slow push in. At second 8, cross dissolve into the next shot.
+Shot 3 (0:08–0:12): <fill in: shot 3>, the corners of the mouth keep rising, brows relax, steps turn light. Close-up, eye level, static close-up. At second 12, cross dissolve into the next shot.
+Shot 4 (0:12–0:16): <fill in: shot 4>. Close-up, eye level, slow push in. At second 16, cross dissolve into the next shot.
+Shot 5 (0:16–0:20): <fill in: shot 5>. Wide shot (echoing the opening), eye level, static wide angle.

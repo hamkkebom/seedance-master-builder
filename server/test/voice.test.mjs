@@ -17,9 +17,9 @@ import { G, auditLines, callsOf, createsOf, expectInput, uniquePrompt } from './
 
 const TEXT = Object.freeze({
   id: '원본 영상 번호가 올바르지 않습니다.',
-  missing: '원본 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
+  missing: '원본 영상을 찾지 못했어요. 「🎞 만든 영상」에 있는지 확인해 주세요.',
   pending: '영상이 다 만들어진 뒤에 목소리를 바꿀 수 있어요.',
-  long: '2분이 넘는 영상은 목소리를 바꿀 수 없어요.',
+  long: '6분이 넘는 영상은 목소리를 바꿀 수 없어요.',
   audioPending: '새 목소리가 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 눌러 주세요.',
   empty: '프롬프트가 비어 있습니다.',
   dash: '프롬프트는 -로 시작할 수 없습니다.',
@@ -149,7 +149,7 @@ describe('목소리 바꾸기 (/voice/* · /list 의 목소리 변경본 · /hea
     assert.equal(server.cliCalls().some((c) => c.argv.includes('--audio')), false);
   });
 
-  it('거절: 번호 · 프롬프트 · 원본 작업 상태 · 2분 넘는 영상 · ffmpeg 없음 — 받지도 만들지도 않는다', { timeout: 90000 }, async (t) => {
+  it('거절: 번호 · 프롬프트 · 원본 작업 상태 · 6분 넘는 영상 · ffmpeg 없음 — 받지도 만들지도 않는다', { timeout: 90000 }, async (t) => {
     const world = fakeWorld();
     const making = randomUUID(), long = randomUUID(), board = randomUUID();
     const server = await launch(t, world, {
@@ -157,7 +157,7 @@ describe('목소리 바꾸기 (/voice/* · /list 의 목소리 변경본 · /hea
       scenario: {
         [`generate get ${SRC}`]: { out: srcRow() },
         [`generate get ${making}`]: { out: srcRow(making, { status: 'in_progress', result_url: null }) },
-        [`generate get ${long}`]: { out: srcRow(long, { job_type: 'happy_wan', params: { duration: 121, prompt: 'x' } }) },
+        [`generate get ${long}`]: { out: srcRow(long, { job_type: 'happy_wan', params: { duration: 361, prompt: 'x' } }) },
         [`generate get ${board}`]: { out: srcRow(board, { job_type: 'gpt_image_2_6' }) },
       },
     });
@@ -169,7 +169,7 @@ describe('목소리 바꾸기 (/voice/* · /list 의 목소리 변경본 · /hea
       ['없는 작업', { source: FAKE.missing, prompt: 'p' }, 400, TEXT.missing],
       ['콘티 그림', { source: board, prompt: 'p' }, 400, TEXT.missing],
       ['아직 만드는 중', { source: making, prompt: 'p' }, 409, TEXT.pending],
-      ['2분 넘는 영상', { source: long, prompt: 'p' }, 400, TEXT.long],
+      ['6분 넘는 영상', { source: long, prompt: 'p' }, 400, TEXT.long],
     ];
     for (const [name, body, status, text] of rows) {
       world.reset();

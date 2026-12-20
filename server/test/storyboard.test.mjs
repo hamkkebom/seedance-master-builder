@@ -19,7 +19,7 @@ import {
 
 const ROOMY = Object.freeze({ limits: PARITY_LIMITS });
 const BOARD_RATIOS = Object.freeze(['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4']);   // 도우미의 BOARD_RATIOS (spec 7.4)
-const AUDIT_KEYS = Object.freeze(['client', 'credits', 'draft', 'fromDraft', 'job', 'kind', 'model', 'msg', 'refs', 'resolution', 'rid', 'seconds', 'who']);   // spec 7.2-12
+const AUDIT_KEYS = Object.freeze(['client', 'credits', 'draft', 'fromDraft', 'job', 'kind', 'model', 'msg', 'quality', 'refs', 'resolution', 'rid', 'seconds', 'who']);   // spec 7.2-12
 const IMAGE_LIST_ARGV = Object.freeze(['generate', 'list', '--image', '--size', '60']);
 
 const post = (server, body, more = {}) => server.request('POST', '/storyboard', { body, ...more });
@@ -82,7 +82,7 @@ async function gallery(t, cases, serverOptions = {}) {
 
 describe('콘티 (storyboard)', { concurrency: 5 }, () => {
   /* ---------- GET /storyboard/cost ---------- */
-  it('7.4 GET /storyboard/cost: 인자는 도우미 603–609번째 줄 그대로 — 비율 12가지, 참조 사진은 0~4장, 인자마다 10분 기억', { timeout: 60000 }, async (t) => {
+  it('7.4 GET /storyboard/cost: 인자는 도우미 603–609번째 줄 그대로 — 비율 12가지, 참조 사진은 0~16장, 인자마다 10분 기억', { timeout: 60000 }, async (t) => {
     const clock = createClock({ frozen: true });
     const server = await startServer({ ...ROOMY, clock });
     t.after(() => server.close());
@@ -92,11 +92,11 @@ describe('콘티 (storyboard)', { concurrency: 5 }, () => {
     await server.idle();
     assert.deepEqual(costs(server).map(argvOf).sort(byText), BOARD_RATIOS.map((ratio) => boardCostArgv({ aspect: ratio })).sort(byText), '비율마다 한 번, 정확히 그 인자로');
 
-    // 사진 수: 반올림하고 0~4 로 자른다. 같은 인자가 되는 물음은 다시 묻지 않는다
+    // 사진 수: 반올림하고 0~16 으로 자른다. 같은 인자가 되는 물음은 다시 묻지 않는다
     server.resetCalls();
     const base = 'aspect_ratio=16:9';
     const seen = [];
-    for (const [query, count] of [['images=2', 2], ['images=1.5', 2], ['images=4', 4], ['images=9', 4], ['images=99999', 4], ['images=3.4', 3]]) {
+    for (const [query, count] of [['images=2', 2], ['images=1.5', 2], ['images=4', 4], ['images=19', 16], ['images=99999', 16], ['images=3.4', 3]]) {
       assert.deepEqual(ok(await boardCost(server, `${base}&${query}`), query).json, credits, query);
       const argv = boardCostArgv({ extra: placeholders(count) });
       if (!seen.some((x) => JSON.stringify(x) === JSON.stringify(argv))) seen.push(argv);
@@ -120,6 +120,27 @@ describe('콘티 (storyboard)', { concurrency: 5 }, () => {
       expectInput(await boardCost(server, query), 400, INPUT.value, query);
     }
     assert.equal(server.cliCalls().length, before);
+  });
+
+  it('그림 품질: 보낸 단계 그대로 값을 묻고 만든다, 안 보내면 high, 모르는 단계는 400', { timeout: 60000 }, async (t) => {
+    const server = await startServer({ ...ROOMY });
+    t.after(() => server.close());
+    await warm(server);
+    for (const quality of ['low', 'medium', 'xhigh', 'max']) {
+      server.resetCalls();
+      ok(await boardCost(server, `aspect_ratio=16:9&quality=${quality}`), quality);
+      assert.deepEqual(costs(server).map(argvOf), [boardCostArgv({ quality })]);
+      ok(await server.request('POST', '/storyboard', { body: { prompt: `품질 ${quality}`, aspect_ratio: '16:9', quality } }), quality);
+      await server.idle();
+      assert.deepEqual(server.cliCalls().map(argvOf).filter((a) => a[1] === 'create'), [boardArgv(`품질 ${quality}`, { quality })]);
+    }
+    server.resetCalls();
+    ok(await boardCost(server, 'aspect_ratio=9:16&quality='));
+    assert.deepEqual(costs(server).map(argvOf), [boardCostArgv({ aspect: '9:16' })]);
+    server.resetCalls();
+    for (const quality of ['ultra', 'HIGH', 'high --x']) expectInput(await boardCost(server, `aspect_ratio=1:1&quality=${encodeURIComponent(quality)}`), 400, INPUT.value, quality);
+    for (const quality of ['ultra', 1, ['max']]) expectInput(await server.request('POST', '/storyboard', { body: { prompt: '품질', aspect_ratio: '16:9', quality } }), 400, INPUT.value, String(quality));
+    assert.equal(server.cliCalls().length, 0);
   });
 
   it('7.4 GET /storyboard/cost: 한꺼번에 온 같은 물음은 한 번만 띄우고, 실패한 답은 기억하지 않는다', { timeout: 60000 }, async (t) => {
@@ -156,7 +177,7 @@ describe('콘티 (storyboard)', { concurrency: 5 }, () => {
     const r = await post(server, {
       prompt: `  \n${prompt}\t\n `, aspect_ratio: '3:2',
       // 콘티에는 없는 칸들 — 인자가 되면 안 된다
-      duration: 30, resolution: '4k', quality: 'low', model: 'magi_2', draft: true, frames: true, generate_audio: false, draft_job_id: FAKE.video.draftDone, images: 'nope',
+      duration: 30, resolution: '4k', model: 'magi_2', draft: true, frames: true, generate_audio: false, draft_job_id: FAKE.video.draftDone, images: 'nope',
       '--quality': 'low', extra: ['--batch_size=4'],
     }, { headers: { 'x-maker-client': client, 'x-railway-request-id': 'rw-board-0001' } });
     ok(r);
@@ -245,28 +266,28 @@ describe('콘티 (storyboard)', { concurrency: 5 }, () => {
     const gif = `data:image/gif;base64,${Buffer.from('GIF89a\u0001\u0000\u0001\u0000', 'latin1').toString('base64')}`;
     const good = uniquePhoto('png');
     const png = (n) => uniquePhoto(n % 2 ? 'jpeg' : 'png').url;
-    const long = '콘'.repeat(12001);
+    const long = '콘'.repeat(32001);
     const cases = [
       ['프롬프트 없음', { aspect_ratio: '16:9' }, 400, INPUT.boardPromptEmpty],
       ['빈 프롬프트', { prompt: '', aspect_ratio: '16:9' }, 400, INPUT.boardPromptEmpty],
       ['공백뿐인 프롬프트', { prompt: ' \n\t ', aspect_ratio: '16:9' }, 400, INPUT.boardPromptEmpty],
-      ['12001자', { prompt: long, aspect_ratio: '16:9' }, 413, INPUT.boardPromptLong],
+      ['32001자', { prompt: long, aspect_ratio: '16:9' }, 413, INPUT.boardPromptLong],
       ['-로 시작', { prompt: '--quality=low 콘티', aspect_ratio: '16:9' }, 400, INPUT.promptDash],
       ['공백 뒤 -로 시작', { prompt: ' \n-콘티', aspect_ratio: '16:9' }, 400, INPUT.promptDash],
       ['NUL 글자', { prompt: '콘티 a\u0000b', aspect_ratio: '16:9' }, 400, INPUT.promptChars],
       ['없는 비율', { prompt: '콘티', aspect_ratio: '2:1' }, 400, INPUT.ratio],
       ['비율에 붙인 글', { prompt: '콘티', aspect_ratio: '16:9 --quality=low' }, 400, INPUT.ratio],
-      ['사진 5장', { prompt: '콘티', aspect_ratio: '16:9', images: Array.from({ length: 5 }, (_, i) => png(i)) }, 400, INPUT.photos4],
+      ['사진 17장', { prompt: '콘티', aspect_ratio: '16:9', images: Array.from({ length: 17 }, (_, i) => png(i)) }, 400, INPUT.photos16],
       ['gif', { prompt: '콘티', aspect_ratio: '16:9', images: [gif] }, 400, INPUT.photoType],
       ['data URL 이 아닌 사진', { prompt: '콘티', aspect_ratio: '16:9', images: ['https://cdn.example.invalid/a.png'] }, 400, INPUT.photoType],
       ['좋은 사진 뒤의 나쁜 사진', { prompt: '콘티', aspect_ratio: '16:9', images: [good.url, gif] }, 400, INPUT.photoType],
       ['앞머리가 다른 사진', { prompt: '콘티', aspect_ratio: '16:9', images: [`data:image/png;base64,${jpegBytes(1).toString('base64')}`] }, 400, INPUT.photoBroken],
       ['빈 사진', { prompt: '콘티', aspect_ratio: '16:9', images: ['data:image/png;base64,===='] }, 413, INPUT.photoSize],
       // 순서: 프롬프트 → 비율 → 사진 수 → 사진 내용
-      ['순서: 프롬프트가 비율보다 먼저', { prompt: '', aspect_ratio: '2:1', images: Array.from({ length: 5 }, () => gif) }, 400, INPUT.boardPromptEmpty],
+      ['순서: 프롬프트가 비율보다 먼저', { prompt: '', aspect_ratio: '2:1', images: Array.from({ length: 17 }, () => gif) }, 400, INPUT.boardPromptEmpty],
       ['순서: 길이가 -보다 먼저', { prompt: `-${long}`, aspect_ratio: '2:1' }, 413, INPUT.boardPromptLong],
-      ['순서: 비율이 사진 수보다 먼저', { prompt: '콘티', aspect_ratio: '2:1', images: Array.from({ length: 5 }, () => gif) }, 400, INPUT.ratio],
-      ['순서: 사진 수가 사진 내용보다 먼저', { prompt: '콘티', aspect_ratio: '16:9', images: Array.from({ length: 5 }, () => gif) }, 400, INPUT.photos4],
+      ['순서: 비율이 사진 수보다 먼저', { prompt: '콘티', aspect_ratio: '2:1', images: Array.from({ length: 17 }, () => gif) }, 400, INPUT.ratio],
+      ['순서: 사진 수가 사진 내용보다 먼저', { prompt: '콘티', aspect_ratio: '16:9', images: Array.from({ length: 17 }, () => gif) }, 400, INPUT.photos16],
     ];
     for (const [name, body, status, text] of cases) expectInput(await post(server, body), status, text, name);
     // 10MB 를 1바이트 넘는 사진
@@ -281,12 +302,11 @@ describe('콘티 (storyboard)', { concurrency: 5 }, () => {
     expectInput(await post(server, { prompt: '', aspect_ratio: '16:9' }), 400, INPUT.boardPromptEmpty, '다시');
   });
 
-  it('7.1 · 7.4 콘티 본문은 사진 4장 크기까지: 알린 길이가 넘으면 읽지 않고 413, 길이를 알리지 않아도 읽다가 넘으면 413', { timeout: 90000 }, async (t) => {
+  it('7.1 · 7.4 콘티 본문은 180MB 까지: 알린 길이가 넘으면 읽지 않고 413, 길이를 알리지 않아도 읽다가 넘으면 413', { timeout: 90000 }, async (t) => {
     const server = await startServer({ ...ROOMY, timing: { bodyIdleMs: 1500, bodyDeadlineMs: 30000 } });
     t.after(() => server.close());
     server.resetCalls();
-    assert.equal(MAX_BOARD_BODY, 56186198, 'ceil(4 × 10MB × 4/3) + 256KB');
-    assert.ok(MAX_BOARD_BODY + 1 < MAX_GEN_BODY, '영상 본문 한도보다 작다 — 콘티는 제 한도로 막는다');
+    assert.equal(MAX_BOARD_BODY, MAX_GEN_BODY, '콘티와 영상의 본문 한도는 같다');
 
     // (1) 알린 길이가 한도를 넘는다 → 본문을 한 바이트도 받지 않고 곧바로 413
     const declared = await server.request('POST', '/storyboard', { headers: { 'content-type': 'application/json', 'content-length': String(MAX_BOARD_BODY + 1) }, end: false });
@@ -383,11 +403,11 @@ describe('콘티 (storyboard)', { concurrency: 5 }, () => {
     }
     assert.equal(auditLines(server).length, 0, '실패한 콘티는 create 줄을 남기지 않는다');
     assert.deepEqual(Object.keys((server.files.readState() || { jobs: {} }).jobs), [], '번호도 등록하지 않는다');
-    // 영상 쪽 문장(「생성 결과」)이 아니라 콘티 쪽 문장(「콘티 목록」)이다
+    // 영상 쪽 문장(「만든 영상」)이 아니라 콘티 쪽 문장(「콘티 목록」)이다
     server.setScenario({ 'generate create': { code: 0, out: '{}' } });
     const unknown = await post(server, { prompt: uniquePrompt('문장 확인'), aspect_ratio: '16:9' });
     assert.equal(unknown.json.code, 'unknown_state_board');
-    assert.ok(unknown.json.error.includes('콘티 목록') && !unknown.json.error.includes('생성 결과'), unknown.json.error);
+    assert.ok(unknown.json.error.includes('콘티 목록') && !unknown.json.error.includes('만든 영상'), unknown.json.error);
     // 로그인을 잃지 않았다 → 고쳐지면 바로 만든다
     server.setScenario({});
     ok(await post(server, { prompt: uniquePrompt('실패들 뒤'), aspect_ratio: '16:9' }));
@@ -769,7 +789,7 @@ describe('콘티 (storyboard)', { concurrency: 5 }, () => {
     assert.equal(requests.length, notImage.length + wrongMagic.length + dropped.length, '경우마다 한 번씩만 받으러 갔다 (다시 해 보지 않는다)');
   });
 
-  it('7.4 GET /storyboard/image: 10MB 를 넘는 그림은 413 — 넘는 순간 그만 받는다, 꼭 10MB 는 받는다', { timeout: 90000 }, async (t) => {
+  it('7.4 GET /storyboard/image: 30MB 를 넘는 그림은 413 — 넘는 순간 그만 받는다, 꼭 30MB 는 받는다', { timeout: 90000 }, async (t) => {
     // 끝없이 1MB 씩 주는 본문: 서버가 몇 조각을 가져갔는지 센다
     const endless = (limit = 48) => {
       const info = { pulled: 0, closed: false };
@@ -796,7 +816,7 @@ describe('콘티 (storyboard)', { concurrency: 5 }, () => {
     for (const c of cases.filter((x) => x.want === 413)) expectInput(await image(server, c.id), 413, INPUT.boardBig, c.name);
     assert.ok(byHeader.pulled <= 3, `머리말만 보고 그만둔다 (가져간 조각 ${byHeader.pulled})`);
     for (const [name, info] of [['길이 없이', byStream], ['거짓 머리말', lying]]) {
-      assert.ok(info.pulled >= 10 && info.pulled <= 14, `${name}: 10MB 를 넘는 순간 그만 받는다 (가져간 조각 ${info.pulled} / 48)`);
+      assert.ok(info.pulled >= 30 && info.pulled <= 34, `${name}: 30MB 를 넘는 순간 그만 받는다 (가져간 조각 ${info.pulled} / 48)`);
     }
     await waitFor(() => byHeader.stream.destroyed && byStream.stream.destroyed && lying.stream.destroyed, { timeoutMs: 3000, message: '그만둔 연결을 닫지 않았어요' });
     const r = ok(await image(server, cases.at(-1).id), '꼭 10MB');

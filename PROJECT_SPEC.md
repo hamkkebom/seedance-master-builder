@@ -491,3 +491,26 @@ content.role + 프롬프트 키워드로 5종 판정:
 - ✅ 한국어 자리표시자 0 · 메타 주석 0 · 라벨 0 · 대사 밖 한글 유출 0
 - ✅ 감정 중국어화 · constraint 기본값 · 20s秒 중복 제거 · 镜头 아라비아 숫자
 - ✅ 무효 키 0 · 백업 17/17 · 커밋 28e47d7
+
+---
+
+## 16. 영상 도구별 형식 (tool-first — 2026-12-15)
+
+계획: `.omc/plans/tool-first-prompt.md`. 시험: `maker-tests/specs/tool-first.spec.js` + Happy Wan 스냅샷(`hw-*.txt`).
+
+| 도구 | 한 번에 | 프롬프트 형식 | 비고 |
+|---|---|---|---|
+| Seedance 2.5 (`seedance_2_5`) | 4~30초 | 지금 `buildPrompt()` 글 그대로 (스냅샷 무변경) | 도구 표시 없는 예전 글의 형식 · 초안 확정 |
+| MAGI-2 (`magi_2`) | 4~30초 | Seedance 글과 한 글자도 같다 | 1080p만 · 초안 없음 |
+| Happy Wan (`happy_wan`) | 4~45초 | 공식 가이드(중국어판 기준) 형식 — 따로 떨어진 쓰기 조각 | **기본값** · 25,000자 · 참조 70개 |
+
+- **기본 도구 = Happy Wan** (2026-12-15 사용자 결정 「Happy Wan을 기본으로 해」): 고른 값이 없는 사람은 Happy Wan 으로 시작한다(`DEFAULT_TOOL`). **기본값이지 프리셋이 아니다** — 이 브라우저에 고른 값(`seedance.videoTool.v1`)이 있으면 그대로 두고, 언제든 바꿀 수 있다. 도구 표시가 없는 글(예전 저장 작업·예전 편)과 Happy Wan 쓰기 실패 때 대신 보이는 글은 Seedance 형식이라 `LEGACY_TOOL`(Seedance 2.5)로 본다 — 두 뜻을 상수로 나눴다. Seedance 를 고르면 글은 예전과 한 글자도 같다.
+- **만들기 창의 기본 모델**: 다른 것이 정하지 않으면 Happy Wan(`START_MODEL`). 예전 서버·도우미가 Happy Wan 을 모르면(`modelAllowed`) Seedance 로 시작한다. 도구 표시 없는 예전 편(노래 영상 밖)은 Seedance 로 시작. 초안 확정은 그대로 Seedance 만.
+
+- **노래 영상은 Happy Wan 으로 시작**: 처음 여는 곡의 도구가 Happy Wan 인 것은 2026-12-08 사용자 결정(노래 영상 편은 Happy Wan · 45초)을 이어받은 **기본값**이다. 프리셋이 아니고 축·글을 바꾸지 않으며, 곡마다 사용자가 바꾼 도구는 그대로 기억한다.
+- **상태**: 본체의 `VIDEO_TOOLS` · `getMakerTool()` · `setMakerTool(id, {source, persist, render})` · `toolMax()` · `toolFormatGroup()`. 저장 `seedance.videoTool.v1`, 노래 영상 곡별 `seedance.videoTool.mv.v1`. 결과 탭 `VIDEO_MODELS` 와 id·max 가 같아야 한다.
+- **쓰기 조각**: `window.PromptWriters.register(format, fn)`. `buildPrompt()` 는 글을 만들며 재료를 `lastPromptFacts` 에 담기만 한다. `renderPrompt()` 가 고른 도구의 조각으로 쓰고, 실패하면 Seedance 글 + `#formatWarn`. 지금 보이는 글의 도구는 `lastPromptTool`.
+- **Happy Wan 글**: 늘 붙는 문장 없음 — 사용자가 고른 것(또는 Seedance 글에 같은 조건이 있는 것)만. 지문 ［…；说］은 말투·빠르기를 고른 때만(첫머리 선언 함께). 입 모양 문장은 Seedance 와 같은 조건에서만. 금지는 `全局控制` 의 `不要…`. edit·ext 작업은 미지원(안내 + Seedance 글). 뺀 것은 「형식 메모」에.
+- **뜻풀이** `（意为：…）`: 메이커의 DeepSeek 키·호출로 한 프롬프트의 대사를 한 번에 옮기고 줄 글로 기억. 없거나 실패해도 생성은 막지 않고 형식 메모에 알린다.
+- **만들기 창**: 기본 모델 = 프롬프트를 쓴 도구(편이면 편의 `tool`). 형식이 다른 모델을 고르면 `#hfRetool` 상자 — 답하기 전에는 `hfGo` 막힘. 다시 쓰기는 결정적(AI 없음). 도구 표시 없는 예전 편은 제안만. 기록 이벤트에 `prompt_tool` · `model`.
+- **AI 기획 규칙**: `CHAT_SYSTEM_RULES`(공통) + `TOOL_RULES[도구]`(길이·편 나누기·그 도구에서 쓸 수 있는 것). 캐시는 도구별, 컨텍스트에 `영상 도구:` 줄. `window.SeedancePlanningRules(tool)`.

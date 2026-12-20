@@ -8,11 +8,14 @@
 //   GEMINI_API_KEY     Gemini 키 (없으면 영상 업그레이드만 못 씀)
 //   SUNO_API_KEY       sunoapi.org 키 (없으면 음악 탭만 못 씀)
 //   SUNO_DAILY_LIMIT   하루 음악 만들기 횟수 — 팀 전체, 한 번에 2곡 (없으면 20, 0이면 막음)
-//   MAKER_ADMIN_PASSWORD  대화 기록을 보는 관리자 비밀번호 — 팀 비밀번호와 다르게, 12자 이상 (없으면 기록은 쌓이고 보기만 막힘)
+//   MAKER_ADMIN_PASSWORD  대화 기록을 볼 때와 마스터가 처음 로그인할 때 쓰는 비밀번호 — 팀 비밀번호와 다르게, 12자 이상 (없으면 기록은 쌓이고 보기만 막힘)
 //
 // 경로 (함수 주소 뒤)
-//   POST /login                      { password } → { token, expiresAt, gemini }
-//   GET  /session                    (Authorization: Bearer <통행증>) → { ok, app, expiresAt } — 영상 서버가 통행증을 확인할 때
+//   POST /login                      { password } → { token, expiresAt, gemini } (공용 비밀번호 — 마스터가 끄면 막힌다)
+//                                    { id, password, newPassword? } → 사람별 로그인 (users.ts)
+//   GET  /login/options · /users/... 사람별 계정 · 사용자 관리 (users.ts)
+//   GET  /session                    (Authorization: Bearer <통행증>) → { ok, app, expiresAt, teamLogin, user? } — 영상 서버가 통행증을 확인할 때
+//                                    user = { id, login, name, role, accounts, dailyCredits, monthlyCredits } (사람의 통행증일 때만)
 //   POST /deepseek/chat/completions  (Authorization: Bearer <통행증>)
 //   POST /deepseek/beta/chat/completions
 //   *    /gemini/v1beta/...           (x-goog-api-key: <통행증>)
@@ -27,14 +30,20 @@
 //   POST /suno/upload?name=<파일 이름>  (본문 = 소리 파일, 25MB까지) → { uploadUrl, uploadSig } — 밖에서 만든 노래. extend·relyric 에 taskId·audioId 대신
 //                                    uploadUrl·uploadSig(+ extend 는 kind)를 보내면 그 파일로 한다
 //   GET  /suno/task?id=<taskId>      → { status, done, failed, error, tracks[{ id, title, audioUrl, streamUrl, imageUrl, duration, tags, lyrics }] }
-//   GET  /suno/list                  → { items: [{ taskId, kind, title, at }] } (팀 전체, 14일)
+//   GET  /suno/list                  → { items: [{ taskId, kind, title, at }] } (자기가 만든 것만 · 마스터는 주인 없는 곡도 · 공용 로그인은 모두, 14일)
 //   GET  /suno/lyrics-time?id=<taskId>&audio=<곡 id> → { words: [{ w, s, e }], cer } (수노 가사 시간 — 노래 영상 컷 맞추기)
 //   POST /suno/callback?seat=&sig=   수노가 완성 알림을 보내는 곳 — 서명이 맞으면 그 자리에 작업 번호만 채운다 (만들기 답을 못 받았을 때 대비).
 //                                    곡 상태는 메이커가 /suno/task 로 직접 본다
+//   POST /page                       (Authorization: Bearer <통행증>) { url } → 웹 페이지의 글·사진 (page.ts — 대화에 붙인 링크 열기)
 //   POST /convo/log                  (Authorization: Bearer <통행증>) AI 대화 기록 하나를 남긴다 (같은 session 이면 새 내용으로 바꾼다)
 //   GET  /convo/export               (Authorization: Bearer <관리자 비밀번호>) 대화 기록 보기 — convo.ts 와 tools/convo-viewer.html
+//   GET  /convo/summary              (Authorization: Bearer <관리자 비밀번호>) 누가 어느 탭에서 무엇을 했나 (사람 × 탭)
 import postgres from 'https://deno.land/x/postgresjs@v3.4.5/mod.js';
 import { makeConvo } from './convo.ts';
+import { makeUsers, maySpend, type MakerUser } from './users.ts';
+import { slowJson } from './slow.ts';
+import { MAX_BODY, rewrite } from './bigbody.ts';
+import { readPage } from './page.ts';
 
 const SESSION_HOURS = 12;
 const LOCK_WINDOW_MIN = 15;
@@ -54,13 +63,17 @@ const ALLOWED_ORIGINS = [
 // 메이커가 실제로 쓰는 것만 열어 둔다 (통행증이 새도 비싼 모델·다른 용도로 못 쓰게)
 const DEEPSEEK_PATHS = [/^chat\/completions$/, /^beta\/chat\/completions$/];
 const DEEPSEEK_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
-const DEEPSEEK_MAX_TOKENS = 16000;
-const DEEPSEEK_MAX_BODY = 15 * 1024 * 1024;   // 자유대화에 첨부한 사진(base64)까지 담을 크기
+const DEEPSEEK_MAX_TOKENS = 393216;   // 모델의 공식 한계 384K (api-docs.deepseek.com/api/create-chat-completion) — 생각 글도 여기에 들어가므로 우리가 따로 줄이지 않는다
 const GEMINI_ROUTES = [
   { re: /^v1beta\/models\/gemini-3\.[58]-flash:generateContent$/, methods: ['POST'] },
   { re: /^v1beta\/files\/[\w-]+$/, methods: ['GET'] },
   { re: /^upload\/v1beta\/files$/, methods: ['POST'] },
 ];
+
+// 큰 파일 이어 올리기 (Gemini 파일 저장소의 공식 방식 · 파일 하나 2GB 까지) — 조각마다 요청이 따로라 함수의 시간 한계에 걸리지 않는다
+//   시작 답의 x-goog-upload-url 은 같은 경로에 upload_id 만 붙은 주소라, 메이커는 그 뒤의 ?… 만 떼어 이 서버로 보낸다 (다른 주소로는 못 보낸다)
+const GEMINI_UPLOAD_HEADERS = ['x-goog-upload-protocol', 'x-goog-upload-command', 'x-goog-upload-offset', 'x-goog-upload-header-content-length', 'x-goog-upload-header-content-type'];
+const GEMINI_UPLOAD_ANSWERS = ['x-goog-upload-url', 'x-goog-upload-status', 'x-goog-upload-size-received', 'x-goog-upload-chunk-granularity'];
 
 // 수노(sunoapi.org) — 메이커가 쓰는 만들기(사용자 지정 모드)와 끝부분 다시 만들기(확장)·가사만 바꾸기(구간 교체·커버)를 연다 — 이 서버로 만든 곡과, 이 서버로 올린 소리 파일(서명 확인)만
 const SUNO_BASE = 'https://api.sunoapi.org';
@@ -90,7 +103,8 @@ function cors(req: Request): Record<string, string> {
     ? {
         'Access-Control-Allow-Origin': origin,
         'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'authorization, content-type, x-goog-api-key',
+        'Access-Control-Allow-Headers': `authorization, content-type, x-goog-api-key, ${GEMINI_UPLOAD_HEADERS.join(', ')}`,
+        'Access-Control-Expose-Headers': GEMINI_UPLOAD_ANSWERS.join(', '),
         'Access-Control-Max-Age': '600',
         'Vary': 'Origin',
       }
@@ -127,15 +141,17 @@ async function issueToken() {
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(), enc.encode(String(exp))));
   return { token: `mk1.${exp}.${hex(sig)}`, expiresAt: exp };
 }
-async function tokenValid(token: string | null) {
+// 공용 비밀번호 통행증(mk1)이 진짜면 만료 시각, 아니면 0. 공용 비밀번호가 켜져 있는지는 users.passOf 가 본다
+async function teamTokenExp(token: string) {
   // 비밀 값이 비어 있으면 서명 열쇠를 누구나 계산할 수 있다 → 그때는 어떤 통행증도 받지 않는다
-  if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) return false;
+  if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) return 0;
   const m = /^mk1\.(\d{10,16})\.([0-9a-f]{64})$/.exec(token || '');
-  if (!m) return false;
-  if (Number(m[1]) < Date.now()) return false;
+  if (!m) return 0;
+  if (Number(m[1]) < Date.now()) return 0;
   const sig = Uint8Array.from(m[2].match(/../g)!.map((h) => parseInt(h, 16)));
-  return crypto.subtle.verify('HMAC', await signingKey(), sig, enc.encode(m[1]));
+  return (await crypto.subtle.verify('HMAC', await signingKey(), sig, enc.encode(m[1]))) ? Number(m[1]) : 0;
 }
+const tokenValid = async (token: string | null) => !!(await users.passOf(token));
 
 // 로그인 시도는 IP를 그대로 남기지 않고 해시로만 남긴다
 async function clientId(req: Request) {
@@ -146,20 +162,23 @@ async function clientId(req: Request) {
 }
 
 async function login(req: Request) {
+  const raw = await req.text();
+  if (raw.length > 2048) return json(req, 413, { error: '요청이 너무 큽니다.' });
+  let body: Record<string, unknown> = {};
+  try { const b = JSON.parse(raw); if (b && typeof b === 'object') body = b; } catch { /* 빈 비밀번호로 처리 */ }
+  if (body.id !== undefined) return await users.login(req, body);
   if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) {
     return json(req, 503, { error: '서버 설정이 아직 끝나지 않았습니다 (MAKER_PASSWORD·DEEPSEEK_API_KEY 비밀 값 필요).' });
   }
-  const raw = await req.text();
-  if (raw.length > 1024) return json(req, 413, { error: '요청이 너무 큽니다.' });
-  let password = '';
-  try { password = String(JSON.parse(raw).password || ''); } catch { /* 빈 비밀번호로 처리 */ }
+  if (!(await users.teamLoginOn())) return json(req, 403, { error: '공용 비밀번호 로그인은 끝났어요. 내 이름과 비밀번호로 로그인해 주세요.', code: 'team_login_off' });
+  const password = typeof body.password === 'string' ? body.password : '';
   const who = await clientId(req);
   const expected = await sha256(env('MAKER_PASSWORD'));
   // 확인과 기록을 한 트랜잭션에서 하나씩 — 동시에 여러 번 보내 잠금을 건너뛰지 못하게
   const { locked, ok, mine, crowded } = await db().begin(async (t) => {
     await t`select pg_advisory_xact_lock(727274)`;
     const [{ mine, all }] = await t`
-      select count(*) filter (where client = ${who})::int as mine, count(*) filter (where client not like 'admin:%')::int as all
+      select count(*) filter (where client = ${who})::int as mine, count(*) filter (where client not like 'admin:%' and client not like 'user:%')::int as all
       from maker.login_attempts
       where ok = false and at > now() - make_interval(mins => ${LOCK_WINDOW_MIN})`;
     if (mine >= MAX_FAIL_PER_CLIENT) return { locked: true, ok: false, mine, crowded: false };
@@ -191,6 +210,11 @@ async function relay(req: Request, upstream: string, headers: Headers, body?: st
   const out = new Headers(cors(req));
   const type = res.headers.get('content-type');
   if (type) out.set('Content-Type', type);
+  for (const name of GEMINI_UPLOAD_ANSWERS) {
+    let value = res.headers.get(name);
+    if (value && name === 'x-goog-upload-url') { const at = new URL(value); at.searchParams.delete('key'); value = at.toString(); }   // 혹시라도 키가 주소에 섞여 나가지 않게
+    if (value) out.set(name, value);
+  }
   return new Response(res.body, { status: res.status, headers: out });
 }
 
@@ -281,7 +305,7 @@ async function sunoStatus(req: Request) {
   return json(req, 200, { configured: true, credits, usedToday, dailyLimit });
 }
 
-async function sunoGenerate(req: Request) {
+async function sunoGenerate(req: Request, user: MakerUser | null) {
   if (!env('SUNO_API_KEY')) return sunoError(req, 503, '서버에 수노 키가 아직 없어요. 관리자가 Supabase 에 SUNO_API_KEY 를 넣어야 해요.');
   const raw = await req.text();
   if (raw.length > 32 * 1024) return sunoError(req, 413, '요청이 너무 커요.');
@@ -308,7 +332,7 @@ async function sunoGenerate(req: Request) {
   if (kind === 'song' && (!lyrics || lyrics.length > 5000)) return sunoError(req, 400, '노래는 가사가 있어야 해요 (5000자까지).');
   if (!Number.isInteger(duration) || duration < 10 || duration > 360) return sunoError(req, 400, '길이는 10~360초 사이의 정수로 정해 주세요.');
 
-  return await sunoSubmit(req, kind, title, '/api/v1/generate', {
+  return await sunoSubmit(req, user, kind, title, '/api/v1/generate', {
     customMode: true, instrumental: kind === 'bgm', model, title, style, duration,
     // V6 는 가사를 lyrics 칸으로 받는다. 예전 방식(prompt = 가사)도 3000자까지는 함께 보낸다 (lyrics 가 먼저 쓰인다)
     ...(kind === 'song' ? { lyrics, ...(lyrics.length <= 3000 ? { prompt: lyrics } : {}) } : {}),
@@ -321,14 +345,14 @@ async function sunoGenerate(req: Request) {
 }
 
 // 만들기·끝부분 다시 만들기가 함께 쓴다: 오늘 한도 자리 잡기 → 수노에 부탁 → 작업 번호 적기
-async function sunoSubmit(req: Request, kind: string, title: string, path: string, fields: Record<string, unknown>) {
+async function sunoSubmit(req: Request, user: MakerUser | null, kind: string, title: string, path: string, fields: Record<string, unknown>) {
   // 한도: 자리를 먼저 잡고(잠금 안에서 세기), 수노가 받으면 작업 번호를 적고, 못 받으면 자리를 지운다
   const dailyLimit = sunoDailyLimit();
   const seat = await db().begin(async (t) => {
     await t`select pg_advisory_xact_lock(727275)`;
     const [{ n }] = await t.unsafe(`select count(*)::int as n from maker.suno_jobs where at >= ${TODAY_KST}`);
     if (n >= dailyLimit) return { id: 0, used: n };
-    const [row] = await t`insert into maker.suno_jobs (kind, title) values (${kind}, ${title}) returning id`;
+    const [row] = await t`insert into maker.suno_jobs (kind, title, user_id) values (${kind}, ${title}, ${user ? user.id : null}::bigint) returning id`;
     await t`delete from maker.suno_jobs where at < now() - interval '60 days'`;
     return { id: Number(row.id), used: n + 1 };
   });
@@ -406,7 +430,7 @@ async function sunoUpload(req: Request, url: URL) {
 // 끝부분 다시 만들기 (2026-12-11) — 이 서버로 만든 곡을 continueAt 초까지 그대로 두고 그 뒤만 새로 만든다 (수노 Extend Music).
 // 종류(배경음악·노래)는 원래 곡의 것을 쓴다. 새 곡은 목록에 따로 나오고 원래 곡은 그대로 남는다. 한 번 = 오늘 한도 1번.
 // 근거: docs.sunoapi.org 「Extend Music」 — audioId·model·callBackUrl 필수, continueAt 는 0 보다 크고 곡 길이보다 짧은 초, 모델은 원래 곡과 같아야 한다
-async function sunoExtend(req: Request) {
+async function sunoExtend(req: Request, user: MakerUser | null) {
   if (!env('SUNO_API_KEY')) return sunoError(req, 503, '서버에 수노 키가 아직 없어요. 관리자가 Supabase 에 SUNO_API_KEY 를 넣어야 해요.');
   const raw = await req.text();
   if (raw.length > 32 * 1024) return sunoError(req, 413, '요청이 너무 커요.');
@@ -431,7 +455,7 @@ async function sunoExtend(req: Request) {
   }
   if (kind === 'song' && (!lyrics || lyrics.length > 5000)) return sunoError(req, 400, '노래는 새 끝부분의 가사가 있어야 해요 (5000자까지).');
   const vocalGender = kind === 'song' && (b.vocalGender === 'm' || b.vocalGender === 'f') ? b.vocalGender : '';
-  return await sunoSubmit(req, kind, title, upload ? '/api/v1/generate/upload-extend' : '/api/v1/generate/extend', {
+  return await sunoSubmit(req, user, kind, title, upload ? '/api/v1/generate/upload-extend' : '/api/v1/generate/extend', {
     ...(upload ? { uploadUrl: upload } : { audioId, taskId }), model, instrumental: kind === 'bgm', title, continueAt,
     ...(style ? { style } : {}),
     ...(kind === 'song' ? { lyrics, ...(lyrics.length <= 3000 ? { prompt: lyrics } : {}) } : {}),
@@ -445,7 +469,7 @@ async function sunoExtend(req: Request) {
 //   whole:   곡 전체 (수노 Upload And Cover 의 「있는 곡」 방식) — 멜로디를 지키며 새 가사로 통째로 다시 부른다
 // 근거: docs.sunoapi.org 「Replace Section」(taskId·audioId·prompt·tags·title·infillStartS·infillEndS·fullLyrics 필수, model 은 보내지 않는다)
 //       「Upload And Cover Audio」(taskId+audioId 또는 uploadUrl, model·callBackUrl 필수, lyrics 가 prompt 보다 먼저)
-async function sunoRelyric(req: Request) {
+async function sunoRelyric(req: Request, user: MakerUser | null) {
   if (!env('SUNO_API_KEY')) return sunoError(req, 503, '서버에 수노 키가 아직 없어요. 관리자가 Supabase 에 SUNO_API_KEY 를 넣어야 해요.');
   const raw = await req.text();
   if (raw.length > 64 * 1024) return sunoError(req, 413, '요청이 너무 커요.');
@@ -474,7 +498,7 @@ async function sunoRelyric(req: Request) {
     if (Number.isNaN(start) || Number.isNaN(end) || end - start < 10) return sunoError(req, 400, '바꿀 구간은 10초 이상이어야 해요.');
     if (!fullLyrics || fullLyrics.length > 5000) return sunoError(req, 400, '바꾼 뒤의 전체 가사가 있어야 해요 (5000자까지).');
     if (!style) return sunoError(req, 400, '이 곡의 스타일을 몰라 구간을 바꿀 수 없어요. 스타일을 적거나 곡 전체 바꾸기를 써 주세요.');
-    return await sunoSubmit(req, 'song', title, '/api/v1/generate/replace-section', {
+    return await sunoSubmit(req, user, 'song', title, '/api/v1/generate/replace-section', {
       ...source, ...(upload ? { model: SUNO_MODEL } : {}), title, tags: style, prompt: lyrics, lyrics, infillStartS: start, infillEndS: end, fullLyrics,
       ...(negativeTags ? { negativeTags } : {}),
     });
@@ -482,7 +506,7 @@ async function sunoRelyric(req: Request) {
   const model = b.model === undefined ? SUNO_MODEL : SUNO_MODELS.includes(String(b.model)) ? String(b.model) : '';
   if (!model) return sunoError(req, 400, `모델은 ${SUNO_MODELS.join('·')} 중 하나예요.`);
   const vocalGender = b.vocalGender === 'm' || b.vocalGender === 'f' ? b.vocalGender : '';
-  return await sunoSubmit(req, 'song', title, '/api/v1/generate/upload-cover', {
+  return await sunoSubmit(req, user, 'song', title, '/api/v1/generate/upload-cover', {
     ...source, model, instrumental: false, title, lyrics,
     ...(lyrics.length <= 3000 ? { prompt: lyrics } : {}),
     ...(style ? { style } : {}),
@@ -555,16 +579,23 @@ async function sunoLyricsTime(req: Request, url: URL) {
   return json(req, 200, { words, cer: Number(d.hootCer) || 0 }, { 'Cache-Control': 'no-store' });
 }
 
-async function sunoList(req: Request) {
+async function sunoList(req: Request, user: MakerUser | null) {
   const rows = await db()`
     select task_id, kind, title, at from maker.suno_jobs
     where task_id is not null and at > now() - make_interval(days => ${SUNO_LIST_DAYS})
+      and (${user ? user.id : null}::bigint is null or user_id = ${user ? user.id : null}::bigint or (user_id is null and ${user?.role === 'master'}::boolean))
     order by at desc limit 30`;
   const items = rows.map((r) => ({ taskId: r.task_id, kind: r.kind, title: r.title, at: new Date(r.at).getTime() }));
   return json(req, 200, { items }, { 'Cache-Control': 'no-store' });
 }
 
-const convo = makeConvo({ db, json, tokenValid, env, sha256, sameBytes, clientId });
+const convo = makeConvo({ db, json, tokenValid, env, sha256, sameBytes, clientId, userOf: async (token: string | null) => (await users.passOf(token))?.user ?? null });
+const users = makeUsers({
+  db, json, env, clientId, teamTokenExp,
+  sign: async (text: string) => hex(new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(), enc.encode(text)))),
+  sameText: (a: string, b: string) => sameBytes(enc.encode(a), enc.encode(b)),
+  rootCheck: (req: Request) => convo.admin(req),
+});
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
@@ -573,14 +604,17 @@ Deno.serve(async (req) => {
   const path = url.pathname.replace(/^\/(functions\/v1\/)?seedance-maker\/?/, '');
   try {
     if (path === 'login' && req.method === 'POST') return await login(req);
+    if (path === 'login/options' && req.method === 'GET') return await users.options(req);
+    if (path.startsWith('users/')) return await users.route(req, path.slice('users/'.length));
     if (path === 'health') return json(req, 200, { ok: true, configured: !!(env('MAKER_PASSWORD') && env('DEEPSEEK_API_KEY')), gemini: !!env('GEMINI_API_KEY') });
-    // 통행증 확인 — 영상 서버(Railway)가 묻는다. DB·외부 호출 없음
+    // 통행증 확인 — 영상 서버(Railway)가 묻는다. 사람의 통행증이면 지금의 역할 · 크레딧도 함께 준다 (외부 호출 없음)
+    // teamLogin 이 false 면 영상 서버는 기억해 둔 공용 통행증을 바로 버린다
     if (path === 'session' && req.method === 'GET') {
       if (!env('MAKER_PASSWORD') || !env('DEEPSEEK_API_KEY')) return json(req, 503, { ok: false, reason: 'not_configured' }, { 'Cache-Control': 'no-store' });
       const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-      const m = /^mk1\.(\d{10,16})\./.exec(bearer);
-      if (!m || !(await tokenValid(bearer))) return json(req, 401, { ok: false, reason: 'invalid' }, { 'Cache-Control': 'no-store' });
-      return json(req, 200, { ok: true, app: 'seedance-maker', expiresAt: Number(m[1]) }, { 'Cache-Control': 'no-store' });
+      const pass = await users.passOf(bearer);
+      if (!pass) return json(req, 401, { ok: false, reason: 'invalid' }, { 'Cache-Control': 'no-store' });
+      return json(req, 200, { ok: true, app: 'seedance-maker', expiresAt: pass.exp, teamLogin: pass.teamLogin, ...(pass.user ? { user: pass.user } : {}) }, { 'Cache-Control': 'no-store' });
     }
 
     if (path.startsWith('deepseek/')) {
@@ -588,15 +622,20 @@ Deno.serve(async (req) => {
       if (!DEEPSEEK_PATHS.some((re) => re.test(rest)) || req.method !== 'POST') return json(req, 404, { error: '허용되지 않은 DeepSeek 경로입니다.' });
       const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
       if (!(await tokenValid(bearer))) return json(req, 401, { error: { message: '로그인이 만료되었습니다. 메이커에서 다시 로그인하세요.' } });
-      const raw = await req.text();
-      if (raw.length > DEEPSEEK_MAX_BODY) return json(req, 413, { error: { message: '요청이 너무 큽니다.' } });
-      let body: Record<string, unknown>;
-      try { body = JSON.parse(raw); } catch { return json(req, 400, { error: { message: '요청 본문이 JSON이 아닙니다.' } }); }
-      if (!DEEPSEEK_MODELS.includes(String(body.model))) return json(req, 400, { error: { message: '허용되지 않은 모델입니다.' } });
-      if (body.stream) return json(req, 400, { error: { message: '스트리밍 요청은 받지 않습니다.' } });
-      if (typeof body.max_tokens === 'number' && body.max_tokens > DEEPSEEK_MAX_TOKENS) body.max_tokens = DEEPSEEK_MAX_TOKENS;
+      const tooBig = () => json(req, 413, { error: { message: '요청이 너무 큽니다 (DeepSeek 한도 48MB). 사진 수를 줄여 주세요.' } });
+      if (Number(req.headers.get('content-length') || 0) > MAX_BODY) return tooBig();
+      let raw: Uint8Array | null = new Uint8Array(await req.arrayBuffer());
+      if (raw.length > MAX_BODY) return tooBig();
+      const body = rewrite(raw, (b) => {
+        if (!DEEPSEEK_MODELS.includes(String(b.model))) return '허용되지 않은 모델입니다.';
+        if (b.stream) return '스트리밍 요청은 받지 않습니다.';
+        if (typeof b.max_tokens === 'number' && b.max_tokens > DEEPSEEK_MAX_TOKENS) b.max_tokens = DEEPSEEK_MAX_TOKENS;
+      });
+      raw = null;   // 답을 기다리는 동안 받은 본문을 들고 있지 않는다
+      if (body === null) return json(req, 400, { error: { message: '요청 본문이 JSON이 아닙니다.' } });
+      if (typeof body === 'string') return json(req, 400, { error: { message: body } });
       const headers = new Headers({ 'Content-Type': 'application/json', 'Authorization': `Bearer ${env('DEEPSEEK_API_KEY')}` });
-      return await relay(req, `https://api.deepseek.com/${rest}`, headers, JSON.stringify(body));
+      return await slowJson((signal) => fetch(`https://api.deepseek.com/${rest}`, { method: 'POST', headers, body, signal }), new Headers(cors(req)));
     }
 
     if (path.startsWith('gemini/')) {
@@ -610,7 +649,12 @@ Deno.serve(async (req) => {
       const query = new URLSearchParams(url.search);
       query.delete('key');   // 키는 서버가 헤더로만 붙인다
       const qs = query.toString();
-      return await relay(req, `https://generativelanguage.googleapis.com/${rest}${qs ? '?' + qs : ''}`, headers);
+      const upstream = `https://generativelanguage.googleapis.com/${rest}${qs ? '?' + qs : ''}`;
+      // 긴 영상을 보는 답은 오래 걸린다 — DeepSeek 처럼 끊기지 않게 넘겨준다
+      // @ts-ignore Deno 스트림 전달
+      if (rest.endsWith(':generateContent')) return await slowJson((signal) => fetch(upstream, { method: 'POST', headers, body: req.body, duplex: 'half', signal }), new Headers(cors(req)));
+      for (const name of GEMINI_UPLOAD_HEADERS) { const value = req.headers.get(name); if (value) headers.set(name, value); }
+      return await relay(req, upstream, headers);
     }
 
     if (path.startsWith('suno/')) {
@@ -618,16 +662,31 @@ Deno.serve(async (req) => {
       // 수노의 완성 알림: 통행증이 없다 — 주소의 자리 서명으로만 믿는다. 늘 바로 200
       if (rest === 'callback' && req.method === 'POST') return await sunoCallback(req, url);
       const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-      if (!(await tokenValid(bearer))) return json(req, 401, { error: { message: '로그인이 만료되었습니다. 메이커에서 다시 로그인하세요.' } });
+      const pass = await users.passOf(bearer);
+      if (!pass) return json(req, 401, { error: { message: '로그인이 만료되었습니다. 메이커에서 다시 로그인하세요.' } });
+      // 누구나 가입할 수 있으므로, 팀의 수노 크레딧은 크레딧이 있는 사람에게만 연다 (users.ts 의 maySpend)
+      if (!maySpend(pass.user) && rest !== 'status') {
+        if (rest === 'list' && req.method === 'GET') return json(req, 200, { items: [] }, { 'Cache-Control': 'no-store' });
+        return json(req, 403, { error: { message: '아직 쓸 수 있는 크레딧이 없어요. 마스터에게 크레딧을 넣어 달라고 해 주세요.' } });
+      }
       if (rest === 'status' && req.method === 'GET') return await sunoStatus(req);
-      if (rest === 'generate' && req.method === 'POST') return await sunoGenerate(req);
-      if (rest === 'extend' && req.method === 'POST') return await sunoExtend(req);
-      if (rest === 'relyric' && req.method === 'POST') return await sunoRelyric(req);
+      if (rest === 'generate' && req.method === 'POST') return await sunoGenerate(req, pass.user);
+      if (rest === 'extend' && req.method === 'POST') return await sunoExtend(req, pass.user);
+      if (rest === 'relyric' && req.method === 'POST') return await sunoRelyric(req, pass.user);
       if (rest === 'upload' && req.method === 'POST') return await sunoUpload(req, url);
       if (rest === 'task' && req.method === 'GET') return await sunoTask(req, url);
-      if (rest === 'list' && req.method === 'GET') return await sunoList(req);
+      if (rest === 'list' && req.method === 'GET') return await sunoList(req, pass.user);
       if (rest === 'lyrics-time' && req.method === 'GET') return await sunoLyricsTime(req, url);
       return json(req, 404, { error: { message: '허용되지 않은 수노 경로입니다.' } });
+    }
+    // 링크 열기 — DeepSeek 는 웹을 열지 못하고 브라우저는 다른 사이트를 읽지 못해서 서버가 대신 연다 (page.ts)
+    if (path === 'page' && req.method === 'POST') {
+      const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+      if (!(await tokenValid(bearer))) return json(req, 401, { error: { message: '로그인이 만료되었습니다. 메이커에서 다시 로그인하세요.' } });
+      let target = '';
+      try { target = String((await req.json())?.url || ''); } catch { /* 아래에서 막는다 */ }
+      if (!target || target.length > 4000) return json(req, 400, { error: { message: '열 주소가 없어요.' } });
+      return json(req, 200, await readPage(target), { 'Cache-Control': 'no-store' });
     }
     if (path.startsWith('convo/')) return await convo.route(req, path.slice('convo/'.length), url);
     return json(req, 404, { error: '없는 경로입니다.' });

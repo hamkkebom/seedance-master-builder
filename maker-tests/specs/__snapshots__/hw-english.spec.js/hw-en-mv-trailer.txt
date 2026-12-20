@@ -1,0 +1,12 @@
+Overview: A 30-second short-drama narrative style short video: <fill in: subject>, <fill in: event>, the overall tone moving from calm to increasingly tense and heavy.
+Overall Setup
+Scene: night.
+Aesthetics: live-action colour feature film, low-key lighting (dark mood), diagonal composition, lens flare (horizontal film-like flare), shallow depth of field (background blurred into soft blocks of colour).
+Global controls: Sound effects: {electronic beep}{motor whirr}; Music: grand orchestral music, medium volume; No subtitles or added on-screen text; Avoid these styles: black and white, monochrome, greyscale, desaturated, hand drawing, sketch, line art, illustration, comics, animation, plastic-looking CG, greasy overexposed CG, doll-like look, tilt-shift miniature.
+Shots
+Shot 1 (0:00–0:05): <fill in: shot 1>, breathing quickens, eyes dart away, fingers rub together unconsciously. Wide shot, low angle looking up, slow push in.
+Shot 2 (0:05–0:10): <fill in: shot 2>. Medium shot, low angle looking up, slow orbit.
+Shot 3 (0:10–0:15): <fill in: shot 3>, clenches the fists, jaw tightens, chest heaves. Close-up, low angle looking up, static camera.
+Shot 4 (0:15–0:20): <fill in: shot 4>. Close-up, low angle looking up, slow orbit.
+Shot 5 (0:20–0:25): <fill in: shot 5>. Close-up, low angle looking up, static camera.
+Shot 6 (0:25–0:30): <fill in: shot 6>. Wide shot (echoing the opening), low angle looking up, slow pull out.

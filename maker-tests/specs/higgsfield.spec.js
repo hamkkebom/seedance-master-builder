@@ -2,10 +2,15 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { openMaker, blockNetwork, passGate, MAKER_FILE } from './helpers.js';
+import { openMaker, blockNetwork, passGate, MAKER_FILE, chooseSeedance, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
+/* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
+test.beforeEach(({ page }) => chooseSeedance(page));
 
 /* Higgsfield 바로 생성: 각자 자기 컴퓨터의 로컬 도우미(127.0.0.1:8766)가 자기 CLI로 만든다.
-   짝맞춤 코드 → 복사하면 「바로 생성할까요?」 → 도우미 /generate 로 프롬프트·길이·비율을 보낸다 → 「생성 결과」 탭.
+   짝맞춤 코드 → 복사하면 「바로 생성할까요?」 → 도우미 /generate 로 프롬프트·길이·비율을 보낸다 → 「만든 영상」 탭.
    실제 도우미·Higgsfield는 부르지 않는다 (가짜 응답) */
 const HELPER = 'http://127.0.0.1:8766';
 const CODE = 'K7M2Q9XA';
@@ -82,7 +87,7 @@ test('짝맞춤 후 복사하면 「바로 생성할까요?」 → 생성하기�
   await expect(page.locator('#aiPanelResults')).toBeVisible();
 });
 
-test('「생성 결과」 탭은 내 Higgsfield 기록을 카드로 보여 주고, https가 아닌 영상 주소는 쓰지 않는다', async ({ page }) => {
+test('「만든 영상」 탭은 내 Higgsfield 기록을 카드로 보여 주고, https가 아닌 영상 주소는 쓰지 않는다', async ({ page }) => {
   await openWebMaker(page);
   await fakeHelper(page, { items: [
     { id: 'job-a', created_at: '2026-11-29T05:00:00Z', status: 'completed', prompt: '【任务类型】文生视频', params: { duration: 15, aspect_ratio: '9:16', resolution: '720p', generate_audio: true }, video_url: 'https://example.com/a.mp4' },
@@ -336,7 +341,7 @@ test('영상 만들기: Seedance 2.5 / MAGI-2 중 고르고, 두 모델 가격�
   await expect(page.locator('#hfDraftRow')).toBeVisible();
 });
 
-test('영상 만들기: Happy Wan — 아는 도우미(8판)에서만 고르고, 31~45초를 고를 수 있으며 초안 없이 고른 해상도로 보낸다', async ({ page }) => {
+test('영상 만들기: Happy Wan — 아는 도우미(8판)에서만 고르고, 31~45초를 고를 수 있으며 초안 없이 늘 1080p로 보낸다', async ({ page }) => {
   let sent;
   await openWebMaker(page, '', async () => { sent = await fakeHelper(page, { version: 8 }); });
   await pair(page);
@@ -349,18 +354,20 @@ test('영상 만들기: Happy Wan — 아는 도우미(8판)에서만 고르고,
   /* 다른 모델에서는 31초 넘는 길이가 없다 */
   await expect(page.locator('#hfDur option[value="45"]')).toHaveAttribute('disabled', '');
   await page.click('.hf-model:has(input[value="happy_wan"])');
+  /* tool-first(2026-12-15): Seedance 도구로 쓴 글이라 「다시 쓸까요?」가 뜬다 — 이 시험은 글 그대로 보낸다 */
+  await page.click('#hfRetool button:has-text("그대로 보내기")');
   await expect(page.locator('#hfDraftRow')).toBeHidden();
   await expect(page.locator('#hfRes')).toBeEnabled();
-  await page.selectOption('#hfRes', '720p');
+  await expect(page.locator('#hfRes option')).toHaveCount(1);              // 영상 화질은 1080p 로 고정 (2026-12-17 사용자 결정)
   await page.selectOption('#hfDur', '45');
   await expect(page.locator('#hfCostWan')).toContainText('90 크레딧');
   await expect(page.locator('#hfCost')).toContainText('이번에 90 크레딧 → 만든 뒤 30 남음');
   /* 45초는 Happy Wan 에만 묻는다 (다른 모델은 30초까지라 CLI 가 거절한다) */
   expect(sent.costs.filter(q => q.duration === '45').map(q => q.model)).toEqual(['happy_wan']);
-  expect(sent.costBy.happy_wan.resolution).toBe('720p');
+  expect(sent.costBy.happy_wan.resolution).toBe('1080p');
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden();
-  expect(sent.generate.body).toMatchObject({ model: 'happy_wan', duration: 45, resolution: '720p', draft: false });
+  expect(sent.generate.body).toMatchObject({ model: 'happy_wan', duration: 45, resolution: '1080p', draft: false });
   /* 다시 열어 Seedance 로 바꾸면 길이는 30초로 */
   await page.click('#aiTabChat');
   await page.click('#hfMakeBtn');
@@ -382,6 +389,9 @@ test('영상 만들기: Happy Wan 으로 보낼 때만 첨부를 「图片1」�
     await page.click('#hfMakeBtn');
     await page.evaluate((p) => { document.getElementById('hfConfirm').dataset.prompt = p; }, text);
     await page.click(`.hf-model:has(input[value="${model}"])`);
+    /* tool-first(2026-12-15): 글(Seedance 도구)과 형식이 다른 모델이면 「다시 쓸까요?」 — 이 시험은 그대로 보낸다 */
+    const keep = page.locator('#hfRetool button:has-text("그대로 보내기")');
+    if (await keep.isVisible()) await keep.click();
     await page.click('#hfGo');
     await expect(page.locator('#hfConfirm')).toBeHidden();
     return sent.generate.body.prompt;
@@ -468,7 +478,7 @@ test('연결한 적이 없는 컴퓨터에서는 도우미가 꺼져 있으면 �
   await expect(page.locator('#hfMakeBtn')).toBeHidden();
 });
 
-/* 버그(사용자 제보 2026-12-03): 생성 결과에서 영상을 재생하다가 멈췄다.
+/* 버그(사용자 제보 2026-12-03): 만든 영상에서 영상을 재생하다가 멈췄다.
    만드는 중인 영상이 있으면 목록을 10초마다 새로 받는데, 그때마다 카드를 모두 지우고 다시 그려 보고 있던 영상까지 새로 만들었다 */
 test('결과 목록을 새로 받아도 그대로인 카드는 다시 그리지 않아, 보고 있던 영상이 그대로 남는다', async ({ page }) => {
   let n = 0, finish = false;
@@ -491,4 +501,48 @@ test('결과 목록을 새로 받아도 그대로인 카드는 다시 그리지 
   await expect(page.locator('.hf-card[data-id="job-wait"] video')).toHaveCount(1);   // 그 카드만 바뀌고
   expect(await page.evaluate(() => document.querySelector('.hf-card[data-id="job-done"] video').__watching)).toBe(true);   // 보고 있던 영상은 그대로다
   expect(await page.evaluate(() => Array.from(document.querySelectorAll('.hf-card')).map(c => c.dataset.id))).toEqual(['job-wait', 'job-done']);
+});
+
+/* 2026-12-15 사용자 결정: 생성은 45초까지 — Happy Wan 을 고르면 일반 영상도 한 번에 45초까지 (Seedance 2.5 · MAGI-2 는 30초까지) */
+test('영상 만들기: 메이커 길이가 31~45초면 창이 Happy Wan 으로 시작해 그 길이 그대로 보내고, Seedance 로 바꾸면 30초로', async ({ page }) => {
+  let sent;
+  await openWebMaker(page, '', async () => { sent = await fakeHelper(page, { version: 8 }); });
+  await pair(page);
+  await page.click('#aiTabChat');
+  await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); setMakerDurationSeconds(40, GEN_MAX); });
+  expect(await page.evaluate(() => currentDurationPlan().seconds)).toBe(40);
+  await page.click('#outGatePeek');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
+  await expect(page.locator('#hfDur')).toHaveValue('40');
+  await expect(page.locator('input[name="hfModel"][value="seedance_2_5"]')).toBeEnabled();   // 다른 모델도 고를 수 있다
+  /* tool-first(2026-12-15): 글은 Seedance 도구로 썼고 모델은 Happy Wan — 「다시 쓸까요?」에 답하기 전에는 보내지 않는다. 여기서는 그대로 보낸다 */
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  await page.click('#hfRetool button:has-text("그대로 보내기")');
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  expect(sent.generate.body).toMatchObject({ model: 'happy_wan', duration: 40 });
+  await page.click('#aiTabChat');
+  await page.click('#hfMakeBtn');
+  await page.click('.hf-model:has(input[value="seedance_2_5"])');
+  await expect(page.locator('#hfDur')).toHaveValue('30');
+});
+
+/* tool-first(2026-12-15): 길이 상한은 고른 영상 도구를 따른다 — 이 시험은 Happy Wan 을 고른 경우다 (Seedance 30초 상한은 tool-first.spec.js) */
+test('길이: Happy Wan 이면 직접 입력은 4~45초 · 45초 이하 긴 기획은 나누지 않고 한 편 · 그보다 길면 예전처럼 30초씩', async ({ page }) => {
+  await openMaker(page);
+  const r = await page.evaluate(() => {
+    setMakerTool('happy_wan', { source: 'picker' });
+    const box = document.createElement('input'); box.value = '42';
+    onCustomDurationInput(box, true);
+    return {
+      custom: customDurationSeconds, over: (() => { box.value = '50'; onCustomDurationInput(box, true); return customDurationSeconds; })(),
+      p40: planVideoParts({ total: 40 }).map(p => p.seconds), p45: planVideoParts({ total: 45 }).map(p => p.seconds), p60: planVideoParts({ total: 60 }).map(p => p.seconds)
+    };
+  });
+  expect(r.custom).toBe(42);
+  expect(r.over).toBe(45);
+  expect(r.p40).toEqual([40]);
+  expect(r.p45).toEqual([45]);
+  expect(r.p60).toEqual([30, 30]);
 });

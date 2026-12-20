@@ -18,7 +18,7 @@ const post = (server, body, more = {}) => server.request('POST', '/generate', { 
 const waitForGone = (song, where) => waitFor(() => foldersHolding(song).length === 0, { timeoutMs: 3000, message: `${where}: 노래 임시 폴더가 남아 있어요` });
 const SONG_TEXT = Object.freeze({
   type: '노래 조각은 WAV 파일만 보낼 수 있어요.',
-  size: '노래 조각은 12MB까지예요.',
+  size: '노래 조각은 15MB까지예요.',
   broken: '노래 조각 파일이 올바르지 않아요.',
   long: '노래 조각이 영상 길이보다 길어요.',
   frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 노래를 함께 쓸 수 없어요.',
@@ -101,7 +101,7 @@ describe('노래 조각 (POST /generate · /list · /cost)', { concurrency: 4 },
       ['fmt · data 가 없음', { audio: `data:audio/wav;base64,${broken.toString('base64')}` }, 400, SONG_TEXT.broken],
       ['byteRate 를 부풀려 길이를 속임', { audio: `data:audio/wav;base64,${liar.toString('base64')}` }, 400, SONG_TEXT.broken],
       ['영상(5초)보다 긴 노래', { audio: wav(6).url }, 400, SONG_TEXT.long],
-      ['12MB 넘음', { audio: `data:audio/wav;base64,${Buffer.alloc(12 * 1024 * 1024 + 1).toString('base64')}` }, 413, SONG_TEXT.size],
+      ['15MB 넘음', { audio: `data:audio/wav;base64,${Buffer.alloc(15 * 1024 * 1024 + 1).toString('base64')}` }, 413, SONG_TEXT.size],
     ];
     for (const [name, change, status, text] of refused) {
       server.resetCalls();
@@ -171,7 +171,7 @@ describe('노래 조각 (POST /generate · /list · /cost)', { concurrency: 4 },
   it('/cost: songs=1 이면 노래 자리를 넣어 묻는다 (Seedance 는 --mode 한 번)', { timeout: 60000 }, async (t) => {
     const server = await startServer(ROOMY);
     t.after(() => server.close());
-    const SONG_PLACE = '--audio-references=00000000-0000-4000-8000-000000000009';
+    const SONG_PLACE = '--audio-references=00000000-0000-4000-8000-000000000050';
     const asks = [
       ['/cost?duration=30&aspect_ratio=9:16&resolution=720p&songs=1', videoCostArgv({ duration: 30, extra: ['--mode=omni_reference', SONG_PLACE] })],
       ['/cost?duration=30&aspect_ratio=9:16&resolution=720p&images=1&songs=1', videoCostArgv({ duration: 30,

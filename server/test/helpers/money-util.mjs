@@ -12,10 +12,10 @@ import { jpegBytes, pngBytes, webpBytes } from './parity-cases.mjs';
 
 export const G = Object.freeze(['--json', '--no-color']);   // CLI 를 부를 때 늘 뒤에 붙는 두 인자 (spec 6.3)
 export const MB = 1024 * 1024;
-export const PHOTO_MAX = 10 * MB;                            // 사진 한 장 (spec 6.6)
-// 본문 크기 한도 (spec 7.1): 사진 9장 · 4장을 base64 로 담은 크기 + 256KB
-export const MAX_GEN_BODY = Math.ceil((9 * PHOTO_MAX * 4) / 3) + 256 * 1024;
-export const MAX_BOARD_BODY = Math.ceil((4 * PHOTO_MAX * 4) / 3) + 256 * 1024;
+export const PHOTO_MAX = 30 * MB;                            // 사진 한 장 (spec 6.6)
+// 요청 글 하나의 크기 한도. 이보다 큰 첨부는 /upload 로 먼저 올린다
+export const MAX_GEN_BODY = 180 * MB;
+export const MAX_BOARD_BODY = 180 * MB;
 
 /* ---------- spec 4.4: 코드 → 상태 · 문장 · Retry-After ---------- */
 export const CATALOGUE = Object.freeze({
@@ -27,7 +27,7 @@ export const CATALOGUE = Object.freeze({
   hf_unreachable: { status: 503, retryAfter: 60, text: 'Higgsfield와 연결이 잠시 안 되고 있어요. 1분 뒤 다시 눌러 주세요.' },
   hf_credits: { status: 402, text: 'Higgsfield 크레딧이 부족해요. 관리자가 충전한 뒤 다시 눌러 주세요.' },
   hf_error: { status: 502, text: 'Higgsfield가 요청을 받지 않았어요. 잠시 뒤 다시 눌러 주세요.' },
-  unknown_state: { status: 504, text: '접수됐는지 확인하지 못했어요. 「생성 결과」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
+  unknown_state: { status: 504, text: '접수됐는지 확인하지 못했어요. 「만든 영상」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
   unknown_state_board: { status: 504, text: '접수됐는지 확인하지 못했어요. 콘티 목록에 새 그림이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
   in_progress: { status: 409, text: '같은 요청을 이미 접수하고 있어요. 잠시 뒤 목록을 확인해 주세요.' },
   check_first: { status: 409, text: '방금 요청이 접수됐는지 확인하지 못했어요. 목록을 먼저 확인하고, 없으면 2분 뒤 다시 눌러 주세요.' },
@@ -44,8 +44,8 @@ export const CATALOGUE = Object.freeze({
 // 입력 검사 문장 — spec 4.4 (PC 도우미의 문장 그대로, code 는 bad_input)
 export const INPUT = Object.freeze({
   value: '값이 올바르지 않습니다.',
-  bigVideo: '요청이 너무 큽니다 (사진은 9장, 한 장 10MB까지).',
-  bigBoard: '요청이 너무 큽니다 (참조 사진은 4장, 한 장 10MB까지).',
+  bigVideo: '요청이 너무 큽니다. 페이지를 새로 고친 뒤 다시 해 주세요 — 큰 사진·영상은 하나씩 먼저 올려요.',
+  bigBoard: '요청이 너무 큽니다. 페이지를 새로 고친 뒤 다시 해 주세요 — 큰 사진은 하나씩 먼저 올려요.',
   json: '요청 본문이 JSON이 아니거나 너무 큽니다.',
   draftId: '초안 번호가 올바르지 않습니다.',
   draftMissing: '확정할 초안을 찾지 못했어요.',
@@ -58,15 +58,15 @@ export const INPUT = Object.freeze({
   durationWan: 'Happy Wan은 길이가 4~45초여야 합니다.',
   ratio: '허용되지 않은 화면 비율입니다.',
   resolution: '허용되지 않은 해상도입니다.',
-  photos9: '참조 사진은 9장까지예요.',
-  photos4: '참조 사진은 4장까지예요.',
+  photos30: '참조 사진은 30장까지예요.',
+  photos16: '참조 사진은 16장까지예요.',
   photoType: '사진은 PNG·JPG·WEBP만 쓸 수 있어요.',
-  photoSize: '사진 한 장은 10MB까지예요.',
+  photoSize: '사진 한 장은 30MB까지예요.',
   photoBroken: '사진 파일이 올바르지 않아요.',
   boardId: '콘티 번호가 올바르지 않습니다.',
   boardPending: '콘티가 다 그려진 뒤에 쓸 수 있어요.',
   boardFetch: '콘티 그림을 받지 못했어요.',
-  boardBig: '콘티 그림이 10MB를 넘어 참조로 쓸 수 없어요.',
+  boardBig: '콘티 그림이 30MB를 넘어 참조로 쓸 수 없어요.',
   boardRetry: '콘티 그림을 받지 못했어요. 잠시 뒤 다시 눌러 주세요.',
   boardPromptEmpty: '콘티 프롬프트가 비어 있습니다.',
   boardPromptLong: '콘티 프롬프트가 너무 깁니다.',
@@ -117,11 +117,11 @@ export const boardBody = (prompt, more = {}) => ({ prompt, aspect_ratio: '16:9',
 // 만들기 인자 (spec 7.2-11 · 7.4) — 뒤에 붙는 것은 extra 로
 export const videoArgv = (prompt, { model = 'seedance_2_5', duration = 5, aspect = '9:16', resolution = '720p', audio = true, extra = [] } = {}) => [
   'generate', 'create', model, `--prompt=${prompt}`, `--duration=${duration}`, `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`, ...extra];
-export const boardArgv = (prompt, { aspect = '16:9', extra = [] } = {}) => [
-  'generate', 'create', 'gpt_image_2_6', `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k', ...extra];
+export const boardArgv = (prompt, { aspect = '16:9', quality = 'high', extra = [] } = {}) => [
+  'generate', 'create', 'gpt_image_2_6', `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k', ...extra];
 export const videoCostArgv = ({ model = 'seedance_2_5', duration = 5, aspect = '9:16', resolution = '720p', audio = true, extra = [] } = {}) => [
   'generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`, ...extra];
-export const boardCostArgv = ({ aspect = '16:9', extra = [] } = {}) => ['generate', 'cost', 'gpt_image_2_6', '--prompt=cost', `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k', ...extra];
+export const boardCostArgv = ({ aspect = '16:9', quality = 'high', extra = [] } = {}) => ['generate', 'cost', 'gpt_image_2_6', '--prompt=cost', `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k', ...extra];
 // 값만 물을 때 쓰는 가짜 사진 번호 (도우미 502 · 608번째 줄)
 export const placeholders = (n) => Array.from({ length: n }, (_, i) => `--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
 

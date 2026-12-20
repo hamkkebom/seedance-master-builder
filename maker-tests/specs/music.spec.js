@@ -98,7 +98,7 @@ async function openWithPassword(page) {
   await page.addInitScript(() => { window.SeedanceTestPollMs = 150; });
   await page.goto(MAKER_URL);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  await page.fill('#gatePw', '0000');
+  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
 }
@@ -164,7 +164,7 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   await expect(card.locator('pre.mu-negative')).toHaveText('vocals, humming');
   await expect(card).not.toContainText('아직 정할 것');
   expect(st.chats).toHaveLength(1);
-  expect(st.chats[0]).toMatchObject({ reasoning_effort: 'high', max_tokens: 16000 });   // 음악은 다른 탭(low)보다 깊게 생각한다
+  expect(st.chats[0]).toMatchObject({ reasoning_effort: 'high', max_tokens: 393216 });
   const system = st.chats[0].messages[0].content;
   expect(system).toContain('instrumental');
   expect(system).toContain('[Chorus]');
@@ -172,12 +172,15 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   expect(system).toContain('말과 brief가 다르면');                  // 바꿨다고 말한 것은 brief 에도 넣는다
   /* 축 계약: 고정 축의 보기 key와, 칸의 이름·꼭 채울지·규칙·예시를 AI에게 그대로 보여 준다 */
   expect(system).toContain('[축 계약]');
-  expect(system).toContain('"id":"genre","title":"장르","required":true');
-  expect(system).toContain('"id":"tempo","title":"템포","required":true,"hint":"\\"NN BPM\\" 숫자를 꼭 넣는다');
-  expect(system).toContain('"examples":["warm Korean ballad"');
+  /* 2026-12-15 자유 기획 D10: 꼭 채울 칸은 없다 — 템포의 BPM은 길이를 정한 노래만 꼭. 장르 예시는 한국 쪽에 쏠리지 않게 섞는다(D11) */
+  expect(system).toContain('"id":"genre","title":"장르","hint"');
+  expect(system).not.toContain('"required":true');
+  expect(system).toContain('"id":"tempo","title":"템포","hint":"\\"NN BPM\\" 숫자(40~220)가 있으면 길이를 셀 때 쓴다 — 길이를 정한 노래는 꼭"');
+  expect(system).toContain('"examples":["acoustic folk ballad","lo-fi hip hop"');
+  expect(system).toContain('"Korean trot"');
   expect(system).toContain('"key":"v6wild"');
   expect(system).toContain('"slotMaxChars":60');
-  expect(system).toContain('"id":"exclude","title":"빼는 소리","max":200');   // 빼는 소리는 스타일 밖이라 200자까지
+  expect(system).toContain('"id":"exclude","title":"빼는 소리","max":1000');   // 빼는 소리는 스타일 밖이라 수노 한도인 1000자까지
   expect(system).toContain('"defaults":{"kind":"bgm","model":"v6","length":"auto","variety":"exact"}');
   expect(system).toContain('"slotDefaults":{"lang":"Korean lyrics"}');
   expect(system).toContain('예시일 뿐');                            // 예시는 베끼지 말고 이 음악에 맞게 짓는다
@@ -264,7 +267,7 @@ test('음악 탭: 노래는 가사·목소리까지 보내고, "만들어 줘"�
   await expect(card.locator('summary')).toHaveText('가사 보기 (4줄 · 이대로 보내요)');
   await card.locator('summary').click();                            // 가사는 접혀 있다 — 펼쳐서 본다
   await expect(card.locator('.mu-lyrics div')).toContainText('[Chorus]');
-  await expect(card.locator('.mu-lyrics div')).toHaveText(`${LYRICS}\n[End]`);   // 깔끔한 끝맺음 → 메이커가 [End] 를 붙여 보낸다
+  await expect(card.locator('.mu-lyrics div')).toHaveText(LYRICS);   // 끝맺음 칸이 비었으면 [End] 를 붙이지 않는다 (2026-12-15 자유 기획 D2)
   expect(st.generate).toHaveLength(0);
 
   const asked = [];
@@ -273,7 +276,7 @@ test('음악 탭: 노래는 가사·목소리까지 보내고, "만들어 줘"�
   await page.locator('#muChatInput').press('Enter');
   await expect.poll(() => st.generate.length).toBe(1);
   expect(asked).toEqual([]);                                           // 본 카드를 「만들어 줘」 하면 바로 만든다
-  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: SONG_STYLE, duration: 120, variety: 0, lyrics: `${LYRICS}\n[End]`, vocalGender: 'f' });
+  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: SONG_STYLE, duration: 120, variety: 0, lyrics: LYRICS, vocalGender: 'f' });
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(1);   // 정한 음악이 그대로면 카드를 또 내지 않는다
   await expect(page.locator('#muChatLog .mu-job audio')).toHaveCount(2);
 
@@ -289,7 +292,7 @@ test('음악 탭: 첫 말이 "노래 만들어 줘"여도 카드부터 보이고
   /* 2026-12-04 진짜 수노로 써 보고: 첫 말에 바로 확인 창이 떴고, 가사에 「(가벼운 기타 리프)」가 들어갔다 (수노는 괄호를 노래로 부른다) */
   const cued = Object.assign({}, SONG, { lyrics: `[Intro]\n(가벼운 기타 리프)\n${LYRICS}\n(파도 소리)\n(너의 목소리)\n(전주에서 만나요)\n[Outro]\n(Soft piano outro)\n（간주）\n라라라 (라라라)` });
   /* 연주·소리 설명 → [꼬리표] (수노가 부르지 않는다) · 「(너의 목소리)」「(전주에서 만나요)」「(라라라)」는 부르는 말이라 그대로 */
-  const CLEAN = `[Intro]\n[가벼운 기타 리프]\n${LYRICS}\n[파도 소리]\n(너의 목소리)\n(전주에서 만나요)\n[Outro]\n[Soft piano outro]\n[간주]\n라라라 (라라라)\n[End]`;
+  const CLEAN = `[Intro]\n[가벼운 기타 리프]\n${LYRICS}\n[파도 소리]\n(너의 목소리)\n(전주에서 만나요)\n[Outro]\n[Soft piano outro]\n[간주]\n라라라 (라라라)`;
   const st = await setup(page, { replies: [
     { reply: '네, 이대로 만들게요.', suggestions: [], brief: cued, ready: true, make: true }   // 첫 답부터 make: true
   ] });
@@ -340,7 +343,7 @@ test('음악 탭: 카드를 본 뒤라도 이번 답에서 종류·가사가 바
   await page.locator('#muChatInput').press('Enter');
   await expect.poll(() => st.generate.length).toBe(1);
   expect(asked).toEqual([]);
-  expect(st.generate[0]).toMatchObject({ kind: 'song', title: '천천히 걸어가요', lyrics: `${LYRICS}\n[End]`, vocalGender: 'f' });   // 노래 brief 에 없는 칸(소리 질감·쓰임)은 지난 값이 남는다
+  expect(st.generate[0]).toMatchObject({ kind: 'song', title: '천천히 걸어가요', lyrics: LYRICS, vocalGender: 'f' });   // 노래 brief 에 없는 칸(소리 질감·쓰임)은 지난 값이 남는다
 });
 
 test('음악 탭: 노래 자동 길이는 가사 줄 수·템포 칸의 BPM으로 계산하고, [End] 는 한 번만 — 끝맺음 칸에 fade가 있으면 붙이지 않는다', async ({ page }) => {
@@ -355,7 +358,7 @@ test('음악 탭: 노래 자동 길이는 가사 줄 수·템포 칸의 BPM으�
   /* 가사 4줄 = 8마디, 72 BPM 한 마디 = 240/72초 → 26.7초 + 여유 5초 = 31.7초 → 5초 단위로 올려 35초 (마지막 줄이 잘리지 않게) */
   await expect(card).toContainText('35초 (자동 — 가사 4줄 · 72 BPM + 여유 5초)');
   await card.locator('summary').click();
-  await expect(card.locator('.mu-lyrics div')).toHaveText(`${LYRICS}\n[End]`);
+  await expect(card.locator('.mu-lyrics div')).toHaveText(LYRICS);
   await expect(page.locator('#muGoNote')).toContainText('노래 · 35초 · 한 번에 2곡');
 
   const asked = [];
@@ -418,7 +421,7 @@ test('음악 탭: 길이를 정한 노래는 가사 줄 수를 그 길이에 맞
   page.on('dialog', dialog => dialog.dismiss());   // 확인 창은 없다 — 뜨면 취소돼 만들지 못한다
   await page.click('#muGo');
   await expect.poll(() => st.generate.length).toBe(1);
-  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: SONG_STYLE, duration: 60, variety: 0, lyrics: `${SHORT}\n[End]`, vocalGender: 'f' });
+  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '천천히 걸어가요', style: SONG_STYLE, duration: 60, variety: 0, lyrics: SHORT, vocalGender: 'f' });
 });
 
 test('음악 탭: AI가 brief를 일부만 돌려줘도 정한 음악을 지우지 않고, 부딪히는 빼는 소리는 버린다', async ({ page }) => {
@@ -432,7 +435,7 @@ test('음악 탭: AI가 brief를 일부만 돌려줘도 정한 음악을 지우�
   await talkUntilCard(page, '할머니께 드리는 노래');
   const card = page.locator('#muChatLog .mu-card');
   await card.locator('summary').click();
-  await expect(card.locator('.mu-lyrics div')).toHaveText(`${LYRICS}\n[End]`);   // [ End ]·[End] 여러 개 → 끝에 하나만
+  await expect(card.locator('.mu-lyrics div')).toHaveText(LYRICS);   // AI가 쓴 [ End ]·[End] 는 떼고, 끝맺음 칸이 비었으니 붙이지 않는다
 
   await page.fill('#muChatInput', '제목 바꾸고 랩도 조금 넣어 줘');
   await page.locator('#muChatInput').press('Enter');
@@ -451,7 +454,7 @@ test('음악 탭: AI가 brief를 일부만 돌려줘도 정한 음악을 지우�
   await page.locator('#muChatInput').press('Enter');
   await expect.poll(() => st.generate.length).toBe(1);
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);      // 바뀐 게 없으면 카드를 또 내지 않는다
-  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '새 제목', style: SINGRAP_STYLE, duration: 60, variety: 0, lyrics: `${LYRICS}\n[End]`, vocalGender: 'f', negativeTags: 'autotune' });
+  expect(st.generate[0]).toEqual({ kind: 'song', model: 'V6', title: '새 제목', style: SINGRAP_STYLE, duration: 60, variety: 0, lyrics: LYRICS, vocalGender: 'f', negativeTags: 'autotune' });
 });
 
 test('음악 탭: 카드를 낸 뒤 메이커 영상 길이를 바꾸면, 만들 때 자동 길이를 다시 계산해 새 카드로 보이고 그 값을 보낸다', async ({ page }) => {
@@ -474,7 +477,7 @@ test('음악 탭: 카드를 낸 뒤 메이커 영상 길이를 바꾸면, 만들
   expect(st.generate[0]).toEqual({ kind: 'bgm', model: 'V6', title: '노을 산책', style: BGM_STYLE, duration: 35, variety: 0, negativeTags: 'vocals, humming' });
 });
 
-test('음악 탭: 계약에 없는 축·칸은 버리고 칸 글은 다듬는다 — 꼭 채울 칸이 비거나 템포에 BPM이 없으면 「아직 정할 것」으로 남겨 만들지 않는다', async ({ page }) => {
+test('음악 탭: 계약에 없는 축·칸은 버리고 칸 글은 다듬는다 — 배경음악은 BPM·분위기가 비어도 만들 수 있다 (2026-12-15 자유 기획 D10)', async ({ page }) => {
   const messy = {
     axes: {
       kind: ['bgm'], model: ['v7'], length: ['45'],                        // 없는 모델 → 기본값(V6) · 보기에 없는 초(45) → 직접 정한 길이 (점검3)
@@ -483,7 +486,7 @@ test('음악 탭: 계약에 없는 축·칸은 버리고 칸 글은 다듬는다
     },
     slots: {
       mood: 'calm [dreamy] {soft}',                                        // 꼬리표 글자는 뺀다
-      tempo: 'medium pace',                                                // BPM 숫자가 없다 → 아직 정할 것
+      tempo: 'medium pace',                                                // BPM 숫자가 없어도 배경음악은 막지 않는다
       inst: 'soft piano, warm pads, gentle mallets, airy flute, light shaker, distant bells',   // 60자 넘으면 쉼표 앞에서 자른다
       timbre: 'airy vocals',                                               // 노래에만 쓰는 칸 → 뺀다
       exclude: 'piano, sirens',                                            // 악기 칸에 쓴 「piano」 빼기는 버린다
@@ -492,6 +495,7 @@ test('음악 탭: 계약에 없는 축·칸은 버리고 칸 글은 다듬는다
     title: '시험 음악', lyrics: '배경음악에는 가사를 보내지 않는다', detail: '', durationSec: 0
   };
   const STYLE = 'instrumental, no vocals, lo-fi hip hop, calm dreamy soft, medium pace, soft piano, warm pads, gentle mallets, airy flute';
+  const NO_MOOD_STYLE = 'instrumental, no vocals, lo-fi hip hop, medium pace, 100 BPM, soft piano, warm pads, gentle mallets, airy flute';
   const DONE_STYLE = 'instrumental, no vocals, lo-fi hip hop, calm, dreamy, medium pace, 100 BPM, soft piano, warm pads, gentle mallets, airy flute';
   const st = await setup(page, { replies: [
     { reply: '템포를 정해 주세요.', suggestions: [], brief: messy, ready: true, make: false },
@@ -501,8 +505,7 @@ test('음악 탭: 계약에 없는 축·칸은 버리고 칸 글은 다듬는다
   ] });
   await talkUntilCard(page, '잔잔한 배경음악');
   const card = page.locator('#muChatLog .mu-card');
-  await expect(card).toContainText('아직 정할 것');
-  await expect(card).toContainText('템포의 BPM 숫자');
+  await expect(card).not.toContainText('아직 정할 것');                 // BPM 숫자가 없어도 (배경음악·길이 직접) 막지 않는다
   await expect(card).toContainText('V6 (최신)');
   await expect(card).toContainText('45초 (직접 정한 길이)');
   await expect(card).not.toContainText('여성');
@@ -512,17 +515,16 @@ test('음악 탭: 계약에 없는 축·칸은 버리고 칸 글은 다듬는다
   await expect(card.locator('.mu-lyrics')).toHaveCount(0);
   await expect(card.locator('pre.mu-style')).toHaveText(STYLE);
   await expect(card.locator('pre.mu-negative')).toHaveText('sirens');
-  await expect(page.locator('#muGo')).toBeDisabled();                  // AI가 ready라고 해도 BPM이 없으면 만들지 않는다
-  await expect(page.locator('#muChatSuggest .ai-chip', { hasText: '🎵 이대로 만들기' })).toHaveCount(0);
+  await expect(page.locator('#muGo')).toBeEnabled();
 
   await page.fill('#muChatInput', '보통 빠르기로');
   await page.locator('#muChatInput').press('Enter');
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
-  expect(st.chats[1].messages.at(-1).content).toContain('아직 정할 것: 템포의 BPM 숫자');
+  expect(st.chats[1].messages.at(-1).content).toContain('아직 정할 것: 없음');
   const card2 = page.locator('#muChatLog .mu-card').nth(1);
-  await expect(card2).toContainText('아직 정할 것');
-  await expect(card2.locator('dd').last()).toHaveText('분위기');        // 비운 분위기 칸 = 꼭 채울 칸이 비었다
-  await expect(page.locator('#muGo')).toBeDisabled();
+  await expect(card2).not.toContainText('아직 정할 것');                // 분위기 칸을 비워도 만들 수 있다
+  await expect(card2.locator('pre.mu-style')).toHaveText(NO_MOOD_STYLE);
+  await expect(page.locator('#muGo')).toBeEnabled();
 
   await page.fill('#muChatInput', '차분하고 몽환적으로');
   await page.locator('#muChatInput').press('Enter');
@@ -545,7 +547,7 @@ test('음악 탭: 칸 글 다듬기 — 긴 템포도 BPM은 지키고, 낱말 �
     inst: 'warm piano, soft strings',
     ending: 'clean ending, no fade-out',                                                  // 아니라고 했다 → [End] 를 붙이고, fade-out 은 빼는 소리로
     prod: 'sparse mix, no drums',                                                         // 「no drums」는 스타일에서 빠지고 빼는 소리로
-    exclude: 'drums, vocal harmonies, string, nursery-rhyme feel, childish sing-song, screaming'   // drums 는 남고, string 은 악기 칸의 strings 와 부딪혀 버린다 · 81자 — 다른 칸(60자)과 달리 200자까지라 뒤쪽도 남는다
+    exclude: 'drums, vocal harmonies, string, nursery-rhyme feel, childish sing-song, screaming'   // drums 는 남고, string 은 악기 칸의 strings 와 부딪혀 버린다 · 81자 — 다른 칸(60자)과 달리 1000자까지라 뒤쪽도 남는다
   });
   const STYLE = 'Korean ballad, acoustic, a warm and gently swaying ocean breeze sunset atmosphere, relaxed, swaying like a slow beach walk, 85 BPM, warm piano, soft strings, soft warm female vocals, Korean lyrics, short verse-chorus song, clean ending, sparse mix';
   const STYLE2 = STYLE.replace('relaxed, swaying like a slow beach walk, 85 BPM', '96 BPM');
@@ -616,7 +618,7 @@ test('음악 탭: 비밀번호로 로그인하지 않았으면 대화는 되지�
   page.on('dialog', dialog => { dialogs.push(dialog.message()); dialog.dismiss(); });
   await page.click('#aiTabMusic');
   await expect(page.locator('#muChatLog')).toContainText('비밀번호로 로그인했을 때만');
-  await expect(page.locator('#muListNote')).toContainText('비밀번호로 로그인하면');
+  await expect(page.locator('#muListNote')).toContainText('로그인하면 내가 만든 음악이');
   await expect(page.locator('#muEmpty')).toBeHidden();
   await page.fill('#muChatInput', '잔잔한 배경음악');
   await page.locator('#muChatInput').press('Enter');
@@ -796,7 +798,7 @@ test('음악 탭: 지난 곡을 목록에서 열어도 가사를 넘긴다 — �
   /* 새로 고치면 이 탭의 곡 기억(muJobs)은 사라진다 — 목록에서 다시 연다 */
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  if (await page.locator('#keyGate').isVisible()) { await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
+  if (await page.locator('#keyGate').isVisible()) { await page.click('#gateTeam'); await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
   await page.click('#aiTabMusic');
   const openFromList = async () => {
     await page.evaluate(() => { window.__songs = []; window.addEventListener('seedance:mv-request', event => window.__songs.push(event.detail)); });
@@ -814,7 +816,7 @@ test('음악 탭: 지난 곡을 목록에서 열어도 가사를 넘긴다 — �
   await page.evaluate(() => localStorage.removeItem('seedanceMusicLyrics'));
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  if (await page.locator('#keyGate').isVisible()) { await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
+  if (await page.locator('#keyGate').isVisible()) { await page.click('#gateTeam'); await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
   await page.click('#aiTabMusic');
   song = await openFromList();
   expect(song.lyrics).toBe('[Verse]\n수노에 남아 있던 가사');
@@ -880,7 +882,7 @@ test('음악감독 M4: 후렴 꼬리표만 적으면 앞 후렴 가사를 채워
   const card = page.locator('#muChatLog .mu-card');
   await expect(card.locator('summary')).toHaveText('가사 보기 (8줄 · 이대로 보내요)');
   await card.locator('summary').click();
-  await expect(card.locator('.mu-lyrics div')).toHaveText('[Verse]\nA\nB\n[Chorus]\nC\nD\n[Verse 2]\nE\nF\n[Chorus]\nC\nD\n[End]');
+  await expect(card.locator('.mu-lyrics div')).toHaveText('[Verse]\nA\nB\n[Chorus]\nC\nD\n[Verse 2]\nE\nF\n[Chorus]\nC\nD');
   await expect(card).toContainText('1분 (자동 — 가사 8줄 · 72 BPM + 여유 5초)');
   await expect(page.locator('#muChatLog')).toContainText('🛠 빈 후렴 꼬리표에 앞 후렴 가사를 채웠어요');
   page.on('dialog', dialog => dialog.dismiss());
@@ -1034,14 +1036,14 @@ test('음악감독 M7: 컨텍스트에 음절 수·훅 횟수를 넣고, 고칠 
   expect(ctx).not.toContain('고칠 것');
 });
 
-test('음악감독 M7: AI 가사의 숫자·영어는 카드 ⚠ 한 줄과 🎧 칩으로 알리고 막지 않는다', async ({ page }) => {
+test('음악감독 M7: AI 가사의 숫자는 카드 ⚠ 한 줄과 🎧 칩으로 알리고 막지 않는다 — 영어는 제안(다듬을 것)이라 ⚠에 없다', async ({ page }) => {
   const bad = Object.assign({}, SONG, { lyrics: BAD_LYRICS });
   await setup(page, { replies: [{ reply: '초안이에요.', suggestions: ['A', 'B', 'C'], brief: bad, ready: true, make: false }] });
   await talkUntilCard(page, '할머니께 드리는 노래');
   const lint = page.locator('#muChatLog .mu-card .mu-lint');
   await expect(lint).toHaveCount(1);
   await expect(lint).toContainText('숫자는 부르는 소리대로 한글로');
-  await expect(lint).toContainText('영어는 한글로');
+  await expect(lint).not.toContainText('영어는 한글로');                // 2026-12-15 자유 기획 D10 — 영어 낱말은 제안만
   expect(await chipTexts(page)).toEqual([DIRECTOR, 'A', 'B', '🎵 이대로 만들기']);   // 최대 4개 · 만들기는 늘 맨 뒤
   await expect(page.locator('#muGo')).toBeEnabled();
 });
@@ -1079,7 +1081,8 @@ test('음악감독 M7: 추임새·꼬리표 지시·랩 긴 줄은 고칠 것이
   expect(await page.evaluate(([b]) => window.__muTest.muSongChecks(b).fixes, [brief(clean)])).toEqual([]);
   const long = '[Verse]\n아침 햇살이 창가에 앉아서 따뜻한 차를 한 잔 마시며 오늘도 하루를 시작해요\n[Chorus]\n괜찮아요 오늘도\n천천히 걸어가요';
   expect(await page.evaluate(([b]) => window.__muTest.muSongChecks(b).fixes, [brief(long, { delivery: 'sung hooks with rap verses' })])).toEqual([]);
-  expect((await page.evaluate(([b]) => window.__muTest.muSongChecks(b).fixes, [brief(long)])).length).toBe(1);   // 랩이 아니면 너무 긴 줄
+  expect(await page.evaluate(([b]) => window.__muTest.muSongChecks(b).fixes, [brief(long)])).toEqual([]);   // 너무 긴 줄은 제안만 (D10)
+  expect((await page.evaluate(([b]) => window.__muTest.muSongChecks(b).notes, [brief(long)])).join(' ')).toContain('너무 긴 줄');   // 랩이 아니면 알린다
 });
 
 test('음악감독 M7: 빠른 답 순서 — 가사 줄이기 → 감독 지적 → AI 답 → 만들기, 최대 4개', async ({ page }) => {
@@ -1115,49 +1118,49 @@ test('음악감독 M1: 감독처럼 이끄는 규칙 문장 · AI가 쓴 만들�
 /* ---- 음악감독 검수 (M8) ---- */
 const FAIL = { scores: { concept: 4, hook: 2, sing: 4, sound: 5, arc: 4 }, fixes: ['[Chorus] 1·3째 줄을 훅으로 되풀이'] };   // 19점
 const PASS = { scores: { concept: 5, hook: 4, sing: 4, sound: 5, arc: 4 }, fixes: [] };                                        // 22점
-const WORSE = { scores: { concept: 3, hook: 3, sing: 4, sound: 4, arc: 3 }, fixes: [] };                                       // 17점
 const REWRITTEN = '[Verse]\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요\n[Chorus]\n천천히 걸어가요\n괜찮아요 오늘도\n천천히 걸어가요';
 const idle = page => page.waitForFunction(() => !AITabs.isBusy());
 
-test('음악감독 M8: 첫 노래 카드는 따로 채점하고, 고칠 점이 있으면 한 번 고쳐 쓰고, 나아졌으면 받는다 — 만들기는 사용자가 누를 때만', async ({ page }) => {
-  const rewrite = withAxes(SONG, { length: ['60'], vocal: ['male'] }, { title: '다른 제목', lyrics: REWRITTEN });   // 길이·목소리·제목을 바꾸려 해도 지켜진다
+test('음악감독 M8: 첫 노래 카드는 따로 채점해 점수·고칠 점을 카드에 보일 뿐 자동으로 고쳐 쓰지 않는다 — 🎧 칩을 누를 때만 고치고, 만들기는 사용자가 누를 때만 (2026-12-15 자유 기획 D3)', async ({ page }) => {
   const st = await setup(page, { critics: [FAIL, PASS], replies: [
     { reply: '모두가 알아볼 첫 번째 초안이에요', suggestions: [], brief: SONG, ready: true, make: true },
-    { reply: '후렴을 훅으로 되풀이했어요', suggestions: [], brief: rewrite, ready: true, make: true }
+    { reply: '후렴을 훅으로 되풀이했어요', suggestions: [], brief: Object.assign({}, SONG, { lyrics: REWRITTEN }), ready: true, make: false }
   ] });
   await talkUntilCard(page, '천천히 걸어가요 라는 제목으로 할머니께 드리는 노래');
   await idle(page);
-  expect(st.reviews).toHaveLength(2);
-  expect(st.chats).toHaveLength(2);
-  expect(st.reviews[0].reasoning_effort).toBe('low');                                  // 모의 서버가 바로 답하니 60초 안 → 한 단계 생각
+  expect(st.reviews).toHaveLength(1);
+  expect(st.chats).toHaveLength(1);                                                    // 자동 고쳐 쓰기 없음
+  expect(st.reviews[0].reasoning_effort).toBe('high');   // 검수도 깊게 생각한다
   const asked = st.reviews[0].messages[1].content;
   expect(asked).toContain(SONG_STYLE);
   expect(asked).toContain('천천히 걸어가요 라는 제목으로');
   expect(asked).not.toContain('모두가 알아볼 첫 번째 초안');                              // 쓴 AI의 말은 검수에 안 보인다
-  expect(st.chats[1].reasoning_effort).toBe('high');
-  const last = st.chats[1].messages.at(-1).content;
-  expect(last).toContain('[음악감독 검수 — 고쳐 쓰기 1/1]');
-  expect(last).toContain('1·3째 줄을 훅으로');
-  expect(st.chats[1].messages.filter(m => m.role === 'user' && m.content.startsWith('[컨텍스트]'))).toHaveLength(1);
+  expect(st.reviews[0].messages[0].content).toContain('사용자가 원한 형식');               // 원한 형식은 깎지 않는다
   const card = page.locator('#muChatLog .mu-card');
   await expect(card).toHaveCount(1);
-  await expect(card.locator('.mu-review')).toHaveText('🎧 음악감독이 훅을 고쳤어요');
-  expect(await card.textContent()).not.toContain('/25');
-  await expect(card).toContainText('2분');
-  await expect(card).toContainText('여성');
-  await expect(card.locator('dd', { hasText: '천천히 걸어가요' }).first()).toBeVisible();   // 제목 그대로
+  await expect(card.locator('.mu-review')).toContainText('🎧 음악감독 의견 (25점 중 19점): 훅이 약해요');
+  await expect(card.locator('.mu-review-fixes')).toHaveText('고칠 점: [Chorus] 1·3째 줄을 훅으로 되풀이');
   await card.locator('summary').click();
-  await expect(card.locator('.mu-lyrics div')).toHaveText(`${REWRITTEN}\n[End]`);
-  const log = page.locator('#muChatLog');
-  await expect(log).toContainText('✏ 음악감독이 고친 곳: 후렴을 훅으로 되풀이했어요');
-  await expect(log).toContainText('처음 정한 음악이라 카드부터');
+  await expect(card.locator('.mu-lyrics div')).toHaveText(LYRICS);                     // 가사는 그대로 — 고치지 않았다
+  await expect(page.locator('#muChatLog')).toContainText('처음 정한 음악이라 카드부터');
   expect(st.generate).toHaveLength(0);                                                // make:true 였어도 만들지 않았다
+  expect(await chipTexts(page)).toEqual([DIRECTOR, '🎵 이대로 만들기']);
+  /* 🎧 칩을 누르면 그때 고친다 — 검수의 고칠 점이 컨텍스트로 간다 */
+  await page.locator('#muChatSuggest .ai-chip', { hasText: DIRECTOR }).click();
+  await expect.poll(() => st.chats.length).toBe(2);
+  const ctx = st.chats[1].messages.at(-1).content;
+  expect(ctx).toContain('남은 고칠 점: [Chorus] 1·3째 줄을 훅으로 되풀이');
+  expect(ctx).toContain(DIRECTOR);
+  await idle(page);
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(2);
+  const card2 = page.locator('#muChatLog .mu-card').nth(1);
+  await card2.locator('summary').click();
+  await expect(card2.locator('.mu-lyrics div')).toHaveText(REWRITTEN);
   page.on('dialog', dialog => dialog.dismiss());
   await page.click('#muGo');
   await expect.poll(() => st.generate.length).toBe(1);
-  expect(st.generate[0]).toMatchObject({ duration: 120, vocalGender: 'f', title: '천천히 걸어가요' });
+  expect(st.generate[0]).toMatchObject({ duration: 120, vocalGender: 'f', title: '천천히 걸어가요', lyrics: REWRITTEN });
 });
-
 for (const item of [{ name: '검수 서버가 실패하면(500)', opts: { criticCode: 500 } }, { name: '검수 답이 JSON이 아니면', opts: { critics: ['아무 글'] } }]) {
   test(`음악감독 M8: ${item.name} 검수 없이 카드만 보이고 만들 수 있다`, async ({ page }) => {
     const st = await setup(page, Object.assign({ replies: [{ reply: '초안이에요.', suggestions: [], brief: SONG, ready: true, make: false }] }, item.opts));
@@ -1196,17 +1199,15 @@ test('음악감독 M8: 배경음악은 검수하지 않는다', async ({ page })
   expect(st.reviews).toHaveLength(0);
 });
 
-test('음악감독 M8: 사용자가 쓴 줄을 지우는 고쳐 쓰기는 버리고 의견만 남긴다 — 🎧 칩으로 이어서 고친다', async ({ page }) => {
-  const dropLine = Object.assign({}, SONG, { lyrics: REWRITTEN.replace(/천천히 걸어가요/g, '느릿느릿 걸어요') });
+test('음악감독 M8: 검수 의견은 고칠 점과 함께 남고 가사는 그대로 — 🎧 칩으로 이어서 고친다', async ({ page }) => {
   const st = await setup(page, { critics: [FAIL], replies: [
     { reply: '초안이에요.', suggestions: [], brief: SONG, ready: true, make: false },
-    { reply: '고쳤어요.', suggestions: [], brief: dropLine, ready: true, make: false },
     { reply: '네, 고칠게요.', suggestions: [], brief: {}, ready: true, make: false }
   ] });
   await talkUntilCard(page, '후렴에 "천천히 걸어가요" 꼭 넣어 줘');
   await idle(page);
   expect(st.reviews).toHaveLength(1);
-  expect(st.chats).toHaveLength(2);
+  expect(st.chats).toHaveLength(1);
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(1);
   await expect(page.locator('#muChatLog .mu-review')).toContainText('훅이 약해요');
   const card = page.locator('#muChatLog .mu-card');
@@ -1214,29 +1215,14 @@ test('음악감독 M8: 사용자가 쓴 줄을 지우는 고쳐 쓰기는 버리
   await expect(card.locator('.mu-lyrics div')).toContainText('천천히 걸어가요');          // 첫 가사 그대로
   expect(await chipTexts(page)).toContain(DIRECTOR);
   await page.locator('#muChatSuggest .ai-chip', { hasText: DIRECTOR }).click();
-  await expect.poll(() => st.chats.length).toBe(3);
-  const ctx = st.chats[2].messages.at(-1).content;
+  await expect.poll(() => st.chats.length).toBe(2);
+  const ctx = st.chats[1].messages.at(-1).content;
   expect(ctx).toContain('음악감독 검수:');
   expect(ctx).toContain('남은 고칠 점: [Chorus] 1·3째 줄을');
   expect(ctx).toContain('(25점 중 19점)');
 });
 
-test('음악감독 M8: 고쳐 쓴 것이 더 나쁘면 첫 brief를 그대로 두고 의견만 보인다', async ({ page }) => {
-  const st = await setup(page, { critics: [FAIL, WORSE], replies: [
-    { reply: '초안이에요.', suggestions: [], brief: SONG, ready: true, make: false },
-    { reply: '고쳤어요.', suggestions: [], brief: Object.assign({}, SONG, { lyrics: REWRITTEN }), ready: true, make: false }
-  ] });
-  await talkUntilCard(page, '할머니께 드리는 노래');
-  await idle(page);
-  expect(st.reviews).toHaveLength(2);
-  const card = page.locator('#muChatLog .mu-card');
-  await expect(card).toHaveCount(1);
-  await expect(card.locator('.mu-review')).toContainText('훅이 약해요');
-  await card.locator('summary').click();
-  await expect(card.locator('.mu-lyrics div')).toHaveText(`${LYRICS}\n[End]`);
-});
-
-test('음악감독 M8: 검수가 없어도(빈 답) 메이커 점검이 걸렸으면 고쳐 쓰고, 고친 쪽이 낫다면 받는다', async ({ page }) => {
+test('음악감독 M8: 검수가 없어도(빈 답) 메이커 점검이 걸리면 카드 ⚠·🎧 칩으로 알리기만 하고, 칩을 누르면 그때 고친다', async ({ page }) => {
   const bad = Object.assign({}, SONG, { lyrics: LYRICS.replace('따뜻한 차 한 잔을 마셔요', '3시에 만나요') });
   const st = await setup(page, { replies: [
     { reply: '초안이에요.', suggestions: [], brief: bad, ready: true, make: false },
@@ -1244,15 +1230,19 @@ test('음악감독 M8: 검수가 없어도(빈 답) 메이커 점검이 걸렸�
   ] });
   await talkUntilCard(page, '할머니께 드리는 노래');
   await idle(page);
-  expect(st.chats).toHaveLength(2);
+  expect(st.chats).toHaveLength(1);                                                    // 자동 고쳐 쓰기 없음
   const card = page.locator('#muChatLog .mu-card');
   await expect(card).toHaveCount(1);
-  await expect(card.locator('.mu-lint')).toHaveCount(0);
-  await expect(card.locator('.mu-review')).toHaveText('🎧 음악감독이 가사를 고쳤어요');
-  await card.locator('summary').click();
-  await expect(card.locator('.mu-lyrics div')).toContainText('세 시에 만나요');
+  await expect(card.locator('.mu-lint')).toHaveCount(1);
+  await expect(card.locator('.mu-review')).toHaveCount(0);
+  await page.locator('#muChatSuggest .ai-chip', { hasText: DIRECTOR }).click();
+  await expect.poll(() => st.chats.length).toBe(2);
+  await idle(page);
+  const card2 = page.locator('#muChatLog .mu-card').nth(1);
+  await expect(card2.locator('.mu-lint')).toHaveCount(0);
+  await card2.locator('summary').click();
+  await expect(card2.locator('.mu-lyrics div')).toContainText('세 시에 만나요');
 });
-
 test('음악감독 M8: 이미 본 카드(앞 답이 ready:false)에는 검수만 돌고 고쳐 쓰지 않는다', async ({ page }) => {
   const st = await setup(page, { critics: [FAIL], replies: [
     { reply: '초안이에요.', suggestions: [], brief: SONG, ready: false, make: false },
@@ -1422,7 +1412,7 @@ test('음악감독 S5: 기획이 없으면 쓸모 있는 시작 칩 3개 · 안�
   await expect(chips).toHaveText(['잔잔한 영상 배경음악', '신나는 광고 배경음악', '가사 있는 노래']);
   await expect(page.locator('#muChatLog')).toContainText('한 줄만 말해 주세요');
   await expect(page.locator('#muChatLog')).not.toContainText('수노 최신 모델');
-  await expect(page.locator('#muChatInput')).toHaveAttribute('placeholder', '예: 엄마 생신 영상에 쓸 따뜻한 노래');
+  await expect(page.locator('#muChatInput')).toHaveAttribute('placeholder', '예: 여행 영상에 깔 경쾌한 노래');
 });
 
 test('음악감독 S5: 메이커에 기획이 있으면 시작 칩은 기획 칩 2개', async ({ page }) => {
@@ -1436,14 +1426,21 @@ test('음악감독 S5: 「가사 있는 노래」 칩은 기다림 없이 바로
   await page.click('#aiTabMusic');
   await page.locator('#muChatSuggest .ai-chip', { hasText: '가사 있는 노래' }).click();
   await expect(page.locator('#muChatLog')).toContainText('누구에게, 어떤 자리에 쓸 노래예요?');
-  await expect(page.locator('#muChatSuggest .ai-chip')).toHaveText(['엄마 생신 축하 노래', '힘내라는 응원가', '가게 홍보 노래']);
+  /* 보기 답은 여러 분야에서 섞은 셋 — 늘 같은 세 개가 아니다 (2026-12-15 자유 기획 D11) */
+  const chips = page.locator('#muChatSuggest .ai-chip');
+  await expect(chips).toHaveCount(3);
+  const picked = await chips.allTextContents();
+  const pool = await page.evaluate(() => window.__muTest.MU_SONG_STARTERS);
+  expect(pool.length).toBeGreaterThan(5);
+  picked.forEach(text => expect(pool).toContain(text));
+  expect(new Set(picked).size).toBe(3);
   expect(st.chats).toHaveLength(0);
-  await page.locator('#muChatSuggest .ai-chip', { hasText: '엄마 생신 축하 노래' }).click();
+  await chips.first().click();
   await expect.poll(() => st.chats.length).toBe(1);
   const sent = st.chats[0].messages.map(m => m.content).join('\n');
   expect(sent).toContain('가사 있는 노래');
   expect(sent).toContain('누구에게, 어떤 자리에 쓸 노래예요?');
-  expect(st.chats[0].messages.at(-1).content).toContain('엄마 생신 축하 노래');
+  expect(st.chats[0].messages.at(-1).content).toContain(picked[0]);
 });
 
 /* ---- 쓰임별 짜임 · 메이커 영상 요약 (S6) ---- */
@@ -1514,7 +1511,7 @@ test('음악감독 S3: 새로 고친 뒤 목록에서 다시 열어도 적어 �
   await page.waitForFunction(() => { try { return Object.values(JSON.parse(localStorage.getItem('seedanceMusicLyrics') || '{}')).some(v => v.concept); } catch (e) { return false; } });
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  if (await page.locator('#keyGate').isVisible()) { await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
+  if (await page.locator('#keyGate').isVisible()) { await page.click('#gateTeam'); await page.fill('#gatePw', '0000'); await page.click('#gateGo'); await expect(page.locator('#keyGate')).toBeHidden(); }
   await page.click('#aiTabMusic');
   await page.evaluate(() => { window.__songs = []; window.addEventListener('seedance:mv-request', event => window.__songs.push(event.detail)); });
   await page.locator('#muList .mu-item-btn').first().click();
@@ -1579,12 +1576,7 @@ test('음악감독 S2: 배경음악 칸의 「no vocals」는 스타일에서 �
   expect(system).toContain('"no drums"·"without vocals"처럼 아니라는 말은 스타일 칸에 쓰지 않고');
 });
 
-/* 규칙이 늘어 말이 길어지면 DeepSeek가 앞쪽 규칙을 흘린다 — 지금 길이(2026-12, 15667자) 보다 300자 넘게 늘면 먼저 줄이고 넣는다 */
-test('음악감독: 음악 AI 규칙(system)은 정해 둔 길이 안에 있다', async ({ page }) => {
-  const st = await setup(page);
-  await talkUntilCard(page);
-  expect(st.chats[0].messages[0].content.length).toBeLessThan(15667 + 300);
-});
+/* 규칙 글 길이를 재던 시험은 뺐다 (2026-12-18 사용자 결정) — 「그때 길이 + 300자」는 우리가 정한 숫자였고, 한도는 외부 서비스의 공식 한도만 기준으로 한다 */
 
 /* ---- 검토 지적 고침 ---- */
 test('검토: 배경음악 칸에서 narrative·singer-songwriter 같은 말은 지우지 않고, 진짜 목소리 말만 지우며 알린다', async ({ page }) => {
@@ -1636,15 +1628,45 @@ test('점검2: 연주 구간 뒤의 빈 [Final Chorus]·[마지막 후렴]도 �
   expect(await callTest(page, 'muFillRepeats', '[후렴]\n다\n[간주]\n[마지막 후렴]')).toBe('[후렴]\n다\n[간주]\n[마지막 후렴]\n다');
 });
 
-test('점검2: 감독 고쳐 쓰기가 고친 곳만 돌려준 조각이면 받지 않는다 (가사 줄이기 때는 줄어도 된다)', async ({ page }) => {
+test('자유 기획 D10: 장르·분위기·템포·악기·목소리·제목이 비어도 만들 수 있다 — BPM은 길이를 정한 노래만 꼭, 제목은 메이커가 짓는다', async ({ page }) => {
   await setup(page);
-  const base = { kind: 'song', lyrics: `${LYRICS}\n[Verse 2]\n저녁 노을 골목길에\n그대 손을 잡아 봐요`, fitText: '' };
-  expect(await callTest(page, 'muRewriteWhole', { lyrics: '[Chorus]\n천천히 걸어가요\n괜찮아요 오늘도' }, base)).toBe(false);
-  expect(await callTest(page, 'muRewriteWhole', { lyrics: '[Verse]\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요\n[Verse 2]\n저녁 노을 골목길에\n그대 손을 잡아 봐요' }, base)).toBe(false);   // 후렴이 사라졌다
-  expect(await callTest(page, 'muRewriteWhole', { lyrics: `${REWRITTEN}\n[Verse 2]\n저녁 노을 골목길에\n그대 손을 잡아 봐요` }, base)).toBe(true);
-  expect(await callTest(page, 'muRewriteWhole', { lyrics: '[Chorus]\n천천히 걸어가요' }, Object.assign({}, base, { fitText: '8줄 넘음' }))).toBe(true);   // 지금은 오지 않는 경우(방어용)
+  const bare = { axes: { kind: ['song'], model: ['v6'], length: ['auto'], variety: ['exact'] }, slots: {}, title: '', lyrics: LYRICS, detail: '', durationSec: 0 };
+  const auto = await callTest(page, 'muNormalizeBrief', bare, null);
+  expect(auto.missing).toEqual([]);                                                    // 자동 길이 노래 — BPM 몰라도 100 BPM 어림으로
+  expect(auto.durationNote).toContain('BPM 몰라 100 BPM');
+  expect(auto.autoTitle).toBe('아침 햇살 창가에 앉아');                                 // 제목이 비면 첫 가사 줄로
+  expect(auto.lyrics).toBe(LYRICS);                                                   // 끝맺음 칸이 비면 [End] 를 붙이지 않는다
+  const fixed = await callTest(page, 'muNormalizeBrief', withAxes(bare, { length: ['60'] }), null);
+  expect(fixed.missing).toEqual(['bpm']);                                             // 길이를 정한 노래는 가사 줄 한도를 세려고 BPM이 꼭
+  const bgm = await callTest(page, 'muNormalizeBrief', { axes: { kind: ['bgm'], length: ['60'] }, slots: {}, title: '' }, null);
+  expect(bgm.missing).toEqual([]);                                                    // 배경음악은 BPM 없어도
+  expect(bgm.autoTitle).toBe('배경음악');
+  const withHook = await callTest(page, 'muNormalizeBrief', Object.assign({}, bare, { hook: '천천히 걸어가요' }), null);
+  expect(withHook.autoTitle).toBe('천천히 걸어가요');
+  /* 끝맺음: 깔끔한 끝이면 [End], fade 면 안 붙인다 */
+  expect((await callTest(page, 'muNormalizeBrief', withSlots(bare, { ending: 'clean ending' }), null)).lyrics).toBe(`${LYRICS}\n[End]`);
+  expect((await callTest(page, 'muNormalizeBrief', withSlots(bare, { ending: 'fade-out ending' }), null)).lyrics).toBe(LYRICS);
 });
 
+test('자유 기획 D10·D1: 가사 점검의 형식·취향(꼬리표 없음·긴 줄·영어·훅 없음)은 「다듬을 것」 제안 — 한국어가 아닌 가사엔 영어·한글 말을 하지 않는다', async ({ page }) => {
+  await setup(page);
+  const brief = (lyrics, slots = {}, more = {}) => Object.assign({ kind: 'song', lyrics, title: '제목', hook: '', hookAt: -1, hookLimit: 30, hookLate: false, slots: Object.assign({ lang: 'Korean lyrics' }, slots), axes: { vocal: ['female'] } }, more);
+  const check = b => page.evaluate(([x]) => window.__muTest.muSongChecks(x), [b]);
+  const plain = '아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요\n창밖에 새가 노래해\n오늘도 하루가 열려요\n괜찮아요 오늘도\n천천히 걸어가요';
+  let r = await check(brief(plain, {}, { hook: '없는 훅 구절' }));
+  expect(r.fixes).toEqual([]);
+  expect(r.notes.join(' / ')).toContain('꼬리표가 없음');
+  expect(r.notes.join(' / ')).toContain('훅 「없는 훅 구절」이 가사에 그대로 없음');
+  r = await check(brief('[Verse]\nhappy day 창가에 앉아\n[Chorus]\n괜찮아요 오늘도'));
+  expect(r.fixes).toEqual([]);
+  expect(r.notes.join(' / ')).toContain('영어는 한글로');
+  r = await check(brief('[Verse]\nWalking down the road at 3\n[Chorus]\nWe are fine today', { lang: 'English lyrics' }));
+  expect(r.notes.join(' / ')).not.toContain('영어는 한글로');
+  expect(r.fixes.join(' / ')).toContain('숫자는 부르는 소리대로 글자로');               // 한국어가 아니면 「한글로」라고 하지 않는다
+  r = await check(brief('[Verse]\nCaminando por la calle\n[Chorus]\nTodo va bien', { lang: 'Spanish lyrics' }));
+  expect(r.fixes).toEqual([]);
+  expect(r.notes.join(' / ')).not.toContain('영어');
+});
 test('점검2: 빼는 소리 「keys」는 조성 칸의 「minor key」와 겹친다고 빠지지 않는다 — 악기 칸과 겹치면 빠진다', async ({ page }) => {
   await setup(page);
   expect(await callTest(page, 'muExcludes', { exclude: 'keys, drums', key: 'minor key', inst: 'acoustic guitar' })).toEqual(['keys', 'drums']);
@@ -1656,7 +1678,8 @@ test('점검2: 글 칸은 글만 — 가사 배열은 줄로 잇고 {} 제목은
   const arr = await callTest(page, 'muNormalizeBrief', Object.assign({}, SONG, { lyrics: LYRICS.split('\n'), title: { a: 1 } }), null);
   expect(arr.lyrics.startsWith('[Verse]\n아침 햇살 창가에 앉아')).toBe(true);
   expect(arr.title).toBe('');
-  expect(arr.missing).toContain('title');
+  expect(arr.missing).not.toContain('title');                                       // 제목이 비어도 막지 않는다 — 메이커가 지어 보낸다 (D10)
+  expect(arr.autoTitle).toBe('아침 햇살 창가에 앉아');
   const custom = await callTest(page, 'muNormalizeBrief', withAxes(SONG, { length: ['custom'] }), null);
   expect(custom.missing).toContain('length');
   const custom90 = await callTest(page, 'muNormalizeBrief', withAxes(SONG, { length: ['custom'] }, { durationSec: 90 }), null);
@@ -1759,8 +1782,8 @@ test('점검2: 배경음악도 기획 한 줄을 적어 둔다 (새로 고친 �
   page.on('dialog', dialog => dialog.dismiss());
   await page.click('#muGo');
   await expect.poll(() => st.generate.length).toBe(1);
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMusicLyrics') || '{}'));
-  expect(Object.values(saved).map(v => v.concept)).toEqual(['노을 산책 장면을 잔잔히 받쳐 줌']);
+  /* 서버 답을 받은 뒤에 적으니 기다려 본다 */
+  await expect.poll(() => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('seedanceMusicLyrics') || '{}')).map(v => v.concept))).toEqual(['노을 산책 장면을 잔잔히 받쳐 줌']);
 });
 
 test('점검2: 감독 의견 한 줄의 「눌러 보세요」는 칩이 없으면 빠진다', async ({ page }) => {
@@ -1834,7 +1857,8 @@ test('점검3: 가사 점검 — lalala는 추임새, 긴 대괄호 줄은 꼬�
   const longTag = '[Verse 1: soft intimate female vocal with gentle piano and light strings]';
   expect(await fixes(`${longTag}\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요\n[Chorus]\n괜찮아요 오늘도\n천천히 걸어가요`)).toEqual([]);
   expect(await callTest(page, 'muSongBars', `${longTag}\n가\n나\n[Chorus]\n다\n라`)).toEqual({ lines: 4, other: 0 });
-  expect(await fixes('[1절]\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요\n[후렴]\n괜찮아요 오늘도\n[2절]\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요')).toContain('2절이 1절과 거의 같음 — 새 이야기로');
+  const notes = lyrics => page.evaluate(([b]) => window.__muTest.muSongChecks(b).notes, [brief(lyrics)]);
+  expect(await notes('[1절]\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요\n[후렴]\n괜찮아요 오늘도\n[2절]\n아침 햇살 창가에 앉아\n따뜻한 차 한 잔을 마셔요')).toContain('2절이 1절과 거의 같음 — 새 이야기로');   // 제안 (D10)
 });
 
 test('점검3: 스타일 값 — no rush 옆 BPM·「BPM 90」·빼는 칸의 no·항목 가운데 without·듀엣 음색·배경음악 voice·시대·빠르기 부딪힘', async ({ page }) => {
@@ -2295,4 +2319,160 @@ test('음악 탭: 올린 노래의 칸에 글을 치는 중에 목록이 다시 
   await expect(page.locator('#muUpList .mu-up-item').nth(1).locator('.mu-track-top')).toContainText('20초');
   await page.keyboard.type(', piano');
   await expect(page.locator('#muUpList .mu-up-item').first().locator('.mu-up-style')).toHaveValue('Korean ballad, piano');
+});
+
+/* 2026-12-18 실제 대화: 자기 노래를 붙이고 "이 노래 듣고 기획해 줘"라고 했는데 비슷한 새 노래를 지었고, "그대로 쓸 수 없냐"에는 안 된다고 답했다.
+   있는 곡(올린 파일 · 왼쪽 목록)은 새로 짓지 않고 그 곡의 영상 기획 화면을 연다 */
+test('음악 탭: 올린 노래에도 「🎞 이 노래로 영상 기획」이 있고, 누르면 그 노래 그대로 영상 기획 화면이 열린다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await setup(page);
+  await page.click('#aiTabMusic');
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  const plan = page.locator('#muUpList .mu-up-item .mu-to-video');
+  await expect(plan).toHaveText('🎞 이 노래로 영상 기획');
+  await plan.click();
+  await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
+  await expect(page.locator('#mvTitle')).toContainText('우리 노래');
+  expect(await page.evaluate(() => [window.SeedanceOwnSongs.size, /^blob:/.test(document.getElementById('mvAudio').src)])).toEqual([1, true]);
+  expect(errors).toEqual([]);
+});
+
+test('음악 탭: 있는 곡을 그대로 쓰겠다고 하면 새 음악을 짓지 않고 그 곡의 영상 기획을 연다 · 목록에 없는 이름이면 열지 않고 알린다', async ({ page }) => {
+  const st = await setup(page, { replies: [
+    { reply: '올려 주신 「우리 노래」 그대로 영상 기획 화면을 열게요.', suggestions: [], useSong: '「우리 노래.wav」', brief: BGM },
+    { reply: '그 곡으로 열게요.', suggestions: [], useSong: '없는 노래' }
+  ] });
+  await page.click('#aiTabMusic');
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(page.locator('#muUpList .mu-to-video')).toHaveCount(1);
+  await say(page, st, '올린 노래 그대로 영상 기획해 줘', 1);
+  const sent = st.chats[0].messages.map(m => String(m.content)).join('\n');
+  expect(sent).toContain('[있는 곡 그대로 쓰기]');
+  expect(sent).toContain('그대로 쓸 수 있는 곡(왼쪽 목록 · 올린 파일): 「우리 노래 (올린 파일)」');
+  await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
+  await expect(page.locator('#mvTitle')).toContainText('우리 노래');
+  await expect(page.locator('#muChatLog .mu-card')).toHaveCount(0);   // 새 음악 카드를 만들지 않았다
+  expect(st.generate).toHaveLength(0);
+
+  await page.click('#mvBack');
+  await say(page, st, '아까 그 노래로', 2);
+  await expect(page.locator('#muChatLog')).toContainText('그 곡을 목록에서 찾지 못했어요');
+  expect(await page.locator('#aiPanelMusic').getAttribute('data-view')).toBeNull();
+});
+
+test('음악 탭: 이름이 같은 곡은 (2)로 갈라 보이고, 어느 것인지 모르면 열지 않으며, 올린 곡을 빼면 그 곡만 빠진다', async ({ page }) => {
+  const st = await setup(page, { replies: [{ reply: '그 곡으로 열게요.', suggestions: [], useSong: '우리 노래' }, { reply: '열게요.', suggestions: [], useSong: '우리 노래 (올린 파일)' }] });
+  await page.click('#aiTabMusic');
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(page.locator('#muUpList .mu-to-video')).toHaveCount(1);
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(30) });
+  await expect(page.locator('#muUpList .mu-to-video')).toHaveCount(2);
+  const line = n => st.chats[n].messages.map(m => String(m.content)).join('\n').split('\n').find(row => row.startsWith('그대로 쓸 수 있는 곡'));
+  await say(page, st, '우리 노래로 영상 기획', 1);
+  expect(line(0)).toContain('「우리 노래 (올린 파일)」, 「우리 노래 (올린 파일) (2)」');
+  await expect(page.locator('#muChatLog')).toContainText('그 곡을 목록에서 찾지 못했어요');   // 둘 중 어느 것인지 모른다
+  expect(await page.locator('#aiPanelMusic').getAttribute('data-view')).toBeNull();
+  await page.locator('#muUpList .mu-up-drop').first().click();
+  await expect(page.locator('#muUpList .mu-to-video')).toHaveCount(1);
+  expect(await page.evaluate(() => window.SeedanceOwnSongs.size)).toBe(1);
+  await say(page, st, '남은 그 노래로', 2);
+  expect(line(1)).toContain('): 「우리 노래 (올린 파일)」');
+  expect(line(1)).not.toContain('(2)');
+  await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
+});
+
+/* 2026-12-18 점검: 올린 노래 다시 잇기 · 기획용 크기 · 만들기 말 */
+test('음악 탭: 같은 노래를 다시 올리면(수정 시각이 달라도, 이름 뒤 (1)이 붙어도) 같은 곡 번호라 기획과 이어진다', async ({ page }) => {
+  await setup(page);
+  await page.click('#aiTabMusic');
+  const key = () => page.evaluate(() => Array.from(window.SeedanceOwnSongs.keys()).join(','));
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(1);
+  const first = await key();
+  await page.locator('#muUpList .mu-up-drop').first().click();
+  await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(0);
+  await page.waitForTimeout(30);
+  await page.setInputFiles('#muUpFile', { name: '우리 노래 (1).wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(1);
+  expect(await key()).toBe(first);
+});
+
+test('음악 탭: 25MB가 넘는 노래도 영상 기획에는 쓴다 (수노로 보내는 단추만 없다) · 80MB가 넘으면 알린다', async ({ page }) => {
+  await setup(page);
+  await page.click('#aiTabMusic');
+  /* 26MB · 약 68초 (96kHz 스테레오 16비트) — 큰 파일을 시험 도구로 보내지 않고 페이지 안에서 만든다 */
+  await page.evaluate(() => {
+    const n = 26 * 1024 * 1024, bytes = new Uint8Array(44 + n), v = new DataView(bytes.buffer);
+    const put = (at, text) => { for (let i = 0; i < text.length; i++) bytes[at + i] = text.charCodeAt(i); };
+    put(0, 'RIFF'); v.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, 96000, true); v.setUint32(28, 384000, true);
+    v.setUint16(32, 4, true); v.setUint16(34, 16, true); put(36, 'data'); v.setUint32(40, n, true);
+    const box = new DataTransfer();
+    box.items.add(new File([bytes], '큰 노래.wav', { type: 'audio/wav' }));
+    const input = document.getElementById('muUpFile');
+    input.files = box.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const card = page.locator('#muUpList .mu-up-item');
+  await expect(card.locator('.mu-to-video')).toHaveCount(1);
+  await expect(card).toContainText('25MB가 넘는 파일은 수노가 받지 않아요');
+  await expect(card).toContainText('영상 기획에는 쓸 수 있어요');
+  await card.locator('.mu-to-video').click();
+  await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
+  await expect(page.locator('#mvTitle')).toContainText('큰 노래');
+});
+
+test('음악 탭: 영상을 만들자는 말·올린 곡을 쓰자는 말은 음악 만들기 말이 아니다 — AI 가 make 라고 해도 수노로 보내지 않는다', async ({ page }) => {
+  const st = await setup(page, { replies: [
+    { reply: '초안이에요.', suggestions: [], brief: BGM, ready: true, make: false },
+    { reply: '만들게요.', suggestions: [], brief: BGM, ready: true, make: true }
+  ] });
+  await page.click('#aiTabMusic');
+  const words = await page.evaluate(() => ['올린 노래 그대로 영상 만들어 줘', '이 곡으로 영상 기획 진행해 줘', '왼쪽 노래 그대로 가자', '뮤비 만들어 줘', '첨부한 파일 그대로 진행',
+    '이 노래로 영상 진행해 줘', '이 노래로 영상으로 만들어 줘', '업로드한 노래 그대로 가자', '올린 wav 그대로 진행', '올린걸로 진행', 'MV 만들어 줘', '이 곡 그대로 쓸게요 진행해',
+    '영상에 쓸 음악 이대로 만들어 줘', '이대로 만들어 줘', '그대로 진행해', '유튜브 영상 만들 때 깔 배경음악 이대로 만들어 줘', '영상 제작용 bgm 이대로 만들어 줘', '뮤비 느낌 노래로 이대로 만들어 줘', '올린 노래 느낌으로 새 곡 만들어 줘', '목록에 있는 노래랑 비슷하게 새로 만들어 줘', '왼쪽 곡이랑 다르게 다시 만들어 줘'].map(text => window.__muTest.muWantsMake(text)));
+  expect(words).toEqual([false, false, false, false, false, false, false, false, false, false, false, false, true, true, true, true, true, true, true, true, true]);
+  page.on('dialog', dialog => dialog.accept());
+  await say(page, st, '할머니 영상에 쓸 잔잔한 배경음악', 1);
+  await say(page, st, '올린 노래 그대로 영상 만들어 줘', 2);
+  await expect(page.locator('#muChatLog')).toContainText('새 음악은 아직 만들지 않았어요');
+  expect(st.generate).toHaveLength(0);
+});
+
+test('음악 탭: 이름과 크기가 같은 다른 노래를 올려도 먼저 올린 곡의 파일을 바꿔치지 않고 알린다', async ({ page }) => {
+  await setup(page);
+  await page.click('#aiTabMusic');
+  await page.setInputFiles('#muUpFile', { name: '우리 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(1);
+  const first = await page.evaluate(() => Array.from(window.SeedanceOwnSongs.values())[0].lastModified);
+  await page.waitForTimeout(30);
+  await page.setInputFiles('#muUpFile', { name: '우리 노래 (1).wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(page.locator('#toastMsg')).toContainText('이미 올린 노래 칸에 있어요');
+  await expect(page.locator('#muUpList .mu-up-item')).toHaveCount(1);
+  expect(await page.evaluate(() => Array.from(window.SeedanceOwnSongs.values())[0].lastModified)).toBe(first);
+});
+
+/* 2026-12-18 점검: 📎 로 붙인 노래는 파일 읽기(SeedanceMedia)가 없거나 실패해도 올린 노래 칸에 들어간다 (기능끼리 격리) */
+test('음악 탭: 파일 읽기가 고장 나도 📎 로 붙인 노래는 「올린 노래」 칸에 들어가 영상 기획에 쓸 수 있다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await setup(page);
+  await page.click('#aiTabMusic');
+  const items = page.locator('#muUpList .mu-up-item');
+  /* ① 파일 읽기 조각이 아예 없을 때 */
+  await page.evaluate(() => { window.__media = window.SeedanceMedia; window.SeedanceMedia = undefined; });
+  await page.setInputFiles('#muFile', { name: '붙인 노래.wav', mimeType: 'audio/wav', buffer: silentWav(60) });
+  await expect(items).toHaveCount(1);
+  await expect(items.first().locator('.mu-to-video')).toHaveCount(1);
+  await expect(page.locator('#aiStatus')).toContainText('올린 노래 칸');
+  /* ② 있지만 읽다가 실패할 때 */
+  await page.evaluate(() => { window.SeedanceMedia = Object.assign({}, window.__media, { attach: async () => { throw new Error('읽기 실패'); } }); });
+  await page.setInputFiles('#muFile', { name: '둘째 노래.wav', mimeType: 'audio/wav', buffer: silentWav(30) });
+  await expect(items).toHaveCount(2);
+  await expect(page.locator('#aiStatus')).toContainText('읽지 못했어요');
+  await page.evaluate(() => { window.SeedanceMedia = window.__media; });
+  await items.nth(1).locator('.mu-to-video').click();
+  await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
+  expect(errors).toEqual([]);
 });

@@ -16,6 +16,16 @@ export const MESSAGES = Object.freeze({
   account_changed: { status: 409, text: '접수하는 사이에 계정이 바뀌었어요. 접수되지 않았고 크레딧도 쓰이지 않았어요. 계정을 확인하고 다시 눌러 주세요.' },
   account_missing: { status: 409, text: '이것을 만든 Higgsfield 계정이 지금 서버에 없어요. 관리자에게 알려 주세요.' },
   draft_other_account: { status: 409, text: '이 초안은 다른 Higgsfield 계정({account})으로 만들었어요. 그 계정을 고른 뒤 확정해 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  // 사람별 계정: 마스터가 크레딧을 넣어 준 사람만 만든다
+  account_none: { status: 403, text: '아직 쓸 수 있는 크레딧이 없어요. 마스터에게 크레딧을 넣어 달라고 해 주세요.' },
+  account_gone: { status: 403, text: '마스터가 정해 준 Higgsfield 계정이 지금 서버에 없어요. 마스터에게 「쓸 계정」을 다시 정해 달라고 해 주세요.' },
+  account_not_yours: { status: 403, text: '이 Higgsfield 계정은 쓸 수 없어요. 계정이 바뀌었을 수 있으니 다시 골라 주세요. 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  account_choose: { status: 409, text: '어느 Higgsfield 계정으로 만들지 먼저 골라 주세요 (🎞 만든 영상 → 👤 내가 쓸 계정). 접수되지 않았고 크레딧도 쓰이지 않았어요.' },
+  job_not_yours: { status: 403, text: '내가 쓸 수 없는 Higgsfield 계정으로 만든 것이라 가져올 수 없어요.' },
+  admin_only: { status: 403, text: '마스터만 볼 수 있어요.' },
+  user_limit_day: { status: 429, text: '오늘 내가 쓸 수 있는 크레딧({limit})을 넘어요 (지금까지 {used}). 내일 다시 만들거나 마스터에게 하루 한도를 늘려 달라고 해 주세요.' },
+  user_limit_month: { status: 429, text: '이번 달 내가 쓸 수 있는 크레딧({limit})을 넘어요 (지금까지 {used}). 다음 달 1일에 새로 시작해요. 더 필요하면 마스터에게 추가 크레딧을 부탁해 주세요.' },
+  usage_failed: { status: 500, text: '크레딧 사용 기록을 적지 못해 만들지 않았어요. 관리자에게 알려 주세요.' },
   // 401은 통행증 문제에만 쓴다 (다른 어떤 일에도 쓰지 않는다)
   pass_missing: { status: 401, text: '영상을 만들려면 메이커에 비밀번호로 로그인해 주세요.' },
   pass_expired: { status: 401, text: '로그인한 지 12시간이 지났어요. 다시 로그인해 주세요. 만들던 영상은 그대로 있어요.' },
@@ -36,7 +46,7 @@ export const MESSAGES = Object.freeze({
   hf_unreachable: { status: 503, retryAfter: 60, text: 'Higgsfield와 연결이 잠시 안 되고 있어요. 1분 뒤 다시 눌러 주세요.' },
   hf_credits: { status: 402, text: 'Higgsfield 크레딧이 부족해요. 관리자가 충전한 뒤 다시 눌러 주세요.' },
   hf_error: { status: 502, text: 'Higgsfield가 요청을 받지 않았어요. 잠시 뒤 다시 눌러 주세요.' },
-  unknown_state: { status: 504, text: '접수됐는지 확인하지 못했어요. 「생성 결과」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
+  unknown_state: { status: 504, text: '접수됐는지 확인하지 못했어요. 「만든 영상」에 새 영상이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
   unknown_state_board: { status: 504, text: '접수됐는지 확인하지 못했어요. 콘티 목록에 새 그림이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
   in_progress: { status: 409, text: '같은 요청을 이미 접수하고 있어요. 잠시 뒤 목록을 확인해 주세요.' },
   check_first: { status: 409, text: '방금 요청이 접수됐는지 확인하지 못했어요. 목록을 먼저 확인하고, 없으면 2분 뒤 다시 눌러 주세요.' },
@@ -67,15 +77,15 @@ export const MESSAGES = Object.freeze({
   edit_failed: { status: 500, text: '완성본을 굽지 못했어요. 재료 파일이 온전한지 확인하고 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요.' },
   edit_slow: { status: 500, text: '굽는 데 너무 오래 걸려 멈췄어요. 길이를 나눠 굽거나 잠시 뒤 다시 눌러 주세요.' },
   voice_merge: { status: 500, text: '새 목소리를 영상에 입히지 못했어요. 잠시 뒤 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요.' },
-  unknown_state_voice: { status: 504, text: '접수됐는지 확인하지 못했어요. 「생성 결과」에 새 목소리 변경본이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
+  unknown_state_voice: { status: 504, text: '접수됐는지 확인하지 못했어요. 「만든 영상」에 새 목소리 변경본이 생겼는지 먼저 보고, 없을 때만 다시 눌러 주세요.' },
   internal: { status: 500, text: '서버에서 오류가 났어요. 잠시 뒤 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요.' },
 });
 
 // 입력 검사 문장 — PC 도우미(tools/hf-helper.mjs)의 문장을 그대로 쓴다 (code 는 모두 bad_input)
 export const INPUT = Object.freeze({
   bad_value: '값이 올바르지 않습니다.',
-  too_big_video: '요청이 너무 큽니다 (사진은 9장, 한 장 10MB까지).',
-  too_big_board: '요청이 너무 큽니다 (참조 사진은 4장, 한 장 10MB까지).',
+  too_big_video: '요청이 너무 큽니다. 페이지를 새로 고친 뒤 다시 해 주세요 — 큰 사진·영상은 하나씩 먼저 올려요.',
+  too_big_board: '요청이 너무 큽니다. 페이지를 새로 고친 뒤 다시 해 주세요 — 큰 사진은 하나씩 먼저 올려요.',
   bad_json: '요청 본문이 JSON이 아니거나 너무 큽니다.',
   draft_id: '초안 번호가 올바르지 않습니다.',
   draft_missing: '확정할 초안을 찾지 못했어요.',
@@ -89,25 +99,25 @@ export const INPUT = Object.freeze({
   ratio: '허용되지 않은 화면 비율입니다.',
   resolution: '허용되지 않은 해상도입니다.',
   photo_type: '사진은 PNG·JPG·WEBP만 쓸 수 있어요.',
-  photo_size: '사진 한 장은 10MB까지예요.',
+  photo_size: '사진 한 장은 30MB까지예요.',
   photo_broken: '사진 파일이 올바르지 않아요.',
   board_id: '콘티 번호가 올바르지 않습니다.',
   board_pending: '콘티가 다 그려진 뒤에 쓸 수 있어요.',
   board_fetch: '콘티 그림을 받지 못했어요.',
-  board_big: '콘티 그림이 10MB를 넘어 참조로 쓸 수 없어요.',
+  board_big: '콘티 그림이 30MB를 넘어 참조로 쓸 수 없어요.',
   board_retry: '콘티 그림을 받지 못했어요. 잠시 뒤 다시 눌러 주세요.',   // 그림은 서버가 받는다 → 「인터넷 연결 확인」 대신
   board_prompt_empty: '콘티 프롬프트가 비어 있습니다.',
   board_prompt_long: '콘티 프롬프트가 너무 깁니다.',
   // 노래 조각 (서버에만 있는 칸 — 도우미는 노래를 받지 않는다)
   song_type: '노래 조각은 WAV 파일만 보낼 수 있어요.',
-  song_size: '노래 조각은 12MB까지예요.',
+  song_size: '노래 조각은 15MB까지예요.',
   song_broken: '노래 조각 파일이 올바르지 않아요.',
   song_long: '노래 조각이 영상 길이보다 길어요.',
   song_frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 노래를 함께 쓸 수 없어요.',
   // 앞 편 영상 (서버에만 있는 칸 — 도우미는 받지 않는다)
   prev_id: '앞 편 영상 번호가 올바르지 않습니다.',
   prev_seconds: '앞 편에서 가져올 길이는 2~30초여야 합니다.',
-  prev_missing: '앞 편 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
+  prev_missing: '앞 편 영상을 찾지 못했어요. 「🎞 만든 영상」에 있는지 확인해 주세요.',
   prev_pending: '앞 편 영상이 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 보내 주세요.',
   prev_frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 앞 편 영상을 함께 쓸 수 없어요.',
   // 완성본 굽기 (서버에만 있는 길)
@@ -127,14 +137,34 @@ export const INPUT = Object.freeze({
   edit_missing: '아직 올리지 않은 재료가 있어요. 다시 눌러 주세요.',
   edit_started: '이미 굽기 시작했어요.',
   edit_pending: '아직 굽는 중이에요. 다 구워진 뒤 받을 수 있어요.',
+  // 참고 영상 (Happy Wan @视频N — 도우미 9판도 같은 문장)
+  ref_video_type: '참고 영상은 MP4·MOV만 보낼 수 있어요.',
+  ref_video_size: '참고 영상은 한 개 200MB까지예요.',
+  ref_video_broken: '참고 영상 파일이 올바르지 않아요 (길이를 읽지 못했어요).',
+  ref_video_length: '참고 영상은 한 개 2~45초여야 합니다.',
+  ref_video_total: '참고 영상은 모두 합쳐 45초까지예요.',
+  ref_video_model: '참고 영상은 Happy Wan만 받아요.',
+  ref_video_frames: 'Happy Wan은 첫 장면·끝 장면 사진과 참고 영상을 함께 쓸 수 없어요.',
   // 목소리 바꾸기 (서버에만 있는 길)
+  ref_audio_type: '참고 소리는 WAV 파일만 보낼 수 있어요.',
+  ref_audio_size: '참고 소리는 한 개 15MB까지예요.',
+  ref_audio_length: '참고 소리는 한 개 2~45초여야 합니다.',
+  ref_audio_total: '참고 소리는 노래까지 모두 합쳐 45초까지예요.',
+  ref_audio_count: '참고 소리는 노래까지 10개까지예요.',
+  ref_audio_model: '참고 소리는 Happy Wan만 받아요.',
+  ref_audio_frames: 'Happy Wan은 첫 장면·끝 장면 사진과 참고 소리를 함께 쓸 수 없어요.',
+  upload_gone: '먼저 올려 둔 파일이 사라졌어요. 다시 눌러 주세요 — 파일을 새로 올려요.',
+  voice_samples: '목소리 견본을 쓸 수 없어요. 견본을 다시 만들어 주세요.',
+  voice_sample_pending: '목소리 견본이 아직 만들어지는 중이에요.',
+  voice_prompt_long: '목소리 프롬프트가 너무 길어요 (10,000자까지).',
   voice_id: '원본 영상 번호가 올바르지 않습니다.',
-  voice_missing: '원본 영상을 찾지 못했어요. 「🎞 생성 결과」에 있는지 확인해 주세요.',
+  voice_missing: '원본 영상을 찾지 못했어요. 「🎞 만든 영상」에 있는지 확인해 주세요.',
   voice_pending: '영상이 다 만들어진 뒤에 목소리를 바꿀 수 있어요.',
-  voice_long: '2분이 넘는 영상은 목소리를 바꿀 수 없어요.',
+  voice_long: '6분이 넘는 영상은 목소리를 바꿀 수 없어요.',
   voice_audio_pending: '새 목소리가 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 눌러 주세요.',
 });
 export const photoCountText = (max) => `참조 사진은 ${max}장까지예요.`;
+export const refVideoCountText = (max) => `참고 영상은 ${max}개까지예요.`;
 
 // 관리자용 한 줄 처방 — /diag 에만 나온다 (README의 같은 번호 절을 가리킨다)
 export const FIXES = Object.freeze({

@@ -182,7 +182,7 @@
         },
         {
           "key": "custom",
-          "label": "직접 입력 (4~30초)",
+          "label": "직접 입력 (4~45초)",
           "manualOnly": true
         },
         {
@@ -251,7 +251,7 @@
       "options": [
         {
           "key": "ko",
-          "label": "한국어 + 서울 억양 (권장)"
+          "label": "한국어 + 서울 억양 (기본)"
         },
         {
           "key": "gyeongsang",
@@ -274,6 +274,26 @@
           "label": "한국어 + 제주도 사투리 ⚡확장"
         },
         {
+          "key": "en",
+          "label": "영어 (미국식 억양)"
+        },
+        {
+          "key": "ja",
+          "label": "일본어"
+        },
+        {
+          "key": "zh",
+          "label": "중국어 (표준어)"
+        },
+        {
+          "key": "es",
+          "label": "스페인어"
+        },
+        {
+          "key": "fr",
+          "label": "프랑스어"
+        },
+        {
           "key": "none",
           "label": "대사 없음 — 입모양만 (마임)"
         }
@@ -293,7 +313,12 @@
           "jeolla",
           "chungcheong",
           "gangwon",
-          "jeju"
+          "jeju",
+          "en",
+          "ja",
+          "zh",
+          "es",
+          "fr"
         ]
       },
       "options": [
@@ -393,7 +418,12 @@
           "jeolla",
           "chungcheong",
           "gangwon",
-          "jeju"
+          "jeju",
+          "en",
+          "ja",
+          "zh",
+          "es",
+          "fr"
         ]
       },
       "options": [
@@ -509,7 +539,12 @@
           "jeolla",
           "chungcheong",
           "gangwon",
-          "jeju"
+          "jeju",
+          "en",
+          "ja",
+          "zh",
+          "es",
+          "fr"
         ]
       },
       "options": [
@@ -556,7 +591,11 @@
         },
         {
           "key": "mudang",
-          "label": "무당/상담사"
+          "label": "무당"
+        },
+        {
+          "key": "counselor",
+          "label": "상담사"
         },
         {
           "key": "friend",
@@ -790,7 +829,11 @@
         },
         {
           "key": "mudang",
-          "label": "무당/상담사"
+          "label": "무당"
+        },
+        {
+          "key": "counselor",
+          "label": "상담사"
         },
         {
           "key": "friend",
@@ -1023,7 +1066,11 @@
         },
         {
           "key": "mudang",
-          "label": "무당/상담사"
+          "label": "무당"
+        },
+        {
+          "key": "counselor",
+          "label": "상담사"
         },
         {
           "key": "friend",
@@ -1254,7 +1301,11 @@
         },
         {
           "key": "mudang",
-          "label": "무당/상담사"
+          "label": "무당"
+        },
+        {
+          "key": "counselor",
+          "label": "상담사"
         },
         {
           "key": "friend",

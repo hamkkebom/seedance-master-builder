@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { openMaker } from './helpers.js';
+import { openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /*
  * 실제 사용자 대화(2026-11-30)에서 나온 프롬프트 문제를 고정해 둔다.

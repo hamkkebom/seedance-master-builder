@@ -134,17 +134,17 @@ test('요청 묶음: spec 9.3 이 적은 것을 모두 담고 있다', () => {
   const need = {
     '/cost 두 모델': ['cost/seedance', 'cost/magi-forces-1080p'],
     '/cost 초안 · 초안 확정': ['cost/draft', 'cost/draft-job-id'],
-    '/cost 사진 0 · 3 · 12장': ['cost/images-0', 'cost/images-3', 'cost/images-12-capped-at-9'],
+    '/cost 사진 0 · 3 · 40장': ['cost/images-0', 'cost/images-3', 'cost/images-40-capped-at-30'],
     '/cost 틀린 길이 · 비율': ['cost/duration-3', 'cost/duration-31', 'cost/bad-ratio'],
     '/generate 기본 · MAGI · MAGI+초안 · 초안': ['generate/plain', 'generate/magi', 'generate/magi-draft-flag-ignored', 'generate/draft'],
     '/generate 초안 확정 (됨 · 아직 · 초안 아님 · 틀린 번호)': ['generate/draft-confirm', 'generate/draft-confirm-not-completed', 'generate/draft-confirm-not-a-draft', 'generate/draft-confirm-bad-uuid'],
     '/generate 첫·끝 장면 · 참조 3장 · frames 인데 3장': ['generate/frames-2', 'generate/refs-3', 'generate/frames-flag-with-3-photos'],
     '/generate 프롬프트 (T7)': ['generate/prompt-multiline', 'generate/prompt-quotes-and-shell', 'generate/prompt-embedded-flags', 'generate/prompt-starts-with-dash', 'generate/prompt-nul'],
-    '/generate 빈 프롬프트 · 12001자': ['generate/prompt-empty', 'generate/prompt-12001-chars'],
+    '/generate 빈 프롬프트 · 25001자': ['generate/prompt-empty', 'generate/prompt-25001-chars'],
     '/generate 길이 3 · 31 · 틀린 비율 · 해상도': ['generate/duration-3', 'generate/duration-31', 'generate/bad-ratio', 'generate/bad-resolution'],
-    '/generate 틀린 사진 종류 · 10장': ['generate/photo-gif', 'generate/photos-10'],
-    '/storyboard': ['board/plain', 'board/refs-2', 'board/refs-5', 'board/bad-ratio', 'board/prompt-empty'],
-    '/storyboard/cost 비율들 · 사진 0 · 2 · 9장': ['board-cost/16:9', 'board-cost/9:16-images-0', 'board-cost/1:1-images-2', 'board-cost/3:2-images-9-capped-at-4'],
+    '/generate 틀린 사진 종류 · 31장': ['generate/photo-gif', 'generate/photos-31'],
+    '/storyboard': ['board/plain', 'board/refs-2', 'board/refs-17', 'board/bad-ratio', 'board/prompt-empty'],
+    '/storyboard/cost 비율들 · 사진 0 · 2 · 20장': ['board-cost/16:9', 'board-cost/9:16-images-0', 'board-cost/1:1-images-2', 'board-cost/3:2-images-20-capped-at-16'],
     '목록 두 가지': ['list/default-rows', 'board-list/empty-registry', 'board-list/registered-rows'],
   };
   for (const [what, list] of Object.entries(need)) for (const name of list) assert.ok(names.has(name), `${what}: ${name} 이 없다`);

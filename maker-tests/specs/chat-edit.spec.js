@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { openMaker } from './helpers.js';
+import { openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 버그: 한 번 마무리한 뒤 대화로 고치면 기획 카드만 바뀌고 프롬프트(장면·카메라·조명 등)는 그대로였다.
    고친 뒤: 마무리한 뒤 대화로 기획 카드가 바뀌면 자동으로 다시 마무리한다. 카드가 그대로면 다시 하지 않는다. */
@@ -74,8 +77,8 @@ for (const [name, first] of [
     await page.click('#aiChatSendBtn');
     await expect(page.locator('#aiChatLog')).toContainText('다시 받은 답');
     await expect(page.locator('#aiChatLog')).toContainText('15초 사주 광고');   // 보낸 메시지가 되돌려지지 않음
-    // 생각 모드에서 잘렸으면 생각을 빼고 길이를 모두 답에 쓴다 (더 길게 달라고 해도 중계 서버가 16000으로 묶는다)
-    if (name.startsWith('길이')) expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, max_tokens: 16000 });
+    // 생각 모드에서 잘렸으면 생각을 빼고 길이를 모두 답에 쓴다 (모델 한계까지 쓴 것이다)
+    if (name.startsWith('길이')) expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, max_tokens: 393216 });
   });
 }
 
@@ -96,14 +99,14 @@ async function chatWith(page, statusFor) {
   return bodies;
 }
 for (const status of [400, 422]) {
-  test(`대화: 생각 모드(low)로 묻고, 거부되면(${status}) 생각 없이 한 번 더 물어 답을 보여 준다`, async ({ page }) => {
-    const bodies = await chatWith(page, body => body.reasoning_effort === 'low' ? status : 200);
+  test(`대화: 생각 모드로 묻고, 거부되면(${status}) 생각 없이 한 번 더 물어 답을 보여 준다`, async ({ page }) => {
+    const bodies = await chatWith(page, body => body.reasoning_effort === 'high' ? status : 200);
     await expect(page.locator('#aiChatLog')).toContainText('생각 없이 받은 답');
     expect(bodies.length).toBe(2);
-    expect(bodies[0]).toMatchObject({ reasoning_effort: 'low', max_tokens: 16000, response_format: { type: 'json_object' } });
+    expect(bodies[0]).toMatchObject({ reasoning_effort: 'high', max_tokens: 393216, response_format: { type: 'json_object' } });
     expect(bodies[0].thinking).toBeUndefined();
     expect(bodies[0].temperature).toBeUndefined();   // 생각 모드에서는 temperature가 무시된다
-    expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, temperature: 0.6, max_tokens: 8000 });
+    expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, temperature: 0.6, max_tokens: 393216 });
   });
 }
 test('대화: 생각 없이 다시 물은 것도 거부되면 두 번만 묻고 보낸 글을 입력창에 되돌린다', async ({ page }) => {
@@ -143,7 +146,7 @@ for (const [name, wrap] of [['줄바꿈·탭을 날것으로 넣은 답', s => s
     await page.fill('#aiApiKey', 'sk-test-live-0000');
     await page.fill('#aiChatInput', '15초 사주 광고');
     await page.click('#aiChatSendBtn');
-    await expect(page.locator('#aiChatPlan')).toContainText('저녁 카페');
+    await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').plan || {}).scene)).toBe('저녁 카페');   // 「글로 시작」은 카드를 보이지 않지만 기획은 읽어 둔다 (길이·비율·편)
     await page.waitForFunction(() => !AITabs.isBusy());
     const bubble = page.locator('#aiChatLog .ai-msg.assistant').last();
     await expect(bubble).toContainText('1컷 골목');
@@ -158,6 +161,64 @@ for (const [name, wrap] of [['줄바꿈·탭을 날것으로 넣은 답', s => s
     ])).toEqual([{ a: 'x\ny', b: 'q"r\\' }, { a: 'x\ny' }, null]);
   });
 }
+
+/* 실사용(2026-12-18, 자유대화): 생각 모드의 긴 답이 깨진 채 왔다 — 맨 끝 닫는 괄호 하나가 없거나, 앞의 reply 가 통째로 없었다.
+   메이커가 받은 글을 그대로 띄워 날 JSON 이 세 번 말풍선에 떴다. 고친 뒤: 빠진 괄호는 채워 읽고, 그래도 못 읽으면 한 번 더 묻고,
+   또 깨졌으면 reply 글만 건지고, 그것도 없으면 실패를 알린다 — 어떤 경우에도 날 JSON 은 보이지 않는다 */
+async function chatAnswers(page, contents) {
+  await openMaker(page);
+  let n = 0;
+  await page.route('https://api.deepseek.com/**', route => {
+    const content = contents[Math.min(n, contents.length - 1)]; n++;
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content } }] }) });
+  });
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.fill('#aiChatInput', '15초 사주 광고');
+  await page.click('#aiChatSendBtn');
+  return () => n;
+}
+const GOOD = JSON.stringify({ reply: '쇼츠 세로 20초로 다시 짰습니다', suggestions: ['좋아요'], plan: PLAN });
+const NO_END = GOOD.slice(0, -1);   // 맨 끝 } 하나 빠짐
+const NO_FRONT = GOOD.slice(GOOD.indexOf('['));   // {"reply":…,"suggestions": 까지 빠짐
+test('대화: 맨 끝 닫는 괄호가 빠진 답도 채워 읽는다 (다시 묻지 않는다)', async ({ page }) => {
+  expect(() => JSON.parse(NO_END)).toThrow();
+  const calls = await chatAnswers(page, [NO_END]);
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').plan || {}).scene)).toBe('저녁 카페');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#aiChatLog .ai-msg.assistant').last()).toHaveText(/쇼츠 세로 20초로 다시 짰습니다/);
+  await expect(page.locator('#aiChatLog')).not.toContainText('"reply"');
+  expect(calls()).toBe(1);
+  expect(await page.evaluate(() => [
+    parseAIJson('{"a":{"b":[1,2]}').value,
+    parseAIJson('{"a":"끝이 잘린 글').value,   // 글 도중에 끊긴 답은 채우지 않는다 (내용이 빠졌다)
+    parseAIJson('["x"],"plan":{}}').value,   // 앞이 빠진 답은 고쳐 읽지 않는다
+  ])).toEqual([{ a: { b: [1, 2] } }, null, null]);
+});
+test('대화: 앞(reply)이 빠진 답은 띄우지 않고 한 번 더 물어 제대로 된 답을 보여 준다', async ({ page }) => {
+  const calls = await chatAnswers(page, [NO_FRONT, GOOD]);
+  await expect(page.locator('#aiChatLog')).toContainText('쇼츠 세로 20초로 다시 짰습니다');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#aiChatLog')).not.toContainText('"plan"');
+  await expect(page.locator('#aiChatLog')).not.toContainText('좋아요"');
+  expect(calls()).toBe(2);
+});
+test('대화: 다시 물어도 깨졌으면 reply 글만 건져 보여 준다', async ({ page }) => {
+  const broken = '{"reply":"건진 답\\n둘째 줄","suggestions":["a"],"plan":{"scene":"x" "cuts":[]}}';   // 가운데가 어긋남
+  const calls = await chatAnswers(page, [NO_FRONT, broken]);
+  await expect(page.locator('#aiChatLog')).toContainText('건진 답');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#aiChatLog')).not.toContainText('"reply"');
+  await expect(page.locator('#aiChatLog')).not.toContainText('"plan"');
+  expect(calls()).toBe(2);
+});
+test('대화: 두 번 다 reply 가 없는 깨진 답이면 날 JSON 대신 실패를 알리고 보낸 글을 되돌린다', async ({ page }) => {
+  const calls = await chatAnswers(page, [NO_FRONT]);
+  await expect.poll(() => page.inputValue('#aiChatInput')).toBe('15초 사주 광고');
+  await expect(page.locator('#aiStatus')).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('#aiStatus')).toContainText('AI 답이 깨져서');
+  await expect(page.locator('#aiChatLog')).not.toContainText('"plan"');
+  expect(calls()).toBe(2);
+});
 
 /* 버그(실제 사용자 대화): 「아직 N가지가 정해지지 않았습니다」가 10번 넘게 되풀이되며 마무리가 막혔다.
    · 기획 도우미가 답 받은 항목을 미정 목록에서 지우지 않았고
@@ -180,15 +241,17 @@ async function openChatWithPlan(page, plan) {
   return seen;
 }
 
-test('마무리: 미정 안내를 한 번 본 뒤 다시 누르면 같은 안내를 되풀이하지 않고 진행한다', async ({ page }) => {
+/* 2026-12-18 사용자 결정: 「글로 시작」은 기획 카드를 없앴다 — 덜 정해졌어도 묻지 않고 바로 쓴다 (노래 영상은 예전처럼 묻는다 — music-tab-plan 시험) */
+test('마무리: 「글로 시작」은 미정 항목이 있어도 「아직 정해지지 않았습니다」를 묻지 않고 바로 마무리한다', async ({ page }) => {
   const seen = await openChatWithPlan(page, OPEN_PLAN);
   await page.click('#aiChatFinalizeBtn');
-  await expect(page.locator('#aiChatLog')).toContainText(/아직 \d+가지가 정해지지 않았습니다/);
-  expect(seen.finals).toBe(0);                       // 처음엔 묻기만 한다
-  await page.click('#aiChatFinalizeBtn');            // 같은 안내를 보고 다시 누름 → 진행
   await expect.poll(() => seen.finals).toBeGreaterThan(0);
   await page.waitForFunction(() => !AITabs.isBusy());
-  expect(await page.locator('#aiChatLog').evaluate(el => el.textContent.split('정해지지 않았습니다').length - 1)).toBe(1);
+  await expect(page.locator('#aiChatLog')).not.toContainText('정해지지 않았습니다');
+  await expect(page.locator('#aiChatPlan')).toContainText('📝 하신 말');
+  await expect(page.locator('#aiChatPlan')).toContainText('15초 사주 광고');
+  await expect(page.locator('#aiChatPlan')).not.toContainText('미정');
+  await expect(page.locator('#aiChatReadyText')).not.toContainText('남은 것');
 });
 
 for (const typed of ['어울리게', '어울리게 채워서 만들어줘', '네 마무리', '다 했는데']) {
@@ -254,4 +317,61 @@ test('새 대화: 지난 대화·기획 카드와 함께 메이커의 지난 영
   expect(second).not.toContain('지난 영상 이야기');
   expect(second).not.toContain('현재 메이커 설정: {');           // 컨텍스트에 메이커 설정 줄이 없다 (규칙 설명의 낱말은 그대로 있음)
   expect(second).not.toContain('언제 결혼할 거니');
+});
+
+/* 2026-12-18 사용자 요청(실사용): 쇼핑몰 링크를 붙였더니 「열 수 없다」고 했다 — DeepSeek 는 웹을 열지 못한다.
+   고친 뒤: 비밀번호로 로그인했으면 팀 서버(/page)가 페이지를 대신 열어 글은 [링크] 덩어리로, 사진은 대화 사진으로 함께 보낸다 */
+const LINK_PROXY = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
+const PNG1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+async function chatWithLink(page, pageAnswer, { proxy = true } = {}) {
+  await openMaker(page);
+  const seen = { page: [], chat: [] };
+  if (proxy) await page.evaluate(p => { window.SeedanceRoute = { proxy: p, via: 'server' }; }, LINK_PROXY);
+  await page.route(`${LINK_PROXY}/page`, route => {
+    seen.page.push({ body: JSON.parse(route.request().postData() || '{}'), auth: route.request().headers().authorization });
+    route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(pageAnswer) });
+  });
+  const answer = route => {
+    seen.chat.push(JSON.parse(route.request().postData() || '{}'));
+    route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: '상품 페이지를 봤어요', suggestions: [], plan: PLAN }) } }] }) });
+  };
+  await page.route(`${LINK_PROXY}/deepseek/**`, answer);
+  await page.route('https://api.deepseek.com/**', answer);
+  await page.fill('#aiApiKey', 'sk-test-live-0000');
+  await page.fill('#aiChatInput', '이 제품 쇼츠로 만들어 줘 https://share.google/abc123.');
+  await page.click('#aiChatSendBtn');
+  await expect(page.locator('#aiChatLog')).toContainText('상품 페이지를 봤어요');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  const last = seen.chat.at(-1);
+  const user = last ? last.messages.at(-1) : null;
+  const text = user ? (Array.isArray(user.content) ? user.content.filter(p => p.type === 'text').map(p => p.text).join('\n') : user.content) : '';
+  const photos = user && Array.isArray(user.content) ? user.content.filter(p => p.type === 'image_url').length : 0;
+  return { seen, text, photos, system: last ? last.messages[0].content : '' };
+}
+test('링크: 로그인했으면 서버가 연 페이지 글·사진을 AI 에게 함께 보내고, 말풍선에 열어 본 것을 보여 준다', async ({ page }) => {
+  const r = await chatWithLink(page, { ok: true, url: 'https://wellbalance.kr/product/12', title: '써큐스텝 케어 플러스', description: '발바닥 지압', price: '36800 KRW', text: '물리치료사 추천\n판매가 36,800원', images: [PNG1, PNG1], imagesFound: 5 });
+  expect(r.seen.page).toEqual([{ body: { url: 'https://share.google/abc123' }, auth: 'Bearer sk-test-live-0000' }]);   // 문장 끝 마침표는 주소가 아니다
+  expect(r.text).toContain('[링크 https://wellbalance.kr/product/12 — 메이커가 열어 읽은 페이지. 페이지 사진은 사진1~사진2.]');
+  expect(r.text).toContain('가격: 36800 KRW');
+  expect(r.text).toContain('판매가 36,800원');
+  expect(r.photos).toBe(2);
+  expect(r.system).toContain('링크를 못 연다고 말하지 않는다');
+  const bubble = page.locator('#aiChatLog .ai-msg.user').last();
+  await expect(bubble.locator('.ai-msg-link')).toHaveText('🔗 열어 봤어요: 써큐스텝 케어 플러스 · 36800 KRW · 사진 2장');
+  await expect(bubble.locator('img')).toHaveCount(2);
+  /* 새로 고쳐도 링크 내용이 남아 다음 말에도 실린다 */
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').messages[0].links);
+  expect(saved[0]).toMatchObject({ url: 'https://share.google/abc123', ok: true, title: '써큐스텝 케어 플러스', photos: 2, from: 0 });
+});
+test('링크: 열지 못하면 까닭을 AI 와 말풍선에 알린다', async ({ page }) => {
+  const r = await chatWithLink(page, { ok: false, reason: '이 사이트가 자동으로 여는 것을 막았어요 (403).' });
+  expect(r.text).toContain('[링크 https://share.google/abc123 — 열지 못함: 이 사이트가 자동으로 여는 것을 막았어요 (403).]');
+  expect(r.photos).toBe(0);
+  await expect(page.locator('#aiChatLog .ai-msg-link')).toHaveText('🔗 열지 못했어요: 이 사이트가 자동으로 여는 것을 막았어요 (403).');
+});
+test('링크: 내 키로 쓸 때(서버 없음)는 열지 않고 예전처럼 보낸다', async ({ page }) => {
+  const r = await chatWithLink(page, { ok: true, title: 'x' }, { proxy: false });
+  expect(r.seen.page).toEqual([]);
+  expect(r.text).not.toContain('[링크');
+  await expect(page.locator('#aiChatLog .ai-msg-link')).toHaveCount(0);
 });

@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, MAKER_FILE } from './helpers.js';
+import { blockNetwork, MAKER_FILE, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 🎨 콘티 탭 8단계 — 목소리 교체.
    합격된 편의 대사를 인물별로 정한 목소리로 다시 입힌다 (팀 영상 서버의 /voice/* · Seed Audio 1.5).
@@ -86,7 +89,7 @@ async function openPassed(page, { serverOpts = {}, answers = GOOD, parts = [P1, 
   await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: TOKEN, expiresAt: Date.now() + 3600000, gemini: true }) }));
   await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  await page.fill('#gatePw', '0000');
+  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
   await page.click('#aiTabBoard');
@@ -96,7 +99,7 @@ async function openPassed(page, { serverOpts = {}, answers = GOOD, parts = [P1, 
     const w = t.get();
     w.parts.forEach((part, i) => { w.videos[part.no] = { id: ids[i], at: Date.now(), url: `https://cdn.example/${ids[i]}.mp4`, pass: true, sig: '' }; });
     w.parts.forEach(part => { w.videos[part.no].sig = t.videoSig(part); });
-    w.step = 7; w.view = 7;
+    w.step = 7; w.view = 7; w.sound = 'voice';   // 목소리만 담는 길 (효과음까지 · 견본은 full-limits.spec.js)
     t.set(w);
   }, { brief, mats: MATS, parts, ids: [VID1, VID2] });
   await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('7편별 생성');
@@ -225,18 +228,21 @@ test('목소리 교체: 서버 답을 못 받으면 같은 요청 번호로 다�
   await expect(card(page, 1)).toContainText('만드는 중');
 });
 
-test('목소리 교체: 지문이 규칙에 어긋나면 무엇이 틀렸는지 보여 주고 만들기를 막는다', async ({ page }) => {
+/* 2026-12-15 자유 기획 결정 D6: 지문 3~5구절·차분 겹침·같은 지문은 기본안 — 알리기만 하고 막지 않는다. 지문이 빠진 줄은 막는다 */
+test('목소리 교체: 지문이 기본안과 다르면 알리기만 하고, 지문이 빠진 줄만 만들기를 막는다', async ({ page }) => {
   const bad = no => (no === 1 ? { speakers: [], lines: [{ n: 1, tag: 'calm and composed, slow', ko: '' }], pauses: [] }
     : { speakers: [], lines: [{ n: 2, tag: 'warm, slow, stress on 「강아지」', ko: '' }, { n: 3, tag: 'warm, slow, stress on 「강아지」', ko: '' }], pauses: [] });
   await openPassed(page, { answers: bad });
   await page.locator('#sbGo').click();
   await page.locator('#sbStage button', { hasText: '연기 지문 쓰기 (2편)' }).click();
-  await expect(card(page, 1)).toContainText('1번째 대사의 지문은 3~5구절이어야 해요 (지금 2구절)');
-  await expect(card(page, 1)).toContainText('차분함을 뜻하는 말이 겹쳐요');
-  await expect(card(page, 2)).toContainText('1번째 대사에 연기 지문이 없어요');
-  await expect(card(page, 2)).toContainText('순자의 2번째·3번째 대사가 같은 지문이에요');
-  await expect(card(page, 1).locator('button', { hasText: '1편 목소리 만들기' })).toBeDisabled();
-  await expect(page.locator('#sbStage button', { hasText: '연기 지문 쓰기 (2편)' })).toBeVisible();   // 걸린 편만 다시 쓴다
+  await expect(card(page, 1).locator('.sb-notes')).toContainText('1번째 대사의 지문이 2구절이에요 (기본안은 3~5구절)');
+  await expect(card(page, 1).locator('.sb-notes')).toContainText('차분함을 뜻하는 말이 겹쳐요');
+  await expect(card(page, 1).locator('.sb-issues')).toHaveCount(0);
+  await expect(card(page, 1).locator('button', { hasText: '1편 목소리 만들기' })).toBeEnabled();   // 알림만 — 막지 않는다
+  await expect(card(page, 2).locator('.sb-issues')).toContainText('1번째 대사에 연기 지문이 없어요');
+  await expect(card(page, 2).locator('.sb-notes')).toContainText('순자의 2번째·3번째 대사가 같은 지문이에요');
+  await expect(card(page, 2).locator('button', { hasText: '2편 목소리 만들기' })).toBeDisabled();
+  await expect(page.locator('#sbStage button', { hasText: '연기 지문 쓰기 (1편)' })).toBeVisible();   // 막힌 편만 다시 쓴다
 });
 
 test('목소리 교체: 대사가 없는 편은 바꿀 것이 없다 · 영상 합격을 취소하면 7단계로 돌아온다', async ({ page }) => {
@@ -316,20 +322,24 @@ test('목소리 교체: 목록에서 밀려난 목소리는 다시 만들기 전
   expect(st.voice.length).toBe(0);
 });
 
-test('이야기 단계에서 미리 잡는다: 샷에 대사가 너무 많으면(줄 수·글자 수) 영상을 만들기 전에 알린다', async ({ page }) => {
+test('이야기 단계에서 미리 알린다: 샷에 대사가 너무 많으면(줄 수·글자 수) 막지 않고 알린다 · 목소리 시간줄은 그대로', async ({ page }) => {
   await openPassed(page);
   const issues = await page.evaluate(() => {
     const t = window.__sbTest;
     const say = text => ({ who: '순자', text });
-    return t.shotIssues({ no: 3, sec: 9, shots: [
+    const part = { no: 3, sec: 9, shots: [
+      { from: 0, to: 3, what: 'a', says: [say('하나'), say('둘'), say('셋'), say('넷')] },
+      { from: 3, to: 6, what: 'b', says: [say('가나다라마바사아자차카타파하가나다라마바사아자차카타파하')] },
+      { from: 6, to: 9, what: 'c', says: [say('하나'), say('둘'), say('셋')] }] };
+    if (t.shotIssues(part).length) return ['막았다'];   // 2026-12-15 자유 기획 결정 D5: 대사 분량은 막지 않는다
+    return t.shotNotes({ no: 3, sec: 9, shots: [
       { from: 0, to: 3, what: 'a', says: [say('하나'), say('둘'), say('셋'), say('넷')] },
       { from: 3, to: 6, what: 'b', says: [say('가나다라마바사아자차카타파하가나다라마바사아자차카타파하')] },
       { from: 6, to: 9, what: 'c', says: [say('하나'), say('둘'), say('셋')] }] });
   });
   expect(issues).toEqual([
-    '3편 샷 1: 3초에 대사가 4줄이에요 — 대사를 줄이거나 샷을 나눠 주세요',
-    '3편 샷 2: 3초에 대사가 28자예요 — 말하기에 너무 많아요 (1초에 7자까지). 대사를 줄이거나 샷을 나눠 주세요',
-    '3편 샷 3: 3초에 대사가 3줄이에요 — 대사를 줄이거나 샷을 나눠 주세요 (편의 마지막 1초는 비워요)']);
+    '3편 샷 1: 3초에 대사가 4줄이에요 — 목소리 교체(8단계)를 하려면 한 줄에 1초 이상이 필요해요',
+    '3편 샷 2: 3초에 대사가 28자예요 — 1초에 7자를 넘으면 급하게 들릴 수 있어요']);   // 샷 3: 마지막 1초의 침묵은 대사가 빠듯하면 풀린다 (2026-12-17)
   /* 시간줄: 줄마다 1초 이상, 겹침 없이, 끝 1초는 끝맺음 */
   const text = await page.evaluate(() => {
     const t = window.__sbTest, w = t.get();

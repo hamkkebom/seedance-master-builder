@@ -45,6 +45,11 @@
   .ev { padding: 6px 8px; border-left: 3px solid var(--ac); margin: 6px 0; background: #131a29; }
   .empty { color: var(--muted); padding: 20px; }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; } #list, #detail { max-height: none; } }
+  #who { margin: 0 16px 12px; }
+  #who h2 { font-size: 15px; margin: 8px 0; }
+  #whoTable { border-collapse: collapse; width: 100%; font-size: 13px; }
+  #whoTable th, #whoTable td { border-bottom: 1px solid #8884; padding: 4px 8px; text-align: left; vertical-align: top; }
+  #whoTable button { font: inherit; background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -58,7 +63,7 @@
 -->
 <header>
   <h1>메이커 대화 기록 보기 <span class="tag">관리자</span></h1>
-  <div class="sub">팀원이 AI와 나눈 대화·최종 결과·만들기 기록이에요. 이름은 없고, 브라우저 번호로 같은 사람의 대화끼리 묶여요.</div>
+  <div class="sub">팀원이 AI와 나눈 대화·최종 결과·만들기 기록이에요. 사람별 계정으로 로그인한 기록에는 이름이 붙고, 그 전 기록과 공용 비밀번호 기록은 브라우저 번호로 묶여요.</div>
 </header>
 <form id="f" autocomplete="off">
   <label>중계 서버 주소 <input class="url" id="url" value="https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker"></label>
@@ -66,11 +71,11 @@
   <label>탭
     <select id="tab">
       <option value="">모두</option>
-      <option value="chat">💬 자유대화</option>
+      <option value="chat">💬 글로 시작</option>
       <option value="mv">🎞 노래 영상 기획</option>
-      <option value="board">🎨 콘티</option>
-      <option value="upgrade">🔁 영상 업그레이드</option>
-      <option value="music">🎵 음악</option>
+      <option value="board">🎨 그림으로 시작</option>
+      <option value="upgrade">🎬 영상으로 시작</option>
+      <option value="music">🎵 음악으로 시작</option>
     </select>
   </label>
   <label>시작일 <input type="date" id="from"></label>
@@ -79,6 +84,11 @@
   <button id="dl" type="button" disabled>받은 기록 JSON으로 내려받기</button>
 </form>
 <div id="state">관리자 비밀번호를 넣고 「불러오기」를 누르세요.</div>
+<section id="who" hidden>
+  <h2>누가 어느 탭에서 무엇을 했나<span class="sub" id="whoRange"></span> <button id="whoAll" type="button" hidden>모든 사람 보기</button></h2>
+  <table id="whoTable"><thead><tr><th>사람</th><th>탭</th><th>대화</th><th>말</th><th>만든 것</th><th>마지막</th></tr></thead><tbody></tbody></table>
+  <div class="sub">사람 이름을 누르면 아래에 그 사람의 대화만 보여요.</div>
+</section>
 <main>
   <div id="list"></div>
   <div id="detail"><div class="empty">왼쪽에서 대화를 고르세요.</div></div>
@@ -86,11 +96,14 @@
 <script>
 (function viewer() {
   const $ = id => document.getElementById(id);
-  const TAB_KO = { chat: '💬 자유대화', mv: '🎞 노래 영상 기획', board: '🎨 콘티', upgrade: '🔁 영상 업그레이드', music: '🎵 음악' };
+  const TAB_KO = { chat: '💬 글로 시작', mv: '🎞 노래 영상 기획', board: '🎨 그림으로 시작', upgrade: '🎬 영상으로 시작', music: '🎵 음악으로 시작' };
   const EVENT_KO = {
     video_make: '🎞 영상 만들기를 눌렀다', video_finalize: '✅ 초안 확정', video_part: '🎞 편 영상 만들기', video_part_remake: '🔁 편 다시 만들기',
-    music_make: '🎵 음악 만들기', board_make: '🎨 콘티 그리기', upgrade_build: '🔁 영상 B 만들기'
+    music_make: '🎵 음악 만들기', board_make: '🎨 콘티 그리기', upgrade_build: '🔁 영상 B 만들기',
+    music_redo_ending: '🎵 끝부분 다시', music_replace_lyrics: '🎵 가사 바꾸기', board_video: '🎞 콘티 영상', board_voice: '🗣 목소리 교체', board_prompts: '📝 편 프롬프트', board_check: '🔎 콘티 점검', board_dub_scripts: '🗣 더빙 대본'
   };
+  const whoOf = item => item.userName || (item.userId != null ? `사람 ${item.userId}` : `브라우저 ${String(item.browser || '').slice(0, 6)}`);
+  let only = null;   // 고른 사람 { user } 또는 { browser } — 그 사람의 대화만 불러온다
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
   const when = ms => ms ? new Date(ms).toLocaleString('ko-KR', { hour12: false }) : '';
   let items = [], next = null, picked = null, busy = false;
@@ -106,6 +119,8 @@
     if ($('from').value) q.set('from', $('from').value);
     if ($('to').value) q.set('to', $('to').value);
     if (more && next) q.set('before', String(next));
+    if (only && only.user) q.set('user', String(only.user));
+    if (only && only.browser) q.set('browser', only.browser);
     busy = true; $('go').disabled = true;
     say('불러오는 중…');
     try {
@@ -114,14 +129,53 @@
       if (!res.ok) throw new Error((body && body.error && (body.error.message || body.error)) || `서버 답 ${res.status}`);
       items = more ? items.concat(body.items || []) : (body.items || []);
       next = body.next || null;
-      say(`${items.length}개 대화${next ? ' — 아래 「더 보기」로 더 불러올 수 있어요' : ''}`);
+      if (!more) loadWho(base, pw);
+      say(`${only ? `${only.label}의 ` : ''}${items.length}개 대화${next ? ' — 아래 「더 보기」로 더 불러올 수 있어요' : ''}`);
       renderList();
       if (!more) { picked = null; $('detail').textContent = ''; $('detail').append(el('div', 'empty', items.length ? '왼쪽에서 대화를 고르세요.' : '조건에 맞는 기록이 없어요.')); }
     } catch (error) {
       say(String(error && error.message || error), true);
+      if (!more) { whoSeq++; $('who').hidden = true; }
     } finally {
       busy = false; $('go').disabled = false; $('dl').disabled = !items.length;
     }
+  }
+
+  /* 누가 어느 탭에서 무엇을 했나 — 못 불러와도 아래 목록은 그대로 */
+  let whoSeq = 0;
+  async function loadWho(base, pw) {
+    const seq = ++whoSeq;   // 늦게 온 옛 답이 새 표를 덮지 않게
+    try {
+      const q = new URLSearchParams();
+      if ($('from').value) q.set('from', $('from').value);
+      if ($('to').value) q.set('to', $('to').value);
+      const res = await fetch(`${base}/convo/summary?${q}`, { headers: { Authorization: `Bearer ${pw}` }, cache: 'no-store' });
+      if (seq !== whoSeq) return;
+      if (!res.ok) { $('who').hidden = true; return; }
+      const answer = await res.json();
+      if (seq !== whoSeq) return;
+      const people = answer.people || [];
+      $('whoRange').textContent = answer.from && !$('from').value && !$('to').value ? ` (${answer.from}부터 — 더 예전 것은 시작일을 넣어 주세요)` : '';
+      const body = $('whoTable').querySelector('tbody');
+      body.textContent = '';
+      people.forEach(p => {
+        const label = p.name || (p.userId != null ? `사람 ${p.userId}` : `브라우저 ${String(p.browser).slice(0, 6)} (계정 없음)`);
+        (p.tabs || []).forEach((t, i) => {
+          const tr = el('tr');
+          const name = el('td');
+          if (i === 0) {
+            const pick = el('button', '', label);
+            pick.type = 'button';
+            pick.addEventListener('click', () => { if (busy) return; only = p.userId != null ? { user: p.userId, label } : { browser: p.browser, label }; $('whoAll').hidden = false; fetchPage(false); });
+            name.append(pick, el('div', 'sub', `대화 ${p.convos} · 말 ${p.turns}`));
+          }
+          const made = Object.keys(t.made || {}).map(type => `${EVENT_KO[type] || type} ${t.made[type]}번`).join(', ');
+          tr.append(name, el('td', '', TAB_KO[t.tab] || t.tab), el('td', '', t.convos), el('td', '', t.turns), el('td', '', made || '만든 것 없음'), el('td', '', when(t.last)));
+          body.append(tr);
+        });
+      });
+      $('who').hidden = !people.length;
+    } catch (e) { if (seq === whoSeq) $('who').hidden = true; }
   }
 
   function renderList() {
@@ -130,7 +184,7 @@
     items.forEach(item => {
       const row = el('div', `row${picked === item ? ' on' : ''}`);
       const meta = el('div', 'meta');
-      meta.append(el('span', 'tag', TAB_KO[item.tab] || item.tab), el('span', '', when(item.updatedAt)), el('span', '', `말 ${item.turns}번`), el('span', '', `브라우저 ${String(item.browser || '').slice(0, 6)}`));
+      meta.append(el('span', 'tag', TAB_KO[item.tab] || item.tab), el('span', '', when(item.updatedAt)), el('span', '', `말 ${item.turns}번`), el('span', '', whoOf(item)));
       const events = (item.data && item.data.events) || [];
       if (events.length) meta.append(el('span', 'tag make', `만들기 ${events.length}`));
       const firstUser = ((item.data && item.data.messages) || []).find(m => m.role === 'user');
@@ -158,7 +212,7 @@
     const d = $('detail');
     d.textContent = '';
     const data = item.data || {};
-    d.append(el('div', 'sub', `${TAB_KO[item.tab] || item.tab}${item.ctx ? ` · ${item.ctx}` : ''} · 시작 ${when(item.startedAt)} · 마지막 ${when(item.updatedAt)} · 브라우저 ${item.browser}`));
+    d.append(el('div', 'sub', `${TAB_KO[item.tab] || item.tab}${item.ctx ? ` · ${item.ctx}` : ''} · 시작 ${when(item.startedAt)} · 마지막 ${when(item.updatedAt)} · ${whoOf(item)} · 브라우저 ${item.browser}`));
     d.append(el('h2', '', '대화'));
     (data.messages || []).forEach(m => {
       const box = el('div', `msg ${m.role}`);
@@ -178,7 +232,8 @@
     d.append(el('h2', '', '최종 결과'), jsonBlock('최종 결과 (마지막 프롬프트·기획)', data.final, true), jsonBlock('선택값', data.choices));
   }
 
-  $('f').addEventListener('submit', event => { event.preventDefault(); fetchPage(false); });
+  $('f').addEventListener('submit', event => { event.preventDefault(); if (busy) return; only = null; $('whoAll').hidden = true; fetchPage(false); });
+  $('whoAll').addEventListener('click', () => { if (busy) return; only = null; $('whoAll').hidden = true; fetchPage(false); });
   $('dl').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');

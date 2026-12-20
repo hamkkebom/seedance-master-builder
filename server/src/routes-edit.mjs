@@ -94,7 +94,7 @@ export function createEditJobs({ command, run = runProgram, usable, log, now = D
     return job;
   }
 
-  // 재료 하나 받기. save(path, max) = 본문을 그 파일로 흘려 적는다 (app.mjs 의 saveBody) → 적은 바이트 수
+  // 재료 하나 받기. save(path, max) = 본문을 그 파일로 흘려 적는다 (app.mjs 의 saveBody, 굽기 전용 자리) → 적은 바이트 수
   async function addAsset(job, n, save) {
     if (job.state !== 'collecting') throw badInput(409, TEXT.started);
     const asset = Number.isInteger(n) ? job.plan.assets[n] : undefined;
@@ -245,7 +245,7 @@ async function asset(ctx, call) {
   const job = jobOf(ctx, call);
   const raw = String(call.query.get('n') || '');
   const n = /^\d{1,3}$/.test(raw) ? Number(raw) : -1;
-  return { body: await ctx.editJobs.addAsset(job, n, (path, max) => call.saveBody(path, max, TEXT.big)) };
+  return { body: await ctx.editJobs.addAsset(job, n, (path, max) => call.saveEditBody(path, max, TEXT.big)) };
 }
 
 export const editRoutes = {

@@ -26,3 +26,6 @@ playwright-report/
 
 # Higgsfield 도우미 고정 계정 설정 (팀원에게만 따로 준다)
 tools/hf-helper.config.json
+
+# 도구가 남기는 상태 파일 (로컬 전용)
+.omc/

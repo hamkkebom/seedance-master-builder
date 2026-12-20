@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openMaker } from './helpers.js';
+import { chooseSeedance, openMaker } from './helpers.js';
 
 /* 앞 0.5초 무음 + 1.5초 소리(220Hz)가 든 2초짜리 WebM — CI 브라우저도 풀 수 있는 형식 */
 const VOICE_FIXTURE = new URL('../fixtures/voice-sample.webm', import.meta.url);
@@ -106,7 +106,7 @@ test('영상 업그레이드: 파일을 넣으면 바로 분석하고, 대화로
   expect(chatBodies[0].messages[0].content).toContain('이 결혼 절대 허락 못한다!');
   expect(chatBodies[0].messages.at(-1).content).toContain('[지금까지 정리한 brief]');
   expect(chatBodies[0].messages.at(-1).content).toContain('4번째에 사주천궁이라면 ok');
-  expect(chatBodies[0]).toMatchObject({ reasoning_effort: 'low', max_tokens: 16000, response_format: { type: 'json_object' } });
+  expect(chatBodies[0]).toMatchObject({ reasoning_effort: 'high', max_tokens: 393216, response_format: { type: 'json_object' } });
 
   /* 빠른 답의 「🎬 B 만들기」 → 정리한 바꿀 점·길이로 B 기획 요청 */
   await page.locator('#upChatSuggest .ai-chip', { hasText: '🎬 B 만들기' }).click();
@@ -147,6 +147,7 @@ async function fakeComposer(page) {
 }
 
 test('영상 업그레이드: B 적용이 성공하면 — 30초 넘는 A는 30초로 줄였다고 알리고, 소리 생성을 켜고, 「바로 영상 만들기」는 대화 탭 사진 없이 연다 · 로그아웃하면 결과도 비운다', async ({ page }) => {
+  await chooseSeedance(page);   // 30초가 한계인 도구
   await openMaker(page);
   await page.route('https://generativelanguage.googleapis.com/**', async route => {
     const isPlan = (route.request().postData() || '').includes('광고주 피드백');
@@ -184,7 +185,7 @@ test('영상 업그레이드: B 적용이 성공하면 — 30초 넘는 A는 30�
   expect(await page.evaluate(() => document.getElementById('upResult').textContent)).toBe('');
 });
 
-test('영상 업그레이드: A 목소리를 쓰는 B는 「바로 영상 만들기」를 내지 않고 Seedance에 직접 올리라고 알린다 (만들기 창은 음성 참조를 받지 않는다)', async ({ page }) => {
+test('영상 업그레이드: A 목소리를 쓰는 B는 「바로 영상 만들기」를 내지 않고 고른 영상 도구(기본 Happy Wan)에 직접 올리라고 알린다 (만들기 창은 음성 참조를 받지 않는다)', async ({ page }) => {
   await openMaker(page);
   await page.route('https://generativelanguage.googleapis.com/**', async route => {
     const isPlan = (route.request().postData() || '').includes('광고주 피드백');
@@ -209,13 +210,14 @@ test('영상 업그레이드: A 목소리를 쓰는 B는 「바로 영상 만들
   /* 손으로 쳐도 열지 않는다 */
   await page.fill('#upChatInput', '🎞 바로 영상 만들기');
   await page.click('#upChatSendBtn');
-  await expect(page.locator('#aiStatus')).toContainText('Seedance에 직접 올려 주세요');
+  await expect(page.locator('#aiStatus')).toContainText('Happy Wan에 직접 올려 주세요');
   expect(await page.evaluate(() => window.__made.length)).toBe(0);
   /* 복사 단추·「영상 만들기」 같은 다른 입구도 막는다 (만들기 창이 이것을 본다) */
-  expect(await page.evaluate(() => window.SeedanceMakerRefs && window.SeedanceMakerRefs.block)).toContain('Seedance에 직접 올려 주세요');
+  expect(await page.evaluate(() => window.SeedanceMakerRefs && window.SeedanceMakerRefs.block)).toContain('Happy Wan에 직접 올려 주세요');
 });
 
 test('영상 업그레이드: 길이를 말했다가 "A 길이대로"로 바꾸면 지난번 길이로 "줄였어요"라고 하지 않는다', async ({ page }) => {
+  await chooseSeedance(page);   // 30초가 한계인 도구
   await openMaker(page);
   await page.route('https://generativelanguage.googleapis.com/**', async route => {
     const isPlan = (route.request().postData() || '').includes('광고주 피드백');
@@ -303,7 +305,7 @@ test('영상 업그레이드: Gemini 키 없이 넣으면 「다시 분석하기
   await page.click('#aiTabUpgrade');
   await page.fill('#upLink', 'https://www.youtube.com/shorts/AbCdEfGhI_2');
   await page.click('#upLinkBtn');
-  await expect(page.locator('#aiStatus')).toContainText('Gemini API 키가 필요해요');
+  await expect(page.locator('#aiStatus')).toContainText('영상 분석은 Gemini가 하는데');
   await expect(page.locator('#upGeminiKey')).toBeFocused();   // 왼쪽 열이 「⚙ 세부 조정」으로 바뀌고 키 칸에 커서
   await expect(page.locator('#upGeminiKey')).toBeVisible();
   expect(calls).toBe(0);

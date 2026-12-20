@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { openMaker } from './helpers.js';
+import { openMaker, chooseChineseHappyWan } from './helpers.js';
+
+/* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
+test.beforeEach(({ page }) => chooseChineseHappyWan(page));
 
 /* 👥 인물표: 말하는 사람을 한 번만 정하면 목소리 설정과 컷 대사가 같은 이름·같은 목소리로 나간다.
    인물표가 있으면 성별·목소리를 짐작하지 않는다. 비어 있으면 예전 방식 그대로 */
@@ -135,13 +138,15 @@ test('검증: 인물표가 있으면 옛 화자 축·말하는 주체 칸을 걷
   expect(r.noCast).toBe(false);               // 인물표가 없으면 예전 규칙 그대로 (화자 특성 필수)
 });
 
-test('장소가 바뀌는 기획에서는 「장면을 끝까지 유지」라고 하지 않는다', async ({ page }) => {
+/* 2026-12-15 자유 기획 결정(D2): 【保持一致】(장면·조명 유지, 인물·소품 수 고정) 고정 블록을 없앴다 — 유지할 것은 기획이 제약 칸에 적는다 */
+test('장소가 바뀌든 안 바뀌든 「장면을 끝까지 유지」 고정 블록을 붙이지 않는다', async ({ page }) => {
   await openMaker(page);
   const moved = await compose(page, { cast: PEOPLE, timeline: [row('民俊坐在客厅的沙发上', '', ''), row('民俊走进咖啡馆', '', ''), row('瑞妍抬头微笑', '', '')] });
-  expect(moved).toContain('只有镜头描述写明换地点时才更换场景');
   expect(moved).not.toContain('场景、光线方向全程稳定');
+  expect(moved).not.toContain('【保持一致】');
   const stay = await compose(page, { cast: PEOPLE, timeline: [row('民俊坐在客厅的沙发上', '', ''), row('民俊拿起手机', '', ''), row('民俊微笑', '', '')] });
-  expect(stay).toContain('场景、光线方向全程稳定');
+  expect(stay).not.toContain('【保持一致】');
+  expect(stay).not.toContain('人物与道具数量固定');
 });
 
 test('감정 흐름 문장: 밝은 감정만 골랐으면 「불안에서 시작」이라고 하지 않고, 어두운 감정만 골랐으면 「안도로 끝」이라고 하지 않는다', async ({ page }) => {
@@ -155,7 +160,8 @@ test('감정 흐름 문장: 밝은 감정만 골랐으면 「불안에서 시작
   expect(dark).toContain('逐步变得更加紧绷沉重');
   expect(dark).not.toContain('释然');
   const mixed = flowOf(await compose(page, { cast: [], timeline: tl, axes: { emotion: ['anx', 'relief'], emotionflow: ['arc'] } }));
-  expect(mixed).toContain('从开始的紧张不安，逐步转为放下重担的释然');   // 어둡고 밝은 감정이 함께면 예전 문장 그대로
+  expect(mixed).not.toMatch(/紧张不安|释然/);   // 2026-12-15(D4): 어둡고 밝은 감정이 함께여도 「불안 → 안도」를 박지 않는다
+  expect(mixed).toContain('随剧情按阶段自然过渡');
 });
 
 test('두 사람이 함께 나오는 마지막 컷에는 자동 클로즈업을 붙이지 않는다 (직접 적은 화면 크기는 그대로)', async ({ page }) => {
@@ -172,7 +178,8 @@ test('두 사람이 함께 나오는 마지막 컷에는 자동 클로즈업을 
 test('음악 장르를 안 정해도 빈 자리표시(<描述>)가 프롬프트에 나가지 않는다', async ({ page }) => {
   await openMaker(page);
   const out = await compose(page, { cast: [], timeline: [row('民俊看着窗外', '', ''), row('民俊微笑', '', ''), row('民俊点头', '', '')], axes: { audio: ['amb', 'mus'], musicgenre: [], fxpreset: [] } });
-  expect(out).toContain('音乐：（与画面情绪相符的轻柔背景音乐，音量很低）');
+  expect(out).toContain('音乐：与画面情绪相符的背景音乐');      // 2026-12-15(D4): 「잔잔하게·작게」를 박지 않는다
+  expect(out).not.toContain('音量很低');
   expect(out).not.toContain('<描述>');
 });
 
@@ -196,12 +203,13 @@ test('프리셋의 조명은 코드가 채워 넣지 않는다 — 컷마다 빛
   expect(r.optical).toEqual(['dof', 'bokeh']); // 나머지 화면 조합은 그대로
 });
 
-test('인물표에 둘 이상이면 「여분의 인물 없음」 대신 「컷에 적힌 인물만」이라고 한다', async ({ page }) => {
+/* 2026-12-15 자유 기획 결정(D2): 「여분 인물 없음」 같은 결함 막기 문장은 늘 붙이지 않는다 — 군중이 필요한 기획도 있다. 필요하면 제약 칸으로 */
+test('인물 수와 상관없이 「여분의 인물 없음」·「컷에 적힌 인물만」을 박지 않는다', async ({ page }) => {
   await openMaker(page);
   const tl = [row('民俊走进来', '', ''), row('瑞妍抬头', '', ''), row('瑞妍微笑', '', '')];
   const many = await compose(page, { cast: PEOPLE, timeline: tl });
-  expect(many).toContain('除镜头描述中写明的人物外不出现其他人物');
+  expect(many).not.toContain('除镜头描述中写明的人物外不出现其他人物');
   expect(many).not.toContain('无多余人物');
   const none = await compose(page, { cast: [], timeline: tl });
-  expect(none).toContain('无多余人物');
+  expect(none).not.toContain('无多余人物');
 });

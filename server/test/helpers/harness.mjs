@@ -199,6 +199,7 @@ export const ISSUER_MODES = Object.freeze(['ok', 'down', 'error500', 'slow', 'ha
   'redirect', 'accepts-everything', 'accepts-empty-key', 'refuse-all', 'not-configured', 'unmarked-401', 'not-found']);
 
 const VERBOSE = process.env.SEEDANCE_TEST_VERBOSE === '1';
+const USER_PASS = /^mk2\.(\d{1,15})\.(\d{1,9})\.(\d{10,16})\.([0-9a-f]{64})$/;
 const PASS_SHAPE = /^mk1\.(\d{10,16})\.([0-9a-f]{64})$/;
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
@@ -306,6 +307,9 @@ export async function startIssuer({ now = Date.now, slowMs = 1500 } = {}) {
   let listening = false;
   const records = [];
   const minted = new Set();
+  const users = new Map();     // 사람별 계정: 번호 → { login, name, role, active, ver, accounts, dailyCredits, monthlyCredits }
+  let teamLogin;               // undefined = 이 칸을 모르는 예전 함수처럼 답한다
+  let hook = null;             // 답하기 바로 전에 부른다 (첫 확인과 띄우기 직전 확인 사이에 배정을 바꾸는 시험)
   const held = new Set();      // 잡아 둔 응답 (slow · hang) — 꺼질 때 끊는다
   const sockets = new Set();
 
@@ -352,7 +356,20 @@ export async function startIssuer({ now = Date.now, slowMs = 1500 } = {}) {
     const refuse = () => answer(401, { ok: false, reason: 'invalid' }, NO_STORE);
     const accept = (fields = {}) => answer(200, { ok: true, app: 'seedance-maker', expiresAt: Number(m[1]), ...fields }, NO_STORE);
     const good = (key = keys.real) => !!m && tokenValid(bearer, key);
-    const likeSpec = (key) => (good(key) ? accept() : refuse());
+    const likeSpec = (key) => {
+      if (hook) hook(bearer);
+      const team = teamLogin === undefined ? {} : { teamLogin };
+      const p = USER_PASS.exec(bearer);
+      if (p) {
+        const user = users.get(p[1]);
+        const fine = user && user.active && user.ver === Number(p[2]) && Number(p[3]) >= now() && p[4] === signWith(keys.real, `mk2|${p[1]}|${p[2]}|${p[3]}`);
+        if (!fine) { refuse(); return; }
+        const { active: _active, ver: _ver, ...shown } = user;
+        answer(200, { ok: true, app: 'seedance-maker', expiresAt: Number(p[3]), teamLogin: teamLogin !== false, user: { id: p[1], ...shown } }, NO_STORE);
+        return;
+      }
+      if (good(key) && teamLogin !== false) accept(team); else refuse();
+    };
 
     if (route === 'session-moved') { likeSpec(); return; }
     switch (mode) {
@@ -432,6 +449,17 @@ export async function startIssuer({ now = Date.now, slowMs = 1500 } = {}) {
       const signature = label === 'wrong' ? randomBytes(32).toString('hex') : signWith(Buffer.isBuffer(key) ? key : keys[label], at);
       return `mk1.${at}.${signature}`;
     },
+    // 사람 하나를 만들거나 고친다 (중지 · 배정 · 한도를 바꾸는 것도 이것으로)
+    setUser(id, changes = {}) {
+      const before = users.get(String(id)) || { login: `user${id}`, name: `사용자 ${id}`, role: 'trainee', active: true, ver: 1, accounts: [], dailyCredits: null, monthlyCredits: null };
+      users.set(String(id), { ...before, ...changes });
+    },
+    mintUser(id, { expInMs = 3_600_000, ver, key = keys.real } = {}) {
+      const at = Math.floor(now() + Number(expInMs)), v = ver ?? users.get(String(id)).ver;
+      return `mk2.${id}.${v}.${at}.${signWith(key, `mk2|${id}|${v}|${at}`)}`;
+    },
+    setTeamLogin(on) { teamLogin = on; },
+    onAsk(fn) { hook = fn; },
     calls: () => records.map((record) => ({ ...record })),
     callsFor: (token) => { const id = sha256(String(token)).slice(0, 16); return records.filter((record) => record.pass === id).map((record) => ({ ...record })); },
     resetCalls: () => { records.length = 0; },

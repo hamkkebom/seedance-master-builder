@@ -261,13 +261,30 @@ export function createCli({ command, prefixArgs = [], dataDir, dirName = 'hf', n
     return true;
   }
 
+  // confirm(비동기)이 있으면 자리를 잡은 채 먼저 기다린다 — 띄우기 직전에 바깥에 묻는 확인(로그인 · 크레딧). 던지면 띄우지 않는다
   function launch(lane, waiter) {
     lane.active += 1;   // 자리를 먼저 잡고, 같은 틱 안에서 띄운다
+    if (!waiter.opts.confirm) { go(lane, waiter); return; }
+    const drop = (e) => { lane.active -= 1; waiter.reject(e); setImmediate(pump); };
+    Promise.resolve().then(waiter.opts.confirm).then(() => {
+      if (stopped) { drop(new BusyError('stopped')); return; }
+      if (running() > 1 && inRefreshWindow()) {   // 묻는 사이 토큰을 갱신할 때가 됐다 → 혼자 돌 수 있을 때까지 맨 앞에서 다시 기다린다
+        lane.active -= 1;
+        lane.queue.unshift(waiter);
+        setImmediate(pump);
+        return;
+      }
+      go(lane, waiter);
+    }, drop);
+  }
+
+  function go(lane, waiter) {
     try {
       if (waiter.opts.beforeSpawn) waiter.opts.beforeSpawn();   // 한도 올리기 등 — 「띄우기로 한 바로 그 순간」에 한다
     } catch (e) {
       lane.active -= 1;
       waiter.reject(e);
+      if (waiter.opts.confirm) setImmediate(pump);   // 기다린 뒤라 부른 쪽(pump)은 이미 지나갔다
       return;
     }
     startProcess(waiter.args, waiter.opts).then((r) => {
@@ -303,7 +320,7 @@ export function createCli({ command, prefixArgs = [], dataDir, dirName = 'hf', n
   }
 
   // args 를 줄에 세운다. 뜬 뒤에는 실패해도 resolve 한다(결과에 담긴다). reject 는 뜨지 않았을 때뿐:
-  //   BusyError(줄이 꽉 참 · 기다리다 끝남 · 꺼지는 중) 또는 beforeSpawn 이 던진 오류
+  //   BusyError(줄이 꽉 참 · 기다리다 끝남 · 꺼지는 중) 또는 confirm · beforeSpawn 이 던진 오류
   function run(args, opts = {}) {
     return new Promise((resolve, reject) => {
       const lane = lanes[opts.lane || 'read'];

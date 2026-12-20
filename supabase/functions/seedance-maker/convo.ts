@@ -8,7 +8,8 @@
 //                        → { items: [{ id, session, browser, tab, ctx, startedAt, updatedAt, turns, data }], next }
 //
 // 지키는 것
-//   · 사람 이름을 받지 않는다. browser 는 브라우저마다 메이커가 만든 무작위 번호 (같은 사람의 대화끼리 묶는 데만 쓴다)
+//   · 사람 이름은 메이커에게서 받지 않는다 — 사람별 계정의 통행증에서 서버가 읽은 사람 번호만 남긴다 (2026-12-18). 내보내기·요약에는 그 사람의 이름이 붙는다
+//     browser 는 브라우저마다 메이커가 만든 무작위 번호 (계정이 없는 기록을 묶는 데 쓴다)
 //   · 비밀번호·키·통행증처럼 보이는 글자는 서버에서도 한 번 더 지운다 (메이커가 먼저 지우고 보낸다)
 //   · 사진·노래 파일은 받지 않는다 — 이름·크기·종류만. data: 주소(사진 데이터)는 글에서 지운다
 //   · 지우지 않는다 (보관 기간 없음 — 사용자 결정). 대신 하루 상한을 둔다 (통행증이 새어 쓰레기가 쌓이지 않게):
@@ -44,7 +45,7 @@ const byteLength = (text: string) => utf8.encode(text).length;   // 크기 상�
 const longValue = (m: string) => (/\d/.test(m) && /[A-Za-z]/.test(m) ? '[긴 값 뺌]' : m);
 const SECRET_RES: [RegExp, string | ((m: string) => string)][] = [
   [/data:[\w.+-]+\/[\w.+-]+;base64,[A-Za-z0-9+/=\s]{16,}/g, '[파일 데이터 뺌]'],
-  [/mk1\.\d{10,16}\.[0-9a-f]{16,}/gi, '[통행증 뺌]'],
+  [/mk[12]\.[\d.]{10,45}\.[0-9a-f]{16,}/gi, '[통행증 뺌]'],
   [/\bBearer\s+[^\s"']{8,}/gi, 'Bearer [뺌]'],
   [/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}/g, '[키 뺌]'],
   [/\bAIza[0-9A-Za-z_-]{20,}/g, '[키 뺌]'],
@@ -154,13 +155,42 @@ export function parseExportQuery(url: URL) {
   };
   const limit = Math.min(EXPORT_MAX, Math.max(1, Math.floor(num(q.get('limit')) || EXPORT_DEFAULT)));
   const before = Math.floor(num(q.get('before')) || 0);
-  return { tab: CONVO_TABS.includes(tab) ? tab : '', from: day(q.get('from')), to: day(q.get('to')), limit, before: before > 0 && before <= Number.MAX_SAFE_INTEGER ? before : 0 };
+  const user = Math.floor(num(q.get('user')) || 0);
+  const browser = q.get('browser') || '';
+  return {
+    tab: CONVO_TABS.includes(tab) ? tab : '', from: day(q.get('from')), to: day(q.get('to')), limit, before: before > 0 && before <= Number.MAX_SAFE_INTEGER ? before : 0,
+    user: user > 0 && user <= Number.MAX_SAFE_INTEGER ? user : 0,   // 사람 번호로 거르기
+    browser: ID_RE.test(browser) ? browser : '',                     // 로그인 계정이 없는 기록은 브라우저 번호로 거른다
+  };
+}
+
+/* 요약 줄을 사람별로 묶는다. 사람 = 계정 번호, 계정이 없으면 브라우저 번호. 가장 최근에 쓴 사람이 먼저 */
+export function summarize(rows: any[], made: any[]) {
+  const keyOf = (userId: unknown, browser: unknown) => (userId == null ? `b:${browser}` : `u:${userId}`);
+  const people = new Map<string, any>();
+  for (const r of rows || []) {
+    const key = keyOf(r.user_id, r.browser);
+    if (!people.has(key)) people.set(key, { userId: r.user_id == null ? null : Number(r.user_id), name: String(r.user_name || ''), browser: String(r.browser || ''), convos: 0, turns: 0, last: 0, tabs: [] });
+    const p = people.get(key);
+    const last = r.last ? new Date(r.last).getTime() : 0;
+    p.tabs.push({ tab: String(r.tab), convos: Number(r.convos) || 0, turns: Number(r.turns) || 0, last, made: {} as Record<string, number> });
+    p.convos += Number(r.convos) || 0; p.turns += Number(r.turns) || 0; p.last = Math.max(p.last, last);
+  }
+  for (const m of made || []) {
+    const p = people.get(keyOf(m.made_user, m.browser));
+    const t = p && p.tabs.find((x: any) => x.tab === String(m.tab));
+    if (t && m.type) t.made[String(m.type)] = (t.made[String(m.type)] || 0) + (Number(m.n) || 0);
+  }
+  const list = Array.from(people.values());
+  list.forEach((p) => p.tabs.sort((a: any, b: any) => b.last - a.last));
+  return list.sort((a, b) => b.last - a.last);
 }
 
 type Deps = {
   db: () => any;
   json: (req: Request, status: number, body: unknown, extra?: Record<string, string>) => Response;
   tokenValid: (token: string | null) => Promise<boolean>;
+  userOf?: (token: string | null) => Promise<{ id: number } | null>;   // 사람별 계정의 통행증이면 그 사람 (공용 비밀번호면 null)
   env: (name: string) => string;
   sha256: (text: string) => Promise<Uint8Array>;
   sameBytes: (a: Uint8Array, b: Uint8Array) => boolean;
@@ -168,6 +198,8 @@ type Deps = {
 };
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
+const SUMMARY_DEFAULT_DAYS = 30;
+const noColumn = (e: unknown) => !!e && typeof e === 'object' && (e as any).code === '42703';   // 새 칸(user_id)이 아직 없다 — 마이그레이션 전
 const bearerOf = (req: Request) => (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
 
 export function makeConvo(deps: Deps) {
@@ -194,13 +226,30 @@ export function makeConvo(deps: Deps) {
     if (fresh && (today >= CONVO_DAILY_NEW || mine >= CONVO_DAILY_NEW_PER_BROWSER)) return json(req, 429, { error: { message: '오늘 기록이 너무 많아요.' } });
     // 다른 브라우저가 남의 기록 번호로 덮어쓰지 못하게: 같은 브라우저일 때만 바꾼다
     // data 는 ::text::jsonb 로 — ::jsonb 로 바로 받으면 postgres.js 가 글자를 JSON 으로 한 번 더 감싸 「글자 한 덩어리」로 저장된다 (2026-12-09 실제 기록에서 발견)
-    await sql`
-      insert into maker.convo_logs (session_id, browser_id, tab, ctx, started_at, turns, data, bytes)
-      values (${row.session}, ${row.browser}, ${row.tab}, ${row.ctx}, ${row.startedAt}, ${row.turns}, ${data}::text::jsonb, ${size})
-      on conflict (session_id) do update
-        set tab = excluded.tab, ctx = excluded.ctx, turns = excluded.turns, data = excluded.data,
-            bytes = excluded.bytes, updated_at = now()
-        where maker.convo_logs.browser_id = excluded.browser_id`;
+    // 누가: 사람별 계정으로 로그인했으면 그 사람 번호. 알아내지 못해도 기록은 남긴다
+    let uid: number | null = null;
+    try { const user = deps.userOf ? await deps.userOf(bearerOf(req)) : null; uid = user ? Number(user.id) || null : null; } catch { uid = null; }
+    try {
+      // 한 번 적힌 사람은 지우지 않는다 (같은 대화를 공용 비밀번호로 이어 써도 남는다)
+      await sql`
+        insert into maker.convo_logs (session_id, browser_id, tab, ctx, started_at, turns, data, bytes, user_id)
+        values (${row.session}, ${row.browser}, ${row.tab}, ${row.ctx}, ${row.startedAt}, ${row.turns}, ${data}::text::jsonb, ${size}, ${uid}::bigint)
+        on conflict (session_id) do update
+          set tab = excluded.tab, ctx = excluded.ctx, turns = excluded.turns, data = excluded.data,
+              bytes = excluded.bytes, updated_at = now(), user_id = coalesce(excluded.user_id, maker.convo_logs.user_id)
+          where maker.convo_logs.browser_id = excluded.browser_id`;
+    } catch (e) {
+      // 23503: 사람을 확인한 직후에 그 사람이 지워졌다 — 드물지만 기록을 잃지 않게 사람 없이 남긴다
+      if (!noColumn(e) && !(e && typeof e === 'object' && (e as any).code === '23503')) throw e;
+      // 새 칸이 아직 없으면 예전처럼 사람 없이 남긴다 — 기록을 잃지 않는다
+      await sql`
+        insert into maker.convo_logs (session_id, browser_id, tab, ctx, started_at, turns, data, bytes)
+        values (${row.session}, ${row.browser}, ${row.tab}, ${row.ctx}, ${row.startedAt}, ${row.turns}, ${data}::text::jsonb, ${size})
+        on conflict (session_id) do update
+          set tab = excluded.tab, ctx = excluded.ctx, turns = excluded.turns, data = excluded.data,
+              bytes = excluded.bytes, updated_at = now()
+          where maker.convo_logs.browser_id = excluded.browser_id`;
+    }
     return json(req, 200, { ok: true }, NO_STORE);
   }
 
@@ -238,15 +287,24 @@ export function makeConvo(deps: Deps) {
     const q = parseExportQuery(url);
     const sql = db();
     // 날짜는 한국 시간으로 자른다 (to 는 그날 끝까지)
-    const rows = await sql`
-      select id, session_id, browser_id, tab, ctx, started_at, updated_at, turns, bytes, data
-      from maker.convo_logs
-      where (${q.tab} = '' or tab = ${q.tab})
-        and (${q.from} = '' or started_at >= (${q.from || '1970-01-01'}::date)::timestamp at time zone 'Asia/Seoul')
-        and (${q.to} = '' or started_at < ((${q.to || '1970-01-01'}::date + 1)::timestamp at time zone 'Asia/Seoul'))
-        and (${q.before}::bigint = 0 or id < ${q.before}::bigint)
-      order by id desc
-      limit ${q.limit + 1}`;
+    let rows;
+    try {
+      rows = await sql`
+        select l.id, l.session_id, l.browser_id, l.tab, l.ctx, l.started_at, l.updated_at, l.turns, l.bytes, l.data,
+               l.user_id, coalesce(nullif(u.name, ''), u.login, '') as user_name
+        from maker.convo_logs l left join maker.users u on u.id = l.user_id
+        where (${q.tab} = '' or l.tab = ${q.tab})
+          and (${q.from} = '' or l.started_at >= (${q.from || '1970-01-01'}::date)::timestamp at time zone 'Asia/Seoul')
+          and (${q.to} = '' or l.started_at < ((${q.to || '1970-01-01'}::date + 1)::timestamp at time zone 'Asia/Seoul'))
+          and (${q.user}::bigint = 0 or l.user_id = ${q.user}::bigint)
+          and (${q.browser} = '' or (l.user_id is null and l.browser_id = ${q.browser}))
+          and (${q.before}::bigint = 0 or l.id < ${q.before}::bigint)
+        order by l.id desc
+        limit ${q.limit + 1}`;
+    } catch (e) {
+      if (noColumn(e)) return json(req, 503, { error: { message: '데이터베이스에 새 칸(user_id)이 아직 없어요. 마이그레이션을 먼저 적용해 주세요.' } }, NO_STORE);
+      throw e;
+    }
     // 한 번에 너무 크게 보내지 않는다 — 크기 합이 넘으면 거기서 끊고 「다음」으로 이어 받는다
     let kept = 0, total = 0;
     for (const r of rows.slice(0, q.limit)) {
@@ -257,16 +315,52 @@ export function makeConvo(deps: Deps) {
     const more = rows.length > kept;
     const items = rows.slice(0, kept).map((r: any) => ({
       id: Number(r.id), session: r.session_id, browser: r.browser_id, tab: r.tab, ctx: r.ctx,
+      userId: r.user_id == null ? null : Number(r.user_id), userName: String(r.user_name || ''),
       startedAt: new Date(r.started_at).getTime(), updatedAt: new Date(r.updated_at).getTime(),
       turns: r.turns, data: typeof r.data === 'string' ? JSON.parse(r.data) : r.data,
     }));
     return json(req, 200, { items, next: more ? items[items.length - 1].id : null }, NO_STORE);
   }
 
+  /* 누가 어느 탭에서 무엇을 했나 — 사람(계정이 없으면 브라우저) × 탭마다 대화 수 · 말 수 · 만든 것의 종류별 수 */
+  async function summary(req: Request, url: URL) {
+    const denied = await admin(req);
+    if (denied) return denied;
+    const q = parseExportQuery(url);
+    // 날짜를 안 적으면 최근 30일만 — 만든 것 세기는 기록의 data 를 풀어 읽어서, 전체 기간을 매번 읽지 않는다
+    if (!q.from && !q.to) q.from = new Date(Date.now() + 9 * 3600_000 - SUMMARY_DEFAULT_DAYS * 86400_000).toISOString().slice(0, 10);
+    const sql = db();
+    let rows, made;
+    try {
+      rows = await sql`
+        select l.user_id, coalesce(nullif(u.name, ''), u.login, '') as user_name,
+               case when l.user_id is null then l.browser_id else '' end as browser, l.tab,
+               count(*)::int as convos, coalesce(sum(l.turns), 0)::int as turns, max(l.updated_at) as last
+        from maker.convo_logs l left join maker.users u on u.id = l.user_id
+        where (${q.from} = '' or l.started_at >= (${q.from || '1970-01-01'}::date)::timestamp at time zone 'Asia/Seoul')
+          and (${q.to} = '' or l.started_at < ((${q.to || '1970-01-01'}::date + 1)::timestamp at time zone 'Asia/Seoul'))
+        group by 1, 2, 3, 4`;
+      made = await sql`
+        select l.user_id as made_user, case when l.user_id is null then l.browser_id else '' end as browser, l.tab,
+               e->>'type' as type, count(*)::int as n
+        from maker.convo_logs l
+        cross join lateral jsonb_array_elements(case when jsonb_typeof(l.data->'events') = 'array' then l.data->'events' else '[]'::jsonb end) e
+        where (${q.from} = '' or l.started_at >= (${q.from || '1970-01-01'}::date)::timestamp at time zone 'Asia/Seoul')
+          and (${q.to} = '' or l.started_at < ((${q.to || '1970-01-01'}::date + 1)::timestamp at time zone 'Asia/Seoul'))
+        group by 1, 2, 3, 4`;
+    } catch (e) {
+      if (noColumn(e)) return json(req, 503, { error: { message: '데이터베이스에 새 칸(user_id)이 아직 없어요. 마이그레이션을 먼저 적용해 주세요.' } }, NO_STORE);
+      throw e;
+    }
+    return json(req, 200, { people: summarize(rows, made), from: q.from, to: q.to }, NO_STORE);
+  }
+
   return {
+    admin,   // 마스터의 첫 로그인(users.ts)도 같은 확인 · 같은 잠금을 쓴다
     async route(req: Request, rest: string, url: URL): Promise<Response> {
       if (rest === 'log' && req.method === 'POST') return save(req);
       if (rest === 'export' && req.method === 'GET') return exportLogs(req, url);
+      if (rest === 'summary' && req.method === 'GET') return summary(req, url);
       return json(req, 404, { error: { message: '허용되지 않은 기록 경로입니다.' } });
     },
   };

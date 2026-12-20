@@ -4,14 +4,15 @@
 import { createHash } from 'node:crypto';
 
 import { ImageFetchError } from './fetch-image.mjs';
-import { MAX_IMAGE_BYTES, saveImages } from './images.mjs';
+import { saveImages } from './images.mjs';
 import { badInput, fail, INPUT, photoCountText } from './messages.mjs';
-import { asText, costPlaceholders, parseRows, readCost, readJob, runCreate, safeUrl, UUID, withMine } from './routes-video.mjs';
+import { acrossAccounts, asText, costPlaceholders, LIST_MAX, MAX_GEN_BODY, parseRows, readCost, readJob, runCreate, safeUrl, UUID, withHistory } from './routes-video.mjs';
 
+const BOARDS_SHOWN = 300;   // 콘티 목록은 한 번에 다 그린다 → 최근 300개까지만
 const BOARD_MODEL = 'gpt_image_2_6';   // GPT Image 2 — 콘티 그림
 const BOARD_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4'];
-const BOARD_REFS = 4;                  // 콘티에 붙이는 참조 사진 (인물 · 제품)
-const MAX_BOARD_BODY = Math.ceil((BOARD_REFS * MAX_IMAGE_BYTES * 4) / 3) + 256 * 1024;
+const BOARD_REFS = 16;                 // 콘티에 붙이는 참조 사진 (GPT Image 2.6 공식 한도 16장)
+const MAX_BOARD_BODY = MAX_GEN_BODY;   // 이보다 큰 첨부는 먼저 올린다 (/upload)
 const MAX_DOWNLOADS = 2;               // 콘티 그림을 한 번에 받는 수
 
 export function toBoard(job) {
@@ -23,13 +24,19 @@ export function toBoard(job) {
   };
 }
 
-const boardCostArgs = (aspect, refs) => ['generate', 'cost', BOARD_MODEL, '--prompt=cost', `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k', ...costPlaceholders(refs)];
+const BOARD_QUALITIES = ['low', 'medium', 'high', 'xhigh', 'max'];   // GPT Image 2.6 의 단계 그대로. 안 보내면 high
+const qualityOf = (value) => {
+  const quality = value === undefined || value === null || value === '' ? 'high' : value;
+  if (!BOARD_QUALITIES.includes(quality)) throw badInput(400, INPUT.bad_value);
+  return quality;
+};
+const boardCostArgs = (aspect, refs, quality) => ['generate', 'cost', BOARD_MODEL, '--prompt=cost', `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k', ...costPlaceholders(refs)];
 const refCount = (value) => Math.min(BOARD_REFS, Math.max(0, Math.round(Number(value) || 0)));
 
 async function boardCost(ctx, call) {
   const aspect = String(call.query.get('aspect_ratio') || '');
   if (!BOARD_RATIOS.includes(aspect)) throw badInput(400, INPUT.bad_value);
-  return { body: { credits: await readCost(ctx, boardCostArgs(aspect, refCount(call.query.get('images')))) } };
+  return { body: { credits: await readCost(ctx, boardCostArgs(aspect, refCount(call.query.get('images')), qualityOf(call.query.get('quality')))) } };
 }
 
 function boardCounters(ctx) {
@@ -87,17 +94,23 @@ function adopt(ctx, rows) {
     const [claim] = list.splice(i, 1);
     claim.adopted = true;   // 요청 하나에 줄 하나 — 뒤에 「결과 모름」이 또 와도 다시 기다리지 않는다
     if (!ctx.state.remember(id, 'board', claim.tag, ctx.jobTag)) ctx.log.error('job id not saved', { job: id });
+    ctx.usage.finish(claim.usage, 'made', id);   // 누가 만들었는지도 잇는다 — 그 사람의 목록에 나오게
     ctx.log.info('board adopted', { job: id });
   }
 }
 
 async function boardList(ctx, call) {
+  const out = await acrossAccounts(ctx, call, ['board'], (one) => boardsOf(one, call));
+  return { ...out, body: { ...out.body, items: out.body.items.slice(0, BOARDS_SHOWN) } };
+}
+
+async function boardsOf(ctx, call) {
   // 만든 콘티도 알아볼 것도 없으면 묻지도 않는다 (번호 없이 끝난 콘티뿐이면 등록된 수가 0 이어도 물어야 한다)
   if (!ctx.state.count('board') && !claimList(ctx).length) return { body: { items: [], ...boardCounters(ctx) } };
-  const rows = await ctx.reader.read('list:board', ['generate', 'list', '--image', '--size', '60'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
+  const rows = await ctx.reader.read(call.user ? `list:board:${LIST_MAX}` : 'list:board', ['generate', 'list', '--image', '--size', call.user ? String(LIST_MAX) : '60'], { ttlMs: ctx.config.timing.listTtlMs, parse: parseRows });
   adopt(ctx, rows);
   const mine = rows.filter((x) => ctx.state.has(String(x.id), 'board') && String(x.job_type || '') === BOARD_MODEL);
-  return { body: { items: mine.map((job) => withMine(ctx, call, toBoard(job))), ...boardCounters(ctx) } };
+  return { body: { items: withHistory(ctx, call, 'board', rows, mine, toBoard), ...boardCounters(ctx) } };
 }
 
 function boardRoom(ctx) {
@@ -106,22 +119,23 @@ function boardRoom(ctx) {
   if (used >= limit) throw fail('limit_board', { limit, used });
 }
 
-async function prepareBoard(ctx, b) {
+async function prepareBoard(ctx, b, job) {
   const prompt = asText(b.prompt || '', INPUT.board_prompt_empty).trim();   // 글로 바꿀 수 없는 값은 그 칸의 400 (500 이 아니다)
   if (!prompt) throw badInput(400, INPUT.board_prompt_empty);
-  if (prompt.length > 12000) throw badInput(413, INPUT.board_prompt_long);
+  if (prompt.length > 32000) throw badInput(413, INPUT.board_prompt_long);   // GPT Image 공식 한계 (프롬프트 32,000자)
   if (/^-/.test(prompt)) throw badInput(400, INPUT.prompt_dash);
   if (prompt.includes('\u0000')) throw badInput(400, INPUT.prompt_chars);
   const aspect = asText(b.aspect_ratio || '16:9', INPUT.ratio);
   if (!BOARD_RATIOS.includes(aspect)) throw badInput(400, INPUT.ratio);
+  const quality = qualityOf(b.quality);
   if (Array.isArray(b.images) && b.images.length > BOARD_REFS) throw badInput(400, photoCountText(BOARD_REFS));
-  const saved = saveImages(b.images, { max: BOARD_REFS });
-  const args = ['generate', 'create', BOARD_MODEL, `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k'];
+  const saved = saveImages(b.images, { max: BOARD_REFS, take: (id, kind) => ctx.uploads.use(id, kind, job.who) });
+  const args = ['generate', 'create', BOARD_MODEL, `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k'];
   saved.paths.forEach((file) => args.push(`--image-references=${file}`));
   return {
     args, saved, seconds: 0,
-    costArgs: boardCostArgs(aspect, saved.paths.length),
-    audit: { model: BOARD_MODEL, seconds: 0, resolution: '2k', draft: false, fromDraft: false, refs: saved.paths.length },
+    costArgs: boardCostArgs(aspect, saved.paths.length, quality),
+    audit: { model: BOARD_MODEL, seconds: 0, resolution: '2k', quality, draft: false, fromDraft: false, refs: saved.paths.length },
     claim: { hash: promptHash(prompt) },   // 결과를 모르게 되면 이것으로 나중에 알아본다
   };
 }
@@ -140,6 +154,7 @@ async function boardImage(ctx, call) {
   if (!ctx.state.has(id, 'board')) throw fail('board_not_ours');
   const owner = ctx.ownerCtx(id);   // 그 콘티를 만든 계정 (null = 그 계정이 지금 서버에 없다)
   if (!owner) throw fail('account_missing');
+  if (!call.canUse(owner.slot)) throw fail('job_not_yours');
   // 계정이 하나면 그 계정의 문은 이미 지났다. 여럿이면 경로의 문은 모두에 걸린 문제만 봤다 → 만든 계정의 문을 여기서 본다
   // (고른 계정의 로그인이 풀려도 다른 계정이 만든 콘티 그림은 받는다)
   const blocked = owner === ctx && !ctx.accounts.multi() ? null : owner.login.gate('read');
