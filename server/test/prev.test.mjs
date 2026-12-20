@@ -409,7 +409,7 @@ describe('앞 편 영상 이어 받기 (POST /generate 의 prev · /cost?videos 
     for (let i = 0; i < 3; i += 1) {
       const health = await server.request('GET', '/health', { token: null });
       assert.equal(health.status, 200, health.text);
-      assert.deepEqual(health.json.features, [...BASE_FEATURES, 'prev-ref', 'voice', 'voice-samples']);   // voice = 목소리 바꾸기도 같은 프로그램을 쓴다
+      assert.deepEqual(health.json.features, [...BASE_FEATURES, 'prev-ref', 'voice', 'voice-samples', 'edit-render']);   // voice · edit-render = 목소리 바꾸기 · 완성본 굽기도 같은 프로그램을 쓴다
     }
     assert.deepEqual(world.probes, ['ffmpeg'], '켤 때 한 번만');
   });

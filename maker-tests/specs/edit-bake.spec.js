@@ -1,0 +1,135 @@
+import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { blockNetwork, collectErrors, openMaker, MAKER_FILE } from './helpers.js';
+
+/* 🎬 완성본 굽기 — 「✂ 편집」 탭의 문서를 팀 영상 서버(/edit/*)가 영상 한 편으로 굽는다.
+   문서 보내기 → 서버가 말한 재료만 올리기 → 굽기 → 진행 → 받기. 진짜 서버는 부르지 않는다 (가짜 응답) */
+const SRV = 'https://video-server-production-48af057e.up.railway.app';
+const PROXY = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
+const WEB = 'http://localhost:5500/seedance-master-builder.html';
+const TOKEN = 'mk1.9999999999999.' + 'c'.repeat(64);
+const JOB = 'ab'.repeat(12);
+const dataUrl = (type, text) => `data:${type};base64,${Buffer.from(text).toString('base64')}`;
+const DOC = {
+  format: 'maker-edit', version: 1, title: '굽기 시험: 1/2', width: 1280, height: 720, fps: 24, seq: 5,
+  assets: {
+    v1: { kind: 'video', name: '영상 하나', src: dataUrl('video/mp4', 'VIDEO-BYTES-1'), duration: 5, hasAudio: true },
+    s1: { kind: 'audio', name: '소리 하나', src: dataUrl('audio/mpeg', 'SOUND-BYTES-1'), duration: 5, hasAudio: true },
+    s2: { kind: 'audio', name: '안 들리는 소리', src: dataUrl('audio/mpeg', 'SILENT'), duration: 5, hasAudio: true },
+  },
+  tracks: [
+    { id: 't-cap', kind: 'caption', name: '자막', volume: 1, style: { font: 'KoPub Batang' }, clips: [{ id: 'c1', start: 0, dur: 2, text: '자막', x: 0.5, y: 0.88 }] },
+    { id: 't-v', kind: 'video', name: '영상', volume: 1, clips: [{ id: 'k1', asset: 'v1', start: 0, in: 0, dur: 5, volume: 0, x: 0.5, y: 0.5, scale: 1 }] },
+    { id: 't-a', kind: 'audio', name: '소리', volume: 1, clips: [{ id: 'k2', asset: 's1', start: 0, in: 0, dur: 5, volume: 1 }] },
+    { id: 't-b', kind: 'audio', name: '끈 소리', volume: 0, clips: [{ id: 'k3', asset: 's2', start: 0, in: 0, dur: 5, volume: 1 }] },
+  ],
+};
+
+async function fakeServer(page, opts = {}) {
+  const st = { calls: [], begun: null, uploads: [], polls: 0, cancels: 0, features: opts.features || ['video', 'board', 'edit-render'], states: opts.states || [{ state: 'queued', ahead: 1 }, { state: 'rendering', percent: 40 }, { state: 'done', percent: 100, bytes: 9 }] };
+  await page.route(`${SRV}/**`, async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const h = req.headers();
+    st.calls.push(`${req.method()} ${url.pathname}`);
+    const ok = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    const good = h['x-helper-token'] === TOKEN;
+    if (url.pathname === '/health') return ok({ ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: st.features, cli: true, ready: true, notice: '', problems: [], paired: good, auth: good ? 'ok' : 'none', serverTime: Date.now() });
+    if (!good) return ok({ error: '다시 로그인해 주세요.', code: 'pass_expired' }, 401);
+    if (url.pathname === '/account') return ok({ signedIn: true, plan: 'team', credits: 100, account: 'me***@gmail.com', locked: true, lockedAccount: 'me***@gmail.com', accountOk: true, activeAccount: 'main', accountCount: 1 });
+    if (url.pathname === '/list') return ok({ items: [], usedToday: 0, dailyLimit: 30 });
+    if (url.pathname === '/storyboard/list') return ok({ items: [], usedToday: 0, dailyLimit: 40 });
+    if (url.pathname === '/edit/begin') {
+      st.begun = JSON.parse(req.postData() || '{}');
+      return ok({ id: JOB, seconds: 5, width: 1280, height: 720, need: [{ n: 0, asset: 's1', name: '소리 하나', kind: 'audio' }, { n: 1, asset: 'v1', name: '영상 하나', kind: 'video' }], fonts: [{ from: 'KoPub Batang', to: 'NanumMyeongjo' }], maxBytes: 600 * 1048576 });
+    }
+    if (url.pathname === '/edit/asset') { st.uploads.push({ id: url.searchParams.get('id'), n: url.searchParams.get('n'), type: h['content-type'], body: (req.postDataBuffer() || Buffer.alloc(0)).toString('utf8') }); return ok({ left: 2 - st.uploads.length }); }
+    if (url.pathname === '/edit/start') return ok({ state: 'queued' });
+    if (url.pathname === '/edit/status') { const s = st.states[Math.min(st.polls, st.states.length - 1)]; st.polls += 1; return ok({ percent: 0, ahead: 0, bytes: 0, error: '', seconds: 5, ...s }); }
+    if (url.pathname === '/edit/file') return route.fulfill({ status: 200, contentType: 'video/mp4', body: Buffer.from('BAKED-MP4') });
+    if (url.pathname === '/edit/cancel') { st.cancels += 1; return ok({ state: 'gone' }); }
+    return ok({ error: '없는 경로입니다.', code: 'not_found' }, 404);
+  });
+  return st;
+}
+
+async function setup(page, opts = {}) {
+  await blockNetwork(page);
+  const st = await fakeServer(page, opts);
+  await page.route('http://127.0.0.1:8766/**', route => route.abort());
+  const html = readFileSync(MAKER_FILE, 'utf8');
+  await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
+  await page.addInitScript(() => { window.SeedanceHelperGateTest = true; window.SeedanceTestPollMs = 300; window.SeedanceTestLocalAccess = () => 'prompt'; });
+  await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: TOKEN, expiresAt: Date.now() + 3600000, gemini: true }) }));
+  await page.goto(WEB);
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
+  await page.click('#gateGo');
+  await expect(page.locator('#keyGate')).toBeHidden();
+  await page.click('#aiTabEdit');
+  await page.evaluate(doc => MakerEdit.load(doc), DOC);
+  await expect(page.locator('#edMeta')).toContainText('자막 1개');
+  return st;
+}
+
+test('완성본 굽기: 문서(재료 주소는 빼고) → 서버가 말한 재료만 올리기 → 굽기 → 내려받기', async ({ page }) => {
+  const errors = collectErrors(page);
+  const st = await setup(page);
+  const download = page.waitForEvent('download');
+  await page.click('#edBakeBtn');
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('굽기 시험 1 2.mp4');
+  expect(readFileSync(await file.path(), 'utf8')).toBe('BAKED-MP4');
+  await expect(page.locator('#edStatus')).toContainText('완성본을 구웠습니다');
+  await expect(page.locator('#edStatus')).toContainText('KoPub Batang → NanumMyeongjo');
+  await expect(page.locator('#edBakeLink')).toBeVisible();
+  await expect(page.locator('#edBakeBtn')).toHaveText('🎬 완성본 굽기');
+  /* 서버로 간 것 */
+  expect(st.begun.format).toBe('maker-edit');
+  expect(st.begun.tracks.length).toBe(4);
+  expect(Object.values(st.begun.assets).every(a => a.src === undefined), '재료 주소(내 PC 경로)는 보내지 않는다').toBe(true);
+  expect(JSON.stringify(st.begun)).not.toContain('base64');
+  expect(st.uploads).toEqual([
+    { id: JOB, n: '0', type: 'application/octet-stream', body: 'SOUND-BYTES-1' },
+    { id: JOB, n: '1', type: 'application/octet-stream', body: 'VIDEO-BYTES-1' }]);
+  const order = st.calls.filter(c => c.includes('/edit/'));
+  expect(order.slice(0, 4)).toEqual(['POST /edit/begin', 'POST /edit/asset', 'POST /edit/asset', 'POST /edit/start']);
+  expect(order[order.length - 1]).toBe('GET /edit/file');
+  expect(st.cancels).toBe(0);
+  /* 굽기는 편집 문서를 바꾸지 않는다 */
+  expect(await page.evaluate(() => MakerEdit.history().length)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('굽다가 실패하면 서버가 말한 까닭을 보여 주고, 서버에 남은 것을 치운다', async ({ page }) => {
+  const st = await setup(page, { states: [{ state: 'rendering', percent: 10 }, { state: 'failed', error: '완성본을 굽지 못했어요. 재료 파일이 온전한지 확인하고 다시 눌러 주세요.' }] });
+  await page.click('#edBakeBtn');
+  await expect(page.locator('#edStatus')).toContainText('재료 파일이 온전한지');
+  await expect(page.locator('#edStatus')).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('#edBakeLink')).toBeHidden();
+  await expect.poll(() => st.cancels).toBe(1);
+  await expect(page.locator('#edBakeBtn')).toHaveText('🎬 완성본 굽기');
+});
+
+test('굽는 중에 단추를 다시 누르면 멈추고 서버에도 알린다', async ({ page }) => {
+  const st = await setup(page, { states: [{ state: 'rendering', percent: 5 }] });
+  await page.click('#edBakeBtn');
+  await expect(page.locator('#edStatus')).toContainText('굽는 중 5%');
+  await expect(page.locator('#edBakeBtn')).toHaveText('■ 굽기 멈추기');
+  await page.click('#edBakeBtn');
+  await expect(page.locator('#edStatus')).toContainText('굽기를 멈췄습니다');
+  await expect(page.locator('#edBakeBtn')).toHaveText('🎬 완성본 굽기');
+  expect(st.cancels).toBe(1);
+  expect(st.calls).not.toContain('GET /edit/file');
+});
+
+test('서버가 아직 굽기를 모르면 올리지 않고 알려 준다 · 파일로 연 메이커에서는 굽지 않는다', async ({ page }) => {
+  const st = await setup(page, { features: ['video', 'board'] });
+  await page.click('#edBakeBtn');
+  await expect(page.locator('#edStatus')).toContainText('아직 완성본 굽기를 지원하지 않습니다');
+  expect(st.calls.some(c => c.includes('/edit/'))).toBe(false);
+  /* 파일로 연 메이커 */
+  await openMaker(page);
+  expect(await page.evaluate(doc => { MakerEdit.load(doc); return MakerEdit.bake(); }, DOC)).toBe(false);
+  await expect(page.locator('#edStatus')).toContainText('웹 주소로 연 메이커');
+});

@@ -16,7 +16,7 @@ test('업그레이드 탭이 불러오는 중 오류를 내면 그 탭만 빠진
   await blockNetwork(page);
   await page.goto(url);
   await expectMakerAlive(page);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'board', 'music', 'results']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'board', 'music', 'results', 'edit']);
   await expect(page.locator('#aiPanelUpgrade')).toBeHidden();
   await expect(page.locator('#aiStatus')).toContainText('「영상으로 시작」 탭을 불러오지 못했습니다');
   await passGate(page);
@@ -30,7 +30,7 @@ test('자유대화 탭에 문법 오류가 있어도 나머지는 동작한다',
   await blockNetwork(page);
   await page.goto(url);
   await expectMakerAlive(page);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['board', 'music', 'upgrade', 'results']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['board', 'music', 'upgrade', 'results', 'edit']);
   await expect(page.locator('#aiStatus')).toContainText('「글로 시작」 탭을 불러오지 못했습니다');
   await passGate(page);
   /* 시즌2에서 「자유대화로 기획」 바로가기는 화면에 내지 않지만(AI 탭과 중복) 처리기는 남아 있다 — 대화 탭이 없어도 오류를 내지 않는지 그대로 본다 */
@@ -45,7 +45,7 @@ test('콘티 탭이 불러오는 중 오류를 내도 음악 탭은 제자리에
   await blockNetwork(page);
   await page.goto(url);
   await expectMakerAlive(page);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'music', 'upgrade', 'results']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'music', 'upgrade', 'results', 'edit']);
   await expect(page.locator('#aiStatus')).toContainText('「그림으로 시작」 탭을 불러오지 못했습니다');
   await passGate(page);
   await page.click('#aiTabMusic');
@@ -59,7 +59,7 @@ test('음악 탭이 불러오는 중 오류를 내면 그 탭만 빠진다', asy
   await blockNetwork(page);
   await page.goto(url);
   await expectMakerAlive(page);
-  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'board', 'upgrade', 'results']);
+  expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'board', 'upgrade', 'results', 'edit']);
   await expect(page.locator('#aiPanelMusic')).toBeHidden();
   await expect(page.locator('#aiStatus')).toContainText('「음악으로 시작」 탭을 불러오지 못했습니다');
   await passGate(page);
