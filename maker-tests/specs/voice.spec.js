@@ -62,6 +62,26 @@ async function fakeServer(page, opts = {}) {
   return st;
 }
 
+// DeepSeek 답 모양 (JSON 모드 — content 에 JSON 글)
+const aiReply = data => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(data) }, finish_reason: 'stop' }] }) });
+// OFFICE 의 대사 7줄(0~6번)에 맞춘 AI 기획 — 가이드 목록 낱말만, 줄마다 연기 지시 셋 이상
+const PLAN = {
+  scene: 'A bright open-plan office in daytime, soft keyboard clicks and faint air conditioning hum in the distance at very low volume, voices close and clear with subtle reverb',
+  speakers: [
+    { name: '组长', age: 'middle-aged', gender: 'male', register: 'deep, low-pitched', texture: 'resonant', trait: 'crisp articulation', emotion: 'confident and mocking at first, then shaken, then delighted', pace: 'slightly brisk', why: '자신만만하다가 무너지는 팀장이라 낮고 울리는 목소리가 어울려요.' },
+    { name: '女职员', age: 'young adult', gender: 'female', register: 'mid-to-high pitched', texture: 'light', trait: 'breathy', emotion: 'relaxed and knowing with quiet amusement, then playful and teasing', pace: 'unhurried, natural pauses', why: '여유 있게 한 수 앞서는 직원이라 가볍고 숨이 섞인 목소리가 어울려요.' },
+  ],
+  lines: [
+    { i: 0, delivery: 'mocking, slightly brisk, a soft scoff before speaking, stress on the repeated 미신', ko: '비웃듯 빠르게' },
+    { i: 1, delivery: 'quietly concerned, unhurried, gentle downward intonation', ko: '조용히 걱정하며' },
+    { i: 2, delivery: 'smug, slightly brisk, emphasis on 도장, ending low and flat', ko: '자신만만하게' },
+    { i: 3, delivery: 'shaken, hurried, pitch jumps up in surprise', ko: '깜짝 놀라' },
+    { i: 4, delivery: 'quietly confident, unhurried, with a subtle smile', ko: '여유 있게' },
+    { i: 5, delivery: 'delighted, slightly brisk, rising intonation on the question', ko: '기뻐 들떠' },
+    { i: 6, delivery: 'teasing, slow, whispering, a tiny pause after 운은', ko: '속삭이듯 장난스럽게' },
+  ],
+};
+
 async function setup(page, opts = {}) {
   await blockNetwork(page);
   const st = await fakeServer(page, opts);
@@ -70,6 +90,14 @@ async function setup(page, opts = {}) {
   await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
   await page.addInitScript(() => { window.SeedanceHelperGateTest = true; window.SeedanceTestPollMs = 300; window.SeedanceTestLocalAccess = () => 'prompt'; });
   await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: TOKEN, expiresAt: Date.now() + 3600000, gemini: true }) }));
+  /* 🤖 AI 목소리 기획(DeepSeek) — 가짜 답. opts.ai 가 없거나 null 을 주면 503 (진짜 중계 서버로는 나가지 않는다) */
+  st.ai = [];
+  await page.route(`${PROXY}/deepseek/**`, async route => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    st.ai.push(body);
+    const reply = opts.ai ? await opts.ai(body, st.ai.length) : null;
+    await route.fulfill(reply || { status: 503, contentType: 'application/json', body: JSON.stringify({ error: { message: 'busy' } }) }).catch(() => { /* 창을 닫아 요청이 끊김 */ });
+  });
   await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
@@ -225,4 +253,150 @@ test('목소리 바꾸기: 영어 대사는 영어로(숫자는 그대로) · �
   expect(out.robot).toEqual([]);                                              // 나이대·성별·억양·[Ending] 없이도 통과
   expect(out.lang).toEqual(['Korean', 'English', 'Japanese', 'Chinese']);
   expect(out.neutral).toEqual(['adult', 'f20b', 'kid']);                      // 콘티 탭(두 번째 인자 없음)은 예전 그대로
+});
+
+/* 🤖 AI 목소리 기획 (PR #69 를 2026-12-15 자유 기획 결정에 맞춰 다시 씀) — 창은 기다리지 않고 열리고, AI 기획은 뒤에서 받아 넣는다.
+   실패 · 일부만 · 그만두기 모두 알리기만 하고 기본 프롬프트로 만들 수 있다 (막지 않는다) */
+test('🤖 AI 목소리 기획: 창은 바로 열리고(기다리는 동안 견적도 된다), 답이 오면 목소리 · 줄별 연기 · 배경이 프롬프트에 들어간다', async ({ page }) => {
+  let release; const gate = new Promise(resolve => { release = resolve; });
+  const st = await setup(page, { ai: async () => { await gate; return aiReply(PLAN); } });
+  await page.click('#hfList button:has-text("🎙 목소리 변경")');
+  const box = page.locator('.vc-box');
+  await expect(box.locator('.vc-ai')).toContainText('기획하는 중');
+  await expect(box.locator('.vc-sp select').nth(0)).toHaveValue('m40');                // 기다리지 않고 기본 목소리로 바로 열린다
+  await expect(box.locator('button:has-text("견적 보기")')).toBeEnabled();               // 기다리는 동안에도 막지 않는다
+  await expect(box.locator('button:has-text("AI 기획 다시")')).toBeDisabled();
+  await expect.poll(() => st.ai.length).toBe(1);
+  const req = st.ai[0];
+  expect(req.reasoning_effort).toBe('high');                                           // 메이커의 다른 AI 부르기와 같은 생각 깊이 (2026-12-17)
+  expect(req.thinking).toBeUndefined();
+  expect(req.messages[0].content).toContain('Seed Audio 1.5 Prompt Guide');
+  const user = req.messages[1].content;
+  expect(user).toContain('LANGUAGE: Korean');
+  expect(user).toContain('SPEAKERS: ["组长","女职员"]');
+  expect(JSON.parse(user.match(/^LINES: (.+)$/m)[1]).map(line => line.i)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  expect(user).toContain('【镜头 4｜24–30 秒｜女职员面部大特写】');                       // 원본 프롬프트를 통째로 읽힌다
+  release();
+  await expect(box.locator('.vc-ai')).toContainText('목소리 2명 · 문장별 연기 7줄');
+  await expect(box.locator('.vc-sp select').nth(0)).toHaveValue('ai');
+  await expect(box.locator('.vc-sp select').nth(0).locator('option').first()).toHaveText('🤖 AI 기획 (이 영상에 맞춤)');
+  await expect(box.locator('.vc-why').nth(0)).toContainText('낮고 울리는 목소리');
+  await expect(box.locator('.vc-line')).toHaveCount(7);
+  await expect(box.locator('.vc-line').nth(2)).toContainText('emphasis on 도장');
+  const prompt = await box.locator('.vc-prompt').inputValue();
+  expect(prompt).toContain('. Middle-aged male voice, deep, low-pitched, resonant, crisp articulation, confident and mocking at first, then shaken, then delighted, slightly brisk, natural standard Seoul Korean accent.');
+  expect(prompt).toContain('. Young adult female voice, mid-to-high pitched, light, breathy, relaxed and knowing with quiet amusement, then playful and teasing, unhurried, natural pauses, natural standard Seoul Korean accent.');
+  expect(prompt).toMatch(/^00:00–00:30 \[Background\] A bright open-plan office in daytime, soft keyboard clicks .* subtle reverb\.$/m);
+  expect(prompt).toContain('组长 (mocking, slightly brisk, a soft scoff before speaking, stress on the repeated 미신): "아직도 사주 같은 거 봐? 미신이야, 미신."');
+  expect(prompt).toContain('女职员 (quietly concerned, unhurried, gentle downward intonation): "팀장님, 삼월엔 계약 미루세요. 문서운이 약하세요."');   // 숫자 풀어 쓰기는 그대로
+  expect(prompt.split('\n')[0]).toMatch(/^Korean dubbing for the reference video, 30 seconds\. Speak only the dialogue, in Korean with a natural standard Seoul Korean accent\. Do not read character names, timecodes, or instructions aloud\. Align every line with the mouth movements of the on-screen speaker in the reference video\. Do not add any other voices\.$/);   // 첫 줄에 고정 문장을 더 박지 않는다 (자유 기획)
+  await expect(box.locator('.vc-check li.bad')).toHaveCount(0);
+  await expect(box.locator('.vc-check li.warn')).toHaveCount(0);
+  await expect(box.locator('button:has-text("AI 기획 다시")')).toBeEnabled();
+  /* 목록 목소리로 바꿨다가 AI 기획으로 되돌린다 */
+  await box.locator('.vc-sp select').nth(1).selectOption('f60');
+  await expect(box.locator('.vc-prompt')).toHaveValue(/女职员: the on-screen 女职员 \([^)]*\)\. Elderly female voice/);
+  await box.locator('.vc-sp select').nth(1).selectOption('ai');
+  await expect(box.locator('.vc-prompt')).toHaveValue(/女职员: the on-screen 女职员 \([^)]*\)\. Young adult female voice, mid-to-high pitched/);
+  /* 견적 → 만들기는 예전 그대로 */
+  await box.locator('button:has-text("견적 보기")').click();
+  await expect(box.locator('button:has-text("이대로 만들기")')).toBeEnabled();
+  await box.locator('button:has-text("이대로 만들기")').click();
+  await expect(box).toHaveCount(0);
+  expect(st.generates).toHaveLength(1);
+  expect(st.generates[0].body.prompt).toContain('stress on the repeated 미신');
+});
+
+test('AI 답이 오기 전에 목소리를 고치면 바로 넣지 않고 「AI 기획 넣기」로 묻는다 · 「AI 기획 다시」는 새로 물어 넣는다', async ({ page }) => {
+  let release; const gate = new Promise(resolve => { release = resolve; });
+  const st = await setup(page, { ai: async (body, n) => { if (n === 1) await gate; return aiReply(PLAN); } });
+  await page.click('#hfList button:has-text("🎙 목소리 변경")');
+  const box = page.locator('.vc-box');
+  await expect(box.locator('.vc-ai')).toContainText('기획하는 중');
+  await box.locator('.vc-sp select').nth(1).selectOption('f60');
+  release();
+  await expect(box.locator('.vc-ai')).toContainText('바로 넣지 않았어요');
+  await expect(box.locator('.vc-prompt')).toHaveValue(/Elderly female voice/);           // 사용자가 고른 것은 그대로
+  await expect(box.locator('.vc-line')).toHaveCount(0);
+  await box.locator('.vc-ai button:has-text("AI 기획 넣기")').click();
+  await expect(box.locator('.vc-sp select').nth(1)).toHaveValue('ai');
+  await expect(box.locator('.vc-line')).toHaveCount(7);
+  await expect(box.locator('.vc-prompt')).toHaveValue(/Young adult female voice, mid-to-high pitched/);
+  await box.locator('button:has-text("AI 기획 다시")').click();
+  await expect.poll(() => st.ai.length).toBe(2);
+  await expect(box.locator('.vc-ai')).toContainText('목소리 2명 · 문장별 연기 7줄');     // 고친 것이 없으면 묻지 않고 넣는다
+  await expect(box.locator('.vc-line')).toHaveCount(7);
+});
+
+test('AI 기획이 실패하면 알리기만 하고 기본 프롬프트로 만들 수 있다 · 일부만 오면 빠진 줄을 💡 로 알린다 · 그만둘 수 있다', async ({ page }) => {
+  let hold = null;
+  const partial = { ...PLAN, speakers: [PLAN.speakers[0], { ...PLAN.speakers[1], register: 'squeaky' }], lines: PLAN.lines.filter(line => ![3, 5].includes(line.i)) };
+  const st = await setup(page, { ai: async (body, n) => { if (n === 1) return null; if (n === 2) return aiReply(partial); await new Promise(resolve => { hold = resolve; }); return aiReply(PLAN); } });
+  await page.click('#hfList button:has-text("🎙 목소리 변경")');
+  const box = page.locator('.vc-box');
+  await expect(box.locator('.vc-ai')).toContainText('AI 기획을 받지 못했어요');
+  await expect(box.locator('.vc-check li.bad')).toHaveCount(0);
+  await expect(box.locator('button:has-text("견적 보기")')).toBeEnabled();
+  await expect(box.locator('.vc-prompt')).toHaveValue(/组长 \(offhand, slightly brisk\): "아직도/);   // 기본 프롬프트 그대로
+  await box.locator('button:has-text("AI 기획 다시")').click();
+  await expect(box.locator('.vc-ai')).toContainText('목소리 1/2명 · 연기 5/7줄');
+  await expect(box.locator('.vc-sp select').nth(0)).toHaveValue('ai');
+  await expect(box.locator('.vc-sp select').nth(1)).toHaveValue('f20b');                 // 목록 밖 낱말을 준 화자는 지금 목소리 그대로
+  await expect(box.locator('.vc-check li.warn')).toHaveText(/연기 지시가 셋 미만이거나 모호한 대사 줄이 2개/);
+  await expect(box.locator('.vc-check li.bad')).toHaveCount(0);
+  await expect(box.locator('button:has-text("견적 보기")')).toBeEnabled();               // 알리기만 — 막지 않는다
+  await box.locator('button:has-text("AI 기획 다시")').click();
+  await expect(box.locator('.vc-ai')).toContainText('기획하는 중');
+  await box.locator('.vc-ai button:has-text("그만두기")').click();
+  await expect(box.locator('.vc-ai')).toContainText('AI 기획을 그만뒀어요');
+  await expect(box.locator('button:has-text("AI 기획 다시")')).toBeEnabled();
+  await expect(box.locator('.vc-line')).toHaveCount(5);                                  // 그만두면 앞서 넣은 기획은 그대로
+  if (hold) hold();
+  expect(st.ai).toHaveLength(3);
+});
+
+test('AI 기획 검사 (화면 없이): 목록 밖 낱말 · 대사에 없는 외국어 · 번호 없는 줄은 버리고, 성별 · 나이를 모르면 중립 머리말, 억양은 대사 언어를 따른다', async ({ page }) => {
+  await setup(page);
+  const out = await page.evaluate(([OFFICE, PLAN]) => {
+    const t = window.SeedanceVoice._test;
+    const plan = t.analyse(OFFICE, 30);
+    const got = t.applyAiPlan(plan, {
+      scene: '서울 사무실',   // 영어가 아니면 버린다
+      speakers: [
+        { ...PLAN.speakers[0], gender: '', why: '성별 모름' },
+        { ...PLAN.speakers[1], age: '', gender: '' },
+      ],
+      lines: [
+        { i: '0', delivery: 'mocking, slightly brisk, stress on the last word' },        // 번호가 글자면 버린다
+        { i: 1, delivery: 'warm, unhurried, emphasis on 사주' },                          // 대사에 없는 낱말
+        { i: 2, delivery: 'smug, slightly brisk, a nice smile' },                          // 모호한 말
+        { i: 3, delivery: 'shaken, hurried' },                                             // 셋 미만
+        { i: 4, delivery: 'Quietly Confident, Unhurried, With A Subtle Smile.' },          // 대문자 · 끝 마침표는 고쳐 받는다
+        { delivery: 'teasing, slow, whispering' },                                         // 번호 없음 → 0번으로 읽지 않는다
+      ],
+    });
+    const first = { got, texts: plan.speakers.map(sp => sp.text), scene: plan.scene, deliveries: t.buildPrompt(plan).split('\n').filter(line => /\(.*\): "/.test(line)).map(line => line.replace(/^\S+ /, '')) };
+    const again = t.applyAiPlan(plan, {});   // 다시 받으면 앞의 AI 기획은 걷어 낸다
+    const reset = { again, texts: plan.speakers.map(sp => sp.text), ai: plan.speakers.map(sp => !!sp.ai), scene: plan.scene === undefined, deliveries: plan.shots.flatMap(shot => shot.lines.map(line => line.delivery || '')) };
+    const en = t.analyse('【人物设定】\n- Tom：美国男性，30 多岁\n【镜头 1｜0–6 秒｜中景】\nTom：“We leave at three, okay?”', 6);
+    const enGot = t.applyAiPlan(en, { speakers: [{ name: 'Tom', age: 'young adult', gender: 'male', register: 'mid-range', texture: 'smooth', trait: 'relaxed articulation', emotion: 'casual and upbeat', pace: 'normal pace' }], lines: [{ i: 0, delivery: 'upbeat, normal pace, rising intonation on okay' }] });
+    return { first, reset, enGot, enText: en.speakers[0].text, enReq: t.aiRequest(en, 'P').split('\n').slice(0, 3), sys: t.AI_SYSTEM, thin: t.thinActing('[Timeline]\n00:00–00:03 A (calm, slow): "a"\n00:03–00:06 B (calm, slow, with a subtle smile): "b"\n00:06–00:08 [Pause] x') };
+  }, [OFFICE, PLAN]);
+  expect(out.first.got).toEqual({ voices: 2, lines: 1, scene: false });
+  expect(out.first.texts[0]).toBe('Middle-aged voice, deep, low-pitched, resonant, crisp articulation, confident and mocking at first, then shaken, then delighted, slightly brisk, natural standard Seoul Korean accent.');   // 성별을 모르면 성별 낱말 없이 (D9)
+  expect(out.first.texts[1]).toBe('Mid-to-high pitched voice, light, breathy, relaxed and knowing with quiet amusement, then playful and teasing, unhurried, natural pauses, natural standard Seoul Korean accent.');
+  expect(out.first.scene).toBeUndefined();
+  expect(out.first.deliveries[4]).toBe('女职员 (quietly confident, unhurried, with a subtle smile): "사월 둘째 주로 다시 잡아뒀어요."');
+  expect(out.first.deliveries[0]).toContain('组长 (offhand, slightly brisk)');            // 버린 줄은 기본 태그
+  expect(out.reset.again).toEqual({ voices: 0, lines: 0, scene: false });
+  expect(out.reset.texts[0]).toMatch(/^Middle-aged male voice, deep, low-pitched/);       // 고른 목록 목소리(m40)로 돌아간다
+  expect(out.reset.ai).toEqual([false, false]);
+  expect(out.reset.scene).toBe(true);
+  expect(out.reset.deliveries.every(d => d === '')).toBe(true);
+  expect(out.enGot).toEqual({ voices: 1, lines: 1, scene: false });
+  expect(out.enText).toBe('Young adult male voice, mid-range, smooth, relaxed articulation, casual and upbeat, normal pace, natural English accent.');   // 억양은 대사 언어를 따른다 (D1)
+  expect(out.enReq[0]).toBe('LANGUAGE: English');
+  expect(out.sys).not.toMatch(/Korean commercial|Korean text/);
+  expect(out.sys).toContain('"" gives a neutral voice');
+  expect(out.thin).toBe(1);
 });
