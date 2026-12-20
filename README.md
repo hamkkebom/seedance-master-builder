@@ -46,12 +46,13 @@ python -m http.server 8765 --directory "C:\Dev\2026-08-08_193228"
 
 ## 🎬 영상 도구 먼저 고르기 (tool-first — 2026-12-15)
 
-- 헤더의 **🎬 영상 도구** 칸에서 `Seedance 2.5` · `MAGI-2` · `Happy Wan` 중 하나를 고르면, 프롬프트가 **그 도구 형식으로** 쓰입니다 (기본 Happy Wan — 2026-12-15 사용자 결정, 기본값일 뿐이라 고른 값은 이 브라우저에 남고 그대로 쓰임). 휴대폰에서는 프롬프트 칸 머리의 **✍️ 형식 칩**을 누르면 같은 고르기가 열립니다.
-- **길이 상한은 도구를 따릅니다**: Seedance 2.5 · MAGI-2 는 한 번에 30초, Happy Wan 은 45초. 지금 길이가 더 길면 바꾸기 전에 먼저 묻습니다 (말없이 자르지 않음).
+- 헤더의 **🎬 영상 도구** 칸에서 `Seedance 2.5` · `MAGI-2` · `Happy Wan` · `Muse Video 2` 중 하나를 고르면, 프롬프트가 **그 도구 형식으로** 쓰입니다 (기본 Happy Wan — 2026-12-15 사용자 결정, 기본값일 뿐이라 고른 값은 이 브라우저에 남고 그대로 쓰임). 휴대폰에서는 프롬프트 칸 머리의 **✍️ 형식 칩**을 누르면 같은 고르기가 열립니다.
+- **길이 상한은 도구를 따릅니다**: Seedance 2.5 · MAGI-2 · Muse Video 2 는 한 번에 30초, Happy Wan 은 45초. 지금 길이가 더 길면 바꾸기 전에 먼저 묻습니다 (말없이 자르지 않음).
 - **노래 영상**은 곡마다 도구를 따로 기억하고, 처음 여는 곡은 Happy Wan 으로 시작합니다.
 - **형식**: Seedance · MAGI-2 는 지금 글 그대로(MAGI-2 도 같은 중국어 글). Happy Wan 은 공식 가이드 형식 — `概要`(한 문장) → `参考素材绑定` → `整体设定`(场景·主体·美学·全局控制) → `分镜设计`, 컷은 `镜头 1（0:00–0:05）` 주체·행동 → 카메라 → 소리, 대사 `「」`+`（韩语）`, 효과음 `{ }`, 참조 `@图片1`. 한국어 대사 뒤 중국어 뜻풀이 `（意为：…）`는 AI 로 붙이고, 못 붙이면 빠졌다고 알립니다.
+- **Muse Video 2** (2026-12-20): Meta 공식 가이드([dev.meta.ai/docs/muse-video](https://dev.meta.ai/docs/muse-video) · [프롬프트 가이드](https://dev.meta.ai/docs/skills/muse-video-2-guide.md)) · Higgsfield 안내대로 쓰는 영어 글. 차례는 Happy Wan 영어와 같고(`Overview` → `Reference Mapping` → `Overall Setup` → `Shots`), 대사는 `Minsu says in Korean, 말투: "…".`(뜻풀이·대괄호 없음), 소리는 `Sound: ….`, 첫·끝 장면은 `The clip opens directly on @Image1 and ends on @Image2.`, 노래는 끝줄 `Copy the audio from @Audio1 exactly without any changes.`, 화질 유행어(cinematic · film grain …)는 빼고 알립니다. 만들기 창: 720p 고정 · 소리 늘 켜짐 · 초안 없음 · 참조 사진 20장 · 참고 영상 5개(한 개 4초 이상, 모두 30초) · 참고 소리 5개(노래 포함) · 32,000자. 팀 영상 서버 `muse-video` 표시 · PC 도우미 12판부터 고를 수 있습니다.
 - **만들기 창**: 프롬프트를 쓴 도구가 기본 모델. 다른 형식의 모델을 고르면 「이 툴 형식으로 다시 쓸까요?」 — [✍️ 다시 쓰기] / [그대로 보내기] 중 골라야 만들 수 있습니다.
-- **📘 공식 가이드**: 도구별 공식 문서 주소(Happy Wan 중국어·영어판, MAGI-2 저장소)·확인한 날·메이커가 지키는 규칙 요약. 우리 말 정리: [`가이드/HappyWan_프롬프트가이드_한국어정리.md`](가이드/HappyWan_프롬프트가이드_한국어정리.md)
+- **📘 공식 가이드**: 도구별 공식 문서 주소(Happy Wan 중국어·영어판, MAGI-2 저장소, Muse Video 2 Meta·Higgsfield 문서)·확인한 날·메이커가 지키는 규칙 요약. 우리 말 정리: [`가이드/HappyWan_프롬프트가이드_한국어정리.md`](가이드/HappyWan_프롬프트가이드_한국어정리.md)
 - 도구 고르기 · 공식 가이드 · Happy Wan 쓰기는 **서로 떨어진 스크립트**라 하나가 고장 나도 나머지와 메이커는 동작합니다 (Happy Wan 쓰기가 고장 나면 Seedance 글 + 경고 띠).
 
 ## 📁 산출물 — 사주천궁 광고 콘티·프롬프트

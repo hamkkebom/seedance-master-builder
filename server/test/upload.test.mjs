@@ -124,7 +124,7 @@ describe('먼저 올리기 · 참고 소리 · 목소리 견본', { concurrency:
     assert.deepEqual(createsOf(server)[0].argv, [...videoArgv(prompt, { ...WAN, extra: [song, a, b].map((s) => `--audio-references=${s.token}`) }), ...G]);
     const [p1, p2] = [uniquePhoto('png').url, uniquePhoto('png').url];
     const rows = [
-      ['Seedance', { refAudios: [a.url] }, '참고 소리는 Happy Wan만 받아요.'],
+      ['Seedance', { refAudios: [a.url] }, '참고 소리는 Happy Wan · Muse Video 2만 받아요.'],
       ['첫/끝', { ...WAN, images: [p1, p2], frames: true, refAudios: [a.url] }, 'Happy Wan은 첫 장면·끝 장면 사진과 참고 소리를 함께 쓸 수 없어요.'],
       ['11개', { ...WAN, refAudios: Array.from({ length: 11 }, () => a.url) }, '참고 소리는 노래까지 10개까지예요.'],
       ['노래 + 10개', { ...WAN, audio: song.url, refAudios: Array.from({ length: 10 }, () => a.url) }, '참고 소리는 노래까지 10개까지예요.'],

@@ -503,6 +503,7 @@ content.role + 프롬프트 키워드로 5종 판정:
 | Seedance 2.5 (`seedance_2_5`) | 4~30초 | 지금 `buildPrompt()` 글 그대로 (스냅샷 무변경) | 도구 표시 없는 예전 글의 형식 · 초안 확정 |
 | MAGI-2 (`magi_2`) | 4~30초 | Seedance 글과 한 글자도 같다 | 1080p만 · 초안 없음 |
 | Happy Wan (`happy_wan`) | 4~45초 | 공식 가이드(중국어판 기준) 형식 — 따로 떨어진 쓰기 조각 | **기본값** · 25,000자 · 참조 70개 |
+| Muse Video 2 (`muse_video_2_0`) | 4~30초 | Meta 공식 가이드 형식의 영어 글 — Happy Wan 쓰기 조각의 영어 길(`writeEn(f, {muse:true})`)을 같이 쓰고 다른 것만 바꾼다 | 2026-12-20 · 720p 고정 · 소리 늘 켜짐 · 초안 없음 · 32,000자 · 사진 20 · 참고 영상 5(4초 이상 · 모두 30초) · 참고 소리 5(노래 포함) · 서버 `muse-video` · 도우미 12판 |
 
 - **기본 도구 = Happy Wan** (2026-12-15 사용자 결정 「Happy Wan을 기본으로 해」): 고른 값이 없는 사람은 Happy Wan 으로 시작한다(`DEFAULT_TOOL`). **기본값이지 프리셋이 아니다** — 이 브라우저에 고른 값(`seedance.videoTool.v1`)이 있으면 그대로 두고, 언제든 바꿀 수 있다. 도구 표시가 없는 글(예전 저장 작업·예전 편)과 Happy Wan 쓰기 실패 때 대신 보이는 글은 Seedance 형식이라 `LEGACY_TOOL`(Seedance 2.5)로 본다 — 두 뜻을 상수로 나눴다. Seedance 를 고르면 글은 예전과 한 글자도 같다.
 - **만들기 창의 기본 모델**: 다른 것이 정하지 않으면 Happy Wan(`START_MODEL`). 예전 서버·도우미가 Happy Wan 을 모르면(`modelAllowed`) Seedance 로 시작한다. 도구 표시 없는 예전 편(노래 영상 밖)은 Seedance 로 시작. 초안 확정은 그대로 Seedance 만.
@@ -514,3 +515,4 @@ content.role + 프롬프트 키워드로 5종 판정:
 - **뜻풀이** `（意为：…）`: 메이커의 DeepSeek 키·호출로 한 프롬프트의 대사를 한 번에 옮기고 줄 글로 기억. 없거나 실패해도 생성은 막지 않고 형식 메모에 알린다.
 - **만들기 창**: 기본 모델 = 프롬프트를 쓴 도구(편이면 편의 `tool`). 형식이 다른 모델을 고르면 `#hfRetool` 상자 — 답하기 전에는 `hfGo` 막힘. 다시 쓰기는 결정적(AI 없음). 도구 표시 없는 예전 편은 제안만. 기록 이벤트에 `prompt_tool` · `model`.
 - **AI 기획 규칙**: `CHAT_SYSTEM_RULES`(공통) + `TOOL_RULES[도구]`(길이·편 나누기·그 도구에서 쓸 수 있는 것). 캐시는 도구별, 컨텍스트에 `영상 도구:` 줄. `window.SeedancePlanningRules(tool)`.
+- **Muse Video 2** (2026-12-20): `TOOL_RULES.muse_video_2_0` 은 Meta 가이드 · Higgsfield 블로그 · 도움말을 줄마다 `// 근거:` 로 단 기획 규칙(보이고 들리는 것만 · 바라는 모습으로 · 동사 차례 · 감정은 행동으로 · 카메라는 자리와 시선 · 유행어 금지 · 소품 이어짐 · 20초 이상 한 샷 · 참조 쓰임 · 목소리 참조 · 노래 그대로 옮기기). 글은 늘 영어(`composeLang` — 중국어 되돌리기 스위치는 Happy Wan 것). 이야기 중심 쓰기(`SeedanceStory`)·콘티 탭·노래 영상 편은 Happy Wan 만. 만들기 창은 `VIDEO_MODELS` 의 `fixedRes: '720p'` · `audioAlways` · `framesAsRefs`(첫·끝 장면 두 장을 참조 사진으로) · `refMedia`(참고 영상·소리). 참고 영상·소리 한도는 각 스크립트의 `LIMITS[모델]`.
