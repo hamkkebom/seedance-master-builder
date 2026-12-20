@@ -21410,8 +21410,9 @@ function drawMyAccounts(wrap, accts) {
   });
   sel.disabled = accts.length === 1;
   sel.addEventListener('change', async () => {
+    const who = accountKey();   // 고른 사람 — 답을 기다리는 사이 로그아웃하고 다른 사람이 들어왔으면 그 사람의 계정으로 기억하지 않는다
     sel.disabled = true;
-    try { await call('/accounts/select', { method: 'POST', body: JSON.stringify({ id: sel.value }) }); pickAccount(sel.value); showToast('👤 쓸 계정을 바꿨어요'); }
+    try { await call('/accounts/select', { method: 'POST', body: JSON.stringify({ id: sel.value }) }); if (accountKey() === who) { pickAccount(sel.value); showToast('👤 쓸 계정을 바꿨어요'); } }
     catch (e) { showToast(String(e.message || e), true); }
     items = []; resetMore(); await probe(); load();
   });
