@@ -51,15 +51,25 @@ ARG HF_CLI_VERSION
 # tini: 1번 프로세스가 되어 종료 신호(SIGTERM)를 node 에 전하고, 끝난 자식 프로세스를 거둔다
 # ffmpeg: 긴 노래 영상을 나눠 만들 때 앞 편 영상의 끝부분을 잘라 다음 편의 참조 영상으로 넘긴다 (prev · /health 의 prev-ref).
 #         추천 꾸러미는 넣지 않는다. 없거나 실행되지 않아도 서버는 켜진다 — 그때는 prev 만 받지 않는다
+#         「✂ 편집」 탭의 완성본 굽기(/edit/*)도 이 ffmpeg 로 굽는다
+# fontconfig · fonts-nanum: 완성본의 자막 글꼴 (나눔명조 · 나눔고딕). Pretendard 는 아래에서 fonts/ 를 복사한다
 RUN set -eux; \
     apt-get update; \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates tini ffmpeg; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates tini ffmpeg fontconfig fonts-nanum; \
     rm -rf /var/lib/apt/lists/*; \
     test -x /usr/bin/tini; \
     test -x /usr/bin/ffmpeg; \
     test -s /etc/ssl/certs/ca-certificates.crt
 
 COPY --from=cli /opt/higgsfield /usr/local/bin/higgsfield
+
+# 자막 글꼴 (server/fonts — 출처 · 라이선스는 fonts/NOTICE.md). 시스템 글꼴 폴더에 두면 ffmpeg 의 자막 거르개가 이름으로 찾는다
+COPY fonts/*.otf /usr/local/share/fonts/maker/
+RUN set -eux; \
+    fc-cache -f; \
+    fc-list : family | grep -q 'Pretendard'; \
+    fc-list : family | grep -q 'NanumMyeongjo'; \
+    ffmpeg -hide_banner -filters 2>/dev/null | grep -qw ass
 
 # 이미지가 잘못됐으면 배포가 아니라 빌드에서 멈추게 한다:
 # 주인 · 권한(root, 0755) → 이 이미지 안에서 실제로 실행되고 버전이 맞는지 →
@@ -85,6 +95,8 @@ COPY package.json ./
 COPY src ./src
 # 문법이 깨진 파일이 섞였으면 빌드에서 멈춘다 (확인만 하고 실행하지 않는다)
 RUN set -eux; for f in src/*.mjs; do node --check "$f"; done
+# 완성본 굽기를 이 이미지의 ffmpeg · 글꼴로 한 번 실제로 구워 본다 (1초짜리 — 자막 · 소리 섞기 · 인코더). 안 되면 빌드에서 멈춘다
+RUN node src/edit-selftest.mjs
 
 # Railway 는 PORT 변수로 포트를 알려 준다. 8080 은 변수가 없을 때 서버가 쓰는 기본값
 EXPOSE 8080

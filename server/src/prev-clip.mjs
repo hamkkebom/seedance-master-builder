@@ -28,8 +28,8 @@ export const tailArgs = (input, output, seconds) => [
 ];
 
 // 프로그램 하나를 띄우고 끝날 때까지. 언제나 resolve 한다: { code, signal, timedOut, spawnError? }
-// signal(AbortSignal)이 오면 죽인다 (서버가 꺼질 때)
-export function runProgram(command, args, { timeoutMs, signal } = {}) {
+// signal(AbortSignal)이 오면 죽인다 (서버가 꺼질 때). cwd = 띄울 폴더 (완성본 굽기가 쓴다 — 파일 이름을 그 폴더 기준으로 넘긴다)
+export function runProgram(command, args, { timeoutMs, signal, cwd } = {}) {
   return new Promise((resolve) => {
     const env = {};
     for (const name of process.platform === 'win32' ? [...PASS_ENV, ...PASS_ENV_WINDOWS] : PASS_ENV) {
@@ -37,7 +37,7 @@ export function runProgram(command, args, { timeoutMs, signal } = {}) {
     }
     let child;
     try {
-      child = spawn(command, args, { shell: false, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'], env });
+      child = spawn(command, args, { shell: false, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'], env, ...(cwd ? { cwd } : {}) });
     } catch (e) {
       resolve({ code: -1, signal: null, timedOut: false, spawnError: String(e.code || e.name || 'spawn') });
       return;
