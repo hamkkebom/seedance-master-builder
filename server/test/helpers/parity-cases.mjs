@@ -187,6 +187,7 @@ const T = Object.freeze({   // 도우미의 입력 검사 문장 (서버도 글�
   draftNotDone: '초안이 다 만들어진 뒤에 확정할 수 있어요.',
   promptEmpty: '프롬프트가 비어 있습니다.',
   promptLong: '프롬프트가 너무 깁니다.',
+  promptLongMuse: '프롬프트가 너무 깁니다 (Muse Video 2는 32,000자까지).',
   promptDash: '프롬프트는 -로 시작할 수 없습니다.',
   duration: '길이는 4~30초여야 합니다.',
   ratio: '허용되지 않은 화면 비율입니다.',
@@ -211,6 +212,9 @@ const createArgv = (model, prompt, duration, aspect, resolution, audio, extra = 
   `--duration=${duration}`, `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`, ...extra];
 const costArgv = (model, duration, aspect, resolution, audio, extra = []) => ['generate', 'cost', model, '--prompt=cost',
   `--duration=${duration}`, `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`, ...extra];
+// Muse Video 2 는 해상도 · 소리 켜기 칸이 없다 → 그 두 인자 없이 간다
+const museCreateArgv = (prompt, duration, aspect, extra = []) => ['generate', 'create', 'muse_video_2_0', `--prompt=${prompt}`, `--duration=${duration}`, `--aspect_ratio=${aspect}`, ...extra];
+const museCostArgv = (duration, aspect, extra = []) => ['generate', 'cost', 'muse_video_2_0', '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`, ...extra];
 const boardArgv = (prompt, aspect, extra = []) => ['generate', 'create', 'gpt_image_2_6', `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k', ...extra];
 const boardCostArgv = (aspect, extra = []) => ['generate', 'cost', 'gpt_image_2_6', '--prompt=cost', `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k', ...extra];
 
@@ -232,7 +236,8 @@ const videoBody = (name, fields = {}) => ({ prompt: `${name} — 골목길을 �
 function videoOk(name, fields, want = {}, options = {}) {
   const body = options.body || videoBody(name, fields);
   const prompt = want.prompt !== undefined ? want.prompt : String(body.prompt).trim();
-  const argv = createArgv(want.model || 'seedance_2_5', prompt, want.duration || 5, want.aspect || '9:16', want.resolution || '720p', want.audio !== false, want.extra || []);
+  const argv = want.model === 'muse_video_2_0' ? museCreateArgv(prompt, want.duration || 5, want.aspect || '9:16', want.extra || [])
+    : createArgv(want.model || 'seedance_2_5', prompt, want.duration || 5, want.aspect || '9:16', want.resolution || '720p', want.audio !== false, want.extra || []);
   return { name, method: 'POST', path: '/generate', body, ...(options.scenario ? { scenario: options.scenario } : {}),
     compare: { status: true, generateArgv: true, json: options.json ? 'full' : ['id-shape'] },
     expect: { status: 200, calls: [...(options.before || []).map((a) => a[1]), 'create'], argv: [...(options.before || []), argv], prompt, ...(options.json ? { json: options.json } : {}) } };
@@ -294,6 +299,12 @@ export const parityCases = [
   costOk('cost/duration-rounded-down', `duration=4.4&${cost}`, costArgv('seedance_2_5', 4, '9:16', '720p', true)),
   costOk('cost/duration-rounded-up', `duration=29.5&${cost}`, costArgv('seedance_2_5', 30, '9:16', '720p', true)),
   costOk('cost/unknown-model-is-seedance', `model=sora&duration=21&${cost}`, costArgv('seedance_2_5', 21, '9:16', '720p', true)),
+  // Muse Video 2: 해상도 · 소리 켜기 인자 없이 · 참조 사진은 20장까지 · 초안 없음 · 참고 영상은 5개까지
+  costOk('cost/muse-no-output-flags', 'model=muse_video_2_0&duration=10&aspect_ratio=16:9&resolution=720p&generate_audio=false', museCostArgv(10, '16:9')),
+  costOk('cost/muse-ignores-draft', `model=muse_video_2_0&duration=30&${cost}&draft=true`, museCostArgv(30, '9:16')),
+  costOk('cost/muse-images-capped-20', `model=muse_video_2_0&duration=8&${cost}&images=25`, museCostArgv(8, '9:16', placeholders(20))),
+  costOk('cost/muse-videos-capped-5', `model=muse_video_2_0&duration=12&${cost}&images=1&videos=9`, museCostArgv(12, '9:16', [...placeholders(1),
+    ...Array.from({ length: 5 }, (_, i) => `--video-references=00000000-0000-4000-8000-${String(60 + i).padStart(12, '0')}`)])),
   costOk('cost/wide-1080p', 'duration=22&aspect_ratio=21:9&resolution=1080p', costArgv('seedance_2_5', 22, '21:9', '1080p', true)),
   // /cost 는 초안 옵션이 사진보다 앞, /generate 는 사진이 초안 옵션보다 앞이다 (도우미가 그렇다)
   costOk('cost/draft-before-refs', `duration=23&${cost}&draft=true&images=2`, costArgv('seedance_2_5', 23, '9:16', '720p', true, ['--draft=true', '--mode=omni_reference', ...placeholders(2)])),
@@ -339,6 +350,10 @@ export const parityCases = [
   videoOk('generate/magi', { model: 'magi_2', resolution: '480p' }, { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false'] }),
   videoOk('generate/magi-bad-resolution-is-fine', { model: 'magi_2', resolution: '4k' }, { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false'] }),
   videoOk('generate/magi-draft-flag-ignored', { model: 'magi_2', draft: true }, { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false'] }),
+  videoOk('generate/muse', { model: 'muse_video_2_0', resolution: '1080p', generate_audio: false, draft: true }, { model: 'muse_video_2_0' }),
+  videoOk('generate/muse-frames-become-refs', { model: 'muse_video_2_0', frames: true, images: two }, { model: 'muse_video_2_0', extra: refArgs(two) }),
+  videoOk('generate/muse-30s', { model: 'muse_video_2_0', duration: 30, aspect_ratio: '21:9' }, { model: 'muse_video_2_0', duration: 30, aspect: '21:9' }),
+  videoOk('generate/muse-prompt-32000-chars', { model: 'muse_video_2_0', prompt: '가'.repeat(32000) }, { model: 'muse_video_2_0' }),
   videoOk('generate/draft', { draft: true, resolution: '480p' }, { resolution: '480p', extra: ['--draft=true'] }),
   videoOk('generate/draft-string-true-is-not-draft', { draft: 'true' }),
   videoOk('generate/duration-string', { duration: '7' }, { duration: 7 }),
@@ -390,6 +405,8 @@ export const parityCases = [
   refused('generate/prompt-missing', 'POST', '/generate', { duration: 5, aspect_ratio: '9:16', resolution: '720p' }, 400, T.promptEmpty),
   refused('generate/prompt-only-whitespace', 'POST', '/generate', videoBody('x', { prompt: '  \n\t ' }), 400, T.promptEmpty),
   refused('generate/prompt-25001-chars', 'POST', '/generate', videoBody('x', { prompt: '가'.repeat(25001) }), 413, T.promptLong),
+  refused('generate/muse-prompt-32001-chars', 'POST', '/generate', videoBody('x', { model: 'muse_video_2_0', prompt: '가'.repeat(32001) }), 413, T.promptLongMuse),
+  refused('generate/muse-duration-31', 'POST', '/generate', videoBody('generate/muse-duration-31', { model: 'muse_video_2_0', duration: 31 }), 400, T.duration),
   refused('generate/prompt-starts-with-dash', 'POST', '/generate', videoBody('x', { prompt: '--evil --resolution=1080p' }), 400, T.promptDash),
   refused('generate/prompt-dash-after-trim', 'POST', '/generate', videoBody('x', { prompt: '  \n-x' }), 400, T.promptDash),
   refused('generate/duration-3', 'POST', '/generate', videoBody('generate/duration-3', { duration: 3 }), 400, T.duration),

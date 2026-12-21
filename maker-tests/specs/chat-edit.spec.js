@@ -167,17 +167,26 @@ for (const [name, wrap] of [['줄바꿈·탭을 날것으로 넣은 답', s => s
 /* 실사용(2026-12-18, 자유대화): 생각 모드의 긴 답이 깨진 채 왔다 — 맨 끝 닫는 괄호 하나가 없거나, 앞의 reply 가 통째로 없었다.
    메이커가 받은 글을 그대로 띄워 날 JSON 이 세 번 말풍선에 떴다. 고친 뒤: 빠진 괄호는 채워 읽고, 그래도 못 읽으면 한 번 더 묻고,
    또 깨졌으면 reply 글만 건지고, 그것도 없으면 실패를 알린다 — 어떤 경우에도 날 JSON 은 보이지 않는다 */
-async function chatAnswers(page, contents) {
+async function chatAnswers(page, contents, say = '15초 사주 광고') {
   await openMaker(page);
   let n = 0;
+  const bodies = [];
   await page.route('https://api.deepseek.com/**', route => {
+    bodies.push(route.request().postData() || '');
     const content = contents[Math.min(n, contents.length - 1)]; n++;
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content } }] }) });
   });
   await page.fill('#aiApiKey', 'sk-test-live-0000');
-  await page.fill('#aiChatInput', '15초 사주 광고');
+  await page.fill('#aiChatInput', say);
   await page.click('#aiChatSendBtn');
-  return () => n;
+  return Object.assign(() => n, { bodies });
+}
+const savedPlan = page => page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').plan || null);
+async function sendMore(page, text) {
+  await page.fill('#aiChatInput', text);
+  await page.click('#aiChatSendBtn');
+  await page.waitForTimeout(200);
+  await page.waitForFunction(() => !AITabs.isBusy());
 }
 const GOOD = JSON.stringify({ reply: '쇼츠 세로 20초로 다시 짰습니다', suggestions: ['좋아요'], plan: PLAN });
 const NO_END = GOOD.slice(0, -1);   // 맨 끝 } 하나 빠짐
@@ -212,6 +221,49 @@ test('대화: 다시 물어도 깨졌으면 reply 글만 건져 보여 준다', 
   await expect(page.locator('#aiChatLog')).not.toContainText('"reply"');
   await expect(page.locator('#aiChatLog')).not.toContainText('"plan"');
   expect(calls()).toBe(2);
+});
+/* 2026-12-21 실사용 기록 검토: 글만 건진 답은 기획 카드 · 메이커를 바꾸지 못하는데 아무 말이 없었다 — 사용자는 답에 적힌 대로 바뀐 줄 알았다 */
+test('대화: 글만 건진 답이면 기획이 바뀌지 않았다고 답 앞에 알리고, 「방금 답대로 기획에 반영해 줘」로 다시 받는다', async ({ page }) => {
+  const broken = '{"reply":"로고를 넣고 대사를 줄였어요","suggestions":["a"],"plan":{"scene":"x" "cuts":[]}}';
+  const calls = await chatAnswers(page, [NO_FRONT, broken, GOOD]);
+  await expect(page.locator('#aiChatLog')).toContainText('로고를 넣고 대사를 줄였어요');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  const bubbles = await page.locator('#aiChatLog .ai-msg').allInnerTexts();
+  const warn = bubbles.findIndex(text => text.includes('아래 답은 형식이 어긋나 말만 받았어요')), answer = bubbles.findIndex(text => text.includes('로고를 넣고 대사를 줄였어요'));
+  expect(warn).toBeGreaterThan(-1);
+  expect(warn).toBeLessThan(answer);                         // 답 앞에 — 뒤에 두면 빠른 답 칩이 사라진다
+  expect(bubbles[warn]).toContain('기획 카드와 메이커는 바뀌지 않았어요');
+  expect(await savedPlan(page)).toBeNull();
+  const chip = page.locator('#aiChatSuggest .ai-chip', { hasText: '방금 답대로 기획에 반영해 줘' });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect.poll(async () => ((await savedPlan(page)) || {}).scene).toBe('저녁 카페');
+  expect(calls()).toBe(3);
+  const asked = JSON.parse(calls.bodies[2]).messages;
+  expect(asked[asked.length - 1].content).toContain('방금 답대로 기획에 반영해 줘');
+  expect(JSON.stringify(asked.slice(1))).not.toContain('말만 받았어요');   // 알림은 AI 에게 보내지 않는다
+});
+test('대화: 기획 카드가 없을 때 온 평범한 글 답에는 기획 알림을 붙이지 않는다', async ({ page }) => {
+  await chatAnswers(page, ['어떤 영상인지 조금 더 알려 주세요.']);
+  await expect(page.locator('#aiChatLog')).toContainText('어떤 영상인지 조금 더 알려 주세요.');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#aiChatLog')).not.toContainText('말만 받았어요');
+});
+/* 영상은 늘 1080p (2026-12-17 사용자 결정). 2026-12-21 실사용 기록 검토: 「해상도: 720p」라고 적은 대화가 아무 말 없이 1080p 로 만들어졌다 */
+test('대화: 1080p 아닌 해상도를 말하면 영상은 늘 1080p라고 답 앞에 한 번만 알리고, 빠른 답 칩은 그대로다', async ({ page }) => {
+  await chatAnswers(page, [GOOD], '15초 사주 광고\n- 해상도: 720p');
+  await expect(page.locator('#aiChatLog')).toContainText('쇼츠 세로 20초로 다시 짰습니다');
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await expect(page.locator('#aiChatLog .ai-msg.note', { hasText: '📺 해상도' })).toHaveText(/영상은 늘 1080p로 만들어요\. 말씀하신 「720p」로 낮춰 만들지 않아요/);
+  await expect(page.locator('#aiChatSuggest .ai-chip', { hasText: '좋아요' })).toBeVisible();
+  await sendMore(page, '해상도는 꼭 720p로 해 줘');
+  const notes = page.locator('#aiChatLog .ai-msg.note', { hasText: '📺 해상도' });
+  await expect(notes).toHaveCount(1);                       // 같은 말은 한 번만
+  await sendMore(page, '아니면 4K 권장');
+  await expect(notes).toHaveCount(2);
+  await expect(notes.last()).toHaveText(/말씀하신 「4K」는 만들 수 없어요 — 1080p가 가장 높아요/);
+  await sendMore(page, '1080p로 해 줘. 24K 금박 소품, 9:16 세로, 2026년 720명');   // 1080p · 24K · 9:16 · 720명은 해상도가 아니다
+  await expect(notes).toHaveCount(2);
 });
 test('대화: 두 번 다 reply 가 없는 깨진 답이면 날 JSON 대신 실패를 알리고 보낸 글을 되돌린다', async ({ page }) => {
   const calls = await chatAnswers(page, [NO_FRONT]);

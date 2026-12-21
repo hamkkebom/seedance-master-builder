@@ -225,7 +225,7 @@ test('PC 도우미 9판: 만들기 창에 참고 영상이 보이고, Happy Wan 
   expect(Buffer.from(body.refVideos[0].split(',')[1], 'base64').equals(fakeMp4(8))).toBe(true);   // 파일 그대로
 });
 
-test('만들기 창: 도우미 옛 판(8)은 참고 영상을 못 받는다고 막고, 다른 모델을 고르면 「Happy Wan만」으로 막는다 · 창에서 붙여도 글에 들어간다', async ({ page }) => {
+test('만들기 창: 도우미 옛 판(8)은 참고 영상을 못 받는다고 막고, 다른 모델을 고르면 「Happy Wan · Muse Video 2만」으로 막는다 · 창에서 붙여도 글에 들어간다', async ({ page }) => {
   let sent;
   await openWebMaker(page, async () => { sent = await fakeHelper(page, { version: 8 }); });
   await pair(page);
@@ -237,7 +237,7 @@ test('만들기 창: 도우미 옛 판(8)은 참고 영상을 못 받는다고 �
   await expect(page.locator('#hfGo')).toBeDisabled();
   await page.check('input[name="hfModel"][value="seedance_2_5"]', { force: true });
   await page.click('#hfRetool button:has-text("그대로 보내기")');   // 형식이 다르다는 물음이 먼저 — 그대로 보내도
-  await expect(page.locator('#hfWarn')).toContainText('Happy Wan만');
+  await expect(page.locator('#hfWarn')).toContainText('Happy Wan · Muse Video 2만');   // 참고 영상을 받는 모델 (2026-12-20 Muse 추가)
   expect(sent.generate).toHaveLength(0);
 });
 

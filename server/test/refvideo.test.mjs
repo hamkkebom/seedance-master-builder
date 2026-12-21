@@ -22,7 +22,7 @@ const TEXT = Object.freeze({
   broken: '참고 영상 파일이 올바르지 않아요 (길이를 읽지 못했어요).',
   length: '참고 영상은 한 개 2~45초여야 합니다.',
   total: '참고 영상은 모두 합쳐 45초까지예요.',
-  model: '참고 영상은 Happy Wan만 받아요.',
+  model: '참고 영상은 Happy Wan · Muse Video 2만 받아요.',
   frames: 'Happy Wan은 첫 장면·끝 장면 사진과 참고 영상을 함께 쓸 수 없어요.',
   count: (n) => `참고 영상은 ${n}개까지예요.`,
 });

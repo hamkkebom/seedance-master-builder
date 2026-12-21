@@ -22,22 +22,40 @@ const MODEL = 'seedance_2_5';
 //   max: 한 번에 만들 수 있는 길이(초, Higgsfield CLI 가 그 넘게는 거절한다) · durationText: 길이가 틀렸을 때의 글
 // Seedance 만 초안 · omni_reference 가 있다. 나머지는 첫·끝 장면 사진을 참조(사진 · 노래 · 영상)와 함께 받지 않는다
 // magi_2 = MAGI-2 (언제나 1080p · 자동 보강 끔) · happy_wan = Happy Wan (해상도 선택 · 초안 없음)
+// muse_video_2_0 = Muse Video 2 (Meta). Higgsfield 모델 표(2026-12-20 확인)의 인자는 mode · duration(4~30초) 뿐이다 —
+//   해상도(언제나 720p) · 소리 켜기(언제나 켜짐) 칸이 없어 --resolution · --generate_audio 를 보내지 않는다. 첫·끝 장면 칸도 없어
+//   두 장은 참조 사진으로 보낸다 (메이커 글이 「@Image1 로 열고 @Image2 로 끝난다」고 적는다 — Meta 공식 가이드의 keyframe 쓰는 법)
+const MUSE = 'muse_video_2_0';
 const MODEL_SPECS = Object.freeze({
   seedance_2_5: { max: 30, durationText: INPUT.duration },
   magi_2: { max: 30, durationText: INPUT.duration },
   happy_wan: { max: 45, durationText: INPUT.duration_wan },
+  [MUSE]: { max: 30, durationText: INPUT.duration },
 });
 const pickModel = (v) => { const name = asText(v, INPUT.bad_value); return Object.hasOwn(MODEL_SPECS, name) ? name : MODEL; };
 export const maxSeconds = (model) => MODEL_SPECS[model].max;
 const durationText = (model) => MODEL_SPECS[model].durationText;
 const isSeedance = (model) => model === MODEL;
+const isMuse = (model) => model === MUSE;
+// 해상도 · 소리 켜기 칸이 있는 모델인가 (Muse 는 없다 — 보내지 않는다)
+const takesOutputFlags = (model) => !isMuse(model);
+// 참고 영상 · 참고 소리를 받는 모델 (Happy Wan · Muse)
+const takesRefMedia = (model) => model === 'happy_wan' || isMuse(model);
+// 프롬프트 글자 수 — Happy Wan 공식 25,000자 · Muse 32,000자 (Higgsfield 블로그 「Muse 2.0 on Higgsfield」 설정 표, 2026-12-16)
+export const promptMax = (model) => (isMuse(model) ? 32000 : 25000);
 const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
 const RESOLUTIONS = ['480p', '720p', '1080p'];
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_IMAGES = 50;
 // 참조 사진 수 — 모델마다의 공식 한도 (Higgsfield 모델 설명)
-export const maxImages = (model) => (model === 'happy_wan' ? MAX_IMAGES : model === 'magi_2' ? 10 : 30);
+export const maxImages = (model) => (model === 'happy_wan' ? MAX_IMAGES : model === 'magi_2' ? 10 : isMuse(model) ? MUSE_MAX_IMAGES : 30);
+export const MUSE_MAX_IMAGES = 20;   // Muse 공식 한도 (dev.meta.ai/docs/muse-video: reference_images 20개까지)
 export const MAX_REF_AUDIOS = 10;   // 참고 소리 — 노래 조각까지 (Happy Wan)
+export const MUSE_REF_AUDIOS = 5;   // Muse 공식 한도: reference_audios 5개까지 (노래 조각 포함)
+export const MUSE_REF_VIDEOS = 5;   // Muse 공식 한도: reference_videos 5개까지 (앞 편 영상 포함)
+export const MUSE_REF_VIDEO_SECONDS = Object.freeze([4, 30]);   // 한 개 4초 이상 · 모두 합쳐 30초까지 (앞 편 영상 포함)
+const refAudioMax = (model) => (isMuse(model) ? MUSE_REF_AUDIOS : MAX_REF_AUDIOS);
+const refVideoMax = (model) => (isMuse(model) ? MUSE_REF_VIDEOS : MAX_REF_VIDEOS);
 export const MAX_SONGS = 1;   // 영상 하나에 노래 조각 하나
 export const MAX_VIDEOS = 1;  // 영상 하나에 앞 편 영상 하나
 export const MAX_REF_VIDEOS = 10;   // 참고 영상 — 앞 편 영상까지 10개 (Happy Wan 공식 한계)
@@ -319,15 +337,15 @@ export function videoCostArgs({ model, duration, aspect, resolution, audio, draf
   if (seed && draft) extra.push('--draft=true');
   if (fromDraft && seed) extra.push('--draft=false', `--draft_job_id=${fromDraft}`);
   const refs = Math.min(maxImages(model), Math.max(0, Math.round(Number(images) || 0)));
-  const extraTunes = model === 'happy_wan' ? Math.max(0, Math.round(Number(audios) || 0)) : 0;   // 참고 소리 (Happy Wan 만)
-  const tunes = Math.min(MAX_REF_AUDIOS, Math.min(MAX_SONGS, Math.max(0, Math.round(Number(songs) || 0))) + extraTunes);
-  const clips = Math.min(model === 'happy_wan' ? MAX_REF_VIDEOS : MAX_VIDEOS, Math.max(0, Math.round(Number(videos) || 0)));   // 앞 편 영상 + 참고 영상 (여러 개는 Happy Wan 만)
+  const extraTunes = takesRefMedia(model) ? Math.max(0, Math.round(Number(audios) || 0)) : 0;   // 참고 소리 (Happy Wan · Muse 만)
+  const tunes = Math.min(refAudioMax(model), Math.min(MAX_SONGS, Math.max(0, Math.round(Number(songs) || 0))) + extraTunes);
+  const clips = Math.min(takesRefMedia(model) ? refVideoMax(model) : MAX_VIDEOS, Math.max(0, Math.round(Number(videos) || 0)));   // 앞 편 영상 + 참고 영상 (여러 개는 Happy Wan · Muse 만)
   if ((refs || tunes || clips) && seed) extra.push('--mode=omni_reference');
   for (let i = 0; i < refs; i += 1) extra.push(`--image-references=${placeholder(i)}`);
   for (let i = 0; i < clips; i += 1) extra.push(`--video-references=${placeholder(MAX_IMAGES + MAX_REF_AUDIOS + i)}`);
   for (let i = 0; i < tunes; i += 1) extra.push(`--audio-references=${placeholder(MAX_IMAGES + i)}`);
-  return ['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
-    `--resolution=${magi ? '1080p' : resolution}`, `--generate_audio=${audio}`, ...extra];
+  const output = takesOutputFlags(model) ? [`--resolution=${magi ? '1080p' : resolution}`, `--generate_audio=${audio}`] : [];
+  return ['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`, ...output, ...extra];
 }
 export const costPlaceholders = (count) => Array.from({ length: count }, (_, i) => `--image-references=${placeholder(i)}`);
 
@@ -409,14 +427,14 @@ async function prepareVideo(ctx, body, job) {
   const draft = seed && !fromDraft && b.draft === true;
   const prompt = asText(b.prompt || '', INPUT.prompt_empty).trim();
   if (!prompt) throw badInput(400, INPUT.prompt_empty);
-  if (prompt.length > 25000) throw badInput(413, INPUT.prompt_long);   // Happy Wan 공식 한계 (프롬프트 25,000자)
+  if (prompt.length > promptMax(model)) throw badInput(413, isMuse(model) ? INPUT.prompt_long_muse : INPUT.prompt_long);   // Happy Wan 공식 한계 25,000자 · Muse 32,000자
   if (/^-/.test(prompt)) throw badInput(400, INPUT.prompt_dash);
   if (prompt.includes('\u0000')) throw badInput(400, INPUT.prompt_chars);   // 서버에만 있는 검사: 프로그램 인자에 넣을 수 없는 글자
   const duration = Math.round(Number(asText(b.duration, durationText(model))));   // JSON 값에서는 Number(String(v)) 가 Number(v) 와 같은 검사 결과다
   if (!(duration >= 4 && duration <= maxSeconds(model))) throw badInput(400, durationText(model));
   const aspect = asText(b.aspect_ratio || '9:16', INPUT.ratio);
   if (!RATIOS.includes(aspect)) throw badInput(400, INPUT.ratio);
-  const resolution = magi ? '1080p' : asText(b.resolution || '720p', INPUT.resolution);
+  const resolution = magi ? '1080p' : isMuse(model) ? '720p' : asText(b.resolution || '720p', INPUT.resolution);   // Muse 는 언제나 720p (보내지 않는다)
   if (!RESOLUTIONS.includes(resolution)) throw badInput(400, INPUT.resolution);
   const prev = fromDraft ? null : readPrev(b.prev);   // 앞 편 영상 칸의 모양만 먼저 본다 (받기 · 자르기는 맨 뒤)
   videoRoom(ctx, duration);   // 사진을 풀기 전에 한 번 더 (진짜 확인은 띄우는 순간의 reserve)
@@ -424,7 +442,7 @@ async function prepareVideo(ctx, body, job) {
   const photos = saveImages(b.images, { max: maxImages(model), take });
   const refIds = draftJob ? mediaIds(draftJob.params || {}) : [];
   const refs = [...photos.paths, ...refIds];
-  const frames = b.frames === true && photos.paths.length === 2 && !refIds.length;   // 첫 장면 · 끝 장면 사진
+  const frames = b.frames === true && photos.paths.length === 2 && !refIds.length && !isMuse(model);   // 첫 장면 · 끝 장면 사진 (Muse 는 그 칸이 없다 — 참조 사진 두 장으로)
   // 노래 조각 (서버에만 있는 칸 — 도우미는 받지 않는다). 초안 확정은 보낸 노래 대신 초안에 붙었던 노래를 그대로 쓴다
   let song;
   try {
@@ -437,19 +455,24 @@ async function prepareVideo(ctx, body, job) {
   let reels;
   try {
     const sentRefs = !fromDraft && b.refVideos !== undefined && b.refVideos !== null && b.refVideos !== '' && !(Array.isArray(b.refVideos) && !b.refVideos.length);
-    if (sentRefs && model !== 'happy_wan') throw badInput(400, INPUT.ref_video_model);
+    if (sentRefs && !takesRefMedia(model)) throw badInput(400, INPUT.ref_video_model);
     if (sentRefs && frames) throw badInput(400, INPUT.ref_video_frames);   // 공식: first_frame/last_frame 与 reference_* 互斥
-    reels = saveRefVideos(sentRefs ? b.refVideos : null, { max: MAX_REF_VIDEOS - (prev ? 1 : 0), usedSeconds: prev ? prev.seconds : 0, take });
+    reels = saveRefVideos(sentRefs ? b.refVideos : null, { max: refVideoMax(model) - (prev ? 1 : 0), usedSeconds: prev ? prev.seconds : 0, take,
+      ...(isMuse(model) ? { range: MUSE_REF_VIDEO_SECONDS, total: MUSE_REF_VIDEO_SECONDS[1], lengthText: INPUT.ref_video_length_muse, totalText: INPUT.ref_video_total_muse } : {}) });
   } catch (e) { photos.cleanup(); song.cleanup(); throw e; }
   // 참고 소리 (Happy Wan @Audio N). 노래 조각이 붙으면 그것이 @Audio1, 참고 소리는 그 뒤에
   let sounds;
   try {
     const sentSounds = !fromDraft && Array.isArray(b.refAudios) ? b.refAudios.length > 0 : !fromDraft && !!b.refAudios;
-    if (sentSounds && model !== 'happy_wan') throw badInput(400, INPUT.ref_audio_model);
+    if (sentSounds && !takesRefMedia(model)) throw badInput(400, INPUT.ref_audio_model);
     if (sentSounds && frames) throw badInput(400, INPUT.ref_audio_frames);
-    sounds = saveRefAudios(sentSounds ? b.refAudios : null, { max: MAX_REF_AUDIOS - (song.path ? 1 : 0), usedSeconds: song.path ? song.seconds : 0, take });
+    // Muse 공식 문서에는 참고 소리 한 개의 길이 · 모두의 길이 한도가 없다 (개수 5 · 모두 128MiB 뿐) — 길이는 보지 않고 개수만 본다
+    sounds = saveRefAudios(sentSounds ? b.refAudios : null, { max: refAudioMax(model) - (song.path ? 1 : 0), usedSeconds: song.path ? song.seconds : 0, take,
+      ...(isMuse(model) ? { range: null, countText: INPUT.ref_audio_count_muse } : {}) });
   } catch (e) { photos.cleanup(); song.cleanup(); reels.cleanup(); throw e; }
   // 앞 편 영상의 끝 N초 (서버에만 있는 칸). 초안 확정은 보낸 칸 대신 초안에 붙었던 영상을 그대로 쓴다.
+  // Muse 로 잇는 앞 편 끝(15초 · 원본 크기 · 원본 빠르기 그대로 다시 묶음)은 Meta 의 입력 영상 규칙(4초 이상 · 모두 30초 · 720p 크기 · 24fps)에
+  // 맞으려면 앞 편도 Muse 여야 한다 — 다른 모델의 영상을 Higgsfield 가 바꿔 주는지는 확인하지 못했다
   // 다른 검사가 다 끝난 뒤에 받고 자른다 — 실패하면 먼저 풀어 둔 사진 · 노래 · 참고 영상도 지운다
   let clip = { path: '', cleanup: () => true };
   if (prev) {
@@ -464,8 +487,8 @@ async function prepareVideo(ctx, body, job) {
     paths: photos.paths,
     cleanup: () => { const a = photos.cleanup(); const c = song.cleanup(); const v = clip.cleanup(); const r = reels.cleanup(); const s = sounds.cleanup(); return a && c && v && r && s; },
   };
-  const args = ['generate', 'create', model, `--prompt=${prompt}`, `--duration=${duration}`,
-    `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`];
+  const args = ['generate', 'create', model, `--prompt=${prompt}`, `--duration=${duration}`, `--aspect_ratio=${aspect}`,
+    ...(takesOutputFlags(model) ? [`--resolution=${resolution}`, `--generate_audio=${audio}`] : [])];
   if (magi) args.push('--enhance_prompt=false');   // 비교해 보니 메이커 프롬프트 그대로가 가장 좋았다
   if (seed && (frames || refs.length || tunes.length || clips.length)) args.push('--mode=omni_reference');   // Seedance 는 참조가 하나라도 있으면 (Happy Wan 은 기본 generate 그대로)
   if (frames) {

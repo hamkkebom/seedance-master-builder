@@ -1,0 +1,683 @@
+{
+ "format": "maker-edit",
+ "version": 1,
+ "title": "헐버트 × AI 주권 (이어보기 4차)",
+ "width": 1280,
+ "height": 720,
+ "fps": 24,
+ "seq": 24,
+ "assets": {
+  "v-1편": {
+   "kind": "video",
+   "name": "1편",
+   "src": "02_합격영상_생성원본소리/01_1편_원본소리_1편_HappyWan_2차.mp4",
+   "duration": 45.041667,
+   "hasAudio": true
+  },
+  "mix-1편": {
+   "kind": "audio",
+   "name": "1편 섞은소리",
+   "src": "03_소리/섞은소리/1편_섞은소리.mp3",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "voice-1편": {
+   "kind": "audio",
+   "name": "1편 목소리만",
+   "src": "03_소리/1편_목소리만.flac",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "bg-1편": {
+   "kind": "audio",
+   "name": "1편 배경소리만",
+   "src": "03_소리/1편_배경소리만.flac",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "v-2편": {
+   "kind": "video",
+   "name": "2편",
+   "src": "02_합격영상_생성원본소리/02_2편_원본소리_2편_HappyWan_3차.mp4",
+   "duration": 45.041667,
+   "hasAudio": true
+  },
+  "mix-2편": {
+   "kind": "audio",
+   "name": "2편 섞은소리",
+   "src": "03_소리/섞은소리/2편_섞은소리.mp3",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "voice-2편": {
+   "kind": "audio",
+   "name": "2편 목소리만",
+   "src": "03_소리/2편_목소리만.flac",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "bg-2편": {
+   "kind": "audio",
+   "name": "2편 배경소리만",
+   "src": "03_소리/2편_배경소리만.flac",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "v-3편": {
+   "kind": "video",
+   "name": "3편",
+   "src": "02_합격영상_생성원본소리/03_3편_원본소리_3편_HappyWan_2차.mp4",
+   "duration": 45.041667,
+   "hasAudio": true
+  },
+  "mix-3편": {
+   "kind": "audio",
+   "name": "3편 섞은소리",
+   "src": "03_소리/섞은소리/3편_섞은소리.mp3",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "voice-3편": {
+   "kind": "audio",
+   "name": "3편 목소리만",
+   "src": "03_소리/3편_목소리만.flac",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "bg-3편": {
+   "kind": "audio",
+   "name": "3편 배경소리만",
+   "src": "03_소리/3편_배경소리만.flac",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "v-4편앞": {
+   "kind": "video",
+   "name": "4편앞",
+   "src": "02_합격영상_생성원본소리/04_4편앞_원본소리_4편_앞45초_HappyWan_2차.mp4",
+   "duration": 45.041667,
+   "hasAudio": true
+  },
+  "mix-4편앞": {
+   "kind": "audio",
+   "name": "4편앞 섞은소리",
+   "src": "03_소리/섞은소리/4편앞_섞은소리.mp3",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "voice-4편앞": {
+   "kind": "audio",
+   "name": "4편앞 목소리만",
+   "src": "03_소리/4편앞_목소리만.flac",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "bg-4편앞": {
+   "kind": "audio",
+   "name": "4편앞 배경소리만",
+   "src": "03_소리/4편앞_배경소리만.flac",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "v-4편끝": {
+   "kind": "video",
+   "name": "4편끝",
+   "src": "02_합격영상_생성원본소리/05_4편끝_원본소리_4편_끝45초_HappyWan_1차.mp4",
+   "duration": 45.041667,
+   "hasAudio": true
+  },
+  "mix-4편끝": {
+   "kind": "audio",
+   "name": "4편끝 섞은소리",
+   "src": "03_소리/섞은소리/4편끝_섞은소리.mp3",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "voice-4편끝": {
+   "kind": "audio",
+   "name": "4편끝 목소리만",
+   "src": "03_소리/4편끝_목소리만.flac",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "bg-4편끝": {
+   "kind": "audio",
+   "name": "4편끝 배경소리만",
+   "src": "03_소리/4편끝_배경소리만.flac",
+   "duration": 45.056,
+   "hasAudio": true
+  },
+  "v-다리": {
+   "kind": "video",
+   "name": "다리",
+   "src": "01_합격영상_목소리통일/06_다리_서울에서지도.mp4",
+   "duration": 10.041667,
+   "hasAudio": true
+  },
+  "v-지도": {
+   "kind": "video",
+   "name": "지도",
+   "src": "01_합격영상_목소리통일/07_한반도_실제지도.mp4",
+   "duration": 8,
+   "hasAudio": false
+  }
+ },
+ "tracks": [
+  {
+   "id": "t-name",
+   "kind": "text",
+   "name": "이름자막",
+   "volume": 1,
+   "style": {
+    "font": "KoPub Batang",
+    "weight": 700,
+    "size": 6.5
+   },
+   "clips": [
+    {
+     "id": "name-ko",
+     "start": 8.3,
+     "dur": 2.7,
+     "text": "호머 B. 헐버트",
+     "x": 0.225,
+     "y": 0.71
+    }
+   ]
+  },
+  {
+   "id": "t-name-en",
+   "kind": "text",
+   "name": "이름자막_영문",
+   "volume": 1,
+   "style": {
+    "weight": 400,
+    "size": 3.3,
+    "color": "#d9b873"
+   },
+   "clips": [
+    {
+     "id": "name-en",
+     "start": 8.5,
+     "dur": 2.5,
+     "text": "Homer B. Hulbert · 1863–1949",
+     "x": 0.225,
+     "y": 0.78
+    }
+   ]
+  },
+  {
+   "id": "t-cap",
+   "kind": "caption",
+   "name": "자막",
+   "volume": 1,
+   "clips": [
+    {
+     "id": "s1",
+     "start": 16.6,
+     "dur": 3.3,
+     "text": "나리는 이 나라 사람도 아니신데…",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s2",
+     "start": 20.6,
+     "dur": 2.4,
+     "text": "왜 고종의 침소를 지키십니까?",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s3",
+     "start": 27.3,
+     "dur": 2.2,
+     "text": "이 문을 지킬 힘이…",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s4",
+     "start": 29.55,
+     "dur": 2.45,
+     "text": "지금, 이 나라엔 없습니다.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s5",
+     "start": 52.992,
+     "dur": 3.55,
+     "text": "내일 보고서, 요약해 줘.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s6",
+     "start": 63.192,
+     "dur": 3.85,
+     "text": "해외 인공지능 서비스의 국내 접속이,\n오늘 밤 전면 중단됐습니다.",
+     "x": 0.5,
+     "y": 0.85
+    },
+    {
+     "id": "s7",
+     "start": 69.392,
+     "dur": 2.05,
+     "text": "결제가 다 멈췄어요!",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s8",
+     "start": 74.742,
+     "dur": 2.9,
+     "text": "아, 배달이 왜 안 잡혀!",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s9",
+     "start": 82.142,
+     "dur": 3.4,
+     "text": "어떡해요? 지금 AI가 안 돼요!",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s10",
+     "start": 94.684,
+     "dur": 2.5,
+     "text": "무엇이, 멈췄습니까?",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s11",
+     "start": 98.684,
+     "dur": 2,
+     "text": "전부요.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s12",
+     "start": 101.384,
+     "dur": 3.2,
+     "text": "다른 나라 AI만 써 왔는데…",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s13",
+     "start": 104.684,
+     "dur": 2.7,
+     "text": "하루아침에, 다 멈췄어요.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s14",
+     "start": 120.084,
+     "dur": 2.4,
+     "text": "나도, 그런 밤을 압니다.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s15",
+     "start": 123.584,
+     "dur": 2.9,
+     "text": "지키려면, 스스로 만들어야 합니다.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s16",
+     "start": 130.084,
+     "dur": 2.8,
+     "text": "한국은, 이미 만들었습니다.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s17",
+     "start": 137.526,
+     "dur": 2.7,
+     "text": "…아저씨는, 누구세요.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s18",
+     "start": 142.326,
+     "dur": 3.8,
+     "text": "이 나라를, 세상에 알리고 싶었던 사람입니다.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s19",
+     "start": 160.526,
+     "dur": 2.2,
+     "text": "그건… 돼요?",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s20",
+     "start": 162.976,
+     "dur": 2.05,
+     "text": "이건 '모두의 AI'래요.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s21",
+     "start": 165.076,
+     "dur": 1.05,
+     "text": "우리 거요.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s22",
+     "start": 169.526,
+     "dur": 1.7,
+     "text": "접수 좀 해 주소.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s23",
+     "start": 200.176,
+     "dur": 2.85,
+     "text": "여러분의 말로 물으십시오.",
+     "x": 0.5,
+     "y": 0.88
+    },
+    {
+     "id": "s24",
+     "start": 203.926,
+     "dur": 4.2,
+     "text": "모두의 AI가, 답할 겁니다.",
+     "x": 0.5,
+     "y": 0.88
+    }
+   ]
+  },
+  {
+   "id": "t-video",
+   "kind": "video",
+   "name": "영상",
+   "volume": 1,
+   "clips": [
+    {
+     "id": "c-1편",
+     "asset": "v-1편",
+     "start": 0,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 0,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "c-2편",
+     "asset": "v-2편",
+     "start": 45.042,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 0,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "c-3편",
+     "asset": "v-3편",
+     "start": 90.084,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 0,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "c-4편앞",
+     "asset": "v-4편앞",
+     "start": 135.126,
+     "in": 0,
+     "dur": 39,
+     "volume": 0,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "c-4편끝",
+     "asset": "v-4편끝",
+     "start": 174.126,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 0,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "c-다리",
+     "asset": "v-다리",
+     "start": 219.168,
+     "in": 0,
+     "dur": 7,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "c-지도",
+     "asset": "v-지도",
+     "start": 226.168,
+     "in": 1,
+     "dur": 7,
+     "volume": 0,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    }
+   ]
+  },
+  {
+   "id": "t-mix",
+   "kind": "audio",
+   "name": "섞은소리",
+   "volume": 1,
+   "clips": [
+    {
+     "id": "mix-c-1편",
+     "asset": "mix-1편",
+     "start": 0,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "mix-c-2편",
+     "asset": "mix-2편",
+     "start": 45.042,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "mix-c-3편",
+     "asset": "mix-3편",
+     "start": 90.084,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "mix-c-4편앞",
+     "asset": "mix-4편앞",
+     "start": 135.126,
+     "in": 0,
+     "dur": 39,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "mix-c-4편끝",
+     "asset": "mix-4편끝",
+     "start": 174.126,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    }
+   ]
+  },
+  {
+   "id": "t-voice",
+   "kind": "audio",
+   "name": "목소리만",
+   "volume": 0,
+   "clips": [
+    {
+     "id": "voice-c-1편",
+     "asset": "voice-1편",
+     "start": 0,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "voice-c-2편",
+     "asset": "voice-2편",
+     "start": 45.042,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "voice-c-3편",
+     "asset": "voice-3편",
+     "start": 90.084,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "voice-c-4편앞",
+     "asset": "voice-4편앞",
+     "start": 135.126,
+     "in": 0,
+     "dur": 39,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "voice-c-4편끝",
+     "asset": "voice-4편끝",
+     "start": 174.126,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    }
+   ]
+  },
+  {
+   "id": "t-bg",
+   "kind": "audio",
+   "name": "배경소리만",
+   "volume": 0,
+   "clips": [
+    {
+     "id": "bg-c-1편",
+     "asset": "bg-1편",
+     "start": 0,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "bg-c-2편",
+     "asset": "bg-2편",
+     "start": 45.042,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "bg-c-3편",
+     "asset": "bg-3편",
+     "start": 90.084,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "bg-c-4편앞",
+     "asset": "bg-4편앞",
+     "start": 135.126,
+     "in": 0,
+     "dur": 39,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    },
+    {
+     "id": "bg-c-4편끝",
+     "asset": "bg-4편끝",
+     "start": 174.126,
+     "in": 0,
+     "dur": 45.042,
+     "volume": 1,
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1
+    }
+   ]
+  }
+ ]
+}

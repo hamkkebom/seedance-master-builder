@@ -19,6 +19,7 @@ import { AppError, badInput, fail, fixFor, INPUT, textOf } from './messages.mjs'
 import { createPrevClipper } from './prev-clip.mjs';
 import { createReplay } from './replay.mjs';
 import { boardRoutes } from './routes-board.mjs';
+import { createEditJobs, editRoutes } from './routes-edit.mjs';
 import { videoRoutes } from './routes-video.mjs';
 import { createState } from './state.mjs';
 import { createUploads, uploadRoutes } from './uploads.mjs';
@@ -105,6 +106,12 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     usable: () => prevClips.usable(), now, ...(ffmpegRun ? { run: ffmpegRun } : {}),
   });
 
+  // 완성본 굽기: 편집 문서 + 올린 재료 → 영상 한 편 (같은 ffmpeg. Higgsfield 를 쓰지 않는다)
+  const editJobs = createEditJobs({
+    command: config.ffmpeg, usable: () => prevClips.usable(), log: logger, now, fontsDir: config.editFontsDir || '', paused: () => config.paused,
+    ...(ffmpegRun ? { run: ffmpegRun } : {}),
+  });
+
   // 계정마다: 로그인 폴더(hf · hf-2 …) · 프로그램 줄 · 읽기 기억 · 로그인 지킴이
   const specs = [
     { n: 1, id: 'main', account: config.account, workspace: config.workspace, seedSecret: config.seedSecret, issues: [] },
@@ -142,7 +149,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   // 경로가 받는 ctx — 계정마다 하나(같은 계정이면 늘 같은 객체). 계정과 상관없는 것(한도 · 같은 요청 표 · 그림 받기)은 함께 쓴다
-  const shared = { config, now, log: logger, state, usage, made, replay, fetcher, audioFetcher, prevClips, voiceMerger, uploads, onStop, downloads: { active: 0 }, accounts };
+  const shared = { config, now, log: logger, state, usage, made, replay, fetcher, audioFetcher, prevClips, voiceMerger, uploads, editJobs, onStop, downloads: { active: 0 }, accounts };
   for (const slot of slots) {
     slot.ctx = {
       ...shared, slot, cli: slot.cli, reader: slot.reader, login: slot.login,
@@ -220,14 +227,17 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   /* ---------- 본문 읽기 ---------- */
   const bodySlots = { free: LARGE_SLOTS, waiters: [] };   // 큰 본문 자리 (계정 자리 slots 와 다르다)
 
-  function acquireSlot() {
+  // 완성본 굽기의 재료 올리기는 자리를 따로 쓴다 — 수백 MB 를 몇 분씩 올려도 사진 붙인 만들기 요청이 밀리지 않게
+  const editSlots = { free: 1, waiters: [] };
+
+  function acquireSlot(pool = bodySlots) {
     return new Promise((resolve, reject) => {
-      if (bodySlots.free > 0) { bodySlots.free -= 1; resolve(); return; }
+      if (pool.free > 0) { pool.free -= 1; resolve(); return; }
       const waiter = { resolve, reject, timer: null, unregister: () => {} };
       const leave = (error) => {
-        const at = bodySlots.waiters.indexOf(waiter);
+        const at = pool.waiters.indexOf(waiter);
         if (at === -1) return;
-        bodySlots.waiters.splice(at, 1);
+        pool.waiters.splice(at, 1);
         clearTimeout(waiter.timer);
         waiter.unregister();
         reject(error);
@@ -235,13 +245,13 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       waiter.timer = setTimeout(() => leave(fail('busy')), t.largeBodyWaitMs);
       waiter.timer.unref();
       waiter.unregister = onStop(() => leave(fail('draining')));
-      bodySlots.waiters.push(waiter);
+      pool.waiters.push(waiter);
     });
   }
 
-  function releaseSlot() {
-    const next = bodySlots.waiters.shift();
-    if (!next) { bodySlots.free += 1; return; }
+  function releaseSlot(pool = bodySlots) {
+    const next = pool.waiters.shift();
+    if (!next) { pool.free += 1; return; }
     clearTimeout(next.timer);
     next.unregister();
     next.resolve();
@@ -326,13 +336,15 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     });
   }
 
-  // 본문을 메모리에 쌓지 않고 파일로 받는다 (먼저 올리기). 기한 · 끊김 · 크기 규칙은 readBody 와 같다
-  function saveBody(req, call, file, max, tooBigText) {
+  // 본문을 메모리에 쌓지 않고 파일로 받는다 (먼저 올리기 · 완성본 굽기의 재료). 기한 · 끊김 · 크기 규칙은 readBody 와 같다
+  // pool: 이 자리를 얻은 뒤에야 받는다 — 굽기 재료는 editSlots (수백 MB 를 몇 분씩 올려도 사진 붙인 만들기 요청이 밀리지 않게).
+  //   자리를 기다리는 동안은 멈춘 기한을 재지 않는다 (우리가 읽지 않는 것이다). 전체 기한 · 끄기 · 끊김은 그대로
+  // failCode: 파일에 적지 못했을 때의 답 (먼저 올리기 busy · 굽기 edit_failed). 실패하면 적던 파일은 부르는 쪽이 지운다
+  function saveBody(req, call, file, max, tooBigText, { pool = null, failCode = 'busy' } = {}) {
     if (call.bodyBytes > max) return Promise.reject(badInput(413, tooBigText));   // 읽지 않고 거절
     if (req.destroyed) return Promise.reject(new ClientGone());
     return new Promise((resolve, reject) => {
-      const out = createWriteStream(file, { flags: 'wx', mode: 0o600 });
-      let size = 0, done = false, idle = null;
+      let out = null, size = 0, done = false, idle = null;
       let unregister = () => {};
       const finish = (error) => {
         if (done) return;
@@ -342,6 +354,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
         unregister();
         req.off('data', onData); req.off('end', onEnd); req.off('close', onGone); req.off('error', onGone);
         if (!error) { resolve(size); return; }
+        if (!out) { reject(error); return; }   // 자리를 기다리다 끝났다 — 연 파일이 없다
         out.once('close', () => reject(error));   // 파일을 놓은 뒤에 — 부른 쪽이 폴더를 지운다
         out.destroy();
       };
@@ -357,9 +370,19 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       const total = setTimeout(() => finish(fail('slow_upload')), Math.max(0, t.bodyDeadlineMs - (performance.now() - call.startedAt)));
       total.unref();
       unregister = onStop(() => finish(fail('draining')));
-      out.on('error', (e) => { logger.error('upload not saved', describeError(e)); finish(fail('busy')); });
-      req.on('data', onData); req.on('end', onEnd); req.on('close', onGone); req.on('error', onGone);
-      arm();
+      req.on('close', onGone); req.on('error', onGone);
+      const begin = () => {
+        out = createWriteStream(file, { flags: 'wx', mode: 0o600 });
+        out.on('error', (e) => { logger.error('upload not saved', describeError(e)); finish(fail(failCode)); });
+        req.on('data', onData); req.on('end', onEnd);
+        arm();
+      };
+      if (!pool) { begin(); return; }
+      acquireSlot(pool).then(() => {
+        if (done) { releaseSlot(pool); return; }   // 자리를 기다리는 사이 끝났다 (끊김 · 기한 · 끄기)
+        call.savePool = pool;                      // 답을 보낸 뒤 releaseBody 가 놓는다
+        begin();
+      }, (e) => finish(e));
     });
   }
 
@@ -370,8 +393,10 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   // happy-wan = Happy Wan 모델을 받는다 (예전 서버는 모르는 모델을 Seedance 로 만들었다 — 메이커는 이 표시가 있을 때만 고르게 한다)
   // prev-ref = 앞 편 영상의 끝부분을 참조 영상으로 이어 받을 수 있다 (서버에만 — 켤 때 자르는 프로그램이 실행될 때만)
   // voice = 만든 영상의 목소리를 바꿀 수 있다 (서버에만 — 같은 프로그램이 실행될 때만)
+  // edit-render = 「✂ 편집」 탭의 편집 문서를 완성본으로 구울 수 있다 (서버에만 — 같은 프로그램이 실행될 때만)
   // user-accounts = 사람별 통행증(mk2)을 알고, credits = 배정 없이 크레딧으로만 허용한다 (중계 함수의 allAccounts · extraCredits 를 안다)
-  const features = () => [...FEATURES, 'user-accounts', 'credits', 'happy-wan', 'ref-video', 'upload', 'ref-audio', 'board-quality', ...(prevClips.usable() ? ['prev-ref', 'voice', 'voice-samples'] : []), ...(accounts.multi() ? ['accounts'] : [])];
+  // muse-video = Muse Video 2 모델을 받는다 (해상도 · 소리 켜기 인자 없이 · 참조 사진 20장 · 참고 영상 5개 · 참고 소리 5개 · 프롬프트 32,000자)
+  const features = () => [...FEATURES, 'user-accounts', 'credits', 'happy-wan', 'ref-video', 'upload', 'ref-audio', 'board-quality', 'muse-video', ...(prevClips.usable() ? ['prev-ref', 'voice', 'voice-samples', 'edit-render'] : []), ...(accounts.multi() ? ['accounts'] : [])];
 
   // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다. 준비 상태는 지금 고른 계정의 것이다
   // (사람의 통행증이면 그 사람이 고른 계정의 것)
@@ -432,7 +457,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   }
 
   const routes = {
-    ...videoRoutes, ...boardRoutes, ...voiceRoutes, ...uploadRoutes,   // 목소리 바꾸기는 GET /list 도 맡는다 (영상 목록 + 목소리 변경본)
+    ...videoRoutes, ...boardRoutes, ...editRoutes, ...voiceRoutes, ...uploadRoutes,   // 목소리 바꾸기는 GET /list 도 맡는다 (영상 목록 + 목소리 변경본)
     'POST /accounts/select': { gate: 'select', run: selectAccount },
     'GET /diag': { gate: null, admin: 'person', run: async () => ({ body: diag() }) },
     // 관리자 화면 (사람의 통행증이고 관리자일 때만)
@@ -466,10 +491,15 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
       rid: /^[A-Za-z0-9_-]{1,80}$/.test(rid) ? rid : '',
       startedAt,
       slot: false,
+      savePool: null,
       bodyBytes: Number(req.headers['content-length']) || 0,
-      saveBody: (file, max, tooBigText) => saveBody(req, call, file, max, tooBigText),
       readBody: (max, tooBigText) => readBody(req, call, max, tooBigText),
-      releaseBody() { if (call.slot) { call.slot = false; releaseSlot(); } },
+      saveBody: (file, max, tooBigText) => saveBody(req, call, file, max, tooBigText),
+      saveEditBody: (file, max, tooBigText) => saveBody(req, call, file, max, tooBigText, { pool: editSlots, failCode: 'edit_failed' }),   // 완성본 굽기의 재료
+      releaseBody() {
+        if (call.slot) { call.slot = false; releaseSlot(); }
+        if (call.savePool) { const pool = call.savePool; call.savePool = null; releaseSlot(pool); }
+      },
     };
     return call;
   }
@@ -585,6 +615,7 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
     audioFetcher.stop();
     prevClips.stop();
     voiceMerger.stop();
+    editJobs.stop();
     uploads.stop();
     accounts.stop();
     for (const slot of slots) slot.cli.stop();

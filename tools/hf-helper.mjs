@@ -24,7 +24,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 11;  // 11: 그림 품질 고르기(quality — low·medium·high·xhigh·max, 안 보내면 high)
+const VERSION = 12;  // 12: Muse Video 2 모델 (4~30초 · 720p 고정 · 소리 늘 켜짐 — 해상도·소리 인자를 보내지 않음 · 참조 사진 20장 · 참고 영상 5개 · 프롬프트 32,000자)
+// 11: 그림 품질 고르기(quality — low·medium·high·xhigh·max, 안 보내면 high)
 // 10: 모델의 공식 한도 그대로 — 참조 사진 50·30·10장(한 장 30MB) · 콘티 16장 · 참고 영상 한 개 200MB
 // 9: Happy Wan 참고 영상(@视频N — refVideos: MP4·MOV, 한 개 2~45초 · 모두 45초 · 10개 · 모두 40MB)
 // 8: Happy Wan 모델 (한 번에 45초까지 · 해상도 선택 · 초안 없음)
@@ -36,11 +37,16 @@ const DAILY_SECONDS = Math.max(4, Number(process.env.SEEDANCE_HF_DAILY_SECONDS) 
 const MODEL = 'seedance_2_5';
 // 고를 수 있는 모델: Seedance 2.5(초안·해상도 선택) / MAGI-2(1080p만, 초안 없음, 프롬프트는 그대로·자동 보강 끔)
 // / Happy Wan(해상도 선택, 초안 없음, 한 번에 45초까지)
-const MODELS = ['seedance_2_5', 'magi_2', 'happy_wan'];
+// / Muse Video 2(Meta — 720p 고정 · 소리 늘 켜짐: Higgsfield 모델 표에 해상도·소리 칸이 없어 그 인자를 보내지 않는다 · 첫·끝 장면 칸이 없어 두 장은 참조 사진으로)
+const MUSE = 'muse_video_2_0';
+const MODELS = ['seedance_2_5', 'magi_2', 'happy_wan', MUSE];
 const pickModel = (v) => (MODELS.includes(String(v)) ? String(v) : MODEL);
 const maxSeconds = (model) => (model === 'happy_wan' ? 45 : 30);   // 나머지는 30초 (CLI 가 31초를 거절한다)
 const durationText = (model) => (model === 'happy_wan' ? 'Happy Wan은 길이가 4~45초여야 합니다.' : '길이는 4~30초여야 합니다.');
-const isVideoType = (t) => String(t || '').startsWith('seedance') || ['magi_2', 'happy_wan'].includes(String(t || ''));
+const isVideoType = (t) => String(t || '').startsWith('seedance') || ['magi_2', 'happy_wan', MUSE].includes(String(t || ''));
+const outputFlags = (model, resolution, audio) => (model === MUSE ? [] : [`--resolution=${resolution}`, `--generate_audio=${audio}`]);   // Muse 는 그 칸이 없다
+const takesRefVideos = (model) => model === 'happy_wan' || model === MUSE;   // 참고 영상을 받는 모델
+const promptMax = (model) => (model === MUSE ? 32000 : 25000);   // Happy Wan 공식 25,000자 · Muse 32,000자 (팀 영상 서버와 같다)
 const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
 // 콘티(스토리보드) 한 장 — 이미지 모델 하나로 고정. 영상보다 훨씬 싸서(약 2크레딧) 영상 만들기 전에 미리 본다
 const BOARD_MODEL = 'gpt_image_2_6';
@@ -51,9 +57,10 @@ const BOARD_REFS = 16;                     // 콘티에 넣는 인물 참조 사
 const RESOLUTIONS = ['480p', '720p', '1080p'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_IMAGES = 50;                     // 참조 사진 (Happy Wan 공식 한도)
-const maxImages = (model) => (model === 'happy_wan' ? MAX_IMAGES : model === 'magi_2' ? 10 : 30);   // 모델마다의 공식 한도
+const maxImages = (model) => (model === 'happy_wan' ? MAX_IMAGES : model === 'magi_2' ? 10 : model === MUSE ? 20 : 30);   // 모델마다의 공식 한도
 const MAX_IMAGE_BYTES = 30 * 1024 * 1024;  // 한 장 30MB
 const MAX_REF_VIDEOS = 10;                 // 참고 영상 (Happy Wan 공식 한계 — 팀 영상 서버와 같다)
+const refVideoMax = (model) => (model === MUSE ? 5 : MAX_REF_VIDEOS);   // Muse 공식 한도 5개
 const MAX_REF_VIDEO_BYTES = 200 * 1024 * 1024;   // 참고 영상 한 개 200MB
 const MAX_GEN_BODY = 380 * 1024 * 1024;    // 요청 하나의 크기 — Node 가 글 하나로 다룰 수 있는 크기(약 512MB) 안
 const TMP_PREFIX = 'seedance-helper-';
@@ -361,13 +368,14 @@ function mp4Seconds(buf) {
   return scale > 0 && dur > 0 ? dur / scale : null;
 }
 // 메이커가 보낸 참고 영상(data URL, Happy Wan @视频N)을 임시 폴더에 둔다 → CLI 가 올린다(--video-references) → 끝나면 지운다.
-// 팀 영상 서버의 saveRefVideos 와 같은 검사 · 같은 문장 (공식 API: 한 개 2~45초 · 모두 45초 이하 · 10개까지)
-function saveRefVideos(list) {
+// 팀 영상 서버의 saveRefVideos 와 같은 검사 · 같은 문장 (공식 API: 한 개 2~45초 · 모두 45초 이하 · 10개까지 / Muse: 한 개 4초 이상 · 모두 30초 · 5개까지)
+function saveRefVideos(list, model) {
   const none = { paths: [], cleanup() {} };
   if (list === undefined || list === null || list === '' || (Array.isArray(list) && !list.length)) return none;
   const bad = (status, text) => Object.assign(new Error(text), { status });
+  const muse = model === MUSE, most = refVideoMax(model);
   if (!Array.isArray(list)) throw bad(400, '참고 영상은 MP4·MOV만 보낼 수 있어요.');
-  if (list.length > MAX_REF_VIDEOS) throw bad(400, `참고 영상은 ${MAX_REF_VIDEOS}개까지예요.`);
+  if (list.length > most) throw bad(400, `참고 영상은 ${most}개까지예요.`);
   let seconds = 0;
   const files = list.map((src) => {
     const m = typeof src === 'string' ? /^data:video\/(mp4|quicktime);base64,([A-Za-z0-9+/=]+)$/.exec(src) : null;
@@ -376,9 +384,9 @@ function saveRefVideos(list) {
     if (!buf.length || buf.length > MAX_REF_VIDEO_BYTES) throw bad(413, '참고 영상은 한 개 200MB까지예요.');
     const s = mp4Seconds(buf);
     if (!s) throw bad(400, '참고 영상 파일이 올바르지 않아요 (길이를 읽지 못했어요).');
-    if (s < 2 || s > 45.05) throw bad(400, '참고 영상은 한 개 2~45초여야 합니다.');
+    if (muse ? s < 4 || s > 30.05 : s < 2 || s > 45.05) throw bad(400, muse ? '참고 영상은 한 개 4초 이상이어야 합니다 (Muse Video 2).' : '참고 영상은 한 개 2~45초여야 합니다.');
     seconds += s;
-    if (seconds > 45.05) throw bad(400, '참고 영상은 모두 합쳐 45초까지예요.');
+    if (seconds > (muse ? 30.05 : 45.05)) throw bad(400, muse ? 'Muse Video 2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.' : '참고 영상은 모두 합쳐 45초까지예요.');
     return { buf, ext: m[1] === 'quicktime' ? 'mov' : 'mp4' };
   });
   const dir = mkdtempSync(join(tmpdir(), TMP_PREFIX));
@@ -561,11 +569,11 @@ const server = http.createServer(async (req, res) => {
       const fromDraft = String(q.get('draft_job_id') || '');
       if (fromDraft && seed) { if (!UUID.test(fromDraft)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors); extra.push('--draft=false', `--draft_job_id=${fromDraft}`); }
       const refs = Math.min(maxImages(model), Math.max(0, Math.round(Number(q.get('images')) || 0)));
-      const clips = model !== 'happy_wan' ? 0 : Math.min(MAX_REF_VIDEOS, Math.max(0, Math.round(Number(q.get('videos')) || 0)));   // 참고 영상은 Happy Wan 만 (팀 영상 서버와 같은 자리 번호)
+      const clips = !takesRefVideos(model) ? 0 : Math.min(refVideoMax(model), Math.max(0, Math.round(Number(q.get('videos')) || 0)));   // 참고 영상은 Happy Wan · Muse 만 (팀 영상 서버와 같은 자리 번호)
       if (refs || clips) { if (seed) extra.push('--mode=omni_reference'); for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`); }
       for (let i = 0; i < clips; i++) extra.push(`--video-references=00000000-0000-4000-8000-${String(MAX_IMAGES + 10 + i).padStart(12, '0')}`);
       const r = await runCli(['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
-        `--resolution=${magi ? '1080p' : resolution}`, `--generate_audio=${q.get('generate_audio') !== 'false'}`, ...extra], 30000);
+        ...outputFlags(model, magi ? '1080p' : resolution, q.get('generate_audio') !== 'false'), ...extra], 30000);
       const j = parseJson(r.out);
       if (r.code !== 0 || !j || typeof j.credits !== 'number') { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
       return send(res, 200, { credits: j.credits }, cors);
@@ -596,11 +604,11 @@ const server = http.createServer(async (req, res) => {
       const prompt = String(b.prompt || '').trim();
       const duration = Math.round(Number(b.duration));
       const aspect = String(b.aspect_ratio || '9:16');
-      const resolution = magi ? '1080p' : String(b.resolution || '720p');
+      const resolution = magi ? '1080p' : model === MUSE ? '720p' : String(b.resolution || '720p');   // Muse 는 언제나 720p (보내지 않는다)
       const audio = b.generate_audio !== false;
       const draft = seed && !fromDraft && b.draft === true;
       if (!prompt) return send(res, 400, { error: '프롬프트가 비어 있습니다.' }, cors);
-      if (prompt.length > 25000) return send(res, 413, { error: '프롬프트가 너무 깁니다.' }, cors);   // Happy Wan 공식 한계
+      if (prompt.length > promptMax(model)) return send(res, 413, { error: model === MUSE ? '프롬프트가 너무 깁니다 (Muse Video 2는 32,000자까지).' : '프롬프트가 너무 깁니다.' }, cors);   // Happy Wan 공식 한계 25,000자 · Muse 32,000자
       if (/^-/.test(prompt)) return send(res, 400, { error: '프롬프트는 -로 시작할 수 없습니다.' }, cors);
       if (!(duration >= 4 && duration <= maxSeconds(model))) return send(res, 400, { error: durationText(model) }, cors);
       if (!RATIOS.includes(aspect)) return send(res, 400, { error: '허용되지 않은 화면 비율입니다.' }, cors);
@@ -612,22 +620,23 @@ const server = http.createServer(async (req, res) => {
       try { saved = saveImages(b.images, maxImages(model)); } catch (e) { return send(res, e.status || 400, { error: e.message }, cors); }
       const refIds = draftJob ? mediaIds(draftJob.params || {}) : [];
       const refs = [...saved.paths, ...refIds];
+      const frames = b.frames === true && saved.paths.length === 2 && !refIds.length && model !== MUSE;   // 첫 장면·끝 장면 사진 (Muse 는 그 칸이 없다 — 참조 사진 두 장으로)
       // 참고 영상 (Happy Wan @视频N) — Happy Wan 만 · 첫·끝 장면 사진과는 함께 못 쓴다 (공식: first_frame/last_frame 与 reference_* 互斥)
       let reels;
       try {
         const sentRefs = b.refVideos !== undefined && b.refVideos !== null && b.refVideos !== '' && !(Array.isArray(b.refVideos) && !b.refVideos.length);
-        if (sentRefs && model !== 'happy_wan') throw Object.assign(new Error('참고 영상은 Happy Wan만 받아요.'), { status: 400 });
-        if (sentRefs && b.frames === true && saved.paths.length === 2 && !refIds.length) throw Object.assign(new Error('Happy Wan은 첫 장면·끝 장면 사진과 참고 영상을 함께 쓸 수 없어요.'), { status: 400 });
-        reels = saveRefVideos(sentRefs ? b.refVideos : null);
+        if (sentRefs && !takesRefVideos(model)) throw Object.assign(new Error('참고 영상은 Happy Wan · Muse Video 2만 받아요.'), { status: 400 });
+        if (sentRefs && frames) throw Object.assign(new Error('Happy Wan은 첫 장면·끝 장면 사진과 참고 영상을 함께 쓸 수 없어요.'), { status: 400 });
+        reels = saveRefVideos(sentRefs ? b.refVideos : null, model);
       } catch (e) { saved.cleanup(); return send(res, e.status || 400, { error: e.message }, cors); }
       creating = true;
       try {
         // CLI가 접수했는지 모를 때도 한도에는 센다 (크레딧 쪽으로 안전하게). 기록을 못 남기면 만들지 않는다
         if (!countOne(duration)) return send(res, 500, { error: '도우미가 오늘 생성 수를 기록하지 못해 만들지 않았습니다.' }, cors);
         const args = ['generate', 'create', model, `--prompt=${prompt}`, `--duration=${duration}`,
-          `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, `--generate_audio=${audio}`];
+          `--aspect_ratio=${aspect}`, ...outputFlags(model, resolution, audio)];
         if (magi) args.push('--enhance_prompt=false');   // 비교해 보니 메이커 프롬프트 그대로가 가장 좋았다
-        if (b.frames === true && saved.paths.length === 2 && !refIds.length) {   // 첫 장면·끝 장면 사진
+        if (frames) {   // 첫 장면·끝 장면 사진
           if (seed) args.push('--mode=omni_reference');
           args.push(`--start-image=${saved.paths[0]}`, `--end-image=${saved.paths[1]}`);
         } else if (refs.length) { if (seed) args.push('--mode=omni_reference'); refs.forEach((ref) => args.push(`--image-references=${ref}`)); }
@@ -639,7 +648,7 @@ const server = http.createServer(async (req, res) => {
         const first = Array.isArray(j) ? j[0] : (j && (j.jobs ? j.jobs[0] : j));
         const id = (first && (first.id || first.job_id)) || ((r.out.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [])[0]);
         if (r.code !== 0 || !id) { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
-        console.log(`[${new Date().toLocaleTimeString()}] 생성 접수 ${id} (${magi ? 'MAGI-2' : seed ? 'Seedance 2.5' : 'Happy Wan'} · ${duration}초 · ${aspect} · ${resolution}${draft ? ' · 초안' : ''}${fromDraft ? ' · 초안 확정' : ''}${refs.length ? ` · 사진 ${refs.length}장` : ''}${reels.paths.length ? ` · 참고 영상 ${reels.paths.length}개` : ''})`);
+        console.log(`[${new Date().toLocaleTimeString()}] 생성 접수 ${id} (${magi ? 'MAGI-2' : seed ? 'Seedance 2.5' : model === MUSE ? 'Muse Video 2' : 'Happy Wan'} · ${duration}초 · ${aspect} · ${resolution}${draft ? ' · 초안' : ''}${fromDraft ? ' · 초안 확정' : ''}${refs.length ? ` · 사진 ${refs.length}장` : ''}${reels.paths.length ? ` · 참고 영상 ${reels.paths.length}개` : ''})`);
         return send(res, 200, { id: String(id), status: (first && first.status) || 'queued' }, cors);
       } finally { creating = false; saved.cleanup(); reels.cleanup(); }
     }

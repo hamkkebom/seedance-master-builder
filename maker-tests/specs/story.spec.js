@@ -98,6 +98,26 @@ test('초 · 샷 번호가 섞이면 다시 쓰고, 두 번째 글이 맞으면 
   expect(text).not.toContain('2–4 seconds');
 });
 
+/* 2026-12-21 사용자 결정 「말한 초도 빼기」: 사용자가 말한 시점(「19~20초 밟는 순간」 · 「마지막 4초」)도 초로 옮겨 쓰지 않는다.
+   예전 쓰는 규칙은 「사용자가 말한 것은 남긴다」였고 점검은 초를 되돌려 보내서 둘이 서로 다른 말을 했다 */
+test('사용자가 말한 시점도 초로 쓰지 않는다: 쓰는 규칙이 그렇게 말하고, 한 시점 꼴(at 19 seconds · in the last 4 seconds)도 다시 쓰게 한다', async ({ page }) => {
+  const { seen, text } = await runStory(page, { writes: [story({ extra: 'At 19 seconds he steps on the brake. In the last 4 seconds the screen splits in two.' }), story()] });
+  expect(seen.writes[0].sys).toContain('Times never stay, not even times the user gave');
+  expect(seen.writes[0].sys).toContain('Only a camera wish the user asked for in their own words');   // 카메라 바람은 남긴다
+  expect(seen.writes[0].sys).not.toContain('except what the user asked for in their own words');
+  expect(seen.writes).toHaveLength(2);
+  expect(seen.writes[1].input.mustFix.join()).toContain('also the times the user gave');
+  expect(text).toContain('\nStory\n');
+  expect(text).not.toContain('19 seconds');
+  const marks = await page.evaluate(() => {
+    const t = window.SeedanceStory.__test, head = 'Overview: A 30-second comedy ad in a 16:9 frame.\nOverall Setup\nStory\n';
+    const timed = body => t.faults(head + body, '', {}).some(f => /times in seconds/.test(f));
+    return ['He waits a few seconds, then smiles.', 'Around the 20-second mark she turns.', 'From 0:12 the lights dim.', 'For the final 4 seconds the screen splits.', 'In the 1990s the shop opened.'].map(timed);
+  });
+  expect(marks).toEqual([false, true, true, true, false]);   // 「30-second ad」 · 「16:9」 · 「1990s」 같은 말은 초로 보지 않는다
+});
+
+/* 「글로 시작」에서 다듬은 대사(「원래」 → 「수정」) 시험은 chat-skill.spec.js 로 옮겼다 — 2026-12-19 부터 「글로 시작」은 이 조각을 쓰지 않는다 */
 test('대사나 참조를 건드리는 고침은 받지 않고, 확인이 실패해도 글은 쓴다', async ({ page }) => {
   const bad = await runStory(page, { writes: [story()], reviews: [{ edits: [{ find: '"고마웠어요."', replace: '"감사합니다."', why: '공손하게 바꿈' }] }] });
   expect(bad.text).toContain('"고마웠어요."');
