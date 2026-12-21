@@ -5,7 +5,7 @@ import { openMaker, collectErrors, SKILL_FILE } from './helpers.js';
 /*
  * 「💬 글로 시작」 (2026-12-19 사용자 결정): 숨은 기획 카드 없이 대화는 말만 하고, 「🎬 마무리」에서 공식 Happy Wan 프롬프트 스킬이 쓴다.
  *   ① 스킬 초안 (시스템 = SKILL.en.md 전문 + 메이커 덧붙임, 사용자 = 대화 전체) → ② 편마다 일곱 역할로 한 번 다듬기
- *   코드 점검: 편 형식 · 4~45초 · 화면 비율 · 사용자가 따옴표로 준 말 · 샷/초 구간 · 붙이지 않은 @ — 걸리면 한 번 다시, 그래도면 ⚠ 를 보인다
+ *   코드 점검: 편 형식 · 2~45초 · 화면 비율 · 사용자가 준 대사 · 샷/초 구간 · 붙이지 않은 @ — 걸리면 한 번 다시, 그래도면 ⚠ 를 보인다
  * DeepSeek 는 가짜 답으로만 (진짜 AI · 유료 서비스를 부르지 않는다)
  */
 const SKILL = readFileSync(SKILL_FILE, 'utf8');
@@ -16,12 +16,12 @@ const BODY1 = 'A rainy bus stop at night in Seoul. Minji (Korean) [tired but war
 const BODY2 = 'Continuing from the bus doors opening, Minji steps inside and sits by the window as the city lights pass.';
 
 /* 가짜 DeepSeek: 대화 · 스킬 초안 · 다듬기를 system 글로 나눠 순서대로 답한다. 받은 요청은 seen 에 */
-async function fake(page, { talk = [TALK], drafts = [], refines = [] } = {}) {
+async function fake(page, { talk = [TALK], drafts = [], refines = [], delay = 0 } = {}) {
   const seen = { talk: [], drafts: [], refines: [], other: [], tools: 0 };
   const handler = async route => {
     const body = JSON.parse(route.request().postData() || '{}');
     const sys = String(((body.messages || []).find(m => m.role === 'system') || {}).content || '');
-    const send = content => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: typeof content === 'string' ? content : JSON.stringify(content) } }] }) });
+    const send = async content => { if (delay && !sys.startsWith('너는 영상 프롬프트 메이커의')) await new Promise(done => setTimeout(done, delay)); try { await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: typeof content === 'string' ? content : JSON.stringify(content) } }] }) }); } catch (error) { seen.aborted = (seen.aborted || 0) + 1; } };
     if (body.tools) { seen.tools++; return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); }
     if (sys.startsWith('너는 영상 프롬프트 메이커의 영상 기획 파트너다')) { seen.talk.push(body); return send(talk[Math.min(seen.talk.length, talk.length) - 1]); }
     if (sys.startsWith(SKILL.slice(0, 200)) && sys.includes('Work as this official skill says')) { seen.refines.push(body); return send(refines[Math.min(seen.refines.length, refines.length) - 1]); }
@@ -58,7 +58,7 @@ test('대화하는 동안 도우미는 말만 한다 — 카드 규칙이 없고
   expect(sys).toContain('{"reply":"사용자에게 보일 한국어 답","suggestions":["답1","답2"]}');
   expect(sys).not.toMatch(/"plan"|plan\.|plan\.duration|plan\.total|축 메뉴|cuts\[\]/);
   for (const rule of ['역인터뷰', '초안 먼저', '토막 — 초 — 까닭', '1초에 한글 4자', '1초에 5단어', '질문은 한 번에 하나만', '이미 답한 것은 다시 묻지 않는다']) expect(sys).toContain(rule);
-  expect(seen.talk[0].messages.at(-1).content).toContain('영상 도구: Happy Wan (한 번에 4~45초)');
+  expect(seen.talk[0].messages.at(-1).content).toContain('영상 도구: Happy Wan (한 번에 2~45초)');
   const after = await page.evaluate(() => ({ seconds: currentDurationPlan().seconds, ratio: document.getElementById('p_ratio').value, cuts: (contentInput.timeline || []).filter(c => c.scene || c.dialog).length, applied: document.querySelectorAll('#aiChatLog .ai-msg-applied').length }));
   expect(after).toEqual({ ...before, applied: 0 });
   await expect(page.locator('#aiChatSuggest .ai-chip')).toHaveCount(2);
@@ -82,12 +82,12 @@ test('마무리: 스킬 전문 + 메이커 덧붙임 + 대화 전체로 초안�
   expect(sys).toContain('Leave camera work, shot division, cuts and timing to the video model');
   expect(sys).toContain('as Name (language) [delivery]: "line"');
   expect(sys).toContain('With nothing said about people, they are Korean.');
-  expect(sys).toContain('One generation is 4–45 seconds (Happy Wan)');
+  expect(sys).toContain('One generation is 2–45 seconds (Happy Wan)');
   expect(sys).toContain('Reference assets: the maker attaches the user\'s photos/videos/audio in this order: none');
   const user = draft.messages[1].content;
   expect(user).toContain('[User]\n퇴근길 버스 정류장에서 민지가 혼잣말을 하는 영상. 대사는 「오늘도 수고했어」');
   expect(user).toContain(`[Assistant]\n${TALK.reply}`);   // 도우미의 말도 (사용자가 고른 안을 알아보게)
-  expect(user).toContain('VIDEO TOOL: Happy Wan (one generation 4–45 seconds)');
+  expect(user).toContain('VIDEO TOOL: Happy Wan (one generation 2–45 seconds)');
   expect(user).not.toContain('USER\'S SCREEN SETTINGS');  // 화면에서 바꾸지 않았으면 넘기지 않는다
   const refine = seen.refines[0];
   expect(refine.messages[0].content.startsWith(`${SKILL}\n\n=== MAKER ADDITIONS`)).toBe(true);
@@ -147,10 +147,10 @@ test('사용자가 준 대사가 바뀌면 그 부름을 한 번 다시 하고, 
   expect(seen.refines).toHaveLength(2);   // 한 번만 다시
   const retry = seen.refines[1].messages;
   expect(retry.at(-2)).toMatchObject({ role: 'assistant', content: altered });
-  expect(retry.at(-1).content).toContain('The user\'s words "오늘도 수고했어" must stand letter for letter');
-  await expect(page.locator('#aiChatLog')).toContainText('⚠ 하신 말 「오늘도 수고했어」이(가) 글자 그대로 들어가지 않았어요');
+  expect(retry.at(-1).content).toContain('The user\'s line "오늘도 수고했어" must stand letter for letter');
+  await expect(page.locator('#aiChatLog')).toContainText('⚠ 하신 대사 「오늘도 수고했어」이(가) 글자 그대로 들어가지 않았어요');
   expect(await page.evaluate(() => lastPromptCn)).toContain('오늘도 수고했어요');   // 몰래 예전 방식으로 바꾸지 않고 글은 보인다
-  await expect(page.locator('#formatMemo .fm-red')).toContainText('하신 말 「오늘도 수고했어」');
+  await expect(page.locator('#formatMemo .fm-red')).toContainText('하신 대사 「오늘도 수고했어」');
 });
 
 test('샷 번호 · 초 구간 · 붙이지 않은 @ 재료는 코드가 잡아 한 번 다시 쓰게 하고, 고친 글을 쓴다', async ({ page }) => {
@@ -160,7 +160,7 @@ test('샷 번호 · 초 구간 · 붙이지 않은 @ 재료는 코드가 잡아 
   await talkThenFinalize(page);
   expect(seen.drafts).toHaveLength(2);
   const asked = seen.drafts[1].messages.at(-1).content;
-  expect(asked).toContain('take out shot numbers and time ranges in seconds');
+  expect(asked).toContain('take out shot numbers and times in seconds');
   expect(asked).toContain('@Image2 is not attached (attached: none)');
   expect(await page.evaluate(() => lastPromptCn)).toBe(`${BODY1} done`);
   await expect(page.locator('#aiChatLog')).not.toContainText('⚠ 확인해 주세요');
@@ -246,4 +246,215 @@ test('「마무리」를 글로 쳐도 버튼과 같다 · 마무리한 뒤 대�
   expect(seen.drafts).toHaveLength(1);                     // 다시 쓰지 않는다
   await expect(page.locator('#aiStatus')).toContainText('「🎬 마무리」를 다시 누르세요');
   expect(await page.evaluate(() => lastPromptCn)).toBe(BODY1);
+});
+
+/* ===== 2026-12-22 검토 반영 ===== */
+test('「글로 시작」 마무리는 Happy Wan 으로만 — 다른 도구면 아무것도 보내지 않고, 바꾸는 단추를 누르면 Happy Wan 이 된다', async ({ page }) => {
+  await openMaker(page);
+  const seen = await fake(page, { drafts: [part(1, 12, '9:16', BODY1)], refines: [part(1, 12, '9:16', BODY1)] });
+  await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker', persist: false }); AITabs.select('chat'); });
+  await page.fill('#aiChatInput', '버스 정류장 이야기');
+  await page.click('#aiChatSendBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  for (const tool of ['seedance_2_5', 'magi_2', 'muse_video_2_0']) {
+    await page.evaluate(id => setMakerTool(id, { source: 'picker', persist: false }), tool);
+    await page.click('#aiChatFinalizeBtn');
+    await page.waitForTimeout(100);
+    expect(seen.drafts).toHaveLength(0);
+    expect(seen.refines).toHaveLength(0);
+    await expect(page.locator('#aiStatus')).toContainText('Happy Wan으로만 써요');
+  }
+  await expect(page.locator('#aiChatLog')).toContainText('「💬 글로 시작」 마무리는 Happy Wan으로만 써요');
+  await page.locator('#aiChatSuggest .ai-chip', { hasText: '🎬 Happy Wan으로 바꾸기' }).click();
+  expect(await page.evaluate(() => getMakerTool())).toBe('happy_wan');
+  expect(seen.drafts).toHaveLength(0);   // 바꾸기만 하고 저절로 쓰지 않는다 (요금)
+  await page.click('#aiChatFinalizeBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
+  expect(seen.drafts).toHaveLength(1);
+});
+
+test('[길이 권하기] 규칙: Happy Wan 은 공식 스킬의 2~45초 · 토막마다 초를 보이는 어림 기준', async ({ page }) => {
+  await openMaker(page);
+  const seen = await fake(page);
+  await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker', persist: false }); AITabs.select('chat'); });
+  await page.fill('#aiChatInput', '버스 정류장 이야기');
+  await page.click('#aiChatSendBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  const sys = seen.talk[0].messages[0].content;
+  expect(sys).toContain('[길이 권하기] 이번 영상은 Happy Wan로 만든다 — 한 번에 2~45초를 만들고');
+  for (const rule of ['토막 — 초 — 까닭', '1초에 한글 4자', '1초에 5단어', '줄마다 앞뒤 숨·반응 1초', '[대사 다듬기]', '「원래 문장」 → 「수정 문장」', '그 말이 허락이다']) expect(sys).toContain(rule);
+});
+
+test('대사만 어림한 시간이 편 길이의 4분의 3을 넘으면 그 편 메모에 ⏱ 한 줄 (막지 않고 AI 에게 되돌리지 않는다)', async ({ page }) => {
+  await openMaker(page);
+  const LONG = 'Minji (Korean) [tired; slow]: "오늘도 정말 수고 많았어 내일은 조금 더 일찍 들어가자 알았지" Junho (Korean) [warm]: "응 그래 너도 오늘 정말 고생 많았어"';
+  const seen = await fake(page, { drafts: [part(1, 8, '9:16', LONG)], refines: [part(1, 8, '9:16', LONG)] });
+  await talkThenFinalize(page, '버스 정류장 두 사람 이야기');
+  expect(seen.drafts).toHaveLength(1);
+  expect(seen.refines).toHaveLength(1);   // 되돌려 보내지 않았다
+  await expect(page.locator('#formatMemo .fm-red')).toContainText('⏱ 대사만 어림해도 약');
+  await expect(page.locator('#aiChatLog')).toContainText('⏱ 대사만 어림해도 약');
+  const fit = await page.evaluate(() => [window.SeedanceChatSkill.__test.speechNote('A (Korean) [calm]: "안녕"', 10), window.SeedanceChatSkill.__test.speechNote('A (English) [calm]: "one two three four five six seven eight nine ten"', 3)]);
+  expect(fit[0]).toBe('');
+  expect(fit[1]).toContain('영어 10단어');
+});
+
+test('사용자 대사 고르기: 말하는 줄만 지키고, 나중에 뺀 줄은 목록에서 빠지고, 다듬은 줄은 둘 중 하나면 된다', async ({ page }) => {
+  await openMaker(page);
+  const out = await page.evaluate(() => {
+    const run = list => window.SeedanceChatSkill.__test.quotes(list.map(([role, text]) => ({ role, text, images: [] }))).map(item => item.alts.join(' | '));
+    return {
+      speaker: run([['user', '엄마: "밥 먹었니?" 그리고 대사는 「잘 자」']]),
+      mood: run([['user', '분위기는 "잔잔하게", 제목은 「퇴근길」, 그냥 "느긋한" 느낌으로']]),
+      removed: run([['user', '엄마: "밥 먹었니?" 아빠: "잘 자"'], ['user', '"밥 먹었니?"는 빼 줘']]),
+      swapped: run([['user', '엄마: "밥 먹었니?"'], ['user', '"밥 먹었니?" 말고 "밥은 먹었어?"로 해 줘']]),
+      changed: run([['user', '엄마: "밥 먹었니?"'], ['user', '"밥 먹었니?"를 "밥 먹었어?"로 바꿔 줘']]),
+      musicOff: run([['user', '아빠: "잘 자" 음악 없이 가자']]),
+      said: run([['user', '민지가 "오늘도 수고했어"라고 혼잣말을 한다']]),
+      revised: run([['user', '엄마: "그동안 정말 고마웠어요 다음에 또 와 주세요" 최적화해서 고쳐줘'], ['assistant', '1컷: 「그동안 정말 고마웠어요 다음에 또 와 주세요」 → 「고마웠어요.」']])
+    };
+  });
+  expect(out.speaker).toEqual(['밥 먹었니?', '잘 자']);
+  expect(out.mood).toEqual([]);                       // 분위기 · 제목 낱말은 지키라는 대사가 아니다 (⚠ 도 없다)
+  expect(out.removed).toEqual(['잘 자']);             // 뺀 줄은 목록에서 빠지고 다른 줄은 그대로
+  expect(out.swapped).toEqual(['밥은 먹었어?']);
+  expect(out.changed).toEqual(['밥 먹었어?']);
+  expect(out.musicOff).toEqual(['잘 자']);            // 「음악 없이」가 있어도 그 메시지의 대사는 본다
+  expect(out.said).toEqual(['오늘도 수고했어']);
+  expect(out.revised).toEqual(['그동안 정말 고마웠어요 다음에 또 와 주세요 | 고마웠어요.']);
+});
+
+test('답 읽기: 꾸민 머리 · Settings 줄을 받아 주고, 닫는 ``` 뒤 · 끝의 설명은 잘라 ⚠ 메모로 알린다', async ({ page }) => {
+  await openMaker(page);
+  const parsed = await page.evaluate(() => [
+    window.SeedanceChatSkill.__test.parse('**=== Part 1 ===**\n**Settings:** 12s, 9:16\n```\nA calm bus stop.\n```\nI kept the line as given.'),
+    window.SeedanceChatSkill.__test.parse('# === Part 1 ===\nSettings - 10s, 16:9\nRain on the glass.\n\nNotes: I removed the camera moves.\n\n### === Part 2 ===\n*Settings: 8 s, 16:9*\nThe bus leaves.\n---\nMedia note: none.'),
+    window.SeedanceChatSkill.__test.parse('=== Part 1 ===\n- Settings — 5s, 1:1\nA cup on a table.')
+  ]);
+  expect(parsed[0]).toEqual([{ n: 1, settings: true, seconds: 12, ratio: '9:16', prompt: 'A calm bus stop.', cut: 'I kept the line as given.' }]);
+  expect(parsed[1].map(p => [p.n, p.seconds, p.ratio, p.prompt, p.cut])).toEqual([[1, 10, '16:9', 'Rain on the glass.', 'Notes: I removed the camera moves.'], [2, 8, '16:9', 'The bus leaves.', 'Media note: none.']]);
+  expect(parsed[2][0]).toMatchObject({ seconds: 5, ratio: '1:1', prompt: 'A cup on a table.', cut: '' });
+  const seen = await fake(page, { drafts: [part(1, 12, '9:16', BODY1)], refines: [`**=== Part 1 ===**\n**Settings:** 12s, 9:16\n\`\`\`\n${BODY1}\n\`\`\`\nI tightened the story.`] });
+  await talkThenFinalize(page);
+  expect(seen.refines).toHaveLength(1);
+  expect(await page.evaluate(() => lastPromptCn)).toBe(BODY1);
+  await expect(page.locator('#formatMemo .fm-red')).toContainText('글 끝에 붙은 AI 설명을 글에서 뺐어요 — 「I tightened the story.」');
+});
+
+test('초 점검: 하신 시점도 초로 쓰지 않는다 (「말한 초도 빼기」) · 길이 소개 · 화면 비율 · 연대는 잡지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const marks = await page.evaluate(() => ['(0–4s) she waits.', 'Shot 2: the bus.', 'At 19 seconds he brakes.', 'In the last 4 seconds the screen splits.', 'Around the 20-second mark she turns.',
+    'A 30-second ad in 16:9.', 'Songs of the 1970s–1980s play.', 'Fashion of the 80s–90s.', 'She is in her 20s.', 'He waits a few seconds.'].map(window.SeedanceChatSkill.__test.timed));
+  expect(marks).toEqual([true, true, true, true, true, false, false, false, false, false]);
+  /* 사용자가 「3초에」를 말해도 그 글은 다시 쓰게 한다 */
+  const seen = await fake(page, { drafts: [part(1, 12, '9:16', `At 3 seconds the bus arrives. ${BODY1}`), part(1, 12, '9:16', BODY1)], refines: [part(1, 12, '9:16', BODY1)] });
+  await talkThenFinalize(page, '3초에 버스가 오고, 대사는 「오늘도 수고했어」');
+  expect(seen.drafts).toHaveLength(2);
+  expect(seen.drafts[1].messages.at(-1).content).toContain('also the times the user gave');
+  expect(seen.drafts[0].messages[0].content).toContain('not even for a moment the user timed');
+});
+
+test('여러 편: 편마다 다듬고 · 새로고침해도 편 · 글 · 메모가 남고 · 어느 편에도 없는 대사 ⚠ 는 편마다 보인다', async ({ page }) => {
+  await openMaker(page);
+  await fake(page, { drafts: [`${part(1, 45, '16:9', BODY2)}\n\n${part(2, 25, '16:9', BODY2)}`], refines: [part(1, 45, '16:9', `${BODY2} R1`), part(2, 25, '16:9', `${BODY2} R2`)] });
+  await talkThenFinalize(page, '70초짜리로 만들어 줘. 대사는 「오늘도 수고했어」');
+  await expect(page.locator('#formatMemo .fm-red')).toContainText('어느 편에도 — 하신 대사 「오늘도 수고했어」');
+  await page.locator('#aiChatSuggest .ai-chip', { hasText: '📄 2편 보기' }).click();
+  await expect(page.locator('#formatMemo .fm-red')).toContainText('어느 편에도');   // 2편 메모에도
+  expect(await page.evaluate(() => lastPromptCn)).toBe(`${BODY2} R2`);
+  await page.reload();
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && typeof window.SeedanceVideoPlan === 'function');
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => ({ text: lastPromptCn, plan: window.SeedanceVideoPlan() }));
+  expect([`${BODY2} R1`, `${BODY2} R2`]).toContain(after.text);
+  expect(after.plan.parts.map(p => [p.n, p.seconds, p.skill])).toEqual([[1, 45, true], [2, 25, true]]);
+  await expect(page.locator('#formatMemo .fm-red')).toContainText('어느 편에도');
+});
+
+test('편 이어 만들기: 스킬 편은 영어 이음 줄(Extend @Video1 forward)을 맨 앞에 · 사용자의 참고 영상은 @Video2 부터 · 한글로 보기는 영어 글로', async ({ page }) => {
+  await openMaker(page);
+  await fake(page, { drafts: [part(1, 12, '9:16', BODY1)], refines: [part(1, 12, '9:16', BODY1)] });
+  await talkThenFinalize(page);
+  const out = await page.evaluate(() => {
+    const chain = window.SeedancePartChain, rv = window.SeedanceRefVideos;
+    const text = 'A rainy bus stop. Her walk follows @Video1.';
+    const joined = chain.withPrevLine(text, 1, 5, true), moved = chain.withPrevLine('She now wears a red coat and arrives at the beach.', 1, 5, true);
+    return { joined, moved, again: chain.withPrevLine(joined, 1, 5, true), off: chain.withoutPrevLine(joined), need: rv.need(joined), renumbered: rv.renumber(joined, true), zh: chain.withPrevLine('【生成目标】x', 1, 5, false).includes('视频1') };
+  });
+  expect(out.joined).toBe('Extend @Video1 forward: @Video1 is the last 5 seconds of finished part 1. Pick up from its final frame; characters, clothing, hairstyles, setting, light and weather match @Video1; do not repeat the shots in @Video1.\nA rainy bus stop. Her walk follows @Video1.');
+  expect(out.moved.startsWith('Extend @Video1 forward across cuts: @Video1 is the last 5 seconds of finished part 1.')).toBe(true);
+  expect(out.again).toBe(out.joined);   // 두 번 붙이지 않는다
+  expect(out.off).toBe('A rainy bus stop. Her walk follows @Video1.');
+  expect(out.need).toBe(1);             // 이음 줄의 @Video1 은 사용자 참고 영상으로 세지 않는다
+  expect(out.renumbered.split('\n')[0].startsWith('Extend @Video1 forward:')).toBe(true);
+  expect(out.renumbered.split('\n')[1]).toBe('A rainy bus stop. Her walk follows @Video2.');
+  expect(out.zh).toBe(true);            // 예전 중국어 글은 예전 줄 그대로
+  /* 한글로 보기: 스킬 글은 영어 글이다 */
+  await page.click('#langToggleBtn');
+  await expect(page.locator('#langToggleBtn')).toHaveText('🔤 원문 보기');
+});
+
+test('마무리한 뒤 영상 창에서 노래를 붙여도 편은 그대로 · 마무리를 다시 누르라고 알리고 · 대화 규칙도 카드로 바뀌지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const seen = await fake(page, { talk: [TALK, TALK], drafts: [part(1, 12, '9:16', BODY1), part(1, 12, '9:16', BODY1)], refines: [part(1, 12, '9:16', BODY1), part(1, 12, '9:16', BODY1)] });
+  await talkThenFinalize(page);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'video', title: '퇴근 노래', seconds: 40 } })));
+  await expect(page.locator('#aiChatLog')).toContainText('이미 쓴 프롬프트는 그대로 두었어요');
+  expect(await page.evaluate(() => ({ text: lastPromptCn, parts: window.SeedanceVideoPlan().parts.length }))).toEqual({ text: BODY1, parts: 1 });
+  await page.fill('#aiChatInput', '노래에 맞게 해 줘');
+  await page.click('#aiChatSendBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  expect(seen.talk[1].messages[0].content.startsWith('너는 영상 프롬프트 메이커의 영상 기획 파트너다')).toBe(true);
+  expect(seen.tools).toBe(0);
+  await page.click('#aiChatFinalizeBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
+  expect(seen.drafts).toHaveLength(2);
+  expect(seen.drafts[1].messages[1].content).toContain('SONG: the user attached the song "퇴근 노래" (40 seconds)');
+});
+
+test('이 결정 전에 저장한 「글로 시작」 대화의 기획 카드는 버린다 (노래 없는 대화)', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('seedanceChatSession', JSON.stringify({ v: 1, at: Date.now(), messages: [{ role: 'user', text: '버스 정류장 이야기' }, { role: 'assistant', text: '좋아요' }], plan: { duration: '30s', ratio: '9:16', axes: {}, cuts: [{ scene: '정류장', dialog: '안녕' }] } }));
+  });
+  await openMaker(page);
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.SeedanceChatSkill.__test.save());
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession')));
+  expect(saved.plan).toBeNull();
+  expect(saved.cardMode).toBe(false);
+  expect(saved.messages.map(m => m.text)).toEqual(['버스 정류장 이야기', '좋아요']);
+});
+
+test('쓰는 사이 로그아웃 · 도구 바꿈이면 마무리 요청을 끊고 편을 만들지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const seen = await fake(page, { drafts: [part(1, 12, '9:16', BODY1)], refines: [part(1, 12, '9:16', BODY1)], delay: 1500 });
+  await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker', persist: false }); AITabs.select('chat'); });
+  await page.fill('#aiChatInput', '버스 정류장 이야기');
+  await page.click('#aiChatSendBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.click('#aiChatFinalizeBtn');
+  await expect.poll(() => seen.drafts.length).toBe(1);
+  await page.evaluate(() => setMakerTool('seedance_2_5', { source: 'picker', persist: false }));
+  await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 15000 });
+  await expect(page.locator('#aiChatLog')).toContainText('쓰는 사이 영상 도구가 바뀌어 마무리를 멈췄어요');
+  expect(seen.refines).toHaveLength(0);
+  expect(await page.evaluate(() => window.SeedanceVideoPlan())).toBeNull();
+  /* 로그아웃 (새 대화와 같은 비우기 — 쓰는 동안에도 일어난다) */
+  await page.evaluate(() => setMakerTool('happy_wan', { source: 'picker', persist: false }));
+  await page.click('#aiChatFinalizeBtn');
+  await expect.poll(() => seen.drafts.length).toBe(2);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:logout')));
+  await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 15000 });
+  await page.waitForTimeout(1800);
+  expect(seen.refines).toHaveLength(0);
+  expect(await page.evaluate(() => ({ plan: window.SeedanceVideoPlan(), msgs: document.querySelectorAll('#aiChatLog .ai-msg.user').length }))).toMatchObject({ plan: null, msgs: 0 });
+  await expect(page.locator('#aiStatus')).not.toContainText('끊었습니다');
 });
