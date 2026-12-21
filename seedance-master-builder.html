@@ -9832,9 +9832,12 @@ try {
    · 노래 편은 쓰지 않는다 (가사와 컷이 노래의 초에 맞아야 한다) */
 try {
   const MODE_KEY = 'seedance.storyMode', TEXT_KEY = 'seedance.storyTexts', KEEP = 120, TEXT_MAX = 25000;
+  /* 초 · 샷 번호는 사용자가 말했어도 쓰지 않는다 (2026-12-21 사용자 결정 「말한 초도 빼기」 — 이야기 글은 컷 · 빠르기를 영상 AI에 맡기므로.
+     예전에는 「사용자가 말한 것은 남긴다」여서 「19~20초 밟는 순간」을 옮겨 쓰면 아래 점검이 초라고 되돌려 보냈다). 카메라 바람만 남긴다 */
+  const CAMERA_RULE = 'The camera, the shot division, the cuts and the timing belong to the video model. Write no seconds, shot numbers, shot sizes, angles, lenses, camera positions, camera moves or transitions. Only a camera wish the user asked for in their own words (a shot size, an angle, a lens, a move or a transition) stays, at the place in the story where it belongs. Times never stay, not even times the user gave ("at 19 seconds", "the last 4 seconds", "0:12"): tell that moment at its place in the order of events (at the start, in the middle, just before the end), and give a moment the user wanted to last more words.';
   const WRITE = [
     'You write the final prompt for a video model, in natural English. Input (JSON): says = what the user said, in order; plan = the plan agreed with them; part = which part of the film this is and its length in seconds; previous = the finished prompt of the part before, if any; draft = a text a program filled in from the plan. The user is the highest authority, then the plan. From the draft take names, looks, voices, references, lines and sound; its shots, seconds, camera and cuts are only filler.',
-    'The camera, the shot division, the cuts and the timing belong to the video model. Write no seconds, shot numbers, shot sizes, angles, lenses, camera positions, camera moves or transitions, except what the user asked for in their own words; keep such a wish, at the place in the story where it belongs.',
+    CAMERA_RULE,
     'Your craft goes into the story and its world, in this order: who, where and what happens; then bodies and what they do; then things and their state; then light and picture; then sound, once the picture stands.',
     '- Tell every event in the order it happens, as flowing paragraphs, one to a stretch of story: its cause, what the body does and with which hand, how heavy or hard it is, what it does to the things around it, and the result that can be seen. The moment the film exists for, and the ending, get the most words. Link the passages so that no step the viewer needs is skipped: someone who enters comes through the door they open.',
     '- When a small change carries the story, such as something going out, breaking or opening, give it its own sentences, as an event that is waited for and seen to the end; from then on speak of the thing in its new state. What is damaged stays damaged until someone mends it.',
@@ -9869,9 +9872,9 @@ try {
      카드 없음이 평균 93.7 대 84.2. 카드를 거치며 사용자 말이 바뀌고(「못 잡아」→「멈춘다」) 안 시킨 장면이 붙었다).
      대사 · 화면 글자 · 참조 이름만 바탕 글에서 받는다 — 코드가 그것을 글자 그대로 지켰는지 본다 */
   const WRITE_TALK = [
-    'You write the final prompt for a video model, in natural English. Input (JSON): talk = the whole conversation in order, the user\'s words and the assistant\'s; settings = the video tool, aspect ratio and length in seconds the user chose; part = which part of the film this is and its length in seconds (and, for a film in several parts, what this part covers); previous = the finished prompt of the part before, if any; keep = what the program will check letter for letter: lines = the words of each spoken line a planning program wrote down for this part, in order; subtitles = subtitle texts, each with the line it translates; keep a subtitle exactly when its line stands; edited = maker fields the user changed by hand, if any; screenWords = words that must be readable on screen; references = the files the program attaches and the name each one belongs to.',
+    'You write the final prompt for a video model, in natural English. Input (JSON): talk = the whole conversation in order, the user\'s words and the assistant\'s; settings = the video tool, aspect ratio and length in seconds the user chose; part = which part of the film this is and its length in seconds (and, for a film in several parts, what this part covers); previous = the finished prompt of the part before, if any; keep = what the program will check letter for letter: lines = the words of each spoken line a planning program wrote down for this part, in order; subtitles = subtitle texts, each with the line it translates; keep a subtitle exactly when its line stands; edited = maker fields the user changed by hand, if any; revised = spoken lines the user had changed in the talk, each as was (the words the user first wrote) and now (the words the user asked for or agreed to); screenWords = words that must be readable on screen; references = the files the program attaches and the name each one belongs to.',
     'The user is the highest authority: everything in the prompt comes from what the user said. The assistant\'s words are there only so that you understand what the user points at ("number 2", "that one", "yes, like that"): take from them only the idea the user picked or said yes to, in the user\'s sense. Take nothing else from the assistant: not its cut lists, seconds, camera, music plan, extra scenes or summaries of what the user said (where its summary differs from the user\'s words, the user\'s words count). "Do the rest as you see fit" leaves the choices to you; it does not accept what the assistant said. Where the user is silent, choose what suits the story and say it plainly.',
-    'The camera, the shot division, the cuts and the timing belong to the video model. Write no seconds, shot numbers, shot sizes, angles, lenses, camera positions, camera moves or transitions, except what the user asked for in their own words; keep such a wish, at the place in the story where it belongs.',
+    CAMERA_RULE,
     'Your craft goes into the story and its world, in this order: who, where and what happens; then bodies and what they do; then things and their state; then light and picture; then sound, once the picture stands.',
     '- Tell every event in the order it happens, as flowing paragraphs, one to a stretch of story: its cause, what the body does and with which hand, how heavy or hard it is, what it does to the things around it, and the result that can be seen. The moment the film exists for, and the ending, get the most words. Link the passages so that no step the viewer needs is skipped: someone who enters comes through the door they open.',
     '- When a small change carries the story, such as something going out, breaking or opening, give it its own sentences, as an event that is waited for and seen to the end; from then on speak of the thing in its new state. What is damaged stays damaged until someone mends it.',
@@ -9880,7 +9883,7 @@ try {
     '- Sound goes with its event: what is heard and what falls silent, and when the music enters, stops and returns. For a quiet passage name the few sounds that are heard there and say that no music plays. When people speak over music, the music stays quieter than the voices unless the user asks otherwise. Where the story allows, leave a moment without words and let the picture and the sound carry it.',
     '- The amount of story fits the length; nothing is added to the plot, and no one speaks beyond the given lines. Korean often has one word for several things (불 is a lamp, a lit window or flames; 눈 is an eye or snow; 배 is a ship, a pear or a belly): settle from the cause, the place and what follows which one the user means, then use one unmistakable English word for it everywhere, in the setting, the light and the sound as well.',
     '- keep.edited, when present, holds maker fields the user changed by hand after the talk (subject, scene, look and so on): they win over the talk and over keep.lines.',
-    '- Spoken lines: the user\'s own words win. Every line the user gave (for this part, when the film is cut into parts: part.cuts tells which lines belong here) stands once, at its place in the story, letter for letter as the user wrote it, in this form: Name (language) [how it is said]: "the line". keep.lines are the lines a planning program wrote down: use one only where the user left the lines to the assistant or it is the user\'s own line; drop it when the user said which lines there are and it is not among them. No other line may be spoken. A line the user gives as narration is written as Narrator (language) [how it is said, voice-over]: "the line". Each text in keep.subtitles stands right after the line it translates, as: Subtitle at the bottom of the screen: "the text". Words in keep.screenWords stay in the original script in quotation marks. Add no translations of your own. Forbid only what the user forbids.',
+    '- Spoken lines: the user\'s own words win. Every line the user gave (for this part, when the film is cut into parts: part.cuts tells which lines belong here) stands once, at its place in the story, letter for letter as the user wrote it, in this form: Name (language) [how it is said]: "the line". keep.lines are the lines a planning program wrote down: use one only where the user left the lines to the assistant or it is the user\'s own line; drop it when the user said which lines there are and it is not among them. A line in keep.revised is spoken in its new words (now), never in its old words (was), although the user wrote those first: the user asked for or agreed to the change. No other line may be spoken. A line the user gives as narration is written as Narrator (language) [how it is said, voice-over]: "the line". Each text in keep.subtitles stands right after the line it translates, as: Subtitle at the bottom of the screen: "the text". Words in keep.screenWords stay in the original script in quotation marks. Add no translations of your own. Forbid only what the user forbids.',
     '- [how it is said] gives, in this order: the emotion and how strong it is, the tone and what the speaker wants, the pace, the volume, and the kind of voicing (speaking, whispering, singing, shouting). All of this stays inside the square brackets, without quotation marks: pin a pause or a stress to the word of the line it falls on, and name a breath, sigh or laugh at the moment it happens. Never add anything inside the quotation marks of a line, and never give a pause as a number of seconds. In Subject, give each voice its speaker, gender, age, timbre, language and accent, so that no two voices sound alike. When there are spoken lines, say once in Global controls that words in square brackets are directions and that only the quoted words after a speaker are spoken; subtitles and words on screen are not spoken.',
     '- The program adds the list of reference files by itself: write no such list and no @ marks. Call each person and thing by its name, the same name keep.references gives it.',
     '- If there is a previous part: describe the same people, places and things in the same words, begin exactly where that part ended, and do not tell its events again.',
@@ -9957,6 +9960,29 @@ try {
     });
     return out.filter(Boolean);
   };
+  /* 대화에서 사용자 뜻으로 다듬은 대사 — AI 가 「원래」 → 「수정」으로 보인 짝 가운데 원래 줄은 사용자가 준 말이고, 지금 기획(바탕 글)에는
+     수정 줄만 남은 것. 쓰는 AI 는 「사용자가 준 줄은 글자 그대로」를 따라 원래 줄로 되돌릴 수 있었다 (2026-12-21 실사용: 「최적화 해서 고쳐줘」).
+     짝이 이어지면(가 → 나 → 다) 마지막 줄을 쓴다. 사용자가 되돌려 기획에 원래 줄이 다시 있으면 짝으로 치지 않는다 */
+  const ARROW = /[「"“‘']([^」"”’'\n]+)[」"”’']\s*(?:→|->|⇒|=>)\s*[^「"“‘'\n]{0,8}?[「"“‘']([^」"”’'\n]+)[」"”’']/g;
+  const unlabel = value => { const text = String(value || '').trim(), rest = text.replace(/^[^:：\n"“「]{1,12}[:：]\s*/, ''); return bare(rest) ? rest : text; };   // 「상담사: 걱정 마세요」의 이름 떼기
+  function revisedLines(talk, said, lines) {
+    const pairs = new Map(), quotes = userQuotes(said), planned = new Set(lines.map(bare).filter(Boolean));
+    (Array.isArray(talk) ? talk : []).filter(turn => turn && turn.who === 'assistant').forEach(turn => {
+      for (const m of String(turn.text || '').matchAll(ARROW)) {
+        const was = unlabel(m[1]), now = unlabel(m[2]);
+        if (bare(was) && bare(now) && bare(was) !== bare(now)) pairs.set(bare(was), { was, now });   // 같은 줄을 다시 다듬었으면 나중 짝
+      }
+    });
+    const out = [], middle = new Set(Array.from(pairs.values(), pair => bare(pair.now)));
+    pairs.forEach(pair => {
+      if (middle.has(bare(pair.was))) return;   // 가 → 나 → 다 의 「나 → 다」는 따로 세지 않는다
+      let now = pair.now;
+      for (let step = 0, next; step < 8 && (next = pairs.get(bare(now))) && bare(next.now) !== bare(pair.was); step++) now = next.now;
+      const was = bare(pair.was), fromUser = quotes.includes(was) || (was.length >= 6 && quotes.some(quote => quote.includes(was)));
+      if (fromUser && planned.has(bare(now)) && !planned.has(was)) out.push({ was: pair.was, now });
+    });
+    return out;
+  }
   /* 바탕 글의 번역 자막은 바로 앞 대사 줄의 것 — 그 대사를 빼면 자막도 빠진다 */
   const subtitlePairs = base => {
     const pairs = [];
@@ -9968,22 +9994,36 @@ try {
     });
     return pairs;
   };
+  /* 초를 적은 자리 — 구간(2–4 sec) · 소수 초(1.5s) · 타임코드((0:12) · 0:12–0:15 · at 0:12) · 한 시점(at 19 seconds · around the 20-second mark · in the last 4 seconds).
+     사용자가 말한 시점을 옮겨 쓰면 한 시점 꼴이 된다 (2026-12-21 「말한 초도 빼기」). 「a 30-second ad」 같은 길이 소개는 잡지 않는다 */
+  const TIMED = [
+    /\b\d+(?:\.\d+)?\s?(?:–|-|to)\s?\d+(?:\.\d+)?\s?sec(?:ond)?s?\b/i,
+    /\b\d+\.\d+\s?s\b/,
+    /\(\d+:\d\d/,
+    /\b\d{1,2}:\d\d\s?(?:–|-|to)\s?\d{1,2}:\d\d\b/,
+    /\b(?:at|around|about|by|until|till|from|after|before|near)\s+(?:the\s+)?\d{1,2}:\d\d\b/i,
+    /\b(?:at|around|about|by|until|till|from|after|before|near|(?:in|during|for) the (?:first|last|final))\s+(?:the\s+)?\d+(?:\.\d+)?(?:-|\s)?sec(?:ond)?s?\b/i,
+    /\b\d+(?:\.\d+)?(?:-|\s)?second mark\b/i
+  ];
   /* said: 대화에서 사용자가 한 말 (「글로 시작」). multi: 여러 편 중 한 편 — 다른 편의 사용자 대사를 이 편에 되풀이하지 않게 */
-  function faults(text, base, facts, said, multi) {
+  function faults(text, base, facts, said, multi, revised) {
     const out = [];
     if (!/^Overview: \S/m.test(text)) out.push('The text must begin with the line "Overview: …".');
     if (!/^Overall Setup$/m.test(text) || !/^Story$/m.test(text)) out.push('The headings "Overall Setup" and "Story" must each stand alone on a line.');
     const lines = spoken(base), wrote = spoken(text);
     if (said) {
       /* 문장부호만 다른 줄(「네.」 · 「네?」)은 한 무리로 센다 */
-      const quotes = userQuotes(said);
-      const fromUser = line => bare(line).length > 0 && (quotes.includes(bare(line)) || (bare(line).length >= 6 && quotes.some(quote => quote.includes(bare(line)))));
+      const quotes = userQuotes(said), changed = new Map((revised || []).map(pair => [bare(pair.was), pair.now])), agreed = new Set((revised || []).map(pair => bare(pair.now)));
+      /* 다듬은 줄(revised)은 사용자 줄로, 다듬기 전 줄은 사용자 줄이 아닌 것으로 센다 */
+      const fromUser = line => bare(line).length > 0 && !changed.has(bare(line)) && (agreed.has(bare(line)) || quotes.includes(bare(line)) || (bare(line).length >= 6 && quotes.some(quote => quote.includes(bare(line)))));
       Array.from(new Set(lines.map(bare))).filter(Boolean).forEach(group => {
         const sample = lines.find(item => bare(item) === group), need = lines.filter(item => bare(item) === group).length, got = wrote.filter(item => bare(item) === group).length;
         if (!fromUser(sample)) { if (got > need) out.push(`The line "${sample}" may stand at most ${need} time(s).`); return; }
         if (got !== need) out.push(`The spoken line "${sample}" must stand exactly ${need} time(s) in the form Name (language) [delivery]: "line"; it stands ${got} time(s).`);
       });
-      wrote.filter(line => !lines.some(item => bare(item) === bare(line)) && (multi || !fromUser(line)))
+      wrote.filter(line => !lines.some(item => bare(item) === bare(line)) && changed.has(bare(line)))
+        .forEach(line => out.push(`"${line}" was changed in the talk to "${changed.get(bare(line))}"; write the new words, not the old ones.`));
+      wrote.filter(line => !lines.some(item => bare(item) === bare(line)) && !changed.has(bare(line)) && (multi || !fromUser(line)))
         .forEach(line => out.push(`"${line}" is neither a line the user gave${multi ? ' for this part' : ''} nor one of keep.lines (${Array.from(new Set(lines)).map(item => `"${item}"`).join(', ') || 'none'}); remove it.`));
     } else {
       Array.from(new Set(lines)).forEach(line => {
@@ -9998,7 +10038,7 @@ try {
     const shown = subtitlePairs(base).filter(pair => !said || !pair.line || wrote.some(item => bare(item) === bare(pair.line))).map(pair => pair.text), word = String((facts && facts.textWord) || '').trim();
     if (word && base.includes(word)) shown.push(word);
     Array.from(new Set(shown)).forEach(piece => { if (!text.includes(piece)) out.push(`The words on screen "${piece}" are missing; keep them letter for letter.`); });
-    if (/^Shot \d+/m.test(body) || /\b\d+(?:\.\d+)?\s?(?:–|-|to)\s?\d+(?:\.\d+)?\s?sec(?:ond)?s?\b|\b\d+\.\d+\s?s\b|\(\d+:\d\d/.test(body)) out.push('Take out shot numbers and times in seconds.');
+    if (/^Shot \d+/m.test(body) || TIMED.some(pattern => pattern.test(body))) out.push('Take out shot numbers and times in seconds, also the times the user gave: tell each such moment at its place in the order of events instead.');
     if (text.length > TEXT_MAX) out.push(`The text is ${text.length} characters long; the limit is ${TEXT_MAX}.`);
     return out;
   }
@@ -10039,7 +10079,8 @@ try {
           subtitles: subtitlePairs(rows.join('\n')).map(pair => pair.line ? { line: pair.line, subtitle: pair.text } : { subtitle: pair.text }),
           screenWords: word && base.includes(word) ? [word] : [],
           references: refs.slice(1).map(row => row.trim()).filter(Boolean),
-          ...(edited() ? { edited: edited() } : {})
+          ...(edited() ? { edited: edited() } : {}),
+          ...(revised.length ? { revised } : {})
         };
       };
       /* 마무리 뒤 메이커 칸을 손으로 바꾸고 ✨ 로 다시 쓰면 — 바뀐 칸만 넘긴다 (카드 글은 넘기지 않고, 손으로 고친 것은 잃지 않게) */
@@ -10049,17 +10090,18 @@ try {
         Object.keys(facts || {}).forEach(name => { const now = facts[name]; if (typeof now === 'string' && now.trim() && now !== lastTalkFacts[name]) out[name] = now.trim(); });
         return Object.keys(out).length ? out : null;
       };
+      const said = talked ? job.talk.filter(turn => turn && turn.who === 'user').map(turn => turn.text).join('\n') : '';
+      const revised = talked ? revisedLines(job.talk, said, spoken(base)) : [];   // 사용자 뜻으로 다듬은 대사 — 원래 줄로 되돌리지 않게
       const input = talked
         ? { talk: job.talk, settings: job.settings || {}, part: job.part, ...(job.previous ? { previous: job.previous } : {}), keep: keepOf() }
         : { says: job.says || [], plan: job.plan || null, part: job.part, ...(job.previous ? { previous: job.previous } : {}), draft: base };
       note('이야기 중심으로 글을 쓰고 있어요');
-      const said = talked ? job.talk.filter(turn => turn && turn.who === 'user').map(turn => turn.text).join('\n') : '';
       const multi = !!(job.part && job.part.of > 1);
-      let text = clean(await call(job.credentials, writer, input)), wrong = faults(text, base, facts, said, multi);
+      let text = clean(await call(job.credentials, writer, input)), wrong = faults(text, base, facts, said, multi, revised);
       if (wrong.length && alive()) {
         note('빠진 것이 있어 다시 쓰고 있어요');
         const again = clean(await call(job.credentials, writer, { ...input, yourText: text, mustFix: wrong }));
-        const left = faults(again, base, facts, said, multi);
+        const left = faults(again, base, facts, said, multi, revised);
         if (left.length <= wrong.length) { text = again; wrong = left; }
       }
       if (wrong.length) { console.warn('[이야기 중심 글] 지켜야 할 것을 못 지켰어요:', wrong); report.error = 'AI가 대사나 형식을 지키지 못했어요'; return report; }
@@ -10072,7 +10114,7 @@ try {
         (Array.isArray(answer && answer.edits) ? answer.edits : []).forEach(edit => {
           if (!edit || typeof edit.find !== 'string' || typeof edit.replace !== 'string' || !edit.find.trim() || count(text, edit.find) !== 1) return;
           const next = text.replace(edit.find, () => edit.replace.replace(/[“”]/g, '"'));
-          if (faults(next, base, facts, said, multi).length) return;   // 대사 · 참조 · 머리를 건드린 고침은 받지 않는다
+          if (faults(next, base, facts, said, multi, revised).length) return;   // 대사 · 참조 · 머리를 건드린 고침은 받지 않는다
           text = next; report.fixed.push(String(edit.why || '').trim().slice(0, 160));
         });
       } catch (error) { report.unchecked = true; console.warn('[이야기 중심 글] 확인을 못 했어요:', error && error.name); }
@@ -10146,7 +10188,7 @@ try {
     else { sync(); showToast(`이야기 중심으로 쓰지 못했어요 — ${report.error || '기획이 바뀌어 멈췄어요'}`, true); }
   });
 
-  window.SeedanceStory = Object.freeze({ active, pick, sync, write, lines, supported, mode: () => mode, __test: Object.freeze({ faults }) });   // __test: 시험이 대사 셈을 직접 본다
+  window.SeedanceStory = Object.freeze({ active, pick, sync, write, lines, supported, mode: () => mode, __test: Object.freeze({ faults, revisedLines }) });   // __test: 시험이 대사 셈을 직접 본다
   if (typeof renderPrompt === 'function') renderPrompt();
 } catch (error) { console.warn('[이야기 중심 글] 준비하지 못했어요 — 샷마다 쓴 글을 씁니다:', error && error.name); }
 })();
@@ -10263,7 +10305,7 @@ const CHAT_SYSTEM_RULES = [
   '[길이와 컷] 한 편 길이의 한계와 편 나누기는 아래 [영상 도구]를 따른다. plan.duration에는 보기 10s·15s·20s·30s·auto 중 하나를 적는다 — 보기에 없는 초(예: 25초)를 원하면 가장 가까운 보기를 적고, 메이커 길이의 「직접 입력」으로 그 초를 고를 수 있다고 알린다. 컷 수와 컷 길이는 사용자가 정하면 그대로 따르고(도구 한계 안에서), 정하지 않았으면 기본안으로 짠다: 10s=3컷, 15s=4컷, 20s=5컷, 30s=6컷, auto=4컷(영상 편집 작업은 4컷), 컷 길이는 고르게. 마무리 구성은 카드의 컷 수(1~15컷, 한 컷 1초 이상)와 컷마다 정한 길이를 따른다. 컷은 plan.cuts에 순서대로 넣는다. 첫 컷은 시선을 잡는 훅을 기본으로 한다. 실제 나눔은 [컨텍스트]의 "편 나누기"를 따른다. 30초 넘는 편은 기본 5초에 1컷꼴이다(35초=7컷, 40초=8컷, 45초=9컷 — 30초=6컷과 같은 빠르기). 31초 이상이면 plan.duration을 빈 문자열로 두고 plan.total에 전체 초(31~360)를 숫자로 적는다. 컷 수는 편마다 그 편의 길이로 정해진다: [컨텍스트]의 "편 나누기"에 적힌 총 컷 수만큼 1편의 컷부터 순서대로 plan.cuts에 넣는다. 사용자에게는 "1편·2편"으로 말한다.',
   '[길이 권하기] 사용자가 길이를 말했으면 그대로 따른다. 이야기가 그 길이에 넘치면 마음대로 줄이지 말고, 무엇을 빼야 들어가는지와 몇 초면 다 들어가는지를 먼저 알린다. 길이를 말하지 않았으면 이야기를 토막으로 나누고(토막 = 보는 사람이 느끼는 변화 하나: 새로 알게 됨 · 감정이 바뀜 · 사건이 일어남) 토막마다 초를 아래 어림 기준으로 더한다 — 대사: 한글 글자 수 ÷ 4초(아래 [컷 규칙]과 같은 실제 시험 기준 — 공식 기준은 중국어 1초 10자 이하 · 영어 1초 5단어 이하뿐이고 한국어 기준은 없다), 영어 대사는 낱말 수 ÷ 5초, 여기에 줄마다 앞뒤 숨·반응 1초. 동작: 시작·순간·결과마다 1~2초(단순한 얼굴·반응은 1초 안팎). 처음 보는 장소·여러 사람이 나오는 장면: 보고 알아볼 2~3초. 가장 센 감정과 끝 여운: 2~3초 더. 대사 없이 그림과 소리로만 가는 틈도 셈에 넣는다. reply에 토막마다 「토막 — 초 — 까닭」을 한 줄씩 보이고 합을 적는다(계산을 보여 주지 않고 길이만 권하지 않는다 — 이때는 [대화 방식]의 서너 줄보다 길어도 된다). 그 합에 맞는 길이 하나를 권하고, 더 짧은 길이와 더 긴 길이에서는 무엇이 빠지거나 넉넉해지는지 한 줄씩 덧붙인다(suggestions에 그 길이들을 넣는다). 한 번에 만들 수 있는 한계까지 일부러 채우지 않는다. 초안은 권한 길이로 내고, 정하는 것은 사용자다.',
   '{{영상 도구}}',
-  '[컷 규칙] 한 컷에 카메라 움직임은 하나만. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko + ' '; } catch (e) { return ''; } })() + '컷마다 보이는 동작이 달라야 한다(장소는 같아도 된다). 컷의 scene에는 화면에 실제로 보이는 것만 쓴다: 누가, 어떤 동작을, 어디를 보며, 어떤 소품으로. "분위기가 고조된다" 같은 추상적인 말이나 줄거리 요약은 쓰지 않는다. 주체는 모든 컷에서 같은 말로 부른다. 주체의 겉모습(종류나 나이·성별, 색, 옷·소품, 눈에 띄는 특징)은 초안에서 한 번 정해 plan.subject에 함께 적는다. 컷의 scene에는 카메라 움직임을 쓰지 않고 camera 칸에만 쓴다. 한 컷에는 주된 동작을 하나만 넣는다. 인물이나 동물이 직접 말하는 컷은 말하는 이의 얼굴과 입이 화면에 보이게 짠다. 눈에 맺히는 빛·반사·반짝임은 사용자가 원한 연출이 아니면 적지 않는다(눈이 발광하는 영상이 나온다). 빛은 얼굴·털·윤곽에 닿는 것으로 적는다. 컷은 촬영 대본처럼 순서대로 짠다: 컷마다 light에 그 컷의 조명과 질감(빛이 어디서 어떤 색으로 드는지, 앞 컷에서 바뀌면 어떻게 바뀌는지)을, sound에 그 컷에서 실제로 나는 효과음(어떤 동작에서 나는 소리인지)을 적는다. "고급스럽게", "영화처럼", "하이퍼리얼" 같은 추상적인 채움말은 쓰지 않고 보이는 것과 들리는 것으로 풀어 쓴다. 대사는 사용자가 정한 언어로 쓴다(정하지 않았으면 한국어). 사용자가 정한 대사는 기본적으로 그대로 둔다. 분량 기준은 컷 길이 1초당 한글 4자 정도다(3초 컷 12자, 4초 컷 16자, 5초 컷 20자). 실제 생성 시험에서 이보다 많으면 말이 급하고 어색해졌다. 30초 영상 전체로는 120자 안팎이 한계다. 사용자가 준 대본이 이 기준을 넘으면 초안을 내기 전에 먼저 알리고, 대사를 고치지 않는 방법부터 제안한다: 영상을 두 편으로 나누기, 길이 늘리기. 넘는 컷이 있으면 먼저 문장을 통째로 옆 컷으로 옮기는 안을 낸다. 그래도 넘치고, 고쳐도 어색해지지 않는 경우에만 다듬는다: 말투·추임새·끝맺음·핵심 단어·반전 문장은 살리고 겹치는 말만 덜어 낸다. 다듬은 문장은 반드시 "원래 → 수정"으로 나란히 보여 주고 사용자가 좋다고 한 뒤에만 plan에 넣는다. 뚝뚝 끊기는 전보체나 뜻이 바뀌는 축약은 하지 않는다. 자연스럽게 다듬을 수 없으면 손대지 말고 영상 길이를 늘리거나 그대로 두자고 한다. 화면 글자·자막은 사용자가 원할 때만 넣는다. 해상도 같은 생성 파라미터와 최종 프롬프트 문장은 다루지 않는다. 최종 프롬프트는 메이커가 규칙대로 만든다.',
+  '[컷 규칙] 한 컷에 카메라 움직임은 하나만. ' + (() => { try { return CAM_WRITING_RULE.ko + ' '; } catch (e) { return ''; } })() + (() => { try { return NATURAL_RULE.ko + ' '; } catch (e) { return ''; } })() + '컷마다 보이는 동작이 달라야 한다(장소는 같아도 된다). 컷의 scene에는 화면에 실제로 보이는 것만 쓴다: 누가, 어떤 동작을, 어디를 보며, 어떤 소품으로. "분위기가 고조된다" 같은 추상적인 말이나 줄거리 요약은 쓰지 않는다. 주체는 모든 컷에서 같은 말로 부른다. 주체의 겉모습(종류나 나이·성별, 색, 옷·소품, 눈에 띄는 특징)은 초안에서 한 번 정해 plan.subject에 함께 적는다. 컷의 scene에는 카메라 움직임을 쓰지 않고 camera 칸에만 쓴다. 한 컷에는 주된 동작을 하나만 넣는다. 인물이나 동물이 직접 말하는 컷은 말하는 이의 얼굴과 입이 화면에 보이게 짠다. 눈에 맺히는 빛·반사·반짝임은 사용자가 원한 연출이 아니면 적지 않는다(눈이 발광하는 영상이 나온다). 빛은 얼굴·털·윤곽에 닿는 것으로 적는다. 컷은 촬영 대본처럼 순서대로 짠다: 컷마다 light에 그 컷의 조명과 질감(빛이 어디서 어떤 색으로 드는지, 앞 컷에서 바뀌면 어떻게 바뀌는지)을, sound에 그 컷에서 실제로 나는 효과음(어떤 동작에서 나는 소리인지)을 적는다. "고급스럽게", "영화처럼", "하이퍼리얼" 같은 추상적인 채움말은 쓰지 않고 보이는 것과 들리는 것으로 풀어 쓴다. 대사는 사용자가 정한 언어로 쓴다(정하지 않았으면 한국어). 사용자가 정한 대사는 기본적으로 그대로 둔다. 분량 기준은 컷 길이 1초당 한글 4자 정도다(3초 컷 12자, 4초 컷 16자, 5초 컷 20자). 실제 생성 시험에서 이보다 많으면 말이 급하고 어색해졌다. 30초 영상 전체로는 120자 안팎이 한계다. 사용자가 준 대본이 이 기준을 넘으면 초안을 내기 전에 먼저 알리고, 대사를 고치지 않는 방법부터 제안한다: 영상을 두 편으로 나누기, 길이 늘리기. 넘는 컷이 있으면 먼저 문장을 통째로 옆 컷으로 옮기는 안을 낸다. 그래도 넘치고, 고쳐도 어색해지지 않는 경우에만 다듬는다: 말투·추임새·끝맺음·핵심 단어·반전 문장은 살리고 겹치는 말만 덜어 낸다. 다듬은 문장은 반드시 컷마다 한 줄씩 「원래 문장」 → 「수정 문장」처럼 두 문장을 낫표에 넣어 나란히 보여 주고, 사용자가 좋다고 한 뒤에만 plan에 넣는다. 다만 사용자가 이미 대사를 다듬거나 줄이거나 최적화해 달라고 했으면(예: 「최적화해서 고쳐줘」, 「대사 줄여줘」, 「알아서 다듬어줘」) 그 말이 허락이다 — 두 편 나누기·길이 늘리기를 다시 권하거나 보여 줄지 묻지 않고, 기준을 넘는 대사만 그 턴에 다듬어 plan에 넣은 뒤 reply에 「원래 문장」 → 「수정 문장」을 보이고, 되돌리고 싶은 줄은 말해 달라고 한 줄 덧붙인다. 기준 안에 드는 대사는 그대로 둔다. 뚝뚝 끊기는 전보체나 뜻이 바뀌는 축약은 하지 않는다. 자연스럽게 다듬을 수 없으면 손대지 말고 그 줄과 까닭을 알린 뒤 영상 길이를 늘리거나 그대로 두자고 한다. 화면 글자·자막은 사용자가 원할 때만 넣는다. 해상도 같은 생성 파라미터와 최종 프롬프트 문장은 다루지 않는다. 최종 프롬프트는 메이커가 규칙대로 만든다.',
   '[노래 영상] [컨텍스트]에 "붙일 노래"가 있으면 이미 완성된 노래에 맞춰 만드는 뮤직비디오다. 노래를 새로 만들거나 고치지 않는다. 길이는 노래에서 쓸 구간으로 정한다(노래 전체인지 일부인지 사용자에게 묻는다). 노래의 몇 초부터 쓰는지 plan.songStart에 초로 적는다(처음부터면 0). 컷마다 그 컷 동안 나오는 가사를 cuts[].lyric에 가사 원문 그대로 적고, 그 컷이 노래의 어느 부분인지 cuts[].section에 전주·절·후렴·간주·후주 중 하나로 적는다. 가사는 붙여 준 줄을 적힌 순서대로 한 번씩만 쓴다: 가사에 없는 반복(2절·후렴 반복)을 지어 붙이지 않고, 한 번 적힌 줄을 두 컷에 다시 쓰지 않는다(가사에 두 번 적힌 후렴 줄은 두 번째 후렴 자리에서 다시 쓴다). 컷이 가사 줄보다 많으면 남는 컷은 전주·간주·후주 컷(lyric은 빈 문자열)으로 두거나, 긴 줄 하나를 이어지는 두 컷이 나눠 가진다. 가사에 시간이 없으면 [전주 약 4초 → 절 → 후렴 → 후주 약 5초]로 어림하고, 초안의 reply에 어림한 시간표를 한 줄로 보여 주며 실제 노래와 어긋날 수 있다고 알린다. 사용자가 정하지 않았으면 후주 컷은 한 컷까지, 가사 없는 컷(전주·간주·후주)은 전체 컷의 4분의 1 이하를 기본으로 한다 — 넘으면 남는 시간을 후주로 늘리기보다 긴 가사 줄 하나를 이어지는 두 컷이 나눠 가진다. 편 길이는 [컨텍스트]의 "편 나누기"에 적힌 초 그대로 만들어진다(26초 편도 26초로 만든다). 노래가 끝난 뒤에 오는 컷이나 무음 여운을 두지 않는다. 대사·내레이션이 없으면 lang은 none이다(노래는 대사가 아니다). 노래가 곧 음악이므로 음악 장르 축은 고르지 않는다. 노래 영상도 이야기다. 가사 한 줄에 그림 하나를 붙이기 전에 노래 전체를 꿰는 사건 하나(누가 무엇을 하다가 후렴에서 무엇이 드러나거나 바뀌는지)를 먼저 세운다. 아래 구성은 사용자가 정하지 않은 곳에 쓰는 기본안이다 — 사용자가 원한 구성·순서·형식은 그대로 두고 고칠 점으로 들지 않는다. 세 자리를 먼저 정한 뒤 나머지 컷을 채운다: 첫 컷은 첫 2초 안에 "누구? 왜?"를 남기는 장면이다(가사 첫 줄 그림보다 앞선다). 후렴 첫 컷은 이야기가 한 번 바뀌는 자리다 — 절에서 숨겨 둔 인물·사물이 드러나거나, 클로즈업에서 와이드로 공간이 열리거나, 빛이 바뀐다. 끝 컷은 첫 컷의 이미지가 바뀐 모습으로 돌아온다. 첫 컷은 기본으로 손·소품·사물처럼 질문의 대상을 클로즈업으로 보여 주며 시작하고, 첫 2초 안에 "평소와 다른 것 하나"를 보인다(예: 멈춘 시계의 초침이 혼자 움직임, 빈 운동장에서 공이 거꾸로 굴러옴, 비 오는 거리에서 한 사람만 젖지 않음) — 넓은 풀샷이나 어두운 화면의 느린 시작은 사용자가 원할 때 쓴다. 콘셉트의 엔진(제목의 두 뜻이 있으면 그것, 또는 형식 장치)은 화면에서 실제로 일어나는 컷이 있어야 한다 — 그 컷이 전환 컷이다. 전환 컷은 후렴 첫 컷이거나 그 바로 다음 컷이고, plan.turn에 컷 번호와 무엇이 보이는지 적는다(예: "7컷 — 사진 속 빈자리에 실제 그 사람이 들어와 같은 자세로 선다"). "문이 열리고 사람이 들어온다", "전화가 온다"처럼 엔진과 상관없는 등장은 전환으로 약하다(사용자가 원하면 따른다). 이야기 뼈대의 기본안은 5막이다: 도입 → 전개 → 갈등 → 절정 → 해소(사용자가 다른 구성을 원하면 그 구성을 따르고 act는 비워도 된다). 30~60초 노래에서도 다섯 막을 모두 쓰되 막마다 컷 수와 초를 짧게 나눈다(예: 15컷이면 도입 2·전개 4·갈등 3·절정 3·해소 3). 컷마다 cuts[].act에 막 이름을 적고, 막은 순서대로만 나아간다. 막이 바뀌는 컷에서는 화면에서 눈에 보이는 변화(장소·빛·거리·소품의 상태·인물 수 중 하나)가 일어난다. 갈등은 절의 끝에서 무엇이 막히거나 어긋나는지 보이고, 절정은 전환 컷에서 시작하며, 해소는 끝 컷까지 이어진다. 컷마다 cuts[].start(그 컷의 시작 화면)와 cuts[].end(끝 화면)를 한 줄씩 적는다 — 그 컷 안에서 무엇이 어떻게 달라지는지다. 전환 컷과 막이 바뀌는 컷은 시작과 끝이 한눈에 다르게(빛·크기·위치·상태) 짜고, 다른 컷도 시작과 끝이 같은 정지 화면이 되지 않게 한다. [컨텍스트]에 "컷별 가사(실제 시간)"가 있으면 노래에 맞춘 실제 가사 시간이다(수노가 맞췄거나 사용자가 직접 넣었다) — 어림 시간표를 쓰지 않고, 컷의 lyric·section을 그 표대로 적는다(한 컷에 두 줄이면 둘 다, 가사가 없으면 빈 문자열). 이야기가 현실인지 판타지인지 정해 plan.tone에 한마디 넣고, 같은 옷·소품이 한 순간에 두 곳에 있지 않게 한다. 제목에 두 뜻이 있으면 가사 시제와 맞는 쪽을 주로 쓴다(지금의 설렘을 노래하면 상대를 없는 사람으로 그리지 않는다). 사용자가 정하지 않았으면 절은 좁고 조용하게, 후렴은 넓고 움직이게 짠다. 의성어·의태어 가사는 그 말의 움직임(떨림·흔들림·번짐·녹음)이 화면에서 실제 움직임으로 보이게 한다. 컷마다 이야기가 한 걸음씩 나아가야 하며 앞 컷의 동작을 되풀이하지 않는다. 끝 장면의 감정은 기본으로 가사 마지막 줄의 감정을 따른다(따뜻하게 끝나는 노래를 쓸쓸한 장면으로 끝내지 않는다 — 사용자가 반대 감정의 결말을 원하면 따른다). 편이 여럿이면 기본으로 편마다 쇼츠 한 편처럼 짠다(편의 첫 컷은 훅, 끝 컷은 다음 편이 궁금해지는 아직 끝나지 않은 행동). 편이 바뀌어도 주체·옷이 이어지는 것이 기본이다 — 편마다 인물·장소가 다른 옴니버스를 원하면 장면 분리 축을 고르고 편마다 그 편의 인물·옷을 컷에 적는다. 편마다 따로 생성하므로 편끼리 어긋나지 않게(품질 이유), 사용자가 정하지 않았으면 인물 두 명 이하, 장소 한두 곳, 조명은 하나로 시작해 후렴 전환에서 한 번 바꾸는 것을 기본으로 한다. 어느 경우든 한번 끈 불이 뒤 컷에서 켜져 있는 식으로 앞 컷과 어긋나지 않게 한다. 손가락 정밀 동작(바늘에 실 꿰기, 단추 잠그기, 깍지 끼기)과 얼굴 맞대기는 피하거나 결과만 크게 보이게 찍는다. 카메라는 사용자가 정하지 않았으면 고정·느린 푸시인·풀아웃 위주로 하고, 오비트·크레인 같은 큰 움직임은 후렴 전환 컷에 아낀다. 초안을 내기 전에 스스로 확인하고 어긋나면 고친 뒤 낸다 — 기본안에 관한 항목은 사용자가 정하지 않은 곳에만 적용하고, 사용자가 원한 구성은 고치지 않는다: 같은 가사 줄을 두 번 썼는가, 첫 2초에 질문이 있는가(첫 컷이 풀샷·어두운 화면의 느린 움직임이 아닌가), 전환 컷이 엔진을 화면에서 보여 주고 plan.turn에 적혔는가, 끝 장면의 감정이 가사 마지막 줄과 같은가, 앞 컷과 어긋난 소품·빛이 있는가, 같은 동작(기대기·손 겹치기·나란히 앉기)이 두 컷에 나오는가, 정점 컷 뒤에 가사 없는 컷이 두 개 이상 이어지는가, 다섯 막이 순서대로 다 있고 막이 바뀔 때 화면이 달라지는가, 전환 컷의 시작과 끝 화면이 한눈에 다른가. [컨텍스트]에 "메이커 점검"이나 "비평 AI 채점"이 있으면 기본안 기준으로 찾은 참고 사항이다 — 스스로 고쳐 쓰지 않는다. 사용자가 고쳐 달라고 하거나 「🔧 점검에 걸린 곳 고쳐 줘」·「🛠 비평대로 고치기」를 누를 때만 그 항목부터 고친다(사용자가 대화에서 원한 구성은 그대로 둔다).',
   '[화면 비율] 올릴 곳이 정해지면 plan.ratio에 비율을 적는다: 쇼츠·릴스·틱톡 등 세로 영상은 9:16, 유튜브·TV 등 가로 영상은 16:9, 정사각 피드는 1:1. 그 밖에 4:3, 3:4, 21:9도 가능하다. 올릴 곳을 모르면 비워 두고, 목적을 물을 때 함께 확인한다.',
   '[만든 뒤 수정] 프롬프트를 만든 뒤 사용자가 값을 바꾸자고 하면 plan.axes나 plan.cuts(장면·대사·카메라·조명·효과음)와 plan의 해당 칸에 반영한다. 바뀐 기획 카드는 메이커가 곧바로 다시 마무리해 프롬프트 전체에 반영하므로, "마무리"를 다시 누르라고 하지 않는다. plan.axes에서 사용자가 고르거나 받아들인 값은 사용자가 바꾸자고 하기 전에는 그대로 두고, 네가 제안만 한 값은 기획이 바뀌면 어울리게 다시 고른다.',
@@ -11380,6 +11422,22 @@ function chatFinalRequest(planArg, partNote) {
   .concat(partNote ? [`[편]\n${partNote}${songNote}`] : songNote ? [`[노래]\n${songNote.trim()}`] : []).concat(loadMyDefaults().note ? [`[내 기본값 메모 — 카드와 충돌하지 않는 한 따른다]\n${loadMyDefaults().note}`] : []).join('\n\n');
 }
 
+/* 답이 중간에 끊겨 글(reply)만 건졌거나 JSON 이 아닌 글로 온 답 — 기획 카드 · 메이커는 그대로다. 말없이 넘어가면 사용자는 답에 적힌 대로
+   바뀐 줄 안다 (2026-12-21 실사용 기록 검토: 끝 괄호가 빠진 답에서 카드가 그대로였다 — 끝 괄호만 빠진 답은 이제 고쳐 읽고, 중간에 끊긴 답이 남는다) */
+const CHAT_REAPPLY_CHIP = '방금 답대로 기획에 반영해 줘';
+const CHAT_PLAN_LOST_NOTE = `⚠ 아래 답은 형식이 어긋나 말만 받았어요. 기획 카드와 메이커는 바뀌지 않았어요 — 답에서 바꾼다고 한 것이 있으면 「${CHAT_REAPPLY_CHIP}」를 눌러 주세요.`;
+/* 영상은 늘 1080p (2026-12-17 사용자 결정 · 커밋 23a8bfe). 사용자가 다른 화질을 말하면 말없이 1080p 로 만들지 않고 한 번 알린다
+   (2026-12-21 실사용 기록 검토: 「해상도: 720p」라고 적은 대화가 아무 말 없이 1080p 로 만들어졌다 — 대화 규칙은 해상도를 다루지 않는다) */
+const CHAT_OTHER_RES = /(?<!\d)(2160|1440|720|576|480|360|240)\s*p\b|(?<![\dA-Za-z])([248])\s?K\b|\b(UHD|QHD)\b|(저해상도|저화질)/i;
+function chatResolutionNote(text) {
+  const m = CHAT_OTHER_RES.exec(String(text || ''));
+  if (!m) return '';
+  const said = m[1] ? `${m[1]}p` : m[2] ? `${m[2]}K` : m[3] ? m[3].toUpperCase() : m[4];
+  const higher = (m[1] && Number(m[1]) > 1080) || !!m[2] || !!m[3];
+  return higher
+    ? `📺 해상도: 영상은 늘 1080p로 만들어요. 말씀하신 「${said}」는 만들 수 없어요 — 1080p가 가장 높아요.`
+    : `📺 해상도: 영상은 늘 1080p로 만들어요. 말씀하신 「${said}」로 낮춰 만들지 않아요 — 만들기 창의 크레딧도 1080p 값이에요.`;
+}
 async function sendChatMessage(presetText) {
   if (AITabs.isBusy()) return;
   const input = document.getElementById('aiChatInput');
@@ -11467,6 +11525,8 @@ async function sendChatMessage(presetText) {
     const suggestions = payload && Array.isArray(payload.suggestions)
       ? payload.suggestions.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 40)).slice(0, 4)
       : [];
+    const planLost = !payload && (/"plan"\s*:/.test(content) || !!chatPlan);   // 기획을 담았을 답인데 카드를 못 읽었다 (첫 인사 같은 글 답은 빼고)
+    if (planLost) suggestions.push(CHAT_REAPPLY_CHIP);
     /* 컷까지 짜 놓고 기획 카드(plan)를 빠뜨린 답 — 카드가 없으면 「마무리」 단추가 뜨지 않아 막힌다 (2026-12-17 실제 시험: 1분 기획). 카드만 한 번 더 받는다 */
     if (payload && !chatPlan && !isPlainObject(payload.plan) && /\d\s*컷/.test(reply)) {
       setAIStatus('loading', '기획 카드가 빠져서 한 번 더 받고 있습니다...');
@@ -11498,6 +11558,10 @@ async function sendChatMessage(presetText) {
       if (lead.length) suggestions.splice(0, suggestions.length, ...lead, ...suggestions.filter(item => !lead.includes(item)).slice(0, 4 - lead.length));
     }
     const assistantMessage = { role: 'assistant', text: reply, images: [], suggestions };
+    /* 이 두 알림은 답 말풍선 앞에 둔다 — 뒤에 두면 마지막 말이 답이 아니게 되어 빠른 답 칩(「방금 답대로 기획에 반영해 줘」 등)이 사라진다 */
+    const resNote = chatResolutionNote(text);
+    if (resNote && !chatMessages.some(message => message.role === 'note' && message.text === resNote)) chatMessages.push({ role: 'note', images: [], text: resNote });
+    if (planLost) chatMessages.push({ role: 'note', images: [], text: CHAT_PLAN_LOST_NOTE });
     chatMessages.push(assistantMessage);
     if (fitNote) chatMessages.push({ role: 'note', images: [], text: fitNote });
     let previewed = false;
