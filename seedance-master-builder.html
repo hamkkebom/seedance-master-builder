@@ -2198,6 +2198,45 @@
   /* 🎬 참고 영상 (Happy Wan @视频N) — 독립 스크립트가 채운다 */
   .rv-box { border: 1px dashed var(--border); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
   .rv-box[hidden] { display: none; }
+  /* 🎥 카메라 프리셋 — 독립 스크립트가 채운다 (대화 칸 · 만들기 창 편 목록 · 고르기 창) */
+  .cam-box { border: 1px dashed var(--border); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; margin: 6px 0; }
+  .cam-box[hidden] { display: none; }
+  .cam-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .cam-sub, .cam-note, .cam-why { color: var(--muted); font-size: 11.5px; }
+  .cam-note.bad { color: #c0392b; }
+  .cam-row { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+  .hf-parts-list .cam-row { border-top: 0; padding: 0 0 4px 26px; }
+  .cam-thumb { flex: 0 0 auto; width: 96px; aspect-ratio: 12 / 5; border-radius: 6px; overflow: hidden; background: #222; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: #aaa; }
+  .cam-thumb img, .cam-thumb video, .cam-art img, .cam-art video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cam-thumb.cam-empty { cursor: default; font-size: 18px; }
+  .cam-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+  .cam-name small { color: var(--muted); margin-left: 4px; }
+  .cam-tools { display: flex; gap: 4px; flex-wrap: wrap; }
+  .cam-tools .btn { padding: 4px 10px; font-size: 12px; min-height: 32px; }
+  .cam-picker { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .cam-picker[hidden] { display: none; }
+  .cam-panel { background: var(--panel, #fff); color: inherit; border-radius: 12px; width: min(1040px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  .cam-top { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .cam-top input { flex: 1 1 200px; min-height: 36px; padding: 4px 8px; }
+  .cam-panel > .cam-note { padding: 6px 12px 0; }
+  .cam-list { overflow: auto; padding: 8px 12px 14px; }
+  .cam-family[hidden] { display: none; }
+  .cam-family h4 { margin: 10px 0 6px; font-size: 13px; }
+  .cam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .cam-card { display: flex; flex-direction: column; gap: 2px; text-align: left; border: 1px solid var(--border); border-radius: 8px; padding: 6px; background: transparent; color: inherit; cursor: pointer; font-size: 12px; }
+  .cam-card[hidden] { display: none; }
+  .cam-card.on { outline: 2px solid var(--accent, #2d7ff9); }
+  .cam-card:disabled { opacity: .45; cursor: not-allowed; }
+  .cam-art { width: 100%; aspect-ratio: 12 / 5; border-radius: 6px; overflow: hidden; background: #222; display: block; }
+  .cam-en, .cam-desc, .cam-sec { color: var(--muted); font-size: 11px; }
+  @media (max-width: 640px) {
+    .cam-picker { padding: 0; }
+    .cam-panel { border-radius: 0; height: 100%; }
+    .cam-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+    .cam-row { flex-wrap: wrap; }
+    .cam-thumb { width: 84px; }
+    .cam-tools .btn { min-height: 44px; }
+  }
   .rv-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .rv-sub { color: var(--muted); font-size: 11.5px; flex: 1 1 auto; }
   .rv-note { font-size: 11.5px; color: var(--muted); }
@@ -2696,6 +2735,7 @@
               </details>
             </div>
             <div class="ai-chat-log" id="aiChatLog" role="log" aria-live="polite" aria-label="기획 대화"></div>
+            <div class="cam-box" id="camChatBox" hidden></div>
             <div class="ai-suggest" id="aiChatSuggest" aria-label="빠른 답"></div>
             <div class="chat-composer" id="aiChatComposer">
             <div class="rv-box" id="rvChatBox" hidden></div>
@@ -10564,7 +10604,11 @@ function glossChatParts() {
   }).catch(error => console.warn('[자유대화] 편 뜻풀이를 붙이지 못했어요:', error && error.message));
 }
 /* 마무리한 편 수와 편마다의 도구 — 도구 고르기가 「편도 다시 쓸까요?」를 물을 때 본다 */
-window.SeedanceChatPartsInfo = () => ({ count: (chatParts || []).length, tools: (chatParts || []).map(part => String(part.tool || '')) });
+window.SeedanceChatPartsInfo = () => ({
+  count: (chatParts || []).length, tools: (chatParts || []).map(part => String(part.tool || '')),
+  /* 「글로 시작」으로 쓴 편 (카메라 프리셋 스크립트가 편마다 줄을 그린다) — 노래 영상 · 카드 길은 비운다 */
+  skillParts: chatIsMV() || chatCardMode() ? [] : (chatParts || []).filter(part => part.skill).map(part => ({ n: part.n, seconds: part.seconds, batch: part.batch || '', tool: String(part.tool || ''), lang: part.lang || 'en', prompt: part.prompt }))
+});
 /* 마무리한 편을 고른 도구 형식으로 다시 쓴다 (만들기 창 「다시 쓰기」 · 도구 고르기 「다시 쓰기」). 편마다 저장한 구성을 메이커에 다시 띄워 그린다 — AI 를 부르지 않는다 */
 window.addEventListener('seedance:rewrite-parts', event => {
   const tool = event && event.detail && event.detail.tool;
@@ -10990,6 +11034,7 @@ function chatConvoLog() {
   } catch (error) { /* 기록은 덤 */ }
 }
 function saveChatSession() {
+  try { window.dispatchEvent(new Event('seedance:chat-saved')); } catch (error) { /* 카메라 프리셋 칸이 편 목록을 다시 본다 — 없어도 저장은 그대로 */ }
   if (!chatSessionReady) return;
   chatConvoLog();
   const key = chatStoreKey();
@@ -12200,6 +12245,8 @@ async function finalizeWithSkill(credentials) {
       suggestions: [...(canMake ? [CHAT_ACTION_MAKE] : []), ...(chatParts.length > 1 ? chatParts.slice(0, 4).map(part => `📄 ${part.n}편 보기`) : []), CHAT_ACTION_COPY, '바꾸고 싶은 게 있어'].slice(0, 6)
     });
     showToast(chatParts.length > 1 ? `🎬 ${chatParts.length}편의 프롬프트를 만들었어요` : '🎬 프롬프트를 만들었어요');
+    /* 🎥 카메라 프리셋 고르기 — 독립 스크립트가 따로 한 번 묻는다 (실패해도 이 마무리는 그대로) */
+    try { window.dispatchEvent(new CustomEvent('seedance:chat-parts-written', { detail: { batch, tool: tool.id, credentials } })); } catch (error) { /* 없어도 편은 그대로 */ }
     return true;
   } catch (error) {
     if (error && error.code === 'aborted') return chatSkillStopped(convo);
@@ -20841,7 +20888,405 @@ window.addEventListener('seedance:logout', () => { chat.clear(); board.clear(); 
 window.addEventListener('seedance:chat-reset', () => chat.clear());
 window.addEventListener('seedance:board-reset', () => board.clear());
 
-window.SeedanceRefVideos = Object.assign({}, chat, { board, withLines });
+window.SeedanceRefVideos = Object.assign({}, chat, { board, withLines, limits: LIMITS });   // limits: 모델마다의 참고 영상 한도 (카메라 프리셋이 같은 셈을 쓴다)
+})();
+</script>
+
+<!-- ===== 🎥 카메라 프리셋 137개 — 독립 스크립트 (여기서 오류가 나도 대화 · 마무리 · 영상 만들기는 카메라 없이 그대로) ===== -->
+<script type="application/json" id="camPresetData">{"source":"https://github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5","licence":"MIT — Copyright (c) 2026 Sirio Berati (LICENSE)","families":{"ACT":{"en":"Action","ko":"액션"},"ANG":{"en":"Angles and shot sizes","ko":"앵글 · 샷 크기"},"CAM":{"en":"Camera moves","ko":"카메라 무빙"},"FAM":{"en":"Famous shots","ko":"유명한 컷"},"OBJ":{"en":"Camera moves on objects","ko":"사물 무빙"},"ONE":{"en":"One-take shots","ko":"원테이크"},"PRD":{"en":"Product shots","ko":"제품"},"SC":{"en":"Scenes","ko":"장면 예시"},"STORY":{"en":"Story examples","ko":"이야기 예시"}},"presets":[{"id":"ACT01-BulletTimeOrbit","family":"ACT","name":"Bullet-time orbit","ko":"불릿타임","koDesc":"시간이 멈춘 순간 주위를 도는 카메라","says":"Time stops for this one moment: we walk round it while the world hangs.","use":"The peak of a leap, a hit or a near miss that the story turns on; once per film.","avoid":"Freezing a pose that tells nothing: freeze the instant before the outcome, not after it.","seconds":8},{"id":"ACT02-Snorricam","family":"ACT","name":"Snorricam","ko":"스노리캠","koDesc":"몸에 카메라를 묶어 세상이 흔들리는 느낌","says":"We are strapped to them: they hold still and the world lurches; panic, flight, a body out of control.","use":"Flight in terror, drunkenness, a breakdown; a short burst inside a chase.","avoid":"A long lens or a long arm: the subject must fill the frame so the world, not the body, moves.","seconds":7.3},{"id":"ACT03-CrashZoomFight","family":"ACT","name":"Crash zoom and whip (fight)","ko":"크래시 줌+휩","koDesc":"타격 순간 확 당겨 들어가는 격투 컷","says":"That one landed: the zoom slams in on the hit and the whip throws us after the body.","use":"The decisive blow of a fight, comedy violence, a shock beat; once per sequence.","avoid":"Zooming before the blow lands (it telegraphs), or whipping to a frame that is not composed.","seconds":7.5},{"id":"ACT04-SprintDollyZoom","family":"ACT","name":"Sprint dolly zoom","ko":"달리는 인물 돌리 줌","koDesc":"뛸수록 배경이 다가오는 효과","says":"They run and the world chases them: the far end looms closer the harder they run.","use":"A flight from something enormous, a run toward a deadline, the moment a chase turns hopeless.","avoid":"Keying the lens and the distance apart, or a background with no lines: it needs a far shape to loom.","seconds":6.5},{"id":"ACT05-ParkourTrack","family":"ACT","name":"Parkour track","ko":"파쿠르 트래킹","koDesc":"장애물 넘는 전신을 같이 달리며 촬영","says":"We run with them and see the whole body solve the obstacle: skill, speed, flow.","use":"Chases on foot, parkour, any action where the body's line through the set is the point.","avoid":"Cutting the move into pieces: one side-on take shows that the stunt was real.","seconds":7},{"id":"ACT06-HeroLowArc","family":"ACT","name":"Hero low arc","ko":"히어로 로우 아크","koDesc":"아래에서 돌며 인물을 크게 보이게","says":"Here they come: bigger than life, and time bends round them.","use":"The hero's entrance, the walk to the fight, the team reveal.","avoid":"Speed-ramping a walk with nothing else moving: the dust and the camera must keep real time to sell it.","seconds":8},{"id":"ACT07-FightCoverage","family":"ACT","name":"Fight coverage","ko":"격투 커버리지","koDesc":"와이드→근접으로 싸움 흐름 정리","says":"Who hits whom, in order: a wide for the geography, then closer as the fight decides itself.","use":"Any short exchange of blows: master, the pair of overs, an insert on the blow that matters.","avoid":"Cutting before a blow completes, or crossing the line: the audience loses who is hitting.","seconds":7.3},{"id":"ACT08-FallDrop","family":"ACT","name":"Fall drop","ko":"낙하 드롭","koDesc":"함께 쓰러지며 바닥이 올라오는 시점","says":"We go down with them: the floor comes up, and the one left standing towers.","use":"A knockout, a death, a collapse; the end of a fight from the loser's level.","avoid":"Dropping before the body does: the camera follows the fall, it never leads it.","seconds":7.5},{"id":"ANG01-ExtremeWide","family":"ANG","name":"Extreme wide shot","ko":"익스트림 와이드","koDesc":"장소가 주인공, 사람은 작게","says":"The place is the subject, and the person is small inside it.","use":"Opening a scene, loneliness, scale, a journey's end.","avoid":"Cutting to it with nothing to read: the figure must still be findable.","seconds":6},{"id":"ANG02-Wide","family":"ANG","name":"Wide shot","ko":"와이드 샷","koDesc":"인물과 장소를 함께 보여줌","says":"Who they are, and where they are.","use":"Establishing a person in a place, the first shot after an extreme wide.","avoid":"Leaving it on screen so long nothing has changed.","seconds":6},{"id":"ANG03-Full","family":"ANG","name":"Full shot","ko":"풀 샷","koDesc":"머리부터 발끝까지 전신","says":"The whole body, head to toe: how they stand, how they carry themselves.","use":"Costume, posture, a walk, a fight stance.","avoid":"Cutting the feet at the ankle: either show them or go wider.","seconds":6},{"id":"ANG04-Cowboy","family":"ANG","name":"Cowboy shot (medium wide)","ko":"카우보이 샷","koDesc":"허벅지 위로, 손과 얼굴 함께","says":"From the thigh up: the hands and the face are both in play.","use":"Standoffs, gunslingers, anyone whose hands matter as much as their eyes.","avoid":"Cutting at the knee: the edge should fall between joints.","seconds":6},{"id":"ANG05-Medium","family":"ANG","name":"Medium shot","ko":"미디엄 샷","koDesc":"인물과 배경의 기본 균형","says":"The default: person and surroundings in balance.","use":"Dialogue, ordinary coverage, anything that should feel natural.","avoid":"Using it for everything: it needs closer and wider shots around it.","seconds":6},{"id":"ANG06-MediumCloseUp","family":"ANG","name":"Medium close-up","ko":"미디엄 클로즈업","koDesc":"표정과 몸짓을 함께","says":"Close enough to read the face, far enough to keep the body language.","use":"Interviews, the heart of a scene, reaction shots.","avoid":"Letting the shoulders crop awkwardly: the edge falls at the chest.","seconds":6},{"id":"ANG07-CloseUp","family":"ANG","name":"Close-up","ko":"클로즈업","koDesc":"얼굴만, 감정 강조","says":"Nothing but the face: this is what they feel.","use":"A reaction, a choice, the line that matters.","avoid":"Using it too early: a close-up has to be earned.","seconds":6},{"id":"ANG08-ExtremeCloseUp","family":"ANG","name":"Extreme close-up","ko":"익스트림 클로즈업","koDesc":"눈·입 등 한 부분만","says":"A detail so near it becomes the whole story: the eyes, a lip, a twitch.","use":"A moment of fear, a lie, a tear, a thing about to happen.","avoid":"Going beyond the eyes into a single pupil unless the story needs it.","seconds":6},{"id":"ANG10-EyeLevel","family":"ANG","name":"Eye level","ko":"아이 레벨","koDesc":"눈높이 시점","says":"Neutral: we stand where they stand and judge nothing.","use":"Honest coverage, conversation, anything that should feel real.","avoid":"Mistaking it for dull: a still, level frame is a choice.","seconds":6},{"id":"ANG11-BirdsEye","family":"ANG","name":"Bird's-eye (straight down)","ko":"버드아이","koDesc":"바로 위에서 수직으로 내려다봄","says":"We are above it all, looking straight down at someone crossing the ground.","use":"Detachment, fate, a map of a movement, an overhead insert.","avoid":"Letting it run long without a reason: it gets abstract.","seconds":7},{"id":"ANG12-WormsEye","family":"ANG","name":"Worm's-eye (ground level)","ko":"웜즈아이","koDesc":"바닥에서 올려다봄","says":"The camera lies on the ground and the person towers over it.","use":"Power, threat, a child's view, a dramatic entrance.","avoid":"Hiding the face: the eyes should still be readable.","seconds":6},{"id":"ANG13-Profile","family":"ANG","name":"Profile","ko":"프로필","koDesc":"옆모습","says":"Seen from the side: a person in thought, in line with something else.","use":"Two people facing each other, a stern portrait, a figure about to turn.","avoid":"Losing the eye line: leave room in front of the face.","seconds":6},{"id":"ANG14-ThreeQuarter","family":"ANG","name":"Three-quarter","ko":"3/4 앵글","koDesc":"비스듬한 앞모습","says":"The most flattering view of a face: it has depth and still looks at us.","use":"Portraits, interviews, a character introduced warmly.","avoid":"Turning past 60 degrees: it becomes a profile.","seconds":6},{"id":"ANG15-FromBehind","family":"ANG","name":"From behind","ko":"뒤에서","koDesc":"인물 등 뒤 시점","says":"We stay behind them, facing what they face.","use":"A decision about to be made, an entrance into a room, a long look at something we cannot see yet.","avoid":"Showing the face at the end: the choice to withhold it is the point.","seconds":6},{"id":"ANG16-DutchLow","family":"ANG","name":"Dutch and low","ko":"더치+로우","koDesc":"기울이고 낮게, 불안감","says":"The room is crooked and they loom: a threat who is off balance too.","use":"A villain who has lost control, a hallucination, a hero in trouble.","avoid":"Doing it with a calm face: the actor has to carry the unease too.","seconds":6},{"id":"ANG17-UpsideDown","family":"ANG","name":"Upside-down","ko":"거꾸로","koDesc":"화면을 뒤집은 시점","says":"The world has flipped, and so has the person in it.","use":"Dreams, falling, a mind turned over, a stunt.","avoid":"Using it as a gag: it works when the story has flipped too.","seconds":6},{"id":"ANG18-TwoThirdsHigh","family":"ANG","name":"High angle (looking down)","ko":"하이 앵글","koDesc":"위에서 내려다봄","says":"We look down on them: small, watched, caught.","use":"Vulnerability, defeat, being observed.","avoid":"Going full overhead: that is a bird's-eye, and says something else.","seconds":6},{"id":"ANG20-SuperWide","family":"ANG","name":"Super wide (14 mm)","ko":"슈퍼 와이드(14mm)","koDesc":"넓은 화각","says":"The lens pushes the space away from the centre and makes near things huge.","use":"Cramped rooms, action that needs to feel close, a hand coming at us.","avoid":"Putting a face at the edge of the frame: it stretches.","seconds":6},{"id":"ANG21-UltraWideCloseUp","family":"ANG","name":"Ultra wide close-up (10 mm)","ko":"초광각 클로즈업(10mm)","koDesc":"가까이서 과장된 원근","says":"A face that is too close: grotesque, funny, frightening.","use":"Comedy, paranoia, a character breaking down, a point-of-view from a hole.","avoid":"Holding it past the joke or the fright.","seconds":6},{"id":"ANG22-Fisheye","family":"ANG","name":"Fisheye (8 mm)","ko":"어안(8mm)","koDesc":"둥글게 휜 화면","says":"The whole world bends round the person at the centre.","use":"Skate videos, hip-hop videos, panic, a character losing grip.","avoid":"A fisheye on every shot: it needs a reason to bend the world.","seconds":6},{"id":"ANG23-FisheyeLow","family":"ANG","name":"Fisheye low (skate-cam)","ko":"어안 로우(스케이트캠)","koDesc":"바닥 가까이 어안","says":"The ground rushes past and the person walks above it.","use":"Skating, street culture, a hero walk with attitude.","avoid":"Keeping the horizon level: let it bow.","seconds":7},{"id":"ANG24-Peephole","family":"ANG","name":"Peephole","ko":"문구멍 시점","koDesc":"핍홀로 엿보기","says":"We are on the other side of the door, watching someone arrive.","use":"A thriller, a doorstep, a character who should not open the door.","avoid":"Showing the visitor's face too soon: let them grow.","seconds":7},{"id":"ANG25-SecurityCam","family":"ANG","name":"Security camera","ko":"CCTV 시점","koDesc":"보안카메라 느낌","says":"Nobody is meant to see this: a camera in a corner, a person who thinks they are alone.","use":"Surveillance, found footage, a crime seen afterwards.","avoid":"Cutting from it to a clean shot without a reason.","seconds":7},{"id":"ANG26-LongLens","family":"ANG","name":"Long lens (135 mm)","ko":"망원(135mm)","koDesc":"배경 압축","says":"Far away, and flattened: the person and the background are glued together.","use":"Stalking, a crowd, a person lost in a city, a runner who is going nowhere.","avoid":"Forgetting to leave something sharp: shallow focus does the rest.","seconds":6},{"id":"ANG27-TelephotoCloseUp","family":"ANG","name":"Telephoto close-up (200 mm)","ko":"망원 클로즈업(200mm)","koDesc":"멀리서 얼굴 당겨 찍기","says":"Watched from a long way off: a stranger who does not know we are there.","use":"Surveillance, a long wait, a candid portrait.","avoid":"Shaking: at 200 mm every tremor becomes a swing.","seconds":6},{"id":"ANG30-HipLevel","family":"ANG","name":"Hip level","ko":"힙 레벨","koDesc":"허리 높이 시점","says":"The camera sits where the hands are: something is about to be drawn.","use":"Gunslingers, a hand on a holster, a fight about to start, a person who looks calm and is not.","avoid":"Losing the face: tilt up a little so the eyes stay in the top third.","seconds":6},{"id":"ANG31-KneeLevel","family":"ANG","name":"Knee level","ko":"무릎 높이","koDesc":"낮은 시점","says":"Low and close to the floor: a creeping, watchful or comic point of view.","use":"A character sneaking, a pet's or child's view, a person who is bigger than the room.","avoid":"Going so low the face is lost: the head must stay in frame.","seconds":6},{"id":"ANG32-GroundLevelWalk","family":"ANG","name":"Ground level walk","ko":"지면 워크","koDesc":"바닥 높이로 걷는 발","says":"We see where they are going by their feet, and nothing of their face.","use":"A mysterious walker, a hit, a delivery, a character we should not know yet.","avoid":"Cutting to the face right after: keep the withholding going.","seconds":7},{"id":"ANG33-ShoulderLevel","family":"ANG","name":"Shoulder level","ko":"어깨 높이","koDesc":"어깨선 시점","says":"A natural, reportage height: slightly below the eyes, so the person is a little taller than us.","use":"Everyday coverage, documentary walks, anything that should feel real but a touch heroic.","avoid":"Mixing it with true eye-level shots in one scene without a reason.","seconds":6},{"id":"ANG34-HighThreeQuarter","family":"ANG","name":"High three-quarter","ko":"하이 3/4","koDesc":"위에서 비스듬히","says":"We look down on them from above and to one side: small, but still a person, not a symbol.","use":"A character who is being watched, a figure in a courtyard, a quiet defeat with some dignity left.","avoid":"Going to full overhead: the face has to stay readable.","seconds":6},{"id":"ANG35-LowThreeQuarter","family":"ANG","name":"Low three-quarter","ko":"로우 3/4","koDesc":"아래에서 비스듬히","says":"They rise above us at an angle, and the sky is behind them.","use":"A hero against a skyline, a leader on a step, a person who should look larger than life.","avoid":"Letting the chin hide the eyes.","seconds":6},{"id":"ANG36-OverTheHead","family":"ANG","name":"Over the head","ko":"머리 위","koDesc":"인물 바로 위 시점","says":"We are behind and above them, looking down past their head at what they face.","use":"A person at a table, a look at a map, a reveal that the viewer shares with them.","avoid":"Hiding what they look at: it has to be in the frame.","seconds":6},{"id":"ANG37-Symmetrical","family":"ANG","name":"Symmetrical shot","ko":"대칭 구도","koDesc":"좌우 대칭","says":"Everything is balanced round the person in the middle: calm, ceremony, a trap.","use":"A formal portrait, a hallway, a still moment before something breaks the balance.","avoid":"Almost symmetrical: it has to be exact or it looks like a mistake.","seconds":6},{"id":"ANG38-FramedShot","family":"ANG","name":"Frame within a frame","ko":"프레임 속 프레임","koDesc":"문·창 등으로 둘러싼 구도","says":"The person is held inside something else: a doorway, a gap, a pair of columns.","use":"Isolation, being trapped or watched, drawing the eye to one figure.","avoid":"A frame that is brighter than the subject: it pulls the eye away.","seconds":6},{"id":"ANG39-LeadingLines","family":"ANG","name":"Leading lines","ko":"리딩 라인","koDesc":"선이 인물로 시선 유도","says":"Every line in the ground runs to one person.","use":"Directing the eye without a cut, a long approach, a destination.","avoid":"Lines that run past the subject: they must end on them.","seconds":6},{"id":"ANG40-SlightLowCloseUp","family":"ANG","name":"Slight low-angle close-up","ko":"살짝 낮은 클로즈업","koDesc":"약간 올려본 얼굴","says":"We look up at a face a little: sure of itself, or looking at something above us.","use":"Awe, hope, a hero looking at the sky, a gentle sense of power.","avoid":"Going lower: it becomes a power shot and loses the tenderness.","seconds":6},{"id":"CAM01-LockedOff","family":"CAM","name":"Locked-off","ko":"고정 카메라","koDesc":"움직이지 않는 컷","says":"Observation. The world moves, the camera does not judge it.","use":"Entrances and exits, comedy timing, tableaux, any beat where the action should carry the frame.","avoid":"A static frame with nothing moving in it: give it a crossing or a moving layer.","seconds":7},{"id":"CAM02-PanWith","family":"CAM","name":"Pan with","ko":"팬 위드","koDesc":"인물 따라 좌우 회전","says":"We are standing in the world, turning our head to follow someone.","use":"Following a crossing from one spot; showing where someone goes; a reveal by turning.","avoid":"Panning across nothing: always pan with a motivated subject or look.","seconds":7},{"id":"CAM03-PushIn","family":"CAM","name":"Push in","ko":"푸시 인","koDesc":"천천히 다가감","says":"Something is dawning on them. We lean in with the thought.","use":"A realisation, a decision, rising tension; the reaction before the reveal (the Spielberg face).","avoid":"Pushing on every shot: save it for the beat that turns.","seconds":7},{"id":"CAM04-PullOutReveal","family":"CAM","name":"Pull out (reveal)","ko":"풀 아웃 리빌","koDesc":"물러나며 전체 공개","says":"We discover where they are, and how small they are in it.","use":"Endings, isolation, a reveal of scale or of what surrounds the subject.","avoid":"Pulling out to an empty frame: the reveal needs something new at the end.","seconds":8},{"id":"CAM05-DollyZoom","family":"CAM","name":"Dolly zoom","ko":"돌리 줌","koDesc":"배경만 늘어나는 현기증 효과","says":"The ground shifts under them: dread, vertigo, a realisation that changes everything.","use":"Once per film at most: the moment the world turns.","avoid":"Keying the lens and the move apart: the subject's size drifts and the effect reads as a mistake.","seconds":6},{"id":"CAM06-Orbit","family":"CAM","name":"Orbit","ko":"오빗","koDesc":"인물 주위를 원형으로 돎","says":"Everything turns around this person: a standoff, a decision, a hero moment.","use":"A character at the centre of a turning point; showing the space around them in one move.","avoid":"Orbiting just for motion: it says this person is the axis of the scene.","seconds":7},{"id":"CAM07-CraneUp","family":"CAM","name":"Crane up","ko":"크레인 업","koDesc":"위로 솟아오름","says":"Release: we rise above them and see what they are heading into.","use":"Ends of scenes, the start of a journey, showing the destination.","avoid":"Craning with no destination to reveal at the top.","seconds":7},{"id":"CAM08-CraneDown","family":"CAM","name":"Crane down (arrival)","ko":"크레인 다운","koDesc":"내려오며 도착","says":"We arrive in the world from above and come down to meet the person in it.","use":"Openings and establishing shots: geography first, then the subject.","avoid":"Landing on nothing: the move must end on the subject of the next beat.","seconds":7},{"id":"CAM09-SteadicamFollow","family":"CAM","name":"Steadicam follow","ko":"스테디캠 팔로우","koDesc":"뒤에서 부드럽게 따라감","says":"We go with them, into their world, sharing their point of view.","use":"Walking into a new space, following toward a destination, immersion.","avoid":"Following the back of someone's head for too long: cut to their face or the destination.","seconds":7},{"id":"CAM10-SteadicamLead","family":"CAM","name":"Steadicam lead","ko":"스테디캠 리드","koDesc":"앞에서 뒷걸음질로 이끔","says":"They are coming at us: purpose, confrontation, a walk-and-talk.","use":"Walk-and-talks, a character striding with intent, an approach.","avoid":"Leading with nothing ahead of them in their eyeline: they need somewhere to look.","seconds":7},{"id":"CAM11-TrackingSide","family":"CAM","name":"Tracking alongside","ko":"사이드 트래킹","koDesc":"옆에서 나란히 이동","says":"We travel with them as an equal; the world streams past behind.","use":"Journeys, chases, conversations on the move; showing speed with foreground passing.","avoid":"Losing lead room: keep space in front of the subject.","seconds":7},{"id":"CAM12-OTSPair","family":"CAM","name":"Over the shoulder (pair)","ko":"오버더숄더(2인)","koDesc":"대화 장면 어깨 너머","says":"A conversation: whose turn it is, who holds the power.","use":"Dialogue coverage: master, then OTS pair, then singles.","avoid":"Crossing the line between them, or a shoulder that fills half the frame.","seconds":7},{"id":"CAM13-WhipPan","family":"CAM","name":"Whip pan","ko":"휩 팬","koDesc":"빠르게 휙 돌림","says":"Sudden attention: something pulls our eyes, or one thought snaps to another.","use":"Joining two people or places with energy; a hidden cut; comedy timing.","avoid":"Whipping to a frame that is not composed: the landing must be a clean shot.","seconds":6},{"id":"CAM14-Handheld","family":"CAM","name":"Handheld","ko":"핸드헬드","koDesc":"손으로 든 흔들림","says":"We are there, unsteady with them: urgency, nerves, documentary truth.","use":"Panic, intimacy, chaos, found-footage; contrast with a calm locked-off scene.","avoid":"Shake on a long lens or on every shot of a film: it stops meaning anything.","seconds":6},{"id":"CAM15-ChaseDrone","family":"CAM","name":"Chase drone","ko":"체이스 드론","koDesc":"드론으로 추격","says":"Speed and freedom: we fly with them.","use":"Flight, vehicles, big landscapes on the move; the geography wide in an action scene.","avoid":"Chasing too far back: the subject becomes a dot and the speed disappears.","seconds":8},{"id":"CAM16-FPV","family":"CAM","name":"FPV drone","ko":"FPV 드론","koDesc":"빠른 1인칭 드론 비행","says":"Raw speed, danger, a body moving fast through space.","use":"Chases, runs, flights through tight gaps; one burst inside an action scene.","avoid":"FPV for a whole sequence: it tires fast; cut back to a stable wide.","seconds":7},{"id":"CAM17-SlowZoomIn","family":"CAM","name":"Slow zoom in","ko":"슬로 줌 인","koDesc":"천천히 확대","says":"Something is closing in on them, and they do not know it.","use":"Dread, a held thought, a stare that goes on a beat too long (the Kubrick creep).","avoid":"A fast zoom (that is a crash zoom) or a zoom while the subject walks at us: it reads as a mistake.","seconds":7},{"id":"CAM18-SlowZoomOut","family":"CAM","name":"Slow zoom out","ko":"슬로 줌 아웃","koDesc":"천천히 축소","says":"We pull back from the thought and see the room it happens in.","use":"Isolation, a reveal of who else is there, the end of a scene.","avoid":"Stopping half way. The move has to land on a composed wide.","seconds":7},{"id":"CAM19-TiltUp","family":"CAM","name":"Tilt up","ko":"틸트 업","koDesc":"아래에서 위로 고개 듦","says":"We meet them from the ground up: boots, body, then the face.","use":"A hero introduction, a character entrance, scale.","avoid":"Tilting past the head into empty sky.","seconds":7},{"id":"CAM20-TiltDown","family":"CAM","name":"Tilt down","ko":"틸트 다운","koDesc":"위에서 아래로","says":"We start on the face and are taken down to what they are standing on, or holding.","use":"Revealing a weapon, a gift, a body, a clue below the eyeline.","avoid":"Showing the answer at the start: the face has to give nothing away.","seconds":7},{"id":"CAM21-PanReveal","family":"CAM","name":"Pan reveal","ko":"팬 리빌","koDesc":"돌리며 새 대상 공개","says":"We look away from the person, and the turn of the camera brings them in.","use":"Introducing someone who has been there all along; a hidden presence.","avoid":"Panning past the subject and coming back: land on them once.","seconds":7},{"id":"CAM22-PedestalUp","family":"CAM","name":"Pedestal up","ko":"페디스털 업","koDesc":"카메라 높이째 상승","says":"We rise gently to meet their eyes, or to look down on what they have done.","use":"A character standing up, a rising mood, finding the eyeline.","avoid":"Letting the distance change: it is a rise, not a push.","seconds":7},{"id":"CAM23-PedestalDown","family":"CAM","name":"Pedestal down","ko":"페디스털 다운","koDesc":"카메라 높이째 하강","says":"We drop from above their eyes to meet them, or to sit beneath their weight.","use":"Someone sitting, losing, lowering, giving in.","avoid":"Ending lower than the chin: the frame turns into a power shot you did not mean.","seconds":7},{"id":"CAM24-ShortArc","family":"CAM","name":"Short arc","ko":"숏 아크","koDesc":"짧게 호를 그림","says":"We swing a little way round them to see who they really are facing.","use":"Dialogue emphasis, a character realising, a small turn of perspective.","avoid":"Going all the way round: that is an orbit, and says something bigger.","seconds":7},{"id":"CAM25-ArcAndRise","family":"CAM","name":"Arc and rise","ko":"아크+상승","koDesc":"돌면서 올라감","says":"We circle them and lift away at once: a moment growing into a landscape.","use":"The end of a big beat, a character left alone in the world, a hero reveal.","avoid":"Rising first and arcing second: both axes have to start and stop together.","seconds":8},{"id":"CAM26-DutchAngle","family":"CAM","name":"Dutch angle","ko":"더치 앵글","koDesc":"화면 기울임","says":"The world is tilted, and so is whoever is in it.","use":"Unease, madness, a threat, a drug or a drink gone wrong.","avoid":"Using it for a whole scene: it turns into wallpaper. A beat, then back to level.","seconds":6},{"id":"CAM27-DutchPush","family":"CAM","name":"Dutch push-in","ko":"더치 푸시인","koDesc":"기울인 채 다가감","says":"The tilt grows as we close in: something is going wrong in their head.","use":"A breakdown, a build to violence, a held panic.","avoid":"Rolling back to level at the end: the room should not recover.","seconds":7},{"id":"CAM28-BarrelRoll","family":"CAM","name":"Barrel roll","ko":"배럴 롤","koDesc":"화면이 한 바퀴 회전","says":"The whole world turns over around them.","use":"Disorientation, a fall, a crash, a leap into something new.","avoid":"Doing it fast: a slow roll reads as a dream, a quick one as a stunt.","seconds":7},{"id":"CAM29-LowAngleHero","family":"CAM","name":"Low angle (power shot)","ko":"로우 앵글(파워 샷)","koDesc":"아래서 올려 강해 보이게","says":"They are bigger than the room: strength, threat, a hero.","use":"A leader, a villain's entrance, anyone who should loom.","avoid":"Going so low the face is all chin: keep the eyes in the frame.","seconds":6},{"id":"CAM30-HighAngle","family":"CAM","name":"High angle","ko":"하이 앵글","koDesc":"위에서 내려다봐 작아 보이게","says":"They are small, watched, or about to be caught.","use":"Vulnerability, surveillance, a character who has lost.","avoid":"Going to a full top-down: that is a map, not a power shot.","seconds":6},{"id":"CAM31-OverheadRise","family":"CAM","name":"Overhead rise","ko":"오버헤드 상승","koDesc":"위에서 내려다보며 솟음","says":"We lift off them and look straight down at where they stand.","use":"A character left alone, a map of a place, an ending that goes cold.","avoid":"Losing the subject at the top: keep them in the middle of the frame as it climbs.","seconds":8},{"id":"CAM32-RunAndGun","family":"CAM","name":"Run and gun","ko":"런앤건","koDesc":"거칠게 뛰며 찍기","says":"We are running with them, and the camera is not steady either.","use":"Chases, escapes, war films, anything where the operator should be in danger.","avoid":"Shaking the frame so hard the subject leaves it: the shake is on the camera, the subject stays framed.","seconds":7},{"id":"CAM33-POVWalk","family":"CAM","name":"POV walk","ko":"POV 워크","koDesc":"1인칭으로 걷기","says":"We are them: we see only what they see.","use":"Horror, a search, a subjective beat, a game-like walk into danger.","avoid":"Showing their hands or breath unless it is the point: a clean POV has no body in it.","seconds":7},{"id":"CAM34-POVLookAround","family":"CAM","name":"POV look around","ko":"POV 둘러보기","koDesc":"1인칭으로 주변 둘러봄","says":"Someone standing still turns their head, and we turn with it.","use":"Entering a room, checking for danger, a search from one spot.","avoid":"A whip: heads turn, then stop, then turn again.","seconds":7},{"id":"CAM35-OTSPushIn","family":"CAM","name":"Over the shoulder push-in","ko":"오버더숄더 푸시인","koDesc":"어깨 너머로 다가감","says":"The listener is shut out, and we move in on the one who speaks.","use":"A confession, an ultimatum, the line everything turns on.","avoid":"Pushing so far the shoulder leaves the frame: it should still be there at the end.","seconds":7},{"id":"CAM36-TwoShotTruck","family":"CAM","name":"Two-shot truck","ko":"투샷 트럭","koDesc":"두 사람 옆으로 이동","says":"We slide along the space between two people and see who is closer.","use":"Dialogue in profile, a stand-off, a negotiation.","avoid":"Letting one person leave the frame: both stay in for the whole move.","seconds":7},{"id":"CAM37-SliderPortrait","family":"CAM","name":"Slider on the face","ko":"얼굴 슬라이더","koDesc":"얼굴 앞 미세 이동","says":"A small, slow slide across a face: the thought moving behind the eyes.","use":"Close-ups that need life without a push: interviews, quiet beats.","avoid":"A fast slide: it should be felt, not noticed.","seconds":7},{"id":"CAM38-PushToCloseUp","family":"CAM","name":"Push to the close-up","ko":"클로즈업까지 푸시","koDesc":"얼굴로 밀고 들어감","says":"We go in until nothing is left but the face.","use":"The moment of decision, a lie being told, a tear.","avoid":"Pushing past the face into a detail: stop while both eyes are still in frame.","seconds":7},{"id":"CAM39-WhipTilt","family":"CAM","name":"Whip tilt","ko":"휩 틸트","koDesc":"위아래로 휙","says":"The eye is dragged up and away: a thought snapping to somewhere else.","use":"A transition to the sky, a hidden cut up into the next scene.","avoid":"Slowing down: a whip is a whip only at speed.","seconds":4.5},{"id":"CAM40-ReverseDollyZoom","family":"CAM","name":"Reverse dolly zoom","ko":"리버스 돌리 줌","koDesc":"반대 방향 현기증 효과","says":"The room opens up behind them while they stay the same size: the world is leaving.","use":"Release, shock after the event, someone stepping out of something.","avoid":"Letting the subject change size: that is the whole trick.","seconds":6},{"id":"CAM41-DroneOrbitHigh","family":"CAM","name":"Drone orbit (high)","ko":"드론 오빗(고공)","koDesc":"높이서 원형 회전","says":"We circle above the place and the person is where everything meets.","use":"Establishing a location, a gathering, an arrival from above.","avoid":"Orbiting too fast: a drone orbit should feel like weather.","seconds":9},{"id":"CAM42-DroneDive","family":"CAM","name":"Drone dive","ko":"드론 다이브","koDesc":"급강하","says":"We fall out of the sky onto them.","use":"A reveal of the hero, an arrival, a rooftop to a face.","avoid":"Stopping short: the dive ends on the subject, composed.","seconds":7},{"id":"CAM43-DroneRevealOverTerrace","family":"CAM","name":"Drone reveal","ko":"드론 리빌","koDesc":"테라스 너머 풍경 공개","says":"We rise over the edge of something and the place is revealed.","use":"The first view of a location, a reveal of scale, a journey's end.","avoid":"Revealing the subject first: the place comes before the person.","seconds":9},{"id":"CAM44-DroneRiseUp","family":"CAM","name":"Drone rise up","ko":"드론 라이즈 업","koDesc":"수직 상승","says":"We lift straight up off the spot and see how small it all is.","use":"Endings, a character in a vast place, a long look at the ground.","avoid":"Drifting sideways while it rises: the lift is vertical.","seconds":9},{"id":"CAM45-LowFollow","family":"CAM","name":"Low follow","ko":"로우 팔로우","koDesc":"낮게 따라감","says":"We follow at the height of their feet: weight, pace, intent.","use":"A walk to a confrontation, a character defined by how they move.","avoid":"Going so low the ground fills the frame: the body stays in it.","seconds":7},{"id":"CAM46-RackBetweenPeople","family":"CAM","name":"Rack focus (people)","ko":"랙 포커스(인물)","koDesc":"사람 사이 초점 이동","says":"Who is listening, and who is the one who matters now.","use":"A reaction behind the speaker, a power shift in a two-shot.","avoid":"Moving the camera too: the focus is the move.","seconds":7},{"id":"CAM47-HandheldPushIn","family":"CAM","name":"Handheld push-in","ko":"핸드헬드 푸시인","koDesc":"흔들리며 다가감","says":"We lean in with a shaking body: fear, a secret, something we should not see.","use":"Documentary tension, a confession, a character cornered.","avoid":"A shake so big it looks like a fault: it should feel like breath.","seconds":7},{"id":"CAM48-OrbitWalk","family":"CAM","name":"Orbit a walker","ko":"걷는 인물 오빗","koDesc":"걷는 사람 주위를 돎","says":"They walk, and the whole world swings round them as they go.","use":"A hero walk, a character arriving at a decision while still moving.","avoid":"Orbiting at the walker's speed: the arc has to be slower, or it looks like a turntable.","seconds":8},{"id":"FAM01-Booth360","family":"FAM","name":"360 booth spin","ko":"360 부스 스핀","koDesc":"360도 회전 부스","says":"The 360 party booth: the camera swings round them at arm's length, time drops to slow motion while they hang in a jump, then it comes round again and slows on the face.","use":"Someone showing off for the lens at a party, a wedding or a launch. Put one clear action (a jump, a throw) in the first slow stretch.","avoid":"Slowing the person but not the arm: in a real booth the room slows with them. No tilt, no change of radius; the rig cannot do either.","seconds":10.7},{"id":"FAM02-ExplosionWalk","family":"FAM","name":"Walk away from the explosion","ko":"폭발 등지고 걷기","koDesc":"영화 클리셰 컷","says":"Nothing behind them is worth a look: the hero walks at us, the world goes up, and they do not turn.","use":"The exit after the job is done: someone leaving a thing burning behind them. Once per film, as the last beat of a sequence.","avoid":"A look back, a flinch or a quicker step: the calm is the shot. No camera shake, and no debris near the walker.","seconds":10},{"id":"FAM03-TrunkShot","family":"FAM","name":"Trunk shot","ko":"트렁크 샷","koDesc":"트렁크 안에서 올려다봄","says":"We are the thing in the boot. The lid lifts, daylight comes in, and three people stand over us looking down into the lens.","use":"A reveal from the point of view of whatever is in the boot: gangsters, a road trip, a find. The lid shutting to black is the cut out, and the clip loops.","avoid":"Moving the camera (the real one never does), or standing the people upright behind the bumper: they must lean over the sill or they sink to the bottom of the frame.","seconds":10},{"id":"FAM04-LeapOfFaith","family":"FAM","name":"Leap of faith","ko":"믿음의 도약","koDesc":"높은 곳에서 뛰어내림","says":"A jump there is no taking back. They dive off a tower and drop at full speed; the camera dives after them and the world turns over. Time stretches only on the frame where the fall becomes a rise: the city hangs from the top of the picture and they float up through it. Then we close on their face, still falling.","use":"A first leap, a point of no return, any fall the story turns on. Once per film. Let the inverted frame have its moment before the push-in.","avoid":"Slow motion before the inverted frame: the fall has to be a real fall. A roll in steps, or a cut into the inverted frame: it is one turn about the figure. Towers behind the figure in the wide: keep open sky under them. Any tumble once the push-in starts: the face must hold still in frame.","seconds":13.1},{"id":"FAM05-Bay360","family":"FAM","name":"Bay 360","ko":"베이 360","koDesc":"빙글 도는 극적 회전","says":"They get up and the world turns round them: the heroes rise in slow motion against the sky while a low lens wheels from their backs to their faces.","use":"The beat after the blast or the chase, when the heroes stand to face what comes next; once per film.","avoid":"A wide lens or a lens at eye height: the heads must sit against sky with the background streaking behind them.","seconds":8},{"id":"FAM06-PeterPanFlight","family":"FAM","name":"Peter Pan flight","ko":"피터팬 비행","koDesc":"날아다니는 시점","says":"Flying, and the joy of it. They cross the city above the rooftops and the camera cannot keep still either: it circles them the whole way, behind, in front, over the top, while the roofs stream past.","use":"A character who can fly, a dream, an arrival over a city, the high point of a fantasy. One take: do not cut between the angles, and let the last two seconds on the face play out.","avoid":"A flyer who hovers: the roofs must keep passing, or it reads as a wire rig. Stopping the orbit to hold an angle: the angles are passed through, not cut between.","seconds":16},{"id":"OBJ01-PushInObject","family":"OBJ","name":"Push in on an object","ko":"사물 푸시 인","koDesc":"물건으로 다가감","says":"This thing matters: the clue, the weapon, the letter.","use":"Plant an object the story will pay off; turn attention from people to a thing.","avoid":"An insert with no geography first: the audience must know where the object is.","seconds":7},{"id":"OBJ02-OrbitHero","family":"OBJ","name":"Hero orbit (object)","ko":"사물 히어로 오빗","koDesc":"물건 주위를 돎","says":"Admire it: the reveal of a hero vehicle, a product, a prize.","use":"Introducing a vehicle, a machine or a product; showing every side in one move.","avoid":"Orbiting so fast the background smears; keep it under about 30°/s.","seconds":8},{"id":"OBJ03-CraneUpStatue","family":"OBJ","name":"Crane up a monument","ko":"기념물 크레인 업","koDesc":"동상 따라 상승","says":"Scale and awe: we rise with it to see how big it is, and what it watches over.","use":"Monuments, buildings, giant machines; the arrival at a destination.","avoid":"Starting high: the rise is the reveal.","seconds":7},{"id":"OBJ04-TruckPastParallax","family":"OBJ","name":"Truck past (parallax)","ko":"패럴랙스 트럭","koDesc":"앞 사물 지나치며 이동","says":"Depth and travel: the world is layered, and we are moving through it.","use":"Establishing a space with depth; passing foreground that frames the subject; showing speed.","avoid":"An empty foreground: parallax needs near objects to pass the lens.","seconds":7},{"id":"OBJ05-TrackingCarLow","family":"OBJ","name":"Low tracking (vehicle)","ko":"차량 로우 트래킹","koDesc":"낮게 차를 따라감","says":"Speed and power: low to the ground, matched to it, the road streaming past.","use":"Car chases, vehicles at speed, a character on a bike or horse.","avoid":"Matching too exactly with nothing in the background: speed reads from what streams past.","seconds":7},{"id":"OBJ06-TopDown","family":"OBJ","name":"Top-down (god's eye)","ko":"탑다운","koDesc":"바로 위 신의 시점","says":"Pattern and fate: we look down like a map; the people below are pieces.","use":"Showing layout and geography, a body or an object on the ground, transitions between scenes.","avoid":"Overhead for emotion: it distances; use it to explain space.","seconds":6},{"id":"OBJ07-RackFocus","family":"OBJ","name":"Rack focus","ko":"랙 포커스","koDesc":"앞뒤 초점 전환","says":"Look here, now there: the lens moves our attention without the camera moving.","use":"Linking a clue to a person, revealing who is behind, a shift in what matters.","avoid":"Racking with deep focus (wide lens, small stop): nothing changes.","seconds":6},{"id":"OBJ08-WipeReveal","family":"OBJ","name":"Wipe reveal","ko":"와이프 리빌","koDesc":"가림막 지나며 공개","says":"A curtain opens: something near the lens passes and the subject is there.","use":"Hidden cuts, reveals, transitions between scenes or times.","avoid":"A wipe object that is too far: it must fill the frame to hide or reveal.","seconds":6},{"id":"OBJ09-ThroughDoorway","family":"OBJ","name":"Through a doorway","ko":"문 통과","koDesc":"문을 지나 들어감","says":"Crossing a threshold: we enter their world, their room, their story.","use":"Entering a space, discovering someone inside, transitions from outside to in.","avoid":"Stopping in the doorway: the move is the crossing.","seconds":7},{"id":"OBJ10-CrashZoom","family":"OBJ","name":"Crash zoom","ko":"크래시 줌","koDesc":"급격한 확대","says":"Shock or punchline: the lens slams in on the thing that matters.","use":"Comedy beats, sudden realisations, 70s-style energy; a deliberate stylistic flourish.","avoid":"Using it as a dolly: a zoom flattens space and reads as a style choice.","seconds":5},{"id":"OBJ11-TiltUpTall","family":"OBJ","name":"Tilt up (height reveal)","ko":"높이 공개 틸트 업","koDesc":"높은 건물 올려보기","says":"How tall it is: from the base, we look up and up.","use":"Trees, towers, giants, buildings; the first sight of something huge.","avoid":"Tilting past the top into empty sky; land on the top.","seconds":9},{"id":"OBJ12-FlybyPan","family":"OBJ","name":"Flyby pan","ko":"플라이바이 팬","koDesc":"스쳐 지나며 회전","says":"It roars past us: speed, scale, a near miss.","use":"Spacecraft, planes, trains or cars passing the camera; a beat of spectacle.","avoid":"Leading the subject off-frame: let it pass through and exit.","seconds":6},{"id":"OBJ13-MacroSlider","family":"OBJ","name":"Macro slider","ko":"매크로 슬라이더","koDesc":"아주 가까이 미세 이동","says":"Look closely: a small thing, made precious by the time we take over it.","use":"Product details, clues, keepsakes; the insert before someone opens or takes it.","avoid":"Sliding past nothing: without foreground or background layers a slider reads as a pan.","seconds":7},{"id":"OBJ14-FlyThroughWindow","family":"OBJ","name":"Fly through a window","ko":"창문 통과 비행","koDesc":"창문으로 날아듦","says":"We cross from outside to in without a cut: the threshold is the moment.","use":"Entering a building, a reveal of what is inside, a transition from a public space to a private one.","avoid":"Slowing in the opening: the frame edge sells the crossing only at speed.","seconds":7},{"id":"OBJ15-TopDownSpiral","family":"OBJ","name":"Top-down spiral","ko":"탑다운 나선","koDesc":"위에서 돌며 내려옴","says":"From a map to a monument: we come down out of the sky and around, and it rises to meet us.","use":"Arrivals at a landmark, an object of worship or dread; the end of a search.","avoid":"Spinning so fast the ground smears: the rotation eases out with the descent.","seconds":8},{"id":"OBJ16-ProductSpin","family":"OBJ","name":"Product spin","ko":"제품 스핀","koDesc":"제품 회전","says":"Look at it from every side, fast, then let it settle: this is the one.","use":"Product and vehicle reveals, the hero object of an ad, the end card before a logo.","avoid":"A spin that stops on a side-on or a rear angle: the brake lands on the beauty angle, decided first.","seconds":7},{"id":"ONE01-CraneToFollowWhip","family":"ONE","name":"Crane to follow, whip reveal","ko":"크레인→팔로우→휩 공개","koDesc":"한 컷 연결","says":"We arrive from above, fall in with them, and turn to see what they are walking toward.","use":"Openings that hand geography to a character, then the destination: arrivals, discoveries, the first sight of the goal.","avoid":"A whip onto a frame that is not composed, or a crane that lands on nothing: each stage of the take must end on a frame you could cut on.","seconds":13.5},{"id":"ONE02-DroneDiveChase","family":"ONE","name":"Drone dive into a chase","ko":"드론 다이브→추격","koDesc":"한 컷 연결","says":"From far above, the world; then we drop out of the sky and ride with them; then we let them go.","use":"Car and vehicle openings, the start or end of a chase, any journey that needs scale and speed in one move.","avoid":"Diving with a jolt: the drone must already be matched to the car's speed before it drops, and land on the chase without a bump.","seconds":12},{"id":"ONE03-InteriorOner","family":"ONE","name":"Interior oner","ko":"실내 원테이크","koDesc":"실내 롱테이크","says":"We walk the space with them, in real time: no cuts, so nothing is hidden and nobody can leave.","use":"Arrivals into a room, a reveal of who is waiting, tension that should not be relieved by a cut.","avoid":"Losing the subject in the swing, or a camera that fits through the door only because the walls are fake: the rig's path has to clear the frame.","seconds":14},{"id":"ONE04-OrbitPushRack","family":"ONE","name":"Orbit, push, rack","ko":"오빗→푸시→랙","koDesc":"한 컷 연결","says":"We circle a conversation, then close in on her over his shoulder, and when he looks away the focus leaves her for him.","use":"The turn of a dialogue scene in one take: a confession, a refusal, the moment one person stops looking at the other.","avoid":"Racking with nothing behind: the second face must already be in the frame, soft, before the rack starts.","seconds":14},{"id":"PRD01-FrozenSplashOrbit","family":"PRD","name":"Frozen splash orbit","ko":"정지된 물보라 오빗","koDesc":"멈춘 물방울 주위 회전","says":"A bottle or can drops onto a wet table, time stops on the splash, the camera circles it 270 degrees at its own height, then time resumes.","use":"A drink or splash shot that needs a bullet-time hero frame. The bullet-time orbit for liquids.","avoid":"Never sent to the model: the first render hid the pill behind the splash. Check the frame at the freeze before you send it.","seconds":8},{"id":"PRD02-RobotArmSnap","family":"PRD","name":"Robot-arm snap","ko":"로봇팔 스냅","koDesc":"로봇암 빠른 제품 컷","says":"Three angles on three beats: the camera crosses the studio in under a second, stops dead on the product, then snaps twice more.","use":"Launch films cut to music (sneakers, phones, drinks): any product that should feel fast and exact. The stops land at 2.0, 4.0 and 6.0 s, so a 120 bpm track drops straight under it.","avoid":"A soft landing or a settle after the stop: the frame on the beat is already still. Three stops that look alike: change distance, height and lens every time.","seconds":8},{"id":"PRD03-ExplodedBuild","family":"PRD","name":"Exploded build","ko":"분해 조립","koDesc":"부품이 흩어졌다 모임","says":"It is made of parts and every part has its place: we go through the middle of it, and it closes into one thing behind us.","use":"A product whose build is the selling point (layers, ingredients, components). The reveal after the features, ending on the pack shot.","avoid":"A tight gap or a slow pass: the fly-through reads only when both cut faces streak past the lens. Never end on a side the front is not facing.","seconds":8},{"id":"PRD04-ProbeFlyThrough","family":"PRD","name":"Probe fly-through","ko":"프로브 통과","koDesc":"좁은 틈 사이 비행","says":"We are small enough to fly through what it is made of: the ingredients are a landscape, and the product is where it leads.","use":"Food, drink, supplement and beauty spots where the ingredients are the story; an opening that travels through them and lands on the pack.","avoid":"Flying over an empty table: without things a few centimetres from the lens on both sides it is only a low dolly. Keep the product in the arch's opening, never behind one of its legs.","seconds":9},{"id":"PRD05-SkylineDive","family":"PRD","name":"Skyline dive","ko":"스카이라인 다이브","koDesc":"도시 위로 급강하","says":"The whole city narrows to one object: from the skyline to a table in one breath, and the product is where it lands.","use":"Launches and reveals where the product is a destination: a venue, a shop, a table worth crossing a city for.","avoid":"Slowing for the window, or cutting anywhere: the frame edge sells the crossing only at speed, and the take only counts unbroken. No drift in the last frame.","seconds":11.7},{"id":"PRD06-Glambot","family":"PRD","name":"Glambot","ko":"글램봇","koDesc":"고속 로봇팔 슬로모션","says":"The red-carpet robot shot: the lens drops in on a pose and time falls into slow motion as it arrives, so the move never stops.","use":"A person arriving or being revealed at an event, a fashion or beauty moment, a presenter with a product: one gesture, one take.","avoid":"A hold at either end, a level start (it reads as a plain push in) or a second gesture: the arm never stops, and the slow motion has room for one move of the body.","seconds":15},{"id":"SC01-ForestClearing","family":"SC","name":"Forest clearing","ko":"숲속 공터","koDesc":"장면 예시","says":"A person arrives somewhere and finds something.","use":"Openings, discoveries, any scene where a character enters a new place.","avoid":"Showing the discovery before the reaction: the face comes first (rulebook §5).","seconds":22},{"id":"SC02-InteriorDialogue","family":"SC","name":"Interior dialogue","ko":"실내 대화","koDesc":"장면 예시","says":"Two people talk; the camera tells us whose moment it is.","use":"Any two-person scene: a confession, an argument, an interview.","avoid":"Crossing the line, or cutting in to the close-up before the turn of the scene.","seconds":17.5},{"id":"SC03-StreetWalkTalk","family":"SC","name":"Street walk-and-talk","ko":"거리 걸으며 대화","koDesc":"장면 예시","says":"Two people on the move, talking; the city carries on around them.","use":"Walk-and-talks, chases on foot, arrivals in a city.","avoid":"Losing screen direction: they keep walking the same way in every shot.","seconds":14.5},{"id":"SC04-CarInterior","family":"SC","name":"Car interior","ko":"차 안","koDesc":"장면 예시","says":"Two people trapped together in motion: intimacy, tension, a confession.","use":"Dialogue in a moving vehicle; road trips; an escape.","avoid":"A static world outside: the road must move or the car reads as parked.","seconds":13},{"id":"SC05-SpaceFlyby","family":"SC","name":"Space flyby","ko":"우주 플라이바이","koDesc":"장면 예시","says":"Scale and speed: a small ship against an enormous world.","use":"Openings in space, travel, the arrival at a planet.","avoid":"Losing scale: keep the planet or a near rock in frame to measure the ship by.","seconds":17},{"id":"SC06-RooftopChase","family":"SC","name":"Rooftop chase","ko":"옥상 추격","koDesc":"장면 예시","says":"One gets away, one is left at the edge: the gap between two roofs is the story.","use":"Foot chases, escapes, parkour, any pursuit with one obstacle that decides it.","avoid":"Flipping screen direction: every camera stays on the near side of the run, so they always run left to right.","seconds":17},{"id":"SC07-AlleyFight","family":"SC","name":"Alley fight","ko":"골목 격투","koDesc":"장면 예시","says":"Who hits whom, and what it costs: the crates behind him are shown before he goes into them.","use":"Fist fights, brawls, any two-person fight in a tight space.","avoid":"Cutting before the blow completes, or crossing the line between the fighters: every camera is on their left.","seconds":15.6},{"id":"SC08-HeistApproach","family":"SC","name":"Heist approach","ko":"강도 접근","koDesc":"장면 예시","says":"Getting in unseen: the wall, the walk, the door, and the one who keeps watch.","use":"Heists, infiltrations, stealth, any scene where being seen is the threat.","avoid":"Showing the guard before the POV: the doorway is where we learn he is there.","seconds":19.3},{"id":"SC09-StandoffDebris","family":"SC","name":"Stand-off","ko":"대치(잔해)","koDesc":"장면 예시","says":"Two people, one street, a wait; it ends in one shot that hits what we were shown at the start.","use":"Stand-offs, duels, any held tension that breaks into violence.","avoid":"Pushing faster than the tension: the push is the acting, so it creeps. Show the kegs in the first wide.","seconds":19},{"id":"SC10-CarCrashBarrier","family":"SC","name":"Car through the barrier","ko":"차가 방벽 돌파","koDesc":"장면 예시","says":"Something unstoppable meets something in its way; someone watches it happen from just far enough away.","use":"Crashes, breakthroughs, roadblocks, any vehicle impact.","avoid":"Breaking the car's screen direction: every camera sits on the bystander's side of the road.","seconds":17.5},{"id":"SHOW01-TheHandoff","family":"STORY","name":"The Handoff","ko":"더 핸드오프","koDesc":"스토리 예시","says":"A whole 30 second scene built from the template moves: ten shots, two people, a case, a drone and a chase, planned as pills and drawn as a storyboard before anything real was made.","use":"Seeing the whole method at once: the pill previs holds every cut to the frame, and the finished film follows it shot for shot.","avoid":"Cuts shorter than 2 seconds, and a crash zoom with no hold after it.","seconds":30},{"id":"STORY02-DiveToShutter","family":"STORY","name":"Dive to the shutter","ko":"셔터로 다이브","koDesc":"스토리 예시","says":"From the sky onto a man who can barely walk, across a dead place, to one spot where he turns a key.","use":"A silent 30 s scene with a want, an obstacle and a release.","avoid":"Rushing the kneel or the silence after the bolt.","seconds":29.3},{"id":"STORY03-TheGap","family":"STORY","name":"The gap","ko":"더 갭","koDesc":"스토리 예시","says":"From the sky onto a man who can barely walk, across a dead place, to one spot where he turns a key.","use":"A silent 30 s scene with a want, an obstacle and a release.","avoid":"Rushing the kneel or the silence after the bolt.","seconds":30}]}</script>
+<script>
+(() => {   // 밖에는 window.SeedanceCameraPresets 하나만 둔다
+/* ================================================================
+   🎥 카메라 프리셋 — 2026-12-22 사장님 결정. 출처: github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5 (MIT, camera-presets/LICENSE · README.md).
+   · 「💬 글로 시작」 마무리가 편을 다 쓴 뒤, 따로 한 번 DeepSeek 에 편 글(앞부분)과 프리셋 목록(id · 묶음 · 영어 says/use/avoid)을 보내
+     편마다 프리셋 하나 또는 none 과 한국어 까닭을 받는다. 목록에 있는 id 만 받는다. 이 부름이 실패해도 마무리는 그대로다
+   · 카메라 움직임 · 구도만 고른다 — 초 · 때는 고르지 않는다 (2026-12-21 「말한 초도 빼기」)
+   · 사용자는 편마다 「바꾸기」(137개를 묶음별로 · 한국어/영어 찾기) · 「빼기」로 고친다. 고른 것은 마무리 묶음(batch)마다 이 브라우저에 둔다
+   · 붙이기: 만들 때 그 편의 참고 영상 맨 뒤(앞 편 이음 영상 @Video1 · 사용자 참고 영상 다음)에 pill.mp4 를 붙이고,
+     글에는 그 도구의 말로 「그 영상의 카메라 움직임 · 구도만 따르라」 한 줄 — 프리셋이 붙어 있을 때만 (빼면 줄도 없다: 보낼 때만 넣는다)
+   · 참고 영상을 받는 도구(Happy Wan · Muse — SeedanceRefVideos.limits = 서버 takesRefMedia)가 아니거나 그 한도(개수 · 한 개 길이 ·
+     모두 합친 길이, 앞 편 이음 영상 포함)를 넘으면 붙이지 않고 까닭을 보인다
+   ================================================================ */
+const DATA = (() => { try { return JSON.parse(document.getElementById('camPresetData').textContent); } catch (e) { return { families: {}, presets: [] }; } })();
+const PRESETS = Array.isArray(DATA.presets) ? DATA.presets : [];
+const BY_ID = new Map(PRESETS.map(p => [p.id, p]));
+const FAMILIES = DATA.families || {};
+const DIR = 'camera-presets';
+const PREV_SECONDS = 15;   // 편 이어 만들기의 앞 편 이음 길이 (만들기 창의 PREV_SECONDS 와 같다 — 고를 때의 어림. 만들 때는 창이 실제 값을 준다)
+const STORE_KEY = 'seedanceCameraPicks';
+const KEEP_BATCHES = 8;
+/* 한도를 못 읽을 때의 기본 — 참고 영상 스크립트(SeedanceRefVideos.limits)와 같은 값 (서버 routes-video.mjs MAX_REF_VIDEOS · MUSE_REF_VIDEO_SECONDS) */
+const FALLBACK_LIMITS = {
+  happy_wan: { name: 'Happy Wan', is: 'Happy Wan은', count: 10, min: 2, max: 45, total: 45 },
+  muse_video_2_0: { name: 'Muse Video 2', is: 'Muse Video 2는', count: 5, min: 4, max: 30, total: 30 },
+};
+const NAMES = { happy_wan: 'Happy Wan', muse_video_2_0: 'Muse Video 2', seedance_2_5: 'Seedance 2.5', magi_2: 'MAGI-2' };
+const topic = name => `${name}${/[\daeiouy]$/i.test(String(name || '')) ? '는' : '은'}`;
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const fmt = s => (Math.round(Number(s) * 10) / 10).toLocaleString('ko-KR');
+
+/* ---------- 고른 것 (마무리 묶음마다) ---------- */
+function readStore() { try { const v = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
+function writeStore(all) {
+  const keys = Object.keys(all).sort((a, b) => (all[b].t || 0) - (all[a].t || 0));
+  keys.slice(KEEP_BATCHES).forEach(k => delete all[k]);
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(all)); } catch (e) { /* 저장 못 해도 이 화면에서는 그대로 */ }
+}
+const batchOf = batch => readStore()[batch] || null;
+function setBatch(batch, value) { if (!batch) return; const all = readStore(); all[batch] = Object.assign({ t: Date.now() }, value); writeStore(all); }
+function entryOf(part) { const b = part && part.batch ? batchOf(part.batch) : null; return b && b.parts ? b.parts[part.n] || null : null; }
+function setEntry(part, entry) {
+  if (!part || !part.batch) return;
+  const all = readStore();
+  const b = all[part.batch] || { tool: part.tool, state: 'done', parts: {} };
+  b.parts = Object.assign({}, b.parts, { [part.n]: entry });
+  if (b.state === 'picking') b.state = 'done';
+  b.t = Date.now();
+  all[part.batch] = b;
+  writeStore(all);
+  changed();
+}
+
+/* ---------- 한도 ---------- */
+function limitsOf(model) {
+  let L = null;
+  try { L = window.SeedanceRefVideos && window.SeedanceRefVideos.limits ? window.SeedanceRefVideos.limits[model] : null; } catch (e) { L = null; }
+  return L || (window.SeedanceRefVideos && window.SeedanceRefVideos.limits ? null : FALLBACK_LIMITS[model] || null);
+}
+/* 글에 부른 사용자 참고 영상 — 개수와 길이 합 (보낼 때 그 앞에 붙는 것) */
+function userRefs(prompt) {
+  try {
+    const rv = window.SeedanceRefVideos;
+    if (!rv) return { count: 0, seconds: 0 };
+    const count = rv.need(prompt);
+    const seconds = rv.list().slice(0, count).reduce((sum, v) => sum + Number(v.seconds || 0), 0);
+    return { count, seconds };
+  } catch (e) { return { count: 0, seconds: 0 }; }
+}
+/* 이 편에 붙일 수 있는 클립 길이의 위 끝 (없으면 0 + 까닭) */
+function room(model, prevSeconds, prompt) {
+  const L = limitsOf(model);
+  const name = NAMES[model] || model;
+  if (!L) return { max: 0, why: `${topic(name)} 참고 영상을 받지 못해 카메라 프리셋을 붙이지 않아요 (Happy Wan · Muse Video 2만 받아요)` };
+  const prev = Number(prevSeconds) > 0 ? Number(prevSeconds) : 0;
+  const user = userRefs(prompt);
+  if ((prev ? 1 : 0) + user.count + 1 > L.count) return { max: 0, why: `참고 영상이 이미 ${(prev ? 1 : 0) + user.count}개라 (앞 편 이음 · 붙인 참고 영상) — ${L.is} ${L.count}개까지예요` };
+  const max = Math.min(L.max, L.total - prev - user.seconds);
+  if (max < L.min) return { max: 0, why: `참고 영상이 모두 ${fmt(prev + user.seconds)}초라 (앞 편 이음 · 붙인 참고 영상) — ${L.is} 합쳐서 ${L.total}초까지예요` };
+  return { max, min: L.min, L };
+}
+
+/* ---------- 프롬프트 한 줄 (그 도구의 말로) ---------- */
+/* Happy Wan · Muse (영어): 공식 스킬 「Use … only as … reference」 꼴 · Seedance 2.5 · MAGI-2 (중국어, LLM_RULES §3 视频N 꼴 · 「只参考 @视频1 中…的运镜」) */
+function lineFor(lang, n) {
+  return lang === 'zh'
+    ? `只参考视频${n}的运镜和构图，不参考视频${n}中的主体和场景（画面里的灰色胶囊只是替身）。`
+    : `Follow the camera movement and framing of @Video${n} only; ignore its subject and set (the grey capsule in @Video${n} is only a stand-in).`;
+}
+/* 앞 편 이음 줄이 맨 앞에 있으면 그 다음, 아니면 맨 앞에 */
+const PREV_HEAD = /^(?:Extend @Video1 forward|@Video1: the last \d+ seconds of finished part|@视频1：第\d+段|【参考素材】视频1是第\d+段|视频1是第\d+段)/;
+function withLine(text, line) {
+  const rows = String(text || '').split('\n');
+  rows.splice(PREV_HEAD.test(rows[0] || '') ? 1 : 0, 0, line);
+  return rows.join('\n');
+}
+
+/* ---------- 만들 때 ---------- */
+const fileOpened = () => location.protocol === 'file:' && typeof window.SeedanceTestCameraClip !== 'function';
+/* part: 영상 창의 편 { n, batch, lang, prompt } · opts: { model, prevSeconds, canRef, prompt(보낼 글 — 사용자 참고 영상 번호를 맞춘 뒤) }
+   → null (고른 프리셋 없음) | { attach: false, preset, why } | { attach: true, preset, n, line } */
+function plan(part, opts) {
+  const entry = entryOf(part);
+  const preset = entry && entry.id ? BY_ID.get(entry.id) : null;
+  if (!preset) return null;
+  const o = opts || {};
+  const r = room(o.model, o.prevSeconds, o.prompt != null ? o.prompt : part.prompt);
+  if (!r.max) return { attach: false, preset, why: r.why };
+  if (o.canRef === false) return { attach: false, preset, why: '지금 연결된 곳(팀 영상 서버 · PC 도우미)이 참고 영상을 아직 받지 못해요' };
+  if (fileOpened()) return { attach: false, preset, why: '파일로 연 페이지라 카메라 영상을 읽지 못해요 — 메이커를 웹 주소로 열면 붙여요' };
+  if (preset.seconds < r.min || preset.seconds > r.max + 0.05) return { attach: false, preset, why: `이 클립은 ${fmt(preset.seconds)}초라 — 이 편에는 ${fmt(r.max)}초까지 붙일 수 있어요 (${r.L.is} 한 개 ${r.L.min}~${r.L.max}초 · 합쳐서 ${r.L.total}초)` };
+  const n = (Number(o.prevSeconds) > 0 ? 1 : 0) + userRefs(o.prompt != null ? o.prompt : part.prompt).count + 1;
+  return { attach: true, preset, n, line: lineFor(part.lang === 'zh' ? 'zh' : 'en', n) };
+}
+const clipCache = new Map();
+async function clipOf(preset) {
+  if (clipCache.has(preset.id)) return clipCache.get(preset.id);
+  let blob;
+  if (typeof window.SeedanceTestCameraClip === 'function') blob = await window.SeedanceTestCameraClip(preset.id);
+  else {
+    const res = await fetch(`${DIR}/${preset.id}/pill.mp4`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    blob = await res.blob();
+  }
+  blob = new Blob([blob], { type: 'video/mp4' });
+  clipCache.set(preset.id, blob);
+  return blob;
+}
+const toDataUrl = blob => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result || '')); r.onerror = () => reject(r.error); r.readAsDataURL(blob); });
+/* → null (붙이지 않는다) | { text: 줄을 넣은 글, video: Blob | data URL, n } — 클립을 못 읽으면 던진다 (말없이 카메라 없이 보내지 않는다) */
+async function attach(part, opts) {
+  const p = plan(part, opts);
+  if (!p || !p.attach) return null;
+  let blob;
+  try { blob = await clipOf(p.preset); } catch (e) {
+    throw new Error(`${part.n}편 카메라 「${p.preset.ko}」 영상을 읽지 못했어요 — 대화의 「🎥 카메라」에서 「빼기」를 누르거나 잠시 뒤 다시 눌러 주세요.`);
+  }
+  return { text: withLine(opts.prompt, p.line), video: opts.blobs ? blob : await toDataUrl(blob), n: p.n };
+}
+const sends = (part, opts) => { try { const p = plan(part, opts); return !!(p && p.attach); } catch (e) { return false; } };
+
+/* ---------- AI 가 고르기 (마무리 뒤 따로 한 번) ---------- */
+const PICK_SYSTEM = [
+  'You choose a camera preset for each part of a short film that has already been written.',
+  'Each preset is a short 3D reference clip with a grey capsule standing in for the subject; the video model will copy only its camera movement and framing, never its content.',
+  'For each part pick the one preset whose camera move and framing best serve what happens in that part (the story beat, the emotion, the action, the place), or "none" when no preset fits or a plain camera serves the part better.',
+  'Use only ids from the list, and only ids allowed for that part. Choose camera and framing only: say nothing about seconds or timing.',
+  'Answer with JSON only: {"parts":[{"n":1,"id":"<preset id or none>","why":"<one short Korean sentence (under 60 characters): why this camera fits this part>"}]}'
+].join('\n');
+const compact = p => `${p.id} | ${(FAMILIES[p.family] || {}).en || p.family} | says: ${p.says} | use: ${p.use} | avoid: ${p.avoid}`;
+const excerpt = text => { const t = String(text || '').replace(/\s+/g, ' ').trim(); return t.length > 900 ? `${t.slice(0, 900)}…` : t; };
+let picking = null;   // { batch, stop }
+async function pickFor(detail) {
+  const batch = detail && detail.batch, tool = detail && detail.tool, credentials = detail && detail.credentials;
+  if (!batch) return;
+  if (picking) { try { picking.stop.abort(); } catch (e) { /* 이미 끝남 */ } picking = null; }
+  const parts = currentParts().filter(part => part.batch === batch);
+  if (!parts.length) return;
+  if (!limitsOf(tool)) { setBatch(batch, { tool, state: 'skip', why: room(tool, 0, '').why, parts: {} }); changed(); return; }
+  /* 편마다 붙일 수 있는 길이 (뒤 편은 앞 편 이음 15초를 뺀 어림) */
+  const rooms = parts.map(part => ({ part, r: room(tool, part.n > 1 ? PREV_SECONDS : 0, part.prompt) }));
+  const open = rooms.filter(x => x.r.max);
+  const closed = Object.fromEntries(rooms.filter(x => !x.r.max).map(x => [x.part.n, { id: null, why: x.r.why, by: 'rule' }]));
+  if (!open.length) { setBatch(batch, { tool, state: 'done', parts: closed }); changed(); return; }
+  if (!credentials || !credentials.apiKey || typeof callDeepSeek !== 'function') { setBatch(batch, { tool, state: 'failed', why: 'AI 연결을 찾지 못해 고르지 못했어요', parts: closed }); changed(); return; }
+  setBatch(batch, { tool, state: 'picking', parts: closed });
+  changed();
+  const stop = new AbortController();
+  const mine = picking = { batch, stop };
+  const allowed = new Map(open.map(x => [x.part.n, new Set(PRESETS.filter(p => p.seconds >= x.r.min && p.seconds <= x.r.max + 0.05).map(p => p.id))]));
+  const user = [
+    'PARTS:',
+    ...open.map(x => `Part ${x.part.n} (${x.part.seconds} s)${x.r.max < 45 ? ` — allowed: presets of at most ${fmt(x.r.max)} s` : ''}:\n${excerpt(x.part.prompt)}`),
+    '',
+    'PRESETS (id | family | says | use | avoid; seconds in brackets):',
+    ...PRESETS.map(p => `${compact(p)} [${p.seconds} s]`)
+  ].join('\n');
+  let picks = {};
+  try {
+    const answer = await callDeepSeek(credentials.apiKey, credentials.model, [{ role: 'system', content: PICK_SYSTEM }, { role: 'user', content: user }], { effort: 'low', signal: stop.signal });
+    const data = JSON.parse(String(answer || '').replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    if (!data || !Array.isArray(data.parts)) throw new Error('답에 parts 가 없어요');
+    data.parts.forEach(item => {
+      const n = Number(item && item.n);
+      if (!allowed.has(n)) return;
+      const id = String((item && item.id) || '').trim();
+      const why = String((item && item.why) || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (/^none$/i.test(id) || !id) picks[n] = { id: null, why: why || 'AI가 이 편에는 카메라 프리셋이 없는 편이 낫다고 했어요', by: 'ai' };
+      else if (allowed.get(n).has(id)) picks[n] = { id, why, by: 'ai' };
+      else picks[n] = { id: null, why: BY_ID.has(id) ? `AI가 고른 「${BY_ID.get(id).ko}」은 이 편에 붙이기에 길어 비워 두었어요` : 'AI가 목록에 없는 프리셋을 골라 비워 두었어요', by: 'ai' };
+    });
+    open.forEach(x => { if (!picks[x.part.n]) picks[x.part.n] = { id: null, why: 'AI 답에 이 편이 없었어요', by: 'ai' }; });
+    if (picking !== mine) return;
+    const kept = batchOf(batch);
+    const userSet = kept && kept.parts ? Object.fromEntries(Object.entries(kept.parts).filter(([, e]) => e && e.by === 'user')) : {};   // 고르는 사이 손으로 고친 편은 그대로
+    setBatch(batch, { tool, state: 'done', parts: Object.assign({}, closed, picks, userSet) });
+  } catch (error) {
+    if (picking !== mine) return;
+    if (error && error.code === 'aborted') return;
+    const kept = batchOf(batch);
+    setBatch(batch, { tool, state: 'failed', why: `AI가 카메라를 고르지 못했어요 (${String((error && error.message) || error).split('\n')[0].slice(0, 120)}) — 「고르기」로 직접 고를 수 있어요`, parts: Object.assign({}, closed, kept && kept.parts) });
+    console.warn('[카메라 프리셋] 고르지 못했어요:', error && error.message);
+  } finally { if (picking === mine) picking = null; }
+  changed();
+}
+
+/* ---------- 화면 ---------- */
+function currentParts() { try { const info = window.SeedanceChatPartsInfo ? window.SeedanceChatPartsInfo() : null; return info && Array.isArray(info.skillParts) ? info.skillParts : []; } catch (e) { return []; } }
+function thumb(preset) {
+  const box = el('button', 'cam-thumb');
+  box.type = 'button';
+  box.title = `${preset.ko} (${preset.name}) — 눌러서 보기`;
+  box.setAttribute('aria-label', `${preset.ko} 카메라 클립 보기`);
+  const img = el('img');
+  img.src = `${DIR}/${preset.id}/poster.jpg`; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+  box.appendChild(img);
+  let video = null;
+  const play = () => {
+    if (video) return;
+    video = el('video');
+    video.src = `${DIR}/${preset.id}/pill.mp4`; video.muted = true; video.loop = true; video.autoplay = true; video.playsInline = true; video.setAttribute('playsinline', '');
+    box.replaceChild(video, img);
+    try { const p = video.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* 그림 그대로 */ }
+  };
+  const stopPlay = () => { if (!video) return; try { video.pause(); } catch (e) { /* 무시 */ } box.replaceChild(img, video); video = null; };
+  box.addEventListener('mouseenter', play);
+  box.addEventListener('mouseleave', stopPlay);
+  box.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); if (video) stopPlay(); else play(); });
+  return box;
+}
+/* 편 하나의 카메라 줄 — 대화 칸 · 만들기 창 편 목록이 같이 쓴다. note: 만들기 창에서 붙는지 · 왜 안 붙는지 */
+function row(part, note) {
+  const entry = entryOf(part);
+  const preset = entry && entry.id ? BY_ID.get(entry.id) : null;
+  const box = el('div', 'cam-row');
+  box.dataset.part = String(part.n);
+  if (preset) box.appendChild(thumb(preset)); else box.appendChild(el('span', 'cam-thumb cam-empty', '🎥'));
+  const text = el('div', 'cam-text');
+  const head = el('div', 'cam-name');
+  head.appendChild(el('b', '', `${part.n}편 · `));
+  head.appendChild(document.createTextNode(preset ? `${preset.ko} ` : '카메라 없음'));
+  if (preset) head.appendChild(el('small', '', preset.name));
+  text.appendChild(head);
+  if (entry && (entry.why || entry.by === 'user')) text.appendChild(el('div', 'cam-why', entry.by === 'user' ? (preset ? '직접 고르셨어요' : '직접 빼셨어요') : entry.why));
+  if (note) text.appendChild(el('div', `cam-note${note.bad ? ' bad' : ''}`, note.text));
+  box.appendChild(text);
+  const tools = el('div', 'cam-tools');
+  const change = el('button', 'btn ghost cam-change', preset ? '바꾸기' : '고르기');
+  change.type = 'button';
+  change.addEventListener('click', event => { event.preventDefault(); openPicker(part); });
+  tools.appendChild(change);
+  if (preset) {
+    const drop = el('button', 'btn ghost cam-drop', '빼기');
+    drop.type = 'button';
+    drop.addEventListener('click', event => { event.preventDefault(); setEntry(part, { id: null, why: '', by: 'user' }); });
+    tools.appendChild(drop);
+  }
+  box.appendChild(tools);
+  return box;
+}
+/* 만들기 창 편 목록의 줄 — 고른 프리셋이 없으면 null */
+function dialogRow(part, opts) {
+  const p = plan(part, Object.assign({ prompt: part.prompt }, opts));
+  if (!p) return null;
+  const note = p.attach ? { text: `🎥 보낼 때 @Video${p.n}로 붙이고 글 앞에 한 줄: ${p.line}` } : { bad: true, text: `🎥 「${p.preset.ko}」은 붙이지 않아요 — ${p.why}` };
+  return row(part, note);
+}
+let lastSig = '';
+function renderChat(force) {
+  const box = $('camChatBox');
+  if (!box) return;
+  const parts = currentParts();
+  const batch = parts.length ? parts[0].batch : '';
+  const b = batch ? batchOf(batch) : null;
+  const sig = JSON.stringify([parts.map(p => [p.n, p.batch, p.tool]), b]);
+  if (!force && sig === lastSig) return;
+  lastSig = sig;
+  box.textContent = '';
+  box.hidden = !parts.length || !b;
+  if (box.hidden) return;
+  const head = el('div', 'cam-head');
+  head.appendChild(el('b', '', '🎥 카메라 프리셋'));
+  head.appendChild(el('span', 'cam-sub', '편마다 카메라 움직임 · 구도를 참고 영상으로 붙여요 (회색 캡슐 클립 — 움직임과 구도만 따라요)'));
+  box.appendChild(head);
+  if (b.state === 'skip') { box.appendChild(el('div', 'cam-note', `🎥 ${b.why}`)); return; }
+  if (b.state === 'picking') box.appendChild(el('div', 'cam-note', 'AI가 편마다 어울리는 카메라를 고르는 중…'));
+  if (b.state === 'failed') box.appendChild(el('div', 'cam-note bad', `⚠ ${b.why}`));
+  parts.forEach(part => box.appendChild(row(part)));
+}
+function changed() {
+  renderChat(true);
+  try { window.dispatchEvent(new CustomEvent('seedance:camera-changed')); } catch (e) { /* 만들기 창이 없으면 그대로 */ }
+}
+
+/* ---------- 고르기 창 (137개 · 묶음별 · 찾기) ---------- */
+let picker = null, pickerPart = null;
+const norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ');
+function buildPicker() {
+  const wrap = el('div', 'cam-picker');
+  wrap.id = 'camPicker';
+  wrap.hidden = true;
+  wrap.setAttribute('role', 'dialog');
+  wrap.setAttribute('aria-modal', 'true');
+  wrap.setAttribute('aria-labelledby', 'camPickerTitle');
+  const panel = el('div', 'cam-panel');
+  const top = el('div', 'cam-top');
+  const title = el('b', '', '카메라 고르기'); title.id = 'camPickerTitle';
+  const search = el('input'); search.type = 'search'; search.id = 'camPickerSearch'; search.placeholder = '찾기 — 예: 오빗, 드론, close-up'; search.setAttribute('aria-label', '카메라 찾기');
+  const close = el('button', 'btn ghost', '닫기'); close.type = 'button'; close.id = 'camPickerClose';
+  top.append(title, search, close);
+  const note = el('div', 'cam-note'); note.id = 'camPickerNote';
+  const list = el('div', 'cam-list'); list.id = 'camPickerList';
+  panel.append(top, note, list);
+  wrap.appendChild(panel);
+  close.addEventListener('click', closePicker);
+  wrap.addEventListener('click', event => { if (event.target === wrap) closePicker(); });
+  wrap.addEventListener('keydown', event => { if (event.key === 'Escape') closePicker(); });
+  search.addEventListener('input', () => filter(search.value));
+  Object.keys(FAMILIES).forEach(code => {
+    const items = PRESETS.filter(p => p.family === code);
+    if (!items.length) return;
+    const sec = el('section', 'cam-family'); sec.dataset.family = code;
+    sec.appendChild(el('h4', '', `${FAMILIES[code].ko} · ${FAMILIES[code].en} (${items.length})`));
+    const grid = el('div', 'cam-grid');
+    items.forEach(p => {
+      const card = el('button', 'cam-card'); card.type = 'button'; card.dataset.id = p.id;
+      card.dataset.find = norm([p.id, p.name, p.ko, p.koDesc, p.says, p.use, FAMILIES[code].ko, FAMILIES[code].en].join(' '));
+      const img = el('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.dataset.src = `${DIR}/${p.id}/poster.jpg`;
+      const art = el('span', 'cam-art'); art.appendChild(img);
+      card.appendChild(art);
+      card.appendChild(el('b', '', p.ko));
+      card.appendChild(el('small', 'cam-en', p.name));
+      card.appendChild(el('small', 'cam-desc', p.koDesc));
+      card.appendChild(el('small', 'cam-sec', `${fmt(p.seconds)}초 클립`));
+      let video = null;
+      card.addEventListener('mouseenter', () => {
+        if (video || card.disabled) return;
+        video = el('video'); video.src = `${DIR}/${p.id}/pill.mp4`; video.muted = true; video.loop = true; video.autoplay = true; video.playsInline = true; video.setAttribute('playsinline', '');
+        art.replaceChild(video, img);
+        try { const pr = video.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* 그림 그대로 */ }
+      });
+      card.addEventListener('mouseleave', () => { if (!video) return; try { video.pause(); } catch (e) { /* 무시 */ } art.replaceChild(img, video); video = null; });
+      card.addEventListener('click', () => { if (!pickerPart || card.disabled) return; setEntry(pickerPart, { id: p.id, why: '', by: 'user' }); closePicker(); });
+      grid.appendChild(card);
+    });
+    sec.appendChild(grid);
+    list.appendChild(sec);
+  });
+  document.body.appendChild(wrap);
+  return wrap;
+}
+function filter(q) {
+  const words = norm(q).split(' ').filter(Boolean);
+  picker.querySelectorAll('.cam-family').forEach(sec => {
+    let shown = 0;
+    sec.querySelectorAll('.cam-card').forEach(card => { const on = words.every(w => card.dataset.find.includes(w)); card.hidden = !on; if (on) shown += 1; });
+    sec.hidden = !shown;
+  });
+}
+function openPicker(part) {
+  if (!picker) picker = buildPicker();
+  pickerPart = part;
+  const tool = (batchOf(part.batch) || {}).tool || part.tool;
+  const r = room(tool, part.n > 1 ? PREV_SECONDS : 0, part.prompt);
+  const now = entryOf(part);
+  $('camPickerTitle').textContent = `${part.n}편 카메라 고르기`;
+  $('camPickerNote').textContent = r.max ? (r.max < 45 ? `이 편에는 ${fmt(r.max)}초까지의 클립을 붙일 수 있어요 (${r.L.is} 합쳐서 ${r.L.total}초 — 앞 편 이음 포함 어림)` : '마우스를 올리거나 눌러 클립을 보고 골라요') : `⚠ ${r.why}`;
+  picker.querySelectorAll('.cam-card').forEach(card => {
+    const p = BY_ID.get(card.dataset.id);
+    card.disabled = !r.max || p.seconds > r.max + 0.05 || p.seconds < (r.min || 0);
+    card.classList.toggle('on', !!(now && now.id === p.id));
+    const img = card.querySelector('img'); if (img && !img.src && img.dataset.src) img.src = img.dataset.src;
+  });
+  $('camPickerSearch').value = '';
+  filter('');
+  picker.hidden = false;
+  setTimeout(() => { try { $('camPickerSearch').focus(); } catch (e) { /* 무시 */ } }, 0);
+}
+function closePicker() { if (picker) picker.hidden = true; pickerPart = null; }
+
+/* ---------- 이어지는 것 (모두 이벤트) ---------- */
+window.addEventListener('seedance:chat-parts-written', event => { pickFor(event.detail).catch(error => console.warn('[카메라 프리셋] 고르지 못했어요:', error && error.message)); });
+let queued = false;
+window.addEventListener('seedance:chat-saved', () => { if (queued) return; queued = true; setTimeout(() => { queued = false; renderChat(false); }, 0); });
+['seedance:chat-reset', 'seedance:logout'].forEach(name => window.addEventListener(name, () => { if (picking) { try { picking.stop.abort(); } catch (e) { /* 무시 */ } picking = null; } closePicker(); setTimeout(() => renderChat(true), 0); }));
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => renderChat(true)); else setTimeout(() => renderChat(true), 0);
+
+window.SeedanceCameraPresets = Object.freeze({
+  list: () => PRESETS.slice(), get: id => BY_ID.get(id) || null, families: () => Object.assign({}, FAMILIES),
+  entryOf, plan, attach, sends, dialogRow, lineFor, withLine, open: openPicker,
+  __test: Object.freeze({ set: (part, entry) => setEntry(part, entry), pick: detail => pickFor(detail), store: readStore, render: () => renderChat(true) })
+});
 })();
 </script>
 
@@ -22965,6 +23410,10 @@ const fmtClock = seconds => { const s = Math.max(0, Math.round(Number(seconds) |
 const REF_VIDEO_HELPER = 9;
 function refVideoAllowed() { return helper.server ? Array.isArray(helper.features) && helper.features.includes('ref-video') : Number(helper.version) >= REF_VIDEO_HELPER; }
 function refVideoCount(text) { try { return window.SeedanceRefVideos ? window.SeedanceRefVideos.need(text) : 0; } catch (e) { return 0; } }
+/* 🎥 카메라 프리셋 (독립 스크립트 SeedanceCameraPresets) — 그 편에 붙일지 · 몇 번인지는 그 스크립트가 같은 한도로 센다 */
+const camOpts = (model, linked) => ({ model, prevSeconds: linked ? PREV_SECONDS : 0, canRef: refVideoAllowed() });
+function camSends(part, model, linked) { try { return !!(window.SeedanceCameraPresets && window.SeedanceCameraPresets.sends(part, Object.assign({ prompt: part.prompt }, camOpts(model, linked)))); } catch (e) { return false; } }
+window.addEventListener('seedance:camera-changed', () => { const dlg = $('hfConfirm'); if (!dlg || dlg.hidden || dlg.dataset.mode !== 'parts') return; renderParts(); checkReady(); updateCost(); });
 /* 보낼 글마다 { text, prev(앞 편 이음 초) } */
 function refVideoTexts() {
   const dlg = $('hfConfirm');
@@ -23252,6 +23701,8 @@ function renderParts() {
         : `🔗 보낼 때 맨 앞 참고 줄에 붙어요: ${prevMode(part) === true ? prevRefLineSkill(part.prompt, part.n - 1, PREV_SECONDS) : en ? prevRefLineEn(part.prompt, part.n - 1, PREV_SECONDS) : hw ? `@视频1：${prevLine.replace(/^视频1是/, '').replace(/视频1/g, '@视频1')}` : prevLine}`));
     }
     list.appendChild(row);
+    /* 🎥 「글로 시작」 편에 고른 카메라 프리셋 — 붙는 번호와 줄, 못 붙으면 까닭 (독립 스크립트 — 없으면 줄도 없다) */
+    try { const cam = window.SeedanceCameraPresets && window.SeedanceCameraPresets.dialogRow(part, camOpts(chosenModel(), chainOn() && part.n > 1)); if (cam) list.appendChild(cam); } catch (e) { console.warn('[만들기 창] 카메라 줄을 그리지 못했어요', e && e.name); }
   });
   const info = $('hfChainInfo');
   if (info) {
@@ -23401,6 +23852,11 @@ async function generateParts() {
         if (rv.videos.length) body.refVideos = rv.videos;
       }
       await addRefAudios(body, tune ? part.seconds : 0, !!part.skill);
+      /* 🎥 카메라 프리셋: 참고 영상 맨 뒤(앞 편 이음 · 사용자 참고 영상 다음)에 붙이고 글에 한 줄 — 못 붙이는 편은 창에 까닭을 보였다 */
+      if (window.SeedanceCameraPresets) {
+        const cam = await window.SeedanceCameraPresets.attach(part, Object.assign({ prompt: body.prompt, blobs: canPack() }, camOpts(model, !!prev)));
+        if (cam) { body.prompt = cam.text; body.refVideos = (body.refVideos || []).concat(cam.video); }
+      }
       if (mine.session !== session) return;
       if (run.stop) throw Object.assign(new Error('멈췄어요.'), { stopped: true });
       let made;
@@ -23549,13 +24005,13 @@ async function updatePartsCost() {
     if (m.draft && !chained && $('hfDraft').checked) q.set('draft', 'true');
     if (refs.length) q.set('images', String(refs.length));
     if (withSong) q.set('songs', '1');
-    const videos = (linked(part) ? 1 : 0) + (m.refMedia ? refVideoCount(part.prompt) : 0);   // 앞 편 영상 + 참고 영상(@视频 · @Video)
+    const videos = (linked(part) ? 1 : 0) + (m.refMedia ? refVideoCount(part.prompt) + (camSends(part, m.id, linked(part)) ? 1 : 0) : 0);   // 앞 편 영상 + 참고 영상(@视频 · @Video) + 카메라 프리셋
     if (videos) q.set('videos', String(videos));
     if (m.refMedia && refAudioCount()) q.set('audios', String(refAudioCount()));
     return q;
   };
   const ask = q => call(`/cost?${q}`).then(r => r.credits).catch(() => null);
-  const kindOf = part => `${part.seconds}${linked(part) ? '+v' : ''}+r${refVideoCount(part.prompt)}`;
+  const kindOf = part => `${part.seconds}${linked(part) ? '+v' : ''}+r${refVideoCount(part.prompt)}+c${VIDEO_MODELS.filter(m => m.refMedia && camSends(part, m.id, linked(part))).map(m => m.id).join(',')}`;   // 카메라를 붙이는 모델이 같은 편끼리만 한 번
   const kinds = Array.from(new Map(picked.map(part => [kindOf(part), part])).values());   // 같은 길이(·참고 영상)는 한 번만 묻는다
   const prices = {};
   const models = VIDEO_MODELS.filter(m => modelAllowed(m) && picked.every(part => part.seconds <= m.max));

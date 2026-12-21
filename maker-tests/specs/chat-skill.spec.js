@@ -17,7 +17,7 @@ const BODY2 = 'Continuing from the bus doors opening, Minji steps inside and sit
 
 /* 가짜 DeepSeek: 대화 · 스킬 초안 · 다듬기를 system 글로 나눠 순서대로 답한다. 받은 요청은 seen 에 */
 async function fake(page, { talk = [TALK], drafts = [], refines = [], writes = [], delay = 0 } = {}) {
-  const seen = { talk: [], drafts: [], refines: [], writes: [], other: [], tools: 0 };
+  const seen = { talk: [], drafts: [], refines: [], writes: [], camera: [], other: [], tools: 0 };
   const handler = async route => {
     const body = JSON.parse(route.request().postData() || '{}');
     const sys = String(((body.messages || []).find(m => m.role === 'system') || {}).content || '');
@@ -27,6 +27,7 @@ async function fake(page, { talk = [TALK], drafts = [], refines = [], writes = [
     if (sys.startsWith(SKILL.slice(0, 200)) && sys.includes('Work as this official skill says')) { seen.refines.push(body); return send(refines[Math.min(seen.refines.length, refines.length) - 1]); }
     if (sys.startsWith(SKILL.slice(0, 200))) { seen.drafts.push(body); return send(drafts[Math.min(seen.drafts.length, drafts.length) - 1]); }
     if (sys.startsWith('Write one ready-to-use ')) { seen.writes.push(body); return send(writes[Math.min(seen.writes.length, writes.length) - 1]); }   // Happy Wan 밖의 도구: 그 도구의 공식 쓰는 법으로 한 번
+    if (sys.startsWith('You choose a camera preset')) { seen.camera.push(body); return send('{}'); }   // 마무리 뒤 따로 한 번 — 카메라 프리셋 고르기 (camera-presets.spec.js)
     seen.other.push(sys.slice(0, 80));
     return send('{}');
   };
@@ -75,6 +76,7 @@ test('마무리: 스킬 전문 + 메이커 덧붙임 + 대화 전체로 초안�
   expect(seen.refines).toHaveLength(1);
   expect(seen.tools).toBe(0);                              // 구성 AI(기획 카드 → 메이커 칸)는 부르지 않는다
   expect(seen.other).toEqual([]);                          // 기획 대조 · 이야기 글 같은 예전 길도 없다
+  expect(seen.camera).toHaveLength(1);                    // 카메라 고르기는 마무리 뒤 따로 한 번
   const draft = seen.drafts[0];
   expect(draft.response_format).toBeUndefined();          // 글로 답한다 (JSON 아님)
   const sys = draft.messages[0].content;
