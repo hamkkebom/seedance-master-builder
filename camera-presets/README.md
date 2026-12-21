@@ -10,6 +10,7 @@
 - 받은 것: 템플릿마다 `pill.mp4`(참고 영상) · `poster.jpg`(미리 보기 그림)만. 코드 · 프롬프트 · 결과 영상은 받지 않았다
 - `index.json`: 템플릿 폴더의 `README.md`에 적힌 이름 · What it says · Use it for · Avoid를 그대로 옮기고, `seconds`는 받은 `pill.mp4`의 길이(ffprobe)를 쟀다. 한국어 이름 · 한 줄 설명(`ko` · `koDesc`)은 우리가 붙였다
 - 원본의 이름 오류: `STORY03-TheGap`은 원본 README · 목록 모두 이름이 「Dive to the shutter」(STORY02의 이름)로 되어 있다. id대로 「The gap」으로 고쳤다
+- 원본의 설명 오류: `STORY03-TheGap`의 What it says · Use it for · Avoid도 STORY02 것을 그대로 옮겨 둔 것이다. 그래서 **AI가 고르는 목록에서는 뺐다** (메이커의 `NOT_FOR_AI`). 「바꾸기」 창에서 손으로는 고를 수 있다
 
 ## 원본 NOTICE.md에서 (이 클립에 걸리는 것)
 
@@ -24,6 +25,10 @@
 > Film names appear only to say what a template imitates. They are trademarks of their owners.
 
 우리는 Remotion 엔진을 쓰지 않는다 (다 렌더된 클립만 받았다). 렌더 엔진을 직접 돌릴 때만 Remotion 라이선스가 걸린다.
+
+**아직 열린 확인 — E.T. dataset NOTICE**: 우리는 `filmpaths.json`(E.T. dataset에서 뽑은 카메라 곡선)도 렌더 엔진도 싣지 않고, 그 곡선으로 렌더된 일부 클립만 싣는다. 원본은 클립을 MIT 범위로 두지만, 그 곡선의 바탕인 데이터셋 조건(「제품을 낼 계획이면 데이터셋 조건을 직접 확인하라」)은 아직 우리가 확인하지 않았다 — 팀 밖에 내기 전에 확인할 것.
+
+메이커의 「바꾸기」 창 아래에는 출처 한 줄을 늘 보인다: 「출처: Sirio Berati, ai-filmmaking-camera-control-seedance-2-5 (MIT)」.
 
 ## 모양
 

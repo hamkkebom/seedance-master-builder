@@ -639,6 +639,20 @@ test('화면에서 고른 비율 뒤에 대화로 다른 비율을 말하면 대
   expect(seen.writes[0].messages[1].content).not.toContain('aspect ratio 9:16');
   expect((await page.evaluate(() => window.SeedanceVideoPlan())).parts[0].ratio).toBe('16:9');
   await expect(page.locator('#aiChatLog')).not.toContainText('고르신 9:16 그대로');
+  await expect(page.locator('#aiChatLog')).toContainText('ℹ 화면에서 고르신 비율(9:16) 대신, 그 뒤 대화에서 하신 말을 따라 써요.');   // 뺀 것은 한 줄로 알린다
+});
+
+test('대화가 화면의 길이 · 비율을 이기는 말은 분명한 요청만 — 장면 속 「3초 동안」 · 시각은 아니다', async ({ page }) => {
+  await openMaker(page);
+  const out = await page.evaluate(() => {
+    const t = window.SeedanceChatSkill.__test.talk;
+    return {
+      yes: ['전체 30초로', '30초짜리로 만들어 줘', '1분 영상', '길이는 짧게', '비율은 세로로', '16:9로', '9:16', '세로 영상으로', '정사각형으로', 'a 30-second video'].map(text => [text, t(text)]),
+      no: ['3초 동안 웃어', '3시 30분에 만나', '5초 뒤에 뛰어', '3:30에 버스가 와', '세로로 긴 간판', '10분 만에 도착'].map(text => [text, t(text)])
+    };
+  });
+  out.yes.forEach(([text, r]) => expect(r.ratio || r.length, text).toBe(true));
+  out.no.forEach(([text, r]) => expect(r.ratio || r.length, text).toBe(false));
 });
 
 test('비율만 다르면(고른 뒤 대화로 바꾸지 않았어도) 다시 묻지 않고 코드가 맞춘다 · 되살린 저장본의 빈 값이 그 뒤에 고른 값을 덮지 않는다', async ({ page }) => {
