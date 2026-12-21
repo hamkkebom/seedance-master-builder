@@ -3176,7 +3176,7 @@
     <div class="rv-box" id="raDialogBox" hidden></div>
     <label class="hf-draft" id="hfDraftRow"><input type="checkbox" id="hfDraft"> <span><b>✏️ 초안 먼저 (싸게)</b> 마음에 들면 결과에서 「✅ 이걸로 확정」을 눌러 고화질로 만들어요</span></label>
     <div class="hf-grid">
-      <label>길이 <select id="hfDur"><option value="4">4초</option><option value="5">5초</option><option value="6">6초</option><option value="7">7초</option><option value="8">8초</option><option value="9">9초</option><option value="10">10초</option><option value="11">11초</option><option value="12">12초</option><option value="13">13초</option><option value="14">14초</option><option value="15">15초</option><option value="16">16초</option><option value="17">17초</option><option value="18">18초</option><option value="19">19초</option><option value="20">20초</option><option value="21">21초</option><option value="22">22초</option><option value="23">23초</option><option value="24">24초</option><option value="25">25초</option><option value="26">26초</option><option value="27">27초</option><option value="28">28초</option><option value="29">29초</option><option value="30">30초</option><option value="31" data-long hidden>31초</option><option value="32" data-long hidden>32초</option><option value="33" data-long hidden>33초</option><option value="34" data-long hidden>34초</option><option value="35" data-long hidden>35초</option><option value="36" data-long hidden>36초</option><option value="37" data-long hidden>37초</option><option value="38" data-long hidden>38초</option><option value="39" data-long hidden>39초</option><option value="40" data-long hidden>40초</option><option value="41" data-long hidden>41초</option><option value="42" data-long hidden>42초</option><option value="43" data-long hidden>43초</option><option value="44" data-long hidden>44초</option><option value="45" data-long hidden>45초</option></select></label>
+      <label>길이 <select id="hfDur"><option value="2" data-short hidden disabled>2초</option><option value="3" data-short hidden disabled>3초</option><option value="4">4초</option><option value="5">5초</option><option value="6">6초</option><option value="7">7초</option><option value="8">8초</option><option value="9">9초</option><option value="10">10초</option><option value="11">11초</option><option value="12">12초</option><option value="13">13초</option><option value="14">14초</option><option value="15">15초</option><option value="16">16초</option><option value="17">17초</option><option value="18">18초</option><option value="19">19초</option><option value="20">20초</option><option value="21">21초</option><option value="22">22초</option><option value="23">23초</option><option value="24">24초</option><option value="25">25초</option><option value="26">26초</option><option value="27">27초</option><option value="28">28초</option><option value="29">29초</option><option value="30">30초</option><option value="31" data-long hidden>31초</option><option value="32" data-long hidden>32초</option><option value="33" data-long hidden>33초</option><option value="34" data-long hidden>34초</option><option value="35" data-long hidden>35초</option><option value="36" data-long hidden>36초</option><option value="37" data-long hidden>37초</option><option value="38" data-long hidden>38초</option><option value="39" data-long hidden>39초</option><option value="40" data-long hidden>40초</option><option value="41" data-long hidden>41초</option><option value="42" data-long hidden>42초</option><option value="43" data-long hidden>43초</option><option value="44" data-long hidden>44초</option><option value="45" data-long hidden>45초</option></select></label>
       <label>화면 비율 <select id="hfRatio"><option>9:16</option><option>16:9</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></label>
       <label>해상도 <select id="hfRes" title="영상은 늘 1080p로 만들어요"><option selected>1080p</option></select></label>
       <label class="hf-check"><input type="checkbox" id="hfAudio" checked> 소리 만들기</label>
@@ -4092,7 +4092,7 @@ const GEN_MAX = 45;
    고른 값은 이 브라우저에 남긴다 (없으면 Happy Wan — DEFAULT_TOOL). 노래 영상 맥락의 도구는 대화 스크립트가 곡마다 따로 정한다 */
 /* 늘어선 순서 = 화면 순서 — Happy Wan 이 맨 앞 (2026-12-16 사용자 결정 「Seedance 2.5 말고 Happy Wan이 앞으로」). Muse Video 2 는 맨 뒤에 더한다 (2026-12-20) */
 const VIDEO_TOOLS = Object.freeze([
-  Object.freeze({ id: 'happy_wan', name: 'Happy Wan', max: 45, format: 'happy_wan', hint: '45초까지' }),
+  Object.freeze({ id: 'happy_wan', name: 'Happy Wan', min: 2, max: 45, format: 'happy_wan', hint: '45초까지' }),   // min: 공식 스킬 SKILL.en.md 347줄 「2 to 45 seconds」 — 「글로 시작」 편에만 쓴다
   Object.freeze({ id: 'seedance_2_5', name: 'Seedance 2.5', max: 30, format: 'seedance', hint: '30초까지' }),
   Object.freeze({ id: 'magi_2', name: 'MAGI-2', max: 30, format: 'magi_2', hint: '30초 · 1080p · 싸게' }),
   /* Muse Video 2: 4~30초 · 720p 하나 · 소리는 늘 켜짐 (Higgsfield 블로그 「Muse 2.0 on Higgsfield」 설정 표 · 모델 표, 2026-12-20 확인) */
@@ -4133,10 +4133,10 @@ function setMakerTool(id, opts) {
 const STAGE_MAX = 6;
 const AUTO_STAGE_COUNT = 4;
 let customDurationSeconds = 12;
-function clampDuration(value, max = DURATION_MAX) {
+function clampDuration(value, max = DURATION_MAX, min = DURATION_MIN) {   // min: 도구의 실제 하한 (「글로 시작」 Happy Wan 편은 2초 — 공식 스킬 347줄)
   const n = Math.round(Number(value));
   if (!Number.isFinite(n)) return customDurationSeconds;
-  return Math.min(max, Math.max(DURATION_MIN, n));
+  return Math.min(max, Math.max(min, n));
 }
 const PART_STAGE_MAX = 9;   // 노래 영상의 45초 편
 function stageCountForSeconds(seconds) {
@@ -4326,8 +4326,8 @@ function setMakerPartInfo(info) {
   renderPrompt();
 }
 /* 다른 기능(예: 영상 업그레이드 탭)이 길이·비율을 바꿀 때 쓰는 입구 — 메이커 내부 값은 여기서만 고친다 */
-function setMakerDurationSeconds(seconds, max = DURATION_MAX) {   // 노래 영상의 편은 max 에 MV_PART_MAX(45초)를 준다
-  const target = clampDuration(seconds, max);
+function setMakerDurationSeconds(seconds, max = DURATION_MAX, min = DURATION_MIN) {   // 노래 영상의 편은 max 에 MV_PART_MAX(45초)를 준다 · min 은 도구의 실제 하한
+  const target = clampDuration(seconds, max, min);
   const presetKey = AXES.find(axis => axis.id === 'duration').options
     .map(option => option.k).find(key => key !== 'custom' && key !== 'auto' && durationKeySeconds(key) === target);
   if (!presetKey) customDurationSeconds = target;
@@ -4406,7 +4406,7 @@ const hintLang = (zh, en) => {
 /* 이미 쓴 글이 어느 언어인지 — 도구가 아니라 글을 본다 (예전에 저장한 중국어 작업도 그대로 열린다) */
 /* 「💬 글로 시작」 스킬 글은 머리(Overview:)가 없는 영어 글이다 — 지금 떠 있는 스킬 편의 글이면 영어로 본다 */
 const chatSkillTextShown = text => { try { const shown = window.SeedanceChatPrompt && window.SeedanceChatPrompt(); return !!shown && shown.text === String(text || ''); } catch (error) { return false; } };
-const promptIsEnglish = text => /^Overview:/m.test(String(text || '')) || chatSkillTextShown(text);
+const promptIsEnglish = text => /^Overview:/m.test(String(text || '')) || chatSkillTextShown(text) || !!(window.SeedanceSkillText && window.SeedanceSkillText(text));
 const promptLangName = text => (promptIsEnglish(text) ? '영어' : '중국어');
 /* 아직 채우지 않은 자리 · 아직 못 받은 번역 자막 (중국어 글 · 영어 글 모두) */
 const unfilledSpots = text => (String(text || '').match(/<[^<>\n]{1,24}>/g) || []).filter(t => /[一-鿿]/.test(t) && /画面|主体|事件|描述|文案|台词/.test(t)).length
@@ -6727,6 +6727,11 @@ function renderPrompt() {
   renderPlaceholderWarn(cn);
 
   const meta = document.getElementById('metaBar');
+  /* 「글로 시작」 스킬 글이 떠 있으면 메이커 축(작업·운경·감정…)은 그 글과 상관없다 — 길이 · 비율만 */
+  if (chatWritten && chatWritten.text) {
+    meta.innerHTML = `<span>글: <b>${(() => { try { return toolSpec(chatWritten.tool).name; } catch (error) { return chatWritten.tool; } })()} — 「💬 글로 시작」 대화로 쓴 글</b></span><span>길이: <b>${currentDurationPlan().seconds || '자동'}초</b></span><span>화면 비율: <b>${(document.getElementById('p_ratio') || {}).value || ''}</b></span><span class="warn-line">※ 길이 · 비율은 프롬프트 밖 설정 — 영상 만들기 창에서 함께 보낸다</span>`;
+    return;
+  }
   meta.innerHTML = `
     <span>작업: <b>${sel('task')[0] || 't2v'}</b></span>
     <span>길이: <b>${sel('duration')[0] || '20s'}</b></span>
@@ -8484,7 +8489,7 @@ try {
     TIME: /\b(daytime|morning|dawn|noon|midday|afternoon|evening|dusk|twilight|night|midnight|sunrise|sunset|moonlight)\b/i,
     GENDER_MARK: /\s*[（(]\s*(female|male|woman|man|girl|boy|女|男|여|남|여자|남자|여성|남성)\s*[)）]\s*$/i,
     overlap: (a, b) => { const x = words(a), y = new Set(words(b)); return x.length ? x.filter(w => y.has(w)).length / x.length : 0; },
-    isEnglish: text => /^Overview:/m.test(String(text || ''))
+    isEnglish: text => /^Overview:/m.test(String(text || '')) || !!(window.SeedanceSkillText && window.SeedanceSkillText(text))   // 「글로 시작」 공식 스킬 글도 영어
   });
 } catch (error) { console.warn('[Happy Wan 영어 재료] 준비하지 못했어요 — 중국어로 씁니다:', error && error.name); }
 })();
@@ -10512,7 +10517,7 @@ let chatFailedText = null; // 보내지 못한 메시지 (다시 보내기 버�
 const CHAT_ACTION_COPY = '📋 프롬프트 복사';
 const CHAT_ACTION_KO = '🇰🇷 한글로 보기';
 const CHAT_ACTION_MAKE = '🎞 바로 영상 만들기';
-const CHAT_ACTION_HW = '🎬 Happy Wan으로 바꾸기';   // 「글로 시작」 마무리는 Happy Wan 으로만 (2026-12-22 사용자 결정)
+const CHAT_ACTION_REDO = /^🎬 (.+)로 다시 쓰기$/;   // 마무리한 뒤 도구를 바꾸면 그 도구로 다시 쓰기 (2026-12-22 사용자 결정 — 어느 도구든)
 // 「🎞 만든 영상」 탭이 참조 사진으로 쓰도록 대화에 넣은 사진을 순서대로 내보낸다 (图1, 图2 …)
 window.SeedanceChatPhotos = () => chatMessages.filter(message => message.role === 'user').flatMap(message => message.images || []);
 /* 영상 탭이 읽는 편 목록 — 탭끼리는 이 창구와 이벤트로만 이야기한다. 지금 메이커에 떠 있는 편은 메이커의 프롬프트(손으로 고친 것까지)를 쓴다 */
@@ -10533,7 +10538,7 @@ window.SeedanceVideoPlan = () => {
       songFrom: part.song ? part.song.from : null,
       prompt: live(part) ? lastPromptCn : part.prompt,   // 떠 있는 편은 손으로 고친 것까지
       tool: live(part) && typeof lastPromptTool === 'string' ? lastPromptTool : String(part.tool || ''),   // 어느 도구 형식의 글인가 ('' = 표시 없는 예전 편)
-      ...(part.skill ? { skill: true } : {})   // 공식 프롬프트 스킬로 쓴 영어 글 — 편 잇기 줄 · 참고 영상 번호를 그 꼴로
+      ...(part.skill ? { skill: true, lang: part.lang || 'en' } : {})   // 「글로 시작」으로 쓴 글 (lang: en = Happy Wan · Muse, zh = Seedance · MAGI-2) — 편 잇기 줄 · 참고 소리 번호를 그 꼴로
     }))
   };
 };
@@ -10563,7 +10568,7 @@ window.addEventListener('seedance:rewrite-parts', event => {
   if (!tool || !chatParts || !chatParts.length || typeof setMakerTool !== 'function') return;
   /* 「글로 시작」에서 스킬로 쓴 편은 메이커 칸으로 다시 그릴 수 없다 — 도구를 바꿔 대화에서 다시 마무리한다 */
   if (chatParts.some(part => part.skill)) {
-    showToast('대화로 쓴 편이에요 — 위에서 영상 도구를 바꾼 뒤 「🎬 마무리」를 다시 누르면 그 도구에 맞춰 다시 써요', true);
+    showToast(`대화로 쓴 편이에요 — 메이커 칸으로는 다시 그릴 수 없어요. 대화의 「🎬 ${toolSpec(tool).name}로 다시 쓰기」나 「🎬 마무리」로 ${toolSpec(tool).name} 글을 새로 써요`, true);
     window.dispatchEvent(new CustomEvent('seedance:parts-rewritten', { detail: { tool, count: 0, blocked: true } }));
     return;
   }
@@ -10609,10 +10614,9 @@ function showChatPart(n) {
   if (part && part.skill) {
     markChatPartShown(n);
     setMakerSongPart(null);
-    setMakerDurationSeconds(part.seconds, Math.max(GEN_MAX, part.seconds));
+    setMakerDurationSeconds(part.seconds, Math.max(GEN_MAX, part.seconds), (() => { try { return toolSpec(part.tool).min || DURATION_MIN; } catch (error) { return DURATION_MIN; } })());
     if (part.ratio) setMakerRatio(part.ratio);
     setMakerPartInfo(chatParts.length > 1 ? { part: n, parts: chatParts.length } : null);
-    chatScreenMark();
     saveChatSession();
     return true;
   }
@@ -10707,19 +10711,19 @@ function renderChatSuggestions() {
   const box = document.getElementById('aiChatSuggest');
   box.textContent = '';
   const last = chatMessages.length ? chatMessages[chatMessages.length - 1] : null;
-  const items = last && last.role === 'assistant' && last.suggestions ? last.suggestions : [];
+  const items = last && (last.role === 'assistant' || last.role === 'note') && last.suggestions ? last.suggestions : [];   // 안내 줄(note)의 단추도 — 도구를 바꾼 뒤 「다시 쓰기」
   items.forEach(text => {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'ai-chip';
     chip.textContent = text;
     chip.disabled = AITabs.isBusy();
-    if (text === CHAT_ACTION_COPY || text === CHAT_ACTION_KO || text === CHAT_ACTION_MAKE || text === CHAT_ACTION_HW || CHAT_PART_CHIP.test(text)) chip.classList.add('action');
+    if (text === CHAT_ACTION_COPY || text === CHAT_ACTION_KO || text === CHAT_ACTION_MAKE || CHAT_ACTION_REDO.test(text) || CHAT_PART_CHIP.test(text)) chip.classList.add('action');
     if (text === CHAT_ACTION_MAKE) chip.classList.add('make');
     chip.addEventListener('click', () => {
       if (text === CHAT_FORCE_FINALIZE) return finalizeChatPlan(true);
       if (text === CHAT_ACTION_MAKE) { window.dispatchEvent(new CustomEvent('seedance:make-video')); return; }
-      if (text === CHAT_ACTION_HW) { setMakerTool('happy_wan', { source: 'picker' }); setAIStatus('default', '영상 도구를 Happy Wan으로 바꿨어요. 「🎬 마무리」를 눌러 주세요.'); showToast('🎬 영상 도구를 Happy Wan으로 바꿨어요'); return; }
+      if (CHAT_ACTION_REDO.test(text)) return finalizeChatPlan(true);   // 지금 고른 도구로 이 대화를 다시 쓴다 (AI 요금 — 눌러야만)
       if (text === CHAT_ACTION_COPY) { const b = document.getElementById('copyBtn'); if (b) b.click(); return; }
       if (text === CHAT_ACTION_KO) { const b = document.getElementById('langToggleBtn'); if (b) b.click(); return; }
       const partChip = CHAT_PART_CHIP.exec(text);
@@ -10755,7 +10759,7 @@ function renderChatSaid(card) {
   const parts = chatIsMV() && chatPlan && chatPlan.total ? `${chatPlan.total}초 — ${planVideoParts(chatPlan).map(part => `${part.n}편 ${part.seconds}초`).join(' + ')}` : '';
   about.textContent = chatIsMV()
     ? `마무리하면 이 말 그대로 편마다 프롬프트를 써요. 말하지 않은 것은 어울리게 채워요.${parts ? ` (노래에 맞춘 편 나눔: ${parts})` : ''}`
-    : `마무리하면 이 말 그대로 프롬프트를 써요. 말하지 않은 것은 어울리게 채워요.${settings.seconds || settings.ratio ? ` (지금 ${[settings.seconds ? `${settings.seconds}초` : '', settings.ratio && settings.ratio !== 'adaptive' ? settings.ratio : ''].filter(Boolean).join(' · ')})` : ''}`;
+    : `마무리하면 이 말 그대로 ${settings.tool || '고른 도구'} 프롬프트를 써요. 말하지 않은 것은 어울리게 채워요. ${chatPickText() ? `(화면에서 고르신 ${chatPickText()} 그대로)` : '(길이 · 비율은 이야기에 맞춰 정해요 — 화면에서 고르면 그대로 따라요)'}`;
   card.appendChild(about);
   const list = document.createElement('div');
   list.className = 'ai-plan-cuts';
@@ -10992,8 +10996,8 @@ function saveChatSession() {
     if (chatIsMV() && !chatPlan && !chatMessages.some(message => message.role === 'user')) return;
     const data = {
       v: 1, at: Date.now(), finalized: chatFinalized, convo: chatConvoId,
-      messages: chatMessages.map(message => ({ role: message.role, text: message.text || '', applied: message.applied || '', suggestions: message.suggestions || [], images: message.images || [], ...(message.pics && !(message.images || []).length ? { pics: message.pics } : {}), ...(message.media && message.media.length ? { media: message.media } : {}), ...(message.links && message.links.length ? { links: chatCleanLinks(message.links) } : {}) })),
-      plan: chatPlan, overrides: Array.from(chatDefaultOverrides), ...(chatIsMV() ? {} : { cardMode: chatCardLock }),
+      messages: chatMessages.map(message => ({ role: message.role, text: message.text || '', applied: message.applied || '', suggestions: message.suggestions || [], images: message.images || [], ...(message.done ? { done: true } : {}), ...(message.pics && !(message.images || []).length ? { pics: message.pics } : {}), ...(message.media && message.media.length ? { media: message.media } : {}), ...(message.links && message.links.length ? { links: chatCleanLinks(message.links) } : {}) })),
+      plan: chatPlan, overrides: Array.from(chatDefaultOverrides), ...(chatIsMV() ? {} : { cardMode: chatCardLock, pick: chatPick }),
       song: chatSong, parts: chatParts, shownPart: chatShowsPart() ? chatShownPart : 0, review: chatMvReview,
       maker: captureChatMaker()
     };
@@ -11033,6 +11037,7 @@ function restoreChatSession(options) {
     const restored = { role: message.role, text: String(message.text || ''), images: Array.isArray(message.images) ? message.images.filter(src => /^data:image\//.test(src)) : [] };
     if (!restored.images.length && Array.isArray(message.pics) && message.pics.length) restored.pics = message.pics.map(String);
     if (message.applied) restored.applied = String(message.applied);
+    if (message.done === true) restored.done = true;
     const media = chatCleanMedia(message.media);
     if (media.length) restored.media = media;
     const links = chatCleanLinks(message.links);
@@ -11043,6 +11048,7 @@ function restoreChatSession(options) {
   /* 노래 먼저 (기획 카드의 편 경계가 노래의 가사 시간을 본다) */
   chatSong = data.song && typeof data.song === 'object' ? { title: String(data.song.title || '노래'), lyrics: String(data.song.lyrics || ''), style: String(data.song.style || ''), seconds: Number(data.song.seconds) || 0, ...(data.song.instrumental === true ? { instrumental: true } : {}), ...(data.song.concept ? { concept: String(data.song.concept).slice(0, 300) } : {}), ...(mvCleanTimes(data.song.times) ? { times: mvCleanTimes(data.song.times), ...(data.song.timesFrom === 'user' ? { timesFrom: 'user' } : {}) } : {}), ...(['sing', 'none'].includes(data.song.lipSync) ? { lipSync: data.song.lipSync } : {}) } : null;
   /* 「글로 시작」의 길: 저장한 값, 없으면(이 결정 전에 저장한 대화) 노래가 붙어 있었는지로 */
+  if (!chatIsMV() && data.pick && typeof data.pick === 'object') chatPick = { seconds: Math.max(0, Math.round(Number(data.pick.seconds) || 0)), ratio: CHAT_SKILL_RATIOS.includes(data.pick.ratio) ? data.pick.ratio : '' };
   if (!chatIsMV()) chatCardLock = typeof data.cardMode === 'boolean' ? data.cardMode : chatMessages.some(message => message.role === 'user') ? !!chatSong : null;
   /* 스킬 길의 「글로 시작」에는 기획 카드가 없다 — 예전 저장본의 카드는 버린다 (다시 저장 · 기록되지 않게) */
   if (data.plan && chatCardMode()) { try { chatPlan = normalizePlanCard(data.plan, null); } catch (error) { chatPlan = null; } }
@@ -11488,6 +11494,8 @@ async function sendChatMessage(presetText) {
     const resNote = chatResolutionNote(text);
     if (resNote && !chatMessages.some(message => message.role === 'note' && message.text === resNote)) chatMessages.push({ role: 'note', images: [], text: resNote });
     if (planLost) chatMessages.push({ role: 'note', images: [], text: CHAT_PLAN_LOST_NOTE });
+    const fitNote = card && !chatIsMV() && JSON.stringify(chatPlan) !== planBefore ? chatPlanSpeechNote(chatPlan) : '';   // 노래를 붙인 대화: 대사 어림 (AI 대화에는 넘기지 않는 안내 줄)
+    if (fitNote) chatMessages.push({ role: 'note', images: [], text: fitNote });
     chatMessages.push(assistantMessage);
     let previewed = false;
     const before = makerDigest();
@@ -11743,24 +11751,65 @@ async function chatLoadSkill() {
   return text;
 }
 /* 메이커가 만들 때 붙이는 재료 — 대화 사진(차례대로) · 참고 영상 칸 · 참고 소리 칸. 이 밖의 @ 는 없다 */
-function chatSkillAssets() {
-  const rows = [];
+/* 「💬 글로 시작」 마무리는 영상 도구마다 따로 쓴다 (2026-12-22 사용자 결정: 어느 도구든 카드 없이 — 대화 전체 + 그 도구의 공식 쓰는 법).
+   Happy Wan = 공식 프롬프트 스킬(SKILL.en.md) + 일곱 역할 다듬기. 그 밖의 도구 = 그 도구의 공식 쓰는 법(TOOL_RULES 조각 + 아래 frame) 으로 한 번 쓰고 코드로 본다.
+   도구끼리 독립: 한 도구의 쓰기 조각이 없거나 고장 나면 그 도구만 한국어로 알리고 멈춘다 (다른 도구 형식으로 몰래 대신 쓰지 않는다).
+   lang: 글의 언어 (en · zh) · refs: 참조 표기 · chars: 공식 글자 한도 (모르면 없음) · min: 한 번에 만드는 최소 초 */
+const CHAT_REF_EN = { Image: n => `@Image${n}`, Video: n => `@Video${n}`, Audio: n => `@Audio${n}`, re: /@(Image|Video|Audio)\s?(\d+)/g };
+const CHAT_REF_ZH = { Image: n => `图${n}`, Video: n => `视频${n}`, Audio: n => `音频${n}`, re: /(图|视频|音频)\s?(\d+)/g, kind: { 图: 'Image', 视频: 'Video', 音频: 'Audio' } };   // LLM_RULES.md §3-1 (Seedance 2.5 공식 2607688 · 2607689)
+const CHAT_ZH_FRAME = name => [
+  `Write one ready-to-use ${name} video prompt in Simplified Chinese natural sentences, following the official Seedance 2.5 writing rules (volcengine docs 2607688 · 2607689 · 2222480 as kept in the maker's LLM_RULES.md §0 · §2 · §3 · §11; MAGI-2 uses the same rules — §15):`,
+  '- Order: subject + action/event + setting + visual style + camera + sound (2607688). Open with one sentence that says what the video is.',
+  '- Sound marks: music in （）, sound effects in <>, dialogue in {}; a line not in Chinese names its language first, e.g. 台词语言：韩语，自然的首尔口音，他说：{안녕하세요}. Korean appears only inside {} dialogue; every other word is Chinese.',
+  '- Show emotion with the body and face (呼吸变急促，目光闪躲), not with adjectives.',
+  '- Reference assets are called by number in upload order, one count per type: 图1, 视频1, 音频1 — bind each to what it defines in words (图1：定义主角的外貌与服装).',
+  '- Parameters (aspect ratio, length, resolution) are not written in the prompt; they go in the Settings line.',
+  '- Keep negatives few and short, one line near the end (不要字幕); finish on a positive line about the scene, sound or mood.'
+].join('\n');
+const CHAT_WRITERS = Object.freeze({
+  happy_wan: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: 25000, min: CHAT_SKILL_MIN, skill: true,
+    say: '- Write the prompt in English; every spoken line stays in its original language, letter for letter as the user gave it, as Name (language) [delivery]: "line"; delivery directions inside the brackets only.' }),
+  /* Muse Video 2: Meta 공식 가이드 · Higgsfield 안내 (TOOL_RULES.muse_video_2_0 이 줄마다 근거를 적어 둔다) — 늘 영어, 32,000자 */
+  muse_video_2_0: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: 32000, min: DURATION_MIN, rules: 'muse_video_2_0',
+    frame: 'Write one ready-to-use Muse Video 2 prompt in English, following the official Meta Muse Video 2 guide and the Higgsfield notes summarised below: describe only what is seen and heard, concretely rather than long, keep the user\'s own wording, actions as a chain of verbs in order, emotion shown through the body, the camera as a place and a person, light and focus as they look, no quality buzzwords (cinematic, 8K, film grain, 50mm).',
+    say: '- Every spoken line stays in its original language, letter for letter as the user gave it, as Name says in <language>, <how>: "line". Sounds as "Sound: …". A voice-over keeps the on-screen mouth closed.' }),
+  /* Seedance 2.5 · MAGI-2: 중국어 그대로 (2026-12-15 사용자 결정 — MAGI-2 도 영어로 바꾸지 않는다) */
+  seedance_2_5: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, min: DURATION_MIN, rules: 'seedance_2_5', frame: CHAT_ZH_FRAME('Seedance 2.5'),
+    say: '- Every spoken line stays in its original language, letter for letter as the user gave it, inside {}.' }),
+  magi_2: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, min: DURATION_MIN, rules: 'magi_2', frame: CHAT_ZH_FRAME('MAGI-2'),
+    say: '- Every spoken line stays in its original language, letter for letter as the user gave it, inside {}.' })
+});
+const chatWriterOf = tool => CHAT_WRITERS[tool] || null;
+/* 그 도구의 공식 쓰는 법 — frame + 메이커가 공식 가이드에서 옮긴 도구 규칙(TOOL_RULES, 기획 카드용으로 쓴 글이라 칸 이름은 건너뛰라고 말한다) */
+function chatToolGuide(tool) {
+  const writer = chatWriterOf(tool.id);
+  let rules = '';
+  try { rules = TOOL_RULES[writer.rules] ? chatRuleText(TOOL_RULES[writer.rules], tool.id) : ''; } catch (error) { rules = ''; }
+  return [writer.frame, rules ? `The maker's notes from this tool's official guide (written in Korean for the maker's old planning card — apply their writing advice to the prompt itself and ignore card field names such as plan, cuts or delivery):\n${rules}` : ''].filter(Boolean).join('\n\n');
+}
+function chatSkillAssets(tool) {
+  const ref = (chatWriterOf(tool && tool.id) || CHAT_WRITERS.happy_wan).refs, rows = [];
   let images = 0, videos = [], audios = 0;
-  chatMessages.forEach(message => { if (message.role === 'user') (message.images || []).forEach(() => { images += 1; rows.push(`@Image${images} = photo ${images} of the conversation (사진${images})`); }); });
+  chatMessages.forEach(message => { if (message.role === 'user') (message.images || []).forEach(() => { images += 1; rows.push(`${ref.Image(images)} = photo ${images} of the conversation (사진${images})`); }); });
   try { videos = window.SeedanceRefVideos ? window.SeedanceRefVideos.list() : []; } catch (error) { videos = []; }
-  videos.forEach((video, i) => rows.push(`@Video${i + 1} = the user's reference video "${video.name}"`));
+  videos.forEach((video, i) => rows.push(`${ref.Video(i + 1)} = the user's reference video "${video.name}"`));
   try { audios = window.SeedanceRefAudios ? window.SeedanceRefAudios.chat.count() : 0; } catch (error) { audios = 0; }
-  for (let i = 1; i <= audios; i++) rows.push(`@Audio${i} = the user's reference sound ${i}`);
-  return { images, videos: videos.length, audios, rows };
+  /* 붙인 노래는 만들 때 첫 소리로 간다 — 사용자 참고 소리는 그 다음 번호 */
+  const song = chatSong ? 1 : 0;
+  if (song) rows.push(`${ref.Audio(1)} = the song "${chatSong.title}" attached in the video window (the film's music; the maker attaches it)`);
+  for (let i = 1; i <= audios; i++) rows.push(`${ref.Audio(i + song)} = the user's reference sound ${i}`);
+  return { images, videos: videos.length, audios: audios + song, rows, ref };
 }
 function chatSkillAdditions(tool, assets) {
+  const writer = chatWriterOf(tool.id) || CHAT_WRITERS.happy_wan;
+  const r = assets.ref || writer.refs;
   return [
     '=== MAKER ADDITIONS (the owner\'s decisions; they win over the skill where they differ) ===',
     '- Leave camera work, shot division, cuts and timing to the video model. Write no seconds, time ranges or shot numbers, not even for a moment the user timed: tell such a moment at its place in the order of events. Write no camera moves, shot sizes or angles unless the user asked for them in their own words; keep such a camera wish.',
-    '- Write the prompt in English; every spoken line stays in its original language, letter for letter as the user gave it, as Name (language) [delivery]: "line"; delivery directions inside the brackets only.',
+    writer.say,
     '- With nothing said about people, they are Korean.',
-    `- Output format, nothing else: for each part a line "=== Part N ===", then "Settings: <seconds>s, <aspect ratio>" (the aspect ratio is one of ${CHAT_SKILL_RATIOS.join(', ')}), then the prompt. One generation is ${CHAT_SKILL_MIN}–${tool.max} seconds (${tool.name}); if the film is longer, split it into parts of at most ${tool.max} seconds; each later part continues exactly where the previous ended.`,
-    `- Reference assets: the maker attaches the user's photos/videos/audio in this order: ${assets.rows.length ? assets.rows.join('; ') : 'none'} — use @Image1… / @Video1… / @Audio1… for them; do not invent others.`
+    `- Output format, nothing else: for each part a line "=== Part N ===", then "Settings: <seconds>s, <aspect ratio>" (the aspect ratio is one of ${CHAT_SKILL_RATIOS.join(', ')}), then the prompt. One generation is ${writer.min}–${tool.max} seconds (${tool.name});${writer.chars ? ` a prompt is at most ${writer.chars.toLocaleString('en-US')} characters;` : ''} if the film is longer, split it into parts of at most ${tool.max} seconds; each later part continues exactly where the previous ended.`,
+    `- Reference assets: the maker attaches the user's photos/videos/audio in this order: ${assets.rows.length ? assets.rows.join('; ') : 'none'} — use ${r.Image(1)}… / ${r.Video(1)}… / ${r.Audio(1)}… for them; do not invent others.`
   ].join('\n');
 }
 /* 사용자 메시지 = 대화 전체 (차례대로, 사용자와 도우미의 말 · 첨부 영상·음악 글 · 링크 덩어리) */
@@ -11769,6 +11818,7 @@ function chatSkillTalk() {
   const rows = [];
   chatMessages.forEach(message => {
     if (message.role !== 'user' && message.role !== 'assistant') return;
+    if (message.done) return;   // 마무리 요약은 대화가 아니다 (다시 마무리할 때 AI 에게 넘기지 않는다)
     let text = message.role === 'assistant' ? chatTalkText(message) : (message.text || '');
     const firstPhoto = imageNumber + 1;
     if (message.images && message.images.length) {
@@ -11781,21 +11831,36 @@ function chatSkillTalk() {
   });
   return rows.join('\n\n');
 }
-/* 사용자가 화면에서 바꾼 길이·비율 — 마지막으로 맞춘 때(새 대화 · 마무리 · 편 띄우기)와 다를 때만 넘긴다 */
-let chatScreenBase = null;
-const chatScreenNow = () => ({ seconds: currentDurationPlan().seconds || 0, ratio: (document.getElementById('p_ratio') || {}).value || '' });
-function chatScreenMark() { try { chatScreenBase = chatScreenNow(); } catch (error) { chatScreenBase = null; } }
+/* 사용자가 화면에서 손으로 고른 길이 · 비율 — 대화를 열기 전이든 대화 중이든 (마무리 · 편 띄우기가 맞춘 값은 아니다).
+   마무리에 넘기고, AI 가 다르게 쓰면 한 번 다시 묻는다. 비율은 고른 것으로 맞추고, 길이가 그래도 다르면 ⚠ 로 알린다 (몰래 덮지 않는다) */
+let chatPick = { seconds: 0, ratio: '' };
+function chatPickDuration() { try { chatPick.seconds = currentDurationPlan().seconds || 0; saveChatSession(); } catch (error) { /* 무시 */ } }
+document.addEventListener('click', event => {
+  const target = event.target;
+  if (!target || !target.closest || !target.closest('[data-axis="duration"]') || target.closest('.axis-head') || target.closest('.dur-extra')) return;
+  chatPickDuration();   // 길이 단추 (toggleOpt 가 먼저 돈 뒤)
+});
+document.addEventListener('change', event => {
+  const target = event.target;
+  if (!target) return;
+  if (target.id === 'durCustomInput') chatPickDuration();
+  if (target.id === 'p_ratio') { chatPick.ratio = target.value === 'adaptive' ? '' : target.value; try { saveChatSession(); } catch (error) { /* 무시 */ } }
+});
+/* 새 대화: 메이커를 비워 화면이 바뀌었으면 그 값은 더는 고른 것이 아니다 */
+function chatPickDropStale() {
+  try {
+    if (chatPick.seconds && currentDurationPlan().seconds !== chatPick.seconds) chatPick.seconds = 0;
+    if (chatPick.ratio && (document.getElementById('p_ratio') || {}).value !== chatPick.ratio) chatPick.ratio = '';
+  } catch (error) { chatPick = { seconds: 0, ratio: '' }; }
+}
+function chatPickText() { return [chatPick.seconds ? `${chatPick.seconds}초` : '', chatPick.ratio].filter(Boolean).join(' · '); }
 function chatScreenChanged() {
-  if (!chatScreenBase) return '';
-  const now = chatScreenNow(), out = [];
-  if (now.seconds && now.seconds !== chatScreenBase.seconds) out.push(`length ${now.seconds} seconds`);
-  if (now.ratio && now.ratio !== 'adaptive' && now.ratio !== chatScreenBase.ratio) out.push(`aspect ratio ${now.ratio}`);
-  return out.join(', ');
+  return [chatPick.seconds ? `length ${chatPick.seconds} seconds (the whole film)` : '', chatPick.ratio ? `aspect ratio ${chatPick.ratio}` : ''].filter(Boolean).join(', ');
 }
 function chatSkillRequest(tool) {
-  const lines = ['CONVERSATION (the user and the maker\'s planning assistant, in order — the user\'s words decide):', chatSkillTalk(), '', `VIDEO TOOL: ${tool.name} (one generation ${CHAT_SKILL_MIN}–${tool.max} seconds)`];
+  const lines = ['CONVERSATION (the user and the maker\'s planning assistant, in order — the user\'s words decide):', chatSkillTalk(), '', `VIDEO TOOL: ${tool.name} (one generation ${(chatWriterOf(tool.id) || CHAT_WRITERS.happy_wan).min}–${tool.max} seconds)`];
   const screen = chatScreenChanged();
-  if (screen) lines.push(`USER'S SCREEN SETTINGS (the user set these in the maker): ${screen}`);
+  if (screen) lines.push(`USER'S SCREEN SETTINGS (the user chose these in the maker; keep them): ${screen}`);
   /* 영상 창의 「＋ 노래 파일」로 붙인 노래 — 만들 때 그 노래가 영상의 음악으로 붙는다 */
   if (chatSong) lines.push(`SONG: the user attached the song "${chatSong.title}"${chatSong.seconds ? ` (${chatSong.seconds} seconds)` : ''} in the video window; the maker adds it as the film's music when the video is made.${chatSong.lyrics ? `\nLyrics:\n${chatSong.lyrics}` : ''}`);
   const note = loadMyDefaults().note;
@@ -11906,14 +11971,24 @@ const CHAT_SKILL_TIMED = [
   /\b\d{1,2}:\d\d\s?(?:–|-|to)\s?\d{1,2}:\d\d\b/,
   /\b(?:at|around|about|by|until|till|from|after|before|near)\s+(?:the\s+)?\d{1,2}:\d\d\b/i,
   /\b(?:at|around|about|by|until|till|from|after|before|near|(?:in|during|for) the (?:first|last|final))\s+(?:the\s+)?\d+(?:\.\d+)?(?:-|\s)?sec(?:ond)?s?\b/i,
-  /\b\d+(?:\.\d+)?(?:-|\s)?second mark\b/i
+  /\b\d+(?:\.\d+)?(?:-|\s)?second mark\b/i,
+  /镜头\s*\d+/, /\d+(?:\.\d+)?\s*(?:-|–|~|～|至|到)\s*\d+(?:\.\d+)?\s*秒/, /第\s*\d+(?:\.\d+)?\s*秒/, /\d+(?:\.\d+)?\s*秒(?:时|处|的时候)/, /[（(]\s*\d+:\d\d/   // 중국어 글 (Seedance 2.5 · MAGI-2)
 ];
 const chatTimed = text => CHAT_SKILL_TIMED.some(pattern => pattern.test(text))
   || Array.from(String(text || '').matchAll(/\b(\d{1,3})(s?)\s?(?:–|-)\s?(\d{1,3})s\b/g)).some(m => !(m[2] && /0$/.test(m[1]) && /0$/.test(m[3])));   // 80s–90s 는 연대
 /* 대사만 어림한 시간 — 한글 1초 4자(메이커의 실제 시험 기준, 한국어 공식 기준은 없음) · 영어 1초 5단어(공식 기준) + 줄마다 숨·반응 1초.
    편 길이의 4분의 3을 넘으면 한 줄 알린다 (막지 않고 AI 에게 되돌려 보내지도 않는다) */
+/* 카드로 쓰는 대화(노래를 붙인 대화)의 기획 카드 대사 어림 — 위와 같은 기준 (대화 뒤 안내 줄로) */
+function chatPlanSpeechNote(plan) {
+  if (!plan || !Array.isArray(plan.cuts)) return '';
+  const seconds = Number(plan.total || (plan.duration ? durationKeySeconds(plan.duration) : 0) || 0);
+  const lines = plan.cuts.map(cut => String(cut.dialog || '').replace(/^[^:：\n]{1,20}[:：]\s*/, '').trim()).filter(line => line && !/^(없음|없다|none)\.?$/i.test(line));
+  return chatSpeechNote(lines.map(line => `{${line}}`).join('\n'), seconds);
+}
 function chatSpeechNote(prompt, seconds) {
-  const lines = Array.from(String(prompt || '').matchAll(/\)\s*(?:\[[^\]\n]*\])?\s*[:：]\s*["“]([^"”\n]+)["”]/g), m => m[1].trim()).filter(Boolean);
+  const text = String(prompt || '');
+  const lines = [/\)\s*(?:\[[^\]\n]*\])?\s*[:：]\s*["“]([^"”\n]+)["”]/g, /\bsays\b[^"“\n]{0,80}[:：]\s*["“]([^"”\n]+)["”]/g, /[{｛]([^{}｛｝\n]+)[}｝]/g]   // Happy Wan · Muse · Seedance/MAGI-2 의 대사 꼴
+    .flatMap(re => Array.from(text.matchAll(re), m => m[1].trim())).filter(Boolean);
   if (!seconds || !lines.length) return '';
   const chars = lines.reduce((sum, line) => sum + (line.match(/[가-힣]/g) || []).length, 0);
   const words = lines.reduce((sum, line) => sum + (line.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || []).length, 0);
@@ -11925,20 +12000,26 @@ function chatSpeechNote(prompt, seconds) {
    ctx: { tool, assets, quotes }, want: { count } 이 편 수 (다듬기는 1) · { keep } 이 편이 지켜야 할 대사 */
 function chatSkillProblems(parts, ctx, want) {
   const format = [], content = [];
-  const add = (list, en, ko) => list.push({ en, ko });
+  const add = (list, en, ko, kind) => list.push({ en, ko, ...(kind ? { kind } : {}) });
   if (!parts.length) add(format, 'The answer does not follow the output format: a line "=== Part N ===", then "Settings: <seconds>s, <aspect ratio>", then the prompt.', '답이 정해진 형식(편 머리 · Settings 줄)을 따르지 않았어요');
   if (want.count && parts.length && parts.length !== want.count) add(format, `Answer with exactly ${want.count} part${want.count > 1 ? 's' : ''} (this part only).`, `한 편만 답해야 하는데 ${parts.length}편이 왔어요`);
   parts.forEach((part, i) => {
     const label = parts.length > 1 ? `Part ${part.n || i + 1}: ` : '', kl = parts.length > 1 ? `${part.n || i + 1}편: ` : '';
     if (!part.settings || !part.seconds) add(format, `${label}the line "Settings: <seconds>s, <aspect ratio>" is missing or unreadable.`, `${kl}Settings 줄(길이 · 화면 비율)을 읽지 못했어요`);
-    else if (!Number.isInteger(part.seconds) || part.seconds < CHAT_SKILL_MIN || part.seconds > ctx.tool.max) add(format, `${label}one generation must be a whole number of seconds from ${CHAT_SKILL_MIN} to ${ctx.tool.max} (${ctx.tool.name}); it says ${part.seconds}s.${part.seconds > ctx.tool.max ? ` Split the film into parts of at most ${ctx.tool.max} seconds.` : ''}`, `${kl}한 편 길이 ${part.seconds}초 — ${ctx.tool.name}는 ${CHAT_SKILL_MIN}~${ctx.tool.max}초예요`);
+    else if (!Number.isInteger(part.seconds) || part.seconds < ctx.min || part.seconds > ctx.tool.max) add(format, `${label}one generation must be a whole number of seconds from ${ctx.min} to ${ctx.tool.max} (${ctx.tool.name}); it says ${part.seconds}s.${part.seconds > ctx.tool.max ? ` Split the film into parts of at most ${ctx.tool.max} seconds.` : ''}`, `${kl}한 편 길이 ${part.seconds}초 — ${ctx.tool.name}는 ${ctx.min}~${ctx.tool.max}초예요`);
     if (part.settings && !CHAT_SKILL_RATIOS.includes(part.ratio)) add(format, `${label}the aspect ratio must be one of ${CHAT_SKILL_RATIOS.join(', ')}; it says "${part.ratio || 'nothing'}".`, `${kl}화면 비율 「${part.ratio || '없음'}」은 쓸 수 없어요`);
     if (!part.prompt) add(format, `${label}the prompt is empty.`, `${kl}글이 비었어요`);
+    if (ctx.chars && part.prompt.length > ctx.chars) add(content, `${label}the prompt is ${part.prompt.length} characters; ${ctx.tool.name} takes at most ${ctx.chars} (the rest is cut off). Shorten it without losing the story or any of the user's lines.`, `${kl}글이 ${part.prompt.length.toLocaleString('ko-KR')}자예요 — ${ctx.tool.name}는 ${ctx.chars.toLocaleString('ko-KR')}자까지라 뒤가 잘려요`);
+    if (ctx.pick && ctx.pick.ratio && part.settings && part.ratio !== ctx.pick.ratio) add(content, `${label}the user chose the aspect ratio ${ctx.pick.ratio} in the maker; use it.`, `${kl}화면 비율`, 'ratio');
+    if (want.seconds && part.seconds && part.seconds !== want.seconds) add(content, `${label}keep this part at ${want.seconds} seconds, as in the draft (the user chose the length).`, `${kl}길이가 초안의 ${want.seconds}초에서 ${part.seconds}초로 바뀌었어요 (화면에서 고르신 길이)`);
     if (chatTimed(part.prompt)) add(content, `${label}take out shot numbers and times in seconds, also the times the user gave: tell each such moment at its place in the order of events instead. Camera, cuts and timing are left to the video model.`, `${kl}샷 번호 · 초가 들어갔어요 (하신 시점도 초로 쓰지 않고 이야기의 차례로 써요)`);
-    const limit = { Image: ctx.assets.images, Video: ctx.assets.videos, Audio: ctx.assets.audios };
-    const extra = Array.from(new Set(Array.from(part.prompt.matchAll(/@(Image|Video|Audio)\s?(\d+)/g)).filter(m => Number(m[2]) > limit[m[1]]).map(m => `@${m[1]}${m[2]}`)));
+    const limit = { Image: ctx.assets.images, Video: ctx.assets.videos, Audio: ctx.assets.audios }, ref = ctx.assets.ref || CHAT_REF_EN;
+    const extra = Array.from(new Set(Array.from(part.prompt.matchAll(ref.re)).filter(m => Number(m[2]) > limit[ref.kind ? ref.kind[m[1]] : m[1]]).map(m => ref[ref.kind ? ref.kind[m[1]] : m[1]](Number(m[2])))));
     if (extra.length) add(content, `${label}${extra.join(', ')} ${extra.length > 1 ? 'are' : 'is'} not attached (attached: ${ctx.assets.rows.length ? ctx.assets.rows.map(row => row.split(' = ')[0]).join(', ') : 'none'}); remove ${extra.length > 1 ? 'them' : 'it'}.`, `${kl}붙이지 않은 재료 ${extra.join(' · ')}를 썼어요`);
   });
+  /* 화면에서 고르신 길이: 영상 전체(초안)의 합이 그 길이인지 */
+  const total = parts.reduce((sum, part) => sum + (Number(part.seconds) || 0), 0);
+  if (!want.count && ctx.pick && ctx.pick.seconds && parts.length && total && total !== ctx.pick.seconds) add(content, `The user chose a length of ${ctx.pick.seconds} seconds for the whole film in the maker; the parts must add up to exactly ${ctx.pick.seconds} seconds (they add up to ${total}).`, `화면에서 고르신 길이 ${ctx.pick.seconds}초와 달리 모두 ${total}초로 썼어요`);
   /* 사용자가 준 대사: 마무리 초안은 영상 전체에서, 다듬기는 초안의 그 편에 있던 줄이 그대로 남았는지 */
   const whole = parts.map(part => part.prompt).join('\n');
   (want.keep || ctx.quotes).forEach(item => {
@@ -11964,39 +12045,72 @@ const chatSkillBlock = part => `=== Part ${part.n} ===\nSettings: ${part.seconds
 /* 쓰고 있는 마무리 — 새 대화 · 로그아웃 · 도구 바꿈이면 요청을 끊는다 (버린 답에 요금이 계속 나가지 않게) */
 let chatSkillStop = null;
 function chatStopSkill() { if (chatSkillStop) { try { chatSkillStop.abort(); } catch (error) { /* 이미 끝남 */ } chatSkillStop = null; } }
-window.addEventListener('seedance:tool-change', () => { if (chatSkillStop) chatStopSkill(); });
+window.addEventListener('seedance:tool-change', event => {
+  if (chatSkillStop) chatStopSkill();
+  /* 마무리한 편이 있는데 다른 도구를 골랐다 — 그 도구로 다시 쓸지 단추로 묻는다 (저절로 쓰지 않는다: AI 요금) */
+  const id = event && event.detail && event.detail.tool;
+  if (!id || chatIsMV() || chatCardMode() || !chatParts || !chatParts.some(part => part.skill) || chatParts.every(part => part.tool === id)) return;
+  let name = id;
+  try { name = toolSpec(id).name; } catch (error) { /* 이름이 없으면 id */ }
+  const last = chatMessages[chatMessages.length - 1];
+  const text = `영상 도구를 ${name}(으)로 바꿨어요. 지금 쓴 프롬프트는 ${(() => { try { return toolSpec(chatParts[0].tool).name; } catch (error) { return '다른 도구'; } })()} 글이에요 — 「🎬 ${name}로 다시 쓰기」를 누르면 이 대화로 ${name} 글을 새로 써요.`;
+  if (last && last.role === 'note' && /^영상 도구를 .+로 바꿨어요\./.test(last.text || '')) chatMessages.pop();   // 여러 번 바꾸면 마지막 것만
+  chatMessages.push({ role: 'note', images: [], text, suggestions: [`🎬 ${name}로 다시 쓰기`] });
+  renderChatLog();
+  saveChatSession();
+});
+/* 성공하면 true — 멈췄거나(새 대화 · 로그아웃 · 도구 바꿈) 실패하면 아니다 (부른 쪽이 「프롬프트를 썼어요」를 띄우지 않게) */
 async function finalizeWithSkill(credentials) {
   const say = text => { chatThinking = `마무리하는 중 — ${text}`; renderChatLog(); setAIStatus('loading', `${text}...`); };
-  let skill;
-  try { skill = await chatLoadSkill(); } catch (error) {
+  const tool = toolSpec(getMakerTool()), writer = chatWriterOf(tool.id);
+  if (!writer) {   // 쓰기 조각이 없는 도구 — 다른 도구 형식으로 대신 쓰지 않는다
+    const error = new Error(`${tool.name}로는 「💬 글로 시작」 마무리를 아직 쓸 수 없어요 — 위에서 다른 영상 도구를 골라 주세요.`);
     chatMessages.push({ role: 'note', images: [], text: `⚠ ${error.message}` });
     throw error;
+  }
+  let skill = '';
+  if (writer.skill) {
+    try { skill = await chatLoadSkill(); } catch (error) {
+      chatMessages.push({ role: 'note', images: [], text: `⚠ ${error.message}` });
+      throw error;
+    }
   }
   chatStopSkill();
   const stop = new AbortController();
   chatSkillStop = stop;
-  const tool = toolSpec(getMakerTool()), assets = chatSkillAssets();
+  const assets = chatSkillAssets(tool);
   /* 기다리는 사이 새 대화 · 로그아웃 · 도구 바꿈이면 그만둔다 (요청도 끊었다) */
   const convo = chatConvoId, alive = () => !stop.signal.aborted && chatConvoId === convo && !chatCardMode() && chatMessages.length > 0 && getMakerTool() === tool.id;
   try {
-    const ctx = { tool, assets, quotes: chatUserQuotes() };
+    const pick = Object.assign({}, chatPick);
+    const ctx = { tool, assets, quotes: chatUserQuotes(), min: writer.min, chars: writer.chars || 0, pick };
     const additions = chatSkillAdditions(tool, assets), request = chatSkillRequest(tool);
-    say('공식 프롬프트 스킬로 초안을 쓰고 있어요');
-    const draft = await chatSkillAsk(credentials, `${skill}\n\n${additions}`, request, parts => chatSkillProblems(parts, ctx, {}), say, stop.signal);
+    const guide = writer.skill ? skill : chatToolGuide(tool);
+    say(writer.skill ? '공식 프롬프트 스킬로 초안을 쓰고 있어요' : `${tool.name} 공식 쓰는 법으로 쓰고 있어요`);
+    const draft = await chatSkillAsk(credentials, `${guide}\n\n${additions}`, request, parts => chatSkillProblems(parts, ctx, {}), say, stop.signal);
     if (!alive()) return chatSkillStopped(convo);
     const finals = [], warns = [];   // warns: { n: 편 번호 (0 = 영상 전체), text }
     let previous = '';
-    for (const [i, part] of draft.parts.entries()) {
+    const keepWarn = problem => problem.kind !== 'ratio';   // 화면 비율은 고르신 것으로 맞춘다 (아래) — ⚠ 로 남기지 않는다
+    if (!writer.skill) {   // Happy Wan 밖의 도구: 한 번 쓰고 코드로 본 글 그대로 (일곱 역할 다듬기는 공식 스킬에 맞춘 것)
+      draft.parts.forEach((part, i) => {
+        const out = Object.assign({}, part, { n: i + 1 });
+        finals.push(out);
+        if (out.cut) warns.push({ n: out.n, text: `글 끝에 붙은 AI 설명을 글에서 뺐어요 — 「${out.cut.replace(/\s+/g, ' ').slice(0, 200)}${out.cut.length > 200 ? '…' : ''}」` });
+      });
+      draft.warn.filter(keepWarn).forEach(problem => { if (!/하신 대사 「/.test(problem.ko)) warns.push({ n: 0, text: problem.ko }); });
+    }
+    for (const [i, part] of (writer.skill ? draft.parts : []).entries()) {
       part.n = i + 1;
       const of = draft.parts.length;
       say(of > 1 ? `${part.n}편 / ${of}편을 일곱 역할의 눈으로 다듬고 있어요` : '일곱 역할의 눈으로 한 번 다듬고 있어요');
       const user = `${request}\n\nTHIS IS PART ${part.n} OF ${of}.${previous ? `\n\nPREVIOUS PART'S FINAL PROMPT:\n${previous}` : ''}\n\nDRAFT PROMPT TO REFINE:\n${chatSkillBlock(part)}`;
       const keep = ctx.quotes.filter(item => chatHasLine(part.prompt, item));
-      const refined = await chatSkillAsk(credentials, `${skill}\n\n${additions}\n\n${CHAT_SKILL_REFINE}`, user, parts => chatSkillProblems(parts, ctx, { count: 1, keep }), say, stop.signal);
+      const refined = await chatSkillAsk(credentials, `${skill}\n\n${additions}\n\n${CHAT_SKILL_REFINE}`, user, parts => chatSkillProblems(parts, ctx, { count: 1, keep, seconds: pick.seconds ? part.seconds : 0 }), say, stop.signal);
       if (!alive()) return chatSkillStopped(convo);
       const out = Object.assign({}, refined.parts[0], { n: part.n });
       finals.push(out);
-      refined.warn.forEach(problem => warns.push({ n: part.n, text: problem.ko }));
+      refined.warn.filter(keepWarn).forEach(problem => warns.push({ n: part.n, text: problem.ko }));
       if (out.cut) warns.push({ n: part.n, text: `글 끝에 붙은 AI 설명을 글에서 뺐어요 — 「${out.cut.replace(/\s+/g, ' ').slice(0, 200)}${out.cut.length > 200 ? '…' : ''}」` });
       previous = out.prompt;
     }
@@ -12009,27 +12123,34 @@ async function finalizeWithSkill(credentials) {
     let start = 0;
     chatParts = finals.map(part => {
       const mine = warns.filter(w => w.n === 0 || w.n === part.n).map(w => (finals.length > 1 && w.n ? `${w.n}편: ${w.text}` : w.text));
-      const made = { n: part.n, start, seconds: part.seconds, ratio: part.ratio, prompt: part.prompt, tool: tool.id, batch, skill: true, warn: mine, fit: chatSpeechNote(part.prompt, part.seconds) };
+      const made = {
+        n: part.n, start, seconds: part.seconds, ratio: pick.ratio || part.ratio, prompt: part.prompt, tool: tool.id, lang: writer.lang, batch, skill: true, warn: mine, fit: chatSpeechNote(part.prompt, part.seconds),
+        /* 붙인 노래: 만들 때 그 편의 구간을 첫 소리(@Audio1 · 音频1)로 보낸다 — 카드 편과 같은 꼴 */
+        ...(chatSong ? { song: { seconds: part.seconds, from: start, to: start + part.seconds, part: part.n, parts: finals.length } } : {})
+      };
       start += part.seconds;
       return made;
     });
     chatShownPart = 0;
     showChatPart(1);
     const canMake = !!(window.SeedanceHF && window.SeedanceHF.connected);
-    const lines = ['🎬 대화로 프롬프트를 썼어요 — 공식 Happy Wan 프롬프트 스킬로 초안을 쓰고, 편마다 일곱 역할의 눈으로 한 번 다듬었어요.'];
+    const lines = [writer.skill ? '🎬 대화로 프롬프트를 썼어요 — 공식 Happy Wan 프롬프트 스킬로 초안을 쓰고, 편마다 일곱 역할의 눈으로 한 번 다듬었어요.' : `🎬 대화로 ${tool.name} 프롬프트를 썼어요 — ${tool.name} 공식 쓰는 법대로 썼어요.`];
     if (chatParts.length > 1) {
       lines.push(`· ${chatParts.length}편: ${chatParts.map(part => `${part.n}편 ${part.start}~${part.start + part.seconds}초 (${part.ratio})`).join(' · ')} — 한 번에 ${tool.max}초까지라 나눴어요.`);
-      lines.push(`· 메이커에는 지금 1편이 떠 있어요. 「📄 N편 보기」로 편마다 보고 복사할 수 있어요. 「${CHAT_ACTION_MAKE}」은 모든 편을 차례로 만들어요 (편마다 크레딧이 들어요).`);
+      lines.push(`· 메이커에는 지금 1편이 떠 있어요. 「📄 N편 보기」${chatParts.length > 4 ? '(또는 "5편 보기"라고 쓰기)' : ''}로 편마다 보고 복사할 수 있어요. 「${CHAT_ACTION_MAKE}」은 모든 편을 차례로 만들어요 (편마다 크레딧이 들어요).`);
     } else lines.push(`· 메이커의 길이를 ${chatParts[0].seconds}초, 화면 비율을 ${chatParts[0].ratio}로 맞췄어요.`);
+    if (pick.ratio) lines.push(`· 화면 비율은 고르신 ${pick.ratio} 그대로예요.`);
+    if (chatSong) lines.push(`· 🎵 붙인 노래 「${chatSong.title}」는 영상을 만들 때 ${chatParts.length > 1 ? '편마다 그 구간을' : '영상 길이만큼'} 붙여 보내요.`);
     chatParts.filter(part => part.fit).forEach(part => lines.push(`${chatParts.length > 1 ? `${part.n}편: ` : ''}${part.fit}`));
     const all = Array.from(new Set(chatParts.flatMap(part => part.warn)));
     if (all.length) { lines.push('⚠ 확인해 주세요 — 코드 점검에 걸린 곳이에요 (한 번 다시 써도 남았어요):'); all.forEach(w => lines.push(`  ⚠ ${w}`)); }
     lines.push('바꾸고 싶은 것이 있으면 말씀해 주시고 「🎬 마무리」를 다시 누르면 새로 써요.');
     chatMessages.push({
-      role: 'assistant', images: [], text: lines.join('\n'),
+      role: 'assistant', done: true, images: [], text: lines.join('\n'),   // done: 마무리 요약 — 다시 마무리할 때 AI 에게 넘기지 않는다
       suggestions: [...(canMake ? [CHAT_ACTION_MAKE] : []), ...(chatParts.length > 1 ? chatParts.slice(0, 4).map(part => `📄 ${part.n}편 보기`) : []), CHAT_ACTION_COPY, '바꾸고 싶은 게 있어'].slice(0, 6)
     });
     showToast(chatParts.length > 1 ? `🎬 ${chatParts.length}편의 프롬프트를 만들었어요` : '🎬 프롬프트를 만들었어요');
+    return true;
   } catch (error) {
     if (error && error.code === 'aborted') return chatSkillStopped(convo);
     throw error;
@@ -12039,7 +12160,7 @@ async function finalizeWithSkill(credentials) {
 }
 /* 끊긴 마무리 — 새 대화 · 로그아웃이면 말없이, 같은 대화에서 도구를 바꿨으면 다시 누르라고 */
 function chatSkillStopped(convo) {
-  if (chatConvoId === convo && chatMessages.length) chatMessages.push({ role: 'note', images: [], text: '⏹ 쓰는 사이 영상 도구가 바뀌어 마무리를 멈췄어요 (요청도 끊었어요). 「🎬 마무리」를 다시 눌러 주세요.' });
+  if (chatConvoId === convo && chatMessages.length) return void chatMessages.push({ role: 'note', images: [], text: '⏹ 쓰는 사이 영상 도구가 바뀌어 마무리를 멈췄어요 (요청도 끊었어요). 「🎬 마무리」를 다시 눌러 주세요.' });
 }
 /* 시험이 코드 점검을 직접 본다 (SeedanceStory.__test 와 같은 자리) — 화면에는 쓰이지 않는다 */
 window.SeedanceChatSkill = Object.freeze({ __test: Object.freeze({
@@ -12047,13 +12168,24 @@ window.SeedanceChatSkill = Object.freeze({ __test: Object.freeze({
   quotes: list => { const kept = chatMessages.splice(0); (list || []).forEach(message => chatMessages.push(message)); try { return chatUserQuotes(); } finally { chatMessages.length = 0; kept.forEach(message => chatMessages.push(message)); } }
 }) });
 /* 메이커 프롬프트 칸이 읽는다 (renderPrompt): 대화로 쓴 편이 떠 있으면 그 글을 그대로 — 메이커 칸을 손으로 바꿔도 몰래 덮지 않는다 */
+/* 「글로 시작」으로 쓴 글인가 (다른 스크립트가 영어 글 · 참고 소리 줄을 정할 때) — 보낼 때 붙인 이음 줄 · 참고 영상 번호는 빼고 견준다 */
+const chatTextKey = text => String(text || '').replace(/^Extend @Video1 forward[^\n]*\n|^@Video1: the last \d+ seconds of finished part \d+\.[^\n]*\n|^【参考素材】视频1是第\d+段[^\n]*\n/, '').replace(/@Video\d+/g, '@Video').trim();
+window.SeedanceChatText = text => {
+  const key = chatTextKey(text);
+  if (!key) return null;
+  const part = (chatParts || []).find(item => item.skill && chatTextKey(item.prompt) === key);
+  return part ? { lang: part.lang || 'en', tool: part.tool || '' } : null;   // lang 이 없으면 이 결정 전의 편 (Happy Wan 영어)
+};
+window.SeedanceSkillText = text => { const info = window.SeedanceChatText(text); return !!info && info.lang === 'en'; };
 window.SeedanceChatPrompt = () => {
   if (chatCardMode() || !chatShowsPart()) return null;
   const part = chatParts.find(item => item.n === chatShownPart);
   if (!part || !part.skill) return null;
+  if (part.tool && getMakerTool() !== part.tool) return null;   // 다른 도구를 골랐다 — 그 도구로 다시 쓸 때까지 이 글을 그 도구 글처럼 보이지 않는다
+  const name = (() => { try { return toolSpec(part.tool).name; } catch (error) { return part.tool; } })();
   return {
     text: part.prompt, tool: part.tool,
-    notes: [`형식 메모 — 「💬 글로 시작」 대화로 공식 Happy Wan 프롬프트 스킬이 쓴 글이에요${chatParts.length > 1 ? ` (${chatParts.length}편 중 ${part.n}편)` : ''}. 메이커 칸을 바꿔도 이 글은 그대로예요 — 고칠 것은 대화로 말하고 「🎬 마무리」를 다시 누르세요.`]
+    notes: [`형식 메모 — 「💬 글로 시작」 대화로 ${part.tool === 'happy_wan' ? '공식 Happy Wan 프롬프트 스킬이' : `${name} 공식 쓰는 법대로`} 쓴 글이에요${chatParts.length > 1 ? ` (${chatParts.length}편 중 ${part.n}편)` : ''}. 메이커 칸을 바꿔도 이 글은 그대로예요 — 고칠 것은 대화로 말하고 「🎬 마무리」를 다시 누르세요.`]
       .concat(part.fit ? [{ red: true, text: part.fit }] : [])
       .concat((part.warn || []).map(text => ({ red: true, text: `⚠ ${text}` })))
   };
@@ -12204,20 +12336,18 @@ async function finalizeChatPlan(force) {
 
   /* 「글로 시작」: 묻지 않고 바로 공식 프롬프트 스킬로 쓴다 — 말하지 않은 것은 어울리게 채운다 (2026-12-19 사용자 결정) */
   if (!chatCardMode()) {
-    /* 「글로 시작」 마무리는 Happy Wan 으로만 쓴다 (2026-12-22 사용자 결정) — 다른 도구면 아무것도 보내지 않고 바꾸는 단추를 준다 */
-    if (getMakerTool() !== 'happy_wan') {
-      const name = (() => { try { return toolSpec(getMakerTool()).name; } catch (error) { return '다른 도구'; } })();
-      chatMessages.push({ role: 'assistant', images: [], text: `「💬 글로 시작」 마무리는 Happy Wan으로만 써요. 지금 영상 도구가 ${name}이라 아무것도 보내지 않았어요 — 위의 영상 도구를 Happy Wan으로 바꾼 뒤 「🎬 마무리」를 눌러 주세요.`, suggestions: [CHAT_ACTION_HW] });
-      renderChatLog();
-      saveChatSession();
-      setAIStatus('error', `「글로 시작」 마무리는 Happy Wan으로만 써요 — 영상 도구를 Happy Wan으로 바꿔 주세요 (지금 ${name}).`);
-      return;
-    }
-    const done = await runAIJob(() => finalizeWithSkill(credentials), [credentials.apiKey], {
-      onStart() { chatThinking = '마무리하는 중 — 공식 프롬프트 스킬을 읽고 있어요'; renderChatLog(); },
+    /* 어느 영상 도구든 카드 없이 그 도구의 공식 쓰는 법으로 (2026-12-22 사용자 결정 — 예전 「Happy Wan 으로만」을 바꿨다) */
+    let wrote = false;
+    const done = await runAIJob(async () => { wrote = await finalizeWithSkill(credentials) === true; }, [credentials.apiKey], {
+      onStart() { chatThinking = getMakerTool() === 'happy_wan' ? '마무리하는 중 — 공식 프롬프트 스킬을 읽고 있어요' : '마무리하는 중'; renderChatLog(); },
       onFinally() { chatThinking = ''; renderChatLog(); }
     });
-    if (!done || !chatParts) return;
+    if (!done) return;
+    if (!wrote || !chatParts) {   // 멈췄다 (도구 바꿈 · 새 대화 · 로그아웃) — 성공이라 하지 않는다
+      if (chatMessages.length) setAIStatus('error', '마무리를 멈췄어요 — 「🎬 마무리」를 다시 눌러 주세요.');
+      saveChatSession();
+      return;
+    }
     setAIStatus('success', '프롬프트를 썼어요.');
     window.dispatchEvent(new CustomEvent('seedance:finalized'));
     const output = document.getElementById('promptOut');
@@ -12421,7 +12551,7 @@ function resetChat(statusText) {
   chatParts = null;
   chatShownPart = 0;
   clearMakerForNewChat();
-  chatScreenMark();
+  chatPickDropStale();
   try { localStorage.removeItem(CHAT_SESSION_KEY); } catch (error) { /* 무시 */ }
   document.getElementById('aiChatInput').value = '';
   autoGrowChatInput();
@@ -12453,7 +12583,6 @@ document.getElementById('chatOpenBtn').addEventListener('click', () => {
   let restored = false;
   try { restored = restoreChatSession(); } catch (error) { console.warn('[자유대화] 지난 대화를 불러오지 못했습니다:', error && error.name); }
   chatSessionReady = true;
-  chatScreenMark();   // 이때의 길이 · 비율이 기준 — 이 뒤로 사용자가 화면에서 바꾼 것만 마무리에 넘긴다
   if (!restored) return;
   setTimeout(() => {
     renderChatLog();
@@ -20758,7 +20887,8 @@ const USES = [['voice', '🗣 목소리 (음색)'], ['music', '🎵 배경 음�
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const clean = v => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim().replace(/[.。；;，,]+$/, '');
 const fmt = s => (Math.round(Number(s) * 10) / 10).toLocaleString('ko-KR');
-const isEn = text => /^Overview:/m.test(String(text || ''));
+const isSkill = text => { try { return !!(window.SeedanceChatText && window.SeedanceChatText(text)); } catch (e) { return false; } };   // 「글로 시작」으로 쓴 글 — 참고 소리 번호는 AI 가 이미 썼다
+const isEn = text => /^Overview:/m.test(String(text || '')) || (() => { try { return !!(window.SeedanceSkillText && window.SeedanceSkillText(text)); } catch (e) { return false; } })();
 const BIND_ROW = /@(图片|视频|图|音频|Image|Video|Audio)\d/;
 let seq = 0;
 function db() {
@@ -20857,7 +20987,7 @@ function createStore(key, boxId, shown, modelOf) {
     return rows.join('\n');
   }
   const cut = new Map();   // 같은 파일 · 같은 구간이면 같은 조각 (다시 눌러도 새로 올리지 않게)
-  async function payload(text, songSeconds, model) {
+  async function payload(text, songSeconds, model, opts) {
     if (!items.length) return { text: String(text || ''), audios: [] };
     const problem = check(songSeconds, model);
     if (problem) throw new Error(problem);
@@ -20867,7 +20997,8 @@ function createStore(key, boxId, shown, modelOf) {
       if (!cut.has(sig)) cut.set(sig, wavOf(await decode(a.blob), Number(a.from), lenOf(a)));
       audios.push(window.SeedanceUpload ? cut.get(sig) : await toText(cut.get(sig)));   // 올리기 스크립트가 고장 나 없으면 글에 담아 보낸다
     }
-    return { text: withLines(text, Number(songSeconds) > 0), audios };
+    /* 스킬 글은 참고 소리를 @Audio 로 이미 썼다 — 중국어 참고 묶음을 넣지 않고 소리만 붙인다 */
+    return { text: (opts && opts.skill) || isSkill(text) ? String(text || '') : withLines(text, Number(songSeconds) > 0), audios };
   }
   function changed(rerender = true) {
     save();
@@ -22367,7 +22498,7 @@ function schedulePoll() {
 /* ---------- 복사하면 「바로 생성할까요?」 ---------- */
 function currentTask() { try { return state.task && state.task.size ? [...state.task][0] : 't2v'; } catch (e) { return 't2v'; } }
 function defaultDuration() {
-  try { const v = Number(currentDurationPlan().param); if (v >= 4 && v <= 45) return v; } catch (e) { /* 아래 기본값 */ }   // 31~45초는 Happy Wan (applyModelUI)
+  try { const v = Number(currentDurationPlan().param); if (v >= 2 && v <= 45) return v; } catch (e) { /* 아래 기본값 */ }   // 31~45초는 Happy Wan (applyModelUI)
   return 15;
 }
 function defaultRatio() {
@@ -22481,7 +22612,7 @@ function checkReady() {
    · feature / helperVersion: 이 모델을 아는 팀 영상 서버 표시 · PC 도우미 판. 예전 서버 · 도우미는 모르는 모델을 Seedance 로
      만들었다(값이 크게 다르다) → 아는 곳에서만 고르게 한다. 없으면 어디서나 */
 const VIDEO_MODELS = [   // 늘어선 순서 = 창의 선택지 순서 — Happy Wan 이 맨 앞 (2026-12-16 사용자 결정)
-  { id: 'happy_wan', name: 'Happy Wan', costId: 'hfCostWan', labelId: 'hfModelWan', noteId: 'hfWanNote', max: 45,
+  { id: 'happy_wan', name: 'Happy Wan', costId: 'hfCostWan', labelId: 'hfModelWan', noteId: 'hfWanNote', min: 2, max: 45,   // min: 공식 스킬 347줄 2~45초
     hint: '한 번에 45초까지 · 해상도 선택 · 초안 없음', feature: 'happy-wan', helperVersion: 8, prevDoubles: true, typedRefs: true, noNegative: true, refMedia: true },   // prevDoubles: 앞 편 영상(video_references)을 붙이면 값이 두 배 (2026-12-08 견적)
   { id: 'seedance_2_5', name: 'Seedance 2.5', costId: 'hfCostSeedance', max: 30, draft: true },
   { id: 'magi_2', name: 'MAGI-2', costId: 'hfCostMagi', max: 30, fixedRes: '1080p' },
@@ -22579,7 +22710,9 @@ function applyModelUI() {
   else if (audio.dataset.before != null) { audio.checked = audio.dataset.before === '1'; delete audio.dataset.before; audio.disabled = false; audio.title = ''; }
   /* 30초 넘는 길이는 그만큼 만들 수 있는 모델일 때만 (다른 모델로 바꾸면 그 모델의 끝 길이로) */
   dur.querySelectorAll('option[data-long]').forEach(option => { const off = Number(option.value) > model.max; option.hidden = off; option.disabled = off; });
+  dur.querySelectorAll('option[data-short]').forEach(option => { const off = Number(option.value) < (model.min || 4); option.hidden = off; option.disabled = off; });   // 2·3초는 하한이 2초인 모델(Happy Wan)만
   if (Number(dur.value) > model.max) dur.value = String(model.max);
+  if (Number(dur.value) < (model.min || 4)) dur.value = String(model.min || 4);
   const frames = currentTask() === 'fl' && refs.length === 2;
   if (draftRow) draftRow.hidden = !model.draft || frames || chainOn();
   document.querySelectorAll('.hf-model').forEach(label => label.classList.toggle('on', label.querySelector('input').checked));
@@ -22813,9 +22946,9 @@ function refAudioBlock(model) {
   if (!modelSpec(model).framesAsRefs && !parts && currentTask() === 'fl' && refs.length === 2) return '첫·끝 장면 사진과 참고 소리는 함께 보낼 수 없어요 (Happy Wan 한계).';
   return refAudios().check(parts && songAttached() ? Math.max(0, ...pickedParts().map(part => part.seconds)) : 0, model);
 }
-async function addRefAudios(body, songSeconds) {
+async function addRefAudios(body, songSeconds, skill) {   // skill: 「글로 시작」 공식 스킬로 쓴 글 (참고 소리 줄을 더하지 않는다)
   if (!refAudioCount() || !modelSpec(body.model).refMedia || modelSpec(body.model).id !== body.model) return;
-  const r = await refAudios().payload(body.prompt, songSeconds, body.model);
+  const r = await refAudios().payload(body.prompt, songSeconds, body.model, { skill: !!skill });
   body.prompt = r.text;
   body.refAudios = r.audios;
 }
@@ -22885,6 +23018,13 @@ function withoutSongLines(prompt) {
     .filter((line, i, all) => !((line === '参考素材绑定' || line === '【参考对应】' || line === 'Reference Mapping') && (i + 1 >= all.length || all[i + 1].startsWith('【') || !all[i + 1].trim() || ['整体设定', '分镜设计', 'Overall Setup', 'Shots'].includes(all[i + 1]))))   // 노래 줄만 있던 Happy Wan 참조 묶음은 머리도 뺀다 (옛 머리 【参考对应】 포함)
     .join('\n');
 }
+/* 「글로 시작」 글에서 노래(@Audio1 · 音频1)를 붙이지 못할 때: 노래를 가리키는 말을 바꾸고, 사용자 참고 소리는 한 칸씩 당긴다 (보내는 소리 순서와 맞게) */
+function skillWithoutSong(prompt, lang) {
+  if (lang === 'zh') return String(prompt || '').replace(/@?音频\s?1(?!\d)/g, '这首歌（之后另配）').replace(/(@?)音频\s?(\d+)/g, (all, at, n) => `${at}音频${Number(n) - 1}`);
+  return String(prompt || '').replace(/@Audio1(?!\d)/g, 'the song (added later)').replace(/@Audio(\d+)/g, (all, n) => `@Audio${Number(n) - 1}`);
+}
+/* 「글로 시작」 편의 이음 줄 꼴: Happy Wan = 공식 스킬 꼴(true) · Muse = 영어 줄('en') · Seedance/MAGI-2 = 예전 중국어 자리(false) */
+const prevMode = part => (!part.skill || part.lang === 'zh' ? false : part.tool === 'muse_video_2_0' ? 'en' : true);
 /* 앞 편 참고 영상(视频1)을 프롬프트에 알린다 — 노래(音频1) 줄이 있으면 그 줄 앞에, 없으면 생성 목표 다음 줄에.
    기본은 그대로 이어지게(옷·장면·빛까지 같게) 하지만, 이 편의 기획에 옷·장소·때가 바뀐다고 적혀 있으면 그것을 덮어쓰지 않고 인물만 같게 한다
    (2026-12-15 자유 기획 결정 D2 — 편마다 1편 인물·옷·장면을 강제로 덮어쓰지 않는다) */
@@ -22915,6 +23055,7 @@ function prevRefLineSkill(prompt, n, seconds) {
 function withPrevLine(prompt, n, seconds, skill) {
   const text = String(prompt || '');
   if (HW_PREV_LINE.test(text)) return text;   // 이미 있으면 다시 붙이지 않는다
+  if (skill === 'en') return `${prevRefLineEn(text, n, seconds)}\n${text}`;   // 「글로 시작」 Muse 글: 맨 앞에 영어 이음 줄
   if (skill) return `${prevRefLineSkill(text, n, seconds)}\n${text}`;   // 스킬 글은 머리(Overview:)가 없다 — 영어 글로 본다
   const line = prevRefLine(text, n, seconds);
   const lines = text.split('\n');
@@ -23052,11 +23193,11 @@ function renderParts() {
     if (mark) row.appendChild(el('small', '', mark));
     /* 편 이어 만들기면 보낼 때 이 편 글 앞에 붙는 줄을 그대로 보인다 (새 이야기 채점 H — 복사한 글에는 없는 줄이 보낼 때만 붙었다) */
     if (chainOn() && part.n > 1) {
-      const hw = /^概要：/m.test(String(part.prompt || '')), en = !!part.skill || /^Overview:/m.test(String(part.prompt || ''));
+      const hw = /^概要：/m.test(String(part.prompt || '')), en = !!prevMode(part) || /^Overview:/m.test(String(part.prompt || ''));
       const inText = HW_PREV_LINE.test(String(part.prompt || ''));
       const prevLine = prevRefLine(part.prompt, part.n - 1, PREV_SECONDS);
       row.appendChild(el('small', 'hf-prev-line', inText ? `🔗 이 편 글의 ${en ? '@Video1' : '@视频1'} 줄로 ${part.n - 1}편 영상 끝 ${PREV_SECONDS}초를 붙여 보내요`
-        : `🔗 보낼 때 맨 앞 참고 줄에 붙어요: ${part.skill ? prevRefLineSkill(part.prompt, part.n - 1, PREV_SECONDS) : en ? prevRefLineEn(part.prompt, part.n - 1, PREV_SECONDS) : hw ? `@视频1：${prevLine.replace(/^视频1是/, '').replace(/视频1/g, '@视频1')}` : prevLine}`));
+        : `🔗 보낼 때 맨 앞 참고 줄에 붙어요: ${prevMode(part) === true ? prevRefLineSkill(part.prompt, part.n - 1, PREV_SECONDS) : en ? prevRefLineEn(part.prompt, part.n - 1, PREV_SECONDS) : hw ? `@视频1：${prevLine.replace(/^视频1是/, '').replace(/视频1/g, '@视频1')}` : prevLine}`));
     }
     list.appendChild(row);
   });
@@ -23198,8 +23339,8 @@ async function generateParts() {
       }
       const label = `${part.n}편 ${tune ? '노래 자르고 ' : ''}접수하는 중… (${done + 1}/${picked.length})`;
       if (left) status(label); else go.textContent = label;
-      const text = !tune && part.songFrom != null ? withoutSongLines(part.prompt) : part.prompt;
-      const body = Object.assign({ model, prompt: adaptPrompt(model, prev ? withPrevLine(text, part.n - 1, PREV_SECONDS, !!part.skill) : withoutPrevLine(text)), duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
+      const text = !tune && part.songFrom != null ? (part.skill ? skillWithoutSong(part.prompt, part.lang) : withoutSongLines(part.prompt)) : part.prompt;
+      const body = Object.assign({ model, prompt: adaptPrompt(model, prev ? withPrevLine(text, part.n - 1, PREV_SECONDS, prevMode(part)) : withoutPrevLine(text)), duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
       if (prev) body.prev = prev;
       if (tune) body.audio = await songClip(tune, songFrom + part.start, part.seconds);
       if (modelSpec(model).refMedia && window.SeedanceRefVideos && refVideoCount(body.prompt)) {   // 참고 영상(@视频 · @Video): 앞 편 영상이 붙으면 2번부터
@@ -23207,7 +23348,7 @@ async function generateParts() {
         body.prompt = rv.text;
         if (rv.videos.length) body.refVideos = rv.videos;
       }
-      await addRefAudios(body, tune ? part.seconds : 0);
+      await addRefAudios(body, tune ? part.seconds : 0, !!part.skill);
       if (mine.session !== session) return;
       if (run.stop) throw Object.assign(new Error('멈췄어요.'), { stopped: true });
       let made;
@@ -23489,7 +23630,7 @@ async function confirmGenerate() {
         if (rv.videos.length) body.refVideos = rv.videos;
         go.textContent = '영상 올리고 접수하는 중…';
       }
-      await addRefAudios(body, 0);
+      await addRefAudios(body, 0, (() => { try { return !!(window.SeedanceChatPrompt && window.SeedanceChatPrompt()); } catch (e) { return false; } })());
       fields = body;
     } catch (error) { problem = String(error.message || error); }
     if (creating === opening) creating = null;
