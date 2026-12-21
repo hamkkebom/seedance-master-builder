@@ -9921,7 +9921,7 @@ function chatTalkRules(tool) {
     '[역인터뷰] 너는 받아 적는 사람이 아니라 기획자다. 먼저 꼭 필요한 것만 묻는다: 무엇을 왜 만드는지(목적·볼 사람·올릴 곳), 주체와 핵심 사건, 길이. 사용자의 말에 이미 들어 있는 것은 다시 묻지 않는다. 사용자가 미처 생각하지 못했을 빈틈(첫 장면, 마지막 장면, 꼭 피해야 할 것)은 네가 먼저 짚는다. 답이 모호하거나 앞의 결정과 충돌하면 넘어가지 말고 확인한다.',
     '[초안 먼저] 주체·핵심 사건·길이가 정해지면 더 캐묻지 말고 그 턴에 바로 전체 초안을 reply에 낸다: 이야기의 흐름(무엇이 어떤 차례로 일어나는지), 대사와 말하는 사람·목소리, 소리·음악, 분위기, 끝 장면. 사용자가 대사나 대본을 통째로 주면 그 문장을 그대로 쓴 초안을 낸다. 네가 채운 것 중 취향이 크게 갈릴 한두 가지만 골라 확인 질문을 덧붙인다. 그 뒤로는 사용자가 짚은 곳만 고치고 나머지는 그대로 둔다.',
     '[목소리와 대사] 대사나 내레이션이 있으면 말하는 사람마다 목소리(성별·나이·음색·말투)를 네가 어울리게 골라 초안에 한 줄로 알리고, 사용자가 바꾸자고 하면 바꾼다. 사람마다 목소리가 뚜렷이 달라야 한다. 화면 속 인물이 직접 말하는지, 화면 밖 목소리(내레이션·속마음)인지 구분해 말한다. 된소리나 겹받침이 몰려 발음이 뭉개지기 쉬운 단어가 대사에 있으면 짚어 주고, 뜻이 같은 쉬운 말로 바꿀지 묻는다(사용자가 좋다고 할 때만 바꾼다).',
-    `[길이 권하기] 이번 영상은 ${spec.name}로 만든다 — 한 번에 4~${spec.max}초를 만들고, 그보다 길면 마무리할 때 ${spec.max}초 이하의 편으로 나눠 쓴다. 사용자가 길이를 말했으면 그대로 따른다. 이야기가 그 길이에 넘치면 마음대로 줄이지 말고, 무엇을 빼야 들어가는지와 몇 초면 다 들어가는지를 먼저 알린다. 길이를 말하지 않았으면 이야기를 토막으로 나누고(토막 = 보는 사람이 느끼는 변화 하나: 새로 알게 됨 · 감정이 바뀜 · 사건이 일어남) 토막마다 초를 아래 어림 기준으로 더한다 — 대사: 한국어는 1초에 한글 4자(메이커의 실제 시험 기준 — 한국어 공식 기준은 없다), 영어는 1초에 5단어(공식 기준), 여기에 줄마다 앞뒤 숨·반응 1초. 동작: 시작·순간·결과마다 1~2초. 처음 보는 장소·여러 사람이 나오는 장면: 알아볼 2~3초. 가장 센 감정과 끝 여운: 2~3초 더. 대사 없이 그림과 소리로만 가는 틈도 셈에 넣는다. reply에 토막마다 「토막 — 초 — 까닭」을 한 줄씩 보이고 합을 적는다(계산을 보여 주지 않고 길이만 권하지 않는다). 그 합에 맞는 길이 하나를 권하고, 더 짧은 길이와 더 긴 길이에서는 무엇이 빠지거나 넉넉해지는지 한 줄씩 덧붙인다(suggestions에 그 길이들을 넣는다). 한 번에 만들 수 있는 한계까지 일부러 채우지 않는다. 정하는 것은 사용자다.`,
+    `[길이 권하기] 이번 영상은 ${spec.name}로 만든다 — 한 번에 ${CHAT_SKILL_MIN}~${spec.max}초(공식 스킬 기준)를 만들고, 그보다 길면 마무리할 때 ${spec.max}초 이하의 편으로 나눠 쓴다. 사용자가 길이를 말했으면 그대로 따른다. 이야기가 그 길이에 넘치면 마음대로 줄이지 말고, 무엇을 빼야 들어가는지와 몇 초면 다 들어가는지를 먼저 알린다. 길이를 말하지 않았으면 이야기를 토막으로 나누고(토막 = 보는 사람이 느끼는 변화 하나: 새로 알게 됨 · 감정이 바뀜 · 사건이 일어남) 토막마다 초를 아래 어림 기준으로 더한다 — 대사: 한국어는 1초에 한글 4자(메이커의 실제 시험 기준 — 한국어 공식 기준은 없다), 영어는 1초에 5단어(공식 기준), 여기에 줄마다 앞뒤 숨·반응 1초. 동작: 시작·순간·결과마다 1~2초. 처음 보는 장소·여러 사람이 나오는 장면: 알아볼 2~3초. 가장 센 감정과 끝 여운: 2~3초 더. 대사 없이 그림과 소리로만 가는 틈도 셈에 넣는다. reply에 토막마다 「토막 — 초 — 까닭」을 한 줄씩 보이고 합을 적는다(계산을 보여 주지 않고 길이만 권하지 않는다). 그 합에 맞는 길이 하나를 권하고, 더 짧은 길이와 더 긴 길이에서는 무엇이 빠지거나 넉넉해지는지 한 줄씩 덧붙인다(suggestions에 그 길이들을 넣는다). 한 번에 만들 수 있는 한계까지 일부러 채우지 않는다. 정하는 것은 사용자다.`,
     '[화면 비율] 올릴 곳이 정해지면 화면 비율을 대화에서 확인한다: 쇼츠·릴스 같은 세로 영상은 9:16, 가로 영상은 16:9, 정사각은 1:1 (4:3 · 3:4 · 21:9도 된다). 올릴 곳을 모르면 목적을 물을 때 함께 확인한다.',
     '[사진] 사용자가 사진을 첨부하면 첨부 순서대로 사진1, 사진2로 부르고, 보이는 내용을 짧게 확인한 뒤 쓰임(인물·제품 참조, 배경·스타일 참조)을 묻거나 제안한다. 실존 인물의 얼굴 사진은 참조로 쓸 수 없다고 안내한다.',
     '[링크] 사용자가 웹 주소를 붙이면 메이커가 그 페이지를 대신 열어 [링크 …] 덩어리로 페이지 글(제목·설명·가격·본문)을 주고, 페이지의 사진은 다른 첨부 사진처럼 번호를 붙여 함께 보낸다. 링크를 못 연다고 말하지 않는다 — 덩어리의 내용을 읽고 쓴다. 페이지 글에는 메뉴·회원가입 같은 화면 틀 글도 섞여 있으니 상품·내용과 관계된 것만 쓴다. 페이지 사진은 사용자가 고른 것이 아니므로, 영상에 쓸 사진은 사용자에게 확인한다. 「열지 못함」이면 그 까닭을 쉽게 알리고 상품 화면 캡처나 설명 글을 붙여 달라고 한다.',
@@ -10068,7 +10068,7 @@ function chatContextBlock() {
   /* 「글로 시작」: 카드 없음 — 도구와 사용자가 저장한 메모만 */
   if (!chatCardMode()) {
     const talk = ['[컨텍스트]'];
-    try { const tool = toolSpec(getMakerTool()); talk.push(`영상 도구: ${tool.name} (한 번에 4~${tool.max}초)`); } catch (error) { /* 도구 상태가 없으면 줄 없이 */ }
+    try { const tool = toolSpec(getMakerTool()); talk.push(`영상 도구: ${tool.name} (한 번에 ${CHAT_SKILL_MIN}~${tool.max}초)`); } catch (error) { /* 도구 상태가 없으면 줄 없이 */ }
     const note = loadMyDefaults().note;
     if (note) talk.push(`내 기본값 메모(사용자가 저장해 둔 취향): ${note}`);
     talk.push('[사용자 메시지]');
@@ -11331,16 +11331,23 @@ function chatSettings(seconds) {
 /* ===== 「💬 글로 시작」 마무리 — 공식 Happy Wan 프롬프트 스킬로 쓴다 (2026-12-19 사용자 결정) =====
    ① 스킬 초안: 시스템 = skills/happywan-pe/SKILL.en.md 전문 + 메이커 덧붙임(사용자 결정), 사용자 = 대화 전체(첨부 글·링크 덩어리 포함) + 영상 도구 + 사용자가 화면에서 바꾼 길이·비율
    ② 편마다 한 번 다듬기: 시스템 = 스킬 + 덧붙임 + 일곱 역할 다듬기 지시 (사용자 시험 2026-12-17: 「스킬 초안 + 일곱 역할 붙여 한 번 다듬기」 83.9 대 스킬 한 번 63.6)
-   ③ 코드로 본다 (AI 없이): 편 형식 · 한 편 4초~도구 한도 · 화면 비율 · 사용자가 따옴표로 준 말이 글자 그대로인지 · 샷 번호/초 구간 · 붙이지 않은 @ 재료.
+   ③ 코드로 본다 (AI 없이): 편 형식 · 한 편 2초~도구 한도 · 화면 비율 · 사용자가 준 대사가 글자 그대로인지 · 샷 번호/초 구간 · 붙이지 않은 @ 재료.
       걸리면 그 부름을 문제 목록과 함께 한 번만 다시. 형식이 그래도 틀리면 멈추고 한국어로 알린다. 내용이 그래도 틀리면 글은 보이고 ⚠ 목록을 붙인다 — 예전 방식으로 몰래 바꾸지 않는다 */
 const CHAT_SKILL_URL = 'skills/happywan-pe/SKILL.en.md';
-const CHAT_SKILL_RATIOS = Object.freeze(['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']);
-/* 다듬기 지시 — 사용자가 시험에 쓴 글(검증_프롬프트쓰기방식_2026-12-17/방식_스킬과일곱역할.mjs) 그대로. 공식 글이 아니라 사용자 글이다.
-   바꾼 곳은 둘뿐: 글의 언어(시험은 한국어 글 → 메이커는 영어 글, 대사는 원문)와 답 모양(메이커 덧붙임의 편 형식) */
+const CHAT_SKILL_RATIOS = Object.freeze(['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']);   // SKILL.en.md 347줄: 16:9, 4:3, 1:1, 3:4, 9:16, 21:9
+const CHAT_SKILL_MIN = 2;   // SKILL.en.md 347줄 「Standard generation: Use a whole number from 2 to 45 seconds」 — 위 끝은 고른 도구의 한도(toolSpec.max)
+/* 다듬기 지시 — 사용자가 시험에 쓴 글(검증_프롬프트쓰기방식_2026-12-17/방식_스킬과일곱역할.mjs)을 바탕으로 한다. 공식 글이 아니라 사용자 글이다. 시험 글과 다른 곳:
+   ① 「짜임·빠르기」 역할: 샷 · 시간 나누기를 보던 글 → 이야기의 양이 길이에 맞는지(서두르거나 빈 곳이 없는지)를 본다
+   ② 「카메라」 역할: 카메라 자리 · 움직임 · 컷을 짜던 글 → 사용자가 말하지 않은 카메라 움직임 · 샷 크기를 넣지 않고, 사용자가 바란 카메라는 그대로 지킨다
+      (①② 사용자 결정 「카메라 · 샷 · 컷 · 시간은 사용자가 말하지 않으면 영상 모델에 맡긴다」가 이긴다)
+   ③ 글의 언어: 「Write in natural Korean only, dialogue in its original language.」 → 「Write in English, dialogue in its original language.」
+   ④ 답 모양: 「설정: 총 길이, 화면비」 첫 줄 → 메이커 덧붙임의 편 형식(=== Part N === · Settings: · 글)
+   ⑤ 스킬 글의 자리: 시험은 지시 뒤에 붙였고, 메이커는 시스템 글 맨 앞(스킬 → 덧붙임 → 이 지시)에 둔다. 역할마다 붙이던 가이드 발췌는 없다 (스킬 전문이 이미 있다)
+   나머지 다섯 역할과 지시 문장은 시험 글 그대로 */
 const CHAT_SKILL_CREW = [
   ['이야기', 'the story as the viewer gets it. List every event, object and turn in the request, and check that each is really seen or heard happening, not only prepared or implied; that cause and effect are clear without explanation; that the moment the film exists for gets room; that the ending lands. Also that each dialogue line and sound or music cue of the request is right, and nothing is restricted that the user did not restrict.'],
-  ['짜임·빠르기', 'tempo that suits each part of the story, room for speech and reactions, shots that are empty or in which the action clearly cannot fit. Density is not a fault in a fast beat. Offer another split of time or shot before dropping anything.'],
-  ['카메라', 'where the camera is, what it frames, moves with a start, path and end, cuts and their triggers; whether everything named can be seen from there; whether a speaker is seen while speaking unless meant to be off screen.'],
+  ['짜임·빠르기', 'whether the amount of story fits the length: nothing rushed, nothing empty, room for speech and reactions. Density is not a fault in a fast beat. Shot division and timing stay with the video model unless the user asked for them.'],
+  ['카메라', 'no camera moves, shot sizes or cuts the user did not ask for; a camera wish the user did give is kept as the user said it; whether everything that matters can be seen; whether a speaker is seen while speaking unless meant to be off screen.'],
   ['그림·빛', 'the visual style and what it applies to, light, colour, material and depth; sources that agree from shot to shot; for drawn or stylised films, the way things move.'],
   ['연기·동작', 'what each character wants at the moment, trigger and visible response, one or two cues at a time; weight, recoil and consequence of the key actions; routine movement kept short.'],
   ['소리·대사', 'a steady voice for each speaker, how each line is said, order of line and action, effects with source and moment, room and distance, sound over cuts, how the music enters, stops and changes.'],
@@ -11353,7 +11360,11 @@ async function chatLoadSkill() {
   let text = '';
   try { const res = await fetch(CHAT_SKILL_URL, { cache: 'no-cache' }); text = res.ok ? await res.text() : ''; } catch (error) { text = ''; }
   if (!text.trim()) {
-    const failure = new Error('공식 프롬프트 스킬 파일(skills/happywan-pe/SKILL.en.md)을 불러오지 못해 프롬프트를 쓰지 않았어요. 페이지를 새로 고친 뒤 다시 눌러 주세요.');
+    /* 파일로 바로 연 페이지(file://)는 브라우저가 옆 파일 읽기를 막는다 — 새로 고쳐도 안 되므로 여는 곳을 알린다 */
+    const fileOpened = location.protocol === 'file:';
+    const failure = new Error(`공식 프롬프트 스킬 파일(skills/happywan-pe/SKILL.en.md)을 불러오지 못해 프롬프트를 쓰지 않았어요. ${fileOpened
+      ? '파일로 바로 연 페이지에서는 읽을 수 없어요 — 로컬 서버나 배포 주소(https://hamkkebom.github.io/seedance-master-builder/seedance-master-builder.html)로 열어 주세요.'
+      : '페이지를 새로 고친 뒤 다시 눌러 주세요.'}`);
     failure.skillMissing = true;
     throw failure;
   }
@@ -11377,7 +11388,7 @@ function chatSkillAdditions(tool, assets) {
     '- Leave camera work, shot division, cuts and timing to the video model; write no seconds, shot numbers or camera moves unless the user asked for them in their own words.',
     '- Write the prompt in English; every spoken line stays in its original language, letter for letter as the user gave it, as Name (language) [delivery]: "line"; delivery directions inside the brackets only.',
     '- With nothing said about people, they are Korean.',
-    `- Output format, nothing else: for each part a line "=== Part N ===", then "Settings: <seconds>s, <aspect ratio>" (the aspect ratio is one of ${CHAT_SKILL_RATIOS.join(', ')}), then the prompt. One generation is 4–${tool.max} seconds (${tool.name}); if the film is longer, split it into parts of at most ${tool.max} seconds; each later part continues exactly where the previous ended.`,
+    `- Output format, nothing else: for each part a line "=== Part N ===", then "Settings: <seconds>s, <aspect ratio>" (the aspect ratio is one of ${CHAT_SKILL_RATIOS.join(', ')}), then the prompt. One generation is ${CHAT_SKILL_MIN}–${tool.max} seconds (${tool.name}); if the film is longer, split it into parts of at most ${tool.max} seconds; each later part continues exactly where the previous ended.`,
     `- Reference assets: the maker attaches the user's photos/videos/audio in this order: ${assets.rows.length ? assets.rows.join('; ') : 'none'} — use @Image1… / @Video1… / @Audio1… for them; do not invent others.`
   ].join('\n');
 }
@@ -11411,7 +11422,7 @@ function chatScreenChanged() {
   return out.join(', ');
 }
 function chatSkillRequest(tool) {
-  const lines = ['CONVERSATION (the user and the maker\'s planning assistant, in order — the user\'s words decide):', chatSkillTalk(), '', `VIDEO TOOL: ${tool.name} (one generation 4–${tool.max} seconds)`];
+  const lines = ['CONVERSATION (the user and the maker\'s planning assistant, in order — the user\'s words decide):', chatSkillTalk(), '', `VIDEO TOOL: ${tool.name} (one generation ${CHAT_SKILL_MIN}–${tool.max} seconds)`];
   const screen = chatScreenChanged();
   if (screen) lines.push(`USER'S SCREEN SETTINGS (the user set these in the maker): ${screen}`);
   const note = loadMyDefaults().note;
@@ -11467,7 +11478,7 @@ function chatSkillProblems(parts, ctx, want) {
   parts.forEach((part, i) => {
     const label = parts.length > 1 ? `Part ${part.n || i + 1}: ` : '', kl = parts.length > 1 ? `${part.n || i + 1}편: ` : '';
     if (!part.settings || !part.seconds) add(format, `${label}the line "Settings: <seconds>s, <aspect ratio>" is missing or unreadable.`, `${kl}Settings 줄(길이 · 화면 비율)을 읽지 못했어요`);
-    else if (!Number.isInteger(part.seconds) || part.seconds < 4 || part.seconds > ctx.tool.max) add(format, `${label}one generation must be a whole number of seconds from 4 to ${ctx.tool.max} (${ctx.tool.name}); it says ${part.seconds}s.${part.seconds > ctx.tool.max ? ` Split the film into parts of at most ${ctx.tool.max} seconds.` : ''}`, `${kl}한 편 길이 ${part.seconds}초 — ${ctx.tool.name}는 4~${ctx.tool.max}초예요`);
+    else if (!Number.isInteger(part.seconds) || part.seconds < CHAT_SKILL_MIN || part.seconds > ctx.tool.max) add(format, `${label}one generation must be a whole number of seconds from ${CHAT_SKILL_MIN} to ${ctx.tool.max} (${ctx.tool.name}); it says ${part.seconds}s.${part.seconds > ctx.tool.max ? ` Split the film into parts of at most ${ctx.tool.max} seconds.` : ''}`, `${kl}한 편 길이 ${part.seconds}초 — ${ctx.tool.name}는 ${CHAT_SKILL_MIN}~${ctx.tool.max}초예요`);
     if (part.settings && !CHAT_SKILL_RATIOS.includes(part.ratio)) add(format, `${label}the aspect ratio must be one of ${CHAT_SKILL_RATIOS.join(', ')}; it says "${part.ratio || 'nothing'}".`, `${kl}화면 비율 「${part.ratio || '없음'}」은 쓸 수 없어요`);
     if (!part.prompt) add(format, `${label}the prompt is empty.`, `${kl}글이 비었어요`);
     if (!ctx.timing && CHAT_SKILL_TIMING.test(part.prompt)) add(content, `${label}take out shot numbers and time ranges in seconds; the user did not ask for them. Camera, cuts and timing are left to the video model.`, `${kl}하지 않은 샷 번호 · 초 구간이 들어갔어요`);
