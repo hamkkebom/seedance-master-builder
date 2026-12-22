@@ -647,7 +647,7 @@ test('사용자가 말한 전체 길이와 편 길이의 합이 다르면 한 �
   const { seen, out } = await finalizeWith(page, 'muse_video_2_0', { writes: [two(19, 19), two(20, 20)] }, '40초 가로 이야기. 대사는 「오늘도 수고했어」');
   expect(seen.writes[1].messages.at(-1).content).toContain('must add up to exactly 40 seconds (they add up to 38)');
   expect(out.parts.map(p => p[0])).toEqual([20, 20]);
-  expect(await page.evaluate(() => [['40초 가로 실사 느낌의 SF'], ['30초짜리로'], ['20초 영상', '30초로 만들어 줘'], ['처음 5초 영상은 어둡게'], ['30초 영상 두 편'], ['1분 영상'], ['5초에 문이 열려'], ['a 30-second film'], ['첨부한 15초 영상을 참고해서'], ['20~30초 영상'], ['마지막 컷 길이는 3초로 해줘'], ['편마다 15초 영상으로']].map(window.SeedanceChatSkill.__test.saidLength))).toEqual([40, 30, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0]);
+  expect(await page.evaluate(() => [['40초 가로 실사 느낌의 SF'], ['30초짜리로'], ['20초 영상', '30초로 만들어 줘'], ['처음 5초 영상은 어둡게'], ['30초 영상 두 편'], ['1분 영상'], ['5초에 문이 열려'], ['a 30-second film'], ['첨부한 15초 영상을 참고해서'], ['20~30초 영상'], ['마지막 컷 길이는 3초로 해줘'], ['편마다 15초 영상으로'], ['15초 영상을 참고해서 만들어줘'], ['20초 영상인데 30초로 늘려줘'], ['15초 영상 말고 더 길게'], ['30초 영상을 20초로 줄여줘'], ['20초 세로 영상. 5초에 김이 오르고 12초에 비가 그쳐']].map(window.SeedanceChatSkill.__test.saidLength))).toEqual([40, 30, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0, 0, 0, 0, 0, 20]);
 });
 
 test('말한 시간 읽기와 견주기', async ({ page }) => {
