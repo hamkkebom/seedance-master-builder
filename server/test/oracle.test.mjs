@@ -717,7 +717,7 @@ function checkCase(c, r, calls) {
   if (c.expect.argv) assert.deepEqual(gen, c.expect.argv);
   for (const call of calls) {
     assert.deepEqual(call.argv.slice(-2), G);
-    assert.equal(call.files.length, call.argv.filter((arg) => /=<file:[a-z]+:\d+:[0-9a-f]{64}>$/.test(arg)).length);
+    assert.equal(call.files.length, call.argv.filter((arg) => /=<file:[a-z0-9]+:\d+:[0-9a-f]{64}>$/.test(arg)).length);
     for (const file of call.files) assert.ok(!existsSync(file.path), `답한 뒤에도 사진 파일이 남았다: ${file.path}`);
   }
   const made = gen.filter((argv) => argv[1] === 'create' || argv[1] === 'cost');

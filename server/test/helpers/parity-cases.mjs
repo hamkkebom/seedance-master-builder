@@ -267,6 +267,16 @@ const X = (n) => `e100000${n}-0000-4000-8000-00000000000${n}`;   // 시나리오
 const scenarioDraft = (id, params) => ({ created_at: '2026-12-02T07:00:00.000000Z', display_name: 'Seedance 2.5', id, job_type: 'seedance_2_5', min_result_url: null,
   params: { aspect_ratio: '4:3', draft: true, duration: 6, generate_audio: true, medias: [], prompt: '시나리오 초안: 강가의 자전거.', resolution: '480p', ...params },
   result_url: `https://cdn.example.invalid/videos/${id}.mp4`, status: 'completed', thumbnail_url: null });
+// 참고 영상: ftyp + moov(mvhd: timescale 1000) — 도우미와 서버가 길이를 읽는 만큼만 있는 MP4
+function clip(seconds) {
+  const box = (type, body) => { const head = Buffer.alloc(8); head.writeUInt32BE(8 + body.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, body]); };
+  const mvhd = Buffer.alloc(96);
+  mvhd.writeUInt32BE(1000, 12); mvhd.writeUInt32BE(Math.round(seconds * 1000), 16);
+  const bytes = Buffer.concat([box('ftyp', Buffer.from('isom\0\0\0\0isom', 'latin1')), box('moov', box('mvhd', mvhd))]);
+  return { url: `data:video/mp4;base64,${bytes.toString('base64')}`, arg: `--video-references=<file:mp4:${bytes.length}:${createHash('sha256').update(bytes).digest('hex')}>` };
+}
+const clip5 = clip(5), clip40 = clip(40), clip16 = clip(16), clip1 = clip(1);
+const clipPlaces = (n) => Array.from({ length: n }, (_, i) => `--video-references=00000000-0000-4000-8000-${String(60 + i).padStart(12, '0')}`);
 const cost = 'aspect_ratio=9:16&resolution=720p';   // 예상 크레딧 요청의 공통 부분
 
 export const parityCases = [
@@ -287,6 +297,8 @@ export const parityCases = [
   costOk('cost/draft-and-draft-job-id', `duration=10&${cost}&draft=true&draft_job_id=${FAKE.video.draftDone}`,
     costArgv('seedance_2_5', 10, '9:16', '720p', true, ['--draft=true', '--draft=false', `--draft_job_id=${FAKE.video.draftDone}`])),
   costOk('cost/magi-ignores-draft-job-id', 'model=magi_2&duration=11&aspect_ratio=3:4&resolution=720p&draft_job_id=not-a-uuid', costArgv('magi_2', 11, '3:4', '1080p', true)),
+  costOk('cost/seedance-videos', `duration=21&${cost}&images=1&videos=12`, costArgv('seedance_2_5', 21, '9:16', '720p', true, ['--mode=omni_reference', ...placeholders(1), ...clipPlaces(10)])),
+  costOk('cost/magi-videos-capped-5', `model=magi_2&duration=22&${cost}&videos=9`, costArgv('magi_2', 22, '9:16', '1080p', true, clipPlaces(5))),
   costOk('cost/images-0', `duration=12&${cost}&images=0`, costArgv('seedance_2_5', 12, '9:16', '720p', true)),
   costOk('cost/images-3', `duration=13&${cost}&images=3`, costArgv('seedance_2_5', 13, '9:16', '720p', true, ['--mode=omni_reference', ...placeholders(3)])),
   costOk('cost/images-40-capped-at-30', `duration=14&${cost}&images=40`, costArgv('seedance_2_5', 14, '9:16', '720p', true, ['--mode=omni_reference', ...placeholders(30)])),
@@ -362,6 +374,12 @@ export const parityCases = [
   videoOk('generate/frames-2', { frames: true, images: two }, { extra: ['--mode=omni_reference', `--start-image=${fileToken(two[0])}`, `--end-image=${fileToken(two[1])}`] }),
   videoOk('generate/magi-frames-2', { model: 'magi_2', frames: true, images: two },
     { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false', `--start-image=${fileToken(two[0])}`, `--end-image=${fileToken(two[1])}`] }),
+  // 참고 영상 — 네 모델이 모두 받는다
+  videoOk('generate/seedance-ref-videos', { refVideos: [clip5.url, clip40.url] }, { extra: ['--mode=omni_reference', clip5.arg, clip40.arg] }),
+  videoOk('generate/seedance-frames-and-ref-video', { frames: true, images: two, refVideos: [clip5.url] }, { extra: ['--mode=omni_reference', `--start-image=${fileToken(two[0])}`, `--end-image=${fileToken(two[1])}`, clip5.arg] }),
+  videoOk('generate/magi-ref-video', { model: 'magi_2', images: two, refVideos: [clip5.url] }, { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false', ...refArgs(two), clip5.arg] }),
+  videoOk('generate/happy-wan-ref-video', { model: 'happy_wan', refVideos: [clip40.url] }, { model: 'happy_wan', extra: [clip40.arg] }),
+  videoOk('generate/muse-ref-video', { model: 'muse_video_2_0', refVideos: [clip5.url] }, { model: 'muse_video_2_0', extra: [clip5.arg] }),
   videoOk('generate/refs-3', { images: three }, { extra: ['--mode=omni_reference', ...refArgs(three)] }),
   videoOk('generate/magi-refs-2', { model: 'magi_2', images: two }, { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false', ...refArgs(two)] }),
   videoOk('generate/frames-flag-with-3-photos', { frames: true, images: three }, { extra: ['--mode=omni_reference', ...refArgs(three)] }),
@@ -407,6 +425,13 @@ export const parityCases = [
   refused('generate/prompt-25001-chars', 'POST', '/generate', videoBody('x', { prompt: '가'.repeat(25001) }), 413, T.promptLong),
   refused('generate/muse-prompt-32001-chars', 'POST', '/generate', videoBody('x', { model: 'muse_video_2_0', prompt: '가'.repeat(32001) }), 413, T.promptLongMuse),
   refused('generate/muse-duration-31', 'POST', '/generate', videoBody('generate/muse-duration-31', { model: 'muse_video_2_0', duration: 31 }), 400, T.duration),
+  refused('generate/magi-ref-video-frames', 'POST', '/generate', videoBody('x', { model: 'magi_2', frames: true, images: two, refVideos: [clip5.url] }), 400, 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 참고 영상을 함께 쓸 수 없어요.'),
+  refused('generate/magi-ref-video-short', 'POST', '/generate', videoBody('x', { model: 'magi_2', refVideos: [clip1.url] }), 400, '참고 영상은 한 개 2~30초여야 합니다 (MAGI-2).'),
+  refused('generate/magi-ref-video-total', 'POST', '/generate', videoBody('x', { model: 'magi_2', refVideos: [clip16.url, clip16.url] }), 400, 'MAGI-2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.'),
+  refused('generate/magi-ref-video-count', 'POST', '/generate', videoBody('x', { model: 'magi_2', refVideos: Array.from({ length: 6 }, () => clip5.url) }), 400, '참고 영상은 5개까지예요.'),
+  refused('generate/seedance-ref-video-count', 'POST', '/generate', videoBody('x', { refVideos: Array.from({ length: 11 }, () => clip5.url) }), 400, '참고 영상은 10개까지예요.'),
+  refused('generate/happy-wan-ref-video-total', 'POST', '/generate', videoBody('x', { model: 'happy_wan', refVideos: [clip40.url, clip16.url] }), 400, '참고 영상은 모두 합쳐 45초까지예요.'),
+  refused('generate/muse-ref-video-total', 'POST', '/generate', videoBody('x', { model: 'muse_video_2_0', refVideos: [clip16.url, clip16.url] }), 400, 'Muse Video 2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.'),
   refused('generate/prompt-starts-with-dash', 'POST', '/generate', videoBody('x', { prompt: '--evil --resolution=1080p' }), 400, T.promptDash),
   refused('generate/prompt-dash-after-trim', 'POST', '/generate', videoBody('x', { prompt: '  \n-x' }), 400, T.promptDash),
   refused('generate/duration-3', 'POST', '/generate', videoBody('generate/duration-3', { duration: 3 }), 400, T.duration),

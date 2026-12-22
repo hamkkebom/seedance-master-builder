@@ -63,14 +63,14 @@ async function openWebMaker(page, beforeLoad = null) {
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
   await passGate(page);
 }
-async function fakeHelper(page, { version = 9 } = {}) {
+async function fakeHelper(page, helper = {}) {   // helper.version 은 시험 도중 바꿀 수 있다
   const sent = { generate: [], costs: [] };
   await page.route(`${HELPER}/**`, async route => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     const paired = req.headers()['x-helper-token'] === CODE;
     const ok = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-    if (path === '/health') return ok({ ok: true, app: 'seedance-hf-helper', version, cli: true, paired });
+    if (path === '/health') return ok({ ok: true, app: 'seedance-hf-helper', version: helper.version || 9, cli: true, paired });
     if (path === '/pair-confirm') return ok({ code: CODE });
     if (!paired) return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"x"}' });
     if (path === '/account') return ok({ signedIn: true, plan: 'team', credits: 500, usedToday: 1, dailyLimit: 30, account: 'te***@team.com', locked: true, lockedAccount: 'te***@team.com', accountOk: true });
@@ -142,14 +142,20 @@ test('동작만 · 색·빛만 · 직접 적기: 쓰임마다 공식 낱말, 따
   await expect.poll(() => hwText(page)).not.toContain('@视频');
 });
 
-test('여러 개는 붙인 차례대로 @视频1 · @视频2, Seedance · MAGI-2 글은 참고 영상이 있어도 한 글자도 같다', async ({ page }) => {
+test('여러 개는 붙인 차례대로 @视频1 · @视频2, Seedance · MAGI-2 글에는 【参考素材】 视频N 줄 — 나머지는 한 글자도 같다', async ({ page }) => {
   await openMaker(page);
   await useDrama(page);
   const seed = await page.evaluate(() => { setMakerTool('seedance_2_5', { source: 'picker' }); renderPrompt(); return lastPromptCn; });
   const magi = await page.evaluate(() => { setMakerTool('magi_2', { source: 'picker' }); renderPrompt(); return lastPromptCn; });
   expect(await addInPage(page, [{ name: 'a.mp4', seconds: 5 }, { name: 'b.mov', seconds: 7, type: 'video/quicktime' }])).toEqual([]);
-  expect(await page.evaluate(() => { setMakerTool('seedance_2_5', { source: 'picker' }); renderPrompt(); return lastPromptCn; })).toBe(seed);
-  expect(await page.evaluate(() => { setMakerTool('magi_2', { source: 'picker' }); renderPrompt(); return lastPromptCn; })).toBe(magi);
+  const added = ['【参考素材】视频1：参考视频1的运镜，不参考视频中的人物、场景和原声。', '【参考素材】视频2：参考视频2的运镜，不参考视频中的人物、场景和原声。'];
+  for (const [id, before] of [['seedance_2_5', seed], ['magi_2', magi]]) {
+    const rows = (await page.evaluate(tool => { setMakerTool(tool, { source: 'picker' }); renderPrompt(); return lastPromptCn; }, id)).split('\n');
+    const at = rows.indexOf(added[0]);
+    expect(rows[at - 1]).toMatch(/^【生成目标】/);                       // 생성 목표 바로 다음
+    expect(rows[at + 1]).toBe(added[1]);
+    expect(rows.filter(row => !added.includes(row)).join('\n')).toBe(before);
+  }
   const hw = await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker' }); renderPrompt(); return lastPromptCn; });
   expect(hw).toContain('\n@视频1：参考@视频1的运镜，不参考视频中的人物、场景和原声。\n@视频2：参考@视频2的运镜，不参考视频中的人物、场景和原声。\n');
 });
@@ -225,7 +231,27 @@ test('PC 도우미 9판: 만들기 창에 참고 영상이 보이고, Happy Wan 
   expect(Buffer.from(body.refVideos[0].split(',')[1], 'base64').equals(fakeMp4(8))).toBe(true);   // 파일 그대로
 });
 
-test('만들기 창: 도우미 옛 판(8)은 참고 영상을 못 받는다고 막고, 다른 모델을 고르면 「Happy Wan · Muse Video 2만」으로 막는다 · 창에서 붙여도 글에 들어간다', async ({ page }) => {
+test('네 도구의 한도 표 — 길이 한도가 없는 도구는 초로 막지 않고, 글에 부른 번호대로 센다', async ({ page }) => {
+  await openMaker(page);
+  const out = await page.evaluate(() => {
+    const rv = window.SeedanceRefVideos, list = rv.list, L = window.SeedanceRefLimits;
+    const flat = Object.fromEntries(Object.entries(L).map(([id, row]) => [id, ['video', 'audio'].map(k => [row[k].count, row[k].min, String(row[k].max), String(row[k].total)])]));
+    return { flat, skillTop: rv.need('Walk like @Video2.', true), skillPrev: rv.renumber('Walk like @Video2.', true, true), formLow: rv.need('Walk like @Video2.'),
+      zh: rv.need('参考视频2的动作。', true), zhPrev: rv.renumber('【参考素材】视频1是第1段成片的最后15秒。\n参考视频2的动作。', true, true), zhPlain: rv.need('参考视频1的动作。') };
+  });
+  expect(out.flat).toEqual({
+    happy_wan: [[10, 2, '45', '45'], [10, 2, '45', '45']], seedance_2_5: [[10, 0, 'Infinity', 'Infinity'], [10, 0, 'Infinity', 'Infinity']],
+    magi_2: [[5, 2, '30', '30'], [5, 2, '30', '30']], muse_video_2_0: [[5, 4, '30', '30'], [5, 0, 'Infinity', 'Infinity']]
+  });
+  expect(out).toMatchObject({ skillTop: 2, skillPrev: 'Walk like @Video3.', formLow: 1, zh: 2, zhPrev: '【参考素材】视频1是第1段成片的最后15秒。\n参考视频3的动作。', zhPlain: 0 });
+  await page.evaluate(() => setMakerTool('seedance_2_5', { source: 'picker' }));
+  expect(await addInPage(page, [{ name: 'long.mp4', seconds: 90 }])).toEqual([]);
+  await page.evaluate(() => { window.SeedanceRefVideos.clear(); setMakerTool('magi_2', { source: 'picker' }); });
+  const errs = await addInPage(page, [{ name: 'a.mp4', seconds: 20 }, { name: 'b.mp4', seconds: 12 }]);
+  expect(errs[0]).toContain('30초까지예요 (MAGI-2)');
+});
+
+test('만들기 창: 도우미 옛 판(8)은 참고 영상을 못 받는다고 막고, Seedance 2.5 를 골라도 새 판을 알린다 · 창에서 붙여도 글에 들어간다', async ({ page }) => {
   let sent;
   await openWebMaker(page, async () => { sent = await fakeHelper(page, { version: 8 }); });
   await pair(page);
@@ -237,24 +263,39 @@ test('만들기 창: 도우미 옛 판(8)은 참고 영상을 못 받는다고 �
   await expect(page.locator('#hfGo')).toBeDisabled();
   await page.check('input[name="hfModel"][value="seedance_2_5"]', { force: true });
   await page.click('#hfRetool button:has-text("그대로 보내기")');   // 형식이 다르다는 물음이 먼저 — 그대로 보내도
-  await expect(page.locator('#hfWarn')).toContainText('Happy Wan · Muse Video 2만');   // 참고 영상을 받는 모델 (2026-12-20 Muse 추가)
+  await expect(page.locator('#hfWarn')).toContainText('Seedance 2.5에 참고 영상을 보내려면 새 판 도우미가 필요해요');
   expect(sent.generate).toHaveLength(0);
 });
 
-test('만들기 창: 글에 참고 영상 줄이 없으면(Seedance 글) 붙인 영상을 보내지 않는다', async ({ page }) => {
+test('만들기 창: Seedance 글도 붙인 영상을 视频1 로 부르고 보낸다 — 진짜 얼굴 안내는 보이되 막지 않는다 · 값도 영상 수로 · 예전 도우미(12)는 새 판 안내', async ({ page }) => {
   let sent;
-  await openWebMaker(page, async () => { sent = await fakeHelper(page, { version: 9 }); });
-  await page.addInitScript(() => localStorage.setItem('seedance.videoTool.v2', 'seedance_2_5'));
+  const helper = { version: 12 };
+  await openWebMaker(page, async () => { sent = await fakeHelper(page, helper); });
   await pair(page);
   await page.evaluate(() => setMakerTool('seedance_2_5', { source: 'picker' }));
   await useDrama(page);
   await addInPage(page, [{ name: 'a.mp4', seconds: 5 }]);
   await page.click('#hfMakeBtn');
   await expect(page.locator('input[name="hfModel"][value="seedance_2_5"]')).toBeChecked();
+  await expect(page.locator('#hfWarn')).toContainText('Seedance 2.5에 참고 영상을 보내려면 새 판 도우미가 필요해요');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  await page.click('#hfCancel');
+  helper.version = 13;
+  await page.reload();
+  await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
+  await passGate(page);
+  await page.evaluate(() => setMakerTool('seedance_2_5', { source: 'picker' }));
+  await useDrama(page);
+  await expect.poll(() => hwText(page)).toContain('【参考素材】视频1：');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#rvDialogBox .rv-face')).toContainText('진짜 사람 얼굴');
+  await expect.poll(() => sent.costs.some(q => q.model === 'seedance_2_5' && q.videos === '1')).toBe(true);
+  await expect(page.locator('#hfGo')).toBeEnabled();
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden();
-  expect(sent.generate[0].refVideos).toBeUndefined();
-  expect(sent.generate[0].prompt).not.toContain('@视频');
+  expect(sent.generate[0].model).toBe('seedance_2_5');
+  expect(sent.generate[0].refVideos).toHaveLength(1);
+  expect(sent.generate[0].prompt).toContain('【参考素材】视频1：参考视频1的运镜');
 });
 
 /* 팀 영상 서버 — server-mode.spec 의 가짜 서버를 줄인 것 */
@@ -312,7 +353,7 @@ test('팀 영상 서버(ref-video 없음): 참고 영상이 든 글은 만들지
   await page.setInputFiles('#rvFormBox .rv-file', mp4File('take.mp4', 10));
   await expect.poll(() => hwText(page)).toContain('@视频1：');
   await page.click('#hfMakeBtn');
-  await expect(page.locator('#hfWarn')).toContainText('팀 영상 서버가 참고 영상을 아직 받지 못해요');
+  await expect(page.locator('#hfWarn')).toContainText('팀 영상 서버가 Happy Wan의 참고 영상을 아직 받지 못해요');
   await expect(page.locator('#hfGo')).toBeDisabled();
   expect(st.generate).toHaveLength(0);
 });
@@ -333,13 +374,16 @@ test('대화 📎 로 영상을 붙이면 참고 영상으로도 쓸지 묻고, 
   expect(await page.evaluate(() => window.SeedanceRefVideos.count())).toBe(0);
 });
 
-test('대화 📎: Seedance 로 쓰는 중이면 묻지 않는다', async ({ page }) => {
+test('대화 📎: Seedance 로 쓰는 중에도 묻고 视频1 로 붙인다', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('seedance.videoTool.v2', 'seedance_2_5'));
   await openMaker(page);
   await page.click('#aiTabChat');
   await page.setInputFiles('#aiChatFile', mp4File('scene.mp4', 9));
-  await page.waitForTimeout(300);
-  await expect(page.locator('#rvChatBox')).toBeHidden();
+  const box = page.locator('#rvChatBox');
+  await expect(box.locator('.rv-offer')).toContainText('「scene.mp4」을 Seedance 2.5 참고 영상(视频)으로도 쓸까요?');
+  await box.locator('.rv-offer button:has-text("참고 영상으로 쓰기")').click();
+  await expect(box.locator('.rv-tag')).toHaveText('视频1');
+  await expect(box.locator('.rv-face')).toContainText('Seedance 2.5는 진짜 사람 얼굴이 나오는 참고 영상을 받지 않아요');
 });
 
 test('새로 고침해도 붙인 영상과 쓰임이 남고, 로그아웃하면 지운다', async ({ page }) => {
@@ -359,7 +403,7 @@ test('새로 고침해도 붙인 영상과 쓰임이 남고, 로그아웃하면 
 
 test('격리: 참고 영상 스크립트가 고장 나도 메이커 · 대화 · Happy Wan 글은 그대로 (칸은 숨은 채)', async ({ page }, testInfo) => {
   const url = writeVariant(testInfo, 'ref-video-throws', html =>
-    html.replace('const MAX_COUNT = 10;            // 공식: reference_video 최대 10개', "throw new Error('고장 시험');\nconst MAX_COUNT = 10;            // 공식: reference_video 최대 10개"));
+    html.replace('const TABLE = window.SeedanceRefLimits || {};', "throw new Error('고장 시험');"));
   await blockNetwork(page);
   await page.goto(url);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);

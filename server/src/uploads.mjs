@@ -1,14 +1,14 @@
 // 큰 파일 먼저 올리기 — POST /upload?kind=image|video|audio (본문 = 파일 그대로) → { id }.
 // 만들기 요청(JSON)에 base64 로 담으면 영상 200MB · 사진 50장은 요청 하나에 들어가지 못한다. 파일을 하나씩 디스크에 받아 두고,
 // 만들기 요청은 { upload: id } 로 가리킨다.
-//   · 한도는 모델의 공식 한도 그대로다 (Happy Wan API: 사진 30MB · 영상 200MB · 소리 15MB, 영상 · 소리는 한 개 2~45초)
+//   · 크기 한도는 모델의 공식 한도 그대로다 (사진 30MB · 영상 200MB · 소리 15MB). 길이 한도는 모델마다 달라 여기서는 보지 않는다 — 만들기 요청이 그 모델의 한도로 본다
 //   · 올린 사람만 쓸 수 있고, 30분 안 쓰면 지운다. 사진과 같은 임시 폴더 규칙(seedance-server-…)이라 갑자기 꺼져 남은 것은 켤 때 지운다
 //   · 메모리에 쌓지 않고 바로 디스크에 쓴다
 import { randomUUID } from 'node:crypto';
 import { closeSync, mkdtempSync, openSync, readSync, renameSync, statfsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { looksLike, MAX_IMAGE_BYTES, MAX_REF_VIDEO_BYTES, MAX_SONG_BYTES, mp4SecondsFile, REF_VIDEO_SECONDS, removeFolder, TMP_PREFIX, wavInfoFile } from './images.mjs';
+import { looksLike, MAX_IMAGE_BYTES, MAX_REF_VIDEO_BYTES, MAX_SONG_BYTES, mp4SecondsFile, removeFolder, TMP_PREFIX, wavInfoFile } from './images.mjs';
 import { badInput, fail, INPUT } from './messages.mjs';
 
 const KEEP_MS = 30 * 60_000;
@@ -24,7 +24,6 @@ function headOf(file, size = 16) {
 
 // 받은 파일이 무엇인지 앞머리로 본다 (이름 · 선언된 종류는 믿지 않는다) → { ext, seconds }
 function inspect(kind, file) {
-  const [min, max] = REF_VIDEO_SECONDS;
   if (kind === 'image') {
     const head = headOf(file);
     const type = ['png', 'jpeg', 'webp'].find((t) => looksLike(t, head));
@@ -34,12 +33,10 @@ function inspect(kind, file) {
   if (kind === 'video') {
     const seconds = mp4SecondsFile(file);
     if (!seconds) throw badInput(400, INPUT.ref_video_broken);
-    if (seconds < min || seconds > max + 0.05) throw badInput(400, INPUT.ref_video_length);
     return { ext: headOf(file, 12).toString('latin1', 8, 12) === 'qt  ' ? 'mov' : 'mp4', seconds };
   }
   const info = wavInfoFile(file);
   if (!info) throw badInput(400, INPUT.ref_audio_type);
-  if (info.seconds < min || info.seconds > max + 0.05) throw badInput(400, INPUT.ref_audio_length);
   return { ext: 'wav', seconds: info.seconds };
 }
 

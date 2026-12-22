@@ -599,7 +599,7 @@ test('도구를 바꾸면 영상 창 편 목록(SeedanceVideoPlan)도 비고, �
   await expect(page.locator('#aiChatSuggest')).not.toContainText('다시 쓰기');
 });
 
-test('참고 영상 · 참고 소리는 받는 도구(Happy Wan · Muse)에만 재료로 알리고, Muse 에는 「붙이는 줄」을 직접 쓰라고 한다', async ({ page }) => {
+test('참고 영상 · 참고 소리는 네 도구 모두 재료로 알리고, Muse 에는 「붙이는 줄」을 직접 쓰라고 한다', async ({ page }) => {
   await openMaker(page);
   const seen = await fake(page, { writes: [part(1, 12, '9:16', ZH), part(1, 12, '9:16', BODY1)] });
   await page.evaluate(() => { window.SeedanceRefVideos.list = () => [{ id: 'v1', name: 'walk.mp4', seconds: 6 }]; });
@@ -611,8 +611,7 @@ test('참고 영상 · 참고 소리는 받는 도구(Happy Wan · Muse)에만 �
   await page.click('#aiChatFinalizeBtn');
   await page.waitForTimeout(150);
   await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
-  expect(seen.writes[0].messages[0].content).toContain('in this order: none');   // Seedance 2.5 는 참고 영상을 받지 않는다
-  expect(seen.writes[0].messages[0].content).not.toContain('walk.mp4');
+  expect(seen.writes[0].messages[0].content).toContain('the user\'s reference video "walk.mp4"');
   await page.evaluate(() => setMakerTool('muse_video_2_0', { source: 'picker', persist: false }));
   await page.locator('#aiChatSuggest .ai-chip', { hasText: '🎬 Muse Video 2로 다시 쓰기' }).click();
   await page.waitForTimeout(150);

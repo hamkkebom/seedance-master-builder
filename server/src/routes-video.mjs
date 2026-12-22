@@ -39,26 +39,33 @@ const isSeedance = (model) => model === MODEL;
 const isMuse = (model) => model === MUSE;
 // 해상도 · 소리 켜기 칸이 있는 모델인가 (Muse 는 없다 — 보내지 않는다)
 const takesOutputFlags = (model) => !isMuse(model);
-// 참고 영상 · 참고 소리를 받는 모델 (Happy Wan · Muse)
-const takesRefMedia = (model) => model === 'happy_wan' || isMuse(model);
 // 프롬프트 글자 수 — Happy Wan 공식 25,000자 · Muse 32,000자 (Higgsfield 블로그 「Muse 2.0 on Higgsfield」 설정 표, 2026-12-16)
 export const promptMax = (model) => (isMuse(model) ? 32000 : 25000);
 const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
 const RESOLUTIONS = ['480p', '720p', '1080p'];
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_IMAGES = 50;
-// 참조 사진 수 — 모델마다의 공식 한도 (Higgsfield 모델 설명)
-export const maxImages = (model) => (model === 'happy_wan' ? MAX_IMAGES : model === 'magi_2' ? 10 : isMuse(model) ? MUSE_MAX_IMAGES : 30);
-export const MUSE_MAX_IMAGES = 20;   // Muse 공식 한도 (dev.meta.ai/docs/muse-video: reference_images 20개까지)
-export const MAX_REF_AUDIOS = 10;   // 참고 소리 — 노래 조각까지 (Happy Wan)
-export const MUSE_REF_AUDIOS = 5;   // Muse 공식 한도: reference_audios 5개까지 (노래 조각 포함)
-export const MUSE_REF_VIDEOS = 5;   // Muse 공식 한도: reference_videos 5개까지 (앞 편 영상 포함)
-export const MUSE_REF_VIDEO_SECONDS = Object.freeze([4, 30]);   // 한 개 4초 이상 · 모두 합쳐 30초까지 (앞 편 영상 포함)
-const refAudioMax = (model) => (isMuse(model) ? MUSE_REF_AUDIOS : MAX_REF_AUDIOS);
-const refVideoMax = (model) => (isMuse(model) ? MUSE_REF_VIDEOS : MAX_REF_VIDEOS);
+// 모델마다 받는 참조의 공식 한도 — 한 줄이 한 모델 (Higgsfield 모델 표, 2026-12-22 확인. 도우미의 REF_LIMITS · 메이커의 REF_LIMITS 와 같이 바꾼다)
+//   images = 참조 사진 수 · max = 개수 (영상은 앞 편 영상까지, 소리는 노래 조각까지) · range = 한 개의 [최소, 최대] 초 · total = 모두 합친 초
+//   Infinity = 공식 표에 그 한도가 없다. Seedance 2.5 는 길이 한도가 적혀 있지 않다 (공식 문서 2607688 · 2607689 도 개수만) — 지어내지 않는다
+//   Muse 참고 소리는 개수 한도만 있다 (dev.meta.ai/docs/muse-video)
+const NO_LIMIT = Object.freeze({ range: Object.freeze([0, Infinity]), total: Infinity });
+export const REF_LIMITS = Object.freeze({
+  seedance_2_5: { images: 30, videos: { max: 10, ...NO_LIMIT }, audios: { max: 10, ...NO_LIMIT } },
+  magi_2: {
+    images: 10,
+    videos: { max: 5, range: [2, 30], total: 30, lengthText: INPUT.ref_video_length_magi, totalText: INPUT.ref_video_total_magi },
+    audios: { max: 5, range: [2, 30], total: 30, lengthText: INPUT.ref_audio_length_magi, totalText: INPUT.ref_audio_total_magi, countText: INPUT.ref_audio_count_magi },
+  },
+  happy_wan: { images: MAX_IMAGES, videos: { max: 10, range: [2, 45], total: 45 }, audios: { max: 10, range: [2, 45], total: 45 } },
+  [MUSE]: {
+    images: 20,
+    videos: { max: 5, range: [4, 30], total: 30, lengthText: INPUT.ref_video_length_muse, totalText: INPUT.ref_video_total_muse },
+    audios: { max: 5, ...NO_LIMIT, countText: INPUT.ref_audio_count_muse },
+  },
+});
+export const maxImages = (model) => REF_LIMITS[model].images;
 export const MAX_SONGS = 1;   // 영상 하나에 노래 조각 하나
-export const MAX_VIDEOS = 1;  // 영상 하나에 앞 편 영상 하나
-export const MAX_REF_VIDEOS = 10;   // 참고 영상 — 앞 편 영상까지 10개 (Happy Wan 공식 한계)
 // 사진 9장(base64) + 참고 영상 모두 40MB(base64) + 여유
 export const SAMPLE_LINK = '00000000-0000-4000-8000-0000000005a3';   // 작업 기록의 원본 칸에 적는 견본 표시 (진짜 영상 번호가 아니다)
 export const MAX_GEN_BODY = 180 * 1024 * 1024;   // 요청 글 하나의 크기. 이보다 큰 첨부는 메이커가 /upload 로 하나씩 먼저 올린다
@@ -337,12 +344,12 @@ export function videoCostArgs({ model, duration, aspect, resolution, audio, draf
   if (seed && draft) extra.push('--draft=true');
   if (fromDraft && seed) extra.push('--draft=false', `--draft_job_id=${fromDraft}`);
   const refs = Math.min(maxImages(model), Math.max(0, Math.round(Number(images) || 0)));
-  const extraTunes = takesRefMedia(model) ? Math.max(0, Math.round(Number(audios) || 0)) : 0;   // 참고 소리 (Happy Wan · Muse 만)
-  const tunes = Math.min(refAudioMax(model), Math.min(MAX_SONGS, Math.max(0, Math.round(Number(songs) || 0))) + extraTunes);
-  const clips = Math.min(takesRefMedia(model) ? refVideoMax(model) : MAX_VIDEOS, Math.max(0, Math.round(Number(videos) || 0)));   // 앞 편 영상 + 참고 영상 (여러 개는 Happy Wan · Muse 만)
+  const extraTunes = Math.max(0, Math.round(Number(audios) || 0));   // 참고 소리
+  const tunes = Math.min(REF_LIMITS[model].audios.max, Math.min(MAX_SONGS, Math.max(0, Math.round(Number(songs) || 0))) + extraTunes);
+  const clips = Math.min(REF_LIMITS[model].videos.max, Math.max(0, Math.round(Number(videos) || 0)));   // 앞 편 영상 + 참고 영상
   if ((refs || tunes || clips) && seed) extra.push('--mode=omni_reference');
   for (let i = 0; i < refs; i += 1) extra.push(`--image-references=${placeholder(i)}`);
-  for (let i = 0; i < clips; i += 1) extra.push(`--video-references=${placeholder(MAX_IMAGES + MAX_REF_AUDIOS + i)}`);
+  for (let i = 0; i < clips; i += 1) extra.push(`--video-references=${placeholder(MAX_IMAGES + 10 + i)}`);
   for (let i = 0; i < tunes; i += 1) extra.push(`--audio-references=${placeholder(MAX_IMAGES + i)}`);
   const output = takesOutputFlags(model) ? [`--resolution=${magi ? '1080p' : resolution}`, `--generate_audio=${audio}`] : [];
   return ['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`, ...output, ...extra];
@@ -450,25 +457,22 @@ async function prepareVideo(ctx, body, job) {
     if (sent && !seed && frames) throw badInput(400, INPUT.song_frames);   // MAGI-2 · Happy Wan 은 첫·끝 장면 사진과 참조를 함께 받지 않는다
     song = saveSong(fromDraft ? '' : b.audio, { maxSeconds: duration });
   } catch (e) { photos.cleanup(); throw e; }
-  // 참고 영상 (Happy Wan @视频N — 도우미 9판과 같은 칸 · 같은 문장). 앞 편 영상이 붙으면 그것이 @视频1, 참고 영상은 그 뒤에.
-  // 개수 · 길이(45초)는 앞 편 영상까지 센다. 앞 편 영상을 받기(오래 걸림) 전에 본다
+  // 참고 영상 (도우미와 같은 칸 · 같은 문장). 앞 편 영상이 붙으면 그것이 첫째 영상, 참고 영상은 그 뒤에.
+  // 개수 · 길이(REF_LIMITS)는 앞 편 영상까지 센다. 앞 편 영상을 받기(오래 걸림) 전에 본다
   let reels;
   try {
     const sentRefs = !fromDraft && b.refVideos !== undefined && b.refVideos !== null && b.refVideos !== '' && !(Array.isArray(b.refVideos) && !b.refVideos.length);
-    if (sentRefs && !takesRefMedia(model)) throw badInput(400, INPUT.ref_video_model);
-    if (sentRefs && frames) throw badInput(400, INPUT.ref_video_frames);   // 공식: first_frame/last_frame 与 reference_* 互斥
-    reels = saveRefVideos(sentRefs ? b.refVideos : null, { max: refVideoMax(model) - (prev ? 1 : 0), usedSeconds: prev ? prev.seconds : 0, take,
-      ...(isMuse(model) ? { range: MUSE_REF_VIDEO_SECONDS, total: MUSE_REF_VIDEO_SECONDS[1], lengthText: INPUT.ref_video_length_muse, totalText: INPUT.ref_video_total_muse } : {}) });
+    if (sentRefs && !seed && frames) throw badInput(400, INPUT.ref_video_frames);   // MAGI-2 · Happy Wan 은 첫·끝 장면 사진과 참조를 함께 받지 않는다
+    const limit = REF_LIMITS[model].videos;
+    reels = saveRefVideos(sentRefs ? b.refVideos : null, { ...limit, max: limit.max - (prev ? 1 : 0), usedSeconds: prev ? prev.seconds : 0, take });
   } catch (e) { photos.cleanup(); song.cleanup(); throw e; }
-  // 참고 소리 (Happy Wan @Audio N). 노래 조각이 붙으면 그것이 @Audio1, 참고 소리는 그 뒤에
+  // 참고 소리. 노래 조각이 붙으면 그것이 @Audio1, 참고 소리는 그 뒤에
   let sounds;
   try {
     const sentSounds = !fromDraft && Array.isArray(b.refAudios) ? b.refAudios.length > 0 : !fromDraft && !!b.refAudios;
-    if (sentSounds && !takesRefMedia(model)) throw badInput(400, INPUT.ref_audio_model);
-    if (sentSounds && frames) throw badInput(400, INPUT.ref_audio_frames);
-    // Muse 공식 문서에는 참고 소리 한 개의 길이 · 모두의 길이 한도가 없다 (개수 5 · 모두 128MiB 뿐) — 길이는 보지 않고 개수만 본다
-    sounds = saveRefAudios(sentSounds ? b.refAudios : null, { max: refAudioMax(model) - (song.path ? 1 : 0), usedSeconds: song.path ? song.seconds : 0, take,
-      ...(isMuse(model) ? { range: null, countText: INPUT.ref_audio_count_muse } : {}) });
+    if (sentSounds && !seed && frames) throw badInput(400, INPUT.ref_audio_frames);
+    const limit = REF_LIMITS[model].audios;
+    sounds = saveRefAudios(sentSounds ? b.refAudios : null, { ...limit, max: limit.max - (song.path ? 1 : 0), usedSeconds: song.path ? song.seconds : 0, take });
   } catch (e) { photos.cleanup(); song.cleanup(); reels.cleanup(); throw e; }
   // 앞 편 영상의 끝 N초 (서버에만 있는 칸). 초안 확정은 보낸 칸 대신 초안에 붙었던 영상을 그대로 쓴다.
   // Muse 로 잇는 앞 편 끝(15초 · 원본 크기 · 원본 빠르기 그대로 다시 묶음)은 Meta 의 입력 영상 규칙(4초 이상 · 모두 30초 · 720p 크기 · 24fps)에

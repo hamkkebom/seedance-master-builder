@@ -8,7 +8,7 @@ import { blockNetwork, passGate, openMaker, MAKER_FILE, SKILL_FILE, chooseShots 
  * 🎥 카메라 프리셋 137개 (2026-12-22 사장님 결정 — github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5, MIT)
  *   「💬 글로 시작」 마무리 뒤 따로 한 번 AI 가 편마다 프리셋 하나(또는 none)와 한국어 까닭을 고른다 — 실패해도 마무리는 그대로
  *   사용자는 편마다 「바꾸기」(137개 · 묶음별 · 찾기) · 「빼기」. 만들 때 pill.mp4 를 참고 영상 맨 뒤에 붙이고 그 도구의 말로 한 줄
- *   참고 영상을 받지 않는 도구(Seedance 2.5 · MAGI-2)나 한도를 넘는 편에는 붙이지 않고 까닭을 보인다
+ *   네 도구 모두 붙인다 — 한도를 넘는 편이나 아직 받지 못하는 예전 서버 · 도우미에는 붙이지 않고 까닭을 보인다
  * DeepSeek · 도우미는 가짜 응답으로만 (진짜 AI · 유료 서비스를 부르지 않는다)
  */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -56,7 +56,7 @@ async function fakeHelper(page) {
     const path = new URL(req.url()).pathname;
     const paired = req.headers()['x-helper-token'] === CODE;
     const ok = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-    if (path === '/health') return ok({ ok: true, app: 'seedance-hf-helper', version: 12, cli: true, paired });
+    if (path === '/health') return ok({ ok: true, app: 'seedance-hf-helper', version: 13, cli: true, paired });
     if (path === '/pair-confirm') return ok({ code: CODE });
     if (!paired) return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"x"}' });
     if (path === '/account') return ok({ signedIn: true, plan: 'team', credits: 500, usedToday: 1, dailyLimit: 30, account: 'te***@team.com', locked: true, lockedAccount: 'te***@team.com', accountOk: true });
@@ -274,11 +274,11 @@ test('번호와 줄: 앞 편 이음이 있으면 @Video2 · 없으면 @Video1 ·
     /* 사용자가 붙인 참고 영상(글에 @Video1)이 있으면 카메라는 그 다음 */
     const rv = window.SeedanceRefVideos, list = rv.list;
     rv.list = () => [{ id: 'u', name: 'walk.mp4', seconds: 6 }];
-    r.withUser = cam.plan(p1, { model: 'happy_wan', prevSeconds: 15, canRef: true, prompt: 'Her walk follows @Video2.' });
+    r.withUser = cam.plan({ ...p1, prompt: 'Her walk follows @Video1.' }, { model: 'happy_wan', prevSeconds: 15, canRef: true });
     /* 번호가 빈 글(@Video1 · @Video3): 카메라는 가장 큰 번호 다음 — 겹치지 않는다 */
     rv.list = () => [{ id: 'u', name: 'walk.mp4', seconds: 6 }, { id: 'v', name: 'turn.mp4', seconds: 6 }];
-    r.gap = cam.plan(p1, { model: 'happy_wan', prevSeconds: 0, canRef: true, prompt: 'Walk like @Video1, turn like @Video3.' });
-    r.gapPrev = cam.plan(p1, { model: 'happy_wan', prevSeconds: 15, canRef: true, prompt: 'Walk like @Video1, turn like @Video3.' });
+    r.gap = cam.plan({ ...p1, prompt: 'Walk like @Video1, turn like @Video3.' }, { model: 'happy_wan', prevSeconds: 0, canRef: true });
+    r.gapPrev = cam.plan({ ...p1, prompt: 'Walk like @Video1, turn like @Video3.' }, { model: 'happy_wan', prevSeconds: 15, canRef: true });
     rv.list = list;
     return r;
   }, [LINE(1)]);
@@ -290,22 +290,20 @@ test('번호와 줄: 앞 편 이음이 있으면 @Video2 · 없으면 @Video1 ·
   expect(out.museLong.attach).toBe(false);
   expect(out.museLong.why).toContain('15초까지');           // Muse 합쳐서 30초 − 앞 편 이음 15초
   expect(out.hwLong).toMatchObject({ attach: true, n: 2 });  // Happy Wan 은 45초까지라 붙는다
-  expect(out.seedance.attach).toBe(false);
-  expect(out.seedance.why).toContain('Seedance 2.5는 참고 영상을 받지 못해');
+  expect(out.seedance).toMatchObject({ attach: true, n: 1 });
   expect(out.oldHelper.why).toContain('참고 영상을 아직 받지 못해요');
-  expect(out.zh).toBe('只参考@视频2的运镜和构图，不参考@视频2中的主体和场景（画面里的灰色胶囊只是替身）。');
+  expect(out.zh).toBe('以白模参考视频2作为运镜和构图的参考，不参考视频2中的主体和场景（灰色胶囊只是替身）。');
   expect(out.afterPrev.split('\n')[1]).toBe(LINE(1));
   expect(out.prevLater.split('\n')).toEqual(['Intro.', 'Extend @Video1 forward: @Video1 is the last 15 seconds of finished part 1. x', LINE(1), 'Body.']);
   expect(out.top.split('\n')[0]).toBe(LINE(1));
 });
 
-test('참고 영상을 받지 않는 도구(Seedance 2.5)는 고르지 않고 까닭만 — AI 를 부르지 않는다', async ({ page }) => {
+test('Seedance 2.5 로 쓴 글도 AI 가 카메라를 고른다', async ({ page }) => {
   let seen;
-  await openWeb(page, async () => { seen = await fake(page, { writes: [part(1, 12, '9:16', ZH)] }); });
+  await openWeb(page, async () => { seen = await fake(page, { writes: [part(1, 12, '9:16', ZH)], camera: [{ parts: [{ n: 1, id: 'CAM06-Orbit', why: '감싸 돌아요' }] }] }); });
   await finalize(page, 'seedance_2_5');
-  await expect(page.locator('#camChatBox')).toContainText('Seedance 2.5는 참고 영상을 받지 못해 카메라 프리셋을 붙이지 않아요');
-  await expect(page.locator('#camChatBox .cam-row')).toHaveCount(0);
-  expect(seen.camera).toHaveLength(0);
+  await expect(page.locator('#camChatBox .cam-row')).toContainText('감싸 돌아요');
+  expect(seen.camera).toHaveLength(1);
 });
 
 test('만들기: 고른 클립(pill.mp4 그대로)이 참고 영상으로 가고 글 앞에 한 줄 · 값도 영상 수로 · 빼면 줄도 영상도 없다', async ({ page }) => {
@@ -327,9 +325,10 @@ test('만들기: 고른 클립(pill.mp4 그대로)이 참고 영상으로 가고
   await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
   await expect(page.locator('#hfPartsList .cam-row')).toContainText(`🎥 보낼 때 @Video1로 붙이고 글 앞에 한 줄: ${LINE(1)}`);
   await expect.poll(() => sent.costs.some(q => q.model === 'happy_wan' && q.videos === '1')).toBe(true);
-  /* 만들기 창에서 Seedance 2.5 를 고르면 붙이지 않는다고 보인다 */
+  /* 만들기 창에서 Seedance 2.5 를 골라도 붙인다 */
   await page.check('input[name="hfModel"][value="seedance_2_5"]', { force: true });
-  await expect(page.locator('#hfPartsList .cam-row .cam-note.bad')).toContainText('Seedance 2.5는 참고 영상을 받지 못해');
+  await expect(page.locator('#hfPartsList .cam-row')).toContainText('🎥 보낼 때 @Video1로 붙이고');
+  await expect.poll(() => sent.costs.some(q => q.model === 'seedance_2_5' && q.videos === '1')).toBe(true);
   await page.check('input[name="hfModel"][value="happy_wan"]', { force: true });
   await expect(page.locator('#hfGo')).toBeEnabled();
   await page.click('#hfGo');

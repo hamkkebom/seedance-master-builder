@@ -949,7 +949,7 @@ test('콘티 탭 참고 영상: 프롬프트를 새로 쓰면 그림 줄 다음 
 test('콘티 탭 참고 영상: 참고 영상 스크립트가 고장 나도 콘티 탭은 그대로 만들고 (칸은 숨은 채), 영상 파일은 보내지 않는다', async ({ page }) => {
   await blockNetwork(page);
   await page.addInitScript(code => { sessionStorage.setItem('seedanceHfSetupLater', '1'); localStorage.setItem('seedanceHfHelperToken', code); window.SeedanceTestPollMs = 150; window.SeedanceHelperGateOff = true; }, CODE);
-  const html = readFileSync(MAKER_FILE, 'utf8').replace('const MAX_COUNT = 10;            // 공식: reference_video 최대 10개', "throw new Error('고장 시험');\nconst MAX_COUNT = 10;            // 공식: reference_video 최대 10개");
+  const html = readFileSync(MAKER_FILE, 'utf8').replace('const TABLE = window.SeedanceRefLimits || {};', "throw new Error('고장 시험');");
   await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
   await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
