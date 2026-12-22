@@ -157,7 +157,8 @@ test('마무리를 누르면 글보다 먼저 추천한다 — 대화 전체와 
   expect(seen.drafts).toHaveLength(0);
   const [sys, user] = seen.camera[0].messages.map(m => m.content);
   expect(sys).toContain('say nothing about seconds or timing');
-  expect(sys).toContain('the whole film may need none');
+  expect(sys).toContain('do not go through the story beat by beat');            // 장면마다 채우지 않고 꼭 필요한 순간만 (2026-12-22 진짜 AI 시험)
+  expect(sys).toContain('one moment or none is right');
   expect(seen.camera[0].response_format).toEqual({ type: 'json_object' });
   expect(user).toContain('퇴근길 버스 정류장에서 민지가 혼잣말을 하는 영상');       // 대화 전체
   expect(user).toContain('좋아요. 정류장 이야기로 갈게요.');
@@ -170,7 +171,9 @@ test('마무리를 누르면 글보다 먼저 추천한다 — 대화 전체와 
   await expect(first.locator('.cam-cand[data-id="CAM06-Orbit"]')).toContainText(ko('CAM06-Orbit'));
   await expect(first.locator('.cam-cand[data-id="CAM06-Orbit"]')).toContainText('혼자인 느낌이 커져요');
   await expect(first.locator('.cam-cand[data-id="CAM06-Orbit"] input')).toBeChecked();
-  await expect(first.locator('.cam-cand[data-id="CAM06-Orbit"] video')).toHaveAttribute('src', 'camera-presets/CAM06-Orbit/pill.mp4');   // 움직이는 미리 보기
+  await expect(first.locator('video')).toHaveCount(0);                        // 올리거나 누를 때만 돈다
+  await first.locator('.cam-cand[data-id="CAM06-Orbit"] .cam-art').hover();
+  await expect(first.locator('.cam-cand[data-id="CAM06-Orbit"] video')).toHaveAttribute('src', 'camera-presets/CAM06-Orbit/pill.mp4');
   const second = box(page).locator('.cam-scene[data-scene="2"]');
   await expect(second).toContainText('평범한 구도가 나아요');
   await expect(second.locator('.cam-cand[data-id="none"] input')).toBeChecked();
@@ -613,20 +616,19 @@ test('글자 수 한도는 구도의 줄까지 넣은 보낼 글로 센다', asy
   await expect(page.locator('#hfGo')).toBeDisabled();
 });
 
-test('글쇠로 후보를 고르면 초점과 미리 보기가 그대로다 · 단추는 따라 바뀐다 · 새로 고쳐도 남는다', async ({ page }) => {
+test('글쇠로 후보를 고르면 초점이 그대로고 고른 것만 돈다 · 단추는 따라 바뀐다 · 새로 고쳐도 남는다', async ({ page }) => {
   await openWeb(page, async () => { await fake(page, { ...one(TAGGED), camera: [ORBIT] }); });
   await finalize(page);
-  await expect(box(page).locator('.cam-cand[data-id="CAM06-Orbit"] video')).toHaveCount(1);
-  await page.evaluate(() => { document.querySelector('#camChatBox video').dataset.same = '1'; });
   await box(page).locator('.cam-cand[data-id="CAM06-Orbit"] input').focus();
   await page.keyboard.press('ArrowDown');
   const on = () => page.evaluate(() => { const a = document.activeElement, card = a && a.closest('.cam-cand'); return card && a.checked && card.classList.contains('on') ? card.dataset.id : ''; });
   expect(await on()).toBe('CAM03-PushIn');
+  await expect(box(page).locator('.cam-cand[data-id="CAM03-PushIn"] video')).toHaveCount(1);
   await page.keyboard.press('ArrowDown');
   expect(await on()).toBe('none');
   await page.waitForTimeout(100);
   await expect(box(page).locator('.cam-cand.on')).toHaveCount(1);
-  await expect(box(page).locator('video[data-same="1"]')).toHaveCount(1);
+  await expect(box(page).locator('video')).toHaveCount(1);
   await expect(box(page).locator('.cam-write')).toHaveCount(0);
   await expect(box(page).locator('.cam-none')).toHaveClass(/primary/);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceCameraPending')).scenes[0].id)).toBeNull();
@@ -722,4 +724,50 @@ test('사용자 영상 중 2번만 부른 글: 그 영상만 1번으로 보내�
   expect(sent.generate[0].prompt).toBe(`${SCENE(2)} ${BODY1} She walks like @Video1.`);
   expect(sent.generate[0].refVideos).toHaveLength(2);
   expect(bytes(sent.generate[0].refVideos[0]).readUInt32BE(56)).toBe(9000);
+});
+
+test('미리 보기: 마우스는 올리면 돌고 벗어나면 멈춘다 · 손가락은 누르면 돌고 고르며 다시 누르면 멈춘다 · 한 번에 하나만', async ({ page }) => {
+  await openWeb(page, async () => { await fake(page, { ...one(TAGGED), camera: [ORBIT] }); });
+  await page.emulateMedia({ reducedMotion: 'reduce' });   // 움직임 줄이기를 켠 컴퓨터에서도 직접 올리면 돈다
+  await finalize(page);
+  const card = id => box(page).locator(`.cam-cand[data-id="${id}"]`), moving = id => page.waitForFunction(i => { const v = document.querySelector(`#camChatBox .cam-cand[data-id="${i}"] video`); return v && !v.paused; }, id);
+  await card('CAM06-Orbit').locator('.cam-art').hover();
+  await moving('CAM06-Orbit');
+  await card('CAM03-PushIn').locator('.cam-art').hover();
+  await moving('CAM03-PushIn');
+  await expect(box(page).locator('video')).toHaveCount(1);
+  await card('CAM03-PushIn').locator('.cam-art').click();
+  await expect(card('CAM03-PushIn').locator('input')).toBeChecked();
+  await expect(card('CAM03-PushIn').locator('video')).toHaveCount(1);
+  await page.mouse.move(2, 2);
+  await expect(box(page).locator('video')).toHaveCount(0);
+  await expect(card('CAM03-PushIn').locator('img')).toHaveCount(1);
+  const tap = id => page.evaluate(i => { const art = document.querySelector(`#camChatBox .cam-cand[data-id="${i}"] .cam-art`); art.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true })); art.click(); }, id);
+  await tap('CAM06-Orbit');
+  await expect(card('CAM06-Orbit').locator('input')).toBeChecked();
+  await expect(card('CAM06-Orbit').locator('video')).toHaveCount(1);
+  await tap('CAM06-Orbit');
+  await expect(box(page).locator('video')).toHaveCount(0);
+  await expect(card('CAM06-Orbit').locator('input')).toBeChecked();
+});
+
+test('AI 가 고르지 않은 장면에도 직접 넣는다 — 글 쓰는 AI 에게 그 장면으로 간다 · 빼기 · 추천이 하나도 없을 때도', async ({ page }) => {
+  let seen;
+  await openWeb(page, async () => { seen = await fake(page, { ...one(TAGGED), camera: [{ scenes: [], none: '가만히 앉은 이야기라서요' }] }); });
+  await finalize(page);
+  await box(page).locator('.cam-add-go').click();
+  await expect(page.locator('#camPicker')).toHaveCount(0);                    // 장면을 적기 전에는 열지 않는다
+  const add = async (scene, id) => { await box(page).locator('.cam-add input').fill(scene); await page.keyboard.press('Enter'); await expect(page.locator('#camPickerTitle')).toHaveText(`「${scene}」 구도 고르기`); await page.locator(`#camPicker .cam-card[data-id="${id}"] .cam-choose`).click(); };
+  await add('버스 문이 열리는 장면', 'CAM06-Orbit');
+  await add('창밖을 보는 장면', 'CAM03-PushIn');
+  await expect(box(page).locator('.cam-scene')).toHaveCount(2);
+  await box(page).locator('.cam-scene[data-scene="2"] .cam-unadd').click();
+  await expect(box(page).locator('.cam-scene')).toHaveCount(1);
+  await page.reload();
+  await page.waitForFunction(() => typeof AITabs !== 'undefined');
+  await passGate(page);
+  await page.evaluate(() => AITabs.select('chat'));
+  await expect(box(page).locator('.cam-scene legend')).toHaveText('1. 버스 문이 열리는 장면');
+  await press(page, '.cam-write');
+  expect(seen.drafts[0].messages[0].content).toContain('[[CAMERA 1]] — scene: 버스 문이 열리는 장면');
 });
