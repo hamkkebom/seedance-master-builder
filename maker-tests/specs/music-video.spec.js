@@ -888,6 +888,32 @@ test('Muse 편 잇기: 옛 서버 · 소리를 그대로 옮기는 글 · 다른
   await expect(page.locator('#hfChainInfo')).toContainText('그 영상 전체를 소리까지');
 });
 
+test('Kling 4.5: 편 이음을 받지 않아 편마다 따로 보내고 그렇다고 알린다 · 노래를 붙이면 까닭을 알리고 막는다', async ({ page }) => {
+  const st = await openServerMaker(page, [...MUSE_CHAIN, 'kling-video']);
+  await seedParts(page, MUSE_PARTS.map(part => ({ ...part, tool: 'kling_4_5_preview' })), { song: null });
+  await page.click('#hfMakeBtn');
+  await page.click('label.hf-model:has(input[value="kling_4_5_preview"])');
+  await expect(page.locator('#hfChainInfo')).toContainText('앞 편 영상을 받지 않아 편마다 따로 만들어요');
+  await expect(page.locator('.hf-prev-line')).toHaveCount(0);
+  await expect.poll(() => st.costs.some(q => q.model === 'kling_4_5_preview' && q.duration === '10')).toBe(true);
+  expect(st.costs.some(q => q.model === 'kling_4_5_preview' && (q.videos || q.songs || q.extend))).toBe(false);
+  expect(st.costs.some(q => q.model === 'happy_wan' && q.duration === '10' && q.videos === '1')).toBe(true);   // 다른 모델의 값은 그대로 이음까지
+  await page.click('#hfGo');
+  await expect.poll(() => st.generate.length, { timeout: 15000 }).toBe(2);   // 1편이 끝나기를 기다리지 않는다
+  for (const g of st.generate) { expect(g.body.model).toBe('kling_4_5_preview'); expect('prev' in g.body).toBe(false); }
+  expect(st.generate[1].body.prompt).toBe(MUSE_PARTS[1].prompt);
+});
+
+test('Kling 4.5: 노래가 붙어 있으면 말없이 빼지 않고 막는다', async ({ page }) => {
+  await openServerMaker(page, [...MUSE_CHAIN, 'kling-video']);
+  await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 60 } })), SONG_URL);
+  await seedParts(page, TWO_PARTS);
+  await page.click('#hfMakeBtn');
+  await page.click('label.hf-model:has(input[value="kling_4_5_preview"])');
+  await expect(page.locator('#hfWarn')).toContainText('Kling 4.5는 노래를 받지 않아요');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+});
+
 test('Muse 편 잇기: prev-extend 를 모르는 서버에는 예전 방식으로 보낸다', async ({ page }) => {
   const st = await museTwo(page, MUSE_CHAIN.filter(name => name !== 'prev-extend'));
   const two = await sendTwo(page, st);

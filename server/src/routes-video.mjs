@@ -27,23 +27,31 @@ const MODEL = 'seedance_2_5';
 //   두 장은 참조 사진으로 보낸다 (메이커 글이 「@Image1 로 열고 @Image2 로 끝난다」고 적는다 — Meta 공식 가이드의 keyframe 쓰는 법)
 //   mode 는 기본 generate. 앞 편을 이어 만들 때만 video_extend (앞 편 전체를 소리까지 보내고 새 부분만 받는다)
 const MUSE = 'muse_video_2_0';
+// kling_4_5_preview = Kling 4.5 Preview. Higgsfield 모델 표와 값 묻기(2026-12-22 확인): 3~45초 · 480p/1080p 만(720p 는 거절) · 소리는 언제나 켜짐
+//   (--generate_audio 를 보내면 거절한다) · 참조 사진 10장 · 첫·끝 장면은 참조 사진과 따로 · 참고 영상 · 참고 소리 칸이 없다 → 노래 · 앞 편 이음 · 카메라 클립도 못 붙인다.
+//   초안 칸도 있지만 480p 와 같은 값이라 쓰지 않는다
+const KLING = 'kling_4_5_preview';
 const MODEL_SPECS = Object.freeze({
   seedance_2_5: { max: 30, durationText: INPUT.duration },
   magi_2: { max: 30, durationText: INPUT.duration },
   happy_wan: { max: 45, durationText: INPUT.duration_wan },
   [MUSE]: { max: 30, durationText: INPUT.duration },
+  [KLING]: { max: 45, durationText: INPUT.duration_kling },
 });
 const pickModel = (v) => { const name = asText(v, INPUT.bad_value); return Object.hasOwn(MODEL_SPECS, name) ? name : MODEL; };
 export const maxSeconds = (model) => MODEL_SPECS[model].max;
 const durationText = (model) => MODEL_SPECS[model].durationText;
 const isSeedance = (model) => model === MODEL;
 const isMuse = (model) => model === MUSE;
-// 해상도 · 소리 켜기 칸이 있는 모델인가 (Muse 는 없다 — 보내지 않는다)
-const takesOutputFlags = (model) => !isMuse(model);
+const isKling = (model) => model === KLING;
+// 해상도 · 소리 켜기 인자 — 그 칸이 있는 모델에만 (Muse 는 둘 다 없다 · Kling 은 해상도만)
+const outputFlags = (model, resolution, audio) => [...(isMuse(model) ? [] : [`--resolution=${resolution}`]), ...(isMuse(model) || isKling(model) ? [] : [`--generate_audio=${audio}`])];
 // 프롬프트 글자 수 — Happy Wan 공식 25,000자 · Muse 32,000자 (Higgsfield 블로그 「Muse 2.0 on Higgsfield」 설정 표, 2026-12-16)
-export const promptMax = (model) => (isMuse(model) ? 32000 : 25000);
+// Kling 의 공식 한도는 글자가 아니라 16,000토큰이다 (영어 약 64,000자). PC 도우미의 명령줄(윈도 32,767자)에 들어가는 32,000자로 둘을 맞춘다
+export const promptMax = (model) => (isMuse(model) || isKling(model) ? 32000 : 25000);
 const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
 const RESOLUTIONS = ['480p', '720p', '1080p'];
+const resolutionsOf = (model) => (isKling(model) ? ['480p', '1080p'] : RESOLUTIONS);
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_IMAGES = 50;
 // 모델마다 받는 참조의 공식 한도 — 한 줄이 한 모델 (Higgsfield 모델 표, 2026-12-22 확인. 도우미의 REF_LIMITS · 메이커의 REF_LIMITS 와 같이 바꾼다)
@@ -70,6 +78,7 @@ export const REF_LIMITS = Object.freeze({
     videos: { max: 5, range: [4, 30], total: 30, lengthText: INPUT.ref_video_length_muse, totalText: INPUT.ref_video_total_muse },
     audios: { max: 5, ...NO_LIMIT, countText: INPUT.ref_audio_count_muse },
   },
+  [KLING]: { images: 10, videos: { max: 0, ...NO_LIMIT }, audios: { max: 0, ...NO_LIMIT } },   // 영상 · 소리는 checkKling 이 까닭을 알리며 거절한다
 });
 export const maxImages = (model) => REF_LIMITS[model].images;
 export const MAX_SONGS = 1;   // 영상 하나에 노래 조각 하나
@@ -360,7 +369,7 @@ export function videoCostArgs({ model, duration, aspect, resolution, audio, draf
   for (let i = 0; i < refs; i += 1) extra.push(`--image-references=${placeholder(i)}`);
   for (let i = 0; i < clips; i += 1) extra.push(`--video-references=${placeholder(MAX_IMAGES + 10 + i)}`);
   for (let i = 0; i < tunes; i += 1) extra.push(`--audio-references=${placeholder(MAX_IMAGES + i)}`);
-  const output = takesOutputFlags(model) ? [`--resolution=${magi ? '1080p' : resolution}`, `--generate_audio=${audio}`] : [];
+  const output = outputFlags(model, magi ? '1080p' : resolution, audio);
   return ['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`, ...output, ...extra];
 }
 export const costPlaceholders = (count) => Array.from({ length: count }, (_, i) => `--image-references=${placeholder(i)}`);
@@ -371,7 +380,7 @@ async function cost(ctx, call) {
   const duration = Math.round(Number(q.get('duration')));
   const aspect = String(q.get('aspect_ratio') || ''), resolution = String(q.get('resolution') || '');
   const model = pickModel(q.get('model'));
-  if (!(duration >= 4 && duration <= maxSeconds(model)) || !RATIOS.includes(aspect) || !RESOLUTIONS.includes(resolution)) throw badInput(400, INPUT.bad_value);
+  if (!(duration >= 4 && duration <= maxSeconds(model)) || !RATIOS.includes(aspect) || !resolutionsOf(model).includes(resolution)) throw badInput(400, INPUT.bad_value);
   const fromDraft = String(q.get('draft_job_id') || '');
   if (fromDraft && isSeedance(model) && !UUID.test(fromDraft)) throw badInput(400, INPUT.bad_value);
   const owner = ownerOrThis(ctx, call, fromDraft);
@@ -440,6 +449,14 @@ function checkExtend(b, model) {
   if (sent(b.audio) || sent(b.refVideos)) throw badInput(400, INPUT.prev_extend_alone);
 }
 
+// Kling 4.5 는 영상 · 소리 재료를 받지 않는다 — 말없이 빼지 않고 까닭을 알리며 거절한다
+function checkKling(b) {
+  const sent = (v) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length);
+  if (sent(b.prev)) throw badInput(400, INPUT.kling_prev);
+  if (sent(b.refVideos)) throw badInput(400, INPUT.kling_video);
+  if (sent(b.audio) || sent(b.refAudios)) throw badInput(400, INPUT.kling_audio);
+}
+
 // 요청 본문 → 띄울 인자. 검사 순서와 문장은 도우미와 같다 (값은 자기 검사 바로 앞에서 글로 바꾼다 — 순서를 지키려고)
 async function prepareVideo(ctx, body, job) {
   let b = body;
@@ -458,15 +475,16 @@ async function prepareVideo(ctx, body, job) {
   const draft = seed && !fromDraft && b.draft === true;
   const prompt = asText(b.prompt || '', INPUT.prompt_empty).trim();
   if (!prompt) throw badInput(400, INPUT.prompt_empty);
-  if (prompt.length > promptMax(model)) throw badInput(413, isMuse(model) ? INPUT.prompt_long_muse : INPUT.prompt_long);   // Happy Wan 공식 한계 25,000자 · Muse 32,000자
+  if (prompt.length > promptMax(model)) throw badInput(413, isMuse(model) ? INPUT.prompt_long_muse : isKling(model) ? INPUT.prompt_long_kling : INPUT.prompt_long);   // Happy Wan 공식 한계 25,000자 · Muse 32,000자
   if (/^-/.test(prompt)) throw badInput(400, INPUT.prompt_dash);
   if (prompt.includes('\u0000')) throw badInput(400, INPUT.prompt_chars);   // 서버에만 있는 검사: 프로그램 인자에 넣을 수 없는 글자
   const duration = Math.round(Number(asText(b.duration, durationText(model))));   // JSON 값에서는 Number(String(v)) 가 Number(v) 와 같은 검사 결과다
   if (!(duration >= 4 && duration <= maxSeconds(model))) throw badInput(400, durationText(model));
   const aspect = asText(b.aspect_ratio || '9:16', INPUT.ratio);
   if (!RATIOS.includes(aspect)) throw badInput(400, INPUT.ratio);
-  const resolution = magi ? '1080p' : isMuse(model) ? '720p' : asText(b.resolution || '720p', INPUT.resolution);   // Muse 는 언제나 720p (보내지 않는다)
-  if (!RESOLUTIONS.includes(resolution)) throw badInput(400, INPUT.resolution);
+  const resolution = magi ? '1080p' : isMuse(model) ? '720p' : asText(b.resolution || (isKling(model) ? '1080p' : '720p'), INPUT.resolution);   // Muse 는 언제나 720p (보내지 않는다)
+  if (!resolutionsOf(model).includes(resolution)) throw badInput(400, isKling(model) ? INPUT.resolution_kling : INPUT.resolution);
+  if (isKling(model)) checkKling(b);
   const prev = fromDraft ? null : readPrev(b.prev);   // 앞 편 영상 칸의 모양만 먼저 본다 (받기 · 자르기는 맨 뒤)
   if (prev && prev.extend) checkExtend(b, model);
   videoRoom(ctx, duration);   // 사진을 풀기 전에 한 번 더 (진짜 확인은 띄우는 순간의 reserve)
@@ -518,7 +536,7 @@ async function prepareVideo(ctx, body, job) {
     cleanup: () => { const a = photos.cleanup(); const c = song.cleanup(); const v = clip.cleanup(); const r = reels.cleanup(); const s = sounds.cleanup(); return a && c && v && r && s; },
   };
   const args = ['generate', 'create', model, promptFlag(prompt), `--duration=${duration}`, `--aspect_ratio=${aspect}`,
-    ...(takesOutputFlags(model) ? [`--resolution=${resolution}`, `--generate_audio=${audio}`] : [])];
+    ...outputFlags(model, resolution, audio)];
   if (magi) args.push('--enhance_prompt=false');   // 비교해 보니 메이커 프롬프트 그대로가 가장 좋았다
   if (seed && (frames || refs.length || tunes.length || clips.length)) args.push('--mode=omni_reference');   // Seedance 는 참조가 하나라도 있으면 (Happy Wan 은 기본 generate 그대로)
   if (prev && prev.extend) args.push('--mode=video_extend');

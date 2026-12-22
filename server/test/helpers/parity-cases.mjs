@@ -215,6 +215,8 @@ const costArgv = (model, duration, aspect, resolution, audio, extra = []) => ['g
 // Muse Video 2 는 해상도 · 소리 켜기 칸이 없다 → 그 두 인자 없이 간다
 const museCreateArgv = (prompt, duration, aspect, extra = []) => ['generate', 'create', 'muse_video_2_0', `--prompt=${prompt}`, `--duration=${duration}`, `--aspect_ratio=${aspect}`, ...extra];
 const museCostArgv = (duration, aspect, extra = []) => ['generate', 'cost', 'muse_video_2_0', '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`, ...extra];
+// Kling 4.5 는 해상도만 있고 소리 켜기 칸이 없다
+const klingArgv = (kind, prompt, duration, aspect, resolution, extra = []) => ['generate', kind, 'kling_4_5_preview', `--prompt=${prompt}`, `--duration=${duration}`, `--aspect_ratio=${aspect}`, `--resolution=${resolution}`, ...extra];
 const boardArgv = (prompt, aspect, extra = []) => ['generate', 'create', 'gpt_image_2_6', `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k', ...extra];
 const boardCostArgv = (aspect, extra = []) => ['generate', 'cost', 'gpt_image_2_6', '--prompt=cost', `--aspect_ratio=${aspect}`, '--quality=high', '--resolution=2k', ...extra];
 
@@ -237,6 +239,7 @@ function videoOk(name, fields, want = {}, options = {}) {
   const body = options.body || videoBody(name, fields);
   const prompt = want.prompt !== undefined ? want.prompt : String(body.prompt).trim();
   const argv = want.model === 'muse_video_2_0' ? museCreateArgv(prompt, want.duration || 5, want.aspect || '9:16', want.extra || [])
+    : want.model === 'kling_4_5_preview' ? klingArgv('create', prompt, want.duration || 5, want.aspect || '9:16', want.resolution || '720p', want.extra || [])
     : createArgv(want.model || 'seedance_2_5', prompt, want.duration || 5, want.aspect || '9:16', want.resolution || '720p', want.audio !== false, want.extra || []);
   return { name, method: 'POST', path: '/generate', body, ...(options.scenario ? { scenario: options.scenario } : {}),
     compare: { status: true, generateArgv: true, json: options.json ? 'full' : ['id-shape'] },
@@ -330,6 +333,8 @@ export const parityCases = [
   costOk('cost/muse-images-capped-20', `model=muse_video_2_0&duration=8&${cost}&images=25`, museCostArgv(8, '9:16', placeholders(20))),
   costOk('cost/muse-videos-capped-5', `model=muse_video_2_0&duration=12&${cost}&images=1&videos=9`, museCostArgv(12, '9:16', [...placeholders(1),
     ...Array.from({ length: 5 }, (_, i) => `--video-references=00000000-0000-4000-8000-${String(60 + i).padStart(12, '0')}`)])),
+  costOk('cost/kling-no-audio-flag', 'model=kling_4_5_preview&duration=45&aspect_ratio=16:9&resolution=1080p&generate_audio=false', klingArgv('cost', 'cost', 45, '16:9', '1080p')),
+  costOk('cost/kling-images-capped-10-no-videos', 'model=kling_4_5_preview&duration=8&aspect_ratio=9:16&resolution=480p&images=25&videos=2&draft=true', klingArgv('cost', 'cost', 8, '9:16', '480p', placeholders(10))),
   costOk('cost/wide-1080p', 'duration=22&aspect_ratio=21:9&resolution=1080p', costArgv('seedance_2_5', 22, '21:9', '1080p', true)),
   // /cost 는 초안 옵션이 사진보다 앞, /generate 는 사진이 초안 옵션보다 앞이다 (도우미가 그렇다)
   costOk('cost/draft-before-refs', `duration=23&${cost}&draft=true&images=2`, costArgv('seedance_2_5', 23, '9:16', '720p', true, ['--draft=true', '--mode=omni_reference', ...placeholders(2)])),
@@ -379,6 +384,9 @@ export const parityCases = [
   videoOk('generate/muse-frames-become-refs', { model: 'muse_video_2_0', frames: true, images: two }, { model: 'muse_video_2_0', extra: refArgs(two) }),
   videoOk('generate/muse-30s', { model: 'muse_video_2_0', duration: 30, aspect_ratio: '21:9' }, { model: 'muse_video_2_0', duration: 30, aspect: '21:9' }),
   videoOk('generate/muse-prompt-32000-chars', { model: 'muse_video_2_0', prompt: '가'.repeat(32000) }, { model: 'muse_video_2_0' }),
+  videoOk('generate/kling', { model: 'kling_4_5_preview', resolution: '1080p', generate_audio: false, draft: true, duration: 45 }, { model: 'kling_4_5_preview', resolution: '1080p', duration: 45 }),
+  videoOk('generate/kling-480p-refs', { model: 'kling_4_5_preview', resolution: '480p', images: two }, { model: 'kling_4_5_preview', resolution: '480p', extra: refArgs(two) }),
+  videoOk('generate/kling-frames', { model: 'kling_4_5_preview', resolution: '1080p', frames: true, images: two }, { model: 'kling_4_5_preview', resolution: '1080p', extra: [`--start-image=${fileToken(two[0])}`, `--end-image=${fileToken(two[1])}`] }),
   videoOk('generate/draft', { draft: true, resolution: '480p' }, { resolution: '480p', extra: ['--draft=true'] }),
   videoOk('generate/draft-string-true-is-not-draft', { draft: 'true' }),
   videoOk('generate/duration-string', { duration: '7' }, { duration: 7 }),
@@ -443,6 +451,11 @@ export const parityCases = [
   refused('generate/prompt-25001-chars', 'POST', '/generate', videoBody('x', { prompt: '가'.repeat(25001) }), 413, T.promptLong),
   refused('generate/muse-prompt-32001-chars', 'POST', '/generate', videoBody('x', { model: 'muse_video_2_0', prompt: '가'.repeat(32001) }), 413, T.promptLongMuse),
   refused('generate/muse-duration-31', 'POST', '/generate', videoBody('generate/muse-duration-31', { model: 'muse_video_2_0', duration: 31 }), 400, T.duration),
+  refused('generate/kling-720p', 'POST', '/generate', videoBody('x', { model: 'kling_4_5_preview', resolution: '720p' }), 400, 'Kling 4.5는 480p와 1080p만 만들 수 있어요.'),
+  refused('generate/kling-duration-46', 'POST', '/generate', videoBody('x', { model: 'kling_4_5_preview', resolution: '1080p', duration: 46 }), 400, 'Kling 4.5는 길이가 4~45초여야 합니다.'),
+  refused('generate/kling-prompt-32001-chars', 'POST', '/generate', videoBody('x', { model: 'kling_4_5_preview', resolution: '1080p', prompt: '가'.repeat(32001) }), 413, '프롬프트가 너무 깁니다 (Kling 4.5는 32,000자까지).'),
+  refused('generate/kling-ref-video', 'POST', '/generate', videoBody('x', { model: 'kling_4_5_preview', resolution: '1080p', refVideos: [clip5.url] }), 400, 'Kling 4.5는 참고 영상을 받지 않아요. 참고 영상을 빼거나 Happy Wan을 골라 주세요.'),
+  refused('generate/kling-photos-11', 'POST', '/generate', videoBody('x', { model: 'kling_4_5_preview', resolution: '1080p', images: makePhotos(11, 'mixed') }), 400, '참조 사진은 10장까지예요.'),
   refused('generate/magi-ref-video-frames', 'POST', '/generate', videoBody('x', { model: 'magi_2', frames: true, images: two, refVideos: [clip5.url] }), 400, 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 참고 영상을 함께 쓸 수 없어요.'),
   refused('generate/magi-ref-video-short', 'POST', '/generate', videoBody('x', { model: 'magi_2', refVideos: [clip1.url] }), 400, '참고 영상은 한 개 2~30초여야 합니다 (MAGI-2).'),
   refused('generate/magi-ref-video-total', 'POST', '/generate', videoBody('x', { model: 'magi_2', refVideos: [clip16.url, clip16.url] }), 400, 'MAGI-2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.'),

@@ -231,7 +231,7 @@ test('PC 도우미 9판: 만들기 창에 참고 영상이 보이고, Happy Wan 
   expect(Buffer.from(body.refVideos[0].split(',')[1], 'base64').equals(fakeMp4(8))).toBe(true);   // 파일 그대로
 });
 
-test('네 도구의 한도 표 — 넘는 영상은 그 도구 이름으로 알리고, 글에 부른 번호대로 센다', async ({ page }) => {
+test('다섯 도구의 한도 표 — 넘는 영상은 그 도구 이름으로 알리고, 글에 부른 번호대로 센다', async ({ page }) => {
   await openMaker(page);
   const out = await page.evaluate(() => {
     const rv = window.SeedanceRefVideos, list = rv.list, L = window.SeedanceRefLimits;
@@ -241,7 +241,8 @@ test('네 도구의 한도 표 — 넘는 영상은 그 도구 이름으로 알�
   });
   expect(out.flat).toEqual({
     happy_wan: [[10, 2, '45', '45'], [10, 2, '45', '45']], seedance_2_5: [[10, 2, '30', '30'], [10, 2, '30', '30']],
-    magi_2: [[5, 2, '30', '30'], [5, 2, '30', '30']], muse_video_2_0: [[5, 4, '30', '30'], [5, 0, 'Infinity', 'Infinity']]
+    magi_2: [[5, 2, '30', '30'], [5, 2, '30', '30']], muse_video_2_0: [[5, 4, '30', '30'], [5, 0, 'Infinity', 'Infinity']],
+    kling_4_5_preview: [[0, 0, 'Infinity', 'Infinity'], [0, 0, 'Infinity', 'Infinity']]   // 받지 않는다
   });
   expect(out).toMatchObject({ skillTop: 1, skillPrev: 'Walk like @Video2.', formLow: 1, zh: 1, zhPrev: '【参考素材】视频1是第1段成片的最后15秒。\n参考视频2的动作。', zhPlain: 0 });
   await page.evaluate(() => setMakerTool('seedance_2_5', { source: 'picker' }));
