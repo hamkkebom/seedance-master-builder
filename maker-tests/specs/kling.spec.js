@@ -216,3 +216,51 @@ test('참고 영상 칸: Kling 이면 받지 않는다고 알리고 붙이지 �
   await expect(page.locator('#rvFormBox .rv-note')).toContainText('Kling 4.5는 참고 영상을 받지 않아요');
   expect(await page.evaluate(() => window.SeedanceRefVideos.count())).toBe(0);
 });
+
+test('시간 토막 읽기: 표시 · 목록 꼴 · 0:05 꼴을 받고, 「2–3 seconds later」는 토막이 아니다', async ({ page }) => {
+  await openMaker(page);
+  const gaps = await page.evaluate(() => {
+    const gap = window.SeedanceChatSkill.__test.segments, body = (a, b) => `[Sequence of Events]\n${a}\n${b}\n[Audio]\nRain.`;
+    return [body('[[CAMERA 1]] 0–5 s, wide shot: a', '5–12 s: b'), body('### 0–5 s', '**5–12 s**: b'), body('1. 0–5 s: a', '2. 5–12 s: b'), body('[0–5 s] a', '[5–12 s] b'), body('0:00–0:05, wide: a', '0:05–0:12: b'),
+      body('0–12 s, wide: a', '2–3 seconds later he turns.'), body('0–5 s: a', '6–12 s: b'), body('0–5 s: a', '5–10 s: b')].map(text => gap(text, 12));
+  });
+  expect(gaps).toEqual(['', '', '', '', '', '', '5 is followed by 6', 'it ends at 10, but the part is 12 seconds long']);
+});
+
+test('한 편 글: 참고 자료 축의 목소리 줄(@Audio1)을 넣지 않고 붉은 메모로 알린다', async ({ page }) => {
+  await openMaker(page);
+  const r = await page.evaluate(() => {
+    setMakerTool('kling_4_5_preview', { source: 'picker', persist: false });
+    applySelection({ axes: { ...BUILTIN_PRESETS.find(i => i.id === 'drama').basic, task: ['r2v'], refmat: ['imgface', 'audiovoice'] } }); renderPrompt();
+    const kling = lastPromptCn, page = document.body.textContent;
+    setMakerTool('muse_video_2_0', { source: 'picker', persist: false }); renderPrompt();
+    return { kling, page, muse: lastPromptCn };
+  });
+  expect(r.kling).toMatch(/^Overview: /);
+  expect(r.kling).not.toMatch(/@Audio|@Video/);
+  expect(r.page).toContain('Kling 4.5는 참고 영상과 참고 소리를 받지 않아 그 줄');
+  expect(r.muse).toContain('@Audio1');   // 다른 도구는 그대로
+});
+
+test('글로 시작: 붙여 둔 노래는 영상에 들어가지 않는다고 AI 와 사용자에게 알린다', async ({ page }) => {
+  const seen = await open(page, { writes: [part(1, 12, text())], camera: [{ scenes: [], none: '없음' }] });
+  await finalize(page);   // 대화를 시작한 뒤에 노래를 붙인다
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'video', title: '노을 산책', seconds: 60, file: new File(['x'], 'a.mp3') } })));
+  await expect(page.locator('#aiChatLog')).toContainText('Kling 4.5는 노래를 받지 않아 영상에 들어가지 않아요');
+  await press(page, '.cam-none');
+  const ask = seen.writes[0].messages[1].content;
+  expect(ask).toContain('this song will NOT be in the video');
+  expect(ask).not.toContain("the maker adds it as the film's music");
+  await expect(page.locator('#aiChatLog')).toContainText('붙여 두신 노래: Kling 4.5가 받지 않아');
+});
+
+test('구도 기록이 지워진 뒤 빼도 다시 쓰기 전에는 만들지 못한다', async ({ page }) => {
+  await open(page, { writes: [part(1, 12, text(T1))] });
+  await finalize(page);
+  await press(page, '.cam-write');
+  await page.evaluate(() => { localStorage.removeItem('seedanceCameraPicks'); window.dispatchEvent(new CustomEvent('seedance:camera-changed')); });
+  const problem = () => page.evaluate(() => { const p = window.SeedanceVideoPlan().parts[0]; return window.SeedanceCameraPresets.problem(p, { model: 'kling_4_5_preview' }); });
+  expect(await problem()).toBe('');
+  await page.evaluate(() => { const p = window.SeedanceVideoPlan().parts[0], all = { [p.batch]: { tool: p.tool, t: Date.now(), cams: [{ tag: 1, scene: '', id: null, written: '?', why: '', by: 'user' }] } }; localStorage.setItem('seedanceCameraPicks', JSON.stringify(all)); });
+  expect(await problem()).toContain('글에 말로 적힌 구도를 바꾸거나 뺐어요');
+});

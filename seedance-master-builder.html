@@ -9067,6 +9067,14 @@ try {
     if (!kitOf()) throw new Error('영어 재료 조각이 없어 Kling 4.5 글을 쓰지 못했어요');
     const voices = (f.subjects || []).some(s => s.aud);
     const result = writeEn(Object.assign({}, f, { song: null, subjects: (f.subjects || []).map(s => (s.aud ? Object.assign({}, s, { aud: 0 }) : s)) }), { kling: true });
+    /* 참고 자료 축에서 온 소리 · 영상 줄도 뺀다 (Reference Mapping 의 줄만 — 샷 글은 건드리지 않고, 남아 있으면 만들기 창이 막는다) */
+    const rows = result.text.split('\n'), from = rows.indexOf('Reference Mapping'), until = rows.indexOf('Overall Setup');
+    const gone = from < 0 || until < from ? [] : rows.slice(from + 1, until).filter(row => /@(?:Audio|Video)\s?\d/.test(row));
+    if (gone.length) {
+      const kept = rows.slice(from + 1, until).filter(row => !gone.includes(row));
+      result.text = rows.slice(0, from).concat(kept.some(row => row.trim()) ? ['Reference Mapping', ...kept] : [], rows.slice(until)).join('\n');
+      result.notes.push({ red: true, text: `Kling 4.5는 참고 영상과 참고 소리를 받지 않아 그 줄 ${gone.length}개를 넣지 않았어요 — 꼭 쓰려면 Happy Wan을 골라 주세요.` });
+    }
     if (!/\bsubtitles?\b|\bcaptions?\b/i.test(result.text.replace(/"[^"\n]*"/g, '""'))) result.text = `${result.text.replace(/\n+$/, '')}\nNo burned-in subtitles, clean frame.\n`;
     result.notes = result.notes.map(note => (typeof note === 'string' ? note.replace(/Muse Video 2/g, 'Kling 4.5').replace(/\(Meta 공식 가이드\)/g, '(Kling 공식 자료도 빼는 말은 적게 쓰라고 해요)') : note));
     if (f.song) result.notes.push({ red: true, text: 'Kling 4.5는 노래를 받지 않아 노래 줄을 넣지 않았어요 — 노래에 맞춘 영상은 Happy Wan을 골라 주세요.' });
@@ -10790,7 +10798,8 @@ window.addEventListener('seedance:song-for-video', event => {
   const length = chatSong.seconds ? ` (${Math.floor(chatSong.seconds / 60)}:${String(chatSong.seconds % 60).padStart(2, '0')})` : '';
   chatMessages.push({
     role: 'note', images: [],
-    text: chatCardMode()
+    text: (() => { try { return !!(chatWriterOf(getMakerTool()) || {}).noMedia; } catch (error) { return false; } })() ? `⚠ 노래 「${chatSong.title}」${length}를 붙였지만 ${toolSpec(getMakerTool()).name}는 노래를 받지 않아 영상에 들어가지 않아요 — 노래를 넣으려면 위에서 영상 도구를 Happy Wan으로 바꿔 주세요.`
+      : chatCardMode()
       ? `🎵 노래 「${chatSong.title}」${length}를 붙였습니다. 이 노래에 맞춰 영상을 기획합니다${chatParts ? ' — 이미 마무리한 프롬프트에는 아직 없으니 🎬 마무리를 다시 눌러 주세요' : ''}.`
       : `🎵 노래 「${chatSong.title}」${length}를 붙였습니다.${chatParts ? ' 이미 쓴 프롬프트는 그대로 두었어요 — 노래를 넣어 새로 쓰려면 「🎬 마무리」를 다시 눌러 주세요.' : ' 「🎬 마무리」를 누르면 이 노래를 넣어 프롬프트를 써요.'}`
   });
@@ -12176,7 +12185,7 @@ function chatSkillRequest(tool) {
   const screen = chatScreenChanged();
   if (screen) lines.push(`USER'S SCREEN SETTINGS (the user chose these in the maker and has not changed them in the talk since; keep them — if the user's later chat words ask for something else, the later words win): ${screen}`);
   /* 영상 창의 「＋ 노래 파일」로 붙인 노래 — 만들 때 그 노래가 영상의 음악으로 붙는다 */
-  if (chatSong) lines.push(`SONG: the user attached the song "${chatSong.title}"${chatSong.seconds ? ` (${chatSong.seconds} seconds)` : ''} in the video window; the maker adds it as the film's music when the video is made.${chatSong.lyrics ? `\nLyrics:\n${chatSong.lyrics}` : ''}`);
+  if (chatSong) lines.push(`SONG: the user attached the song "${chatSong.title}"${chatSong.seconds ? ` (${chatSong.seconds} seconds)` : ''} in the video window; ${(chatWriterOf(tool.id) || {}).noMedia ? `${tool.name} takes no song file, so this song will NOT be in the video: do not mention the file, and treat it only as background to what the user said.` : 'the maker adds it as the film\'s music when the video is made.'}${chatSong.lyrics ? `\nLyrics:\n${chatSong.lyrics}` : ''}`);
   const note = loadMyDefaults().note;
   if (note) lines.push(`USER'S SAVED NOTE (the user's own standing wishes): ${note}`);
   return lines.join('\n');
@@ -12311,9 +12320,12 @@ function chatTimelineGap(text, seconds) {
 }
 /* Kling 글의 시간 토막 — 「0–4 s, wide shot: …」 줄들이 0초부터 끝까지 이어지는가 → 문제(영어) 또는 '' */
 function chatSegmentGap(text, seconds) {
-  const whole = String(text || ''), at = whole.search(/^[ \t#*]*\[Sequence of Events\]/im);
+  let whole = String(text || '');
+  if (window.SeedanceCameraTag) whole = whole.replace(window.SeedanceCameraTag.re(), '');   // 시간 앞에 놓인 구도 표시
+  const at = whole.search(/^[ \t#*]*\[Sequence of Events\]/im);
   const body = at < 0 ? whole : whole.slice(at).replace(/^[^\n]*\n?/, '').split(/^[ \t#*]*\[(?:Audio|Asset Roles|Overall Settings)\]/im)[0];
-  const rows = Array.from(body.matchAll(/^[ \t]*(?:[-•*#>][ \t]+)*\**(\d+(?:\.\d+)?)[ \t]*(?:s|sec|seconds?)?[ \t]*(?:–|—|-|~|to)[ \t]*(\d+(?:\.\d+)?)[ \t]*(?:s|secs?|seconds?)\b/gim), m => [Number(m[1]), Number(m[2])]);
+  const sec = value => value.split(':').reduce((sum, n) => sum * 60 + Number(n), 0);   // 「5」 · 「0:05」
+  const rows = Array.from(body.matchAll(/^[ \t]*(?:(?:[-•*>]|#{1,6}|\d{1,2}[.)])[ \t]+)*[*\[(]*(\d+(?::\d{2})?(?:\.\d+)?)[ \t]*(?:s|sec|seconds?)?[ \t]*(?:–|—|-|~|to)[ \t]*(?:(\d+:\d{2}(?:\.\d+)?)|(\d+(?:\.\d+)?)[ \t]*(?:s|secs?|seconds?)\b)(?![ \t]+(?:later|after|of|in)\b)/gim), m => [sec(m[1]), sec(m[2] || m[3])]);
   const same = (a, b) => Math.abs(a - b) < 0.001;
   if (!rows.length) return 'there is no line that starts with its time';
   if (!same(rows[0][0], 0)) return `it starts at ${rows[0][0]}, not at 0`;
@@ -12396,7 +12408,7 @@ function chatPlanSpeechNote(plan) {
 const CHAT_ZH_SAID = /(?:(?:说|问|答|喊|念|唱|低语|呢喃|旁白|独白|台词|对白)(?:(?!写着|印着|显示)[^“”"\n。！？]){0,30}(?:[:：]\s*)?|[)）]\s*[:：]\s*)["“]([^"“”\n]+)["”]/g;
 function chatSpeechNote(prompt, seconds, quoted) {   // quoted: 따옴표 대사를 쓰는 중국어 글 (MAGI-2) — 말하는 낱말 뒤의 따옴표만 (화면 글자 写着“…” 는 대사가 아니다)
   const text = String(prompt || '');
-  const lines = (quoted ? [CHAT_ZH_SAID] : [/\)\s*(?:\[[^\]\n]*\])?\s*[:：]\s*["“]([^"”\n]+)["”]/g, /\bsays\b[^"“\n]{0,200}[:：]\s*["“]([^"”\n]+)["”]/g, /[{｛]([^{}｛｝\n]+)[}｝]/g])   // Happy Wan · Muse · Seedance/MAGI-2 의 대사 꼴
+  const lines = (quoted ? [CHAT_ZH_SAID] : [/\)\s*(?:\[[^\]\n]*\])?\s*[:：]\s*["“]([^"”\n]+)["”]/g, new RegExp(`\\bsays\\b[^"“\\n]{0,${/^[ \\t#*]*\\[Sequence of Events\\]/im.test(text) ? 200 : 80}}[:：]\\s*["“]([^"”\\n]+)["”]`, 'g'), /[{｛]([^{}｛｝\n]+)[}｝]/g])   // Happy Wan · Muse · Seedance/MAGI-2 의 대사 꼴
     .flatMap(re => Array.from(text.matchAll(re), m => m[1].trim())).filter(Boolean);
   if (!seconds || !lines.length) return '';
   const chars = lines.reduce((sum, line) => sum + (line.match(/[가-힣]/g) || []).length, 0);
@@ -12456,7 +12468,7 @@ function chatSkillProblems(parts, ctx, want) {
       const times = found.filter(n => n === c.tag).length;
       if (!times && writer.directs) add(content, `The tag ${chatCamTag(c.tag)} is missing; put it exactly once, directly before the words that describe this chosen camera, in the segment of its scene (${c.scene}).`, chatCamLost(c));
       else if (!times) add(content, `The tag ${chatCamAsk(c.tag)} is missing; put it exactly once at the start of its scene (${c.scene}), with who or what the clip's shapes stand for after the number.`, chatCamLost(c));
-      if (times > 1) add(content, `The tag ${chatCamAsk(c.tag)} appears ${times} times; keep it only once, at the start of its scene (${c.scene}).`, chatCamTwice(c));
+      if (times > 1) add(content, `The tag ${writer.directs ? chatCamTag(c.tag) : chatCamAsk(c.tag)} appears ${times} times; keep it only once, at the start of its scene (${c.scene}).`, chatCamTwice(c));
     });
     const extra = Array.from(new Set(found.filter(n => !wanted.some(c => c.tag === n))));
     if (extra.length) add(content, `${extra.map(chatCamTag).join(', ')} ${extra.length > 1 ? 'do' : 'does'} not belong here; remove ${extra.length > 1 ? 'them' : 'it'}.`, CHAT_CAM_STRAY);
@@ -14593,6 +14605,7 @@ async function upBuild() {
   let seconds = upTargetSeconds();
   const keepVoice = upBrief.keepVoice && upState.source === 'file';
   const usePhoto = upBrief.usePhoto;
+  if (keepVoice && (chatWriterOf(tool.id) || {}).noMedia) { upStatus('error', `${tool.name}는 참고 소리를 받지 않아 A의 목소리를 그대로 쓸 수 없어요 — 위에서 영상 도구를 Happy Wan으로 바꾸거나, 목소리를 새로 만들자고 대화에 적어 주세요.`); return; }
   const task = keepVoice || usePhoto ? 'r2v' : 't2v';
   const gen = upGen;
   const applied = await runAIJob(async () => {
@@ -21482,7 +21495,7 @@ function setCam(part, tag, id) {
   const b = all[part.batch] || { tool: part.tool, cams: [] };
   if (isOld(b)) b.parts = Object.assign({}, b.parts, { [part.n]: { id, why: '', by: 'user' } });
   else if (b.cams.some(c => c.tag === tag)) b.cams = b.cams.map(c => (c.tag === tag ? Object.assign({}, c, { id, why: '', by: 'user' }) : c));
-  else b.cams = b.cams.concat({ tag, scene: '', id, written: '', why: '', by: 'user' });
+  else b.cams = b.cams.concat({ tag, scene: '', id, written: WORD_TOOLS.includes(part.tool) ? '?' : '', why: '', by: 'user' });   // '?' = 말로 적힌 글인데 무엇을 적었는지 기록이 없다 — 바꾸거나 빼면 다시 써야 한다
   b.t = Date.now();
   all[part.batch] = b;
   writeStore(all);
@@ -23871,7 +23884,7 @@ function checkReady() {
     if (rvBlock) { go.disabled = true; warn.textContent = rvBlock; return; }
     const raBlock = refAudioBlock(checked ? checked.value : chosenModel());
     if (raBlock) { go.disabled = true; warn.textContent = raBlock; return; }
-    if (modelSpec(checked ? checked.value : chosenModel()).noMedia && songAttached()) { go.disabled = true; warn.textContent = `${topicOf(modelSpec(checked ? checked.value : chosenModel()).name)} 노래를 받지 않아요 — 노래를 빼고 화면만 만들거나 Happy Wan을 골라 주세요.`; return; }
+    if (modelSpec(checked ? checked.value : chosenModel()).noMedia && songAttached()) { go.disabled = true; warn.textContent = `${topicOf(modelSpec(checked ? checked.value : chosenModel()).name)} 노래를 받지 않아요 — 노래에 맞춰 쓴 편은 Happy Wan을 골라 주세요.`; return; }
     const cams = camBlock(checked ? checked.value : chosenModel());
     if (cams) { go.disabled = true; warn.textContent = cams; return; }
     if (refs.length > maxRefs() && !skillPhotoCap()) { go.disabled = true; warn.textContent = `${topicOf(modelSpec(chosenModel()).name)} 참조 사진을 ${maxRefs()}장까지 받아요 — ${refs.length - maxRefs()}장을 빼 주세요.`; return; }
@@ -24137,7 +24150,7 @@ function retoolRewrite(model) {
   checkReady();
   updateCost();
 }
-document.querySelectorAll('input[name="hfModel"]').forEach(input => input.addEventListener('change', () => { applyModelUI(); checkReady(); updateCost(); }));
+document.querySelectorAll('input[name="hfModel"]').forEach(input => input.addEventListener('change', () => { applyModelUI(); if (partsPlan) renderSong(); checkReady(); updateCost(); }));
 /* 뜻풀이（意为）가 창을 연 뒤에 오면 — 아직 보내지 않은 창의 글을 새 글로 바꾼다 (예전 글이 그대로 나가지 않게) */
 window.addEventListener('seedance:prompt-glossed', () => {
   const dlg = $('hfConfirm');
@@ -24273,6 +24286,7 @@ function refVideoBlock(model) {
 const refAudios = () => { try { return window.SeedanceRefAudios ? window.SeedanceRefAudios.chat : null; } catch (e) { return null; } };
 const refAudioCount = () => { const ra = refAudios(); return ra ? ra.count() : 0; };
 function refAudioBlock(model) {
+  if (modelSpec(model).noMedia && !refAudioCount() && refVideoTexts().some(t => /@Audio\s?\d|音频\s?\d/.test(t.text))) return `글에 소리 재료(@Audio)가 적혀 있는데 ${topicOf(modelSpec(model).name)} 소리를 받지 않아요 — 이 도구로 글을 다시 쓰거나 Happy Wan을 골라 주세요.`;
   if (!refAudioCount()) return '';
   if (modelSpec(model).noMedia) return `${topicOf(modelSpec(model).name)} 참고 소리를 받지 않아요 — 참고 소리를 빼거나 Happy Wan을 골라 주세요.`;
   if (!window.SeedanceRefAudios.knows()) return '지금 연결된 곳은 참고 소리를 아직 받지 못해요 (팀 영상 서버의 새 판에서 돼요) — 참고 소리를 빼 주세요.';
@@ -24602,7 +24616,8 @@ function renderSong() {
   if (!note) return;
   const allowed = songAllowed();
   file.disabled = !allowed; add.classList.toggle('disabled', !allowed); start.disabled = !allowed || !song;
-  if (!allowed) note.textContent = routeMode() === 'server' && helper.server
+  if (modelSpec(chosenModel()).noMedia) note.textContent = `${topicOf(modelSpec(chosenModel()).name)} 노래를 받지 않아요${song ? ` — 「${song.title}」은 이 영상에 들어가지 않아요` : ''}. 노래를 붙이려면 Happy Wan을 골라 주세요.`;
+  else if (!allowed) note.textContent = routeMode() === 'server' && helper.server
     ? '팀 영상 서버가 아직 노래 붙이기를 몰라요 (서버를 새 판으로 올리면 돼요) — 지금은 화면만 만들어요'
     : '노래 붙이기는 팀 영상 서버(비밀번호 로그인)에서만 돼요 — 지금은 화면만 만들어요';
   else if (!song) note.textContent = partsPlan && partsPlan.song ? `「${partsPlan.song.title}」 — 노래 파일을 넣어 주세요 (「음악으로 시작」에서 넘긴 곡이 아니면)` : '없음 — 노래 없이 화면만 만들어요';
@@ -24895,7 +24910,7 @@ async function updatePartsCost() {
     return q;
   };
   const ask = q => call(`/cost?${q}`).then(r => r.credits).catch(() => null);
-  const kindOf = part => `${part.seconds}${part.n > 1 ? '+v' : ''}+r${refVideoCount(part.prompt, part.skill)}+c${VIDEO_MODELS.map(m => camCount(part, m.id, linkedBy(m, part))).join(',')}${extendsPrev(part, 'muse_video_2_0', withSong) ? '+e' : ''}`;   // 모델마다 붙는 카메라 수까지 같은 편끼리만 한 번
+  const kindOf = part => `${part.seconds}${part.n > 1 && Object.values(chainedBy).some(Boolean) ? '+v' : ''}+r${refVideoCount(part.prompt, part.skill)}+c${VIDEO_MODELS.map(m => camCount(part, m.id, linkedBy(m, part))).join(',')}${extendsPrev(part, 'muse_video_2_0', withSong) ? '+e' : ''}`;   // 모델마다 붙는 카메라 수까지 같은 편끼리만 한 번
   const kinds = Array.from(new Map(picked.map(part => [kindOf(part), part])).values());   // 같은 길이(·참고 영상)는 한 번만 묻는다
   const prices = {};
   const models = VIDEO_MODELS.filter(m => modelAllowed(m) && picked.every(part => part.seconds <= m.max));
