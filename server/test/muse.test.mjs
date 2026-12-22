@@ -131,6 +131,62 @@ describe('Muse Video 2 (팀 영상 서버)', { concurrency: 1 }, () => {
     await noFolders('거절');
   });
 
+  it('이어 만들기(prev.extend): 앞 편 전체를 받은 그대로 --mode=video_extend 로 · 30초를 넘으면 끝 30초만 소리까지 · 노래 · 참고 영상 · 다른 모델은 거절', { timeout: 60000 }, async (t) => {
+    const PREV = 'a0000f03-0000-4000-8000-000000000f03';
+    let source = mp4(30).bytes;
+    const cut = randomBytes(8 * 1024), cuts = [];
+    const run = async (command, args) => {
+      if (args.length === 1 && args[0] === '-version') return { code: 0, signal: null, timedOut: false };
+      cuts.push(args);
+      writeFileSync(args[args.length - 1], cut);
+      return { code: 0, signal: null, timedOut: false };
+    };
+    const httpsGet = async () => ({ status: 200, headers: { 'content-type': 'video/mp4', 'content-length': String(source.length) }, body: source });
+    const server = await startServer({
+      limits: { ...PARITY_LIMITS, jobCredits: 100000 }, ffmpeg: 'ffmpeg', ffmpegRun: run, httpsGet,
+      scenario: { [`generate get ${PREV}`]: { out: { id: PREV, job_type: 'muse_video_2_0', status: 'completed', created_at: '2026-12-20T10:00:00Z',
+        result_url: `https://cdn.example.invalid/videos/${PREV}.mp4`, params: { aspect_ratio: '9:16', duration: 30, medias: [], prompt: '1편' } } } },
+    });
+    t.after(() => server.close());
+    const prev = { job: PREV, extend: true }, [photo] = makePhotos(1, 'mixed'), voice = wav(5);
+    let prompt = uniquePrompt('이어 만들기');
+    await expectArgs(server, { ...videoBody(prompt), ...MUSE, prev, images: [photo], refAudios: [voice.url] }, museArgv(prompt, { extra: ['--mode=video_extend',
+      `--image-references=${fileToken(photo)}`, `--video-references=<file:mp4:${source.length}:${sha256(source)}>`, `--audio-references=${voice.token}`] }), '30초 앞 편 그대로');
+    assert.equal(cuts.length, 0, '다시 인코딩하지 않는다');
+    assert.ok(server.cliCalls().find((c) => c.argv[1] === 'cost').argv.includes('--mode=video_extend'), '크레딧 확인도 같은 방식으로');
+    assert.equal(auditLines(server).pop().extend, true);
+    await noFolders('이어 만들기');
+    source = mp4(45).bytes;
+    prompt = uniquePrompt('긴 앞 편');
+    await expectArgs(server, { ...videoBody(prompt), ...MUSE, prev }, museArgv(prompt, { extra: ['--mode=video_extend', `--video-references=<file:mp4:${cut.length}:${sha256(cut)}>`] }), '45초 앞 편');
+    assert.equal(cuts.length, 1);
+    assert.equal(cuts[0][cuts[0].indexOf('-sseof') + 1], '-30');
+    assert.ok(!cuts[0].includes('-an') && cuts[0].includes('aac'), '소리를 남긴다');
+    await noFolders('긴 앞 편');
+    server.resetCalls();
+    const refused = [
+      ['다른 모델', { model: 'happy_wan' }, '앞 편 이어 만들기는 Muse Video 2에서만 돼요.'],
+      ['노래', { audio: wav(5).url }, '앞 편 이어 만들기에는 노래와 참고 영상을 함께 붙일 수 없어요.'],
+      ['참고 영상', { refVideos: [mp4(8).url] }, '앞 편 이어 만들기에는 노래와 참고 영상을 함께 붙일 수 없어요.'],
+    ];
+    for (const [name, more, text] of refused) expectInput(await post(server, { ...videoBody(uniquePrompt(name)), ...MUSE, prev, ...more }), 400, text, name);
+    assert.equal(server.cliCalls().length, 0);
+    await noFolders('거절');
+    await server.request('GET', '/cost?duration=10&aspect_ratio=16:9&resolution=720p&model=muse_video_2_0&videos=1&extend=true');
+    assert.ok(server.cliCalls().find((c) => c.argv[1] === 'cost').argv.includes('--mode=video_extend'));
+  });
+
+  it('@ 로 시작하는 글은 앞에 줄바꿈을 두고 넘긴다 (CLI 가 @값을 파일 이름으로 읽는다) — 영상 · 콘티', { timeout: 60000 }, async (t) => {
+    const server = await startServer(ROOMY);
+    t.after(() => server.close());
+    const prompt = `@Image1 ${uniquePrompt('골뱅이')}`;
+    await expectArgs(server, { ...videoBody(prompt), ...MUSE }, museArgv(`\n${prompt}`), '영상');
+    server.resetCalls();
+    const board = await server.request('POST', '/storyboard', { body: { prompt, aspect_ratio: '16:9' } });
+    assert.equal(board.status, 200, board.text);
+    assert.equal(createsOf(server)[0].argv[3], `--prompt=\n${prompt}`);
+  });
+
   it('참고 소리: 노래까지 5개 · 길이 한도 없음(Happy Wan 의 45초 합계를 쓰지 않는다)', { timeout: 60000 }, async (t) => {
     const server = await startServer(ROOMY);
     t.after(() => server.close());

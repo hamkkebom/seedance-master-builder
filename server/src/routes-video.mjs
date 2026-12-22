@@ -3,12 +3,12 @@
 // 도우미와 다른 것은 돈을 지키는 쪽뿐이다: 한도는 팀 전체로 세고, 프로그램을 띄우는 바로 그 순간에 올린다.
 // ctx 는 이 요청이 쓰는 계정의 것이다 (ctx.slot · ctx.cli · ctx.reader · ctx.login) — 한도 · 같은 요청 표는 모든 계정이 함께 쓴다.
 import { creditsOf } from './accounts.mjs';
-import { BusyError, errorLine, parseJson, reasonLine } from './cli.mjs';
+import { BusyError, errorLine, parseJson, promptFlag, reasonLine } from './cli.mjs';
 import { saveImages, saveRefAudios, saveRefVideos, saveSong } from './images.mjs';
 import { describeError } from './log.mjs';
 import { maskEmail } from './login.mjs';
 import { AppError, badInput, fail, INPUT } from './messages.mjs';
-import { PREV_SECONDS, PREV_SECONDS_RANGE } from './prev-clip.mjs';
+import { EXTEND_RANGE, PREV_SECONDS, PREV_SECONDS_RANGE } from './prev-clip.mjs';
 import { nextMonthAt } from './usage.mjs';
 
 // 메이커가 보낸 값 → 글. JSON 으로도 String() 이 던지는 값을 보낼 수 있다({"toString":1,"valueOf":1}) →
@@ -22,9 +22,10 @@ const MODEL = 'seedance_2_5';
 //   max: 한 번에 만들 수 있는 길이(초, Higgsfield CLI 가 그 넘게는 거절한다) · durationText: 길이가 틀렸을 때의 글
 // Seedance 만 초안 · omni_reference 가 있다. 나머지는 첫·끝 장면 사진을 참조(사진 · 노래 · 영상)와 함께 받지 않는다
 // magi_2 = MAGI-2 (언제나 1080p · 자동 보강 끔) · happy_wan = Happy Wan (해상도 선택 · 초안 없음)
-// muse_video_2_0 = Muse Video 2 (Meta). Higgsfield 모델 표(2026-12-20 확인)의 인자는 mode · duration(4~30초) 뿐이다 —
+// muse_video_2_0 = Muse Video 2 (Meta). Higgsfield 모델 표(2026-12-20 확인)의 인자는 mode · duration(4~30초) · 화면 비율이다 —
 //   해상도(언제나 720p) · 소리 켜기(언제나 켜짐) 칸이 없어 --resolution · --generate_audio 를 보내지 않는다. 첫·끝 장면 칸도 없어
 //   두 장은 참조 사진으로 보낸다 (메이커 글이 「@Image1 로 열고 @Image2 로 끝난다」고 적는다 — Meta 공식 가이드의 keyframe 쓰는 법)
+//   mode 는 기본 generate. 앞 편을 이어 만들 때만 video_extend (앞 편 전체를 소리까지 보내고 새 부분만 받는다)
 const MUSE = 'muse_video_2_0';
 const MODEL_SPECS = Object.freeze({
   seedance_2_5: { max: 30, durationText: INPUT.duration },
@@ -345,7 +346,7 @@ export async function list(ctx, call) {
 const placeholder = (i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;   // 값만 물을 때 쓰는 가짜 사진 번호
 
 // 예상 크레딧을 묻는 인자 — /cost 와 「만들기 전 크레딧 확인」이 함께 쓴다 (순서: 초안 → 초안 확정 → 사진 → 영상 → 노래)
-export function videoCostArgs({ model, duration, aspect, resolution, audio, draft, fromDraft, images, songs, videos, audios = 0 }) {
+export function videoCostArgs({ model, duration, aspect, resolution, audio, draft, fromDraft, images, songs, videos, audios = 0, extend = false }) {
   const magi = model === 'magi_2', seed = isSeedance(model);
   const extra = [];
   if (seed && draft) extra.push('--draft=true');
@@ -355,6 +356,7 @@ export function videoCostArgs({ model, duration, aspect, resolution, audio, draf
   const tunes = Math.min(REF_LIMITS[model].audios.max, Math.min(MAX_SONGS, Math.max(0, Math.round(Number(songs) || 0))) + extraTunes);
   const clips = Math.min(REF_LIMITS[model].videos.max, Math.max(0, Math.round(Number(videos) || 0)));   // 앞 편 영상 + 참고 영상
   if ((refs || tunes || clips) && seed) extra.push('--mode=omni_reference');
+  if (extend && isMuse(model) && clips) extra.push('--mode=video_extend');   // 이을 영상이 없으면 CLI 가 거절한다
   for (let i = 0; i < refs; i += 1) extra.push(`--image-references=${placeholder(i)}`);
   for (let i = 0; i < clips; i += 1) extra.push(`--video-references=${placeholder(MAX_IMAGES + 10 + i)}`);
   for (let i = 0; i < tunes; i += 1) extra.push(`--audio-references=${placeholder(MAX_IMAGES + i)}`);
@@ -377,7 +379,7 @@ async function cost(ctx, call) {
   const from = fromDraft && isSeedance(model) ? await readJob(owner, fromDraft) : null;
   const own = from && from.params;
   const args = videoCostArgs({
-    model, duration, aspect, resolution, audio: q.get('generate_audio') !== 'false', draft: q.get('draft') === 'true', fromDraft,
+    model, duration, aspect, resolution, audio: q.get('generate_audio') !== 'false', draft: q.get('draft') === 'true', fromDraft, extend: q.get('extend') === 'true',
     ...(own ? { images: mediaIds(own).length, songs: 0, videos: videoIds(own).length, audios: songIds(own).length }
       : { images: q.get('images'), songs: q.get('songs'), videos: q.get('videos'), audios: q.get('audios') }),
   });
@@ -404,10 +406,11 @@ async function confirmDraft(ctx, id, job) {
   return draftJob;
 }
 
-// 앞 편 영상 칸 { job, seconds? } → { id, seconds } | null (없음). 서버에만 있는 칸이다 — 도우미는 받지 않는다
+// 앞 편 영상 칸 { job, seconds? } → { id, seconds, extend } | null (없음). { job, extend: true } = 공식 이어 만들기 (Muse 만 — 앞 편 전체, seconds 는 보지 않는다). 서버에만 있는 칸이다 — 도우미는 받지 않는다
 function readPrev(v) {
   if (v === undefined || v === null || v === '') return null;
   if (!isObject(v) || typeof v.job !== 'string' || !UUID.test(v.job)) throw badInput(400, INPUT.prev_id);
+  if (v.extend === true) return { id: v.job, seconds: EXTEND_RANGE[1], extend: true };
   const [min, max] = PREV_SECONDS_RANGE;
   if (v.seconds === undefined || v.seconds === null) return { id: v.job, seconds: PREV_SECONDS };
   if (!Number.isInteger(v.seconds) || v.seconds < min || v.seconds > max) throw badInput(400, INPUT.prev_seconds);
@@ -425,7 +428,16 @@ async function prevClip(ctx, prev, job) {
   if (String(prevJob.status) !== 'completed') throw badInput(409, INPUT.prev_pending);
   const src = safeUrl(prevJob.result_url);
   if (!src) throw badInput(400, INPUT.prev_missing);
-  return ctx.prevClips.make(src, prev.seconds, { abandoned: () => job.abandoned });
+  return ctx.prevClips.make(src, prev.seconds, { abandoned: () => job.abandoned, whole: prev.extend === true });
+}
+
+// 공식 이어 만들기는 Muse 에만 있다. 노래는 함께 받지 않는다 (Meta 가이드 4장 「Audio copying applies to new clips and edits, not extensions」).
+// 참고 영상도 함께 받지 않는다 — 앞 편이 30초면 합계 한도(30초)가 차고, 이을 영상과 참고 영상의 번호(@Video1)가 Higgsfield 에서 어떻게 매겨지는지 확인하지 못했다.
+// 메이커는 그런 편을 예전 방식(끝부분을 참고 영상으로)으로 보낸다
+function checkExtend(b, model) {
+  const sent = (v) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length);
+  if (!isMuse(model)) throw badInput(400, INPUT.prev_extend_model);
+  if (sent(b.audio) || sent(b.refVideos)) throw badInput(400, INPUT.prev_extend_alone);
 }
 
 // 요청 본문 → 띄울 인자. 검사 순서와 문장은 도우미와 같다 (값은 자기 검사 바로 앞에서 글로 바꾼다 — 순서를 지키려고)
@@ -456,6 +468,7 @@ async function prepareVideo(ctx, body, job) {
   const resolution = magi ? '1080p' : isMuse(model) ? '720p' : asText(b.resolution || '720p', INPUT.resolution);   // Muse 는 언제나 720p (보내지 않는다)
   if (!RESOLUTIONS.includes(resolution)) throw badInput(400, INPUT.resolution);
   const prev = fromDraft ? null : readPrev(b.prev);   // 앞 편 영상 칸의 모양만 먼저 본다 (받기 · 자르기는 맨 뒤)
+  if (prev && prev.extend) checkExtend(b, model);
   videoRoom(ctx, duration);   // 사진을 풀기 전에 한 번 더 (진짜 확인은 띄우는 순간의 reserve)
   const take = (id, kind) => ctx.uploads.use(id, kind, job.who);   // 먼저 올려 둔 파일
   const photos = saveImages(b.images, { max: maxImages(model), take });
@@ -487,6 +500,7 @@ async function prepareVideo(ctx, body, job) {
     sounds = saveRefAudios(sentSounds ? b.refAudios : null, { ...limit, max: limit.max - (song.path ? 1 : 0), usedSeconds: song.path ? song.seconds : 0, take });
   } catch (e) { photos.cleanup(); song.cleanup(); reels.cleanup(); throw e; }
   // 앞 편 영상의 끝 N초 (서버에만 있는 칸). 초안 확정은 보낸 칸 대신 초안에 붙었던 영상을 그대로 쓴다.
+  // 이어 만들기(prev.extend)면 끝부분이 아니라 전체를 소리까지.
   // Muse 로 잇는 앞 편 끝(15초 · 원본 크기 · 원본 빠르기 그대로 다시 묶음)은 Meta 의 입력 영상 규칙(4초 이상 · 모두 30초 · 720p 크기 · 24fps)에
   // 맞으려면 앞 편도 Muse 여야 한다 — 다른 모델의 영상을 Higgsfield 가 바꿔 주는지는 확인하지 못했다
   // 다른 검사가 다 끝난 뒤에 받고 자른다 — 실패하면 먼저 풀어 둔 사진 · 노래 · 참고 영상도 지운다
@@ -503,10 +517,11 @@ async function prepareVideo(ctx, body, job) {
     paths: photos.paths,
     cleanup: () => { const a = photos.cleanup(); const c = song.cleanup(); const v = clip.cleanup(); const r = reels.cleanup(); const s = sounds.cleanup(); return a && c && v && r && s; },
   };
-  const args = ['generate', 'create', model, `--prompt=${prompt}`, `--duration=${duration}`, `--aspect_ratio=${aspect}`,
+  const args = ['generate', 'create', model, promptFlag(prompt), `--duration=${duration}`, `--aspect_ratio=${aspect}`,
     ...(takesOutputFlags(model) ? [`--resolution=${resolution}`, `--generate_audio=${audio}`] : [])];
   if (magi) args.push('--enhance_prompt=false');   // 비교해 보니 메이커 프롬프트 그대로가 가장 좋았다
   if (seed && (frames || refs.length || tunes.length || clips.length)) args.push('--mode=omni_reference');   // Seedance 는 참조가 하나라도 있으면 (Happy Wan 은 기본 generate 그대로)
+  if (prev && prev.extend) args.push('--mode=video_extend');
   if (frames) {
     args.push(`--start-image=${photos.paths[0]}`, `--end-image=${photos.paths[1]}`);
   } else if (refs.length) {
@@ -519,11 +534,12 @@ async function prepareVideo(ctx, body, job) {
   const audit = { model, seconds: duration, resolution, draft, fromDraft: !!fromDraft, refs: refs.length };
   if (song.path || (draftJob && tunes.length)) audit.song = true;   // 없으면 칸도 없다 (로그 모양이 예전과 같게). 초안 확정이면 초안에 붙은 소리 — 노래인지 참고 소리인지는 모른다
   if (clip.path || (draftJob && clips.length)) audit.prev = true;   // 앞 편 영상. 초안 확정이면 초안에 붙은 영상 — 앞 편인지 참고 영상인지는 모른다
+  if (prev && prev.extend) audit.extend = true;   // 공식 이어 만들기 (없으면 칸도 없다)
   if (reels.paths.length) audit.refVideos = reels.paths.length;   // 참고 영상 수 (없으면 칸도 없다)
   if (sounds.paths.length) audit.refAudios = sounds.paths.length;
   return {
     args, saved, seconds: duration,
-    costArgs: videoCostArgs({ model, duration, aspect, resolution, audio, draft, fromDraft, images: refs.length, songs: tunes.length ? 1 : 0, audios: Math.max(0, tunes.length - 1), videos: clips.length }),
+    costArgs: videoCostArgs({ model, duration, aspect, resolution, audio, draft, fromDraft, images: refs.length, songs: tunes.length ? 1 : 0, audios: Math.max(0, tunes.length - 1), videos: clips.length, extend: !!(prev && prev.extend) }),
     audit,
   };
 }

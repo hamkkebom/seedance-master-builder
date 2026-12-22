@@ -392,12 +392,13 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   const FEATURES = Object.freeze(['video', 'board', 'board-ref', 'song-ref']);   // song-ref = 영상에 노래 조각(WAV)을 붙일 수 있다 (서버에만)
   // happy-wan = Happy Wan 모델을 받는다 (예전 서버는 모르는 모델을 Seedance 로 만들었다 — 메이커는 이 표시가 있을 때만 고르게 한다)
   // prev-ref = 앞 편 영상의 끝부분을 참조 영상으로 이어 받을 수 있다 (서버에만 — 켤 때 자르는 프로그램이 실행될 때만)
+  // prev-extend = Muse 의 공식 이어 만들기(--mode=video_extend)를 안다 — prev: { job, extend: true }. 메이커는 이 표시가 있을 때만 보낸다
   // voice = 만든 영상의 목소리를 바꿀 수 있다 (서버에만 — 같은 프로그램이 실행될 때만)
   // edit-render = 「✂ 편집」 탭의 편집 문서를 완성본으로 구울 수 있다 (서버에만 — 같은 프로그램이 실행될 때만)
   // user-accounts = 사람별 통행증(mk2)을 알고, credits = 배정 없이 크레딧으로만 허용한다 (중계 함수의 allAccounts · extraCredits 를 안다)
   // muse-video = Muse Video 2 모델을 받는다 (해상도 · 소리 켜기 인자 없이 · 참조 사진 20장 · 참고 영상 5개 · 참고 소리 5개 · 프롬프트 32,000자)
   // ref-all = 참고 영상 · 참고 소리를 네 모델이 모두 받는다 (예전 서버는 Happy Wan · Muse 만 — 메이커는 이 표시가 없으면 Seedance · MAGI-2 로는 보내지 않는다)
-  const features = () => [...FEATURES, 'user-accounts', 'credits', 'happy-wan', 'ref-video', 'upload', 'ref-audio', 'board-quality', 'muse-video', 'ref-all', ...(prevClips.usable() ? ['prev-ref', 'voice', 'voice-samples', 'edit-render'] : []), ...(accounts.multi() ? ['accounts'] : [])];
+  const features = () => [...FEATURES, 'user-accounts', 'credits', 'happy-wan', 'ref-video', 'upload', 'ref-audio', 'board-quality', 'muse-video', 'ref-all', ...(prevClips.usable() ? ['prev-ref', 'prev-extend', 'voice', 'voice-samples', 'edit-render'] : []), ...(accounts.multi() ? ['accounts'] : [])];
 
   // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다. 준비 상태는 지금 고른 계정의 것이다
   // (사람의 통행증이면 그 사람이 고른 계정의 것)

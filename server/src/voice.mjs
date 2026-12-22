@@ -10,6 +10,7 @@
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promptFlag } from './cli.mjs';
 import { FetchError } from './fetch-image.mjs';
 import { MAX_SONG_BYTES, removeFolder, TMP_PREFIX, wavInfo } from './images.mjs';
 import { AppError, badInput, fail, INPUT } from './messages.mjs';
@@ -40,10 +41,10 @@ const MIN_MERGED_BYTES = 1024;
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 // 새 목소리를 만드는 인자 / 값만 묻는 인자. 대화 다듬기(dialogue_enhancement)는 꺼 둔다 (기본값을 직접 적는다 — 빠지면 CLI 가 더빙 설정으로 거절한다)
-export const voiceArgs = (prompt, clip, samples = []) => ['generate', 'create', VOICE_MODEL, '--mode=generate', `--prompt=${prompt}`,
+export const voiceArgs = (prompt, clip, samples = []) => ['generate', 'create', VOICE_MODEL, '--mode=generate', promptFlag(prompt),
   ...(clip ? [`--video-references=${clip}`] : []), ...samples.map((file) => `--audio-references=${file}`), '--dialogue_enhancement=off', '--format=wav'];
 // 값은 참조 영상 없이 묻는다 (가짜 번호를 넣으면 「에셋을 찾을 수 없어요」로 거절된다). 값은 대사 길이로 정해진다
-export const voiceCostArgs = (prompt) => ['generate', 'cost', VOICE_MODEL, '--mode=generate', `--prompt=${prompt}`, '--dialogue_enhancement=off', '--format=wav'];
+export const voiceCostArgs = (prompt) => ['generate', 'cost', VOICE_MODEL, '--mode=generate', promptFlag(prompt), '--dialogue_enhancement=off', '--format=wav'];
 
 // 원본 영상(화면) + 새 목소리 → mp4. 화면은 그대로 복사, 소리는 AAC. 목소리가 짧으면 끝을 조용하게 채우고, 길면 영상 끝에서 자른다
 export const mergeArgs = (video, audio, output) => ['-hide_banner', '-loglevel', 'error', '-y', '-protocol_whitelist', 'file',

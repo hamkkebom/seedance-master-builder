@@ -16,14 +16,16 @@ const BODY1 = 'A rainy bus stop at night in Seoul. Minji (Korean) [tired but war
 const BODY2 = 'Continuing from the bus doors opening, Minji steps inside and sits by the window as the city lights pass.';
 
 /* 가짜 DeepSeek: 대화 · 스킬 초안 · 다듬기를 system 글로 나눠 순서대로 답한다. 받은 요청은 seen 에 */
-async function fake(page, { talk = [TALK], drafts = [], refines = [], writes = [], delay = 0 } = {}) {
-  const seen = { talk: [], drafts: [], refines: [], writes: [], camera: [], other: [], tools: 0 };
+async function fake(page, { talk = [TALK], drafts = [], refines = [], writes = [], checks = [], delay = 0 } = {}) {
+  const seen = { talk: [], drafts: [], refines: [], writes: [], checks: [], camera: [], other: [], tools: 0 };
   const handler = async route => {
     const body = JSON.parse(route.request().postData() || '{}');
     const sys = String(((body.messages || []).find(m => m.role === 'system') || {}).content || '');
     const send = async content => { if (delay && !sys.startsWith('너는 영상 프롬프트 메이커의')) await new Promise(done => setTimeout(done, delay)); try { await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: typeof content === 'string' ? content : JSON.stringify(content) } }] }) }); } catch (error) { seen.aborted = (seen.aborted || 0) + 1; } };
     if (body.tools) { seen.tools++; return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); }
     if (sys.startsWith('너는 영상 프롬프트 메이커의 영상 기획 파트너다')) { seen.talk.push(body); return send(talk[Math.min(seen.talk.length, talk.length) - 1]); }
+    /* 마지막 확인 — 답을 따로 주지 않으면 고칠 것 없이 그대로 돌려준다. MAGI-2 의 검사는 writes 의 차례에 넣는다 (아래 MAGI-2 시험들) */
+    if (sys.includes('=== CHECK PASS ===') && !sys.startsWith('Write one ready-to-use MAGI-2')) { seen.checks.push(body); return send(checks.length ? checks[Math.min(seen.checks.length, checks.length) - 1] : String(body.messages[1].content).split('DRAFT PROMPT TO CHECK:\n')[1]); }
     if (sys.startsWith(SKILL.slice(0, 200)) && sys.includes('Work as this official skill says')) { seen.refines.push(body); return send(refines[Math.min(seen.refines.length, refines.length) - 1]); }
     if (sys.startsWith(SKILL.slice(0, 200))) { seen.drafts.push(body); return send(drafts[Math.min(seen.drafts.length, drafts.length) - 1]); }
     if (sys.startsWith('Write one ready-to-use ')) { seen.writes.push(body); return send(writes[Math.min(seen.writes.length, writes.length) - 1]); }   // Happy Wan 밖의 도구: 그 도구의 공식 쓰는 법으로 한 번
@@ -84,7 +86,7 @@ test('마무리: 스킬 전문 + 메이커 덧붙임 + 대화 전체로 초안�
   expect(sys).toContain('MAKER ADDITIONS (the owner\'s decisions; they win over the skill where they differ)');
   expect(sys).toContain('Leave camera work, shot division, cuts and timing to the video model');
   expect(sys).toContain('as Name (language) [delivery]: "line"');
-  expect(sys).toContain('With nothing said about people, they are Korean.');
+  expect(sys).toContain('With nothing said about people, they are Korean. The video model cannot know that, so write it');
   expect(sys).toContain('One generation is 4–45 seconds (Happy Wan)');
   expect(sys).toContain('Reference assets: the maker attaches the user\'s photos/videos/audio in this order: none');
   const user = draft.messages[1].content;
@@ -163,7 +165,7 @@ test('샷 번호 · 초 구간 · 붙이지 않은 @ 재료는 코드가 잡아 
   await talkThenFinalize(page);
   expect(seen.drafts).toHaveLength(2);
   const asked = seen.drafts[1].messages.at(-1).content;
-  expect(asked).toContain('take out shot numbers and times in seconds');
+  expect(asked).toContain('take out shot numbers and the times in seconds that the user did not give');
   expect(asked).toContain('@Image2 is not attached (attached: none)');
   expect(await page.evaluate(() => lastPromptCn)).toBe(`${BODY1} done`);
   await expect(page.locator('#aiChatLog')).not.toContainText('⚠ 확인해 주세요');
@@ -301,6 +303,7 @@ for (const [tool, name, body, lang, frame, rule] of [
     await openMaker(page);
     const seen = await fake(page, { writes: [part(1, 12, '9:16', body)] });
     await page.evaluate(id => { setMakerTool(id, { source: 'picker', persist: false }); AITabs.select('chat'); }, tool);
+    await page.evaluate(() => { window.SeedancePartChain = Object.assign({}, window.SeedancePartChain, { extend: () => true }); });   // 이어 만들 수 있는 연결인 척
     await page.fill('#aiChatInput', '퇴근길 버스 정류장에서 민지가 혼잣말을 하는 영상. 대사는 「오늘도 수고했어」');
     await page.click('#aiChatSendBtn');
     await page.waitForTimeout(150);
@@ -310,12 +313,14 @@ for (const [tool, name, body, lang, frame, rule] of [
     await page.waitForTimeout(150);
     await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
     expect(seen.writes).toHaveLength(tool === 'magi_2' ? 2 : 1);   // MAGI-2 는 다 쓴 글을 한 번 검사한다
+    expect(seen.checks).toHaveLength(tool === 'magi_2' ? 0 : 1);   // 다른 도구도 마지막에 한 번 확인한다 (2026-12-22 「다섯 가지 고쳐」)
     expect(seen.drafts.length + seen.refines.length + seen.tools + seen.other.length).toBe(0);
     const sys = seen.writes[0].messages[0].content, user = seen.writes[0].messages[1].content;
     expect(sys.startsWith(frame)).toBe(true);
     expect(sys).toContain(rule);   // 메이커가 공식 가이드에서 옮긴 그 도구의 규칙 조각 (TOOL_RULES)
     expect(sys).toContain(`One generation is 4–30 seconds (${name});`);
     expect(sys).toContain('=== MAKER ADDITIONS');
+    expect(sys.includes('40 seconds = 30 + 10')).toBe(tool === 'muse_video_2_0');   // 긴 첫 편 + 8~10초는 Muse 만
     if (tool === 'muse_video_2_0') { expect(sys).toContain('a prompt is at most 32,000 characters'); expect(sys).toContain('as Name says in <language>'); }
     else if (tool === 'magi_2') {
       expect(sys).toContain('a prompt is at most 15,000 characters'); expect(sys).toContain('inside quotation marks “ ”'); expect(sys).not.toContain('inside {}');
@@ -323,7 +328,7 @@ for (const [tool, name, body, lang, frame, rule] of [
       expect(sys).not.toContain('=== CHECK PASS ===');
       expect(seen.writes[1].messages[0].content).toContain('=== CHECK PASS ===');
       expect(seen.writes[1].messages[1].content).toContain(`DRAFT PROMPT TO CHECK:\n=== Part 1 ===\nSettings: 12s, 9:16\n${body}`);
-    } else { expect(sys).toContain('Write no seconds'); expect(sys).toContain('inside {}'); expect(sys).not.toContain('at most 25,000'); }
+    } else { expect(sys).toContain('no seconds or time ranges of your own'); expect(sys).toContain('inside {}'); expect(sys).not.toContain('at most 25,000'); }
     expect(user).toContain(`VIDEO TOOL: ${name} (one generation 4–30 seconds)`);
     const out = await page.evaluate(() => ({ text: lastPromptCn, tool: lastPromptTool, plan: window.SeedanceVideoPlan(), memo: document.getElementById('formatMemo').textContent, meta: document.getElementById('metaBar').textContent, en: !!(window.SeedanceSkillText && window.SeedanceSkillText(lastPromptCn)) }));
     expect(out.text).toBe(body);
@@ -383,7 +388,7 @@ test('MAGI-2: 검사가 실패하거나 더 나빠지면 처음 쓴 글을 지�
   const broken = await magiFinalize(page, [part(1, 12, '9:16', magiBody()), '고쳤습니다.']);
   expect(broken.seen.writes).toHaveLength(3);   // 쓰기 · 검사 · 검사 다시
   expect(broken.out.text).toBe(magiBody());
-  expect(broken.out.memo).toContain('검사 단계를 마치지 못해 처음 쓴 글 그대로예요');
+  expect(broken.out.memo).toContain('마지막 확인 단계를 마치지 못해 고치기 전 글 그대로예요');
   expect(broken.out.log).not.toContain('한 번 검사해서 고쳤어요');
 });
 test('MAGI-2: 사용자가 샷을 나눠 달라고 했으면 샷 번호를 두고, 아니면 「镜头2米外」 같은 말은 샷 번호로 보지 않는다', async ({ page }) => {
@@ -412,18 +417,18 @@ test('MAGI-2: 초안과 검사의 ⚠ 수가 같아도 새 문제면 처음 쓴 
   const gap = magiBody().replace('6.0—12.0秒', '7.0—12.0秒'), lost = magiBody('12.0', '9:16', '수고했어요');
   const { out } = await magiFinalize(page, [part(1, 12, '9:16', gap), part(1, 12, '9:16', gap), part(1, 12, '9:16', lost)]);
   expect(out.text).toBe(gap);
-  expect(out.memo).toContain('코드 점검에 새로 걸려 처음 쓴 글을 그대로 뒀어요');
+  expect(out.memo).toContain('코드 점검에 새로 걸려 고치기 전 글을 그대로 뒀어요');
 });
 test('MAGI-2: 너무 긴 글을 검사가 줄였으면 아직 길어도 줄인 글을 쓴다', async ({ page }) => {
   const long = n => `${magiBody()}\n【全局画面】\n${'雨'.repeat(n)}`;
   const { out } = await magiFinalize(page, [part(1, 12, '9:16', long(17000)), part(1, 12, '9:16', long(17000)), part(1, 12, '9:16', long(15500))]);
   expect(out.text).toBe(long(15500));
-  expect(out.memo).not.toContain('처음 쓴 글을 그대로 뒀어요');
+  expect(out.memo).not.toContain('고치기 전 글을 그대로 뒀어요');
 });
 test('MAGI-2: 검사가 사용자 대사를 바꾸면 처음 쓴 글을 지킨다', async ({ page }) => {
   const { out } = await magiFinalize(page, [part(1, 12, '9:16', magiBody()), part(1, 12, '9:16', magiBody('12.0', '9:16', '수고했어요'))]);
   expect(out.text).toBe(magiBody());
-  expect(out.memo).toContain('처음 쓴 글을 그대로 뒀어요');
+  expect(out.memo).toContain('고치기 전 글을 그대로 뒀어요');
 });
 test('MAGI-2: 검사가 편 길이를 바꾸면 처음 쓴 글을 지킨다', async ({ page }) => {
   const { seen, out } = await magiFinalize(page, [part(1, 12, '9:16', magiBody()), part(1, 10, '9:16', magiBody('10.0'))]);
@@ -444,7 +449,7 @@ test('Seedance 2.5 글도 코드가 본다: 镜头 번호 · 초 구간 · 붙�
   await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
   expect(seen.writes).toHaveLength(2);
   const asked = seen.writes[1].messages.at(-1).content;
-  expect(asked).toContain('take out shot numbers and times in seconds');
+  expect(asked).toContain('take out shot numbers and the times in seconds that the user did not give');
   expect(asked).toContain('图2 is not attached (attached: none)');
   expect(seen.writes[0].messages[0].content).toContain('use 图1… / 视频1… / 音频1… for them');
   await expect(page.locator('#formatMemo .fm-red')).toContainText('하신 대사 「오늘도 수고했어」이(가) 글자 그대로 들어가지 않았어요');
@@ -557,17 +562,111 @@ test('답 읽기: 꾸민 머리 · Settings 줄을 받아 주고, 닫는 ``` 뒤
   await expect(page.locator('#formatMemo .fm-red')).toContainText('글 끝에 붙은 AI 설명을 글에서 뺐어요 — 「I tightened the story.」');
 });
 
-test('초 점검: 하신 시점도 초로 쓰지 않는다 (「말한 초도 빼기」) · 길이 소개 · 화면 비율 · 연대는 잡지 않는다', async ({ page }) => {
+test('초 점검: 말하지 않은 초 · 샷 번호는 다시 쓰게 한다 · 길이 소개 · 화면 비율 · 연대는 잡지 않는다', async ({ page }) => {
   await openMaker(page);
   const marks = await page.evaluate(() => ['(0–4s) she waits.', 'Shot 2: the bus.', 'At 19 seconds he brakes.', 'In the last 4 seconds the screen splits.', 'Around the 20-second mark she turns.',
     'A 30-second ad in 16:9.', 'Songs of the 1970s–1980s play.', 'Fashion of the 80s–90s.', 'She is in her 20s.', 'He waits a few seconds.'].map(window.SeedanceChatSkill.__test.timed));
   expect(marks).toEqual([true, true, true, true, true, false, false, false, false, false]);
-  /* 사용자가 「3초에」를 말해도 그 글은 다시 쓰게 한다 */
+  /* 말하지 않은 초는 Happy Wan 도 다시 쓰게 한다 */
   const seen = await fake(page, { drafts: [part(1, 12, '9:16', `At 3 seconds the bus arrives. ${BODY1}`), part(1, 12, '9:16', BODY1)], refines: [part(1, 12, '9:16', BODY1)] });
-  await talkThenFinalize(page, '3초에 버스가 오고, 대사는 「오늘도 수고했어」');
+  await talkThenFinalize(page);
   expect(seen.drafts).toHaveLength(2);
-  expect(seen.drafts[1].messages.at(-1).content).toContain('also the times the user gave');
-  expect(seen.drafts[0].messages[0].content).toContain('not even for a moment the user timed');
+  expect(seen.drafts[1].messages.at(-1).content).toContain('the user gave none');
+});
+
+test('말한 시간만 적기 (Happy Wan, 2026-12-22): 사용자가 말한 초는 글에 남고, 다듬기도 그대로 지킨다', async ({ page }) => {
+  await openMaker(page);
+  const timed = `At 3 seconds the bus arrives. ${BODY1}`;
+  const seen = await fake(page, { drafts: [part(1, 12, '9:16', timed)], refines: [part(1, 12, '9:16', `At 7 seconds the bus arrives. ${BODY1}`), part(1, 12, '9:16', timed)] });
+  await talkThenFinalize(page, '3초에 버스가 오고, 대사는 「오늘도 수고했어」');
+  expect(seen.drafts).toHaveLength(1);
+  expect(seen.refines).toHaveLength(2);   // 7초는 말하지 않았다
+  const sys = seen.drafts[0].messages[0].content;
+  expect(sys).toContain('keep exactly that time');
+  expect(sys).not.toContain('not even for a moment the user timed');
+  expect(await page.evaluate(() => lastPromptCn)).toBe(timed);
+  await expect(page.locator('#aiChatLog')).not.toContainText('⚠ 확인해 주세요');
+});
+
+/* 2026-12-22 「다섯 가지 고쳐」 — 네 도구의 글쓰기 공통 */
+async function finalizeWith(page, tool, answers, say) {
+  await openMaker(page);
+  const seen = await fake(page, answers);
+  await page.evaluate(id => { setMakerTool(id, { source: 'picker', persist: false }); AITabs.select('chat'); }, tool);
+  await page.fill('#aiChatInput', say);
+  await page.click('#aiChatSendBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.click('#aiChatFinalizeBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
+  return { seen, out: await page.evaluate(() => ({ text: lastPromptCn, log: document.getElementById('aiChatLog').textContent, parts: window.SeedanceVideoPlan().parts.map(p => [p.seconds, p.prompt]) })) };
+}
+for (const [tool, body, korean] of [['seedance_2_5', ZH, '一位三十多岁的韩国女性'], ['muse_video_2_0', MUSE, 'a Korean woman in her thirties'], ['happy_wan', BODY1, 'a Korean woman in her thirties']]) {
+  test(`${tool}: 한국 사람 · 홀로 서는 뒤 편 · 편 길이의 합을 지시하고, 마지막 확인에서 고친 글이 프롬프트가 된다`, async ({ page }) => {
+    const fixed = `${body} FIXED`, answer = part(1, 12, '9:16', body);
+    const { seen, out } = await finalizeWith(page, tool, { drafts: [answer], refines: [answer], writes: [answer], checks: [part(1, 12, '9:16', fixed)] }, '버스 정류장. 대사는 「오늘도 수고했어」');
+    const sys = (seen.writes[0] || seen.drafts[0]).messages[0].content;
+    expect(sys).toContain(korean);
+    expect(sys).toContain('written for a model that reads only that part\'s text');
+    expect(sys).toContain('add up to exactly the film\'s length');
+    expect(seen.checks).toHaveLength(1);
+    expect(seen.checks[0].messages[1].content).toContain(`DRAFT PROMPT TO CHECK:\n=== Part 1 ===\nSettings: 12s, 9:16\n${body}`);
+    expect(out.text).toBe(fixed);
+    expect(out.log).not.toContain('⚠');
+  });
+  test(`${tool}: 마지막 확인이 글을 줄여 답하면 고치기 전 글을 지킨다`, async ({ page }) => {
+    const answer = part(1, 12, '9:16', body);
+    const { out } = await finalizeWith(page, tool, { drafts: [answer], refines: [answer], writes: [answer], checks: [part(1, 12, '9:16', '(unchanged)')] }, '버스 정류장 이야기');
+    expect(out.text).toBe(body);
+  });
+  test(`${tool}: 마지막 확인이 사용자 대사를 바꾸면 고치기 전 글을 지키고 알린다`, async ({ page }) => {
+    const answer = part(1, 12, '9:16', body);
+    const { out } = await finalizeWith(page, tool, { drafts: [answer], refines: [answer], writes: [answer], checks: [part(1, 12, '9:16', body.replace('오늘도 수고했어', '수고했어요'))] }, '버스 정류장. 대사는 「오늘도 수고했어」');
+    expect(out.text).toBe(body);
+    expect(out.log).toContain('고치기 전 글을 그대로 뒀어요');
+  });
+}
+test('Happy Wan 두 편: 마지막 확인은 두 편을 한 번에 보고, 실패하면 다듬은 글이 남는다', async ({ page }) => {
+  const { seen, out } = await finalizeWith(page, 'happy_wan', { drafts: [`${part(1, 45, '16:9', BODY1)}\n\n${part(2, 25, '16:9', BODY2)}`], refines: [part(1, 45, '16:9', `${BODY1} R1`), part(2, 25, '16:9', `${BODY2} R2`)], checks: ['고쳤습니다.'] }, '70초 이야기. 대사는 「오늘도 수고했어」');
+  expect(seen.checks[0].messages[1].content).toContain(`=== Part 2 ===\nSettings: 25s, 16:9\n${BODY2} R2`);
+  expect(out.parts).toEqual([[45, `${BODY1} R1`], [25, `${BODY2} R2`]]);
+  expect(out.log).toContain('마지막 확인 단계를 마치지 못해');
+});
+test('말한 시간은 Seedance · Muse 글에도 남는다 · 말하지 않은 초는 다시 쓰게 한다', async ({ page }) => {
+  const { seen, out } = await finalizeWith(page, 'seedance_2_5', { writes: [part(1, 12, '9:16', `第3秒公交车进站。${ZH}`)] }, '3초에 버스가 와. 대사는 「오늘도 수고했어」');
+  expect(seen.writes).toHaveLength(1);
+  expect(out.text).toBe(`第3秒公交车进站。${ZH}`);
+  expect(await page.evaluate(() => {
+    const t = window.SeedanceChatSkill.__test.unsaid;
+    return [t('第5秒灯亮。', ['5초에 켜져'], 0, 'zh'), t('第6秒灯亮。', ['5초에 켜져'], 0, 'zh'), t('5-8秒灯亮着。', ['5초부터 8초까지'], 0, 'zh'), t('镜头2：第5秒灯亮。', ['5초에 켜져'], 0, 'zh'), t('5秒时灯亮。', ['25초에 켜져'], 20, 'zh'), t('灯亮。', [], 0, 'zh'), t('1分5秒时门打开。', ['1분 5초에 문이 열려'], 0, 'zh')];
+  })).toEqual([false, true, false, true, false, false, false]);
+});
+test('사용자가 말한 전체 길이와 편 길이의 합이 다르면 한 번 다시', async ({ page }) => {
+  const two = (a, b) => `${part(1, a, '16:9', MUSE)}\n\n${part(2, b, '16:9', 'Minji sits by the bus window.')}`;
+  const { seen, out } = await finalizeWith(page, 'muse_video_2_0', { writes: [two(19, 19), two(20, 20)] }, '40초 가로 이야기. 대사는 「오늘도 수고했어」');
+  expect(seen.writes[1].messages.at(-1).content).toContain('must add up to exactly 40 seconds (they add up to 38)');
+  expect(out.parts.map(p => p[0])).toEqual([20, 20]);
+  expect(await page.evaluate(() => [['40초 가로 실사 느낌의 SF'], ['30초짜리로'], ['20초 영상', '30초로 만들어 줘'], ['처음 5초 영상은 어둡게'], ['30초 영상 두 편'], ['1분 영상'], ['5초에 문이 열려'], ['a 30-second film'], ['첨부한 15초 영상을 참고해서'], ['20~30초 영상'], ['마지막 컷 길이는 3초로 해줘'], ['편마다 15초 영상으로'], ['15초 영상을 참고해서 만들어줘'], ['20초 영상인데 30초로 늘려줘'], ['15초 영상 말고 더 길게'], ['30초 영상을 20초로 줄여줘'], ['20초 세로 영상. 5초에 김이 오르고 12초에 비가 그쳐']].map(window.SeedanceChatSkill.__test.saidLength))).toEqual([40, 30, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0, 0, 0, 0, 0, 20]);
+});
+
+test('말한 시간 읽기와 견주기', async ({ page }) => {
+  await openMaker(page);
+  const out = await page.evaluate(() => {
+    const t = window.SeedanceChatSkill.__test;
+    return {
+      said: [['5초에 문이 열려'], ['19~20초에 밟는 순간'], ['1분 5초쯤 암전'], ['오 초에 꺼지고 십이 초에 켜져'], ['0:12에 멈춤'], ['the last 4 seconds'], ['2초부터 6초까지'], ['화면비 16:9 로'], ['초록 이 초상화'], ['1분 5~10초'], ['1 minute and 5 seconds'], ['2, 5, 8초에 번쩍'], ['삼 초가 지나면'], ['last four seconds'], ['30초짜리 광고'], ['길이는 40초, 7초에 정전'], ['사진 3 초록색으로'], ['마지막 5초엔 로고'], ['5초경 암전'], ['30초로 만들어줘'], ['30초 광고'], ['3초짜리 정적 뒤에'], ['전체 5초 동안 어둡게'], ['다섯 초에'], ['5초랑 8초'], ['문 여는 시점은 5초로 해줘'], ['로고는 8초로 만들어줘'], ['버스 이야기, 30초로 만들어줘'], ['at 2, 5, and 8 seconds'], ['five or six seconds'], ['2/5/8초'], ['열두 초에'], ['스무 초에'], ['두 초 뒤'], ['5초 광고판이 켜져'], ['30초 세로 영상으로 해줘'], ['a 30-second vertical video'], ['총 1분 30초'], ['네 초록 우산'], ['9'.repeat(30000) + ' '.repeat(30000)]].map(t.said),
+      unsaid: [
+        ['At 5 seconds the door opens.', ['5초에 문이 열려'], 0], ['At 6 seconds the door opens.', ['5초에 문이 열려'], 0],
+        ['Shot 1: at 5 seconds the door opens.', ['5초에 문이 열려'], 0], ['(0–5s) dark.', ['처음 5초는 어둡게'], 0], ['(0–4s) dark.', ['처음 5초는 어둡게'], 0],
+        ['At 5 seconds it stops.', ['50초에 멈춰'], 45], ['At 5 seconds it stops.', ['50초에 멈춰'], 0], ['A 30-second ad.', [], 0], ['Fashion of the 80s–90s.', [], 0],
+        ['At 5 seconds it opens and at 9 seconds it shuts.', ['5초에 열려'], 0], ['From 0:19 to 0:20 he brakes.', ['19~20초'], 0],
+        ['0.5–3s dark.', ['0.5초부터 3초까지'], 0], ['At 30 seconds it ends.', ['30초짜리 광고'], 0]
+      ].map(a => t.unsaid(...a))
+    };
+  });
+  expect(out.said).toEqual([[5], [19, 20], [65], [5, 12], [12], [4], [2, 6], [], [], [65, 70], [65], [2, 5, 8], [3], [4], [], [7], [], [5], [5], [], [], [3], [5], [5], [5, 8], [5], [8], [], [2, 5, 8], [5, 6], [2, 5, 8], [12], [20], [2], [5], [], [], [], [], []]);
+  expect(out.unsaid).toEqual([false, true, true, false, true, false, true, false, false, true, false, false, true]);
 });
 
 test('여러 편: 편마다 다듬고 · 새로고침해도 편 · 글 · 메모가 남고 · 어느 편에도 없는 대사 ⚠ 는 편마다 보인다', async ({ page }) => {
