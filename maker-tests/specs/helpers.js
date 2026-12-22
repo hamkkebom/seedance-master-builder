@@ -45,10 +45,17 @@ export async function chooseShots(page) {
 
 /* 공식 Happy Wan 프롬프트 스킬 (「💬 글로 시작」 마무리가 같은 곳에서 읽는다). 메이커는 file:// 로 열려 fetch 가 막히므로 시험은 진짜 파일을 넘겨 준다 */
 export const SKILL_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills', 'happywan-pe', 'SKILL.en.md');
-export async function routeSkill(page, { missing = false } = {}) {
-  await page.route('**/skills/happywan-pe/SKILL.en.md', route => (missing
-    ? route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' })
-    : route.fulfill({ status: 200, contentType: 'text/markdown; charset=utf-8', body: readFileSync(SKILL_FILE, 'utf8') })));
+/* 메이커 페이지는 시험에서 file:// 로 열린다. file:// 의 fetch 는 page.route 로 바꿔 주는 것이 브라우저마다 다르다 — 크롬은 되고, CI 의 기본 크로미움은 막힌다
+   (2026-12-22 PR #139: 내 컴퓨터는 모두 통과, CI 만 18개 실패). 그래서 페이지 안의 fetch 가 이 파일만 바로 답하게 한다. 못 읽는 경우는 window.__skillMissing = true */
+export async function routeSkill(page) {
+  await page.addInitScript(text => {
+    const real = window.fetch;
+    window.fetch = function (input, init) {
+      const url = String((input && input.url) || input);
+      if (!/skills\/happywan-pe\/SKILL\.en\.md$/.test(url)) return real.call(this, input, init);
+      return Promise.resolve(window.__skillMissing ? new Response('not found', { status: 404 }) : new Response(text, { status: 200, headers: { 'Content-Type': 'text/markdown; charset=utf-8' } }));
+    };
+  }, readFileSync(SKILL_FILE, 'utf8'));
 }
 
 /* 「💬 글로 시작」은 2026-12-19 부터 카드 없이 공식 프롬프트 스킬로 쓴다. 노래 영상(음악 탭 · 노래를 붙이고 시작한 대화)은 아직 기획 카드 길(구성 AI · 기획 대조)을 쓰므로,

@@ -181,8 +181,8 @@ test('형식이 두 번 다 틀리면(45초 넘는 편) 멈추고 한국어로 �
 });
 
 test('스킬 파일을 못 읽으면 아무것도 보내지 않고 한국어로 알린다 (예전 방식으로 대신 쓰지 않는다)', async ({ page }) => {
-  await openMaker(page, { skill: false });
-  await page.route('**/skills/happywan-pe/SKILL.en.md', route => route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' }));
+  await openMaker(page);
+  await page.evaluate(() => { window.__skillMissing = true; });
   const seen = await fake(page);
   await talkThenFinalize(page);
   expect(seen.talk).toHaveLength(1);
