@@ -255,7 +255,7 @@ describe('읽기: 함께 쓰는 기억과 한 번만 띄우기', { concurrency: 
       [`${BASE}&draft=true`, videoCostArgv({ extra: ['--draft=true'] })],
       [`${BASE}&images=2`, videoCostArgv({ extra: ['--mode=omni_reference', ...placeholders(2)] })],
       [`${BASE}&images=40`, videoCostArgv({ extra: ['--mode=omni_reference', ...placeholders(30)] })],
-      [`${BASE}&draft_job_id=${FAKE.video.draftDone}`, videoCostArgv({ extra: ['--draft=false', `--draft_job_id=${FAKE.video.draftDone}`] })],
+      [`${BASE}&draft_job_id=${FAKE.video.draftDone}`, videoCostArgv({ extra: ['--draft=false', `--draft_job_id=${FAKE.video.draftDone}`, '--mode=omni_reference', ...placeholders(2)] })],   // 초안에 붙은 사진 두 장
       [`${BASE}&model=magi_2`, videoCostArgv({ model: 'magi_2', resolution: '1080p' })],
       [`${BASE}&model=happy_wan&images=2&draft=true`, videoCostArgv({ model: 'happy_wan', extra: placeholders(2) })],   // 초안 · --mode 없음
       [BASE.replace('duration=5', 'duration=45') + '&model=happy_wan', videoCostArgv({ model: 'happy_wan', duration: 45 })],

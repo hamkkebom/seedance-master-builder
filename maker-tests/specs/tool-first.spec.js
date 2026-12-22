@@ -815,7 +815,7 @@ const glossRoute = (page, state) => page.route('https://api.deepseek.com/**', as
   const body = JSON.parse(route.request().postData() || '{}');
   if (!Array.isArray(body.messages) || !String(body.messages[0] && body.messages[0].content).startsWith('너는 번역기다')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{}' } }] }) });
   state.calls.push(body);
-  if (state.wait) await new Promise(r => setTimeout(r, state.wait));
+  if (state.gate) await state.gate;   // 시험이 열어 줄 때까지 답하지 않는다
   if (state.fail) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"message":"boom"}}' });
   const lines = JSON.parse(body.messages.at(-1).content);
   route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ items: lines.map((l, i) => `意思${i + 1}`) }) } }] }) });
@@ -894,7 +894,8 @@ test('뜻풀이: 대화 탭의 글 모델로 묻고, 실패하면 형식 메모�
 
 test('만들기 창: 뜻풀이가 창을 연 뒤에 와도 보내는 글에는 뜻풀이가 들어간다', async ({ page }) => {
   let sent;
-  const state = { calls: [], wait: 1500 };
+  let answer;
+  const state = { calls: [], gate: new Promise(resolve => { answer = resolve; }) };
   await openWebMaker(page, async () => { sent = await fakeHelper(page); await glossRoute(page, state); });
   await pair(page);
   await page.evaluate(() => { window.SeedanceGlossDelayMs = 10; document.getElementById('aiApiKey').value = 'sk-test-live-0000'; });
@@ -904,6 +905,7 @@ test('만들기 창: 뜻풀이가 창을 연 뒤에 와도 보내는 글에는 �
   await page.click('#hfMakeBtn');
   await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
   expect(await page.evaluate(() => document.getElementById('hfConfirm').dataset.prompt)).not.toContain('（意为：');
+  answer();
   await page.waitForFunction(() => document.getElementById('hfConfirm').dataset.prompt.includes('（意为：'));
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden();

@@ -88,13 +88,13 @@ export function wavInfo(buf) {
 
 export const wavInfoFile = (file) => wavInfo(readFileSync(file));   // 소리는 15MB 까지라 통째로 읽는다
 
-// 참고 소리 (Happy Wan @Audio N) → 파일들. 공식 한도: 한 개 2~45초 · 노래 조각까지 모두 합쳐 45초 · 10개까지 (노래 조각 포함)
-// range: 한 개의 [최소, 최대] 초 — null 이면 길이를 보지 않는다 (Muse: 공식 문서에 길이 한도가 없다) · countText: 개수가 넘을 때의 글
-export function saveRefAudios(list, { max = 10, usedSeconds = 0, take, range = REF_VIDEO_SECONDS, countText = INPUT.ref_audio_count } = {}) {
+// 참고 소리 → 파일들. 한도(개수 · 한 개의 [최소, 최대] 초 · 모두 합친 초)는 모델마다 다르다 — routes-video.mjs 의 REF_LIMITS 가 준다
+// max · usedSeconds 는 먼저 붙는 노래 조각을 뺀 개수 · 그 길이. 글을 주지 않으면 Happy Wan 의 글이다
+export function saveRefAudios(list, { max, usedSeconds = 0, take, range, total, countText = INPUT.ref_audio_count, lengthText = INPUT.ref_audio_length, totalText = INPUT.ref_audio_total }) {
   if (list === undefined || list === null || list === '' || (Array.isArray(list) && !list.length)) return { paths: [], cleanup: () => true };
   if (!Array.isArray(list)) throw badInput(400, INPUT.ref_audio_type);
   if (list.length > max) throw badInput(400, countText);
-  const [min, most] = range || [0, Infinity];
+  const [min, most] = range;
   let dir = '', gone = false, seconds = usedSeconds;
   const held = [];
   const cleanup = clean(() => { if (dir && !gone) gone = removeFolder(dir); return !dir || gone; }, held);
@@ -114,9 +114,9 @@ export function saveRefAudios(list, { max = 10, usedSeconds = 0, take, range = R
         path = join(dir, `audio${i + 1}.wav`);
         writeFileSync(path, buf, { flag: 'wx', mode: 0o600 });
       }
-      if (length < min || length > most + 0.05) throw badInput(400, INPUT.ref_audio_length);
+      if (length < min || length > most + 0.05) throw badInput(400, lengthText);
       seconds += length;
-      if (range && seconds > REF_VIDEO_TOTAL_SECONDS + 0.05) throw badInput(400, INPUT.ref_audio_total);
+      if (seconds > total + 0.05) throw badInput(400, totalText);
       return path;
     });
     return { paths, cleanup };
@@ -149,8 +149,6 @@ export function saveSong(audio, { maxSeconds }) {
    공식 API 한계 (reference_video): 한 개 2~45초 · 앞 편 영상까지 모두 합쳐 45초 이하 · 10개까지.
    길이는 파일 앞머리(moov 안의 mvhd)로 잰다 — 영상을 풀지 않는다 (메이커 · PC 도우미와 같은 방법). 사진과 같은 임시 폴더 규칙을 따른다 */
 export const MAX_REF_VIDEO_BYTES = 200 * 1024 * 1024;   // 한 개 200MB (Happy Wan 공식 한도). 큰 것은 먼저 올린다 (uploads.mjs)
-export const REF_VIDEO_SECONDS = Object.freeze([2, 45]);
-export const REF_VIDEO_TOTAL_SECONDS = 45;
 const VIDEO_DATA_URL = /^data:video\/(mp4|quicktime);base64,([A-Za-z0-9+/=]+)$/;
 const FIRST_BOXES = ['ftyp', 'moov', 'wide', 'free', 'skip', 'mdat'];
 
@@ -203,10 +201,10 @@ export function mp4SecondsFile(file) {
   } finally { closeSync(fd); }
 }
 
-// 참고 영상 → 임시 파일들. max = 이번에 받을 수 있는 개수, usedSeconds = 먼저 붙는 앞 편 영상의 길이 (모두 합쳐 45초에 든다)
+// 참고 영상 → 임시 파일들. max = 이번에 받을 수 있는 개수, usedSeconds = 먼저 붙는 앞 편 영상의 길이 (모두 합친 길이에 든다)
 // 도우미의 saveRefVideos 와 같은 검사 · 같은 문장. 모두 검사한 뒤에 쓴다
-// range · total · lengthText · totalText: 모델마다 다른 한도 (없으면 Happy Wan — 한 개 2~45초 · 모두 45초. Muse 는 한 개 4초 이상 · 모두 30초)
-export function saveRefVideos(list, { max = 10, usedSeconds = 0, take, range = REF_VIDEO_SECONDS, total = REF_VIDEO_TOTAL_SECONDS, lengthText = INPUT.ref_video_length, totalText = INPUT.ref_video_total } = {}) {
+// range · total · 글: 모델마다 다른 한도 — routes-video.mjs 의 REF_LIMITS 가 준다 (글을 주지 않으면 Happy Wan 의 글)
+export function saveRefVideos(list, { max, usedSeconds = 0, take, range, total, lengthText = INPUT.ref_video_length, totalText = INPUT.ref_video_total }) {
   if (list === undefined || list === null || list === '' || (Array.isArray(list) && !list.length)) return { paths: [], seconds: 0, cleanup: () => true };
   if (!Array.isArray(list)) throw badInput(400, INPUT.ref_video_type);
   if (list.length > max) throw badInput(400, refVideoCountText(max));

@@ -29,7 +29,7 @@ const PREV_TEXT = Object.freeze({
   pending: '앞 편 영상이 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 보내 주세요.',
   frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 앞 편 영상을 함께 쓸 수 없어요.',
 });
-const BASE_FEATURES = Object.freeze(['video', 'board', 'board-ref', 'song-ref', 'user-accounts', 'credits', 'happy-wan', 'ref-video', 'upload', 'ref-audio', 'board-quality', 'muse-video']);
+const BASE_FEATURES = Object.freeze(['video', 'board', 'board-ref', 'song-ref', 'user-accounts', 'credits', 'happy-wan', 'ref-video', 'upload', 'ref-audio', 'board-quality', 'muse-video', 'ref-all']);
 const PREV = 'a0000f01-0000-4000-8000-000000000f01';
 const PREV_URL = `https://cdn.example.invalid/videos/${PREV}.mp4`;
 const VIDEO_ID = 'e0000002-0000-4000-8000-000000000002';   // 초안에 붙어 있던 참조 영상의 미디어 번호
@@ -472,7 +472,7 @@ describe('앞 편 영상 이어 받기 (POST /generate 의 prev · /cost?videos 
       ['/cost?duration=30&aspect_ratio=9:16&resolution=720p&videos=1', videoCostArgv({ duration: 30, extra: ['--mode=omni_reference', VIDEO_PLACE] })],
       ['/cost?duration=29&aspect_ratio=9:16&resolution=720p&images=1&songs=1&videos=1', videoCostArgv({ duration: 29, extra: ['--mode=omni_reference', IMAGE_PLACE, VIDEO_PLACE, SONG_PLACE] })],
       ['/cost?duration=28&aspect_ratio=9:16&resolution=720p&model=magi_2&videos=1&generate_audio=false', videoCostArgv({ model: 'magi_2', duration: 28, resolution: '1080p', audio: false, extra: [VIDEO_PLACE] })],
-      ['/cost?duration=27&aspect_ratio=9:16&resolution=720p&videos=4', videoCostArgv({ duration: 27, extra: ['--mode=omni_reference', VIDEO_PLACE] })],
+      ['/cost?duration=27&aspect_ratio=9:16&resolution=720p&videos=2', videoCostArgv({ duration: 27, extra: ['--mode=omni_reference', VIDEO_PLACE, VIDEO_PLACE.replace(/60$/, '61')] })],
       ['/cost?duration=26&aspect_ratio=9:16&resolution=720p&videos=0', videoCostArgv({ duration: 26 })],
       ['/cost?duration=25&aspect_ratio=9:16&resolution=720p&videos=abc', videoCostArgv({ duration: 25 })],
     ];

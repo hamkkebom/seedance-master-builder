@@ -292,8 +292,10 @@ test('참고 영상: Muse 로 쓰면 한 개 4초 이상 · 영어 @Video 줄 ·
 test('참고 소리: Muse 는 노래까지 5개 (Happy Wan 은 10개 · 45초)', async ({ page }) => {
   await openMaker(page);
   const html = readFileSync(MAKER_FILE, 'utf8');
-  /* 소리 파일을 브라우저에서 풀어야 붙는다(OfflineAudioContext) — 한도 표와 점검 글을 파일에서 본다 */
-  expect(html).toContain("muse_video_2_0: { name: 'Muse Video 2', is: 'Muse Video 2는', count: 5, min: MIN_SEC, max: TOTAL_SEC, total: Infinity }");
-  expect(html).toContain("happy_wan: { name: 'Happy Wan', is: 'Happy Wan은', count: MAX_COUNT, min: MIN_SEC, max: TOTAL_SEC, total: TOTAL_SEC }");
+  /* 소리 파일을 브라우저에서 풀어야 붙는다(OfflineAudioContext) — 한도 표와 점검 글을 본다 */
+  expect(await page.evaluate(() => [window.SeedanceRefLimits.muse_video_2_0.audio, window.SeedanceRefLimits.happy_wan.audio])).toEqual([
+    { name: 'Muse Video 2', is: 'Muse Video 2는', count: 5, min: 0, max: Infinity, total: Infinity },
+    { name: 'Happy Wan', is: 'Happy Wan은', count: 10, min: 2, max: 45, total: 45 }
+  ]);
   expect(html).toContain("return refAudios().check(parts && songAttached() ? Math.max(0, ...pickedParts().map(part => part.seconds)) : 0, model);");
 });

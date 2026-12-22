@@ -396,7 +396,8 @@ export function createApp({ config, now = Date.now, log, fetchImpl = globalThis.
   // edit-render = 「✂ 편집」 탭의 편집 문서를 완성본으로 구울 수 있다 (서버에만 — 같은 프로그램이 실행될 때만)
   // user-accounts = 사람별 통행증(mk2)을 알고, credits = 배정 없이 크레딧으로만 허용한다 (중계 함수의 allAccounts · extraCredits 를 안다)
   // muse-video = Muse Video 2 모델을 받는다 (해상도 · 소리 켜기 인자 없이 · 참조 사진 20장 · 참고 영상 5개 · 참고 소리 5개 · 프롬프트 32,000자)
-  const features = () => [...FEATURES, 'user-accounts', 'credits', 'happy-wan', 'ref-video', 'upload', 'ref-audio', 'board-quality', 'muse-video', ...(prevClips.usable() ? ['prev-ref', 'voice', 'voice-samples', 'edit-render'] : []), ...(accounts.multi() ? ['accounts'] : [])];
+  // ref-all = 참고 영상 · 참고 소리를 네 모델이 모두 받는다 (예전 서버는 Happy Wan · Muse 만 — 메이커는 이 표시가 없으면 Seedance · MAGI-2 로는 보내지 않는다)
+  const features = () => [...FEATURES, 'user-accounts', 'credits', 'happy-wan', 'ref-video', 'upload', 'ref-audio', 'board-quality', 'muse-video', 'ref-all', ...(prevClips.usable() ? ['prev-ref', 'voice', 'voice-samples', 'edit-render'] : []), ...(accounts.multi() ? ['accounts'] : [])];
 
   // 언제나 200 으로 답할 내용. 통행증 확인은 한 번(최대 4.5초)까지만 기다린다. 준비 상태는 지금 고른 계정의 것이다
   // (사람의 통행증이면 그 사람이 고른 계정의 것)

@@ -27,7 +27,7 @@ async function fake(page, { talk = [TALK], drafts = [], refines = [], writes = [
     if (sys.startsWith(SKILL.slice(0, 200)) && sys.includes('Work as this official skill says')) { seen.refines.push(body); return send(refines[Math.min(seen.refines.length, refines.length) - 1]); }
     if (sys.startsWith(SKILL.slice(0, 200))) { seen.drafts.push(body); return send(drafts[Math.min(seen.drafts.length, drafts.length) - 1]); }
     if (sys.startsWith('Write one ready-to-use ')) { seen.writes.push(body); return send(writes[Math.min(seen.writes.length, writes.length) - 1]); }   // Happy Wan 밖의 도구: 그 도구의 공식 쓰는 법으로 한 번
-    if (sys.startsWith('You choose a camera preset')) { seen.camera.push(body); return send('{}'); }   // 마무리 뒤 따로 한 번 — 카메라 프리셋 고르기 (camera-presets.spec.js)
+    if (sys.startsWith('You help plan a short film')) { seen.camera.push(body); return send('{}'); }   // 글을 쓰기 전 카메라 구도 추천 — 파일로 연 페이지에서는 부르지 않는다 (camera-presets.spec.js)
     seen.other.push(sys.slice(0, 80));
     return send('{}');
   };
@@ -76,7 +76,7 @@ test('마무리: 스킬 전문 + 메이커 덧붙임 + 대화 전체로 초안�
   expect(seen.refines).toHaveLength(1);
   expect(seen.tools).toBe(0);                              // 구성 AI(기획 카드 → 메이커 칸)는 부르지 않는다
   expect(seen.other).toEqual([]);                          // 기획 대조 · 이야기 글 같은 예전 길도 없다
-  expect(seen.camera).toHaveLength(1);                    // 카메라 고르기는 마무리 뒤 따로 한 번
+  expect(seen.camera).toHaveLength(0);                    // 파일로 연 페이지: 카메라 구도는 추천하지 않고 바로 쓴다
   const draft = seen.drafts[0];
   expect(draft.response_format).toBeUndefined();          // 글로 답한다 (JSON 아님)
   const sys = draft.messages[0].content;
@@ -181,8 +181,8 @@ test('형식이 두 번 다 틀리면(45초 넘는 편) 멈추고 한국어로 �
 });
 
 test('스킬 파일을 못 읽으면 아무것도 보내지 않고 한국어로 알린다 (예전 방식으로 대신 쓰지 않는다)', async ({ page }) => {
-  await openMaker(page, { skill: false });
-  await page.route('**/skills/happywan-pe/SKILL.en.md', route => route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' }));
+  await openMaker(page);
+  await page.evaluate(() => { window.__skillMissing = true; });
   const seen = await fake(page);
   await talkThenFinalize(page);
   expect(seen.talk).toHaveLength(1);
@@ -599,7 +599,7 @@ test('도구를 바꾸면 영상 창 편 목록(SeedanceVideoPlan)도 비고, �
   await expect(page.locator('#aiChatSuggest')).not.toContainText('다시 쓰기');
 });
 
-test('참고 영상 · 참고 소리는 받는 도구(Happy Wan · Muse)에만 재료로 알리고, Muse 에는 「붙이는 줄」을 직접 쓰라고 한다', async ({ page }) => {
+test('참고 영상 · 참고 소리는 네 도구 모두 재료로 알리고, Muse 에는 「붙이는 줄」을 직접 쓰라고 한다', async ({ page }) => {
   await openMaker(page);
   const seen = await fake(page, { writes: [part(1, 12, '9:16', ZH), part(1, 12, '9:16', BODY1)] });
   await page.evaluate(() => { window.SeedanceRefVideos.list = () => [{ id: 'v1', name: 'walk.mp4', seconds: 6 }]; });
@@ -611,8 +611,7 @@ test('참고 영상 · 참고 소리는 받는 도구(Happy Wan · Muse)에만 �
   await page.click('#aiChatFinalizeBtn');
   await page.waitForTimeout(150);
   await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
-  expect(seen.writes[0].messages[0].content).toContain('in this order: none');   // Seedance 2.5 는 참고 영상을 받지 않는다
-  expect(seen.writes[0].messages[0].content).not.toContain('walk.mp4');
+  expect(seen.writes[0].messages[0].content).toContain('the user\'s reference video "walk.mp4"');
   await page.evaluate(() => setMakerTool('muse_video_2_0', { source: 'picker', persist: false }));
   await page.locator('#aiChatSuggest .ai-chip', { hasText: '🎬 Muse Video 2로 다시 쓰기' }).click();
   await page.waitForTimeout(150);

@@ -66,7 +66,7 @@ describe('먼저 올리기 · 참고 소리 · 목소리 견본', { concurrency:
     assert.deepEqual(myFolders(), [], '끄면 올린 파일을 지운다');
   });
 
-  it('올리기 거절: 종류 · 크기 · 길이 · 모양 · 통행증 — 폴더를 남기지 않는다', { timeout: 60000 }, async (t) => {
+  it('올리기 거절: 종류 · 크기 · 모양 · 통행증 — 폴더를 남기지 않는다', { timeout: 60000 }, async (t) => {
     const server = await startServer(ROOMY);
     t.after(() => server.close());
     const before = myFolders().length;
@@ -75,9 +75,7 @@ describe('먼저 올리기 · 참고 소리 · 목소리 견본', { concurrency:
       ['빈 파일', 'image', '', 400, '값이 올바르지 않습니다.'],
       ['사진이 아님', 'image', randomBytes(64), 400, '사진은 PNG·JPG·WEBP만 쓸 수 있어요.'],
       ['영상이 아님', 'video', randomBytes(64), 400, '참고 영상 파일이 올바르지 않아요 (길이를 읽지 못했어요).'],
-      ['46초 영상', 'video', mp4(46).bytes, 400, '참고 영상은 한 개 2~45초여야 합니다.'],
       ['소리가 아님', 'audio', randomBytes(64), 400, '참고 소리는 WAV 파일만 보낼 수 있어요.'],
-      ['1초 소리', 'audio', wav(1).bytes, 400, '참고 소리는 한 개 2~45초여야 합니다.'],
     ];
     for (const [name, kind, bytes, status, text] of rows) expectInput(await up(server, kind, bytes), status, text, name);
     for (const [kind, max, text] of [['video', 200 * MB, '참고 영상은 한 개 200MB까지예요.'], ['image', 30 * MB, '사진 한 장은 30MB까지예요.'], ['audio', 15 * MB, '참고 소리는 한 개 15MB까지예요.']]) {
@@ -113,7 +111,7 @@ describe('먼저 올리기 · 참고 소리 · 목소리 견본', { concurrency:
     full.stop();
   });
 
-  it('참고 소리: 노래 조각이 @Audio1, 참고 소리는 그 뒤 · 모델 · 첫/끝 장면 · 개수 · 길이 합계 · 값', { timeout: 90000 }, async (t) => {
+  it('참고 소리: 노래 조각이 @Audio1, 참고 소리는 그 뒤 · 첫/끝 장면 · 개수 · 길이 합계 · 값', { timeout: 90000 }, async (t) => {
     const server = await startServer(ROOMY);
     t.after(() => server.close());
     const song = wav(4), a = wav(2), b = wav(3);
@@ -122,10 +120,26 @@ describe('먼저 올리기 · 참고 소리 · 목소리 견본', { concurrency:
     const r = await post(server, '/generate', { ...videoBody(prompt), ...WAN, audio: song.url, refAudios: [a.url, b.url] });
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(createsOf(server)[0].argv, [...videoArgv(prompt, { ...WAN, extra: [song, a, b].map((s) => `--audio-references=${s.token}`) }), ...G]);
+    // Seedance(길이 한도 없음) · MAGI-2 도 받는다. 올릴 때는 길이를 보지 않는다 — 만들 때 그 모델의 한도로 본다
+    const short = wav(1);
+    const kept = await up(server, 'audio', short.bytes);
+    assert.equal(kept.status, 200, kept.text);
+    for (const [model, sounds, extra, out] of [['seedance_2_5', [short, b], ['--mode=omni_reference'], {}], ['magi_2', [a, b], ['--enhance_prompt=false'], { resolution: '1080p' }]]) {
+      const text = uniquePrompt(`${model} 소리`);
+      server.resetCalls();
+      const made = await post(server, '/generate', { ...videoBody(text), model, refAudios: sounds.map((s) => (s === short ? { upload: kept.json.id } : s.url)) });
+      assert.equal(made.status, 200, made.text);
+      assert.deepEqual(createsOf(server)[0].argv, [...videoArgv(text, { model, ...out, extra: [...extra, ...sounds.map((s) => `--audio-references=${s.token}`)] }), ...G], model);
+    }
+    expectInput(await post(server, '/generate', { ...videoBody(uniquePrompt('올린 짧은 소리')), ...WAN, refAudios: [{ upload: kept.json.id }] }), 400, '참고 소리는 한 개 2~45초여야 합니다.', '올린 짧은 소리');
     const [p1, p2] = [uniquePhoto('png').url, uniquePhoto('png').url];
     const rows = [
-      ['Seedance', { refAudios: [a.url] }, '참고 소리는 Happy Wan · Muse Video 2만 받아요.'],
-      ['첫/끝', { ...WAN, images: [p1, p2], frames: true, refAudios: [a.url] }, 'Happy Wan은 첫 장면·끝 장면 사진과 참고 소리를 함께 쓸 수 없어요.'],
+      ['MAGI-2 첫/끝', { model: 'magi_2', images: [p1, p2], frames: true, refAudios: [a.url] }, 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 참고 소리를 함께 쓸 수 없어요.'],
+      ['MAGI-2 31초', { model: 'magi_2', refAudios: [wav(31).url] }, '참고 소리는 한 개 2~30초여야 합니다 (MAGI-2).'],
+      ['MAGI-2 합계', { model: 'magi_2', audio: song.url, refAudios: [wav(27).url] }, 'MAGI-2는 참고 소리를 노래까지 모두 합쳐 30초까지 받아요.'],
+      ['MAGI-2 노래 + 5개', { model: 'magi_2', audio: song.url, refAudios: Array.from({ length: 5 }, () => a.url) }, '참고 소리는 노래까지 5개까지예요 (MAGI-2).'],
+      ['Seedance 11개', { refAudios: Array.from({ length: 11 }, () => a.url) }, '참고 소리는 노래까지 10개까지예요.'],
+      ['첫/끝', { ...WAN, images: [p1, p2], frames: true, refAudios: [a.url] }, 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 참고 소리를 함께 쓸 수 없어요.'],
       ['11개', { ...WAN, refAudios: Array.from({ length: 11 }, () => a.url) }, '참고 소리는 노래까지 10개까지예요.'],
       ['노래 + 10개', { ...WAN, audio: song.url, refAudios: Array.from({ length: 10 }, () => a.url) }, '참고 소리는 노래까지 10개까지예요.'],
       ['합계', { ...WAN, refAudios: [wav(30).url, wav(20).url] }, '참고 소리는 노래까지 모두 합쳐 45초까지예요.'],
@@ -134,7 +148,7 @@ describe('먼저 올리기 · 참고 소리 · 목소리 견본', { concurrency:
     server.resetCalls();
     for (const [name, more, text] of rows) expectInput(await post(server, '/generate', { ...videoBody(uniquePrompt(name)), ...more }), 400, text, name);
     assert.equal(createsOf(server).length, 0);
-    await waitFor(() => myFolders().length === 0, { timeoutMs: 3000, message: '폴더가 남았어요' });
+    await waitFor(() => myFolders().length === 1, { timeoutMs: 3000, message: '올려 둔 소리 하나 말고 폴더가 남았어요' });
     const place = (i) => `--audio-references=00000000-0000-4000-8000-${String(50 + i).padStart(12, '0')}`;
     server.resetCalls();
     assert.equal((await server.request('GET', '/cost?duration=10&aspect_ratio=9:16&resolution=1080p&model=happy_wan&songs=1&audios=2')).status, 200);

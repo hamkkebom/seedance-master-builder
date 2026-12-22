@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const PARITY_LIMITS = Object.freeze({ videos: 500, seconds: 20000, boards: 500 });
-export const SERVER_ONLY_ITEM_KEYS = Object.freeze(['mine', 'song', 'prev']);   // song: 노래를 붙인 영상 · prev: 앞 편 영상을 이어 받은 영상 (도우미는 둘 다 받지 않는다)
+export const SERVER_ONLY_ITEM_KEYS = Object.freeze(['mine', 'song', 'prev']);   // song: 소리가 붙은 영상 · prev: 영상이 붙은 영상 (도우미의 목록에는 없는 칸)
 
 /* ---------- 가짜 CLI(fake-cli.cjs)의 기본 자료와 같은 값 — 그쪽을 바꾸면 여기도 ---------- */
 const DRAFT_PROMPT = '图1의 인물이 图2의 골목을 걷는다.\n\n[0-4초] 뒤에서 따라가는 카메라\n[4-8초] 돌아보며 웃는다 "안녕" --resolution=1080p';
@@ -267,6 +267,25 @@ const X = (n) => `e100000${n}-0000-4000-8000-00000000000${n}`;   // 시나리오
 const scenarioDraft = (id, params) => ({ created_at: '2026-12-02T07:00:00.000000Z', display_name: 'Seedance 2.5', id, job_type: 'seedance_2_5', min_result_url: null,
   params: { aspect_ratio: '4:3', draft: true, duration: 6, generate_audio: true, medias: [], prompt: '시나리오 초안: 강가의 자전거.', resolution: '480p', ...params },
   result_url: `https://cdn.example.invalid/videos/${id}.mp4`, status: 'completed', thumbnail_url: null });
+// 참고 영상: ftyp + moov(mvhd: timescale 1000) — 도우미와 서버가 길이를 읽는 만큼만 있는 MP4
+function clip(seconds) {
+  const box = (type, body) => { const head = Buffer.alloc(8); head.writeUInt32BE(8 + body.length, 0); head.write(type, 4, 'latin1'); return Buffer.concat([head, body]); };
+  const mvhd = Buffer.alloc(96);
+  mvhd.writeUInt32BE(1000, 12); mvhd.writeUInt32BE(Math.round(seconds * 1000), 16);
+  const bytes = Buffer.concat([box('ftyp', Buffer.from('isom\0\0\0\0isom', 'latin1')), box('moov', box('mvhd', mvhd))]);
+  return { url: `data:video/mp4;base64,${bytes.toString('base64')}`, arg: `--video-references=<file:mp4:${bytes.length}:${createHash('sha256').update(bytes).digest('hex')}>` };
+}
+const clip5 = clip(5), clip40 = clip(40), clip16 = clip(16), clip1 = clip(1);
+const clipPlaces = (n) => Array.from({ length: n }, (_, i) => `--video-references=00000000-0000-4000-8000-${String(60 + i).padStart(12, '0')}`);
+// 초안에 붙은 사진 · 영상 · 소리 (Higgsfield 는 medias 하나에 함께 넣고 role 로 가른다)
+const attached = (id, kind, role) => ({ data: { id, type: kind, url: `https://cdn.example.invalid/inputs/${id}` }, role });
+const IMAGE = attached(MEDIA[0], 'media_input', 'image'), TUNE = attached('e0000001-0000-4000-8000-000000000001', 'audio_input', 'audio');
+const CLIP = (n) => attached(`f000000${n}-0000-4000-8000-00000000000${n}`, 'video_input', 'video');
+const NONE = (n) => `e20000c${n}-0000-4000-8000-0000000000c${n}`;   // 값만 물을 때의 초안 번호 (시나리오를 주지 않으면 없는 작업)
+const draftCostOk = (name, id, query, argv, params) => {
+  const base = costOk(name, `${query}&draft_job_id=${id}`, argv);
+  return { ...base, ...(params ? { scenario: { [`generate get ${id}`]: { out: scenarioDraft(id, params) } } } : {}), expect: { ...base.expect, calls: ['get', 'cost'], argv: [['generate', 'get', id], argv] } };
+};
 const cost = 'aspect_ratio=9:16&resolution=720p';   // 예상 크레딧 요청의 공통 부분
 
 export const parityCases = [
@@ -282,11 +301,17 @@ export const parityCases = [
   costOk('cost/magi-forces-1080p', 'model=magi_2&duration=6&aspect_ratio=16:9&resolution=480p', costArgv('magi_2', 6, '16:9', '1080p', true)),
   costOk('cost/draft', 'duration=7&aspect_ratio=9:16&resolution=480p&draft=true', costArgv('seedance_2_5', 7, '9:16', '480p', true, ['--draft=true'])),
   costOk('cost/magi-ignores-draft', 'model=magi_2&duration=8&aspect_ratio=1:1&resolution=720p&draft=true', costArgv('magi_2', 8, '1:1', '1080p', true)),
-  costOk('cost/draft-job-id', `duration=9&aspect_ratio=4:3&resolution=1080p&draft_job_id=${FAKE.video.draftDone}`,
-    costArgv('seedance_2_5', 9, '4:3', '1080p', true, ['--draft=false', `--draft_job_id=${FAKE.video.draftDone}`])),
-  costOk('cost/draft-and-draft-job-id', `duration=10&${cost}&draft=true&draft_job_id=${FAKE.video.draftDone}`,
-    costArgv('seedance_2_5', 10, '9:16', '720p', true, ['--draft=true', '--draft=false', `--draft_job_id=${FAKE.video.draftDone}`])),
+  // 초안 확정 값: 초안을 먼저 읽어 거기 붙은 사진 · 영상 · 소리 수로 묻는다 (물어 온 수는 쓰지 않는다). 초안을 찾지 못하면 물어 온 수대로
+  draftCostOk('cost/draft-job-id', NONE(1), `duration=9&aspect_ratio=4:3&resolution=1080p`,
+    costArgv('seedance_2_5', 9, '4:3', '1080p', true, ['--draft=false', `--draft_job_id=${NONE(1)}`])),
+  draftCostOk('cost/draft-and-draft-job-id', NONE(2), `duration=10&${cost}&draft=true`,
+    costArgv('seedance_2_5', 10, '9:16', '720p', true, ['--draft=true', '--draft=false', `--draft_job_id=${NONE(2)}`])),
+  draftCostOk('cost/draft-own-refs', NONE(3), `duration=6&${cost}&images=9`,
+    costArgv('seedance_2_5', 6, '9:16', '720p', true, ['--draft=false', `--draft_job_id=${NONE(3)}`, '--mode=omni_reference', ...placeholders(1), ...clipPlaces(2),
+      '--audio-references=00000000-0000-4000-8000-000000000050']), { medias: [IMAGE, CLIP(1), TUNE, CLIP(2)] }),
   costOk('cost/magi-ignores-draft-job-id', 'model=magi_2&duration=11&aspect_ratio=3:4&resolution=720p&draft_job_id=not-a-uuid', costArgv('magi_2', 11, '3:4', '1080p', true)),
+  costOk('cost/seedance-videos', `duration=21&${cost}&images=1&videos=12`, costArgv('seedance_2_5', 21, '9:16', '720p', true, ['--mode=omni_reference', ...placeholders(1), ...clipPlaces(10)])),
+  costOk('cost/magi-videos-capped-5', `model=magi_2&duration=22&${cost}&videos=9`, costArgv('magi_2', 22, '9:16', '1080p', true, clipPlaces(5))),
   costOk('cost/images-0', `duration=12&${cost}&images=0`, costArgv('seedance_2_5', 12, '9:16', '720p', true)),
   costOk('cost/images-3', `duration=13&${cost}&images=3`, costArgv('seedance_2_5', 13, '9:16', '720p', true, ['--mode=omni_reference', ...placeholders(3)])),
   costOk('cost/images-40-capped-at-30', `duration=14&${cost}&images=40`, costArgv('seedance_2_5', 14, '9:16', '720p', true, ['--mode=omni_reference', ...placeholders(30)])),
@@ -308,8 +333,8 @@ export const parityCases = [
   costOk('cost/wide-1080p', 'duration=22&aspect_ratio=21:9&resolution=1080p', costArgv('seedance_2_5', 22, '21:9', '1080p', true)),
   // /cost 는 초안 옵션이 사진보다 앞, /generate 는 사진이 초안 옵션보다 앞이다 (도우미가 그렇다)
   costOk('cost/draft-before-refs', `duration=23&${cost}&draft=true&images=2`, costArgv('seedance_2_5', 23, '9:16', '720p', true, ['--draft=true', '--mode=omni_reference', ...placeholders(2)])),
-  costOk('cost/draft-job-id-before-refs', `duration=24&${cost}&draft_job_id=${FAKE.video.draftDone}&images=1`,
-    costArgv('seedance_2_5', 24, '9:16', '720p', true, ['--draft=false', `--draft_job_id=${FAKE.video.draftDone}`, '--mode=omni_reference', ...placeholders(1)])),
+  draftCostOk('cost/draft-job-id-before-refs', NONE(4), `duration=24&${cost}&images=1`,
+    costArgv('seedance_2_5', 24, '9:16', '720p', true, ['--draft=false', `--draft_job_id=${NONE(4)}`, '--mode=omni_reference', ...placeholders(1)])),
   refused('cost/bad-draft-job-id', 'GET', `/cost?duration=5&${cost}&draft_job_id=not-a-uuid`, undefined, 400, T.value),
   refused('cost/duration-3', 'GET', `/cost?duration=3&${cost}`, undefined, 400, T.value),
   refused('cost/duration-31', 'GET', `/cost?duration=31&${cost}`, undefined, 400, T.value),
@@ -362,6 +387,12 @@ export const parityCases = [
   videoOk('generate/frames-2', { frames: true, images: two }, { extra: ['--mode=omni_reference', `--start-image=${fileToken(two[0])}`, `--end-image=${fileToken(two[1])}`] }),
   videoOk('generate/magi-frames-2', { model: 'magi_2', frames: true, images: two },
     { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false', `--start-image=${fileToken(two[0])}`, `--end-image=${fileToken(two[1])}`] }),
+  // 참고 영상 — 네 모델이 모두 받는다
+  videoOk('generate/seedance-ref-videos', { refVideos: [clip5.url, clip40.url] }, { extra: ['--mode=omni_reference', clip5.arg, clip40.arg] }),
+  videoOk('generate/seedance-frames-and-ref-video', { frames: true, images: two, refVideos: [clip5.url] }, { extra: ['--mode=omni_reference', `--start-image=${fileToken(two[0])}`, `--end-image=${fileToken(two[1])}`, clip5.arg] }),
+  videoOk('generate/magi-ref-video', { model: 'magi_2', images: two, refVideos: [clip5.url] }, { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false', ...refArgs(two), clip5.arg] }),
+  videoOk('generate/happy-wan-ref-video', { model: 'happy_wan', refVideos: [clip40.url] }, { model: 'happy_wan', extra: [clip40.arg] }),
+  videoOk('generate/muse-ref-video', { model: 'muse_video_2_0', refVideos: [clip5.url] }, { model: 'muse_video_2_0', extra: [clip5.arg] }),
   videoOk('generate/refs-3', { images: three }, { extra: ['--mode=omni_reference', ...refArgs(three)] }),
   videoOk('generate/magi-refs-2', { model: 'magi_2', images: two }, { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false', ...refArgs(two)] }),
   videoOk('generate/frames-flag-with-3-photos', { frames: true, images: three }, { extra: ['--mode=omni_reference', ...refArgs(three)] }),
@@ -393,6 +424,11 @@ export const parityCases = [
   videoOk('generate/draft-confirm-get-returns-array', {}, { prompt: '시나리오 초안: 강가의 자전거.', duration: 6, aspect: '4:3', resolution: '480p',
     extra: ['--draft=false', `--draft_job_id=${X(1)}`] },
   { body: { draft_job_id: X(1), resolution: '480p' }, before: [['generate', 'get', X(1)]], scenario: { [`generate get ${X(1)}`]: { out: [scenarioDraft(X(1), {})] } } }),
+  // 초안에 붙은 영상 · 소리는 사진으로 넘기지 않는다
+  videoOk('generate/draft-confirm-video-and-song', {}, { prompt: '시나리오 초안: 강가의 자전거.', duration: 6, aspect: '4:3', resolution: '720p',
+    extra: ['--mode=omni_reference', ...idArgs([MEDIA[0]]), ...[1, 2].map((n) => `--video-references=${CLIP(n).data.id}`), `--audio-references=${TUNE.data.id}`, '--draft=false', `--draft_job_id=${NONE(5)}`] },
+  { body: { draft_job_id: NONE(5), resolution: '720p' }, before: [['generate', 'get', NONE(5)]],
+    scenario: { [`generate get ${NONE(5)}`]: { out: [scenarioDraft(NONE(5), { medias: [IMAGE, CLIP(1), TUNE, CLIP(2)] })] } } }),
   // 만들기 답에서 작업 번호 꺼내기 (모양이 여러 가지)
   videoOk('generate/create-returns-objects', {}, {}, { scenario: createOut([{ id: X(2), status: 'pending' }]), json: { id: X(2), status: 'pending' } }),
   videoOk('generate/create-returns-one-object', {}, {}, { scenario: createOut({ id: X(3), status: 'in_progress' }), json: { id: X(3), status: 'in_progress' } }),
@@ -407,6 +443,13 @@ export const parityCases = [
   refused('generate/prompt-25001-chars', 'POST', '/generate', videoBody('x', { prompt: '가'.repeat(25001) }), 413, T.promptLong),
   refused('generate/muse-prompt-32001-chars', 'POST', '/generate', videoBody('x', { model: 'muse_video_2_0', prompt: '가'.repeat(32001) }), 413, T.promptLongMuse),
   refused('generate/muse-duration-31', 'POST', '/generate', videoBody('generate/muse-duration-31', { model: 'muse_video_2_0', duration: 31 }), 400, T.duration),
+  refused('generate/magi-ref-video-frames', 'POST', '/generate', videoBody('x', { model: 'magi_2', frames: true, images: two, refVideos: [clip5.url] }), 400, 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 참고 영상을 함께 쓸 수 없어요.'),
+  refused('generate/magi-ref-video-short', 'POST', '/generate', videoBody('x', { model: 'magi_2', refVideos: [clip1.url] }), 400, '참고 영상은 한 개 2~30초여야 합니다 (MAGI-2).'),
+  refused('generate/magi-ref-video-total', 'POST', '/generate', videoBody('x', { model: 'magi_2', refVideos: [clip16.url, clip16.url] }), 400, 'MAGI-2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.'),
+  refused('generate/magi-ref-video-count', 'POST', '/generate', videoBody('x', { model: 'magi_2', refVideos: Array.from({ length: 6 }, () => clip5.url) }), 400, '참고 영상은 5개까지예요.'),
+  refused('generate/seedance-ref-video-count', 'POST', '/generate', videoBody('x', { refVideos: Array.from({ length: 11 }, () => clip5.url) }), 400, '참고 영상은 10개까지예요.'),
+  refused('generate/happy-wan-ref-video-total', 'POST', '/generate', videoBody('x', { model: 'happy_wan', refVideos: [clip40.url, clip16.url] }), 400, '참고 영상은 모두 합쳐 45초까지예요.'),
+  refused('generate/muse-ref-video-total', 'POST', '/generate', videoBody('x', { model: 'muse_video_2_0', refVideos: [clip16.url, clip16.url] }), 400, 'Muse Video 2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.'),
   refused('generate/prompt-starts-with-dash', 'POST', '/generate', videoBody('x', { prompt: '--evil --resolution=1080p' }), 400, T.promptDash),
   refused('generate/prompt-dash-after-trim', 'POST', '/generate', videoBody('x', { prompt: '  \n-x' }), 400, T.promptDash),
   refused('generate/duration-3', 'POST', '/generate', videoBody('generate/duration-3', { duration: 3 }), 400, T.duration),
