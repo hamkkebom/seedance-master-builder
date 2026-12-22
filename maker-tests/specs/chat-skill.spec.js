@@ -288,10 +288,12 @@ for (const [tool, name, body, staged, told] of [
 }
 /* 2026-12-22 사용자 결정: 「글로 시작」은 어느 영상 도구든 카드 없이 — 대화 전체 + 그 도구의 공식 쓰는 법으로 한 번 쓰고, 그 글을 그대로 */
 const ZH = '首尔夜晚的公交站，敏智疲惫地坐在长椅上。台词语言：韩语，自然的首尔口音，她轻声说：{오늘도 수고했어}<公交车驶来的刹车声>。';
+/* MAGI-2 (2026-12-22): 시간 구간 · 따옴표 대사 · 다 쓴 뒤 한 번 검사 */
+const magiBody = (end = '12.0', ratio = '9:16', line = '오늘도 수고했어') => `【整体内容】\n${parseFloat(end)}秒，${ratio}，写实电影质感。首尔夜晚的公交站，敏智独自坐在长椅上，公交车进站后她站起来。\n【画面过程】\n0.0—6.0秒\n敏智低头坐着，用韩语轻声说：“${line}”。\n6.0—${end}秒\n公交车从左侧驶来停下，车门打开，她站起来。\n【声音】\n6.0秒起刹车声由远到近。`;
 const MUSE = 'A rainy bus stop at night in Seoul. Minji says in Korean, tired and warm: "오늘도 수고했어". Sound: the bus brakes as it arrives.';
 for (const [tool, name, body, lang, frame, rule] of [
   ['seedance_2_5', 'Seedance 2.5', ZH, 'zh', 'Write one ready-to-use Seedance 2.5 video prompt in Simplified Chinese', '[영상 도구: Seedance 2.5] 한 편은 4~30초로'],
-  ['magi_2', 'MAGI-2', ZH, 'zh', 'Write one ready-to-use MAGI-2 video prompt in Simplified Chinese', '[영상 도구: MAGI-2] 한 편은 4~30초로'],
+  ['magi_2', 'MAGI-2', magiBody(), 'zh', 'Write one ready-to-use MAGI-2 video prompt in Simplified Chinese natural sentences', '[영상 도구: MAGI-2] 한 편은 4~30초로'],
   ['muse_video_2_0', 'Muse Video 2', MUSE, 'en', 'Write one ready-to-use Muse Video 2 prompt in English', '[Muse Video 2 공식 가이드대로 기획]']
 ]) {
   test(`${name}: 「글로 시작」 마무리는 그 도구의 공식 쓰는 법으로 한 번 쓰고 그 글을 그대로 — 카드 · 스킬 · 다듬기 없음`, async ({ page }) => {
@@ -307,7 +309,7 @@ for (const [tool, name, body, lang, frame, rule] of [
     await page.click('#aiChatFinalizeBtn');
     await page.waitForTimeout(150);
     await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
-    expect(seen.writes).toHaveLength(1);
+    expect(seen.writes).toHaveLength(tool === 'magi_2' ? 2 : 1);   // MAGI-2 는 다 쓴 글을 한 번 검사한다
     expect(seen.drafts.length + seen.refines.length + seen.tools + seen.other.length).toBe(0);
     const sys = seen.writes[0].messages[0].content, user = seen.writes[0].messages[1].content;
     expect(sys.startsWith(frame)).toBe(true);
@@ -315,7 +317,13 @@ for (const [tool, name, body, lang, frame, rule] of [
     expect(sys).toContain(`One generation is 4–30 seconds (${name});`);
     expect(sys).toContain('=== MAKER ADDITIONS');
     if (tool === 'muse_video_2_0') { expect(sys).toContain('a prompt is at most 32,000 characters'); expect(sys).toContain('as Name says in <language>'); }
-    else { expect(sys).toContain('inside {}'); expect(sys).not.toContain('at most 25,000'); }
+    else if (tool === 'magi_2') {
+      expect(sys).toContain('a prompt is at most 15,000 characters'); expect(sys).toContain('inside quotation marks “ ”'); expect(sys).not.toContain('inside {}');
+      expect(sys).toContain('write the time segments'); expect(sys).not.toContain('Write no seconds');
+      expect(sys).not.toContain('=== CHECK PASS ===');
+      expect(seen.writes[1].messages[0].content).toContain('=== CHECK PASS ===');
+      expect(seen.writes[1].messages[1].content).toContain(`DRAFT PROMPT TO CHECK:\n=== Part 1 ===\nSettings: 12s, 9:16\n${body}`);
+    } else { expect(sys).toContain('Write no seconds'); expect(sys).toContain('inside {}'); expect(sys).not.toContain('at most 25,000'); }
     expect(user).toContain(`VIDEO TOOL: ${name} (one generation 4–30 seconds)`);
     const out = await page.evaluate(() => ({ text: lastPromptCn, tool: lastPromptTool, plan: window.SeedanceVideoPlan(), memo: document.getElementById('formatMemo').textContent, meta: document.getElementById('metaBar').textContent, en: !!(window.SeedanceSkillText && window.SeedanceSkillText(lastPromptCn)) }));
     expect(out.text).toBe(body);
@@ -330,6 +338,98 @@ for (const [tool, name, body, lang, frame, rule] of [
     expect(errors).toEqual([]);
   });
 }
+
+/* MAGI-2 마무리 한 번: 답을 차례로 주고 결과를 본다 */
+async function magiFinalize(page, writes, say = '버스 정류장. 대사는 「오늘도 수고했어」') {
+  await openMaker(page);
+  const seen = await fake(page, { writes });
+  await page.evaluate(() => { setMakerTool('magi_2', { source: 'picker', persist: false }); AITabs.select('chat'); });
+  await page.fill('#aiChatInput', say);
+  await page.click('#aiChatSendBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  await page.click('#aiChatFinalizeBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
+  return { seen, out: await page.evaluate(() => ({ text: lastPromptCn, memo: document.getElementById('formatMemo').textContent, log: document.getElementById('aiChatLog').textContent })) };
+}
+test('MAGI-2: 검사에서 고친 글이 프롬프트가 된다 · 대사는 따옴표로 읽어 시간을 잰다', async ({ page }) => {
+  const fixed = magiBody().replace('她站起来。\n【声音】', '她抬头看车，再站起来。\n【声音】');
+  const { seen, out } = await magiFinalize(page, [part(1, 12, '9:16', magiBody()), part(1, 12, '9:16', fixed)]);
+  expect(seen.writes).toHaveLength(2);
+  expect(out.text).toBe(fixed);
+  expect(out.log).toContain('MAGI-2 공식 쓰는 법대로 쓰고, 한 번 검사해서 고쳤어요');
+  expect(out.log).not.toContain('⚠');
+  const note = await page.evaluate(() => ['她用韩语轻声说：“가나다라마바사아자차카타파하가나다라마바사아자차카타파하”。', '街道旁，她问了一句，牌子上写着“가나다라마바사아자차카타파하가나다라마바사아자차카타파하”。'].map(text => window.SeedanceChatSkill.__test.speechNote(text, 4, true)));
+  expect(note[0]).not.toBe('');
+  expect(note[1]).toBe('');   // 화면 글자는 대사가 아니다
+});
+test('MAGI-2: 시간 구간이 비거나 샷 번호가 있으면 한 번 다시', async ({ page }) => {
+  const gap = magiBody().replace('6.0—12.0秒', '镜头2\n7.0—12.0秒');
+  const { seen, out } = await magiFinalize(page, [part(1, 12, '9:16', gap), part(1, 12, '9:16', magiBody())]);
+  expect(seen.writes).toHaveLength(3);   // 쓰기 · 다시 · 검사
+  const asked = seen.writes[1].messages.at(-1).content;
+  expect(asked).toContain('the timeline is not complete: 6 is followed by 7');
+  expect(asked).toContain('take out the shot numbers');
+  expect(asked).not.toContain('take out shot numbers and times in seconds');
+  expect(out.text).toBe(magiBody());
+  expect(await page.evaluate(() => {
+    const t = window.SeedanceChatSkill.__test.timeline, wrap = rows => `【画面过程】\n${rows.join('\n她走。\n')}\n她停。\n【声音】\n3.0—9.0秒\n雨声`;
+    return [t(wrap(['0.0—4.0秒', '4.0—10.0秒']), 10), t(wrap(['0-4秒', '4-10秒']), 10), t(wrap(['1.0—4.0秒']), 4), t(wrap(['0.0—4.0秒']), 10), t(wrap(['0.0—4.0秒', '3.0—10.0秒']), 10), t('她走。', 10),
+      t(wrap(['**0.0—4.0秒**', '【4.0—10.0秒】']), 10), t(wrap(['0.0—4.0秒\n【CAMERA 1】', '4.0—10.0秒']), 10)].map(Boolean);
+  })).toEqual([false, false, true, true, true, true, false, false]);
+});
+test('MAGI-2: 검사가 실패하거나 더 나빠지면 처음 쓴 글을 지킨다', async ({ page }) => {
+  const broken = await magiFinalize(page, [part(1, 12, '9:16', magiBody()), '고쳤습니다.']);
+  expect(broken.seen.writes).toHaveLength(3);   // 쓰기 · 검사 · 검사 다시
+  expect(broken.out.text).toBe(magiBody());
+  expect(broken.out.memo).toContain('검사 단계를 마치지 못해 처음 쓴 글 그대로예요');
+  expect(broken.out.log).not.toContain('한 번 검사해서 고쳤어요');
+});
+test('MAGI-2: 사용자가 샷을 나눠 달라고 했으면 샷 번호를 두고, 아니면 「镜头2米外」 같은 말은 샷 번호로 보지 않는다', async ({ page }) => {
+  const shots = magiBody().replace('敏智低头', '镜头1：敏智低头').replace('公交车从左侧', '镜头2：公交车从左侧');
+  const asked = await magiFinalize(page, [part(1, 12, '9:16', shots)], '버스 정류장을 두 컷으로 나눠 줘. 대사는 「오늘도 수고했어」');
+  expect(asked.seen.writes).toHaveLength(2);
+  expect(asked.out.text).toBe(shots);
+  expect(asked.out.log).not.toContain('⚠');
+});
+test('MAGI-2: 「镜头2米外」는 샷 번호가 아니다 · 형식 칩은 Seedance 와 같은 글이라고 하지 않는다', async ({ page }) => {
+  const far = magiBody().replace('公交车从左侧', '离镜头2米外，公交车从左侧');
+  const { seen, out } = await magiFinalize(page, [part(1, 12, '9:16', far)]);
+  expect(seen.writes).toHaveLength(2);
+  expect(out.text).toBe(far);
+  await expect(page.locator('#formatChip')).toHaveText('✍️ MAGI-2 형식');
+});
+test('MAGI-2: 두 편도 한 번에 검사하고, 초안의 문제를 고치면서 새 문제를 만들면 처음 쓴 글을 지킨다', async ({ page }) => {
+  const two = [part(1, 12, '9:16', magiBody()), part(2, 10, '9:16', magiBody('10.0'))].join('\n\n');
+  const ok = await magiFinalize(page, [two]);
+  expect(ok.seen.writes).toHaveLength(2);
+  expect(ok.seen.writes[1].messages[1].content).toContain('=== Part 2 ===');
+  const plan = await page.evaluate(() => window.SeedanceVideoPlan().parts.map(p => [p.start, p.seconds]));
+  expect(plan).toEqual([[0, 12], [12, 10]]);
+});
+test('MAGI-2: 초안과 검사의 ⚠ 수가 같아도 새 문제면 처음 쓴 글을 지킨다', async ({ page }) => {
+  const gap = magiBody().replace('6.0—12.0秒', '7.0—12.0秒'), lost = magiBody('12.0', '9:16', '수고했어요');
+  const { out } = await magiFinalize(page, [part(1, 12, '9:16', gap), part(1, 12, '9:16', gap), part(1, 12, '9:16', lost)]);
+  expect(out.text).toBe(gap);
+  expect(out.memo).toContain('코드 점검에 새로 걸려 처음 쓴 글을 그대로 뒀어요');
+});
+test('MAGI-2: 너무 긴 글을 검사가 줄였으면 아직 길어도 줄인 글을 쓴다', async ({ page }) => {
+  const long = n => `${magiBody()}\n【全局画面】\n${'雨'.repeat(n)}`;
+  const { out } = await magiFinalize(page, [part(1, 12, '9:16', long(17000)), part(1, 12, '9:16', long(17000)), part(1, 12, '9:16', long(15500))]);
+  expect(out.text).toBe(long(15500));
+  expect(out.memo).not.toContain('처음 쓴 글을 그대로 뒀어요');
+});
+test('MAGI-2: 검사가 사용자 대사를 바꾸면 처음 쓴 글을 지킨다', async ({ page }) => {
+  const { out } = await magiFinalize(page, [part(1, 12, '9:16', magiBody()), part(1, 12, '9:16', magiBody('12.0', '9:16', '수고했어요'))]);
+  expect(out.text).toBe(magiBody());
+  expect(out.memo).toContain('처음 쓴 글을 그대로 뒀어요');
+});
+test('MAGI-2: 검사가 편 길이를 바꾸면 처음 쓴 글을 지킨다', async ({ page }) => {
+  const { seen, out } = await magiFinalize(page, [part(1, 12, '9:16', magiBody()), part(1, 10, '9:16', magiBody('10.0'))]);
+  expect(seen.writes[2].messages.at(-1).content).toContain('keep this part at 12 seconds');
+  expect(out.text).toBe(magiBody());
+});
 
 test('Seedance 2.5 글도 코드가 본다: 镜头 번호 · 초 구간 · 붙이지 않은 图 는 한 번 다시 · 대사가 바뀌면 ⚠', async ({ page }) => {
   await openMaker(page);
@@ -713,8 +813,8 @@ test('Seedance 2.5 · MAGI-2 글이 {} 밖에서 중국어가 아니면 한 번 
   await page.click('#aiChatFinalizeBtn');
   await page.waitForTimeout(150);
   await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
-  expect(seen.writes).toHaveLength(2);
+  expect(seen.writes).toHaveLength(4);   // 쓰기 · 다시 · 검사 · 검사 다시
   expect(seen.writes[1].messages.at(-1).content).toContain('write the prompt in Simplified Chinese');
-  await expect(page.locator('#formatMemo .fm-red')).toContainText('글이 중국어가 아니에요');
+  await expect(page.locator('#formatMemo .fm-red').filter({ hasText: '글이 중국어가 아니에요' })).toHaveCount(1);
   expect(await page.evaluate(() => [window.SeedanceChatSkill.__test.timed('She waits （0:05） by the door.', 'en'), window.SeedanceChatSkill.__test.timed('她等着（0:05）', 'zh'), window.SeedanceChatSkill.__test.timed('镜头1 她等着', 'en')])).toEqual([false, true, false]);
 });

@@ -6705,7 +6705,7 @@ function renderFormatState(written, wantedTool) {
     chip.textContent = written.warn ? `✍️ Seedance 형식 (${toolSpec(wantedTool).name} 형식 아님)`
       : tool.format === 'happy_wan' ? '✍️ Happy Wan 형식'
       : tool.format === 'muse' ? '✍️ Muse Video 2 형식'
-      : tool.format === 'magi_2' ? '✍️ MAGI-2 형식 (Seedance와 같은 글)' : '✍️ Seedance 2.5 형식';
+      : tool.format === 'magi_2' ? (window.SeedanceChatPrompt && window.SeedanceChatPrompt() ? '✍️ MAGI-2 형식' : '✍️ MAGI-2 형식 (Seedance와 같은 글)') : '✍️ Seedance 2.5 형식';
   }
   const warn = document.getElementById('formatWarn');
   if (warn) { warn.hidden = !written.warn; warn.textContent = written.warn || ''; }
@@ -7804,11 +7804,16 @@ try {
     },
     magi_2: {
       name: 'MAGI-2',
-      links: [['공식 저장소 (영어)', 'https://github.com/SandAI-org/MAGI-2-preview']],
-      checked: '주소 확인 2026-12-15',
+      links: [
+        ['공식 프롬프트 가이드 (영어)', 'https://sand.ai/resource/magi-2-prompt-guide/'],
+        ['공식 스킬 (중국어·영어 예시)', 'https://github.com/SandAI-org/magi-skills/tree/main/skills/magi2-prompt-guide-skill']
+      ],
+      checked: '주소 확인 2026-12-22',
       rules: [
-        'Seedance와 같은 중국어 글을 그대로 보내요 (2026-11-30 네 방식 비교 후 결정 — 자동 보강·영어 변환 없음)',
-        '한 번에 30초까지, 1080p만, 초안 없음'
+        '중국어 글을 그대로 보내요 (2026-11-30 네 방식 비교 후 결정 — 자동 보강·영어 변환 없음)',
+        '「💬 글로 시작」 글은 공식 가이드대로 시간 구간을 쓰고, 카메라는 영상 모델에게 맡겨요. 다 쓴 뒤 한 번 검사해서 고쳐요',
+        '「💬 글로 시작」 글의 대사는 따옴표 안에, 소리는 문장으로 써요. 그 밖의 글은 Seedance와 같은 글이에요',
+        '프롬프트는 15,000자까지, 한 번에 30초까지, 1080p만, 초안 없음'
       ]
     },
     happy_wan: {
@@ -11855,7 +11860,7 @@ const CHAT_SEEDANCE_EXTRA = [
   `- Length: the official recommendation is at most ${CHAT_SEEDANCE_CHARS} Chinese characters per prompt. It is advice, not a limit: cut repeated description first, and never drop a spoken line or an event of the story to reach it.`
 ];
 const CHAT_ZH_FRAME = (name, extra = []) => [
-  `Write one ready-to-use ${name} video prompt in Simplified Chinese natural sentences, following the official Seedance 2.5 writing rules (volcengine docs 2607688 · 2607689 · 2222480 as kept in the maker's LLM_RULES.md §0 · §2 · §3 · §11; MAGI-2 uses the same rules — §15):`,
+  `Write one ready-to-use ${name} video prompt in Simplified Chinese natural sentences, following the official Seedance 2.5 writing rules (volcengine docs 2607688 · 2607689 · 2222480 as kept in the maker's LLM_RULES.md §0 · §2 · §3 · §11):`,
   '- Order: subject + action/event + setting + visual style + camera + sound (2607688). Open with one sentence that says what the video is.',
   '- Sound marks: music in （）, sound effects in <>, dialogue in {}; a line not in Chinese names its language first, e.g. 台词语言：韩语，自然的首尔口音，他说：{안녕하세요}. Korean appears only inside {} dialogue; every other word is Chinese.',
   '- Show emotion with the body and face (呼吸变急促，目光闪躲), not with adjectives.',
@@ -11863,6 +11868,41 @@ const CHAT_ZH_FRAME = (name, extra = []) => [
   ...extra,
   '- Parameters (aspect ratio, length, resolution) are not written in the prompt; they go in the Settings line.',
   '- Keep negatives few and short, one line near the end (不要字幕); finish on a positive line about the scene, sound or mood.'
+].join('\n');
+/* MAGI-2: Sand AI 공식 프롬프트 가이드 (github.com/SandAI-org/magi-skills skills/magi2-prompt-guide-skill, 2026-12-03 · sand.ai/resource/magi-2-prompt-guide, 2026-12-22 확인) 의 기본 방식 —
+   시간 구간은 쓰고 카메라는 모델에게 맡긴다 (2026-12-22 사용자 결정 「시간 구간 쓰기」 · 「메이커에 넣기」, MAGI-2 만). 대사는 따옴표, 소리는 문장으로.
+   재료 이름은 메이커의 图N · 视频N 그대로 — 공식 예시는 @图片1 이지만 Higgsfield 로 보낼 때 어느 이름이 나은지는 아직 시험 전 */
+const CHAT_MAGI_FRAME = [
+  'Write one ready-to-use MAGI-2 video prompt in Simplified Chinese natural sentences, following Sand AI\'s official MAGI-2 prompt guide.',
+  'STRUCTURE — headings in 【】, in this order; leave out one that has nothing to say:',
+  '【整体内容】 length, aspect ratio, medium/style, then who is where, the first visible state, what sets things off, what changes, how it ends. The length and ratio equal the Settings line.',
+  '【主体与空间】 one stable name per subject and object, used unchanged to the end; its lasting looks; how many there are; where each thing stands in relation to the others, and what light or heat reaches what.',
+  '【画面过程】 the timeline. Each segment starts with a line that holds only the time (0.0—4.0秒); the events follow on the next line. Cover zero to the last second of the part with no gap and no overlap. A segment is a story beat with one main action, not a shot. Write no camera, shot size, angle or cut unless the user asked for one: the video model decides them.',
+  '【声音】 ambience, action sounds, music and voices, each in plain sentences: what makes the sound, when, how loud against the rest. Say when music starts, stops and is absent. If there is no dialogue or narration, say so.',
+  '【全局画面】 light sources and colours, materials, image treatment; local exceptions agree with it.',
+  '【关键约束】 only the few locks this story needs: counts, states that must last, things that must not appear.',
+  'RULES',
+  '- Spoken lines: speaker, language, delivery, then the exact words in quotation marks “ ”, e.g. 她用韩语轻声说：“안녕하세요”. Sounds and music are plain sentences. Use no { }, < > or （ ） as sound marks. Outside quotation marks every word is Chinese.',
+  '- Reference assets are called by number in upload order, one count per type: 图1, 视频1, 音频1 — say what each controls and what is not taken from it. With none given, name none.',
+  '- Keep every decision in the talk. Fill gaps only with what the story needs.',
+  '- Show actions as start → contact → result, so that cause and purpose can be seen. Give actions, speech and reactions the time they need; if they do not fit, divide the time again before cutting anything.',
+  '- Keep lasting traits apart from changing states (on/off, open/closed, who holds what, where it is). Every state that changes is seen changing, on the same named part, and stays changed until something changes it again.',
+  '- Write only what can be seen or heard. No mood statements, no contradictions, no placeholders.',
+  '- Each part is generated alone by a model that has never seen the others. So every later part describes subjects, place, light and objects again in full, with the same names and looks, and opens in the exact state in which the previous part ended. Never write "as before", "sequel", "the same melody"; describe the thing itself, and say what is silent at the start.',
+  'Before answering, check: counts, names, states at the join of two parts, music on/off, and that nothing contradicts anything else.'
+].join('\n');
+/* 다 쓴 글을 한 번 검사해서 고치는 두 번째 호출 (2026-12-22 승인). 글만 채점한 시험: 한 번 쓰기 평균 90 → 검사 뒤 94 (모델점검_2026-12-22/MAGI-2_점검.md 10번) */
+const CHAT_MAGI_CHECK = [
+  '=== CHECK PASS ===',
+  'The user message ends with a finished draft. Check it and return the corrected whole, every part, in the same output format, with the same number of parts and the same length for each part. Keep the story, the headings and everything that is already right, every spoken line letter for letter, and every [[CAMERA n]] tag exactly once at its scene. Correct only what fails; do not add actions, props or decoration. Shorten where you can.',
+  '1 Time: play each segment in your head, walking, reaching and reacting included. If it does not fit, first move the segment borders, then merge or drop minor gestures nobody asked for. The turning point and the ending get room. Zero to the end, no gap or overlap.',
+  '2 Same moment, same time: every cue in the sound section has a time and equals the time of its event in the picture; in a scene with a [[CAMERA n]] tag its segment time is enough. If something flickers and then goes out, name the second it is out.',
+  '3 Place: for each subject and object say where it is, which way it faces and how it gets to its next place. Light must be able to reach what it is said to light. Anything touched later must be reachable then (not covered, not behind something).',
+  '4 Cause: with the devices and acts the draft already has, a device that will fail is seen working first, and the subject looks at its goal before a deciding act.',
+  '5 States: list each object at the last second of a part; the next part opens with the same list. Objects set down are still there. If time passes, show it by something that visibly changes.',
+  '6 People whose face shows: age range, sex and one or two fixed looks — unless a reference photo already sets them.',
+  '7 Take out what cannot be filmed or heard (reasons, feelings, "as if", what does not happen) unless it is a needed lock.',
+  '8 Compare with the user\'s words sentence by sentence; every decision is on screen.'
 ].join('\n');
 const CHAT_WRITERS = Object.freeze({
   happy_wan: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: 25000, min: CHAT_SKILL_MIN, skill: true, images: 50, ratios: CHAT_SKILL_RATIOS,
@@ -11873,11 +11913,13 @@ const CHAT_WRITERS = Object.freeze({
     say: '- Every spoken line stays in its original language, letter for letter as the user gave it, as Name says in <language>, <how>: "line". Sounds as "Sound: …". A voice-over keeps the on-screen mouth closed.',
     /* 옛 카드 길은 아래 줄을 코드가 붙였다 — 이 길에서는 아무것도 붙이지 않으니 쓰는 AI 가 직접 쓴다 (Meta 1장 Sound · 2장 Long clips · 4장 Copying audio) */
     own: 'On this path the maker adds no lines to your prompt, so where the notes below say "the maker adds/puts" a line, write that line yourself when it applies: "No speech" only when the user wants nobody to speak; "No music" only when the user wants no music; "One continuous shot, no cuts." for a single take of 20 seconds or more; and when an attached song (@Audio1) is the film\'s own sound, a last line "Copy the audio from @Audio1 exactly without any changes."' }),
-  /* Seedance 2.5 · MAGI-2: 중국어 그대로 (2026-12-15 사용자 결정 — MAGI-2 도 영어로 바꾸지 않는다) */
+  /* Seedance 2.5 · MAGI-2: 중국어 그대로 (2026-12-15 사용자 결정 — MAGI-2 도 영어로 바꾸지 않는다). MAGI-2 는 글 형식이 따로다 (CHAT_MAGI_FRAME) */
   seedance_2_5: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, min: DURATION_MIN, rules: 'seedance_2_5', frame: CHAT_ZH_FRAME('Seedance 2.5', CHAT_SEEDANCE_EXTRA), advise: CHAT_SEEDANCE_CHARS, images: 30, ratios: CHAT_SKILL_RATIOS,
     say: '- Every spoken line stays in its original language, letter for letter as the user gave it, inside {}.' }),
-  magi_2: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, min: DURATION_MIN, rules: 'magi_2', frame: CHAT_ZH_FRAME('MAGI-2'), images: 10, ratios: CHAT_SKILL_RATIOS,
-    say: '- Every spoken line stays in its original language, letter for letter as the user gave it, inside {}.' })
+  /* chars: 공식 한도 15,000자 (Higgsfield API open.higgsfield.ai/models/sand/magi-2 · Sand AI API platform.sand.ai/docs/create-generation, 2026-12-22 확인)
+     timeline: 시간 구간을 쓰는 글 · quoted: 대사가 따옴표 안 · check: 다 쓴 뒤 한 번 검사하는 지시 */
+  magi_2: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, chars: 15000, min: DURATION_MIN, rules: 'magi_2', frame: CHAT_MAGI_FRAME, timeline: true, quoted: true, check: CHAT_MAGI_CHECK, images: 10, ratios: CHAT_SKILL_RATIOS,
+    say: '- Every spoken line stays in its original language, letter for letter as the user gave it, inside quotation marks “ ”.' })
 });
 const chatWriterOf = tool => CHAT_WRITERS[tool] || null;
 /* 그 도구의 공식 쓰는 법 — frame + 메이커가 공식 가이드에서 옮긴 도구 규칙(TOOL_RULES, 기획 카드용으로 쓴 글이라 칸 이름은 건너뛰라고 말한다) */
@@ -11910,9 +11952,9 @@ window.SeedanceCameraTag = Object.freeze({
   re: () => /[[【]{1,2}\s*CAMERA\s*(\d+)\s*[\]】]{1,2}/gi,
   strip: text => String(text || '').replace(/^[ \t]*[[【]{1,2}\s*CAMERA\s*\d+\s*[\]】]{1,2}[.。]?[ \t]*\n?/gim, '').replace(/[ \t]*[[【]{1,2}\s*CAMERA\s*\d+\s*[\]】]{1,2}[.。]?/gi, '')
 });
-/* 보낼 때의 글자 수 — 구도 표시는 영어 한 줄이 된다 (글자 수 한도가 있는 두 도구는 영어 글) */
-function chatSentLength(text) {
-  try { const cam = window.SeedanceCameraPresets; if (cam) return text.replace(window.SeedanceCameraTag.re(), () => cam.lineFor('en', 10, true)).length; } catch (error) { /* 표시 그대로 센다 */ }
+/* 보낼 때의 글자 수 — 구도 표시는 그 글의 언어로 한 줄이 된다 */
+function chatSentLength(text, lang) {
+  try { const cam = window.SeedanceCameraPresets; if (cam) return text.replace(window.SeedanceCameraTag.re(), () => cam.lineFor(lang === 'zh' ? 'zh' : 'en', 10, true)).length; } catch (error) { /* 표시 그대로 센다 */ }
   return text.length;
 }
 const chatCamTags = text => Array.from(String(text || '').matchAll(window.SeedanceCameraTag.re()), m => Number(m[1]));
@@ -11924,11 +11966,11 @@ function chatPartText(part) {
   try { if (window.SeedanceCameraPresets) return window.SeedanceCameraPresets.text(part); } catch (error) { /* 아래에서 표시만 지운다 */ }
   return window.SeedanceCameraTag.strip(part.prompt);
 }
-function chatCameraRules(cameras) {
+function chatCameraRules(cameras, timeline) {
   if (!cameras.length) return [];
   return ['- CHOSEN CAMERAS: for the scenes below the user chose a reference clip; the video model copies only its camera movement and framing. '
     + 'Put each tag exactly once, as a sentence of its own, at the start of the scene it belongs to, spelled exactly as given; the maker replaces it with the sentence that points to the clip. Keep that whole scene inside one part. '
-    + 'Place the people, their movement and the space of that scene so that this camera makes sense. In that scene describe no camera move, shot size or angle that conflicts with the clip, and write no seconds or timing for it.\n'
+    + 'Place the people, their movement and the space of that scene so that this camera makes sense. In that scene describe no camera move, shot size or angle that conflicts with the clip, and write no seconds or timing for it' + (timeline ? ' other than the time line of its segment; the tag comes on the line right after that time line' : '') + '.\n'
     + cameras.map(c => `  ${chatCamTag(c.tag)} — scene: ${c.scene} | what this camera says: ${c.says} | use: ${c.use} | avoid: ${c.avoid}`).join('\n')];
 }
 function chatSkillAdditions(tool, assets, cameras) {
@@ -11936,8 +11978,10 @@ function chatSkillAdditions(tool, assets, cameras) {
   const r = assets.ref || writer.refs;
   return [
     '=== MAKER ADDITIONS (the owner\'s decisions; they win over the skill where they differ) ===',
-    '- Leave camera work, shot division, cuts and timing to the video model. Write no seconds, time ranges or shot numbers, not even for a moment the user timed: tell such a moment at its place in the order of events. Write no camera moves, shot sizes or angles unless the user asked for them in their own words; keep such a camera wish.',
-    ...chatCameraRules(cameras || []),
+    writer.timeline
+      ? '- Leave camera work, shot division and cuts to the video model; write the time segments. A time the user gave for a moment is kept exactly (in a later part, counted from the start of that part). Write no shot numbers, camera moves, shot sizes or angles unless the user asked for them in their own words; keep such a camera wish.'
+      : '- Leave camera work, shot division, cuts and timing to the video model. Write no seconds, time ranges or shot numbers, not even for a moment the user timed: tell such a moment at its place in the order of events. Write no camera moves, shot sizes or angles unless the user asked for them in their own words; keep such a camera wish.',
+    ...chatCameraRules(cameras || [], writer.timeline),
     writer.say,
     '- With nothing said about people, they are Korean.',
     `- Output format, nothing else: for each part a line "=== Part N ===", then "Settings: <seconds>s, <aspect ratio>" (the aspect ratio is one of ${(writer.ratios || CHAT_SKILL_RATIOS).join(', ')}), then the prompt. One generation is ${writer.min}–${tool.max} seconds (${tool.name});${writer.chars ? ` a prompt is at most ${writer.chars.toLocaleString('en-US')} characters;` : ''} if the film is longer, split it into parts of at most ${tool.max} seconds; each later part continues exactly where the previous ended.`,
@@ -12124,6 +12168,22 @@ const CHAT_SKILL_TIMED = [
 const CHAT_SKILL_TIMED_ZH = [/镜头\s*\d+/, /\d+(?:\.\d+)?\s*(?:-|–|~|～|至|到)\s*\d+(?:\.\d+)?\s*秒/, /第\s*\d+(?:\.\d+)?\s*秒/, /\d+(?:\.\d+)?\s*秒(?:时|处|的时候)/, /[（(]\s*\d+:\d\d/];
 const chatTimed = (text, lang) => CHAT_SKILL_TIMED.some(pattern => pattern.test(text)) || (lang === 'zh' && CHAT_SKILL_TIMED_ZH.some(pattern => pattern.test(text)))
   || Array.from(String(text || '').matchAll(/\b(\d{1,3})(s?)\s?(?:–|-)\s?(\d{1,3})s\b/g)).some(m => !(m[2] && /0$/.test(m[1]) && /0$/.test(m[3])));   // 80s–90s 는 연대
+/* 시간 구간을 쓰는 글(MAGI-2)의 시간표: 시간만 적은 줄이 0초부터 그 편의 끝까지 빈틈 · 겹침 없이 이어지는가. 어긋나면 까닭을 돌려준다 (맞으면 빈 글) */
+function chatTimelineGap(text, seconds) {
+  let whole = String(text || '');
+  if (window.SeedanceCameraTag) whole = whole.replace(window.SeedanceCameraTag.re(), '');   // 구도 표시(【CAMERA 1】 꼴도)를 머리로 읽지 않게
+  const at = whole.search(/^【画面过程】/m);
+  const body = at < 0 ? whole : whole.slice(at).replace(/^【画面过程】/, '').split(/^【(?![\s\d])/m)[0];
+  const rows = Array.from(body.matchAll(/^[ \t*【（(]*(\d+(?:\.\d+)?)[ \t]*秒?[ \t]*(?:—+|–|-|~|～|至|到)[ \t]*(\d+(?:\.\d+)?)[ \t]*秒[ \t*】）):：]*$/gm), m => [Number(m[1]), Number(m[2])]);
+  const same = (a, b) => Math.abs(a - b) < 0.001;
+  if (!rows.length) return 'there is no line that holds only a time';
+  if (!same(rows[0][0], 0)) return `it starts at ${rows[0][0]}, not at 0`;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i][1] <= rows[i][0]) return `the segment ${rows[i][0]}—${rows[i][1]} has no length`;
+    if (i && !same(rows[i][0], rows[i - 1][1])) return `${rows[i - 1][1]} is followed by ${rows[i][0]}`;
+  }
+  return seconds && !same(rows[rows.length - 1][1], seconds) ? `it ends at ${rows[rows.length - 1][1]}, but the part is ${seconds} seconds long` : '';
+}
 /* 대사만 어림한 시간 — 한글 1초 4자(메이커의 실제 시험 기준, 한국어 공식 기준은 없음) · 영어 1초 5단어(공식 기준) + 줄마다 숨·반응 1초.
    편 길이의 4분의 3을 넘으면 한 줄 알린다 (막지 않고 AI 에게 되돌려 보내지도 않는다) */
 /* 카드로 쓰는 대화(노래를 붙인 대화)의 기획 카드 대사 어림 — 위와 같은 기준 (대화 뒤 안내 줄로) */
@@ -12133,9 +12193,10 @@ function chatPlanSpeechNote(plan) {
   const lines = plan.cuts.map(cut => String(cut.dialog || '').replace(/^[^:：\n]{1,20}[:：]\s*/, '').trim()).filter(line => line && !/^(없음|없다|none)\.?$/i.test(line));
   return chatSpeechNote(lines.map(line => `{${line}}`).join('\n'), seconds);
 }
-function chatSpeechNote(prompt, seconds) {
+const CHAT_ZH_SAID = /(?:(?:说|问|答|喊|念|唱|低语|呢喃|旁白|独白|台词|对白)(?:(?!写着|印着|显示)[^“”"\n。！？]){0,30}(?:[:：]\s*)?|[)）]\s*[:：]\s*)["“]([^"“”\n]+)["”]/g;
+function chatSpeechNote(prompt, seconds, quoted) {   // quoted: 따옴표 대사를 쓰는 중국어 글 (MAGI-2) — 말하는 낱말 뒤의 따옴표만 (화면 글자 写着“…” 는 대사가 아니다)
   const text = String(prompt || '');
-  const lines = [/\)\s*(?:\[[^\]\n]*\])?\s*[:：]\s*["“]([^"”\n]+)["”]/g, /\bsays\b[^"“\n]{0,80}[:：]\s*["“]([^"”\n]+)["”]/g, /[{｛]([^{}｛｝\n]+)[}｝]/g]   // Happy Wan · Muse · Seedance/MAGI-2 의 대사 꼴
+  const lines = (quoted ? [CHAT_ZH_SAID] : [/\)\s*(?:\[[^\]\n]*\])?\s*[:：]\s*["“]([^"”\n]+)["”]/g, /\bsays\b[^"“\n]{0,80}[:：]\s*["“]([^"”\n]+)["”]/g, /[{｛]([^{}｛｝\n]+)[}｝]/g])   // Happy Wan · Muse · Seedance/MAGI-2 의 대사 꼴
     .flatMap(re => Array.from(text.matchAll(re), m => m[1].trim())).filter(Boolean);
   if (!seconds || !lines.length) return '';
   const chars = lines.reduce((sum, line) => sum + (line.match(/[가-힣]/g) || []).length, 0);
@@ -12150,10 +12211,10 @@ const chatCamTwice = c => `고르신 카메라 구도 「${c.ko}」 (${c.scene})
 /* 문제 { en: AI 에게, ko: 사용자에게 } — format(형식)은 그래도 틀리면 멈춘다, content(내용)는 ⚠ 로 보인다.
    ctx: { tool, assets, quotes }, want: { count } 이 편 수 (다듬기는 1) · { keep } 이 편이 지켜야 할 대사 */
 function chatSkillProblems(parts, ctx, want) {
-  const format = [], content = [];
+  const format = [], content = [], writer = chatWriterOf(ctx.tool.id) || {};
   const add = (list, en, ko, kind) => list.push({ en, ko, ...(kind ? { kind } : {}) });
   if (!parts.length) add(format, 'The answer does not follow the output format: a line "=== Part N ===", then "Settings: <seconds>s, <aspect ratio>", then the prompt.', '답이 정해진 형식(편 머리 · Settings 줄)을 따르지 않았어요');
-  if (want.count && parts.length && parts.length !== want.count) add(format, `Answer with exactly ${want.count} part${want.count > 1 ? 's' : ''} (this part only).`, `한 편만 답해야 하는데 ${parts.length}편이 왔어요`);
+  if (want.count && parts.length && parts.length !== want.count) add(format, want.whole ? `Answer with all ${want.count} parts of the draft.` : `Answer with exactly ${want.count} part${want.count > 1 ? 's' : ''} (this part only).`, want.whole ? `${want.count}편이어야 하는데 ${parts.length}편이 왔어요` : `한 편만 답해야 하는데 ${parts.length}편이 왔어요`);
   parts.forEach((part, i) => {
     const label = parts.length > 1 ? `Part ${part.n || i + 1}: ` : '', kl = parts.length > 1 ? `${part.n || i + 1}편: ` : '';
     if (!part.settings || !part.seconds) add(format, `${label}the line "Settings: <seconds>s, <aspect ratio>" is missing or unreadable.`, `${kl}Settings 줄(길이 · 화면 비율)을 읽지 못했어요`);
@@ -12161,17 +12222,23 @@ function chatSkillProblems(parts, ctx, want) {
     const ratios = (chatWriterOf(ctx.tool.id) || {}).ratios || CHAT_SKILL_RATIOS;
     if (part.settings && !ratios.includes(part.ratio)) add(format, `${label}the aspect ratio must be one of ${ratios.join(', ')}; it says "${part.ratio || 'nothing'}".`, `${kl}화면 비율 「${part.ratio || '없음'}」은 쓸 수 없어요`);
     if (!part.prompt) add(format, `${label}the prompt is empty.`, `${kl}글이 비었어요`);
-    const length = chatSentLength(part.prompt);
+    const length = chatSentLength(part.prompt, writer.lang);
     if (ctx.chars && length > ctx.chars) add(content, `${label}the prompt is ${length} characters; ${ctx.tool.name} takes at most ${ctx.chars} (the rest is cut off). Shorten it without losing the story or any of the user's lines.`, `${kl}글이 ${length.toLocaleString('ko-KR')}자예요 — ${ctx.tool.name}는 ${ctx.chars.toLocaleString('ko-KR')}자까지라 뒤가 잘려요`);
-    if (ctx.pick && ctx.pick.ratio && part.settings && part.ratio !== ctx.pick.ratio) add(content, `${label}the user chose the aspect ratio ${ctx.pick.ratio} in the maker; use it.`, `${kl}화면 비율`, 'ratio');
+    if (ctx.pick && ctx.pick.ratio && part.settings && part.ratio !== ctx.pick.ratio) add(content, `${label}the user chose the aspect ratio ${ctx.pick.ratio} in the maker; use it.`, writer.timeline ? `${kl}글 속 화면 비율이 고르신 ${ctx.pick.ratio}와 달라요` : `${kl}화면 비율`, writer.timeline ? '' : 'ratio');   // MAGI-2 글은 본문에도 비율을 적는다 — 코드로만 맞추면 글과 어긋난다
+    const was = want.lengths && want.lengths[i];
+    if (was && part.seconds && part.seconds !== was) add(content, `${label}keep this part at ${was} seconds, as in the draft.`, `${kl}길이가 초안의 ${was}초에서 ${part.seconds}초로 바뀌었어요`);
     if (want.seconds && part.seconds && part.seconds !== want.seconds) add(content, `${label}keep this part at ${want.seconds} seconds, as in the draft (the user chose the length).`, `${kl}길이가 초안의 ${want.seconds}초에서 ${part.seconds}초로 바뀌었어요 (화면에서 고르신 길이)`);
-    /* Seedance 2.5 · MAGI-2: {} 대사 밖이 거의 중국어가 아니면 (영어로 써 버린 글) */
+    /* Seedance 2.5 · MAGI-2: 대사({} · MAGI-2 는 따옴표) 밖이 거의 중국어가 아니면 (영어로 써 버린 글) */
     if ((chatWriterOf(ctx.tool.id) || {}).lang === 'zh' && part.prompt) {
-      const outside = part.prompt.replace(/[{｛][^{}｛｝]*[}｝]/g, '');
+      const outside = part.prompt.replace(/[{｛][^{}｛｝]*[}｝]/g, '').replace(writer.quoted ? /["“][^"“”\n]*["”]/g : /$^/, '');
       const cjk = (outside.match(/[\u4e00-\u9fff]/g) || []).length, other = (outside.match(/[A-Za-z가-힣]/g) || []).length;
-      if (cjk < (cjk + other) * 0.2) add(content, `${label}write the prompt in Simplified Chinese; only the spoken lines inside {} keep their own language.`, `${kl}글이 중국어가 아니에요 — ${ctx.tool.name} 글은 {} 대사 밖을 중국어로 써요`);
+      if (cjk < (cjk + other) * 0.2) add(content, `${label}write the prompt in Simplified Chinese; only the spoken lines inside ${writer.quoted ? 'quotation marks' : '{}'} keep their own language.`, `${kl}글이 중국어가 아니에요 — ${ctx.tool.name} 글은 ${writer.quoted ? '따옴표' : '{}'} 대사 밖을 중국어로 써요`);
     }
-    if (chatTimed(part.prompt, (chatWriterOf(ctx.tool.id) || {}).lang)) add(content, `${label}take out shot numbers and times in seconds, also the times the user gave: tell each such moment at its place in the order of events instead. Camera, cuts and timing are left to the video model.`, `${kl}샷 번호 · 초가 들어갔어요 (하신 시점도 초로 쓰지 않고 이야기의 차례로 써요)`);
+    if (writer.timeline) {
+      const gap = part.prompt && part.seconds ? chatTimelineGap(part.prompt, part.seconds) : '';
+      if (gap) add(content, `${label}the timeline is not complete: ${gap}. In 【画面过程】 every segment starts with a line that holds only its time (0.0—4.0秒), and the segments run from 0 to ${part.seconds} seconds with no gap or overlap.`, `${kl}시간 구간이 0초부터 ${part.seconds}초까지 빈틈없이 이어지지 않아요`);
+      if (!ctx.shots && /(?:^|[。；;])[ \t*【]*镜头\s*\d+[ \t*】]*(?:[:：（(—–-]|$)/m.test(part.prompt)) add(content, `${label}take out the shot numbers (镜头1 …); camera and cuts are left to the video model.`, `${kl}샷 번호가 들어갔어요 (카메라와 컷은 영상 모델에게 맡겨요)`);
+    } else if (chatTimed(part.prompt, (chatWriterOf(ctx.tool.id) || {}).lang)) add(content, `${label}take out shot numbers and times in seconds, also the times the user gave: tell each such moment at its place in the order of events instead. Camera, cuts and timing are left to the video model.`, `${kl}샷 번호 · 초가 들어갔어요 (하신 시점도 초로 쓰지 않고 이야기의 차례로 써요)`);
     const limit = { Image: ctx.assets.images, Video: ctx.assets.videos, Audio: ctx.assets.audios }, ref = ctx.assets.ref || CHAT_REF_EN;
     const extra = Array.from(new Set(Array.from(part.prompt.matchAll(ref.re)).filter(m => Number(m[2]) > limit[ref.kind ? ref.kind[m[1]] : m[1]]).map(m => ref[ref.kind ? ref.kind[m[1]] : m[1]](Number(m[2])))));
     if (extra.length) add(content, `${label}${extra.join(', ')} ${extra.length > 1 ? 'are' : 'is'} not attached (attached: ${ctx.assets.rows.length ? ctx.assets.rows.map(row => row.split(' = ')[0]).join(', ') : 'none'}); remove ${extra.length > 1 ? 'them' : 'it'}.`, `${kl}붙이지 않은 재료 ${extra.join(' · ')}를 썼어요`);
@@ -12189,7 +12256,7 @@ function chatSkillProblems(parts, ctx, want) {
   }
   /* 화면에서 고르신 길이: 영상 전체(초안)의 합이 그 길이인지 */
   const total = parts.reduce((sum, part) => sum + (Number(part.seconds) || 0), 0);
-  if (!want.count && ctx.pick && ctx.pick.seconds && parts.length && total && total !== ctx.pick.seconds) add(content, `The user chose a length of ${ctx.pick.seconds} seconds for the whole film in the maker; the parts must add up to exactly ${ctx.pick.seconds} seconds (they add up to ${total}).`, `화면에서 고르신 길이 ${ctx.pick.seconds}초와 달리 모두 ${total}초로 썼어요`);
+  if ((!want.count || want.whole) && ctx.pick && ctx.pick.seconds && parts.length && total && total !== ctx.pick.seconds) add(content, `The user chose a length of ${ctx.pick.seconds} seconds for the whole film in the maker; the parts must add up to exactly ${ctx.pick.seconds} seconds (they add up to ${total}).`, `화면에서 고르신 길이 ${ctx.pick.seconds}초와 달리 모두 ${total}초로 썼어요`);
   /* 사용자가 준 대사: 마무리 초안은 영상 전체에서, 다듬기는 초안의 그 편에 있던 줄이 그대로 남았는지 */
   const whole = parts.map(part => part.prompt).join('\n');
   (want.keep || ctx.quotes).forEach(item => {
@@ -12267,15 +12334,33 @@ async function finalizeWithSkill(credentials, cameras) {
       const text = `ℹ 화면에서 고르신 ${dropped.join(' · ')} 대신, 그 뒤 대화에서 하신 말을 따라 써요.`;
       if (!chatMessages.some(message => message.role === 'note' && message.text === text)) { chatMessages.push({ role: 'note', images: [], text }); try { renderChatLog(); } catch (error) { /* 다음에 그릴 때 */ } }
     }
-    const ctx = { tool, assets, quotes: chatUserQuotes(), min: writer.min, chars: writer.chars || 0, pick, cameras: cameras || [] };
+    const ctx = { tool, assets, quotes: chatUserQuotes(), min: writer.min, chars: writer.chars || 0, pick, cameras: cameras || [],
+      shots: chatMessages.some(message => message.role === 'user' && /(?:샷|컷|镜头|\bshots?\b|\bcuts?\b)\s*\d|(?:\d|(?:^|[^가-힣])(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|여러))\s*(?:개의?\s*)?(?:샷|컷|shots?\b|cuts?\b)|(?:샷|컷)\s*번호/i.test(String(message.text || ''))) };   // 사용자가 샷 · 컷을 나눠 달라고 했다 (MAGI-2 의 샷 번호 점검만 본다)
     const additions = chatSkillAdditions(tool, assets, ctx.cameras), request = chatSkillRequest(tool);
     const guide = writer.skill ? skill : chatToolGuide(tool);
     say(writer.skill ? '공식 프롬프트 스킬로 초안을 쓰고 있어요' : `${tool.name} 공식 쓰는 법으로 쓰고 있어요`);
-    const draft = await chatSkillAsk(credentials, `${guide}\n\n${additions}`, request, parts => chatSkillProblems(parts, ctx, {}), say, stop.signal);
+    let draft = await chatSkillAsk(credentials, `${guide}\n\n${additions}`, request, parts => chatSkillProblems(parts, ctx, {}), say, stop.signal);
     if (!alive()) return chatSkillStopped(convo);
     const finals = [], warns = [];   // warns: { n: 편 번호 (0 = 영상 전체), text }
     let previous = '';
     const keepWarn = problem => problem.kind !== 'ratio';   // 화면 비율은 고르신 것으로 맞춘다 (아래) — ⚠ 로 남기지 않는다
+    let checked = false;
+    if (writer.check) {   // MAGI-2: 다 쓴 글 전체를 한 번 검사해서 고친다. 검사가 실패해도 쓴 글은 버리지 않는다 (이미 요금이 나갔다)
+      say('다 쓴 글을 한 번 검사해서 고치고 있어요');
+      try {
+        const user = `${request}\n\nDRAFT PROMPT TO CHECK:\n${draft.parts.map((part, i) => chatSkillBlock(Object.assign({}, part, { n: i + 1 }))).join('\n\n')}`;
+        const kindOf = problem => problem.ko.replace(/[\d,]+(?=자)/g, '').replace(/(?:图|视频|音频)\s?\d+(?:\s*[·,、]\s*)?/g, '');   // 글자 수 · 재료 번호만 달라진 것은 같은 문제다 (줄어든 글을 버리지 않게)
+        const had = new Set(draft.warn.map(kindOf));
+        const want = { whole: true, count: draft.parts.length, lengths: draft.warn.some(problem => /고르신 길이/.test(problem.ko)) ? null : draft.parts.map(part => part.seconds) };
+        const next = await chatSkillAsk(credentials, `${guide}\n\n${additions}\n\n${writer.check}`, user, parts => chatSkillProblems(parts, ctx, want), say, stop.signal);
+        if (next.warn.some(problem => !had.has(kindOf(problem)))) warns.push({ n: 0, text: '검사하면서 고친 글이 코드 점검에 새로 걸려 처음 쓴 글을 그대로 뒀어요' });
+        else { draft = next; checked = true; }
+      } catch (error) {
+        if (error && error.code === 'aborted') throw error;
+        warns.push({ n: 0, text: '검사 단계를 마치지 못해 처음 쓴 글 그대로예요 — 「🎬 마무리」를 다시 누르면 새로 써요' });
+      }
+      if (!alive()) return chatSkillStopped(convo);
+    }
     if (!writer.skill) {   // Happy Wan 밖의 도구: 한 번 쓰고 코드로 본 글 그대로 (일곱 역할 다듬기는 공식 스킬에 맞춘 것)
       draft.parts.forEach((part, i) => {
         const out = Object.assign({}, part, { n: i + 1 });
@@ -12317,7 +12402,7 @@ async function finalizeWithSkill(credentials, cameras) {
     chatParts = finals.map(part => {
       const mine = warns.filter(w => w.n === 0 || w.n === part.n).map(w => (finals.length > 1 && w.n ? `${w.n}편: ${w.text}` : w.text));
       const made = {
-        n: part.n, start, seconds: part.seconds, ratio: pick.ratio || part.ratio, prompt: part.prompt, tool: tool.id, lang: writer.lang, batch, skill: true, warn: mine, fit: chatSpeechNote(part.prompt, part.seconds),
+        n: part.n, start, seconds: part.seconds, ratio: pick.ratio || part.ratio, prompt: part.prompt, tool: tool.id, lang: writer.lang, batch, skill: true, warn: mine, fit: chatSpeechNote(part.prompt, part.seconds, writer.quoted),
         /* 붙인 노래: 만들 때 그 편의 구간을 첫 소리(@Audio1 · 音频1)로 보낸다 — 카드 편과 같은 꼴 */
         ...(chatSong ? { song: { seconds: part.seconds, from: start, to: start + part.seconds, part: part.n, parts: finals.length } } : {})
       };
@@ -12329,7 +12414,7 @@ async function finalizeWithSkill(credentials, cameras) {
     chatShownPart = 0;
     showChatPart(1);
     const canMake = !!(window.SeedanceHF && window.SeedanceHF.connected);
-    const lines = [writer.skill ? '🎬 대화로 프롬프트를 썼어요 — 공식 Happy Wan 프롬프트 스킬로 초안을 쓰고, 편마다 일곱 역할의 눈으로 한 번 다듬었어요.' : `🎬 대화로 ${tool.name} 프롬프트를 썼어요 — ${tool.name} 공식 쓰는 법대로 썼어요.`];
+    const lines = [writer.skill ? '🎬 대화로 프롬프트를 썼어요 — 공식 Happy Wan 프롬프트 스킬로 초안을 쓰고, 편마다 일곱 역할의 눈으로 한 번 다듬었어요.' : `🎬 대화로 ${tool.name} 프롬프트를 썼어요 — ${tool.name} 공식 쓰는 법대로 ${checked ? '쓰고, 한 번 검사해서 고쳤어요' : '썼어요'}.`];
     if (chatParts.length > 1) {
       lines.push(`· ${chatParts.length}편: ${chatParts.map(part => `${part.n}편 ${part.start}~${part.start + part.seconds}초 (${part.ratio})`).join(' · ')} — 한 번에 ${tool.max}초까지라 나눴어요.`);
       lines.push(`· 메이커에는 지금 1편이 떠 있어요. 「📄 N편 보기」${chatParts.length > 4 ? '(또는 "5편 보기"라고 쓰기)' : ''}로 편마다 보고 복사할 수 있어요. 「${CHAT_ACTION_MAKE}」은 모든 편을 차례로 만들어요 (편마다 크레딧이 들어요).`);
@@ -12366,7 +12451,7 @@ function chatSkillStopped(convo) {
 }
 /* 시험이 코드 점검을 직접 본다 (SeedanceStory.__test 와 같은 자리) — 화면에는 쓰이지 않는다 */
 window.SeedanceChatSkill = Object.freeze({ __test: Object.freeze({
-  parse: chatSkillParse, refs: tool => chatWriterOf(tool).refs.re, timed: chatTimed, speechNote: chatSpeechNote, save: () => saveChatSession(),
+  parse: chatSkillParse, refs: tool => chatWriterOf(tool).refs.re, timed: chatTimed, timeline: chatTimelineGap, speechNote: chatSpeechNote, save: () => saveChatSession(),
   storeKey: () => chatStoreKey(), restore: () => restoreChatSession(), pick: () => Object.assign({}, chatPick),
   talk: text => ({ ratio: CHAT_TALK_RATIO.test(String(text || '')), length: CHAT_TALK_LENGTH.test(String(text || '')) }),
   quotes: list => { const kept = chatMessages.splice(0); (list || []).forEach(message => chatMessages.push(message)); try { return chatUserQuotes(); } finally { chatMessages.length = 0; kept.forEach(message => chatMessages.push(message)); } }
@@ -23515,8 +23600,8 @@ function checkReady() {
   const checked = document.querySelector('input[name="hfModel"]:checked');
   const unknown = checked ? VIDEO_MODELS.find(m => m.id === checked.value && !modelAllowed(m)) : null;
   if (unknown) { go.disabled = true; warn.textContent = `${topicOf(unknown.name)} 지금 연결된 ${helper.server ? '팀 영상 서버' : 'PC 도우미'}가 몰라요 — 다른 모델을 골라 주세요.`; return; }
-  /* 도구 한계: Happy Wan 프롬프트는 25,000자까지 (공식 가이드) · Muse Video 2 는 32,000자까지 (Higgsfield 모델 정보, 2026-12-20) — 넘으면 보내지 않는다 */
-  const textMax = checked ? ({ happy_wan: 25000, muse_video_2_0: 32000 })[checked.value] : 0;
+  /* 도구 한계: Happy Wan 프롬프트는 25,000자까지 (공식 가이드) · Muse Video 2 는 32,000자까지 (Higgsfield 모델 정보, 2026-12-20) · MAGI-2 는 15,000자까지 (Higgsfield API 문서, 2026-12-22) — 넘으면 보내지 않는다 */
+  const textMax = checked ? ({ happy_wan: 25000, muse_video_2_0: 32000, magi_2: 15000 })[checked.value] : 0;
   if (textMax) {
     const texts = dlg.dataset.mode === 'parts' ? pickedParts().map(part => sentLike(checked.value, part)) : [sentLike(checked.value)];   // 화면의 글이 아니라 보낼 글로 센다
     const long = texts.find(t => t.length > textMax);
@@ -23697,6 +23782,8 @@ function renderRetool() {
   const answer = dlg.dataset.retoolAnswer || '';
   const fromGroup = written === 'mixed' ? 'mixed' : toolFormatGroup(written || LEGACY_TOOL);
   const name = id => toolSpec(id).name;
+  /* 대화로 쓴 글: MAGI-2 는 시간 구간 · 따옴표 글이라 Seedance 글과 같지 않다 (2026-12-22) */
+  const chatWritten = () => (dlg.dataset.mode === 'parts' ? !!(partsPlan && partsPlan.parts.some(part => part.skill)) : !!(window.SeedanceChatText && window.SeedanceChatText(dlg.dataset.prompt || '')));
   const line = (cls, html) => { box.className = `hf-retool ${cls}`; box.hidden = false; const p = el('div'); p.innerHTML = html; box.appendChild(p); return p; };
   const esc = text => escapeHtml(text);
   if (fromGroup === toolFormatGroup(model)) {
@@ -23706,7 +23793,8 @@ function renderRetool() {
         const more = document.createElement('details'); const sum = document.createElement('summary'); sum.textContent = '프롬프트 보기';
         const pre = document.createElement('pre'); pre.textContent = dlg.dataset.prompt || ''; more.append(sum, pre); box.appendChild(more);
       } else box.appendChild(el('small', '', '이미 접수한 편은 그대로 「접수함」이에요 — 다시 만들지 않아요.'));
-    } else if (written && written !== 'mixed' && written !== model) line('same', `같은 형식이에요 — ${esc(name(written))}와 ${esc(name(model))}는 같은 중국어 글을 보내요.`);
+    } else if (written && written !== 'mixed' && written !== model && chatWritten()) line('same', `「💬 글로 시작」에서 <b>${esc(name(written))}</b> 쓰는 법으로 쓴 중국어 글을 그대로 보내요. ${esc(name(model))} 쓰는 법으로 바꾸려면 위에서 영상 도구를 바꾸고 다시 마무리해 주세요.`);
+    else if (written && written !== 'mixed' && written !== model) line('same', `같은 형식이에요 — ${esc(name(written))}와 ${esc(name(model))}는 같은 중국어 글을 보내요.`);
     else box.hidden = true;
     return;
   }
