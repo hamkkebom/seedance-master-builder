@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PASS_ENV, PASS_ENV_WINDOWS } from './cli.mjs';
 import { FetchError } from './fetch-image.mjs';
-import { removeFolder, TMP_PREFIX } from './images.mjs';
+import { mp4SecondsFile, removeFolder, TMP_PREFIX } from './images.mjs';
 import { fail } from './messages.mjs';
 
 export const PREV_SECONDS = 15;          // 앞 편에서 가져오는 길이(초)의 기본값 — 시험해 보니 15초면 같은 거리 · 옷이 이어졌다
@@ -26,6 +26,11 @@ export const tailArgs = (input, output, seconds) => [
   '-hide_banner', '-loglevel', 'error', '-y', '-protocol_whitelist', 'file', '-sseof', `-${seconds}`, '-i', input, '-t', String(seconds),
   '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output,
 ];
+
+// 이어 만들기(Muse --mode=video_extend)의 앞 편: 전체를 소리까지 그대로 보낸다. 공식 한도보다 길 때만 줄이고, 그때는 끝을 남긴다
+// (Meta 가이드 8장 「Send all of the previous video … Shorten it only when it is longer than the API allows; then keep its end」)
+export const EXTEND_RANGE = Object.freeze([4, 30]);   // 이어 만들 영상의 길이(초) — Higgsfield 모델 표 (muse_video_2_0, 2026-12-22 확인)
+export const extendArgs = (input, output) => tailArgs(input, output, EXTEND_RANGE[1]).flatMap((arg) => (arg === '-an' ? ['-c:a', 'aac', '-b:a', '192k'] : [arg]));
 
 // 프로그램 하나를 띄우고 끝날 때까지. 언제나 resolve 한다: { code, signal, timedOut, spawnError? }
 // signal(AbortSignal)이 오면 죽인다 (서버가 꺼질 때). cwd = 띄울 폴더 (완성본 굽기가 쓴다 — 파일 이름을 그 폴더 기준으로 넘긴다)
@@ -82,8 +87,9 @@ export function createPrevClipper({ command, fetchVideo, run = runProgram, timeo
 
   // 앞 편 영상(url)의 끝 seconds 초 → { path, cleanup }. 실패하면 목록의 오류를 던지고 만든 파일은 모두 지운다.
   // abandoned() 가 참이면(답할 기한이 지났다) 받은 뒤 자르지 않고 그만둔다
+  // whole: 이어 만들기 — 끝만 자르지 않고 전체를 소리까지. 한도 안이면 받은 파일 그대로 (다시 인코딩하지 않는다)
   // timeoutMs: 이 한 번만 자르는 시간을 달리 줄 때 (목소리 바꾸기 — 영상 전체를 다시 인코딩한다)
-  async function make(url, seconds, { abandoned = () => false, timeoutMs: cutMs = timeoutMs } = {}) {
+  async function make(url, seconds, { abandoned = () => false, timeoutMs: cutMs = timeoutMs, whole = false } = {}) {
     if (!usable) throw fail('prev_unsupported');
     if (active >= maxActive) throw fail('busy');
     let dir;
@@ -105,12 +111,16 @@ export function createPrevClipper({ command, fetchVideo, run = runProgram, timeo
         throw fail('prev_fetch');
       }
       if (abandoned()) throw fail('busy');
+      if (whole) {
+        const length = mp4SecondsFile(source);   // 못 읽으면 null → 아래에서 다시 인코딩한다
+        if (length !== null && length >= EXTEND_RANGE[0] && length <= EXTEND_RANGE[1] + 0.05) return { path: source, cleanup };
+      }
       running.add(ctrl);
       // 자르는 중에 답할 기한이 지나면(요청을 버렸다) 바로 죽인다 — 남은 자리 둘 중 하나를 쓸데없이 붙잡지 않게
       const watch = setInterval(() => { if (abandoned()) ctrl.abort(); }, 1000);
       watch.unref();
       let r;
-      try { r = await run(command, tailArgs(source, clip, seconds), { timeoutMs: cutMs, signal: ctrl.signal }); } finally { clearInterval(watch); running.delete(ctrl); }
+      try { r = await run(command, whole ? extendArgs(source, clip) : tailArgs(source, clip, seconds), { timeoutMs: cutMs, signal: ctrl.signal }); } finally { clearInterval(watch); running.delete(ctrl); }
       if (abandoned()) throw fail('busy');
       try { rmSync(source, { force: true }); } catch { /* 폴더째 지울 때 다시 지운다 */ }   // 큰 원본은 자른 즉시 지운다
       let bytes = 0;

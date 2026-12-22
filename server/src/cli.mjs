@@ -81,6 +81,10 @@ export function failureError(kind, r) {
   return fail('hf_error', {}, errorLine(r));
 }
 
+// 프롬프트 인자. CLI(1.1.20)는 @ 로 시작하는 값을 「@파일이름」으로 읽어 「Failed to read …」로 멈춘다 (2026-12-22 확인).
+// 앞에 줄바꿈 하나를 두면 글 그대로 받는다 — 「@Image1 …」 · 「@Video1: …」로 시작하는 글이 흔하다
+export const promptFlag = (prompt) => `--prompt=${String(prompt).startsWith('@') ? '\n' : ''}${prompt}`;
+
 export const parseJson = (text) => { try { return JSON.parse(text); } catch { return null; } };   // JSON 이 아니면 null (도우미와 같다)
 
 // 인자 규칙의 마지막 관문: 문자열이 아니거나 NUL 이 든 인자는 띄우지 않는다

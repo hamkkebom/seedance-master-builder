@@ -831,3 +831,85 @@ test('영상 창: 편 이어 만들기 — 다음 편 기획에 옷·때가 바�
   expect(prompt).not.toContain('人物、服装、发型、场景、光线和天气与视频1一致');
   expect(prompt.startsWith('第二天，她换上新的衣服 【参考素材】视频1是第1段成片的最后15秒。')).toBe(true);
 });
+
+/* ---------- Muse 의 공식 이어 만들기 (서버 'prev-extend') ---------- */
+const MUSE_CHAIN = [...CHAIN_FEATURES, 'happy-wan', 'muse-video', 'ref-video', 'ref-audio', 'prev-extend'];
+const MUSE_PARTS = [
+  { n: 1, start: 0, seconds: 30, ratio: '16:9', songFrom: null, tool: 'muse_video_2_0', lang: 'en', skill: true, prompt: 'An old robot tends a tomato plant.' },
+  { n: 2, start: 30, seconds: 10, ratio: '16:9', songFrom: null, tool: 'muse_video_2_0', lang: 'en', skill: true, prompt: 'The astronaut kneels beside the robot.' },
+];
+async function museTwo(page, features, second = {}) {
+  const st = await openServerMaker(page, features);
+  await seedParts(page, [MUSE_PARTS[0], { ...MUSE_PARTS[1], ...second }], { song: null });
+  await page.click('#hfMakeBtn');
+  await page.click('label.hf-model:has(input[value="muse_video_2_0"])');
+  return st;
+}
+async function sendTwo(page, st) {
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
+  st.list.find(item => item.id === 'job-1').status = 'completed';
+  await expect.poll(() => st.generate.length, { timeout: 15000 }).toBe(2);
+  return st.generate[1].body;
+}
+
+test('Muse 편 잇기: 앞 편 전체로 이어 만든다 (prev.extend) — 「the previous video」로 열고 @Video1 줄은 없다', async ({ page }) => {
+  const st = await museTwo(page, MUSE_CHAIN);
+  await expect(page.locator('#hfChainInfo')).toContainText('그 영상 전체를 소리까지 다음 편에 붙여');
+  await expect(page.locator('.hf-prev-line')).toContainText('1편 영상 전체를 소리까지 보내 이어 만들어요 — 글은 이렇게 시작해요: Continue seamlessly from the end of the previous video.');
+  await expect.poll(() => st.costs.some(q => q.model === 'muse_video_2_0' && q.duration === '10' && q.extend === 'true' && q.videos === '1')).toBe(true);
+  expect(st.costs.some(q => q.extend && (q.model !== 'muse_video_2_0' || q.duration !== '10'))).toBe(false);
+  const two = await sendTwo(page, st);
+  expect(two.prev).toEqual({ job: 'job-1', extend: true });
+  expect(two.prompt).toBe('Continue seamlessly from the end of the previous video.\nThe astronaut kneels beside the robot.');
+});
+
+test('Muse 편 잇기: 저장 글의 @Video1 이음 줄은 빼고, 이미 이어 여는 글에는 더하지 않는다 · 때가 바뀌면 이어진다고 못 박지 않는다', async ({ page }) => {
+  const st = await museTwo(page, MUSE_CHAIN, { prompt: '@Video1: the last 15 seconds of finished part 1. This part continues.\nHard cut to the next morning. The astronaut wakes up.' });
+  const two = await sendTwo(page, st);
+  expect(two.prompt).toBe('Hard cut to the next morning. The astronaut wakes up.');
+  await seedParts(page, [MUSE_PARTS[0], { ...MUSE_PARTS[1], prompt: 'The next morning the astronaut wakes up.' }], { song: null });
+  await page.click('#hfMakeBtn');
+  await page.click('label.hf-model:has(input[value="muse_video_2_0"])');
+  await expect(page.locator('.hf-prev-line')).toContainText('This part comes right after the previous video;');
+});
+
+test('Muse 편 잇기: 옛 서버 · 소리를 그대로 옮기는 글 · 다른 모델은 예전처럼 끝 15초를 붙인다', async ({ page }) => {
+  const st = await museTwo(page, MUSE_CHAIN, { prompt: 'The astronaut sings.\nCopy the audio from @Audio1 exactly without any changes.' });
+  await expect(page.locator('#hfChainInfo')).toContainText('그 끝 15초를 다음 편에 붙여');
+  const two = await sendTwo(page, st);
+  expect(two.prev).toEqual({ job: 'job-1', seconds: 15 });
+  expect(two.prompt).toContain('@Video1: the last 15 seconds of finished part 1.');
+  await seedParts(page, MUSE_PARTS, { song: null });
+  await page.click('#hfMakeBtn');
+  await page.click('label.hf-model:has(input[value="happy_wan"])');
+  await expect(page.locator('#hfChainInfo')).toContainText('그 끝 15초를 다음 편에 붙여');
+  await page.click('label.hf-model:has(input[value="muse_video_2_0"])');
+  await expect(page.locator('#hfChainInfo')).toContainText('그 영상 전체를 소리까지');
+});
+
+test('Muse 편 잇기: prev-extend 를 모르는 서버에는 예전 방식으로 보낸다', async ({ page }) => {
+  const st = await museTwo(page, MUSE_CHAIN.filter(name => name !== 'prev-extend'));
+  const two = await sendTwo(page, st);
+  expect(two.prev).toEqual({ job: 'job-1', seconds: 15 });
+  expect(st.costs.some(q => q.extend)).toBe(false);
+});
+
+test('Muse 편 잇기: 앞 편을 기다리는 사이 다른 기획의 창을 열어도 글과 prev 가 어긋나지 않는다', async ({ page }) => {
+  const st = await museTwo(page, MUSE_CHAIN);
+  await page.click('#hfGo');
+  await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
+  await page.evaluate(() => { window.SeedanceVideoPlan = () => null; });
+  await page.evaluate(() => document.getElementById('hfMakeBtn').click());   // 한 편짜리 창 — 만들기 창의 기획이 비워진다
+  await expect(page.locator('#hfConfirm')).toBeVisible();
+  st.list.find(item => item.id === 'job-1').status = 'completed';
+  await expect.poll(() => st.generate.length, { timeout: 15000 }).toBe(2);
+  const two = st.generate[1].body;
+  expect(two.prev).toEqual({ job: 'job-1', extend: true });
+  expect(two.prompt).toBe('Continue seamlessly from the end of the previous video.\nThe astronaut kneels beside the robot.');
+});
+
+test('Muse 편 잇기: 중국어 글도 때가 바뀌면 이어진다고 못 박지 않는다', async ({ page }) => {
+  await museTwo(page, MUSE_CHAIN, { lang: 'zh', prompt: '第二天，她换上新的衣服。' });
+  await expect(page.locator('.hf-prev-line')).toContainText('This part comes right after the previous video;');
+});

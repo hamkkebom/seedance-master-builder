@@ -3,6 +3,7 @@
 // 목록은 지금 고른 계정의 것이다. 그림 받기는 그 콘티를 만든 계정으로 읽는다 (계정을 바꾼 뒤에도 받을 수 있게).
 import { createHash } from 'node:crypto';
 
+import { promptFlag } from './cli.mjs';
 import { ImageFetchError } from './fetch-image.mjs';
 import { saveImages } from './images.mjs';
 import { badInput, fail, INPUT, photoCountText } from './messages.mjs';
@@ -130,7 +131,7 @@ async function prepareBoard(ctx, b, job) {
   const quality = qualityOf(b.quality);
   if (Array.isArray(b.images) && b.images.length > BOARD_REFS) throw badInput(400, photoCountText(BOARD_REFS));
   const saved = saveImages(b.images, { max: BOARD_REFS, take: (id, kind) => ctx.uploads.use(id, kind, job.who) });
-  const args = ['generate', 'create', BOARD_MODEL, `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k'];
+  const args = ['generate', 'create', BOARD_MODEL, promptFlag(prompt), `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k'];
   saved.paths.forEach((file) => args.push(`--image-references=${file}`));
   return {
     args, saved, seconds: 0,
