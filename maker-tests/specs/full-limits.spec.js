@@ -219,6 +219,26 @@ test('참고 소리: 쓰임을 고른 만큼만 글에 한 줄씩, 노래가 있
   expect(r.none).toBe(true);
 });
 
+test('참고 소리: Seedance 2.5 는 한 개 2초부터 · 노래까지 30초 — 구간으로 못 고치는 때는 빼거나 바꾸라고 알린다', async ({ page }) => {
+  await openServer(page, ALL);
+  const [short, six] = [makeWav(1).toString('base64'), makeWav(6).toString('base64')];
+  const r = await page.evaluate(async ([a, b]) => {
+    const file = (b64, name) => new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], name, { type: 'audio/wav' });
+    const store = window.SeedanceRefAudios.board, id = 'seedance_2_5';
+    await store.add([file(b, '목소리.wav')]);
+    const out = { ok: store.check(24, id), over: store.check(26, id), full: store.check(30, id) };
+    store.clear();
+    document.querySelector('input[name="hfModel"][value="muse_video_2_0"]').checked = true;   // 짧은 소리를 받는 Muse 에서 넣고 Seedance 로 보낼 때
+    await window.SeedanceRefAudios.chat.add([file(a, '딸깍.wav')]);
+    out.short = window.SeedanceRefAudios.chat.check(0, id);
+    return out;
+  }, [short, six]);
+  expect(r.ok).toBe('');
+  expect(r.over).toContain('구간을 줄여 주세요');
+  expect(r.full).toContain('참고 소리를 빼거나 영상을 짧게');
+  expect(r.short).toContain('한 개 2초 이상이어야 해요');
+});
+
 test('참고 소리 줄은 글이 아니라 보낼 모델의 꼴로 — Seedance · MAGI-2 는 @ 없는 音频N, Muse 는 영어 · 칸의 번호도 같다', async ({ page }) => {
   await openServer(page, ALL);
   const wav = makeWav(6).toString('base64');

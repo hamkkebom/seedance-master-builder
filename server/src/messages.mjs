@@ -161,6 +161,11 @@ export const INPUT = Object.freeze({
   ref_audio_length_magi: '참고 소리는 한 개 2~30초여야 합니다 (MAGI-2).',
   ref_audio_total_magi: 'MAGI-2는 참고 소리를 노래까지 모두 합쳐 30초까지 받아요.',
   ref_audio_count_magi: '참고 소리는 노래까지 5개까지예요 (MAGI-2).',
+  // Seedance 2.5 공식 한도 (docs.volcengine.com/docs/ark/seedance-2-5-and-2-6, 2026-12-22 확인): 참고 영상 · 참고 소리 한 개 2~30초 · 종류마다 모두 30초
+  ref_video_length_seedance: '참고 영상은 한 개 2~30초여야 합니다 (Seedance 2.5).',
+  ref_video_total_seedance: 'Seedance 2.5는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.',
+  ref_audio_length_seedance: '참고 소리는 한 개 2~30초여야 합니다 (Seedance 2.5).',
+  ref_audio_total_seedance: 'Seedance 2.5는 참고 소리를 노래까지 모두 합쳐 30초까지 받아요.',
   prompt_long_muse: '프롬프트가 너무 깁니다 (Muse Video 2는 32,000자까지).',
   upload_gone: '먼저 올려 둔 파일이 사라졌어요. 다시 눌러 주세요 — 파일을 새로 올려요.',
   voice_samples: '목소리 견본을 쓸 수 없어요. 견본을 다시 만들어 주세요.',

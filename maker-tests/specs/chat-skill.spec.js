@@ -256,6 +256,36 @@ test('「마무리」를 글로 쳐도 버튼과 같다 · 마무리한 뒤 대�
 });
 
 /* ===== 2026-12-22 검토 반영 ===== */
+/* 2026-12-22 사용자 결정 「지금 고치기」: Seedance 2.5 는 단계(阶段)로 쓰고, 공식 권장 500자를 넘으면 알리기만 한다. MAGI-2 는 그대로 */
+const ZH_LONG = `阶段一：${'雨夜的公交站里她慢慢抬头。'.repeat(45)}结束时：她在微笑。台词语言：韩语，她轻声说：{오늘도 수고했어}`;
+for (const [tool, name, body, staged, told] of [
+  ['seedance_2_5', '긴 글', ZH_LONG, true, true],
+  ['seedance_2_5', '짧은 글', '阶段一：首尔夜晚的公交站，她坐下。结束时：她低着头。台词语言：韩语，她说：{오늘도 수고했어}', true, false],
+  ['magi_2', '긴 글', ZH_LONG, false, false]
+]) {
+  test(`단계 쓰기 · 권장 500자 (${tool} · ${name}): Seedance 2.5 에만 말하고, 넘으면 다시 쓰지 않고 알리기만 한다`, async ({ page }) => {
+    await openMaker(page);
+    const seen = await fake(page, { writes: [part(1, 12, '9:16', body)] });
+    await page.evaluate(id => { setMakerTool(id, { source: 'picker', persist: false }); AITabs.select('chat'); }, tool);
+    await page.fill('#aiChatInput', '퇴근길 정류장 영상. 대사는 「오늘도 수고했어」');
+    await page.click('#aiChatSendBtn');
+    await page.waitForTimeout(150);
+    await page.waitForFunction(() => !AITabs.isBusy());
+    await page.click('#aiChatFinalizeBtn');
+    await expect.poll(() => seen.writes.length).toBeGreaterThan(0);
+    await page.waitForFunction(() => !AITabs.isBusy());
+    if (staged) {
+      expect(await page.evaluate(() => lastPromptCn)).toBe(body);
+      expect(seen.writes).toHaveLength(1);   // 길다고 다시 쓰게 하지 않는다
+    }
+    const sys = seen.writes[0].messages[0].content;
+    expect(sys.includes('阶段一')).toBe(staged);
+    expect(sys.includes('at most 500 Chinese characters')).toBe(staged);
+    const log = await page.locator('#aiChatLog').innerText();
+    expect(log.includes('공식 권장은 500자 안이에요 (대사 · 문장부호까지 센 수)')).toBe(told);
+    if (staged) expect(log).not.toContain('⚠ 확인해 주세요');
+  });
+}
 /* 2026-12-22 사용자 결정: 「글로 시작」은 어느 영상 도구든 카드 없이 — 대화 전체 + 그 도구의 공식 쓰는 법으로 한 번 쓰고, 그 글을 그대로 */
 const ZH = '首尔夜晚的公交站，敏智疲惫地坐在长椅上。台词语言：韩语，自然的首尔口音，她轻声说：{오늘도 수고했어}<公交车驶来的刹车声>。';
 /* MAGI-2 (2026-12-22): 시간 구간 · 따옴표 대사 · 다 쓴 뒤 한 번 검사 */

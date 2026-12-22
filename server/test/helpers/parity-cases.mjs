@@ -388,7 +388,7 @@ export const parityCases = [
   videoOk('generate/magi-frames-2', { model: 'magi_2', frames: true, images: two },
     { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false', `--start-image=${fileToken(two[0])}`, `--end-image=${fileToken(two[1])}`] }),
   // 참고 영상 — 네 모델이 모두 받는다
-  videoOk('generate/seedance-ref-videos', { refVideos: [clip5.url, clip40.url] }, { extra: ['--mode=omni_reference', clip5.arg, clip40.arg] }),
+  videoOk('generate/seedance-ref-videos', { refVideos: [clip5.url, clip16.url] }, { extra: ['--mode=omni_reference', clip5.arg, clip16.arg] }),
   videoOk('generate/seedance-frames-and-ref-video', { frames: true, images: two, refVideos: [clip5.url] }, { extra: ['--mode=omni_reference', `--start-image=${fileToken(two[0])}`, `--end-image=${fileToken(two[1])}`, clip5.arg] }),
   videoOk('generate/magi-ref-video', { model: 'magi_2', images: two, refVideos: [clip5.url] }, { model: 'magi_2', resolution: '1080p', extra: ['--enhance_prompt=false', ...refArgs(two), clip5.arg] }),
   videoOk('generate/happy-wan-ref-video', { model: 'happy_wan', refVideos: [clip40.url] }, { model: 'happy_wan', extra: [clip40.arg] }),
@@ -447,6 +447,9 @@ export const parityCases = [
   refused('generate/magi-ref-video-short', 'POST', '/generate', videoBody('x', { model: 'magi_2', refVideos: [clip1.url] }), 400, '참고 영상은 한 개 2~30초여야 합니다 (MAGI-2).'),
   refused('generate/magi-ref-video-total', 'POST', '/generate', videoBody('x', { model: 'magi_2', refVideos: [clip16.url, clip16.url] }), 400, 'MAGI-2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.'),
   refused('generate/magi-ref-video-count', 'POST', '/generate', videoBody('x', { model: 'magi_2', refVideos: Array.from({ length: 6 }, () => clip5.url) }), 400, '참고 영상은 5개까지예요.'),
+  refused('generate/seedance-ref-video-short', 'POST', '/generate', videoBody('x', { refVideos: [clip1.url] }), 400, '참고 영상은 한 개 2~30초여야 합니다 (Seedance 2.5).'),
+  refused('generate/seedance-ref-video-long', 'POST', '/generate', videoBody('x', { refVideos: [clip40.url] }), 400, '참고 영상은 한 개 2~30초여야 합니다 (Seedance 2.5).'),
+  refused('generate/seedance-ref-video-total', 'POST', '/generate', videoBody('x', { refVideos: [clip16.url, clip16.url] }), 400, 'Seedance 2.5는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.'),
   refused('generate/seedance-ref-video-count', 'POST', '/generate', videoBody('x', { refVideos: Array.from({ length: 11 }, () => clip5.url) }), 400, '참고 영상은 10개까지예요.'),
   refused('generate/happy-wan-ref-video-total', 'POST', '/generate', videoBody('x', { model: 'happy_wan', refVideos: [clip40.url, clip16.url] }), 400, '참고 영상은 모두 합쳐 45초까지예요.'),
   refused('generate/muse-ref-video-total', 'POST', '/generate', videoBody('x', { model: 'muse_video_2_0', refVideos: [clip16.url, clip16.url] }), 400, 'Muse Video 2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.'),
