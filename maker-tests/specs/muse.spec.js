@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openMaker, blockNetwork, passGate, collectErrors, MAKER_FILE } from './helpers.js';
+import { openMaker, blockNetwork, passGate, collectErrors, MAKER_FILE, writeStoryBeforeMake } from './helpers.js';
+
+test.beforeEach(({ page }) => writeStoryBeforeMake(page));   // 빈 양식으로는 만들 수 없다
 
 /*
  * Muse Video 2 (Higgsfield muse_video_2_0) — 2026-12-20 추가.

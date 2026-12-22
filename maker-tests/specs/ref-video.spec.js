@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openMaker, blockNetwork, passGate, collectErrors, writeVariant, MAKER_FILE, chooseChineseHappyWan } from './helpers.js';
+import { openMaker, blockNetwork, passGate, collectErrors, writeVariant, MAKER_FILE, chooseChineseHappyWan, writeStoryBeforeMake } from './helpers.js';
+
+test.beforeEach(({ page }) => writeStoryBeforeMake(page));   // 빈 양식으로는 만들 수 없다
 
 /* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
 test.beforeEach(({ page }) => chooseChineseHappyWan(page));

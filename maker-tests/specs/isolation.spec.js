@@ -6,7 +6,7 @@ test.beforeEach(({ page }) => chooseSeedance(page));
 /* 탭 스크립트 하나를 일부러 고장 내도 메이커 본체와 다른 탭은 그대로 동작해야 한다 */
 async function expectMakerAlive(page) {
   await page.waitForFunction(() => document.querySelectorAll('#slots > *').length > 0);
-  await expect(page.locator('#promptOut')).toContainText('【任务类型】');
+  expect(await page.evaluate(() => lastPromptCn)).toContain('【任务类型】');   // 이야기를 쓰기 전이라 화면에는 내지 않는다
   expect(await page.evaluate(() => typeof renderBuiltinPresets)).toBe('function');   // 본체 뒷부분(프리셋)까지 실행됨
 }
 

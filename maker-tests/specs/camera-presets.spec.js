@@ -809,3 +809,58 @@ test('카메라 표시의 「: 누구」 — 클립 속 3D 모형이 누구인�
   expect(out.lines).toEqual(['For this scene, follow the camera movement and framing of @Video1 only; ignore its subject and set. The plain 3D shapes in @Video1 stand for the robot.',
     '这一场以白模参考视频2作为运镜和构图的参考，不参考视频2中的主体和场景；视频2中的简单3D模型对应机器人 左。']);
 });
+
+test('구도를 고르지 않은 채 만들기를 누르면 빈 양식을 보내지 않는다 — 까닭을 말하고 고르기 화면으로 데려간다 (2026-12-22 팀 기록)', async ({ page }) => {
+  let seen, sent;
+  await openWeb(page, async () => { seen = await fake(page, { ...one(BODY1), camera: [{ scenes: [], none: '없어도 좋아요' }] }); sent = await fakeHelper(page); });
+  await pair(page);
+  await expect(page.locator('#promptOut')).toBeEmpty();
+  await finalize(page);                                   // 추천까지만 — 아직 아무것도 쓰지 않았다
+  await page.click('#outGatePeek');
+  await expect(page.locator('#promptOut')).toBeEmpty();
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfWarn')).toContainText('아직 프롬프트가 완성되지 않아 만들 수 없어요');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  await pickAnyOther(page);                               // 창의 다른 것을 바꿔도 풀리지 않는다
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/blank-dialog.png` });
+  await page.click('#hfFinish');
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+  expect(seen.camera.length).toBe(1);                     // 요금이 드는 추천을 또 부르지 않는다
+  await expect(page.locator('#aiStatus')).toContainText('카메라 구도를 먼저 골라 주세요');
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/blank-after.png` });
+  await press(page, '.cam-none');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfFinish')).toBeHidden();
+  await page.click('#hfGo');
+  await expect.poll(() => sent.generate.length).toBe(1);
+  expect(sent.generate[0].prompt).toBe(BODY1);
+});
+async function pickAnyOther(page) {
+  await page.locator('#hfRatio').selectOption('16:9');
+  await page.evaluate(() => { const other = document.querySelector('input[name="hfModel"][value="seedance_2_5"]'); other.checked = true; other.dispatchEvent(new Event('change', { bubbles: true })); });
+}
+
+test('다 쓴 뒤 다른 영상 도구를 고르면 그 도구 글은 아직 없다 — 빈 양식을 보이거나 만들지 않는다 · 되돌리면 그대로 만든다', async ({ page }) => {
+  let sent;
+  await openWeb(page, async () => { await fake(page, { ...one(BODY1), camera: [{ scenes: [], none: '없어도 좋아요' }] }); sent = await fakeHelper(page); });
+  await pair(page);
+  await finalize(page);
+  await press(page, '.cam-none');
+  await page.evaluate(() => { setMakerTool('seedance_2_5', { source: 'picker', persist: false }); renderPrompt(); });
+  await expect(page.locator('#promptOut')).toBeEmpty();
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  await page.click('#hfCancel');
+  await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker', persist: false }); renderPrompt(); });
+  await expect(page.locator('#promptOut')).toContainText('A rainy bus stop');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfGo')).toBeEnabled();
+  expect(sent.generate.length).toBe(0);
+});
+
+test('빈 자리 찾기: 정해진 자리표시자만 본다 — 공식 효과음 표기를 빈 자리로 잘못 보고 막지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const r = await page.evaluate(() => ['Overview: <fill in: subject>, <fill in: event>. Shot 7: <fill in: shot 7>.', '核心主体是<主体>，<镜头2画面>', '<低声台词><画面外的敲门声>', '"<sigh>" A calm bus stop.', '<fill in: something new>', '<subtitle text pending>', 'On-screen text: "<CTA 문구>"'].map(blankSpots));
+  expect(r).toEqual([['주체', '사건', '구간 7 장면'], ['구간 2 장면', '주체'], [], [], ['내용'], [], ['클릭 유도 (CTA) 문구']]);
+});

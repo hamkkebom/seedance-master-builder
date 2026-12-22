@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, collectErrors, openMaker, MAKER_FILE, chooseSeedance } from './helpers.js';
+import { blockNetwork, collectErrors, openMaker, MAKER_FILE, chooseSeedance, writeStoryBeforeMake } from './helpers.js';
+
+test.beforeEach(({ page }) => writeStoryBeforeMake(page));   // 빈 양식으로는 만들 수 없다
 /* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
 test.beforeEach(({ page }) => chooseSeedance(page));
 
