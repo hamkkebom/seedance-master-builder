@@ -494,6 +494,12 @@ test('예전에 저장한 대화(글을 쓴 뒤 편마다 하나를 고르던 �
   await pair(page);
   await finalize(page);
   await press(page, '.cam-none');
+  /* 그때 이미 만든 편이다 — 옛 서명(초|글, 구도 없이)으로 적혀 있다. 새 판에서도 만든 것으로 보여야 두 번 사지 않는다 */
+  await page.evaluate(() => {
+    const p = window.SeedanceVideoPlan().parts[0], s = `${p.seconds}|${p.prompt}`; let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+    localStorage.setItem('seedance.partJobs.v1', JSON.stringify({ [`${p.n}:${h}`]: { id: 'job-old', at: Date.now() } }));
+  });
   await page.evaluate(() => { const batch = window.SeedanceVideoPlan().parts[0].batch; localStorage.setItem('seedanceCameraPicks', JSON.stringify({ [batch]: { tool: 'happy_wan', state: 'done', parts: { 1: { id: 'CAM06-Orbit', why: '감싸 돌아요', by: 'ai' } }, t: Date.now() } })); });
   await page.reload();
   await page.waitForFunction(() => typeof AITabs !== 'undefined');
@@ -504,6 +510,8 @@ test('예전에 저장한 대화(글을 쓴 뒤 편마다 하나를 고르던 �
   await page.click('#outGatePeek');
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfPartsList .cam-row')).toContainText(`🎥 보낼 때 @Video1로 붙이고 글 앞에 한 줄: ${LINE(1)}`);
+  await expect(page.locator('#hfPartsList')).toContainText('접수함');
+  await page.locator('#hfPartsList input[type="checkbox"]').first().check();
   await expect(page.locator('#hfGo')).toBeEnabled();
   await page.click('#hfGo');
   await expect.poll(() => sent.generate.length).toBe(1);

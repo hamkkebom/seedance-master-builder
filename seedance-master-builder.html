@@ -11838,7 +11838,7 @@ async function chatLoadSkill() {
    images: 참조 사진 한도 (서버 REF_LIMITS) — 참고 영상 · 참고 소리는 네 도구 모두 받는다 (2026-12-22)
    ratios: 받는 화면 비율 (서버 RATIOS — 네 도구가 같다) */
 const CHAT_REF_EN = { Image: n => `@Image${n}`, Video: n => `@Video${n}`, Audio: n => `@Audio${n}`, re: /@(Image|Video|Audio)\s?(\d+)/g };
-const CHAT_REF_ZH = { Image: n => `图${n}`, Video: n => `视频${n}`, Audio: n => `音频${n}`, re: /(图|视频|音频)\s?(\d+)(?!\d|\s*(?:[:：]\d+(?![\d名个位只人])|秒|分(?!别)|帧|[pP]\b))/g, kind: { 图: 'Image', 视频: 'Video', 音频: 'Audio' } };   // LLM_RULES.md §3-1 (Seedance 2.5 공식 2607688 · 2607689)
+const CHAT_REF_ZH = { Image: n => `图${n}`, Video: n => `视频${n}`, Audio: n => `音频${n}`, re: /(图|视频|音频)\s?(?!(?:9\s?[:：]\s?16|16\s?[:：]\s?9|1\s?[:：]\s?1|4\s?[:：]\s?3|3\s?[:：]\s?4|21\s?[:：]\s?9)(?![\d.名个位只人岁至到~\-–秒分帧张条段]))(\d+)(?!\d|\s*(?:秒|分钟|分\s?\d+\s?秒|帧|[pP]\b))/g, kind: { 图: 'Image', 视频: 'Video', 音频: 'Audio' } };   // LLM_RULES.md §3-1 (Seedance 2.5 공식 2607688 · 2607689)
 const CHAT_ZH_FRAME = name => [
   `Write one ready-to-use ${name} video prompt in Simplified Chinese natural sentences, following the official Seedance 2.5 writing rules (volcengine docs 2607688 · 2607689 · 2222480 as kept in the maker's LLM_RULES.md §0 · §2 · §3 · §11; MAGI-2 uses the same rules — §15):`,
   '- Order: subject + action/event + setting + visual style + camera + sound (2607688). Open with one sentence that says what the video is.',
@@ -20851,7 +20851,7 @@ function withSeedance(text) {
 /* ---------- 보낼 때 ---------- */
 /* 글 속 참고 영상 번호 (앞 편 이음 줄은 빼고) */
 /* @ 없는 「视频1」(Seedance · MAGI-2 글)은 「글로 시작」으로 쓴 글(skill)이거나 붙인 영상이 있을 때만 센다 — 메이커 칸에 손으로 적은 视频1 이 만들기를 막지 않게 */
-const TAG = /@(视频|Video)(\d+)/g, TAG_BARE = /(?:(@)(视频|Video)|(视频))\s?(\d+)(?!\d|\s*(?:[:：]\d+(?![\d名个位只人])|秒|分(?!别)|帧|[pP]\b))/g;   // 「短视频 9:16」 · 「视频15秒」 같은 비율 · 길이는 번호가 아니다 (「视频1：3名…」 · 「视频1分别…」 은 번호다)
+const TAG = /@(视频|Video)(\d+)/g, TAG_BARE = /(?:(@)(视频|Video)|(视频))\s?(?!(?:9\s?[:：]\s?16|16\s?[:：]\s?9|1\s?[:：]\s?1|4\s?[:：]\s?3|3\s?[:：]\s?4|21\s?[:：]\s?9)(?![\d.名个位只人岁至到~\-–秒分帧张条段]))(\d+)(?!\d|\s*(?:秒|分钟|分\s?\d+\s?秒|帧|[pP]\b))/g;   // 「短视频 9:16」 · 「视频15秒」 처럼 정해진 화면 비율 · 길이만 번호가 아니다 (「视频1：2至5秒…」 · 「视频1：3D…」 · 「视频1分镜…」 은 번호다)
 const bareText = (text, skill) => (skill || items.length > 0) && !/@(?:视频|Video)\d/.test(String(text || '').split('\n').filter(line => !PREV_LINE.test(line)).join('\n'));
 function userTags(text, skill) {
   const nums = new Set(), re = bareText(text, skill) ? TAG_BARE : TAG;
@@ -21131,7 +21131,7 @@ function camsOf(part) {
 /* 글에 자리는 있는데 무엇을 골랐는지 기록이 없다 (저장 칸이 지워졌다) — 다시 고르거나 뺄 때까지 만들지 않는다. 사람이 뺀 것(id 없음)은 아니다 */
 const lostCam = c => !!c.tag && !c.preset && (!c.entry || !!c.entry.id);
 /* 이 편에 고른 클립들 — 편 서명에 쓴다 (클립을 바꾸면 다른 편이다) */
-const ids = part => camsOf(part).filter(c => c.preset).map(c => c.preset.id);
+const ids = part => (isOld(batchOf(part && part.batch)) ? [] : camsOf(part).filter(c => c.preset).map(c => c.preset.id));   // 옛 저장본은 구도 없이 서명했다 — 그대로 두어야 이미 만든 편을 다시 사지 않는다
 /* 편의 구도 하나를 바꾸거나 뺀다 (글은 고치지 않는다) */
 function setCam(part, tag, id) {
   if (!part || !part.batch) return;
