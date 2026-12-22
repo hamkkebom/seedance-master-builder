@@ -12179,18 +12179,19 @@ function chatTimelineGap(text, seconds) {
 }
 /* 사용자가 직접 말한 시각(초) — 사용자 메시지만 읽는다 (도우미가 보인 토막별 초는 사용자의 말이 아니다). 「5초」 · 「19~20초」 · 「1분 5초」 · 「오 초」 · 「0:12」 · 「at 5 seconds」 */
 const CHAT_KO_DIGIT = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
-const CHAT_EN_NUMBER = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50 };
+const CHAT_EN_NUMBER = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60 };
 const CHAT_CHO = '초(?!록|등|반|상|기|콜)';   // 숫자 뒤의 「초」 (초록 · 초등 · 초반은 아니다)
 const CHAT_CHO_WORD = '초(?![가-힣])|초(?=[에의간쯤부까동뒤후안만가는를로은와도이마째정짜면엔경전랑])';   // 한글 숫자 뒤의 「초」는 더 좁게 (「이 초상화」는 아니다)
 const CHAT_SEC = `(?:${CHAT_CHO}|s\\b|secs?\\b|seconds?\\b)`;
 const CHAT_NUM = '\\d{1,4}(?:\\.\\d{1,2})?';
-const CHAT_NUMS = `(?<![\\d:.])${CHAT_NUM}(?:\\s?(?:초|s|secs?|seconds?)?\\s?(?:~|～|-|–|—|,|·|에서|부터|와|과|랑|to|and)\\s?${CHAT_NUM}){0,9}`;   // 「19~20」 · 「2, 5, 8」
-const CHAT_LENGTH_SAID = new RegExp(`${CHAT_NUM}\\s?초\\s?(?:(?:짜리|분량)?(?:의)?\\s?(?:영상|광고|홍보|쇼츠|릴스|숏폼|티저)|(?:짜리|분량)(?=로|\\s?(?:$|[.,!?]))|로\\s?(?:만들|제작|해))|(?:길이|분량|총|전체)(?:는|은|를|을)?\\s?${CHAT_NUM}\\s?초(?!\\s?동안)|${CHAT_NUM}[\\s-]?(?:seconds?|secs?)[\\s-](?:long|video|film|clip|ad)\\b`, 'gi');   // 영상의 총 길이는 시각이 아니다
+const CHAT_NUMS = `(?<![\\d:.])${CHAT_NUM}(?:\\s?(?:초|s|secs?|seconds?)?\\s?(?:~|～|-|–|—|,\\s?(?:and|or)|,|/|·|에서|부터|와|과|랑|to|and|or)\\s?${CHAT_NUM}){0,9}`;   // 「19~20」 · 「2, 5, 8」
+const CHAT_LENGTH_SAID = new RegExp(`${CHAT_NUM}\\s?초\\s?(?:(?:짜리|분량)?(?:의)?\\s?(?:(?:세로|가로|짧은)\\s?)?(?:영상|광고(?!판|주|지)|홍보|쇼츠|릴스|숏폼|티저)|(?:짜리|분량)(?=로|\\s?(?:$|[.,!?])))|(?:^|[.,!?]|영상[을은도]?|광고[를는도]?)\\s?${CHAT_NUM}\\s?초로\\s?(?:만들|제작|해)|(?:길이|분량|총|전체)(?:는|은|를|을)?\\s{0,2}${CHAT_NUM}\\s?초(?!\\s?동안)|${CHAT_NUM}[\\s-]?(?:seconds?|secs?)[\\s-](?:(?:vertical|horizontal|short)\\s)?(?:long|video|film|clip|ad)\\b`, 'gi');   // 영상의 총 길이는 시각이 아니다 (「로고는 8초로 만들어줘」는 시각이다)
 function chatSaidTimes(texts) {
   const said = new Set();
   (texts || []).forEach(raw => {
     const text = String(raw || '').replace(/\s+/g, ' ')
-      .replace(/(^|[^가-힣])(다섯|여섯|일곱|여덟|아홉|열)(?=\s?초)/g, (_, before, word) => `${before}${['다섯', '여섯', '일곱', '여덟', '아홉', '열'].indexOf(word) + 5}`)
+      .replace(/(^|[^가-힣])(열|스물|스무|서른|마흔|쉰)?\s?(한|두|세|네|다섯|여섯|일곱|여덟|아홉)?(?=\s?초(?!록|등|상|기|콜))/g, (all, before, tens, ones) => (tens || ones
+        ? `${before}${({ 열: 10, 스물: 20, 스무: 20, 서른: 30, 마흔: 40, 쉰: 50 }[tens] || 0) + ['한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉'].indexOf(ones) + 1}` : all))
       .replace(new RegExp(`(^|[^가-힣])([일이삼사오육칠팔구]?)(십?)([일이삼사오육칠팔구]?)(?=\\s?(?:${CHAT_CHO_WORD}))`, 'g'), (all, before, tens, ten, ones) => {
         if (!ten) return tens && !ones ? `${before}${CHAT_KO_DIGIT[tens]}` : all;
         return `${before}${(CHAT_KO_DIGIT[tens] || 1) * 10 + (CHAT_KO_DIGIT[ones] || 0)}`;
