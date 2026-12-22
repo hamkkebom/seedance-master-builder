@@ -64,11 +64,11 @@ async function useDrama(page, seconds) {
 
 /* ---------- 1단계: 도구 상태 · 고르기 · 길이 · 만들기 창 기본값 ---------- */
 
-test('처음 쓰는 사람은 Happy Wan으로 시작한다 (2026-12-15 기본) · 헤더에 도구 네 개 · 고른 값은 새로고침 뒤에도 남는다', async ({ page }) => {
+test('처음 쓰는 사람은 Happy Wan으로 시작한다 (2026-12-15 기본) · 헤더에 도구 다섯 개 · 고른 값은 새로고침 뒤에도 남는다', async ({ page }) => {
   const errors = collectErrors(page);
   await openMaker(page);
-  await expect(page.locator('#toolPicker .tp-btn')).toHaveCount(4);
-  await expect(page.locator('#toolPicker .tp-btn b')).toHaveText(['Happy Wan', 'Seedance 2.5', 'MAGI-2', 'Muse Video 2']);   // Happy Wan 이 맨 앞 · Muse Video 2 는 맨 뒤 (2026-12-20)
+  await expect(page.locator('#toolPicker .tp-btn')).toHaveCount(5);
+  await expect(page.locator('#toolPicker .tp-btn b')).toHaveText(['Happy Wan', 'Seedance 2.5', 'MAGI-2', 'Muse Video 2', 'Kling 4.5']);   // Happy Wan 이 맨 앞 · 나중에 더한 것이 뒤 (Kling 4.5 2026-12-22)
   await expect(page.locator('#toolPicker .tp-btn[data-tool="happy_wan"]')).toHaveAttribute('aria-checked', 'true');
   expect(await page.evaluate(() => [getMakerTool(), localStorage.getItem('seedance.videoTool.v2')])).toEqual(['happy_wan', null]);   // 기본값일 뿐 — 저장하지 않는다
   /* 첫 화면의 글도 Happy Wan 형식 */
@@ -91,7 +91,7 @@ test('기본을 바꾸기 전(v1)에 골라 둔 Seedance 는 읽지 않아 Happy
   expect(await page.evaluate(() => getMakerTool())).toBe('happy_wan');
   await expect(page.locator('#toolPicker .tp-btn').first()).toHaveAttribute('data-tool', 'happy_wan');
   await expect(page.locator('#toolPicker .tp-btn[data-tool="happy_wan"]')).toHaveAttribute('aria-checked', 'true');
-  expect(await page.evaluate(() => [...document.querySelectorAll('#hfModels input[name="hfModel"]')].map(i => i.value))).toEqual(['happy_wan', 'seedance_2_5', 'magi_2', 'muse_video_2_0']);   // Muse Video 2 는 맨 뒤 (2026-12-20)
+  expect(await page.evaluate(() => [...document.querySelectorAll('#hfModels input[name="hfModel"]')].map(i => i.value))).toEqual(['happy_wan', 'seedance_2_5', 'magi_2', 'muse_video_2_0', 'kling_4_5_preview']);
 });
 
 test('이미 골라 둔 도구는 기본값이 바뀌어도 그대로 (Seedance · MAGI-2) · Seedance 글은 buildPrompt 글과 한 글자도 같다', async ({ page }) => {
@@ -195,7 +195,7 @@ test('VIDEO_TOOLS 와 결과 탭의 VIDEO_MODELS 는 id · 한 번에 만드는 
   const html = readFileSync(MAKER_FILE, 'utf8');
   const block = html.slice(html.indexOf('const VIDEO_MODELS = ['), html.indexOf('];', html.indexOf('const VIDEO_MODELS = [')));
   const models = Array.from(block.matchAll(/\{ id: '([a-z0-9_]+)'[^\n]*?max: (\d+)/g)).map(m => `${m[1]}:${m[2]}`);
-  expect(models.length).toBe(4);   // Happy Wan · Seedance 2.5 · MAGI-2 · Muse Video 2
+  expect(models.length).toBe(5);   // Happy Wan · Seedance 2.5 · MAGI-2 · Muse Video 2 · Kling 4.5
   expect(tools).toEqual(models);
 });
 

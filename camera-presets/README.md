@@ -42,3 +42,7 @@ camera-presets/
 ```
 
 메이커(`seedance-master-builder.html`)는 `index.json`과 같은 목록을 글 안에 들고 있다 (파일로 연 페이지에서도 목록이 보이게). 목록을 바꾸면 둘 다 바꾼다 — 시험(`maker-tests/specs/camera-presets.spec.js`)이 둘이 같은지 본다.
+
+## words.json
+
+137개 구도의 카메라 설명(렌즈 · 크기 · 움직임)을 원본 저장소의 템플릿별 README 「Camera numbers」에서 옮긴 것 (2026-12-22, 라이선스 같음 — MIT). 참고 영상을 받지 않는 Kling 4.5 가 구도를 글로 적을 때만 쓴다.

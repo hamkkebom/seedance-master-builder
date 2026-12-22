@@ -96,6 +96,8 @@ export const INPUT = Object.freeze({
   prompt_chars: '프롬프트에 쓸 수 없는 글자가 들어 있어요.',   // 서버에만 있는 검사 (글자 사이의 NUL)
   duration: '길이는 4~30초여야 합니다.',
   duration_wan: 'Happy Wan은 길이가 4~45초여야 합니다.',
+  duration_kling: 'Kling 4.5는 길이가 4~45초여야 합니다.',
+  resolution_kling: 'Kling 4.5는 480p와 1080p만 만들 수 있어요.',
   ratio: '허용되지 않은 화면 비율입니다.',
   resolution: '허용되지 않은 해상도입니다.',
   photo_type: '사진은 PNG·JPG·WEBP만 쓸 수 있어요.',
@@ -169,6 +171,11 @@ export const INPUT = Object.freeze({
   ref_audio_length_seedance: '참고 소리는 한 개 2~30초여야 합니다 (Seedance 2.5).',
   ref_audio_total_seedance: 'Seedance 2.5는 참고 소리를 노래까지 모두 합쳐 30초까지 받아요.',
   prompt_long_muse: '프롬프트가 너무 깁니다 (Muse Video 2는 32,000자까지).',
+  // Kling 4.5 Preview (Higgsfield 모델 표, 2026-12-22): 참고 영상 · 참고 소리 칸이 없다
+  prompt_long_kling: '프롬프트가 너무 깁니다 (Kling 4.5는 32,000자까지).',
+  kling_prev: 'Kling 4.5는 앞 편 영상을 받지 않아 이어 만들 수 없어요. 이어 만들려면 Happy Wan을 골라 주세요.',
+  kling_video: 'Kling 4.5는 참고 영상을 받지 않아요. 참고 영상을 빼거나 Happy Wan을 골라 주세요.',
+  kling_audio: 'Kling 4.5는 노래와 참고 소리를 받지 않아요. 소리를 빼거나 Happy Wan을 골라 주세요.',
   upload_gone: '먼저 올려 둔 파일이 사라졌어요. 다시 눌러 주세요 — 파일을 새로 올려요.',
   voice_samples: '목소리 견본을 쓸 수 없어요. 견본을 다시 만들어 주세요.',
   voice_sample_pending: '목소리 견본이 아직 만들어지는 중이에요.',
