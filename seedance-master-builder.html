@@ -2239,6 +2239,7 @@
   .cam-cand.on { outline: 2px solid var(--accent, #2d7ff9); }
   .cam-cand-name { display: flex; align-items: center; gap: 6px; }
   .cam-other { align-self: flex-start; padding: 4px 10px; font-size: 12px; min-height: 32px; }
+  .cam-foot { display: flex; flex-direction: column; gap: 6px; }
   .cam-go { display: flex; gap: 8px; flex-wrap: wrap; }
   .cam-credit { padding: 6px 12px 10px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
   .cam-en, .cam-desc, .cam-sec { color: var(--muted); font-size: 11px; }
@@ -11481,7 +11482,6 @@ async function sendChatMessage(presetText) {
 
   const userMessage = { role: 'user', text, images: chatPendingImages.slice(), ...(chatPendingMedia.length ? { media: chatPendingMedia.slice() } : {}) };
   chatFailedText = null;
-  chatDropCameras('대화를 이어 가서 카메라 구도 추천은 접었어요. 「🎬 마무리」를 누르면 다시 추천해요.');
   /* 이미 마무리한 뒤 대화로 고치면 기획 카드만 바뀌고 장면·카메라·조명 같은 중국어 문장은 그대로였다(대사만 바뀜).
      카드가 실제로 바뀌었으면 답을 받은 뒤 자동으로 다시 마무리해 프롬프트 전체에 반영한다 */
   const planBefore = JSON.stringify(chatPlan || null);
@@ -11575,6 +11575,7 @@ async function sendChatMessage(presetText) {
     if (planLost) chatMessages.push({ role: 'note', images: [], text: CHAT_PLAN_LOST_NOTE });
     const fitNote = card && !chatIsMV() && JSON.stringify(chatPlan) !== planBefore ? chatPlanSpeechNote(chatPlan) : '';   // 노래를 붙인 대화: 대사 어림 (AI 대화에는 넘기지 않는 안내 줄)
     if (fitNote) chatMessages.push({ role: 'note', images: [], text: fitNote });
+    chatDropCameras('대화를 이어 가서 카메라 구도 추천은 접었어요. 「🎬 마무리」를 누르면 다시 추천해요.');   // 답을 받은 뒤에만 — 보내기가 실패하면 요금이 든 추천이 그대로 남는다
     chatMessages.push(assistantMessage);
     let previewed = false;
     const before = makerDigest();
@@ -11837,7 +11838,7 @@ async function chatLoadSkill() {
    images: 참조 사진 한도 (서버 REF_LIMITS) — 참고 영상 · 참고 소리는 네 도구 모두 받는다 (2026-12-22)
    ratios: 받는 화면 비율 (서버 RATIOS — 네 도구가 같다) */
 const CHAT_REF_EN = { Image: n => `@Image${n}`, Video: n => `@Video${n}`, Audio: n => `@Audio${n}`, re: /@(Image|Video|Audio)\s?(\d+)/g };
-const CHAT_REF_ZH = { Image: n => `图${n}`, Video: n => `视频${n}`, Audio: n => `音频${n}`, re: /(图|视频|音频)\s?(\d+)/g, kind: { 图: 'Image', 视频: 'Video', 音频: 'Audio' } };   // LLM_RULES.md §3-1 (Seedance 2.5 공식 2607688 · 2607689)
+const CHAT_REF_ZH = { Image: n => `图${n}`, Video: n => `视频${n}`, Audio: n => `音频${n}`, re: /(图|视频|音频)\s?(\d+)(?!\d|\s*(?:[:：]\d+(?![\d名个位只人])|秒|分(?!别)|帧|[pP]\b))/g, kind: { 图: 'Image', 视频: 'Video', 音频: 'Audio' } };   // LLM_RULES.md §3-1 (Seedance 2.5 공식 2607688 · 2607689)
 const CHAT_ZH_FRAME = name => [
   `Write one ready-to-use ${name} video prompt in Simplified Chinese natural sentences, following the official Seedance 2.5 writing rules (volcengine docs 2607688 · 2607689 · 2222480 as kept in the maker's LLM_RULES.md §0 · §2 · §3 · §11; MAGI-2 uses the same rules — §15):`,
   '- Order: subject + action/event + setting + visual style + camera + sound (2607688). Open with one sentence that says what the video is.',
@@ -11887,11 +11888,11 @@ function chatSkillAssets(tool) {
   return { images, videos: videos.length, audios: audios + song, rows, ref };
 }
 /* 🎥 고른 카메라 구도의 자리 표시 — 글 쓰는 AI 가 그 장면에 [[CAMERA n]] 을 두고, 보이기 · 복사 · 보내기 때 카메라 스크립트가 진짜 영상 번호의 한 줄로 바꾼다.
-   그 스크립트가 없거나 고장 나면 자리째 지운다 (표시가 영상 도구로 나가지 않게) */
+   그 스크립트가 없거나 고장 나면 자리째 지운다 (표시가 영상 도구로 나가지 않게). AI 가 괄호를 하나만 쓰거나 【】 로 쓴 것도 같은 표시로 읽는다 */
 const chatCamTag = n => `[[CAMERA ${n}]]`;
 window.SeedanceCameraTag = Object.freeze({
-  re: () => /\[\[\s*CAMERA\s*(\d+)\s*\]\]/gi,
-  strip: text => String(text || '').replace(/^[ \t]*\[\[\s*CAMERA\s*\d+\s*\]\][.。]?[ \t]*\n?/gim, '').replace(/[ \t]*\[\[\s*CAMERA\s*\d+\s*\]\][.。]?/gi, '')
+  re: () => /[[【]{1,2}\s*CAMERA\s*(\d+)\s*[\]】]{1,2}/gi,
+  strip: text => String(text || '').replace(/^[ \t]*[[【]{1,2}\s*CAMERA\s*\d+\s*[\]】]{1,2}[.。]?[ \t]*\n?/gim, '').replace(/[ \t]*[[【]{1,2}\s*CAMERA\s*\d+\s*[\]】]{1,2}[.。]?/gi, '')
 });
 /* 보낼 때의 글자 수 — 구도 표시는 영어 한 줄이 된다 (글자 수 한도가 있는 두 도구는 영어 글) */
 function chatSentLength(text) {
@@ -11899,6 +11900,9 @@ function chatSentLength(text) {
   return text.length;
 }
 const chatCamTags = text => Array.from(String(text || '').matchAll(window.SeedanceCameraTag.re()), m => Number(m[1]));
+/* 그 번호들의 표시만 남기고 나머지는 지운다 */
+const chatKeepCamTags = (text, keep) => (chatCamTags(text).every(n => keep.includes(n)) ? text
+  : window.SeedanceCameraTag.strip(text.replace(window.SeedanceCameraTag.re(), (all, n) => (keep.includes(Number(n)) ? `\u0001${n}\u0001` : all))).replace(/\u0001(\d+)\u0001/g, (_, n) => chatCamTag(n)).trim());
 function chatPartText(part) {
   if (!part.skill) return part.prompt || '';
   try { if (window.SeedanceCameraPresets) return window.SeedanceCameraPresets.text(part); } catch (error) { /* 아래에서 표시만 지운다 */ }
@@ -12124,6 +12128,7 @@ function chatSpeechNote(prompt, seconds) {
   if (need <= seconds * 0.75) return '';
   return `⏱ 대사만 어림해도 약 ${need}초예요 (대사 ${lines.length}줄${chars ? ` · 한글 ${chars}자` : ''}${words ? ` · 영어 ${words}단어` : ''} — 한글 1초 4자 · 영어 1초 5단어 + 줄마다 숨 1초로 어림). ${seconds}초 안에서는 ${need > seconds ? '다 들어가지 않거나 ' : ''}말이 빨라질 수 있어요 — 대사를 줄이거나 길이를 늘리는 걸 생각해 보세요. 움직임과 반응 시간은 따로 들어요.`;
 }
+const CHAT_CAM_STRAY = '제자리가 아닌 카메라 표시가 글에 있어 지웠어요';   // 고르지 않은 번호 · 다듬다 다른 편의 것이 섞인 것
 const chatCamLost = c => `고르신 카메라 구도 「${c.ko}」 (${c.scene})의 자리가 글에 없어요 — 이 구도는 붙지 않아요`;
 const chatCamTwice = c => `고르신 카메라 구도 「${c.ko}」 (${c.scene})의 자리가 글에 두 번 있어요`;
 /* 문제 { en: AI 에게, ko: 사용자에게 } — format(형식)은 그래도 틀리면 멈춘다, content(내용)는 ⚠ 로 보인다.
@@ -12164,7 +12169,7 @@ function chatSkillProblems(parts, ctx, want) {
       if (times > 1) add(content, `The tag ${chatCamTag(c.tag)} appears ${times} times; keep it only once, at the start of its scene (${c.scene}).`, chatCamTwice(c));
     });
     const extra = Array.from(new Set(found.filter(n => !wanted.some(c => c.tag === n))));
-    if (extra.length) add(content, `${extra.map(chatCamTag).join(', ')} ${extra.length > 1 ? 'do' : 'does'} not belong here; remove ${extra.length > 1 ? 'them' : 'it'}.`, '고르지 않은 카메라 표시가 글에 있었어요 (지웠어요)');
+    if (extra.length) add(content, `${extra.map(chatCamTag).join(', ')} ${extra.length > 1 ? 'do' : 'does'} not belong here; remove ${extra.length > 1 ? 'them' : 'it'}.`, CHAT_CAM_STRAY);
   }
   /* 화면에서 고르신 길이: 영상 전체(초안)의 합이 그 길이인지 */
   const total = parts.reduce((sum, part) => sum + (Number(part.seconds) || 0), 0);
@@ -12273,6 +12278,7 @@ async function finalizeWithSkill(credentials, cameras) {
       const refined = await chatSkillAsk(credentials, `${skill}\n\n${additions}\n\n${CHAT_SKILL_REFINE}`, user, parts => chatSkillProblems(parts, ctx, { count: 1, keep, tags, seconds: pick.seconds ? part.seconds : 0 }), say, stop.signal);
       if (!alive()) return chatSkillStopped(convo);
       const out = Object.assign({}, refined.parts[0], { n: part.n });
+      out.prompt = chatKeepCamTags(out.prompt, tags);   // 초안의 이 편에 없던 표시는 지운다 (알림은 위 점검의 CHAT_CAM_STRAY 한 줄)
       finals.push(out);
       refined.warn.filter(keepWarn).forEach(problem => warns.push({ n: part.n, text: problem.ko }));
       if (out.cut) warns.push({ n: part.n, text: `글 끝에 붙은 AI 설명을 글에서 뺐어요 — 「${out.cut.replace(/\s+/g, ' ').slice(0, 200)}${out.cut.length > 200 ? '…' : ''}」` });
@@ -12283,13 +12289,13 @@ async function finalizeWithSkill(credentials, cameras) {
       const text = `하신 대사 「${item.say}」이(가) 글자 그대로 들어가지 않았어요`;
       if (!warns.some(w => w.text.endsWith(text))) warns.push({ n: 0, text: finals.length > 1 ? `어느 편에도 — ${text}` : text });
     });
-    /* 카메라 구도: 어느 편에도 자리가 없거나 두 번 있는 것 (다듬기는 그 편만 본다). 모르는 번호의 표시는 글에서 지운다 */
+    /* 카메라 구도: 모르는 번호의 표시를 글에서 지우고, 어느 편에도 자리가 없거나 두 번 있는 것을 알린다 (다듬기는 그 편만 본다) */
+    finals.forEach(part => { part.prompt = chatKeepCamTags(part.prompt, ctx.cameras.map(c => c.tag)); });
     ctx.cameras.forEach(c => {
       const times = finals.flatMap(part => chatCamTags(part.prompt)).filter(n => n === c.tag).length;
       const problem = !times ? chatCamLost(c) : times > 1 ? chatCamTwice(c) : '';
       if (problem && !warns.some(w => w.text === problem)) warns.push({ n: 0, text: problem });
     });
-    finals.forEach(part => chatCamTags(part.prompt).filter(n => !ctx.cameras.some(c => c.tag === n)).forEach(n => { part.prompt = part.prompt.replace(new RegExp(`[ \\t]*\\[\\[\\s*CAMERA\\s*${n}\\s*\\]\\][.。]?`, 'gi'), '').trim(); }));
     const batch = `b${Date.now().toString(36)}`;
     let start = 0;
     chatParts = finals.map(part => {
@@ -12340,7 +12346,7 @@ function chatSkillStopped(convo) {
 }
 /* 시험이 코드 점검을 직접 본다 (SeedanceStory.__test 와 같은 자리) — 화면에는 쓰이지 않는다 */
 window.SeedanceChatSkill = Object.freeze({ __test: Object.freeze({
-  parse: chatSkillParse, timed: chatTimed, speechNote: chatSpeechNote, save: () => saveChatSession(),
+  parse: chatSkillParse, refs: tool => chatWriterOf(tool).refs.re, timed: chatTimed, speechNote: chatSpeechNote, save: () => saveChatSession(),
   storeKey: () => chatStoreKey(), restore: () => restoreChatSession(), pick: () => Object.assign({}, chatPick),
   talk: text => ({ ratio: CHAT_TALK_RATIO.test(String(text || '')), length: CHAT_TALK_LENGTH.test(String(text || '')) }),
   quotes: list => { const kept = chatMessages.splice(0); (list || []).forEach(message => chatMessages.push(message)); try { return chatUserQuotes(); } finally { chatMessages.length = 0; kept.forEach(message => chatMessages.push(message)); } }
@@ -12502,6 +12508,12 @@ async function finalizeChatParts(credentials) {
   showToast(made.length > 1 ? `🎬 ${made.length}편의 프롬프트를 만들었습니다` : '🎬 기획을 메이커에 적용했습니다');
 }
 
+/* 좁은 화면: 고르기 화면은 「대화」 칸에 있다 — 「프롬프트」 칸에서 다시 마무리하면 그 칸으로 옮긴다 */
+function chatShowPane() {
+  if (!document.body.dataset.pane || document.body.dataset.pane === 'make') return;
+  const tab = document.querySelector('.pane-tab[data-pane="make"]');
+  if (tab) tab.click();
+}
 /* 글을 쓰기 전: 이야기에 맞는 카메라 구도를 추천받아 고르기 화면을 띄운다 (카메라 스크립트). 고를 때까지 아무것도 쓰지 않는다 */
 async function chatAskCameras(credentials, cam) {
   const tool = toolSpec(getMakerTool());
@@ -12511,6 +12523,7 @@ async function chatAskCameras(credentials, cam) {
   saveChatSession();   // 대화 번호가 정해지게
   const convo = chatConvoId;
   let state = '';
+  chatShowPane();
   const done = await runAIJob(async () => {
     try { state = await cam.recommend({ request: chatSkillRequest(tool), tool: tool.id, convo, credentials, signal: stop.signal }); }
     catch (error) { if (!error || error.code !== 'aborted') throw error; chatSkillStopped(convo); }
@@ -12523,7 +12536,7 @@ async function chatAskCameras(credentials, cam) {
   saveChatSession();
   if (state === 'ready') setAIStatus('success', '카메라 구도를 고르고 「이대로 프롬프트 쓰기」나 「구도 없이 쓰기」를 눌러 주세요.');
   else if (state === 'failed') setAIStatus('error', '카메라 구도를 추천받지 못했어요 — 「다시 추천」이나 「구도 없이 쓰기」를 눌러 주세요.');
-  if (state) cam.focus();
+  if (state) { chatShowPane(); cam.focus(); }
 }
 /* 고르기를 기다리던 추천을 접고 한 줄로 알린다 */
 function chatDropCameras(text) {
@@ -12564,6 +12577,7 @@ async function finalizeChatPlan(force, cameras) {
       if (!cam.waiting(getMakerTool())) return chatAskCameras(credentials, cam);
       setAIStatus('default', '카메라 구도를 먼저 골라 주세요 — 「이대로 프롬프트 쓰기」나 「구도 없이 쓰기」를 누르면 프롬프트를 써요.');   // 이미 추천했다 — 요금이 드는 추천을 또 부르지 않는다
       renderChatLog();
+      chatShowPane();
       cam.focus();
       return;
     }
@@ -20535,7 +20549,8 @@ window.SeedanceMedia = { ACCEPT, kindOf, unavailable, analyze, attach, upload, c
 <script>
 /* 팀 영상 서버 routes-video.mjs 의 REF_LIMITS · PC 도우미 hf-helper.mjs 의 REF_LIMITS 와 같은 값 (Higgsfield 모델 표, 2026-12-22 확인). 바꿀 때 셋을 같이 바꾼다.
    count: 개수 (영상은 앞 편 이음 영상까지, 소리는 노래 조각까지) · min · max: 한 개의 초 · total: 모두 합친 초 · Infinity(또는 min 0) = 공식 표에 그 한도가 없다
-   Seedance 2.5 는 개수만 적혀 있다 (공식 문서 2607688 · 2607689 도 개수만). Muse 참고 소리도 개수만 (dev.meta.ai/docs/muse-video) */
+   Seedance 2.5 는 개수만 적혀 있다 (공식 문서 2607688 · 2607689 도 개수만). Muse 참고 소리도 개수만 (dev.meta.ai/docs/muse-video)
+   Happy Wan 소리의 「모두 합쳐 45초」도 공식 — skills/happywan-pe/SKILL.en.md 「Audio | Up to 10 clips, 2–45 seconds each and 45 seconds total」 */
 window.SeedanceRefLimits = (() => {
   const row = (name, is, video, audio) => Object.freeze({ video: Object.freeze({ name, is, ...video }), audio: Object.freeze({ name, is, ...audio }) });
   const open = { min: 0, max: Infinity, total: Infinity };
@@ -20836,35 +20851,43 @@ function withSeedance(text) {
 /* ---------- 보낼 때 ---------- */
 /* 글 속 참고 영상 번호 (앞 편 이음 줄은 빼고) */
 /* @ 없는 「视频1」(Seedance · MAGI-2 글)은 「글로 시작」으로 쓴 글(skill)이거나 붙인 영상이 있을 때만 센다 — 메이커 칸에 손으로 적은 视频1 이 만들기를 막지 않게 */
-const TAG = /@(视频|Video)(\d+)/g, TAG_BARE = /(?:(@)(视频|Video)|(视频))\s?(\d+)/g;
+const TAG = /@(视频|Video)(\d+)/g, TAG_BARE = /(?:(@)(视频|Video)|(视频))\s?(\d+)(?!\d|\s*(?:[:：]\d+(?![\d名个位只人])|秒|分(?!别)|帧|[pP]\b))/g;   // 「短视频 9:16」 · 「视频15秒」 같은 비율 · 길이는 번호가 아니다 (「视频1：3名…」 · 「视频1分别…」 은 번호다)
 const bareText = (text, skill) => (skill || items.length > 0) && !/@(?:视频|Video)\d/.test(String(text || '').split('\n').filter(line => !PREV_LINE.test(line)).join('\n'));
 function userTags(text, skill) {
   const nums = new Set(), re = bareText(text, skill) ? TAG_BARE : TAG;
   String(text || '').split('\n').filter(line => !PREV_LINE.test(line)).forEach(line => { for (const m of line.matchAll(re)) nums.add(Number(m[m.length - 1])); });
   return Array.from(nums).sort((a, b) => a - b);
 }
-/* 글이 부르는 영상 수. skill: 「글로 시작」 글 — AI 가 2번 영상만 불렀을 수도 있어 가장 큰 번호까지 보낸다 (1번부터 붙인 차례 그대로) */
-function need(text, skill) { const nums = userTags(text, skill); return skill ? nums[nums.length - 1] || 0 : nums.length; }
-/* 앞 편 영상이 붙으면 @视频2 부터, 아니면 @视频1 부터 (붙이는 차례 = 번호) */
+/* 글이 부르는 영상 수 — 부른 것만 보낸다 (2번만 불렀으면 2번 하나) */
+function need(text, skill) { return userTags(text, skill).length; }
+/* 글이 부르는 칸의 차례(0부터). 메이커 칸으로 쓴 2편부터의 글은 앞 편 영상 자리를 비워 두고 2번부터 적는다(bindLines 의 offset) —
+   칸의 줄이 그 번호로 그대로 있거나, 붙인 영상 모두가 2번부터 빈틈없이 적혔을 때만 그렇게 읽는다 */
+function cited(text, skill, part) {
+  const nums = userTags(text, skill), list = pick(part), rows = String(text || '');
+  const has = (n, from) => !!list[n - from] && ['en', 'bare', 'zh'].some(lang => rows.includes(lineOf(list[n - from], n, lang)));
+  const shifted = !skill && nums[0] > 1 && (nums.every((n, i) => n === i + 2) && nums.length === list.length
+    || nums.some(n => has(n, 2)) && !nums.some(n => has(n, 1)));
+  return nums.map(n => n - (shifted ? 2 : 1));
+}
+const used = (text, skill, part) => { const list = pick(part); return cited(text, skill, part).map(i => list[i]).filter(Boolean); };
+/* 보내는 차례대로 번호를 다시 맞춘다: 앞 편 영상이 붙으면 @视频2 부터, 아니면 @视频1 부터 빈틈없이 */
 function renumber(text, hasPrev, skill) {
-  const nums = userTags(text, skill);
-  if (!nums.length) return String(text || '');
-  const delta = (hasPrev ? 2 : 1) - (skill ? 1 : nums[0]);
-  if (!delta) return String(text || '');
-  return String(text || '').split('\n').map(line => (PREV_LINE.test(line) ? line : bareText(text, skill) ? line.replace(TAG_BARE, (_, at, word, bareWord, n) => `${at || ''}${word || bareWord}${Number(n) + delta}`) : line.replace(TAG, (_, word, n) => `@${word}${Number(n) + delta}`))).join('\n');
+  const nums = userTags(text, skill), to = new Map(nums.map((n, i) => [n, i + (hasPrev ? 2 : 1)]));
+  if (nums.every(n => to.get(n) === n)) return String(text || '');
+  return String(text || '').split('\n').map(line => (PREV_LINE.test(line) ? line : bareText(text, skill) ? line.replace(TAG_BARE, (_, at, word, bareWord, n) => `${at || ''}${word || bareWord}${to.get(Number(n))}`) : line.replace(TAG, (_, word, n) => `@${word}${to.get(Number(n))}`))).join('\n');
 }
 /* 보내기 전 점검 — 문제면 글, 아니면 '' (만들기 창의 경고 줄 · 단추 막기) */
 /* model: 보낼 모델 (없으면 가게의 모델) — 한도가 모델마다 다르다 (SeedanceRefLimits) */
 function check(text, prevSeconds, part, model, skill) {
   const n = need(text, skill);
   if (!n) return '';
-  const items = pick(part), L = limit(model);
-  if (n > items.length) return `글에 참고 영상이 ${n}개 있는데 붙인 영상은 ${items.length}개예요 — 「🎬 참고 영상」에 다시 붙이거나 글을 다시 써 주세요.`;
+  const items = pick(part), L = limit(model), mine = used(text, skill, part);
+  if (mine.length < n) return `글에 참고 영상이 ${Math.max(...cited(text, skill, part)) + 1}번까지 있는데 붙인 영상은 ${items.length}개예요 — 「🎬 참고 영상」에 다시 붙이거나 글을 다시 써 주세요.`;
   const prev = Number(prevSeconds) > 0 ? Number(prevSeconds) : 0;
   if (n + (prev ? 1 : 0) > L.count) return prev ? `참고 영상이 앞 편 이음 영상까지 ${n + 1}개예요 — ${L.is} ${L.count}개까지예요.` : `참고 영상이 ${n}개예요 — ${L.is} ${L.count}개까지예요.`;
-  const odd = items.slice(0, n).find(v => Number(v.seconds) < L.min - 0.05 || Number(v.seconds) > L.max + 0.05);
+  const odd = mine.find(v => Number(v.seconds) < L.min - 0.05 || Number(v.seconds) > L.max + 0.05);
   if (odd) return `참고 영상 「${odd.name}」이 ${fmtSec(odd.seconds)}초예요 — ${L.is} 한 개 ${L.min}~${L.max}초예요. 다른 영상으로 바꾸거나 모델을 바꿔 주세요.`;
-  const sum = total(items.slice(0, n)) + prev;
+  const sum = total(mine) + prev;
   if (sum > L.total + 0.05) return `참고 영상이 모두 ${fmtSec(sum)}초예요${prev ? ` (앞 편 이음 ${prev}초 포함)` : ''} — ${L.is} 합쳐서 ${L.total}초까지예요. 참고 영상을 줄이거나 짧게 잘라 주세요.`;
   return '';
 }
@@ -20886,7 +20909,7 @@ async function payload(text, opts) {
   if (problem) throw new Error(problem);
   /* blobs: 파일 그대로 (window.SeedanceUpload 가 큰 것은 먼저 올린다). 같은 영상은 늘 같은 Blob — 다시 눌러도 새로 올리지 않게 */
   const blobOf = v => { if (!sendBlobs.has(v.id)) sendBlobs.set(v.id, new Blob([v.blob], { type: MIME[v.kind] || 'video/mp4' })); return sendBlobs.get(v.id); };
-  const videos = await Promise.all(pick(part).slice(0, n).map(v => (opts && opts.blobs ? blobOf(v) : toDataUrl(v))));
+  const videos = await Promise.all(used(text, skill, part).map(v => (opts && opts.blobs ? blobOf(v) : toDataUrl(v))));
   return { text: renumber(text, prev > 0, skill), videos };
 }
 
@@ -21008,7 +21031,7 @@ restore();
 return {
   list: () => items.map(v => ({ id: v.id, name: v.name, seconds: v.seconds, use: v.use, parts: v.parts || '' })),
   count: part => pick(part).length,
-  bindLines, need, tags: userTags, check, renumber, payload, render, mp4Seconds, lineOf, withLines, withSeedance, offer,
+  bindLines, need, used, tags: userTags, check, renumber, payload, render, mp4Seconds, lineOf, withLines, withSeedance, offer,
   add: files => addFiles(files),
   clear: clearAll,
 };
@@ -21094,7 +21117,7 @@ function writeStore(all) {
 }
 const batchOf = batch => (batch ? readStore()[batch] || null : null);
 const isOld = b => !!b && !Array.isArray(b.cams);
-const TAG = () => (window.SeedanceCameraTag ? window.SeedanceCameraTag.re() : /\[\[\s*CAMERA\s*(\d+)\s*\]\]/gi);
+const TAG = () => (window.SeedanceCameraTag ? window.SeedanceCameraTag.re() : /[[【]{1,2}\s*CAMERA\s*(\d+)\s*[\]】]{1,2}/gi);
 const tagsIn = text => Array.from(new Set(Array.from(String(text || '').matchAll(TAG()), m => Number(m[1]))));
 /* 이 편의 구도 [{ tag(옛 저장본은 0), entry, preset }] — 글에 나온 차례 */
 function camsOf(part) {
@@ -21105,6 +21128,10 @@ function camsOf(part) {
     return { tag, entry, preset: (entry && BY_ID.get(entry.id)) || null };
   });
 }
+/* 글에 자리는 있는데 무엇을 골랐는지 기록이 없다 (저장 칸이 지워졌다) — 다시 고르거나 뺄 때까지 만들지 않는다. 사람이 뺀 것(id 없음)은 아니다 */
+const lostCam = c => !!c.tag && !c.preset && (!c.entry || !!c.entry.id);
+/* 이 편에 고른 클립들 — 편 서명에 쓴다 (클립을 바꾸면 다른 편이다) */
+const ids = part => camsOf(part).filter(c => c.preset).map(c => c.preset.id);
 /* 편의 구도 하나를 바꾸거나 뺀다 (글은 고치지 않는다) */
 function setCam(part, tag, id) {
   if (!part || !part.batch) return;
@@ -21127,10 +21154,9 @@ const inRange = (preset, L) => !L || (preset.seconds >= L.min && preset.seconds 
 function userRefs(prompt) {
   try {
     const rv = window.SeedanceRefVideos;
-    if (!rv) return { count: 0, seconds: 0 };
-    const count = rv.need(prompt, true);
-    return { count, seconds: rv.list().slice(0, count).reduce((sum, v) => sum + Number(v.seconds || 0), 0) };
-  } catch (e) { return { count: 0, seconds: 0 }; }
+    if (!rv) return { count: 0, top: 0, seconds: 0 };
+    return { count: rv.need(prompt, true), top: Math.max(0, ...rv.tags(prompt, true)), seconds: rv.used(prompt, true).reduce((sum, v) => sum + Number(v.seconds || 0), 0) };   // top: 부른 가장 큰 번호 (화면의 글은 칸의 번호 그대로라 구도는 그 다음 번호)
+  } catch (e) { return { count: 0, top: 0, seconds: 0 }; }
 }
 
 /* ---------- 프롬프트 한 줄 (그 도구의 말로) ---------- */
@@ -21186,6 +21212,7 @@ const nameOf = c => `「${c.preset.ko}」${c.entry && c.entry.scene ? ` (${c.ent
 /* 만들기를 막을 까닭 — 고른 구도가 한도를 넘거나 붙일 수 없으면 말없이 빼지 않고 어느 것이 왜인지 알린다 (옛 저장본은 예전처럼 알리기만 하고 구도 없이 보낸다) */
 function problem(part, opts) {
   if (isOld(batchOf(part.batch))) return '';
+  if (camsOf(part).some(lostCam)) return `${part.n}편 🎥 카메라 구도의 고른 기록이 없어 어느 클립인지 몰라요 — 「고르기」로 다시 고르거나 「빼기」로 빼 주세요.`;
   const bad = plan(part, opts).find(c => !c.ok);
   return bad ? `${part.n}편 🎥 ${nameOf(bad)} — ${bad.why} 그 구도를 「바꾸기」나 「빼기」로 고쳐 주세요.` : '';
 }
@@ -21195,7 +21222,7 @@ const count = (part, opts) => { try { return clips(plan(part, opts)); } catch (e
 /* 화면 · 복사에 보이는 글 — 앞 편 이음이 없을 때의 번호 (이음은 보낼 때 맨 앞에 붙고 번호가 하나씩 밀린다: 사용자 참고 영상과 같다) */
 function text(part) {
   if (isOld(batchOf(part.batch))) return part.prompt;
-  const start = userRefs(part.prompt).count, numbers = new Map(), ids = [];
+  const start = userRefs(part.prompt).top, numbers = new Map(), ids = [];
   camsOf(part).filter(c => c.preset).forEach(c => { if (!ids.includes(c.preset.id)) ids.push(c.preset.id); numbers.set(c.tag, start + ids.indexOf(c.preset.id) + 1); });
   return fill(part.prompt, part.lang, numbers);
 }
@@ -21215,7 +21242,13 @@ async function clipOf(preset) {
   return blob;
 }
 const toDataUrl = blob => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result || '')); r.onerror = () => reject(r.error); r.readAsDataURL(blob); });
-/* opts.prompt: 보낼 글(이음 줄 · 사용자 영상 번호를 맞춘 뒤) → { text, videos } — 클립을 못 읽으면 던진다 (말없이 카메라 없이 보내지 않는다) */
+/* 보낼 글 — opts.prompt(이음 줄 · 사용자 영상 번호를 맞춘 뒤)에 구도의 줄을 넣은 것 */
+function sentText(part, opts) {
+  const list = plan(part, opts).filter(c => c.ok);
+  if (isOld(batchOf(part.batch))) return list.length ? withLine(opts.prompt, lineFor(part.lang, list[0].n)) : opts.prompt;
+  return fill(opts.prompt, part.lang, new Map(list.map(c => [c.tag, c.n])));
+}
+/* → { text, videos } — 클립을 못 읽으면 던진다 (말없이 카메라 없이 보내지 않는다) */
 async function attach(part, opts) {
   const stop = problem(part, opts);
   if (stop) throw new Error(stop);
@@ -21229,8 +21262,7 @@ async function attach(part, opts) {
     }
     videos.push(opts.blobs ? blob : await toDataUrl(blob));
   }
-  if (isOld(batchOf(part.batch))) return { text: list.length ? withLine(opts.prompt, lineFor(part.lang, list[0].n)) : opts.prompt, videos };
-  return { text: fill(opts.prompt, part.lang, new Map(list.map(c => [c.tag, c.n]))), videos };
+  return { text: sentText(part, opts), videos };
 }
 
 /* ---------- AI 추천 (마무리를 누르면 글을 쓰기 전에 한 번) ----------
@@ -21251,19 +21283,22 @@ const one = value => String(value || '').replace(/\s+/g, ' ').trim();
 let pend = null;
 try { pend = JSON.parse(localStorage.getItem(PEND_KEY) || 'null'); } catch (e) { pend = null; }
 if (!pend || typeof pend !== 'object' || !Array.isArray(pend.scenes)) pend = null;
-function setPend(value) {
+function setPend(value) { savePend(value); changed(); }
+function savePend(value) {
   pend = value;
   try { if (value) localStorage.setItem(PEND_KEY, JSON.stringify(value)); else localStorage.removeItem(PEND_KEY); } catch (e) { /* 저장 못 해도 이 화면에서는 그대로 */ }
-  changed();
 }
 const info = () => { try { return (window.SeedanceChatPartsInfo && window.SeedanceChatPartsInfo()) || {}; } catch (e) { return {}; } };
 const waitingFor = i => (pend && i.chat && pend.convo && pend.convo === i.convo ? pend : null);   // 지금 대화의 추천만
 /* 메이커의 AI 대화는 모두 기록한다 (사장님 결정) — 추천 요청의 답 · 사용자가 고른 것도 「글로 시작」 대화에 붙인다 */
-function logPick(tool, detail) { try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.event('camera_pick', Object.assign({ tool }, detail), { tab: 'chat' }); } catch (e) { /* 기록은 덤 */ } }
+/* key: 추천을 부른 때의 대화 — 답이 온 때 다른 대화가 떠 있어도 부른 대화에 적는다 */
+const logKey = () => { try { return window.SeedanceConvoLog.key({ tab: 'chat' }) || ''; } catch (e) { return ''; } };
+function logPick(tool, detail, key) { try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.event('camera_pick', Object.assign({ tool }, detail), Object.assign({ tab: 'chat' }, key ? { key } : {})); } catch (e) { /* 기록은 덤 */ } }
 /* job: { request(대화 전체와 도구), tool, convo, credentials, signal } → 'ready' | 'failed'. 끊으면(새 대화 · 로그아웃 · 도구 바꿈) 흔적 없이 지우고 다시 던진다 */
 async function recommend(job) {
   const base = { convo: job.convo, tool: job.tool, why: '', scenes: [], t: Date.now() }, L = limitsOf(job.tool);
   const mine = () => !!pend && pend.t === base.t && pend.convo === base.convo;
+  const key = logKey(), log = detail => { if (key || mine()) logPick(job.tool, detail, key); };
   setPend(Object.assign({ state: 'asking' }, base));
   const list = PRESETS.filter(p => !NOT_FOR_AI.has(p.id) && inRange(p, L)), known = new Set(list.map(p => p.id));
   const user = [job.request, '', 'PRESETS (id | family | says | use | avoid):', ...list.map(compact)].join('\n');
@@ -21277,15 +21312,15 @@ async function recommend(job) {
       asked.forEach(c => { const id = one(c && c.id); if (known.has(id) && cameras.length < 3 && !cameras.some(o => o.id === id)) cameras.push({ id, why: one(c.why) }); });   // 목록에 있는 id 만
       return { scene: one(item.scene) || `장면 ${i + 1}`, cameras, id: cameras.length ? cameras[0].id : null, none: cameras.length ? '' : asked.length ? 'AI가 목록에 없는 구도를 골라 비워 두었어요' : one(item.none) };
     });
-    logPick(job.tool, { answer, scenes });
+    log({ answer, scenes });
     if (!mine()) return '';
     setPend(Object.assign({}, base, { state: 'ready', why: one(data.none), scenes }));
     return 'ready';
   } catch (error) {
-    if (error && error.code === 'aborted') { if (mine()) setPend(null); throw error; }
+    if (error && error.code === 'aborted') { log({ cancelled: true }); if (mine()) setPend(null); throw error; }
     const why = String((error && error.message) || error).split('\n')[0].slice(0, 160);
     console.warn('[카메라 구도] 추천받지 못했어요:', why);
-    logPick(job.tool, { error: why, answer: String(answer || '') });
+    log({ error: why, answer: String(answer || '') });
     if (!mine()) return '';
     setPend(Object.assign({}, base, { state: 'failed', why }));
     return 'failed';
@@ -21374,10 +21409,11 @@ function row(part, cam, note) {
   box.appendChild(words);
   const tools = el('div', 'cam-tools');
   tools.appendChild(button('ghost cam-change', preset ? '바꾸기' : '고르기', () => openPicker(part, cam.tag)));
-  if (preset) tools.appendChild(button('ghost cam-drop', '빼기', () => setCam(part, cam.tag, null)));
+  if (preset || lostCam(cam)) tools.appendChild(button('ghost cam-drop', '빼기', () => setCam(part, cam.tag, null)));
   box.appendChild(tools);
   return box;
 }
+const LOST_NOTE = '⚠ 어느 클립인지 몰라 이대로는 만들 수 없어요 — 「고르기」로 다시 고르거나 「빼기」로 빼 주세요.';
 /* 만들기 창 편 목록의 줄들 — 구도가 없는 편이면 null */
 function dialogRow(part, opts) {
   const old = isOld(batchOf(part.batch)), cams = camsOf(part);
@@ -21386,7 +21422,7 @@ function dialogRow(part, opts) {
   cams.forEach(cam => {
     const p = planned.find(c => c.tag === cam.tag);
     const mark = part.lang === 'zh' ? '视频' : '@Video';
-    const note = !p ? { text: '🎥 카메라 구도 없이 보내요' }
+    const note = !p ? (!old && lostCam(cam) ? { bad: true, text: LOST_NOTE } : { text: '🎥 카메라 구도 없이 보내요' })
       : old ? (p.ok ? { text: `🎥 보낼 때 ${mark}${p.n}로 붙이고 글 앞에 한 줄: ${lineFor(part.lang, p.n)}` } : { bad: true, text: `🎥 「${p.preset.ko}」은 붙이지 않아요 — ${p.why}` })
       : p.ok ? { text: `🎥 보낼 때 ${mark}${p.n}로 붙여요` } : { bad: true, text: `⚠ 붙일 수 없어요 — ${p.why} 「바꾸기」나 「빼기」로 고쳐 주세요.` };
     box.appendChild(row(part, cam, note));
@@ -21395,7 +21431,22 @@ function dialogRow(part, opts) {
 }
 /* 글을 쓰기 전 고르기 화면 — 장면마다 후보(움직이는 미리 보기) · 다른 구도 · 없음 */
 const calm = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
-function choose(i, id) { if (!pend || !pend.scenes[i]) return; setPend(Object.assign({}, pend, { scenes: pend.scenes.map((s, k) => (k === i ? Object.assign({}, s, { id }) : s)) })); }
+/* 고른 것만 그 자리에서 바꾼다 — 화면을 다시 그리면 글쇠로 고르던 자리(초점)를 잃고 미리 보기가 처음부터 다시 돈다. 후보에 없던 것(「다른 구도」)이면 그 장면만 다시 그린다 */
+function choose(i, id) {
+  if (!pend || !pend.scenes[i]) return;
+  savePend(Object.assign({}, pend, { scenes: pend.scenes.map((s, k) => (k === i ? Object.assign({}, s, { id }) : s)) }));
+  const box = $('camChatBox'), old = box && box.querySelector(`.cam-scene[data-scene="${i + 1}"]`), foot = box && box.querySelector('.cam-foot');
+  if (!old || !foot) { renderChat(true); return; }
+  const cards = Array.from(old.querySelectorAll('.cam-cand'));
+  if (cards.some(card => card.dataset.id === (id || 'none'))) cards.forEach(card => { const on = card.dataset.id === (id || 'none'); card.classList.toggle('on', on); card.querySelector('input').checked = on; });
+  else {
+    const fresh = sceneBox(pend.scenes[i], i);
+    old.replaceWith(fresh);
+    fresh.querySelector('.cam-cand.on input').focus();
+  }
+  foot.replaceWith(choiceFoot(pend));
+  lastSig = stateNow().sig;
+}
 function sceneBox(scene, i) {
   const box = el('fieldset', 'cam-scene');
   box.dataset.scene = String(i + 1);
@@ -21426,36 +21477,55 @@ function sceneBox(scene, i) {
   });
   add(null, '없음', '');
   box.appendChild(list);
-  box.appendChild(button('ghost cam-other', '다른 구도', () => openChoice(scene, i)));
+  box.appendChild(button('ghost cam-other', '다른 구도', () => openChoice(i)));
   return box;
+}
+const noneButton = (p, main) => button(`${main ? 'primary' : 'ghost'} cam-none`, '구도 없이 쓰기', () => write([], p.tool));
+/* 이미 쓴 프롬프트가 있으면: 추천을 접고 그 글과 구도로 돌아간다 (다시 쓰지 않는다) */
+function keepButton(p) {
+  return currentParts().length ? [button('ghost cam-keep', '그대로 두기', () => {
+    logPick(p.tool, { kept: true });
+    setPend(null);
+    try { setAIStatus('default', '쓰던 프롬프트를 그대로 뒀어요.'); } catch (e) { /* 무시 */ }
+  })] : [];
+}
+/* 고르기 화면의 끝 — 고른 것에 따라 바뀌는 단추와 안내 */
+function choiceFoot(p) {
+  const foot = el('div', 'cam-foot'), go = el('div', 'cam-go'), L = limitsOf(p.tool);
+  const chosen = p.scenes.filter(s => s.id && BY_ID.has(s.id));
+  const sum = Array.from(new Set(chosen.map(s => s.id))).reduce((total, id) => total + Number(BY_ID.get(id).seconds || 0), 0);
+  if (L && sum > L.total + 0.05) foot.appendChild(el('div', 'cam-note cam-over', `고른 클립이 모두 ${fmt(sum)}초예요 — ${L.is} 한 편에 합쳐서 ${L.total}초까지라, 모두 한 편에 들어가면 다 붙이지 못해요.`));
+  if (chosen.length) go.appendChild(button('primary cam-write', '이대로 프롬프트 쓰기', () => write(chosen.map(s => ({ scene: s.scene, id: s.id, why: (s.cameras.find(c => c.id === s.id) || {}).why || '' })), p.tool)));
+  go.append(noneButton(p, !chosen.length), ...keepButton(p));
+  foot.appendChild(go);
+  return foot;
 }
 function renderPending(box, p) {
   const head = el('div', 'cam-head');
   head.appendChild(el('b', '', '🎥 카메라 구도 고르기'));
   box.appendChild(head);
-  const none = main => button(`${main ? 'primary' : 'ghost'} cam-none`, '구도 없이 쓰기', () => write([], p.tool));
-  const go = el('div', 'cam-go');
   if (p.state === 'asking') { box.appendChild(el('div', 'cam-note', '이야기에 맞는 카메라 구도를 찾고 있어요…')); return; }
   if (p.state === 'failed') {
     box.appendChild(el('div', 'cam-note bad', `⚠ 카메라 구도를 추천받지 못했어요 — ${p.why}`));
-    go.append(button('primary cam-again', '다시 추천', () => window.dispatchEvent(new CustomEvent('seedance:camera-again'))), none(false));
+    const go = el('div', 'cam-go');
+    go.append(button('primary cam-again', '다시 추천', () => window.dispatchEvent(new CustomEvent('seedance:camera-again'))), noneButton(p, false), ...keepButton(p));
     box.appendChild(go);
     return;
   }
-  const chosen = p.scenes.filter(s => s.id && BY_ID.has(s.id));
   head.appendChild(el('span', 'cam-sub', p.scenes.length ? '장면마다 하나를 고르면 그 구도에 맞춰 프롬프트를 써요 (간단한 3D 모형 클립 — 움직임과 구도만 따라요)' : `이 영상에는 구도 참고가 없어도 좋대요${p.why ? ` — ${p.why}` : ''}`));
   p.scenes.forEach((scene, i) => box.appendChild(sceneBox(scene, i)));
-  if (chosen.length) go.appendChild(button('primary cam-write', '이대로 프롬프트 쓰기', () => write(chosen.map(s => ({ scene: s.scene, id: s.id, why: (s.cameras.find(c => c.id === s.id) || {}).why || '' })), p.tool)));
-  go.appendChild(none(!chosen.length));
-  box.appendChild(go);
+  box.appendChild(choiceFoot(p));
 }
 let lastSig = '';
+/* 지금 그릴 것과 그 서명 (같으면 다시 그리지 않는다) */
+function stateNow() {
+  const waiting = waitingFor(info()), parts = currentParts(), b = parts.length ? batchOf(parts[0].batch) : null;
+  return { waiting, parts, b, sig: JSON.stringify([waiting, parts.map(p => [p.n, p.batch, p.tool, tagsIn(p.prompt)]), b]) };
+}
 function renderChat(force) {
   const box = $('camChatBox');
   if (!box) return;
-  const now = info(), waiting = waitingFor(now), parts = currentParts();
-  const b = parts.length ? batchOf(parts[0].batch) : null, old = isOld(b);
-  const sig = JSON.stringify([waiting, parts.map(p => [p.n, p.batch, p.tool, tagsIn(p.prompt)]), b]);
+  const { waiting, parts, b, sig } = stateNow(), old = isOld(b);
   if (!force && sig === lastSig) return;
   lastSig = sig;
   box.textContent = '';
@@ -21471,7 +21541,7 @@ function renderChat(force) {
   box.appendChild(head);
   rows.forEach(({ part, cam }) => {
     const p = old ? null : plan(part, { model: b ? b.tool : part.tool, prevSeconds: prevFor(part, parts.length) }).find(c => c.tag === cam.tag);
-    box.appendChild(row(part, cam, p && !p.ok ? { bad: true, text: `⚠ 붙일 수 없어요 — ${p.why} 「바꾸기」나 「빼기」로 고쳐 주세요.` } : null));
+    box.appendChild(row(part, cam, p && !p.ok ? { bad: true, text: `⚠ 붙일 수 없어요 — ${p.why} 「바꾸기」나 「빼기」로 고쳐 주세요.` } : !old && lostCam(cam) ? { bad: true, text: LOST_NOTE } : null));
   });
   lost.forEach(c => box.appendChild(el('div', 'cam-note bad', `⚠ 「${BY_ID.get(c.id).ko}」${c.scene ? ` (${c.scene})` : ''}은 글에 자리가 없어 붙이지 않아요.`)));
   /* 고른 구도가 글을 쓸 때와 다르다 — 글은 몰래 고치지 않고, 다시 쓸지 단추로 묻는다 */
@@ -21579,8 +21649,8 @@ function showPicker(target) {
 }
 const PICK_NOTE = '그림을 눌러(마우스는 올려) 클립을 보고 「고르기」로 골라요';
 /* 글을 쓰기 전: 추천 화면의 장면 하나 */
-function openChoice(scene, i) {
-  const L = limitsOf(pend.tool);
+function openChoice(i) {
+  const L = limitsOf(pend.tool), scene = pend.scenes[i];
   showPicker({ title: `「${scene.scene}」 구도 고르기`, note: PICK_NOTE, now: scene.id, off: p => !inRange(p, L), pick: id => choose(i, id) });
 }
 /* 글을 쓴 뒤: 편의 구도 하나 — 그 편의 다른 참고 영상(앞 편 이음 · 사용자 영상 · 다른 구도)을 뺀 만큼만 */
@@ -21623,7 +21693,7 @@ window.SeedanceCameraPresets = Object.freeze({
   asks: () => !fileOpened(), recommend, waiting: tool => { const p = waitingFor(info()); return !!p && p.state === 'ready' && p.tool === tool; }, pendingTool: () => (pend ? pend.tool : ''), drop, text,
   focus: () => { const box = $('camChatBox'); if (box && !box.hidden && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
   /* 만들기 창 */
-  plan, problem, count, attach, dialogRow, lineFor, withLine,
+  plan, problem, count, attach, sentText, ids, dialogRow, lineFor, withLine,
   __test: Object.freeze({ set: setCam, store: readStore, pending: () => pend, render: () => renderChat(true), system: ASK_SYSTEM })
 });
 })();
@@ -21713,6 +21783,7 @@ const MAX_BYTES = 15 * 1024 * 1024;
 /* 노래 조각도 개수 · 합계에 든다 (팀 영상 서버와 같은 셈). Meta 가이드: 목소리 참고는 10~12초 정도가 가장 좋다 (권장 — 막지 않는다) */
 const LIMITS = Object.fromEntries(Object.entries(window.SeedanceRefLimits || {}).map(([id, row]) => [id, row.audio]));
 const USES = [['voice', '🗣 목소리 (음색)'], ['music', '🎵 배경 음악'], ['sound', '🔊 효과음'], ['free', '✍️ 직접 적기'], ['none', '글에 이미 적었어요']];
+const BARE = ['seedance_2_5', 'magi_2'];   // @ 없는 音频N 을 쓰는 모델
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const clean = v => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim().replace(/[.。；;，,]+$/, '');
 const fmt = s => (Math.round(Number(s) * 10) / 10).toLocaleString('ko-KR');
@@ -21806,12 +21877,13 @@ function createStore(key, boxId, shown, modelOf) {
     return '';
   }
   /* 글의 참고 묶음에 소리 줄을 넣는다. 노래 조각이 @Audio1 이면 참고 소리는 @Audio2 부터 */
-  function withLines(text, hasSong) {
-    const en = isEn(text), rows = String(text || '').split('\n');
-    const goal = en ? -1 : rows.findIndex(row => row.startsWith('【生成目标】'));   // Seedance · MAGI-2 의 메이커 글 — 생성 목표 다음에 【参考素材】 줄로
-    const lines = items.map((a, i) => lineOf(a, i + 1 + (hasSong ? 1 : 0), en, goal >= 0)).filter(Boolean);
+  /* 줄 모양은 보낼 모델을 따른다 (Seedance · MAGI-2 는 音频N, Muse 는 영어). 모델을 모르면 글 모양으로 */
+  function withLines(text, hasSong, model) {
+    const rows = String(text || '').split('\n'), goal = rows.findIndex(row => row.startsWith('【生成目标】'));   // Seedance · MAGI-2 의 메이커 글
+    const bare = model ? BARE.includes(model) : goal >= 0, en = !bare && (isEn(text) || model === 'muse_video_2_0');
+    const lines = items.map((a, i) => lineOf(a, i + 1 + (hasSong ? 1 : 0), en, bare)).filter(Boolean);
     if (!lines.length) return String(text || '');
-    if (goal >= 0) { rows.splice(goal + 1, 0, ...lines.map(line => `【参考素材】${line}`)); return rows.join('\n'); }
+    if (bare || goal >= 0) { rows.splice(goal + 1, 0, ...lines.map(line => (bare ? `【参考素材】${line}` : line))); return rows.join('\n'); }   // 생성 목표 다음에 (없으면 맨 앞)
     const [head, next] = en ? ['Reference Mapping', 'Overall Setup'] : ['参考素材绑定', '整体设定'];
     let at = rows.indexOf(head);
     if (at < 0) { const pos = rows.indexOf(next); at = pos >= 0 ? pos : Math.min(1, rows.length); rows.splice(at, 0, head); }
@@ -21820,6 +21892,8 @@ function createStore(key, boxId, shown, modelOf) {
     rows.splice(end, 0, ...lines);
     return rows.join('\n');
   }
+  /* 보낼 글. 스킬 글은 참고 소리를 @Audio 로 이미 썼다 — 참고 묶음을 넣지 않고 소리만 붙인다 */
+  const sentText = (text, songSeconds, model, skill) => (!items.length || skill || isSkill(text) ? String(text || '') : withLines(text, Number(songSeconds) > 0, model || (modelOf ? modelOf() : '')));
   const cut = new Map();   // 같은 파일 · 같은 구간이면 같은 조각 (다시 눌러도 새로 올리지 않게)
   async function payload(text, songSeconds, model, opts) {
     if (!items.length) return { text: String(text || ''), audios: [] };
@@ -21831,8 +21905,7 @@ function createStore(key, boxId, shown, modelOf) {
       if (!cut.has(sig)) cut.set(sig, wavOf(await decode(a.blob), Number(a.from), lenOf(a)));
       audios.push(window.SeedanceUpload ? cut.get(sig) : await toText(cut.get(sig)));   // 올리기 스크립트가 고장 나 없으면 글에 담아 보낸다
     }
-    /* 스킬 글은 참고 소리를 @Audio 로 이미 썼다 — 중국어 참고 묶음을 넣지 않고 소리만 붙인다 */
-    return { text: (opts && opts.skill) || isSkill(text) ? String(text || '') : withLines(text, Number(songSeconds) > 0), audios };
+    return { text: sentText(text, songSeconds, model, opts && opts.skill), audios };
   }
   function changed(rerender = true) {
     save();
@@ -21841,8 +21914,9 @@ function createStore(key, boxId, shown, modelOf) {
   }
   function itemRow(a, i) {
     const row = el('div', 'rv-item'), top = el('div', 'rv-top'), preview = el('code', 'rv-line');
-    const show = () => { const zh = ['seedance_2_5', 'magi_2'].includes(modelOf()); preview.textContent = lineOf(a, i + 1, !zh, zh) || (a.use === 'free' ? '(내용을 적으면 글에 한 줄 들어가요)' : '(글에 줄을 더하지 않아요)'); };
-    top.appendChild(el('b', 'rv-tag', `@Audio${i + 1}`));
+    const zh = BARE.includes(modelOf()), tag = zh ? `音频${i + 1}` : `@Audio${i + 1}`;
+    const show = () => { preview.textContent = lineOf(a, i + 1, !zh, zh) || (a.use === 'free' ? '(내용을 적으면 글에 한 줄 들어가요)' : '(글에 줄을 더하지 않아요)'); };
+    top.appendChild(el('b', 'rv-tag', tag));
     top.appendChild(el('span', 'rv-name', `${a.name} · ${fmt(a.seconds)}초`));
     const use = el('select', 'ra-use');
     use.setAttribute('aria-label', '쓰임');
@@ -21850,7 +21924,7 @@ function createStore(key, boxId, shown, modelOf) {
     use.value = a.use;
     use.addEventListener('change', () => { a.use = use.value; changed(); });
     const x = el('button', 'rv-x', '✕');
-    x.type = 'button'; x.title = '빼기'; x.setAttribute('aria-label', `@Audio${i + 1} 빼기`);
+    x.type = 'button'; x.title = '빼기'; x.setAttribute('aria-label', `${tag} 빼기`);
     x.addEventListener('click', () => { items = items.filter(o => o !== a); note = ''; changed(); });
     top.append(use, x);
     row.appendChild(top);
@@ -21867,7 +21941,7 @@ function createStore(key, boxId, shown, modelOf) {
     };
     if (a.use === 'voice') field('target', '누구의 목소리', '예: the mother');
     if (a.use === 'sound') field('target', '무슨 소리', '예: the closing door');
-    if (a.use === 'free') field('text', '참고할 것', '예: in Shot 3, the laughter follows @Audio1');
+    if (a.use === 'free') field('text', '참고할 것', zh ? '예: 笑声参考音频1' : '예: in Shot 3, the laughter follows @Audio1');
     field('from', '구간 시작(초)', '0', true);
     field('to', '끝(초)', '', true);
     row.append(fields, preview);
@@ -21893,7 +21967,7 @@ function createStore(key, boxId, shown, modelOf) {
     box.appendChild(head);
     if (note) box.appendChild(el('div', 'rv-note bad', `⚠ ${note}`));
     items.forEach((a, i) => box.appendChild(itemRow(a, i)));
-    if (items.length) box.appendChild(el('small', 'rv-sub', '노래를 함께 붙이면 노래가 @Audio1, 참고 소리는 @Audio2부터예요. 중국어 글에는 중국어 줄로 들어가요.'));
+    if (items.length) box.appendChild(el('small', 'rv-sub', BARE.includes(modelOf()) ? '노래를 함께 붙이면 노래가 音频1, 참고 소리는 音频2부터예요.' : '노래를 함께 붙이면 노래가 @Audio1, 참고 소리는 @Audio2부터예요. 중국어 글에는 중국어 줄로 들어가요.'));
   }
   dbDo('readonly', s => s.get(key)).then(list => {
     if (!Array.isArray(list) || items.length) return;
@@ -21901,7 +21975,7 @@ function createStore(key, boxId, shown, modelOf) {
     if (items.length) render();
   }).catch(() => {});
   return {
-    add, check, payload, render, count: () => items.length,
+    add, check, payload, sentText, render, count: () => items.length,
     sig: () => items.map(a => [a.id, a.use, a.target, a.text, a.from, a.to]),
     clear: () => { items = []; note = ''; changed(); },
   };
@@ -23217,7 +23291,7 @@ function buildCard(item) {
     if (item.draft) top.appendChild(el('span', 'hf-badge hf-draft-badge', '✏️ 초안'));
     if (item.from_draft) top.appendChild(el('span', 'hf-badge hf-final-badge', '✅ 확정본'));
     if (item.refs) top.appendChild(el('span', 'hf-badge', `📷 ${item.refs}`));
-    if (item.song) top.appendChild(el('span', 'hf-badge', '🎵 노래'));   // 팀 영상 서버에서 노래를 붙여 만든 영상
+    if (item.song) top.appendChild(el('span', 'hf-badge', '🎵 소리'));   // 팀 영상 서버에서 소리를 붙여 만든 영상 (노래인지 참고 소리인지는 Higgsfield 답으로 가를 수 없다)
     if (item.mine === true && (!accountKey() || allMakers())) top.appendChild(el('span', 'hf-badge hf-mine-badge', '🙋 내가 만듦'));   // 팀 영상 서버 목록에서만 온다
     top.appendChild(el('span', 'hf-meta', `${fmtTime(item.created_at)} · ${p.duration || '?'}초 · ${p.aspect_ratio || ''} · ${p.resolution || ''}${p.generate_audio === false ? ' · 무음' : ''}`));
     body.appendChild(top);
@@ -23393,8 +23467,8 @@ function checkReady() {
   /* 도구 한계: Happy Wan 프롬프트는 25,000자까지 (공식 가이드) · Muse Video 2 는 32,000자까지 (Higgsfield 모델 정보, 2026-12-20) — 넘으면 보내지 않는다 */
   const textMax = checked ? ({ happy_wan: 25000, muse_video_2_0: 32000 })[checked.value] : 0;
   if (textMax) {
-    const texts = dlg.dataset.mode === 'parts' ? pickedParts().map(part => part.prompt) : [dlg.dataset.prompt || ''];
-    const long = texts.map(t => String(t || '')).find(t => t.length > textMax);
+    const texts = dlg.dataset.mode === 'parts' ? pickedParts().map(part => sentLike(checked.value, part)) : [sentLike(checked.value)];   // 화면의 글이 아니라 보낼 글로 센다
+    const long = texts.find(t => t.length > textMax);
     if (long) { go.disabled = true; warn.textContent = `프롬프트가 ${long.length.toLocaleString('ko-KR')}자예요 — ${topicOf(modelSpec(checked.value).name)} ${textMax.toLocaleString('ko-KR')}자까지라 만들 수 없어요. 컷·문장을 줄여 주세요.`; return; }
   }
   /* 참고 영상: 받는 곳 · 붙인 영상 · 그 모델의 한도 (앞 편 이음 영상 포함) */
@@ -23747,7 +23821,9 @@ let partsPlan = null;            // 창을 연 때의 편 목록 { total, song, 
 const madeParts = new Set();     // 이번 탭에서 접수한 편 (프롬프트가 같으면 ✅)
 let song = null;                 // 붙일 노래 { title, url | file, seconds, buffer }
 let songAudioFor = null;         // 영상 소리를 꺼 둔 노래 — 같은 노래로 다시 그릴 때는 사용자가 고른 소리 값을 두려고
-const partSig = part => { let h = 5381; const s = `${part.seconds}|${part.prompt}`; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return `${part.n}:${h}`; };
+/* 고른 카메라 클립도 편의 서명에 든다 (글의 표시는 클립을 바꿔도 그대로다). 구도가 없으면 예전 서명 그대로 */
+const camIds = part => { try { return camPresets() ? camPresets().ids(part) : []; } catch (e) { return []; } };
+const partSig = part => { const cams = camIds(part); let h = 5381; const s = `${part.seconds}|${part.prompt}${cams.length ? `|${cams.join(',')}` : ''}`; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return `${part.n}:${h}`; };
 const fmtClock = seconds => { const s = Math.max(0, Math.round(Number(seconds) || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };   // 반올림 먼저 (179.7초 → 3:00)
 /* 그 모델의 참고 영상 · 참고 소리를 지금 연결된 곳이 받는가 (VIDEO_MODELS 의 refFeature · refHelper) */
 function refAllowed(model) { const m = modelSpec(model); return helper.server ? Array.isArray(helper.features) && helper.features.includes(m.refFeature) : Number(helper.version) >= m.refHelper; }
@@ -23845,10 +23921,10 @@ function saveChain(chain) {
    이 기록은 그 편이 그대로면 남는다. 이어 만들기를 안 쓸 때도(한 편·PC 도우미) 새로 고침 뒤 「접수함」을 안다 */
 const PART_JOBS_KEY = 'seedance.partJobs.v1';
 function readPartJobs() { try { const saved = JSON.parse(localStorage.getItem(PART_JOBS_KEY) || 'null'); return saved && typeof saved === 'object' ? saved : {}; } catch (e) { return {}; } }
-function rememberPartJob(part, id) {
+function rememberPartJob(part, id, sig = partSig(part)) {
   if (!id) return;
   try {
-    const all = Object.assign(readPartJobs(), { [partSig(part)]: { id, at: Date.now() } });
+    const all = Object.assign(readPartJobs(), { [sig]: { id, at: Date.now() } });
     const keep = Object.entries(all).sort((a, b) => (Number(b[1] && b[1].at) || 0) - (Number(a[1] && a[1].at) || 0)).slice(0, 80);
     localStorage.setItem(PART_JOBS_KEY, JSON.stringify(Object.fromEntries(keep)));
   } catch (e) { /* 이 탭에서만 기억 */ }
@@ -24007,6 +24083,21 @@ function pickedParts() {
   const on = new Set(Array.from(document.querySelectorAll('#hfPartsList input[type=checkbox]:checked')).map(input => Number(input.dataset.n)));
   return partsPlan.parts.filter(part => on.has(part.n));
 }
+/* 편의 글: 노래를 붙이지 않으면 노래 줄을 빼고, 이어 만들면 앞 편 줄을 넣는다 */
+function partText(part, model, linked, tuned) {
+  const text = !tuned && part.songFrom != null ? (part.skill ? skillWithoutSong(part.prompt, part.lang) : withoutSongLines(part.prompt)) : part.prompt;
+  return adaptPrompt(model, linked ? withPrevLine(text, part.n - 1, PREV_SECONDS, prevMode(part)) : withoutPrevLine(text));
+}
+/* 진짜로 보낼 글 — generateParts · confirmGenerate 와 같은 차례(앞 편 줄 → 참고 영상 번호 → 참고 소리 줄 → 카메라 구도 줄). part 가 없으면 한 편짜리 창의 글 */
+function sentPrompt(model, part) {
+  const skill = part ? !!part.skill : chatSkillShown(), linked = !!part && chainOn() && part.n > 1, tuned = !!part && songAttached();
+  let text = part ? partText(part, model, linked, tuned) : adaptPrompt(model, $('hfConfirm').dataset.prompt || '');
+  if (refVideoCount(text, skill)) text = window.SeedanceRefVideos.renumber(text, linked, skill);
+  if (refAudioCount()) text = refAudios().sentText(text, tuned ? part.seconds : 0, model, skill);
+  if (part && camPresets()) text = camPresets().sentText(part, Object.assign({ prompt: text }, camOpts(model, linked)));
+  return text;
+}
+const sentLike = (model, part) => { try { return sentPrompt(model, part); } catch (e) { return String((part ? part.prompt : $('hfConfirm').dataset.prompt) || ''); } };
 function openParts() {
   const dlg = $('hfConfirm');
   let plan = null;
@@ -24195,8 +24286,8 @@ async function generateParts() {
       }
       const label = `${part.n}편 ${tune ? '노래 자르고 ' : ''}접수하는 중… (${done + 1}/${picked.length})`;
       if (left) status(label); else go.textContent = label;
-      const text = !tune && part.songFrom != null ? (part.skill ? skillWithoutSong(part.prompt, part.lang) : withoutSongLines(part.prompt)) : part.prompt;
-      const body = Object.assign({ model, prompt: adaptPrompt(model, prev ? withPrevLine(text, part.n - 1, PREV_SECONDS, prevMode(part)) : withoutPrevLine(text)), duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
+      const sig = partSig(part);   // 보내는 동안 구도를 바꿔도 보낸 그대로를 적는다
+      const body = Object.assign({ model, prompt: partText(part, model, !!prev, !!tune), duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
       if (prev) body.prev = prev;
       if (tune) body.audio = await songClip(tune, songFrom + part.start, part.seconds);
       if (window.SeedanceRefVideos && refVideoCount(body.prompt, part.skill)) {   // 참고 영상(@视频 · @Video): 앞 편 영상이 붙으면 2번부터
@@ -24236,9 +24327,9 @@ async function generateParts() {
           id: made && made.id, part: part.n, parts: partsPlan.parts.length, seconds: part.seconds, model, prompt_tool: String(part.tool || ''), chained: !!chained, song: !!tune, prompt: body.prompt
         }, { tab: ctx.startsWith('mv:') ? 'mv' : 'chat', ctx: ctx.startsWith('mv:') ? ctx : '' });
       } catch (e) { /* 기록은 덤 */ }
-      record.jobs[part.n] = String(made.id || ''); saveChain(record); rememberPartJob(part, String(made.id || ''));   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)
+      record.jobs[part.n] = String(made.id || ''); saveChain(record); rememberPartJob(part, String(made.id || ''), sig);   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)
       if (mine.session !== session) return;
-      madeParts.add(partSig(part));
+      madeParts.add(sig);
       done += 1;
       if (!left) {
         renderParts();
@@ -26548,7 +26639,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
        start  : 대화 하나의 번호 — 탭이 새 대화를 열 때마다 바꾼다 (기록 번호는 브라우저 번호와 이것으로 정해진다)
        applied: 이 대화가 메이커에 프롬프트를 넣은 표시 — 바뀌면 메이커의 주인이 이 대화가 된다
      SeedanceConvoLog.claim({ tab, ctx } | null)   — 메이커를 채운(또는 비운) 탭이 부른다
-     SeedanceConvoLog.event(type, detail, { tab, ctx } | { applied: true })
+     SeedanceConvoLog.event(type, detail, { tab, ctx } | { applied: true } | { key })   — key: 늦게 오는 답을 부른 때의 대화에 적을 때 (SeedanceConvoLog.key({ tab, ctx }) 로 미리 받아 둔다)
        applied: 메이커의 주인 대화에 붙인다 (주인이 없으면 마지막으로 쓴 대화)
    ================================================================ */
 (function convoLog() {
@@ -26709,10 +26800,11 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
       try { owner = where && TABS.includes(where.tab) ? `${where.tab}|${String(where.ctx || '').slice(0, 160)}` : ''; } catch (e) { /* 기록은 덤 */ }
     }
     const live = new Map();   // `${열쇠}|${종류}|${시각}` → 이 페이지에서 일어난 만들기 기록 (온전한 프롬프트 — 보낼 때 쓴다)
+    const keyOf = where => current[`${where.tab}|${String(where.ctx || '').slice(0, 160)}`] || '';
     function event(type, detail, where) {
       try {
         if (!on() || !/^[a-z][a-z0-9_-]{1,39}$/.test(String(type))) return;
-        const key = where && where.tab ? current[`${where.tab}|${String(where.ctx || '').slice(0, 160)}`]
+        const key = where && where.key ? where.key : where && where.tab ? current[`${where.tab}|${String(where.ctx || '').slice(0, 160)}`]
           : where && where.applied ? ((owner && current[owner]) || last) : last;
         if (!key) return;
         const store = load();
@@ -26800,7 +26892,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
     window.addEventListener('seedance:logout', () => { reset(); setTimeout(showNote, 0); });
     showNote();
 
-    window.SeedanceConvoLog = Object.freeze({ save, event, claim, active: on });
+    window.SeedanceConvoLog = Object.freeze({ save, event, claim, key: keyOf, active: on });
   } catch (error) {
     console.warn('[대화 기록] 시작하지 못했습니다 — 메이커는 그대로 씁니다:', error && error.name);
   }

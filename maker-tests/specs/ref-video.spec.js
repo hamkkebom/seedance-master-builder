@@ -243,7 +243,7 @@ test('네 도구의 한도 표 — 길이 한도가 없는 도구는 초로 막�
     happy_wan: [[10, 2, '45', '45'], [10, 2, '45', '45']], seedance_2_5: [[10, 0, 'Infinity', 'Infinity'], [10, 0, 'Infinity', 'Infinity']],
     magi_2: [[5, 2, '30', '30'], [5, 2, '30', '30']], muse_video_2_0: [[5, 4, '30', '30'], [5, 0, 'Infinity', 'Infinity']]
   });
-  expect(out).toMatchObject({ skillTop: 2, skillPrev: 'Walk like @Video3.', formLow: 1, zh: 2, zhPrev: '【参考素材】视频1是第1段成片的最后15秒。\n参考视频3的动作。', zhPlain: 0 });
+  expect(out).toMatchObject({ skillTop: 1, skillPrev: 'Walk like @Video2.', formLow: 1, zh: 1, zhPrev: '【参考素材】视频1是第1段成片的最后15秒。\n参考视频2的动作。', zhPlain: 0 });
   await page.evaluate(() => setMakerTool('seedance_2_5', { source: 'picker' }));
   expect(await addInPage(page, [{ name: 'long.mp4', seconds: 90 }])).toEqual([]);
   await page.evaluate(() => { window.SeedanceRefVideos.clear(); setMakerTool('magi_2', { source: 'picker' }); });
@@ -416,4 +416,34 @@ test('격리: 참고 영상 스크립트가 고장 나도 메이커 · 대화 ·
   await page.click('#aiTabChat');
   await expect(page.locator('#aiPanelChat')).toBeVisible();
   for (const id of ['#rvChatBox', '#rvFormBox', '#rvDialogBox']) await expect(page.locator(id)).toBeHidden();
+});
+
+test('번호가 아닌 숫자(비율 · 길이)는 참고 영상으로 세지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const out = await page.evaluate(() => {
+    const rv = window.SeedanceRefVideos, tags = text => rv.tags(text, true);
+    return { off: ['短视频 9:16', '短视频9：16', '视频15秒', '视频 15 秒', '视频24帧', '视频2分钟', '视频1080p'].map(tags),
+      on: ['参考视频2的动作', '视频1：3名女孩', '视频1：参考视频1的运镜', '视频3分别参考', '视频12'].map(tags),
+      chat: ['短视频 9:16', '视频15秒', '参考视频2', '图3：女孩'].map(text => Array.from(text.matchAll(window.SeedanceChatSkill.__test.refs('seedance_2_5')), m => Number(m[2]))) };
+  });
+  expect(out).toEqual({ off: [[], [], [], [], [], [], []], on: [[2], [1], [1], [3], [12]], chat: [[], [], [2], [3]] });
+});
+
+test('부른 영상만 보내고 번호를 빈틈없이 다시 맞춘다 — 스킬 글 · 손으로 고친 글 · 2번부터 적힌 2편의 글', async ({ page }) => {
+  await openMaker(page);
+  expect(await addInPage(page, [{ name: 'a.mp4', seconds: 3 }, { name: 'b.mp4', seconds: 4 }, { name: 'c.mp4', seconds: 5 }])).toEqual([]);
+  const out = await page.evaluate(async () => {
+    const rv = window.SeedanceRefVideos;
+    const send = async (text, opts) => { const r = await rv.payload(text, opts || {}); return { text: r.text, sec: r.videos.map(v => { const b = atob(v.split(',')[1]); return ((b.charCodeAt(56) << 24) | (b.charCodeAt(57) << 16) | (b.charCodeAt(58) << 8) | b.charCodeAt(59)) / 1000; }) }; };
+    return { skill: await send('Like @Video3, then @Video1.', { skill: true }), prev: await send('Like @Video3.', { skill: true, prevSeconds: 5 }), hand: await send('走像@视频3。'), two: await send('走像@视频1和@视频3。'),
+      form: await send(rv.bindLines(1).join('\n'), { prevSeconds: 15 }), over: rv.check('走像@视频5。', 0), overSkill: rv.check('Like @Video4.', 0, undefined, undefined, true) };
+  });
+  expect(out.skill).toEqual({ text: 'Like @Video2, then @Video1.', sec: [3, 5] });
+  expect(out.prev).toEqual({ text: 'Like @Video2.', sec: [5] });
+  expect(out.hand).toEqual({ text: '走像@视频1。', sec: [5] });
+  expect(out.two).toEqual({ text: '走像@视频1和@视频2。', sec: [3, 5] });
+  expect(out.form.sec).toEqual([3, 4, 5]);
+  expect(out.form.text).toContain('@视频4：');
+  expect(out.over).toContain('5번까지 있는데 붙인 영상은 3개');
+  expect(out.overSkill).toContain('4번까지 있는데 붙인 영상은 3개');
 });

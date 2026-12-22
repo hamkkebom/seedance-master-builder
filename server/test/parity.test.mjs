@@ -311,3 +311,14 @@ test('견주기: GET /account — 작업공간을 정해 두었을 때 (이름 �
   }
   assert.deepEqual([helperPart.workspace, helperPart.credits], [FAKE_WORKSPACE.name, 111]);
 });
+
+test('견주기: GET /list — refs 는 사진만 센다 (영상 · 소리는 세지 않는다)', { timeout: 120000 }, async (t) => {
+  const media = (n, role) => ({ data: { id: `b000000${n}-0000-4000-8000-00000000000${n}`, type: role === 'image' ? 'media_input' : `${role}_input` }, role });
+  const row = { id: 'a00000f4-0000-4000-8000-0000000000f4', job_type: 'seedance_2_5', status: 'completed', created_at: '2026-12-04T10:00:00Z', result_url: 'https://cdn.example.invalid/videos/f4.mp4',
+    params: { aspect_ratio: '9:16', duration: 15, generate_audio: false, medias: [media(1, 'image'), media(2, 'video'), media(3, 'audio')], prompt: '셋을 붙인 영상', resolution: '720p' } };
+  const pair = await startPair({ scenario: { 'generate list': { out: [row] } } });
+  t.after(() => pair.close());
+  const { mine, theirs } = await sendBoth(pair, 'GET', '/list');
+  assert.deepEqual([mine.json.items[0].refs, mine.json.items[0].song, mine.json.items[0].prev], [1, true, true]);
+  if (theirs) assert.equal(theirs.json.items[0].refs, 1);
+});

@@ -219,6 +219,23 @@ test('참고 소리: 쓰임을 고른 만큼만 글에 한 줄씩, 노래가 있
   expect(r.none).toBe(true);
 });
 
+test('참고 소리 줄은 글이 아니라 보낼 모델의 꼴로 — Seedance · MAGI-2 는 @ 없는 音频N, Muse 는 영어 · 칸의 번호도 같다', async ({ page }) => {
+  await openServer(page, ALL);
+  const wav = makeWav(6).toString('base64');
+  const r = await page.evaluate(async b64 => {
+    const store = window.SeedanceRefAudios.chat;
+    await store.add([new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], '엄마.wav', { type: 'audio/wav' })]);
+    const line = async (text, model) => (await store.payload(text, 0, model)).text.split('\n').filter(row => /音频|@Audio/.test(row));
+    const radio = document.querySelector('input[name="hfModel"][value="seedance_2_5"]') || Object.assign(document.body.appendChild(document.createElement('input')), { type: 'radio', name: 'hfModel', value: 'seedance_2_5' });
+    radio.checked = true;
+    store.render();
+    return { hand: await line('一个女孩在雨中。', 'seedance_2_5'), magi: await line('一个女孩在雨中。', 'magi_2'), form: await line('【生成目标】x\n【画面】y', 'seedance_2_5'), wan: await line('概要：x\n整体设定\ny', 'happy_wan'), muse: await line('A girl in the rain.', 'muse_video_2_0'),
+      tag: document.querySelector('#raDialogBox .rv-tag').textContent };
+  }, wav);
+  const zh = '【参考素材】音频1：说话人的说话音色参考音频1。';
+  expect(r).toEqual({ hand: [zh], magi: [zh], form: [zh], wan: ['@音频1：说话人的说话音色参考@音频1。'], muse: ['@Audio1: the speaking voice of the speaker follows @Audio1.'], tag: '音频1' });
+});
+
 test('콘티 8단계: 목소리 견본을 만들어 듣고 정하면 편마다 @Audio N 으로 붙고, 효과음을 함께 만들 수 있다', async ({ page }) => {
   const errors = collectErrors(page);
   const st = await openServer(page, ALL);

@@ -49,6 +49,7 @@ export const MAX_IMAGES = 50;
 //   images = 참조 사진 수 · max = 개수 (영상은 앞 편 영상까지, 소리는 노래 조각까지) · range = 한 개의 [최소, 최대] 초 · total = 모두 합친 초
 //   Infinity = 공식 표에 그 한도가 없다. Seedance 2.5 는 길이 한도가 적혀 있지 않다 (공식 문서 2607688 · 2607689 도 개수만) — 지어내지 않는다
 //   Muse 참고 소리는 개수 한도만 있다 (dev.meta.ai/docs/muse-video)
+//   Happy Wan 의 소리 「모두 합쳐 45초」도 공식 한도다 — 제작사 안내 skills/happywan-pe/SKILL.en.md 「Audio | Up to 10 clips, 2–45 seconds each and 45 seconds total」
 const NO_LIMIT = Object.freeze({ range: Object.freeze([0, Infinity]), total: Infinity });
 export const REF_LIMITS = Object.freeze({
   seedance_2_5: { images: 30, videos: { max: 10, ...NO_LIMIT }, audios: { max: 10, ...NO_LIMIT } },
@@ -75,9 +76,9 @@ const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /* ---------- 도우미에서 그대로 옮긴 것 ---------- */
 export const safeUrl = (u) => (/^https:\/\//i.test(String(u || '')) ? String(u) : '');
 
-// 작업에 붙은 노래(오디오 참조)인가 — Higgsfield 는 medias 에 사진과 같이 넣고 role 'audio' · type 'audio_input' 으로 가른다
+// 작업에 붙은 소리(노래 조각이나 사용자의 참고 소리)인가 — Higgsfield 는 medias 에 사진과 같이 넣고 role 'audio' · type 'audio_input' 으로 가른다
 const isSong = (m) => !!m && typeof m === 'object' && (m.role === 'audio' || (!!m.data && m.data.type === 'audio_input'));
-// 작업에 붙은 참조 영상(앞 편 영상의 끝부분)인가 — role 'video' · type 'video_input'
+// 작업에 붙은 영상(앞 편 영상의 끝부분이나 사용자의 참고 영상)인가 — role 'video' · type 'video_input'
 const isVideo = (m) => !!m && typeof m === 'object' && (m.role === 'video' || (!!m.data && m.data.type === 'video_input'));
 const idOf = (m) => String((m && ((m.data && m.data.id) || m.id)) || m || '');
 
@@ -112,8 +113,9 @@ export function toItem(job) {
     refs: mediaIds(p).length,
     video_url: safeUrl(job.result_url),
   };
-  if (songIds(p).length) item.song = true;   // 노래를 붙여 만든 영상 (서버에만 있는 칸 — 없으면 칸도 없다)
-  if (videoIds(p).length) item.prev = true;   // 앞 편 영상을 이어 받아 만든 영상 (서버에만 있는 칸 — 없으면 칸도 없다)
+  // Higgsfield 답만으로는 노래와 참고 소리, 앞 편 영상과 참고 영상을 가를 수 없다 — 「소리가 붙었다 · 영상이 붙었다」는 뜻으로만 쓴다 (칸 이름은 예전 메이커와 맞추려고 그대로)
+  if (songIds(p).length) item.song = true;   // 소리를 붙여 만든 영상 (서버에만 있는 칸 — 없으면 칸도 없다)
+  if (videoIds(p).length) item.prev = true;   // 영상을 붙여 만든 영상 (서버에만 있는 칸 — 없으면 칸도 없다)
   return item;
 }
 
@@ -365,11 +367,16 @@ async function cost(ctx, call) {
   if (!(duration >= 4 && duration <= maxSeconds(model)) || !RATIOS.includes(aspect) || !RESOLUTIONS.includes(resolution)) throw badInput(400, INPUT.bad_value);
   const fromDraft = String(q.get('draft_job_id') || '');
   if (fromDraft && isSeedance(model) && !UUID.test(fromDraft)) throw badInput(400, INPUT.bad_value);
+  const owner = ownerOrThis(ctx, call, fromDraft);
+  // 초안 확정은 초안에 붙은 사진 · 영상 · 소리를 그대로 다시 넘긴다 → 값도 그 수로 묻는다 (만들기의 costArgs 와 같은 인자). 초안을 찾지 못하면 물어 온 수대로
+  const from = fromDraft && isSeedance(model) ? await readJob(owner, fromDraft) : null;
+  const own = from && from.params;
   const args = videoCostArgs({
-    model, duration, aspect, resolution, audio: q.get('generate_audio') !== 'false',
-    draft: q.get('draft') === 'true', fromDraft, images: q.get('images'), songs: q.get('songs'), videos: q.get('videos'), audios: q.get('audios'),
+    model, duration, aspect, resolution, audio: q.get('generate_audio') !== 'false', draft: q.get('draft') === 'true', fromDraft,
+    ...(own ? { images: mediaIds(own).length, songs: 0, videos: videoIds(own).length, audios: songIds(own).length }
+      : { images: q.get('images'), songs: q.get('songs'), videos: q.get('videos'), audios: q.get('audios') }),
   });
-  return { body: { credits: await readCost(ownerOrThis(ctx, call, fromDraft), args) } };
+  return { body: { credits: await readCost(owner, args) } };
 }
 
 /* ---------- 만들기: 영상 ---------- */
@@ -505,8 +512,8 @@ async function prepareVideo(ctx, body, job) {
   if (draft) args.push('--draft=true');
   if (fromDraft) args.push('--draft=false', `--draft_job_id=${fromDraft}`);
   const audit = { model, seconds: duration, resolution, draft, fromDraft: !!fromDraft, refs: refs.length };
-  if (song.path || (draftJob && tunes.length)) audit.song = true;   // 노래가 없으면 칸도 없다 (로그 모양이 예전과 같게)
-  if (clip.path || (draftJob && clips.length)) audit.prev = true;   // 앞 편 영상도 같다
+  if (song.path || (draftJob && tunes.length)) audit.song = true;   // 없으면 칸도 없다 (로그 모양이 예전과 같게). 초안 확정이면 초안에 붙은 소리 — 노래인지 참고 소리인지는 모른다
+  if (clip.path || (draftJob && clips.length)) audit.prev = true;   // 앞 편 영상. 초안 확정이면 초안에 붙은 영상 — 앞 편인지 참고 영상인지는 모른다
   if (reels.paths.length) audit.refVideos = reels.paths.length;   // 참고 영상 수 (없으면 칸도 없다)
   if (sounds.paths.length) audit.refAudios = sounds.paths.length;
   return {

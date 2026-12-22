@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const PARITY_LIMITS = Object.freeze({ videos: 500, seconds: 20000, boards: 500 });
-export const SERVER_ONLY_ITEM_KEYS = Object.freeze(['mine', 'song', 'prev']);   // song: 노래를 붙인 영상 · prev: 앞 편 영상을 이어 받은 영상 (도우미는 둘 다 받지 않는다)
+export const SERVER_ONLY_ITEM_KEYS = Object.freeze(['mine', 'song', 'prev']);   // song: 소리가 붙은 영상 · prev: 영상이 붙은 영상 (도우미의 목록에는 없는 칸)
 
 /* ---------- 가짜 CLI(fake-cli.cjs)의 기본 자료와 같은 값 — 그쪽을 바꾸면 여기도 ---------- */
 const DRAFT_PROMPT = '图1의 인물이 图2의 골목을 걷는다.\n\n[0-4초] 뒤에서 따라가는 카메라\n[4-8초] 돌아보며 웃는다 "안녕" --resolution=1080p';
@@ -277,6 +277,15 @@ function clip(seconds) {
 }
 const clip5 = clip(5), clip40 = clip(40), clip16 = clip(16), clip1 = clip(1);
 const clipPlaces = (n) => Array.from({ length: n }, (_, i) => `--video-references=00000000-0000-4000-8000-${String(60 + i).padStart(12, '0')}`);
+// 초안에 붙은 사진 · 영상 · 소리 (Higgsfield 는 medias 하나에 함께 넣고 role 로 가른다)
+const attached = (id, kind, role) => ({ data: { id, type: kind, url: `https://cdn.example.invalid/inputs/${id}` }, role });
+const IMAGE = attached(MEDIA[0], 'media_input', 'image'), TUNE = attached('e0000001-0000-4000-8000-000000000001', 'audio_input', 'audio');
+const CLIP = (n) => attached(`f000000${n}-0000-4000-8000-00000000000${n}`, 'video_input', 'video');
+const NONE = (n) => `e20000c${n}-0000-4000-8000-0000000000c${n}`;   // 값만 물을 때의 초안 번호 (시나리오를 주지 않으면 없는 작업)
+const draftCostOk = (name, id, query, argv, params) => {
+  const base = costOk(name, `${query}&draft_job_id=${id}`, argv);
+  return { ...base, ...(params ? { scenario: { [`generate get ${id}`]: { out: scenarioDraft(id, params) } } } : {}), expect: { ...base.expect, calls: ['get', 'cost'], argv: [['generate', 'get', id], argv] } };
+};
 const cost = 'aspect_ratio=9:16&resolution=720p';   // 예상 크레딧 요청의 공통 부분
 
 export const parityCases = [
@@ -292,10 +301,14 @@ export const parityCases = [
   costOk('cost/magi-forces-1080p', 'model=magi_2&duration=6&aspect_ratio=16:9&resolution=480p', costArgv('magi_2', 6, '16:9', '1080p', true)),
   costOk('cost/draft', 'duration=7&aspect_ratio=9:16&resolution=480p&draft=true', costArgv('seedance_2_5', 7, '9:16', '480p', true, ['--draft=true'])),
   costOk('cost/magi-ignores-draft', 'model=magi_2&duration=8&aspect_ratio=1:1&resolution=720p&draft=true', costArgv('magi_2', 8, '1:1', '1080p', true)),
-  costOk('cost/draft-job-id', `duration=9&aspect_ratio=4:3&resolution=1080p&draft_job_id=${FAKE.video.draftDone}`,
-    costArgv('seedance_2_5', 9, '4:3', '1080p', true, ['--draft=false', `--draft_job_id=${FAKE.video.draftDone}`])),
-  costOk('cost/draft-and-draft-job-id', `duration=10&${cost}&draft=true&draft_job_id=${FAKE.video.draftDone}`,
-    costArgv('seedance_2_5', 10, '9:16', '720p', true, ['--draft=true', '--draft=false', `--draft_job_id=${FAKE.video.draftDone}`])),
+  // 초안 확정 값: 초안을 먼저 읽어 거기 붙은 사진 · 영상 · 소리 수로 묻는다 (물어 온 수는 쓰지 않는다). 초안을 찾지 못하면 물어 온 수대로
+  draftCostOk('cost/draft-job-id', NONE(1), `duration=9&aspect_ratio=4:3&resolution=1080p`,
+    costArgv('seedance_2_5', 9, '4:3', '1080p', true, ['--draft=false', `--draft_job_id=${NONE(1)}`])),
+  draftCostOk('cost/draft-and-draft-job-id', NONE(2), `duration=10&${cost}&draft=true`,
+    costArgv('seedance_2_5', 10, '9:16', '720p', true, ['--draft=true', '--draft=false', `--draft_job_id=${NONE(2)}`])),
+  draftCostOk('cost/draft-own-refs', NONE(3), `duration=6&${cost}&images=9`,
+    costArgv('seedance_2_5', 6, '9:16', '720p', true, ['--draft=false', `--draft_job_id=${NONE(3)}`, '--mode=omni_reference', ...placeholders(1), ...clipPlaces(2),
+      '--audio-references=00000000-0000-4000-8000-000000000050']), { medias: [IMAGE, CLIP(1), TUNE, CLIP(2)] }),
   costOk('cost/magi-ignores-draft-job-id', 'model=magi_2&duration=11&aspect_ratio=3:4&resolution=720p&draft_job_id=not-a-uuid', costArgv('magi_2', 11, '3:4', '1080p', true)),
   costOk('cost/seedance-videos', `duration=21&${cost}&images=1&videos=12`, costArgv('seedance_2_5', 21, '9:16', '720p', true, ['--mode=omni_reference', ...placeholders(1), ...clipPlaces(10)])),
   costOk('cost/magi-videos-capped-5', `model=magi_2&duration=22&${cost}&videos=9`, costArgv('magi_2', 22, '9:16', '1080p', true, clipPlaces(5))),
@@ -320,8 +333,8 @@ export const parityCases = [
   costOk('cost/wide-1080p', 'duration=22&aspect_ratio=21:9&resolution=1080p', costArgv('seedance_2_5', 22, '21:9', '1080p', true)),
   // /cost 는 초안 옵션이 사진보다 앞, /generate 는 사진이 초안 옵션보다 앞이다 (도우미가 그렇다)
   costOk('cost/draft-before-refs', `duration=23&${cost}&draft=true&images=2`, costArgv('seedance_2_5', 23, '9:16', '720p', true, ['--draft=true', '--mode=omni_reference', ...placeholders(2)])),
-  costOk('cost/draft-job-id-before-refs', `duration=24&${cost}&draft_job_id=${FAKE.video.draftDone}&images=1`,
-    costArgv('seedance_2_5', 24, '9:16', '720p', true, ['--draft=false', `--draft_job_id=${FAKE.video.draftDone}`, '--mode=omni_reference', ...placeholders(1)])),
+  draftCostOk('cost/draft-job-id-before-refs', NONE(4), `duration=24&${cost}&images=1`,
+    costArgv('seedance_2_5', 24, '9:16', '720p', true, ['--draft=false', `--draft_job_id=${NONE(4)}`, '--mode=omni_reference', ...placeholders(1)])),
   refused('cost/bad-draft-job-id', 'GET', `/cost?duration=5&${cost}&draft_job_id=not-a-uuid`, undefined, 400, T.value),
   refused('cost/duration-3', 'GET', `/cost?duration=3&${cost}`, undefined, 400, T.value),
   refused('cost/duration-31', 'GET', `/cost?duration=31&${cost}`, undefined, 400, T.value),
@@ -411,6 +424,11 @@ export const parityCases = [
   videoOk('generate/draft-confirm-get-returns-array', {}, { prompt: '시나리오 초안: 강가의 자전거.', duration: 6, aspect: '4:3', resolution: '480p',
     extra: ['--draft=false', `--draft_job_id=${X(1)}`] },
   { body: { draft_job_id: X(1), resolution: '480p' }, before: [['generate', 'get', X(1)]], scenario: { [`generate get ${X(1)}`]: { out: [scenarioDraft(X(1), {})] } } }),
+  // 초안에 붙은 영상 · 소리는 사진으로 넘기지 않는다
+  videoOk('generate/draft-confirm-video-and-song', {}, { prompt: '시나리오 초안: 강가의 자전거.', duration: 6, aspect: '4:3', resolution: '720p',
+    extra: ['--mode=omni_reference', ...idArgs([MEDIA[0]]), ...[1, 2].map((n) => `--video-references=${CLIP(n).data.id}`), `--audio-references=${TUNE.data.id}`, '--draft=false', `--draft_job_id=${NONE(5)}`] },
+  { body: { draft_job_id: NONE(5), resolution: '720p' }, before: [['generate', 'get', NONE(5)]],
+    scenario: { [`generate get ${NONE(5)}`]: { out: [scenarioDraft(NONE(5), { medias: [IMAGE, CLIP(1), TUNE, CLIP(2)] })] } } }),
   // 만들기 답에서 작업 번호 꺼내기 (모양이 여러 가지)
   videoOk('generate/create-returns-objects', {}, {}, { scenario: createOut([{ id: X(2), status: 'pending' }]), json: { id: X(2), status: 'pending' } }),
   videoOk('generate/create-returns-one-object', {}, {}, { scenario: createOut({ id: X(3), status: 'in_progress' }), json: { id: X(3), status: 'in_progress' } }),

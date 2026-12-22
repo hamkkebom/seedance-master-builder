@@ -57,7 +57,7 @@ const BOARD_REFS = 16;                     // 콘티에 넣는 인물 참조 사
 const RESOLUTIONS = ['480p', '720p', '1080p'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_IMAGES = 50;                     // 참조 사진 (Happy Wan 공식 한도)
-// 모델마다 받는 참조의 공식 한도 — 팀 영상 서버의 REF_LIMITS(routes-video.mjs)와 같은 값 · 같은 문장 (도우미는 참고 소리를 받지 않는다)
+// 모델마다 받는 참조의 공식 한도 — 팀 영상 서버의 REF_LIMITS(routes-video.mjs)와 같은 값 · 같은 문장 (도우미는 참고 소리를 받지 않는다 — 초안에 붙은 소리만 그대로 다시 넘긴다)
 //   images = 참조 사진 수 · videos.max = 참고 영상 수 · range = 한 개의 [최소, 최대] 초 · total = 모두 합친 초 · Infinity = 공식 표에 그 한도가 없다 (Seedance)
 const REF_LIMITS = {
   [MODEL]: { images: 30, videos: { max: 10, range: [0, Infinity], total: Infinity } },
@@ -324,9 +324,21 @@ function toBoard(job) {
   };
 }
 // 작업에 붙은 참조 사진의 Higgsfield 미디어 id (초안을 확정할 때 그대로 다시 넘긴다)
+// 팀 영상 서버의 mediaIds · videoIds · songIds 와 같다: medias 에 사진 · 영상 · 소리가 함께 들어 있어 role · type 으로 가른다
+const isSong = (m) => !!m && typeof m === 'object' && (m.role === 'audio' || (!!m.data && m.data.type === 'audio_input'));
+const isVideo = (m) => !!m && typeof m === 'object' && (m.role === 'video' || (!!m.data && m.data.type === 'video_input'));
+const idOf = (m) => String((m && ((m.data && m.data.id) || m.id)) || m || '');
 function mediaIds(p) {
   const list = Array.isArray(p.medias) ? p.medias : Array.isArray(p.image_references) ? p.image_references : [];
-  return list.map((m) => String((m && ((m.data && m.data.id) || m.id)) || m || '')).filter((id) => UUID.test(id));
+  return list.filter((m) => !isSong(m) && !isVideo(m)).map(idOf).filter((id) => UUID.test(id));
+}
+function songIds(p) {
+  const list = Array.isArray(p.medias) ? p.medias.filter(isSong) : Array.isArray(p.audio_references) ? p.audio_references : [];
+  return list.map(idOf).filter((id) => UUID.test(id));
+}
+function videoIds(p) {
+  const list = Array.isArray(p.medias) ? p.medias.filter(isVideo) : Array.isArray(p.video_references) ? p.video_references : [];
+  return list.map(idOf).filter((id) => UUID.test(id));
 }
 // 메이커가 보낸 사진(data URL)을 임시 폴더에 파일로 둔다 → CLI가 올린다 → 끝나면 지운다
 function saveImages(images, max = BOARD_REFS) {
@@ -574,10 +586,15 @@ const server = http.createServer(async (req, res) => {
       if (seed && q.get('draft') === 'true') extra.push('--draft=true');
       const fromDraft = String(q.get('draft_job_id') || '');
       if (fromDraft && seed) { if (!UUID.test(fromDraft)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors); extra.push('--draft=false', `--draft_job_id=${fromDraft}`); }
-      const refs = Math.min(maxImages(model), Math.max(0, Math.round(Number(q.get('images')) || 0)));
-      const clips = Math.min(REF_LIMITS[model].videos.max, Math.max(0, Math.round(Number(q.get('videos')) || 0)));   // 참고 영상 (팀 영상 서버와 같은 자리 번호)
-      if (refs || clips) { if (seed) extra.push('--mode=omni_reference'); for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`); }
+      // 초안 확정은 초안에 붙은 사진 · 영상 · 소리를 그대로 다시 넘긴다 → 값도 그 수로 묻는다. 초안을 찾지 못하면 물어 온 수대로
+      const from = fromDraft && seed ? await getJob(fromDraft) : null;
+      const own = from && from.params;
+      const refs = Math.min(maxImages(model), own ? mediaIds(own).length : Math.max(0, Math.round(Number(q.get('images')) || 0)));
+      const clips = Math.min(REF_LIMITS[model].videos.max, own ? videoIds(own).length : Math.max(0, Math.round(Number(q.get('videos')) || 0)));   // 참고 영상 (팀 영상 서버와 같은 자리 번호)
+      const tunes = own ? Math.min(10, songIds(own).length) : 0;   // 소리는 초안에 붙은 것만 (도우미는 소리를 받지 않는다). 10 = 서버 REF_LIMITS 의 Seedance 소리 수
+      if (refs || clips || tunes) { if (seed) extra.push('--mode=omni_reference'); for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`); }
       for (let i = 0; i < clips; i++) extra.push(`--video-references=00000000-0000-4000-8000-${String(MAX_IMAGES + 10 + i).padStart(12, '0')}`);
+      for (let i = 0; i < tunes; i++) extra.push(`--audio-references=00000000-0000-4000-8000-${String(MAX_IMAGES + i).padStart(12, '0')}`);
       const r = await runCli(['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
         ...outputFlags(model, magi ? '1080p' : resolution, q.get('generate_audio') !== 'false'), ...extra], 30000);
       const j = parseJson(r.out);
@@ -626,6 +643,7 @@ const server = http.createServer(async (req, res) => {
       try { saved = saveImages(b.images, maxImages(model)); } catch (e) { return send(res, e.status || 400, { error: e.message }, cors); }
       const refIds = draftJob ? mediaIds(draftJob.params || {}) : [];
       const refs = [...saved.paths, ...refIds];
+      const draftClips = draftJob ? videoIds(draftJob.params || {}) : [], draftTunes = draftJob ? songIds(draftJob.params || {}) : [];   // 초안에 붙었던 영상 · 소리
       const frames = b.frames === true && saved.paths.length === 2 && !refIds.length && model !== MUSE;   // 첫 장면·끝 장면 사진 (Muse 는 그 칸이 없다 — 참조 사진 두 장으로)
       // 참고 영상 — MAGI-2 · Happy Wan 은 첫·끝 장면 사진과 참조를 함께 받지 않는다 (공식: first_frame/last_frame 与 reference_* 互斥)
       let reels;
@@ -644,8 +662,9 @@ const server = http.createServer(async (req, res) => {
         if (frames) {   // 첫 장면·끝 장면 사진
           if (seed) args.push('--mode=omni_reference');
           args.push(`--start-image=${saved.paths[0]}`, `--end-image=${saved.paths[1]}`);
-        } else if (refs.length || reels.paths.length) { if (seed) args.push('--mode=omni_reference'); refs.forEach((ref) => args.push(`--image-references=${ref}`)); }
-        reels.paths.forEach((ref) => args.push(`--video-references=${ref}`));   // 참고 영상 — 보낸 차례 = @视频1 · @视频2 …
+        } else if (refs.length || reels.paths.length || draftClips.length || draftTunes.length) { if (seed) args.push('--mode=omni_reference'); refs.forEach((ref) => args.push(`--image-references=${ref}`)); }
+        [...reels.paths, ...draftClips].forEach((ref) => args.push(`--video-references=${ref}`));   // 참고 영상 — 보낸 차례 = @视频1 · @视频2 …
+        draftTunes.forEach((ref) => args.push(`--audio-references=${ref}`));
         if (draft) args.push('--draft=true');
         if (fromDraft) args.push('--draft=false', `--draft_job_id=${fromDraft}`);
         const r = await runCli(args, 180000);   // 사진을 올리는 시간까지

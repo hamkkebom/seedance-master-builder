@@ -236,7 +236,7 @@ for (const [name, opts] of [['500', { logCode: 500 }], ['끊김', { logAbort: tr
 });
 
 const BROKEN = [
-  ['고장 난 기록', html => html.replace("window.SeedanceConvoLog = Object.freeze({ save, event, claim, active: on });", "window.SeedanceConvoLog = { save() { throw new Error('boom'); }, event() { throw new Error('boom'); }, claim() { throw new Error('boom'); }, active() { throw new Error('boom'); } };")],
+  ['고장 난 기록', html => html.replace("window.SeedanceConvoLog = Object.freeze({ save, event, claim, key: keyOf, active: on });", "window.SeedanceConvoLog = { save() { throw new Error('boom'); }, event() { throw new Error('boom'); }, claim() { throw new Error('boom'); }, active() { throw new Error('boom'); } };")],
   ['기록 없음', html => html.replace('(function convoLog() {', '(function convoLog() { return;')],
 ];
 for (const [name, transform] of BROKEN) test(`대화 기록: ${name} — 기록 스크립트가 없거나 고장 나도 음악 대화·만들기는 그대로 된다 (탭 격리)`, async ({ page }) => {

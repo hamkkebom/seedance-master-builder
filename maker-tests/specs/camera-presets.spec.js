@@ -369,7 +369,7 @@ test('한도를 넘으면 말없이 빼지 않는다 — 어느 구도가 왜인
   await openWeb(page, async () => { await fake(page, { writes: [part(1, 12, '9:16', `${T1} ${BODY1} ${T2} The bus leaves.`)], camera: [ASK(['정류장', cam(long[0], '가')], ['버스가 떠난다', cam(long[1], '나')])] }); sent = await fakeHelper(page); });
   await pair(page);
   expect(await addVideo(page, 15)).toEqual([]);
-  await page.evaluate(() => { const rv = window.SeedanceRefVideos; rv.need = () => 1; rv.payload = async text => ({ text, videos: ['data:video/mp4;base64,AAAA'] }); });   // 글이 사용자 영상 15초를 부른다
+  await page.evaluate(() => { const rv = window.SeedanceRefVideos; rv.need = () => 1; rv.used = () => rv.list(); rv.payload = async text => ({ text, videos: ['data:video/mp4;base64,AAAA'] }); });   // 글이 사용자 영상 15초를 부른다
   await finalize(page, 'muse_video_2_0');
   await press(page, '.cam-write');
   const over = box(page).locator('.cam-row', { has: page.locator('.cam-note.bad') });
@@ -417,7 +417,7 @@ test('표시가 빠지거나 두 번 있거나 모르는 번호면 한 번 다�
   await press(page, '.cam-write');
   expect(seen.writes).toHaveLength(4);
   await expect(page.locator('#aiChatLog')).toContainText(`고르신 카메라 구도 「${ko('CAM06-Orbit')}」 (정류장에 혼자 앉은 민지)의 자리가 글에 없어요`);
-  await expect(page.locator('#aiChatLog')).toContainText('고르지 않은 카메라 표시가 글에 있었어요');
+  await expect(page.locator('#aiChatLog')).toContainText('제자리가 아닌 카메라 표시가 글에 있어 지웠어요');
   expect(await page.evaluate(() => lastPromptCn)).toBe(ZH);
   await expect(box(page)).toContainText('글에 자리가 없어 붙이지 않아요');
   await expect(box(page).locator('.cam-rewrite')).toBeVisible();
@@ -531,4 +531,187 @@ test('격리: 카메라 스크립트가 고장 나도 마무리는 추천 없이
   await finalize(page);
   expect(seen.camera).toHaveLength(0);
   expect(await page.evaluate(() => lastPromptCn)).toBe(BODY1);
+});
+
+/* ---------- 리뷰 반영 (2026-12-22) ---------- */
+const TWO = ASK(['정류장', cam('CAM06-Orbit', '가')], ['버스 안', cam('CAM03-PushIn', '나')]);
+const byCode = page => page.evaluate(() => { window.dispatchEvent(new CustomEvent('seedance:camera-again')); });
+const pickInStore = (page, id) => page.evaluate(preset => window.SeedanceCameraPresets.__test.set(window.SeedanceVideoPlan().parts[0], 1, preset), id);
+
+test('휴대폰: 「프롬프트」 칸에서 다시 마무리하면 고르기 화면이 있는 「대화」 칸으로 옮긴다 — 추천을 받을 때도, 이미 받아 둔 추천이 있을 때도', async ({ page }) => {
+  await openWeb(page, async () => { await fake(page, { ...one(TAGGED), camera: [ORBIT] }); });
+  await finalize(page);
+  await press(page, '.cam-write');
+  await page.setViewportSize({ width: 390, height: 800 });
+  const out = () => page.evaluate(() => document.querySelector('.pane-tab[data-pane="out"]').click());   // 새 휴대폰 화면은 아래 탭바를 숨기고 제 단추로 이 탭을 누른다
+  await out();
+  await expect(box(page)).toBeHidden();
+  await byCode(page);
+  await idle(page);
+  await expect(box(page).locator('.cam-write')).toBeInViewport();
+  await out();
+  await byCode(page);                                                           // 받아 둔 추천이 기다린다
+  await expect(box(page).locator('.cam-write')).toBeVisible();
+});
+
+test('다듬다가 다른 편의 표시가 섞이면 그 편에서 지우고 한 줄로 알린다 — 「두 번 있어요」로 헷갈리게 하지 않는다', async ({ page }) => {
+  await openWeb(page, async () => { await fake(page, { drafts: [`${part(1, 45, '16:9', TAGGED)}\n\n${part(2, 25, '16:9', `${T2} ${BODY2}`)}`],
+    refines: [part(1, 45, '16:9', TAGGED), part(2, 25, '16:9', `${T1} ${T2} ${BODY2}`)], camera: [TWO] }); });
+  await finalize(page);
+  await press(page, '.cam-write');
+  expect(await page.evaluate(() => window.SeedanceVideoPlan().parts.map(p => p.prompt))).toEqual([TAGGED, `${T2} ${BODY2}`]);
+  await expect(page.locator('#aiChatLog')).toContainText('2편: 제자리가 아닌 카메라 표시가 글에 있어 지웠어요');
+  await expect(page.locator('#aiChatLog')).not.toContainText('두 번 있어요');
+  await expect(box(page).locator('.cam-row')).toHaveCount(2);
+});
+
+test('만든 뒤 클립만 바꿔도 다른 편이다 — 「접수함」이 사라지고, 되돌리면 다시 보인다', async ({ page }) => {
+  let sent;
+  await openWeb(page, async () => { await fake(page, { ...one(TAGGED), camera: [ORBIT] }); sent = await fakeHelper(page); });
+  await pair(page);
+  await finalize(page);
+  await press(page, '.cam-write');
+  await page.click('#hfMakeBtn');
+  await page.click('#hfGo');
+  await expect.poll(() => sent.generate.length).toBe(1);
+  await page.waitForFunction(() => document.getElementById('hfConfirm').hidden);
+  await page.evaluate(() => AITabs.select('chat'));
+  const list = page.locator('#hfPartsList');
+  const reopen = async () => { await page.click('#hfMakeBtn'); await expect(list).toBeVisible(); };
+  await reopen();
+  await expect(list).toContainText('접수함');
+  await page.click('#hfCancel');
+  await pickInStore(page, 'CAM03-PushIn');
+  await reopen();
+  await expect(list).not.toContainText('접수함');
+  await expect(list.locator('input[type=checkbox]')).toBeChecked();
+  await page.click('#hfCancel');
+  await pickInStore(page, 'CAM06-Orbit');
+  await reopen();
+  await expect(list).toContainText('접수함');
+});
+
+test('글자 수 한도는 구도의 줄까지 넣은 보낼 글로 센다', async ({ page }) => {
+  const body = `${BODY1} ${'rain '.repeat(6000)}`.slice(0, 24900).trim();
+  await openWeb(page, async () => { await fake(page, { ...one(`${T1} ${body}`), camera: [ORBIT] }); await fakeHelper(page); });
+  await pair(page);
+  await finalize(page);
+  await press(page, '.cam-write');
+  const shown = await page.evaluate(() => [window.SeedanceVideoPlan().parts[0].prompt.length, lastPromptCn.length]);
+  expect(shown[0]).toBeLessThan(25000);
+  expect(shown[1]).toBeGreaterThan(25000);
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfWarn')).toContainText(`프롬프트가 ${shown[1].toLocaleString('ko-KR')}자예요`);
+  await expect(page.locator('#hfGo')).toBeDisabled();
+});
+
+test('글쇠로 후보를 고르면 초점과 미리 보기가 그대로다 · 단추는 따라 바뀐다 · 새로 고쳐도 남는다', async ({ page }) => {
+  await openWeb(page, async () => { await fake(page, { ...one(TAGGED), camera: [ORBIT] }); });
+  await finalize(page);
+  await expect(box(page).locator('.cam-cand[data-id="CAM06-Orbit"] video')).toHaveCount(1);
+  await page.evaluate(() => { document.querySelector('#camChatBox video').dataset.same = '1'; });
+  await box(page).locator('.cam-cand[data-id="CAM06-Orbit"] input').focus();
+  await page.keyboard.press('ArrowDown');
+  const on = () => page.evaluate(() => { const a = document.activeElement, card = a && a.closest('.cam-cand'); return card && a.checked && card.classList.contains('on') ? card.dataset.id : ''; });
+  expect(await on()).toBe('CAM03-PushIn');
+  await page.keyboard.press('ArrowDown');
+  expect(await on()).toBe('none');
+  await page.waitForTimeout(100);
+  await expect(box(page).locator('.cam-cand.on')).toHaveCount(1);
+  await expect(box(page).locator('video[data-same="1"]')).toHaveCount(1);
+  await expect(box(page).locator('.cam-write')).toHaveCount(0);
+  await expect(box(page).locator('.cam-none')).toHaveClass(/primary/);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceCameraPending')).scenes[0].id)).toBeNull();
+});
+
+for (const near of ['[CAMERA 1]', '【CAMERA 1】']) test(`괄호를 다르게 쓴 표시 ${near} 도 같은 표시로 읽는다 — 다시 쓰게 하지 않고, 글에 남지도 않는다`, async ({ page }) => {
+  let seen;
+  await openWeb(page, async () => { seen = await fake(page, { writes: [part(1, 12, '9:16', `${near}${ZH}`)], camera: [ORBIT] }); });
+  await finalize(page, 'seedance_2_5');
+  await press(page, '.cam-write');
+  expect(seen.writes).toHaveLength(1);
+  expect(await page.evaluate(() => lastPromptCn)).toBe(`${SCENE_ZH(1)}${ZH}`);
+  await box(page).locator('.cam-drop').click();
+  await expect.poll(() => page.evaluate(() => lastPromptCn)).toBe(ZH);
+});
+
+test('대화 보내기가 실패하면 받아 둔 추천은 그대로 — 답을 받은 뒤에만 접는다', async ({ page }) => {
+  await openWeb(page, async () => { await fake(page, { ...one(TAGGED), camera: [ORBIT] }); });
+  await finalize(page);
+  const down = route => route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"message":"no"}}' });
+  for (const url of ['https://api.deepseek.com/**', '**/deepseek/**']) await page.route(url, down);
+  await page.fill('#aiChatInput', '비가 오는 날로 바꿔 줘');
+  await page.click('#aiChatSendBtn');
+  await idle(page);
+  await expect(box(page).locator('.cam-write')).toBeVisible();
+  await expect(page.locator('#aiChatLog')).not.toContainText('추천은 접었어요');
+});
+
+test('이미 쓴 프롬프트가 있으면 「그대로 두기」로 돌아간다 — 다시 쓰지 않는다', async ({ page }) => {
+  let seen;
+  await openWeb(page, async () => { seen = await fake(page, { ...one(TAGGED), camera: [ORBIT] }); });
+  await finalize(page);
+  await expect(box(page).locator('.cam-keep')).toHaveCount(0);                  // 돌아갈 글이 없다
+  await press(page, '.cam-write');
+  await page.click('#aiChatFinalizeBtn');
+  await idle(page);
+  await press(page, '.cam-keep');
+  await expect(box(page).locator('.cam-row')).toContainText(ko('CAM06-Orbit'));
+  await expect(box(page).locator('.cam-scene')).toHaveCount(0);
+  expect(await page.evaluate(() => lastPromptCn)).toBe(`${SCENE(1)} ${BODY1}`);
+  expect(seen.drafts).toHaveLength(1);
+});
+
+test('고른 기록이 사라진 표시: 말없이 구도 없이 보내지 않는다 — 다시 고르거나 빼야 만들 수 있다', async ({ page }) => {
+  await openWeb(page, async () => { await fake(page, { ...one(TAGGED), camera: [ORBIT] }); await fakeHelper(page); });
+  await pair(page);
+  await finalize(page);
+  await press(page, '.cam-write');
+  await page.evaluate(() => { localStorage.removeItem('seedanceCameraPicks'); window.SeedanceCameraPresets.__test.render(); });
+  await expect(box(page).locator('.cam-row')).toContainText('고른 기록이 남아 있지 않아요');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfWarn')).toContainText('1편 🎥 카메라 구도의 고른 기록이 없어');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  await page.locator('#hfPartsList .cam-drop').click();
+  await expect(page.locator('#hfGo')).toBeEnabled();
+});
+
+test('고른 클립을 모두 합친 길이가 한 편의 한도를 넘으면 알리기만 한다 — 줄이면 사라진다', async ({ page }) => {
+  const big = INDEX.presets.filter(p => p.seconds >= 17 && p.id !== 'STORY03-TheGap').slice(0, 3).map(p => p.id);
+  await openWeb(page, async () => { await fake(page, { ...one(TAGGED), camera: [ASK(...big.map((id, i) => [`장면 ${i + 1}`, cam(id, '가')]))] }); });
+  await finalize(page);
+  await expect(box(page).locator('.cam-over')).toContainText('Happy Wan은 한 편에 합쳐서 45초까지라');
+  await expect(box(page).locator('.cam-write')).toBeEnabled();
+  for (const n of [1, 2]) await box(page).locator(`.cam-scene[data-scene="${n}"] .cam-cand[data-id="none"] input`).check();
+  await expect(box(page).locator('.cam-over')).toHaveCount(0);
+});
+
+test('대화 기록: 끊긴 추천은 「취소」로, 부른 때의 대화에 적는다', async ({ page }) => {
+  await openWeb(page, async () => { await fake(page, { ...one(TAGGED), camera: [{ hang: true }] }); });
+  await page.evaluate(() => { window.__logged = []; window.SeedanceConvoLog = { key: () => 'chat||first', event: (type, detail, where) => window.__logged.push({ type, detail, where }) }; AITabs.select('chat'); });
+  await page.fill('#aiChatInput', '정류장 이야기');
+  await page.click('#aiChatSendBtn');
+  await idle(page);
+  await page.click('#aiChatFinalizeBtn');
+  await expect(box(page)).toContainText('찾고 있어요');
+  await page.evaluate(() => setMakerTool('seedance_2_5', { source: 'picker', persist: false }));
+  await expect.poll(() => page.evaluate(() => window.__logged.filter(x => x.type === 'camera_pick'))).toEqual([{ type: 'camera_pick', detail: { tool: 'happy_wan', cancelled: true }, where: { tab: 'chat', key: 'chat||first' } }]);
+});
+
+test('사용자 영상 중 2번만 부른 글: 그 영상만 1번으로 보내고 구도는 그 다음', async ({ page }) => {
+  let sent;
+  await openWeb(page, async () => { await fake(page, { ...one(`${TAGGED} She walks like @Video2.`), camera: [ORBIT] }); sent = await fakeHelper(page); });
+  await pair(page);
+  expect(await addVideo(page, 6)).toEqual([]);
+  expect(await addVideo(page, 9)).toEqual([]);
+  await finalize(page);
+  await press(page, '.cam-write');
+  expect(await page.evaluate(() => lastPromptCn)).toBe(`${SCENE(3)} ${BODY1} She walks like @Video2.`);   // 화면은 칸의 번호 그대로
+  await page.click('#hfMakeBtn');
+  await expect.poll(() => sent.costs.some(q => q.model === 'happy_wan' && q.videos === '2')).toBe(true);
+  await page.click('#hfGo');
+  await expect.poll(() => sent.generate.length).toBe(1);
+  expect(sent.generate[0].prompt).toBe(`${SCENE(2)} ${BODY1} She walks like @Video1.`);
+  expect(sent.generate[0].refVideos).toHaveLength(2);
+  expect(bytes(sent.generate[0].refVideos[0]).readUInt32BE(56)).toBe(9000);
 });
