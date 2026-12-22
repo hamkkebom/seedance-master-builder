@@ -358,7 +358,7 @@ test('MAGI-2: 검사가 실패하거나 더 나빠지면 처음 쓴 글을 지�
 });
 test('MAGI-2: 사용자가 샷을 나눠 달라고 했으면 샷 번호를 두고, 아니면 「镜头2米外」 같은 말은 샷 번호로 보지 않는다', async ({ page }) => {
   const shots = magiBody().replace('敏智低头', '镜头1：敏智低头').replace('公交车从左侧', '镜头2：公交车从左侧');
-  const asked = await magiFinalize(page, [part(1, 12, '9:16', shots)], '버스 정류장을 샷 2개로 나눠 줘. 대사는 「오늘도 수고했어」');
+  const asked = await magiFinalize(page, [part(1, 12, '9:16', shots)], '버스 정류장을 두 컷으로 나눠 줘. 대사는 「오늘도 수고했어」');
   expect(asked.seen.writes).toHaveLength(2);
   expect(asked.out.text).toBe(shots);
   expect(asked.out.log).not.toContain('⚠');
@@ -383,6 +383,12 @@ test('MAGI-2: 초안과 검사의 ⚠ 수가 같아도 새 문제면 처음 쓴 
   const { out } = await magiFinalize(page, [part(1, 12, '9:16', gap), part(1, 12, '9:16', gap), part(1, 12, '9:16', lost)]);
   expect(out.text).toBe(gap);
   expect(out.memo).toContain('코드 점검에 새로 걸려 처음 쓴 글을 그대로 뒀어요');
+});
+test('MAGI-2: 너무 긴 글을 검사가 줄였으면 아직 길어도 줄인 글을 쓴다', async ({ page }) => {
+  const long = n => `${magiBody()}\n【全局画面】\n${'雨'.repeat(n)}`;
+  const { out } = await magiFinalize(page, [part(1, 12, '9:16', long(17000)), part(1, 12, '9:16', long(17000)), part(1, 12, '9:16', long(15500))]);
+  expect(out.text).toBe(long(15500));
+  expect(out.memo).not.toContain('처음 쓴 글을 그대로 뒀어요');
 });
 test('MAGI-2: 검사가 사용자 대사를 바꾸면 처음 쓴 글을 지킨다', async ({ page }) => {
   const { out } = await magiFinalize(page, [part(1, 12, '9:16', magiBody()), part(1, 12, '9:16', magiBody('12.0', '9:16', '수고했어요'))]);

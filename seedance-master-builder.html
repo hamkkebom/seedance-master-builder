@@ -12324,7 +12324,7 @@ async function finalizeWithSkill(credentials, cameras) {
       if (!chatMessages.some(message => message.role === 'note' && message.text === text)) { chatMessages.push({ role: 'note', images: [], text }); try { renderChatLog(); } catch (error) { /* 다음에 그릴 때 */ } }
     }
     const ctx = { tool, assets, quotes: chatUserQuotes(), min: writer.min, chars: writer.chars || 0, pick, cameras: cameras || [],
-      shots: chatMessages.some(message => message.role === 'user' && /(?:샷|컷|镜头|\bshots?\b|\bcuts?\b)\s*\d|\d\s*(?:개의?\s*)?(?:샷|컷|shots?\b|cuts?\b)/i.test(String(message.text || ''))) };   // 사용자가 샷 · 컷을 나눠 달라고 했다 (MAGI-2 의 샷 번호 점검만 본다)
+      shots: chatMessages.some(message => message.role === 'user' && /(?:샷|컷|镜头|\bshots?\b|\bcuts?\b)\s*\d|(?:\d|(?:^|[^가-힣])(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|여러))\s*(?:개의?\s*)?(?:샷|컷|shots?\b|cuts?\b)|(?:샷|컷)\s*번호/i.test(String(message.text || ''))) };   // 사용자가 샷 · 컷을 나눠 달라고 했다 (MAGI-2 의 샷 번호 점검만 본다)
     const additions = chatSkillAdditions(tool, assets, ctx.cameras), request = chatSkillRequest(tool);
     const guide = writer.skill ? skill : chatToolGuide(tool);
     say(writer.skill ? '공식 프롬프트 스킬로 초안을 쓰고 있어요' : `${tool.name} 공식 쓰는 법으로 쓰고 있어요`);
@@ -12338,10 +12338,11 @@ async function finalizeWithSkill(credentials, cameras) {
       say('다 쓴 글을 한 번 검사해서 고치고 있어요');
       try {
         const user = `${request}\n\nDRAFT PROMPT TO CHECK:\n${draft.parts.map((part, i) => chatSkillBlock(Object.assign({}, part, { n: i + 1 }))).join('\n\n')}`;
-        const had = new Set(draft.warn.map(problem => problem.ko));
+        const kindOf = problem => problem.ko.replace(/[\d,]+(?=자)/g, '').replace(/(?:图|视频|音频)\s?\d+(?:\s*[·,、]\s*)?/g, '');   // 글자 수 · 재료 번호만 달라진 것은 같은 문제다 (줄어든 글을 버리지 않게)
+        const had = new Set(draft.warn.map(kindOf));
         const want = { whole: true, count: draft.parts.length, lengths: draft.warn.some(problem => /고르신 길이/.test(problem.ko)) ? null : draft.parts.map(part => part.seconds) };
         const next = await chatSkillAsk(credentials, `${guide}\n\n${additions}\n\n${writer.check}`, user, parts => chatSkillProblems(parts, ctx, want), say, stop.signal);
-        if (next.warn.some(problem => !had.has(problem.ko))) warns.push({ n: 0, text: '검사하면서 고친 글이 코드 점검에 새로 걸려 처음 쓴 글을 그대로 뒀어요' });
+        if (next.warn.some(problem => !had.has(kindOf(problem)))) warns.push({ n: 0, text: '검사하면서 고친 글이 코드 점검에 새로 걸려 처음 쓴 글을 그대로 뒀어요' });
         else { draft = next; checked = true; }
       } catch (error) {
         if (error && error.code === 'aborted') throw error;
