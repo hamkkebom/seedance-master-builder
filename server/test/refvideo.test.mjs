@@ -1,7 +1,7 @@
 // 참고 영상 (Happy Wan @视频N) — POST /generate 의 refVideos: ['data:video/mp4;base64,…'] → 임시 파일 → --video-references.
 // 기대 값은 Happy Wan 공식 API 문서(reference_video)와 이번 기능의 약속에서 옮겨 적었다 (서버 코드에서 가져오지 않는다):
 //   · 네 모델이 모두 받는다 (Higgsfield 모델 표, 2026-12-22). Happy Wan · MAGI-2 는 첫 장면 · 끝 장면 사진과 함께 쓸 수 없다 (first_frame/last_frame 与 reference_* 互斥)
-//   · Happy Wan: 한 개 2~45초, 앞 편 영상까지 모두 합쳐 45초 이하, 10개까지 · MAGI-2: 한 개 2~30초 · 모두 30초 · 5개 · Seedance: 10개 (길이 한도 없음). 파일은 MP4 · MOV, 한 개 200MB
+//   · Happy Wan: 한 개 2~45초, 앞 편 영상까지 모두 합쳐 45초 이하, 10개까지 · MAGI-2: 한 개 2~30초 · 모두 30초 · 5개 · Seedance: 한 개 2~30초 · 모두 30초 · 10개 (만든 곳의 사용 설명 seedance-2-5-and-2-6). 파일은 MP4 · MOV, 한 개 200MB
 //   · 앞 편 영상이 붙으면 그것이 @视频1 — --video-references 에서 앞 편이 먼저, 참고 영상은 그 뒤
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
@@ -149,10 +149,10 @@ describe('참고 영상 (POST /generate 의 refVideos · /cost?videos)', { concu
     await waitForNoFolders('거절');
   });
 
-  it('Seedance · MAGI-2 도 받는다: 길이 한도 없는 Seedance · 30초까지인 MAGI-2 · 앞 편도 한도에 든다', { timeout: 60000 }, async (t) => {
+  it('Seedance · MAGI-2 도 받는다: 모두 30초까지인 Seedance · MAGI-2 · 앞 편도 한도에 든다', { timeout: 60000 }, async (t) => {
     const server = await startServer(ROOMY);
     t.after(() => server.close());
-    const long = [mp4(1), mp4(50)];   // 공식 표에 Seedance 의 길이 한도가 없다 — 지어내지 않는다
+    const long = [mp4(2), mp4(28)];   // 꼭 30초
     let prompt = uniquePrompt('Seedance');
     await expectArgs(server, { ...videoBody(prompt), refVideos: long.map((v) => v.url) }, videoArgv(prompt, { extra: ['--mode=omni_reference', ...long.map((v) => `--video-references=${v.token}`)] }), 'Seedance');
     const edge = [mp4(2), mp4(28)];
@@ -166,6 +166,10 @@ describe('참고 영상 (POST /generate 의 refVideos · /cost?videos)', { concu
       ['MAGI-2 31초', { model: 'magi_2', refVideos: [mp4(31).url] }, '참고 영상은 한 개 2~30초여야 합니다 (MAGI-2).'],
       ['MAGI-2 앞 편 15 + 16초', { model: 'magi_2', prev, refVideos: [mp4(16).url] }, 'MAGI-2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.'],
       ['MAGI-2 앞 편 + 5개', { model: 'magi_2', prev, refVideos: Array.from({ length: 5 }, () => mp4(2).url) }, TEXT.count(4)],
+      ['Seedance 1초', { refVideos: [mp4(1).url] }, '참고 영상은 한 개 2~30초여야 합니다 (Seedance 2.5).'],
+      ['Seedance 31초', { refVideos: [mp4(31).url] }, '참고 영상은 한 개 2~30초여야 합니다 (Seedance 2.5).'],
+      ['Seedance 16 + 15초', { refVideos: [mp4(16).url, mp4(15).url] }, 'Seedance 2.5는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.'],
+      ['Seedance 앞 편 15 + 16초', { prev, refVideos: [mp4(16).url] }, 'Seedance 2.5는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.'],
       ['Seedance 앞 편 + 10개', { prev, refVideos: Array.from({ length: 10 }, () => mp4(2).url) }, TEXT.count(9)],
     ]) expectInput(await post(server, { ...videoBody(uniquePrompt(name)), ...more }), 400, text, name);
     assert.equal(createsOf(server).length, 0);

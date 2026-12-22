@@ -58,9 +58,9 @@ const RESOLUTIONS = ['480p', '720p', '1080p'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_IMAGES = 50;                     // 참조 사진 (Happy Wan 공식 한도)
 // 모델마다 받는 참조의 공식 한도 — 팀 영상 서버의 REF_LIMITS(routes-video.mjs)와 같은 값 · 같은 문장 (도우미는 참고 소리를 받지 않는다 — 초안에 붙은 소리만 그대로 다시 넘긴다)
-//   images = 참조 사진 수 · videos.max = 참고 영상 수 · range = 한 개의 [최소, 최대] 초 · total = 모두 합친 초 · Infinity = 공식 표에 그 한도가 없다 (Seedance)
+//   images = 참조 사진 수 · videos.max = 참고 영상 수 · range = 한 개의 [최소, 최대] 초 · total = 모두 합친 초
 const REF_LIMITS = {
-  [MODEL]: { images: 30, videos: { max: 10, range: [0, Infinity], total: Infinity } },
+  [MODEL]: { images: 30, videos: { max: 10, range: [2, 30], total: 30, lengthText: '참고 영상은 한 개 2~30초여야 합니다 (Seedance 2.5).', totalText: 'Seedance 2.5는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.' } },
   magi_2: { images: 10, videos: { max: 5, range: [2, 30], total: 30, lengthText: '참고 영상은 한 개 2~30초여야 합니다 (MAGI-2).', totalText: 'MAGI-2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.' } },
   happy_wan: { images: MAX_IMAGES, videos: { max: 10, range: [2, 45], total: 45, lengthText: '참고 영상은 한 개 2~45초여야 합니다.', totalText: '참고 영상은 모두 합쳐 45초까지예요.' } },
   [MUSE]: { images: 20, videos: { max: 5, range: [4, 30], total: 30, lengthText: '참고 영상은 한 개 4초 이상이어야 합니다 (Muse Video 2).', totalText: 'Muse Video 2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.' } },

@@ -47,12 +47,17 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export const MAX_IMAGES = 50;
 // 모델마다 받는 참조의 공식 한도 — 한 줄이 한 모델 (Higgsfield 모델 표, 2026-12-22 확인. 도우미의 REF_LIMITS · 메이커의 REF_LIMITS 와 같이 바꾼다)
 //   images = 참조 사진 수 · max = 개수 (영상은 앞 편 영상까지, 소리는 노래 조각까지) · range = 한 개의 [최소, 최대] 초 · total = 모두 합친 초
-//   Infinity = 공식 표에 그 한도가 없다. Seedance 2.5 는 길이 한도가 적혀 있지 않다 (공식 문서 2607688 · 2607689 도 개수만) — 지어내지 않는다
+//   Infinity = 공식 표에 그 한도가 없다 — 지어내지 않는다
+//   Seedance 2.5 의 길이 한도는 Higgsfield 표에 없고 만든 곳의 사용 설명에 있다 (docs.volcengine.com/docs/ark/seedance-2-5-and-2-6, 2026-12-22 확인): 한 개 2~30초 · 종류마다 모두 30초
 //   Muse 참고 소리는 개수 한도만 있다 (dev.meta.ai/docs/muse-video)
 //   Happy Wan 의 소리 「모두 합쳐 45초」도 공식 한도다 — 제작사 안내 skills/happywan-pe/SKILL.en.md 「Audio | Up to 10 clips, 2–45 seconds each and 45 seconds total」
 const NO_LIMIT = Object.freeze({ range: Object.freeze([0, Infinity]), total: Infinity });
 export const REF_LIMITS = Object.freeze({
-  seedance_2_5: { images: 30, videos: { max: 10, ...NO_LIMIT }, audios: { max: 10, ...NO_LIMIT } },
+  seedance_2_5: {
+    images: 30,
+    videos: { max: 10, range: [2, 30], total: 30, lengthText: INPUT.ref_video_length_seedance, totalText: INPUT.ref_video_total_seedance },
+    audios: { max: 10, range: [2, 30], total: 30, lengthText: INPUT.ref_audio_length_seedance, totalText: INPUT.ref_audio_total_seedance },
+  },
   magi_2: {
     images: 10,
     videos: { max: 5, range: [2, 30], total: 30, lengthText: INPUT.ref_video_length_magi, totalText: INPUT.ref_video_total_magi },

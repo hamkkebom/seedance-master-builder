@@ -7792,10 +7792,13 @@ try {
       links: [],
       checked: '',
       rules: [
-        '지금 메이커 형식 그대로 써요 — 【任务类型】【生成目标】… 칸과 镜头 1(0-5秒) 컷 줄',
+        '「글로 시작」은 이야기를 단계(阶段一 · 阶段二 …)로 써요 — 단계마다 큰 변화 하나와 끝났을 때 보이는 모습, 초는 안 써요',
+        '다른 탭은 메이커 형식 그대로 — 【任务类型】【生成目标】… 칸과 镜头 1(0-5秒) 컷 줄',
         '대사는 { } 로 감싸고, 대사마다 언어·억양을 붙여요',
         '효과음은 < >, 하지 말 것은 【负向控制】 칸에',
         '참조 그림은 图1·图2 … 올린 순서대로 불러요',
+        '참고 영상 · 참고 소리는 10개씩, 한 개 2~30초 · 종류마다 모두 30초까지 (앞 편 영상과 노래도 함께 세요)',
+        '글은 500자 안이 공식 권장이에요 (넘어도 만들 수 있어요)',
         '한 번에 30초까지 (더 길면 편으로)'
       ]
     },
@@ -11839,17 +11842,25 @@ async function chatLoadSkill() {
 /* 「💬 글로 시작」 마무리는 영상 도구마다 따로 쓴다 (2026-12-22 사용자 결정: 어느 도구든 카드 없이 — 대화 전체 + 그 도구의 공식 쓰는 법).
    Happy Wan = 공식 프롬프트 스킬(SKILL.en.md) + 일곱 역할 다듬기. 그 밖의 도구 = 그 도구의 공식 쓰는 법(TOOL_RULES 조각 + 아래 frame) 으로 한 번 쓰고 코드로 본다.
    도구끼리 독립: 한 도구의 쓰기 조각이 없거나 고장 나면 그 도구만 한국어로 알리고 멈춘다 (다른 도구 형식으로 몰래 대신 쓰지 않는다).
-   lang: 글의 언어 (en · zh) · refs: 참조 표기 · chars: 공식 글자 한도 (모르면 없음) · min: 한 번에 만드는 최소 초
+   lang: 글의 언어 (en · zh) · refs: 참조 표기 · chars: 공식 글자 한도 (모르면 없음) · advise: 공식 권장 글자 수 (막지 않는다) · min: 한 번에 만드는 최소 초
    images: 참조 사진 한도 (서버 REF_LIMITS) — 참고 영상 · 참고 소리는 네 도구 모두 받는다 (2026-12-22)
    ratios: 받는 화면 비율 (서버 RATIOS — 네 도구가 같다) */
 const CHAT_REF_EN = { Image: n => `@Image${n}`, Video: n => `@Video${n}`, Audio: n => `@Audio${n}`, re: /@(Image|Video|Audio)\s?(\d+)/g };
 const CHAT_REF_ZH = { Image: n => `图${n}`, Video: n => `视频${n}`, Audio: n => `音频${n}`, re: /(图|视频|音频)\s?(?!(?:9\s?[:：]\s?16|16\s?[:：]\s?9|1\s?[:：]\s?1|4\s?[:：]\s?3|3\s?[:：]\s?4|21\s?[:：]\s?9)(?![\d.名个位只人岁至到~\-–秒分帧张条段]))(\d+)(?!\d|\s*(?:秒|分钟|分\s?\d+\s?秒|帧|[pP]\b))/g, kind: { 图: 'Image', 视频: 'Video', 音频: 'Audio' } };   // LLM_RULES.md §3-1 (Seedance 2.5 공식 2607688 · 2607689)
-const CHAT_ZH_FRAME = name => [
+/* Seedance 2.5 에만 더하는 쓰는 법 (2026-12-22 사용자 결정 「지금 고치기」) — 단계: 공식 2.5 프롬프트 가이드 페이슈 판 (bytedance.larkoffice.com/docx/OsiUdR1OxoDqvnxsK8LczYx7nPd, 2026-09-21).
+   글자 수: 공식 API 문서의 권장값 (docs.byteplus.com/en/docs/modelark/create-video-generation-task-api) — 막는 한도가 아니라서 다시 쓰게 하지 않고 넘으면 알리기만 한다 (CHAT_WRITERS 의 advise) */
+const CHAT_SEEDANCE_CHARS = 500;
+const CHAT_SEEDANCE_EXTRA = [
+  '- For an ordinary story, write the action as a few stages in order (阶段一：…, 阶段二：…): one main change per stage, and close each stage with what is visible when it is done (结束时：…). Stages are steps of the story, not shots: no seconds and no shot numbers. A single simple action needs no stages.',
+  `- Length: the official recommendation is at most ${CHAT_SEEDANCE_CHARS} Chinese characters per prompt. It is advice, not a limit: cut repeated description first, and never drop a spoken line or an event of the story to reach it.`
+];
+const CHAT_ZH_FRAME = (name, extra = []) => [
   `Write one ready-to-use ${name} video prompt in Simplified Chinese natural sentences, following the official Seedance 2.5 writing rules (volcengine docs 2607688 · 2607689 · 2222480 as kept in the maker's LLM_RULES.md §0 · §2 · §3 · §11; MAGI-2 uses the same rules — §15):`,
   '- Order: subject + action/event + setting + visual style + camera + sound (2607688). Open with one sentence that says what the video is.',
   '- Sound marks: music in （）, sound effects in <>, dialogue in {}; a line not in Chinese names its language first, e.g. 台词语言：韩语，自然的首尔口音，他说：{안녕하세요}. Korean appears only inside {} dialogue; every other word is Chinese.',
   '- Show emotion with the body and face (呼吸变急促，目光闪躲), not with adjectives.',
   '- Reference assets are called by number in upload order, one count per type: 图1, 视频1, 音频1 — bind each to what it defines in words (图1：定义主角的外貌与服装).',
+  ...extra,
   '- Parameters (aspect ratio, length, resolution) are not written in the prompt; they go in the Settings line.',
   '- Keep negatives few and short, one line near the end (不要字幕); finish on a positive line about the scene, sound or mood.'
 ].join('\n');
@@ -11863,7 +11874,7 @@ const CHAT_WRITERS = Object.freeze({
     /* 옛 카드 길은 아래 줄을 코드가 붙였다 — 이 길에서는 아무것도 붙이지 않으니 쓰는 AI 가 직접 쓴다 (Meta 1장 Sound · 2장 Long clips · 4장 Copying audio) */
     own: 'On this path the maker adds no lines to your prompt, so where the notes below say "the maker adds/puts" a line, write that line yourself when it applies: "No speech" only when the user wants nobody to speak; "No music" only when the user wants no music; "One continuous shot, no cuts." for a single take of 20 seconds or more; and when an attached song (@Audio1) is the film\'s own sound, a last line "Copy the audio from @Audio1 exactly without any changes."' }),
   /* Seedance 2.5 · MAGI-2: 중국어 그대로 (2026-12-15 사용자 결정 — MAGI-2 도 영어로 바꾸지 않는다) */
-  seedance_2_5: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, min: DURATION_MIN, rules: 'seedance_2_5', frame: CHAT_ZH_FRAME('Seedance 2.5'), images: 30, ratios: CHAT_SKILL_RATIOS,
+  seedance_2_5: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, min: DURATION_MIN, rules: 'seedance_2_5', frame: CHAT_ZH_FRAME('Seedance 2.5', CHAT_SEEDANCE_EXTRA), advise: CHAT_SEEDANCE_CHARS, images: 30, ratios: CHAT_SKILL_RATIOS,
     say: '- Every spoken line stays in its original language, letter for letter as the user gave it, inside {}.' }),
   magi_2: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, min: DURATION_MIN, rules: 'magi_2', frame: CHAT_ZH_FRAME('MAGI-2'), images: 10, ratios: CHAT_SKILL_RATIOS,
     say: '- Every spoken line stays in its original language, letter for letter as the user gave it, inside {}.' })
@@ -12328,6 +12339,10 @@ async function finalizeWithSkill(credentials, cameras) {
     if (placed.size) lines.push(`· 🎥 고르신 카메라 구도 ${placed.size}개에 맞춰 썼어요 — 만들 때 그 클립을 참고 영상으로 붙여요. 아래 「🎥 카메라 구도」에서 바꾸거나 뺄 수 있어요.`);
     if (!cameras && window.SeedanceCameraPresets) lines.push('· 파일로 연 페이지라 카메라 구도는 추천하지 않았어요 — 메이커를 웹 주소로 열면 추천해요.');
     if (chatSong) lines.push(`· 🎵 붙인 노래 「${chatSong.title}」는 영상을 만들 때 ${chatParts.length > 1 ? '편마다 그 구간을' : '영상 길이만큼'} 붙여 보내요.`);
+    if (writer.advise) chatParts.forEach(part => {   // 공식 권장 글자 수 — 막거나 다시 쓰지 않고 알리기만 한다
+      const size = window.SeedanceCameraTag.strip(part.prompt).replace(/\s/g, '').length;
+      if (size > writer.advise) lines.push(`ℹ ${chatParts.length > 1 ? `${part.n}편: ` : ''}글이 ${size.toLocaleString('ko-KR')}자예요 — ${tool.name} 공식 권장은 ${writer.advise}자 안이에요 (대사 · 문장부호까지 센 수). 그대로 만들 수 있고, 줄이고 싶으면 뺄 것을 말씀해 주세요.`);
+    });
     chatParts.filter(part => part.fit).forEach(part => lines.push(`${chatParts.length > 1 ? `${part.n}편: ` : ''}${part.fit}`));
     const all = Array.from(new Set(chatParts.flatMap(part => part.warn)));
     if (all.length) { lines.push('⚠ 확인해 주세요 — 코드 점검에 걸린 곳이에요 (한 번 다시 써도 남았어요):'); all.forEach(w => lines.push(`  ⚠ ${w}`)); }
@@ -20554,14 +20569,14 @@ window.SeedanceMedia = { ACCEPT, kindOf, unavailable, analyze, attach, upload, c
 <script>
 /* 팀 영상 서버 routes-video.mjs 의 REF_LIMITS · PC 도우미 hf-helper.mjs 의 REF_LIMITS 와 같은 값 (Higgsfield 모델 표, 2026-12-22 확인). 바꿀 때 셋을 같이 바꾼다.
    count: 개수 (영상은 앞 편 이음 영상까지, 소리는 노래 조각까지) · min · max: 한 개의 초 · total: 모두 합친 초 · Infinity(또는 min 0) = 공식 표에 그 한도가 없다
-   Seedance 2.5 는 개수만 적혀 있다 (공식 문서 2607688 · 2607689 도 개수만). Muse 참고 소리도 개수만 (dev.meta.ai/docs/muse-video)
+   Seedance 2.5 의 「한 개 2~30초 · 종류마다 모두 30초」는 만든 곳의 사용 설명 (docs.volcengine.com/docs/ark/seedance-2-5-and-2-6, 2026-12-22 확인). Muse 참고 소리는 개수만 (dev.meta.ai/docs/muse-video)
    Happy Wan 소리의 「모두 합쳐 45초」도 공식 — skills/happywan-pe/SKILL.en.md 「Audio | Up to 10 clips, 2–45 seconds each and 45 seconds total」 */
 window.SeedanceRefLimits = (() => {
   const row = (name, is, video, audio) => Object.freeze({ video: Object.freeze({ name, is, ...video }), audio: Object.freeze({ name, is, ...audio }) });
   const open = { min: 0, max: Infinity, total: Infinity };
   return Object.freeze({
     happy_wan: row('Happy Wan', 'Happy Wan은', { count: 10, min: 2, max: 45, total: 45 }, { count: 10, min: 2, max: 45, total: 45 }),
-    seedance_2_5: row('Seedance 2.5', 'Seedance 2.5는', { count: 10, ...open }, { count: 10, ...open }),
+    seedance_2_5: row('Seedance 2.5', 'Seedance 2.5는', { count: 10, min: 2, max: 30, total: 30 }, { count: 10, min: 2, max: 30, total: 30 }),
     magi_2: row('MAGI-2', 'MAGI-2는', { count: 5, min: 2, max: 30, total: 30 }, { count: 5, min: 2, max: 30, total: 30 }),
     muse_video_2_0: row('Muse Video 2', 'Muse Video 2는', { count: 5, min: 4, max: 30, total: 30 }, { count: 5, ...open })
   });
@@ -21904,9 +21919,11 @@ function createStore(key, boxId, shown, modelOf) {
     const song = Number(songSeconds) || 0, L = limit(model);
     if (items.length + (song ? 1 : 0) > L.count) return song ? `참고 소리가 노래까지 ${items.length + 1}개예요 — ${L.is} ${L.count}개까지예요.` : `참고 소리가 ${items.length}개예요 — ${L.is} ${L.count}개까지예요.`;
     const bad = items.find(a => !(lenOf(a) > 0) || lenOf(a) < L.min || lenOf(a) > L.max + 0.05 || a.from < 0 || a.to > a.seconds + 0.1);
+    if (bad && bad.seconds < L.min) return `참고 소리 「${bad.name}」는 ${fmt(bad.seconds)}초예요 — ${L.is} 한 개 ${L.min}초 이상이어야 해요. 빼거나 더 긴 소리로 바꿔 주세요.`;
     if (bad) return `참고 소리 「${bad.name}」의 구간을 확인해 주세요 — ${Number.isFinite(L.max) ? `${L.min}~${L.max}초, ` : ''}파일 길이(${fmt(bad.seconds)}초) 안이어야 해요.`;
     const heavy = items.find(a => a.rate && lenOf(a) * a.rate + 44 > MAX_BYTES);
     if (heavy) return `참고 소리 「${heavy.name}」의 구간이 15MB를 넘어요 — ${fmt(Math.floor((MAX_BYTES - 44) / heavy.rate))}초 안으로 줄여 주세요.`;
+    if (song && song + L.min > L.total + 0.05) return `노래가 ${fmt(song)}초라 참고 소리를 더 넣을 자리가 없어요 — ${L.is} 노래까지 합쳐서 ${L.total}초까지예요. 참고 소리를 빼거나 영상을 짧게 해 주세요.`;
     if (song + total() > L.total + 0.05) return `참고 소리가 ${song ? `노래 ${fmt(song)}초까지 ` : ''}모두 ${fmt(song + total())}초예요 — ${L.is} 합쳐서 ${L.total}초까지예요. 구간을 줄여 주세요.`;
     return '';
   }
