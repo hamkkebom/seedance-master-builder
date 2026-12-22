@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { openMaker, collectErrors, writeVariant, blockNetwork, passGate, chooseShots } from './helpers.js';
+import { openMaker, collectErrors, writeVariant, blockNetwork, passGate, chooseShots, chooseCardChat } from './helpers.js';
+/* 노래 영상과 같은 기획 카드 길을 시험한다 (「글로 시작」은 2026-12-19 부터 카드 없이 스킬로 — chat-skill.spec.js) */
+test.beforeEach(({ page }) => chooseCardChat(page));
 
 test.beforeEach(({ page }) => chooseShots(page));   // 기획 대조는 샷마다 쓰는 글의 일이다
 

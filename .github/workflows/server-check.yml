@@ -41,6 +41,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          # 이 일에 쓰는 폴더만 받는다 (저장소의 camera-presets/ 클립 121 MB 를 받지 않게). 맨 위의 파일들은 늘 받는다 (cone 방식)
+          # server/test 가 읽는 곳: tools/hf-helper.mjs (oracle 시험) · maker-tests/fixtures (edit 시험)
+          sparse-checkout: |
+            server
+            supabase
+            tools
+            maker-tests/fixtures
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -125,6 +132,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout: server   # 이미지는 ./server 만으로 빌드한다
       - uses: actions/setup-node@v4
         with:
           node-version: 24

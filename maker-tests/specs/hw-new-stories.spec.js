@@ -2,7 +2,9 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openMaker, chooseChineseHappyWan } from './helpers.js';
+import { openMaker, chooseChineseHappyWan, chooseCardChat } from './helpers.js';
+/* 노래 영상과 같은 기획 카드 길을 시험한다 (「글로 시작」은 2026-12-19 부터 카드 없이 스킬로 — chat-skill.spec.js) */
+test.beforeEach(({ page }) => chooseCardChat(page));
 
 /* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
 test.beforeEach(({ page }) => chooseChineseHappyWan(page));
@@ -64,6 +66,7 @@ async function runStory(page, name, { composers, patch } = {}) {
 
 /* N1 — 영어+한국어 손자 / 경상도 할머니, 한국어 자막, 60초 두 편 */
 test('새 이야기 N1: 영어·한국어가 섞인 대사를 lang 을 바꾸지 않고 받고, 줄마다 그 줄의 언어 · 한국어 자막은 번역 자막 · 1편엔 음악 없음 · 끝 장면 겹침 없음', async ({ page }) => {
+  await chooseCardChat(page, { song: false });   // 음악 줄이 없어야 하는 시험 — 노래 없이 카드 길로 저장된 대화
   const r = await runStory(page, 'N1', { composers: ['N1_part1_composer.json', 'N1_part2_composer.json'] });
   const [p1, p2] = r.parts;
   /* B: 검증이 영어 줄 때문에 lang 을 영어로 바꾸게 하지 않는다 (첫 답 그대로 통과) // 원문 p5:1998 */
@@ -170,6 +173,7 @@ test('5회차 1: 「不对口型·不唱歌」 부정은 입 맞추기가 아니
 });
 
 test('5회차 2·3·4·5: N1 편마다 概要 은 그 편 사건만 · 영어 줄의 한국어 자막 글을 컷에 " " 로 · 2편 저장 글에 @视频1 · 음악 없는 편엔 음악 주차 없음', async ({ page }) => {
+  await chooseCardChat(page, { song: false });   // 음악 줄이 없어야 하는 시험 — 노래 없이 카드 길로 저장된 대화
   const r = await runStory(page, 'N1', { composers: ['N1_part1_composer.json', 'N1_part2_composer.json'] });
   await page.waitForFunction(() => !(window.SeedanceVideoPlan() || { parts: [] }).parts.some(p => p.prompt.includes('<台词字幕译文>')), null, { timeout: 15000 });
   const [p1, p2] = await page.evaluate(() => window.SeedanceVideoPlan().parts.map(p => p.prompt));
@@ -229,6 +233,7 @@ test('5회차 3: 번역 자막 글이 아직 없으면 자리표시자로 두고
 });
 
 test('5회차 5: 「不要BGM」이 있으면 「不加音乐」을 겹쳐 쓰지 않는다 (N2) · 「画面主体是…」 조각 없음 (N5)', async ({ page }) => {
+  await chooseCardChat(page, { song: false });   // 음악 줄이 없어야 하는 시험 — 노래 없이 카드 길로 저장된 대화
   const r = await runStory(page, 'N2');
   const control = lineOf(r.text, '全局控制：');
   expect(control).toContain('不要BGM，保留环境音和动作音');

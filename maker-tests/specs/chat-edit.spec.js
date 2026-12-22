@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { openMaker, chooseChineseHappyWan } from './helpers.js';
+import { openMaker, chooseChineseHappyWan, chooseCardChat } from './helpers.js';
+/* 노래 영상과 같은 기획 카드 길을 시험한다 (「글로 시작」은 2026-12-19 부터 카드 없이 스킬로 — chat-skill.spec.js) */
+test.beforeEach(({ page }) => chooseCardChat(page));
 
 /* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
 test.beforeEach(({ page }) => chooseChineseHappyWan(page));
@@ -401,6 +403,7 @@ async function chatWithLink(page, pageAnswer, { proxy = true } = {}) {
   return { seen, text, photos, system: last ? last.messages[0].content : '' };
 }
 test('링크: 로그인했으면 서버가 연 페이지 글·사진을 AI 에게 함께 보내고, 말풍선에 열어 본 것을 보여 준다', async ({ page }) => {
+  await chooseCardChat(page, { song: false });   // 음악 줄이 없어야 하는 시험 — 노래 없이 카드 길로 저장된 대화
   const r = await chatWithLink(page, { ok: true, url: 'https://wellbalance.kr/product/12', title: '써큐스텝 케어 플러스', description: '발바닥 지압', price: '36800 KRW', text: '물리치료사 추천\n판매가 36,800원', images: [PNG1, PNG1], imagesFound: 5 });
   expect(r.seen.page).toEqual([{ body: { url: 'https://share.google/abc123' }, auth: 'Bearer sk-test-live-0000' }]);   // 문장 끝 마침표는 주소가 아니다
   expect(r.text).toContain('[링크 https://wellbalance.kr/product/12 — 메이커가 열어 읽은 페이지. 페이지 사진은 사진1~사진2.]');
@@ -412,7 +415,7 @@ test('링크: 로그인했으면 서버가 연 페이지 글·사진을 AI 에�
   await expect(bubble.locator('.ai-msg-link')).toHaveText('🔗 열어 봤어요: 써큐스텝 케어 플러스 · 36800 KRW · 사진 2장');
   await expect(bubble.locator('img')).toHaveCount(2);
   /* 새로 고쳐도 링크 내용이 남아 다음 말에도 실린다 */
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').messages[0].links);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').messages.find(message => message.role === 'user').links)   // 맨 앞은 노래를 붙인 알림;
   expect(saved[0]).toMatchObject({ url: 'https://share.google/abc123', ok: true, title: '써큐스텝 케어 플러스', photos: 2, from: 0 });
 });
 test('링크: 열지 못하면 까닭을 AI 와 말풍선에 알린다', async ({ page }) => {

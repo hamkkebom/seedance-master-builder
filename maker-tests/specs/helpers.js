@@ -43,8 +43,31 @@ export async function chooseShots(page) {
   await page.addInitScript(() => { try { if (localStorage.getItem('seedance.storyMode') === null) localStorage.setItem('seedance.storyMode', 'shots'); } catch (error) { /* 저장소 없음 */ } });
 }
 
-export async function openMaker(page, { story = false } = {}) {
+/* 공식 Happy Wan 프롬프트 스킬 (「💬 글로 시작」 마무리가 같은 곳에서 읽는다). 메이커는 file:// 로 열려 fetch 가 막히므로 시험은 진짜 파일을 넘겨 준다 */
+export const SKILL_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills', 'happywan-pe', 'SKILL.en.md');
+export async function routeSkill(page, { missing = false } = {}) {
+  await page.route('**/skills/happywan-pe/SKILL.en.md', route => (missing
+    ? route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' })
+    : route.fulfill({ status: 200, contentType: 'text/markdown; charset=utf-8', body: readFileSync(SKILL_FILE, 'utf8') })));
+}
+
+/* 「💬 글로 시작」은 2026-12-19 부터 카드 없이 공식 프롬프트 스킬로 쓴다. 노래 영상(음악 탭 · 노래를 붙이고 시작한 대화)은 아직 기획 카드 길(구성 AI · 기획 대조)을 쓰므로,
+   그 길을 시험하던 예전 시험은 실제 사용처럼 첫 메시지 전에 노래(영상 창의 「＋ 노래 파일」과 같은 알림)를 붙이고 돈다.
+   song: false — 노래 없이 카드 길을 보는 시험(음악 줄이 없어야 하는 것)은 카드 길로 저장된 대화(cardMode: true)를 이어 연다. 페이지를 열기 전에 부른다 */
+export async function chooseCardChat(page, { song = true } = {}) {
+  await page.addInitScript(withSong => {
+    try {
+      if (!withSong) window.__cardChatNoSong = true;   // 같은 시험 파일의 beforeEach(노래 붙이기)보다 이 시험의 「노래 없이」가 이긴다
+      if (JSON.parse(localStorage.getItem('seedanceChatSession') || 'null')) return;   // 새로고침 뒤에는 저장한 대화 그대로
+      if (!withSong) { localStorage.setItem('seedanceChatSession', JSON.stringify({ v: 1, at: Date.now(), cardMode: true, messages: [{ role: 'note', text: '(카드 길로 이어 연 대화)' }] })); return; }
+      window.addEventListener('load', () => setTimeout(() => { if (!window.__cardChatNoSong) window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'video', title: '시험 노래', seconds: 0 } })); }, 0));
+    } catch (error) { /* 시험 준비 */ }
+  }, song);
+}
+
+export async function openMaker(page, { story = false, skill = true } = {}) {
   if (!story) await chooseShots(page);
+  if (skill) await routeSkill(page);
   await blockNetwork(page);
   await page.goto(MAKER_URL);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);

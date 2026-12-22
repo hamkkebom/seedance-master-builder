@@ -11,3 +11,7 @@ tools/seedance-helper-setup.cmd -text
 server/scripts/make-server-login.ps1 -text
 server/scripts/make-server-login.cmd -text
 server/Dockerfile text eol=lf
+
+# 카메라 프리셋 클립 · 그림은 바이트 그대로 (camera-presets/README.md)
+camera-presets/**/*.mp4 binary
+camera-presets/**/*.jpg binary

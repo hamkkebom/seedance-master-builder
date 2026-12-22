@@ -2,7 +2,9 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openMaker, chooseChineseHappyWan } from './helpers.js';
+import { openMaker, chooseChineseHappyWan, chooseCardChat } from './helpers.js';
+/* 노래 영상과 같은 기획 카드 길을 시험한다 (「글로 시작」은 2026-12-19 부터 카드 없이 스킬로 — chat-skill.spec.js) */
+test.beforeEach(({ page }) => chooseCardChat(page));
 
 /* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
 test.beforeEach(({ page }) => chooseChineseHappyWan(page));
@@ -67,6 +69,7 @@ async function runChat(page, name, { song, dir = FIX, patch } = {}) {
 
 /* 2회차 1·2·5·6·7·8·11 — 원문 p5:1853 台词前写明说话人与语气 · p5:2138 内心独白 · p1:141 镜头时长 · p5:1930 声音公式 */
 test('대화 경로 S4(25초 카드): 말하는 방식·속마음·컷 길이가 기획 → 구성 → 카드 강제 → 프롬프트까지 간다', async ({ page }) => {
+  await chooseCardChat(page, { song: false });   // 음악 줄이 없어야 하는 시험 — 노래 없이 카드 길로 저장된 대화
   const r = await runChat(page, 'S4');
   /* 1: 카드 강제 뒤에도 delivery·inner 가 메이커 타임라인과 글에 남는다 */
   expect(r.rows.some(row => row.inner)).toBe(true);
@@ -138,6 +141,7 @@ const S1_PLAN_FIELDS = c => Object.assign(c.content, {
 
 /* 3회차 1·2·5·6·8 — 원문 p1:72 整体调性 · p1:83 全局控制 · p1:147 配乐…进入或退出的时间 · p5:1867 · p1:82 美学 · p6:2461 · p4:1634 · p1:80 */
 test('3회차 S1: 기획의 톤·음악·소리 주차·전체 연기·미학이 글에 가고, 두루뭉술한 화질 말·表演 항목·겹친 날씨·「一边…一边开口」 겹침이 없다', async ({ page }) => {
+  await chooseCardChat(page, { song: false });   // 음악 줄이 없어야 하는 시험 — 노래 없이 카드 길로 저장된 대화
   const r = await runChat(page, 'S1', { dir: FIX3, patch: S1_PLAN_FIELDS });
   expect(lineOf(r.text, '概要：')).toContain('整体调性从尴尬到温柔的怀念');
   expect(lineOf(r.text, '概要：')).not.toContain('心动');

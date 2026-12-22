@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { MAKER_URL, blockNetwork, openMaker, passGate, chooseChineseHappyWan } from './helpers.js';
+import { MAKER_URL, blockNetwork, openMaker, passGate, chooseChineseHappyWan, chooseCardChat } from './helpers.js';
 
 /* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
 test.beforeEach(({ page }) => chooseChineseHappyWan(page));
@@ -17,6 +17,7 @@ const PLAN = {
 
 /* 대화 요청(기획 도우미)과 마무리 요청(장면을 중국어로 쓰는 AI)을 나눠 센다 */
 async function openChat(page) {
+  await chooseCardChat(page);   // 노래 영상과 같은 기획 카드 길 (「글로 시작」은 2026-12-19 부터 카드 없이 스킬로 — chat-skill.spec.js)
   await openMaker(page);
   const seen = { chat: 0, finals: 0 };
   await page.route('https://api.deepseek.com/**', route => {

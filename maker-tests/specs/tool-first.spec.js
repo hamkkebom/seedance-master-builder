@@ -789,10 +789,11 @@ test('기획 규칙: 도구를 바꾸면 다음 요청의 시스템 프롬프트
   await pickTool(page, 'happy_wan');
   await say('40초로 해 줘');
   const sys = sent.map(body => body.messages[0].content);
-  expect(sys[0]).toContain('[영상 도구: Seedance 2.5]');
-  expect(sys[1]).toContain('[영상 도구: Happy Wan]');
-  expect(sent[0].messages.at(-1).content).toContain('영상 도구: Seedance 2.5 (한 번에 30초까지)');
-  expect(sent[1].messages.at(-1).content).toContain('영상 도구: Happy Wan (한 번에 45초까지)');
+  /* 「글로 시작」 대화 규칙(2026-12-19)은 도구의 이름과 한 번 길이만 말한다 */
+  expect(sys[0]).toContain('이번 영상은 Seedance 2.5로 만든다 — 한 번에 4~30초');
+  expect(sys[1]).toContain('이번 영상은 Happy Wan로 만든다 — 한 번에 4~45초');
+  expect(sent[0].messages.at(-1).content).toContain('영상 도구: Seedance 2.5 (한 번에 4~30초)');
+  expect(sent[1].messages.at(-1).content).toContain('영상 도구: Happy Wan (한 번에 4~45초)');
 });
 
 test('기획 규칙: 다른 탭이 쓰는 SeedancePlanningRules 는 도구를 넘기면 그 도구 조각을 준다 (안 넘기면 지금 도구)', async ({ page }) => {

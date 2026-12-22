@@ -65,7 +65,7 @@ test('기한이 지난 로그인 기억은 쓰지 않고, 내 키 로그인은 �
   await expect(page.locator('#keyGate')).toBeVisible();
 });
 
-test('대화하다 새로고침해도 대화·기획 카드·메이커 선택이 그대로 이어지고, 「＋ 새 대화」를 누르면 지워진다', async ({ page }) => {
+test('대화하다 새로고침해도 대화·메이커 선택이 그대로 이어지고, 「＋ 새 대화」를 누르면 지워진다', async ({ page }) => {
   await openMaker(page);
   await page.route('https://api.deepseek.com/**', route => route.fulfill({
     status: 200, contentType: 'application/json',
@@ -81,7 +81,7 @@ test('대화하다 새로고침해도 대화·기획 카드·메이커 선택이
   await expect(page.locator('#aiChatLog')).toContainText('15초 사주 광고');
   await expect(page.locator('#aiChatLog')).toContainText('이렇게 짜 봤어요');
   const after = await page.evaluate(() => ({ prompt: buildPrompt(), duration: [...state.duration] }));
-  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').plan || {}).subject)).toBe('30대 여성');   // 카드는 보이지 않아도 기획은 이어진다
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').plan)).toBeNull();   // 「글로 시작」은 숨은 기획 카드가 없다 (2026-12-19) — 답에 plan 이 와도 담지 않는다
   await expect(page.locator('#aiChatPlan')).toContainText('15초 사주 광고');           // 왼쪽 열 「하신 말」
   expect(after.duration).toEqual(before.duration);
   expect(after.prompt).toBe(before.prompt);
