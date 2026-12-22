@@ -9011,7 +9011,7 @@ try {
     const chain = window.SeedancePartChain;
     if (f.partInfo && f.partInfo.part > 1 && chain && typeof chain.withPrevLine === 'function') {
       out = chain.withPrevLine(out, f.partInfo.part - 1, chain.seconds);
-      notes.push(`형식 메모 — Reference Mapping 의 @Video1 줄은 「영상 만들기」가 ${f.partInfo.part - 1}편 영상의 끝 ${chain.seconds}초를 붙일 때의 줄이에요. 앞 편 영상을 붙이지 않고 보내면 이 줄은 빼고 보내요.`);
+      notes.push(`형식 메모 — Reference Mapping 의 @Video1 줄은 「영상 만들기」가 ${f.partInfo.part - 1}편 영상의 끝 ${chain.seconds}초를 붙일 때의 줄이에요. 앞 편 영상을 붙이지 않고 보내면 이 줄은 빼고 보내요.${muse ? ' 앞 편 영상 전체로 이어 만들 때는 「영상 만들기」가 이 줄 대신 the previous video 로 잇는 말을 넣어요.' : ''}`);
     }
     if (missingGloss.length) notes.push(...glossNotes(Array.from(new Set(missingGloss)), [out]));
     if (missingSub.length) notes.push(...subNotes(Array.from(new Set(missingSub)), twKey, SUB_SLOT_EN));
@@ -11900,8 +11900,10 @@ const CHAT_WRITERS = Object.freeze({
   muse_video_2_0: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: 32000, min: DURATION_MIN, rules: 'muse_video_2_0', images: 20, ratios: CHAT_SKILL_RATIOS,
     frame: 'Write one ready-to-use Muse Video 2 prompt in English, following the official Meta Muse Video 2 guide and the Higgsfield notes summarised below: describe only what is seen and heard, concretely rather than long, keep the user\'s own wording, actions as a chain of verbs in order, emotion shown through the body, the camera as a place and a person, light and focus as they look, no quality buzzwords (cinematic, 8K, film grain, 50mm).',
     say: '- Every spoken line stays in its original language, letter for letter as the user gave it, as Name says in <language>, <how>: "line". Sounds as "Sound: …". A voice-over keeps the on-screen mouth closed.',
-    /* 옛 카드 길은 아래 줄을 코드가 붙였다 — 이 길에서는 아무것도 붙이지 않으니 쓰는 AI 가 직접 쓴다 (Meta 1장 Sound · 2장 Long clips · 4장 Copying audio) */
-    own: 'On this path the maker adds no lines to your prompt, so where the notes below say "the maker adds/puts" a line, write that line yourself when it applies: "No speech" only when the user wants nobody to speak; "No music" only when the user wants no music; "One continuous shot, no cuts." for a single take of 20 seconds or more; and when an attached song (@Audio1) is the film\'s own sound, a last line "Copy the audio from @Audio1 exactly without any changes."' }),
+    /* 옛 카드 길은 아래 줄을 코드가 붙였다 — 이 길에서는 아무것도 붙이지 않으니 쓰는 AI 가 직접 쓴다 (Meta 1장 Sound · 2장 Long clips · 4장 Copying audio). 편 길이도 공식 권장 — 9장 표(30초까지는 한 번에 · Over 30 s: 20–30 s opening, then 8–10 s extensions) */
+    own: 'On this path the maker adds no lines to your prompt, so where the notes below say "the maker adds/puts" a line, write that line yourself when it applies: "No speech" only when the user wants nobody to speak; "No music" only when the user wants no music; "One continuous shot, no cuts." for a single take of 20 seconds or more; and when an attached song (@Audio1) is the film\'s own sound, a last line "Copy the audio from @Audio1 exactly without any changes."',
+    /* 앞 편 전체로 이어 만드는 연결(서버 'prev-extend')일 때만 덧붙인다 — 아래 규칙 글의 「30초씩」보다 이것이 먼저 */
+    long: 'Length, unless the user set the parts: a film of 30 seconds or less is one part; a longer film is a 20–30 second opening followed by parts of 8–10 seconds (40 seconds = 30 + 10; 60 seconds = 30 + 10 + 10 + 10). This wins over the 30-second split in the notes below, except for a song film, which keeps 30-second parts.' }),
   /* Seedance 2.5 · MAGI-2: 중국어 그대로 (2026-12-15 사용자 결정 — MAGI-2 도 영어로 바꾸지 않는다). MAGI-2 는 글 형식이 따로다 (CHAT_MAGI_FRAME) */
   seedance_2_5: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, min: DURATION_MIN, rules: 'seedance_2_5', frame: CHAT_ZH_FRAME('Seedance 2.5'), images: 30, ratios: CHAT_SKILL_RATIOS,
     say: '- Every spoken line stays in its original language, letter for letter as the user gave it, inside {}.' }),
@@ -11911,12 +11913,14 @@ const CHAT_WRITERS = Object.freeze({
     say: '- Every spoken line stays in its original language, letter for letter as the user gave it, inside quotation marks “ ”.' })
 });
 const chatWriterOf = tool => CHAT_WRITERS[tool] || null;
+/* 지금 연결이 Muse 의 공식 이어 만들기를 하는지 (만들기 창이 고장 났거나 없으면 아니다) */
+const chatExtends = () => { try { return !!(window.SeedancePartChain && window.SeedancePartChain.extend()); } catch (e) { return false; } };
 /* 그 도구의 공식 쓰는 법 — frame + 메이커가 공식 가이드에서 옮긴 도구 규칙(TOOL_RULES, 기획 카드용으로 쓴 글이라 칸 이름은 건너뛰라고 말한다) */
 function chatToolGuide(tool) {
   const writer = chatWriterOf(tool.id);
   let rules = '';
   try { rules = TOOL_RULES[writer.rules] ? chatRuleText(TOOL_RULES[writer.rules], tool.id) : ''; } catch (error) { rules = ''; }
-  return [writer.frame, writer.own || '', rules ? `The maker's notes from this tool's official guide (written in Korean for the maker's old planning card — apply their writing advice to the prompt itself and ignore card field names such as plan, cuts or delivery):\n${rules}` : ''].filter(Boolean).join('\n\n');
+  return [writer.frame, writer.own || '', chatExtends() ? writer.long || '' : '', rules ? `The maker's notes from this tool's official guide (written in Korean for the maker's old planning card — apply their writing advice to the prompt itself and ignore card field names such as plan, cuts or delivery):\n${rules}` : ''].filter(Boolean).join('\n\n');
 }
 function chatSkillAssets(tool) {
   const ref = (chatWriterOf(tool && tool.id) || CHAT_WRITERS.happy_wan).refs, rows = [];
@@ -24103,6 +24107,27 @@ function prevRefLineSkill(prompt, n, seconds) {
     ? `Extend @Video1 forward across cuts: @Video1 is the last ${seconds} seconds of finished part ${n}. This part follows it; the characters' faces match @Video1, while clothing, setting, light and weather follow this part's description; do not repeat the shots in @Video1.`
     : `Extend @Video1 forward: @Video1 is the last ${seconds} seconds of finished part ${n}. Pick up from its final frame; characters, clothing, hairstyles, setting, light and weather match @Video1; do not repeat the shots in @Video1.`;
 }
+/* ---------- Muse 의 공식 이어 만들기 (Higgsfield --mode=video_extend · 팀 영상 서버 'prev-extend') ----------
+   앞 편 전체를 소리까지 보내고 새 부분만 받는다 (Meta 가이드 8장 「Send all of the previous video」). 2026-12-22 실제로 견주어 보니
+   끝 15초를 참고 영상으로 붙이는 예전 방식보다 이음매의 빛 · 자세 · 음악이 이어졌다. 아래는 예전 방식 그대로 보낸다:
+     · 노래를 붙인 편 · 「소리를 그대로 옮기기」 줄이 있는 글 — 공식: 소리 옮기기는 이어 만들기에서 안 된다 (가이드 4장)
+     · 참고 영상 · 카메라 구도가 있는 편 — 앞 편이 30초면 합계 한도(30초)가 차고, @Video1 이 어느 영상인지 Higgsfield 에서 확인하지 못했다
+     · 예전 서버 */
+const COPY_AUDIO_RE = /\bcopy the audio (?:from|of) @Audio\d/i;
+function extendsPrev(part, model, tuned) {
+  return model === 'muse_video_2_0' && part.n > 1 && chainOn() && helper.features.includes('prev-extend') && !tuned
+    && !refVideoCount(part.prompt, part.skill) && !camCount(part, model, true) && !COPY_AUDIO_RE.test(unsungText(part, tuned));
+}
+/* 글 맨 앞의 이음 말 — 이을 영상은 @Video 번호가 아니라 "the previous video" 라고 부른다 (가이드 8장). 글이 이미 그렇게 열면 더하지 않는다.
+   장소 · 때가 바뀌는 듯한 편은 이어진다고도 끊긴다고도 못 박지 않는다 (컷은 모델에게) */
+function withExtendLine(prompt) {
+  const text = withoutPrevLine(prompt);
+  if (/^\s*(?:Continue\b|Hard cut\b)/i.test(text) || /\bthe previous video\b/i.test(text.trimStart().split('\n')[0])) return text;
+  return `${extendLine(text)}\n${text}`;
+}
+const extendLine = text => (PART_CHANGE_EN.test(text) || PART_CHANGE_RE.test(text)
+  ? 'This part comes right after the previous video; clothing, setting, light and weather follow the description below.'
+  : 'Continue seamlessly from the end of the previous video.');
 function withPrevLine(prompt, n, seconds, skill) {
   const text = String(prompt || '');
   if (HW_PREV_LINE.test(text)) return text;   // 이미 있으면 다시 붙이지 않는다
@@ -24140,7 +24165,7 @@ function withoutPrevLine(prompt) {
   return text.replace(HW_PREV_LINE, '').replace(/^参考素材绑定\n(?=整体设定\n)/m, '').replace(/^Reference Mapping\n(?=(?:Overall Setup|Shots)\n)/m, '');
 }
 /* ready: 지금 연결로 편을 이어 만드는지 (chainOn 에서 편 수만 뺀 조건 — 창을 열기 전 카메라 프리셋이 뒤 편 길이를 셀 때) */
-if (typeof window !== 'undefined') window.SeedancePartChain = { withPrevLine, withoutPrevLine, seconds: PREV_SECONDS, ready: () => routeMode() === 'server' && !!helper.server && Array.isArray(helper.features) && helper.features.includes('prev-ref') };
+if (typeof window !== 'undefined') window.SeedancePartChain = { withPrevLine, withoutPrevLine, seconds: PREV_SECONDS, extend: () => window.SeedancePartChain.ready() && helper.features.includes('prev-extend'), ready: () => routeMode() === 'server' && !!helper.server && Array.isArray(helper.features) && helper.features.includes('prev-ref') };
 /* 결과 탭 위의 한 줄: 지금 차례 (멈추기) 또는 멈춘 까닭 (닫기) */
 function renderChain() {
   const box = $('hfChain');
@@ -24206,8 +24231,11 @@ function pickedParts() {
   return partsPlan.parts.filter(part => on.has(part.n));
 }
 /* 편의 글: 노래를 붙이지 않으면 노래 줄을 빼고, 이어 만들면 앞 편 줄을 넣는다 */
-function partText(part, model, linked, tuned) {
-  const text = !tuned && part.songFrom != null ? (part.skill ? skillWithoutSong(part.prompt, part.lang) : withoutSongLines(part.prompt)) : part.prompt;
+const unsungText = (part, tuned) => (!tuned && part.songFrom != null ? (part.skill ? skillWithoutSong(part.prompt, part.lang) : withoutSongLines(part.prompt)) : part.prompt);
+/* whole: 보낼 때는 누른 순간에 정한 값을 넘긴다 — 앞 편을 기다리는 사이 다른 창을 열면 partsPlan 이 바뀌어 글과 prev 가 어긋난다 */
+function partText(part, model, linked, tuned, whole = linked && extendsPrev(part, model, tuned)) {
+  const text = unsungText(part, tuned);
+  if (linked && whole) return adaptPrompt(model, withExtendLine(text));
   return adaptPrompt(model, linked ? withPrevLine(text, part.n - 1, PREV_SECONDS, prevMode(part)) : withoutPrevLine(text));
 }
 /* 진짜로 보낼 글 — generateParts · confirmGenerate 와 같은 차례(앞 편 줄 → 참고 영상 번호 → 참고 소리 줄 → 카메라 구도 줄). part 가 없으면 한 편짜리 창의 글 */
@@ -24263,19 +24291,22 @@ function renderParts() {
       const hw = /^概要：/m.test(String(part.prompt || '')), en = !!prevMode(part) || /^Overview:/m.test(String(part.prompt || ''));
       const inText = HW_PREV_LINE.test(String(part.prompt || ''));
       const prevLine = prevRefLine(part.prompt, part.n - 1, PREV_SECONDS);
-      row.appendChild(el('small', 'hf-prev-line', inText ? `🔗 이 편 글의 ${en ? '@Video1' : '@视频1'} 줄로 ${part.n - 1}편 영상 끝 ${PREV_SECONDS}초를 붙여 보내요`
+      const whole = extendsPrev(part, chosenModel(), songAttached()), base = whole ? unsungText(part, songAttached()) : '', opened = whole ? withExtendLine(base) : '';
+      row.appendChild(el('small', 'hf-prev-line', whole ? `🔗 ${part.n - 1}편 영상 전체를 소리까지 보내 이어 만들어요 — 글은 이렇게 시작해요: ${opened.trimStart().split('\n')[0].slice(0, 160)}`
+        : inText ? `🔗 이 편 글의 ${en ? '@Video1' : '@视频1'} 줄로 ${part.n - 1}편 영상 끝 ${PREV_SECONDS}초를 붙여 보내요`
         : `🔗 보낼 때 맨 앞 참고 줄에 붙어요: ${prevMode(part) === true ? prevRefLineSkill(part.prompt, part.n - 1, PREV_SECONDS) : en ? prevRefLineEn(part.prompt, part.n - 1, PREV_SECONDS) : hw ? `@视频1：${prevLine.replace(/^视频1是/, '').replace(/视频1/g, '@视频1')}` : prevLine}`));
     }
     list.appendChild(row);
     /* 🎥 「글로 시작」 편에 고른 카메라 프리셋 — 붙는 번호와 줄, 못 붙으면 까닭 (독립 스크립트 — 없으면 줄도 없다) */
     try { const cam = camPresets() && camPresets().dialogRow(part, camOpts(chosenModel(), chainOn() && part.n > 1)); if (cam) list.appendChild(cam); } catch (e) { console.warn('[만들기 창] 카메라 줄을 그리지 못했어요', e && e.name); }
   });
+  const wholeCount = partsPlan.parts.filter(part => extendsPrev(part, chosenModel(), songAttached())).length, linkedCount = partsPlan.parts.length - 1;
   const info = $('hfChainInfo');
   if (info) {
     const count = partsPlan.parts.length;
     info.hidden = count < 2 || routeMode() !== 'server' || !helper.server;
     info.textContent = chainOn()
-      ? `🔗 편 이어 만들기: 앞 편이 완성되면 그 끝 ${PREV_SECONDS}초를 다음 편에 붙여 차례로 보내요. 한 편에 보통 10~20분 (${count}편이면 약 ${count * 10}~${count * 20}분). 이 페이지는 열어 두세요 — 닫았다 다시 열면 남은 편부터 이어 만들어요.${modelSpec(chosenModel()).prevDoubles ? ` ${modelSpec(chosenModel()).name}은 앞 편 영상을 붙인 편(2편부터)의 값이 두 배예요.` : ''}`
+      ? `🔗 편 이어 만들기: 앞 편이 완성되면 ${wholeCount === linkedCount ? '그 영상 전체를 소리까지' : wholeCount ? `그 영상 전체(노래 · 참고 영상 · 카메라 구도가 있는 편은 끝 ${PREV_SECONDS}초)를` : `그 끝 ${PREV_SECONDS}초를`} 다음 편에 붙여 차례로 보내요. 한 편에 보통 10~20분 (${count}편이면 약 ${count * 10}~${count * 20}분). 이 페이지는 열어 두세요 — 닫았다 다시 열면 남은 편부터 이어 만들어요.${modelSpec(chosenModel()).prevDoubles ? ` ${modelSpec(chosenModel()).name}은 앞 편 영상을 붙인 편(2편부터)의 값이 두 배예요.` : ''}`
       : '팀 영상 서버가 앞 편 이어 붙이기를 몰라 편을 한꺼번에 보내요 — 편 사이 장면이 끊길 수 있어요 (서버를 새 판으로 올리면 돼요).';
   }
   const hw = window.SeedanceHappyWan;
@@ -24358,6 +24389,7 @@ async function generateParts() {
   const chained = chainOn();
   const model = chosenModel();
   const tune = songAttached() ? song : null;
+  const wholes = new Set(chained ? picked.filter(part => extendsPrev(part, model, !!tune)).map(part => part.n) : []);   // Muse 의 공식 이어 만들기로 보낼 편
   const songFrom = Number($('hfSongStart').value) || 0;
   const settings = {
     aspect_ratio: $('hfRatio').value, resolution: $('hfRes').value, generate_audio: $('hfAudio').checked,
@@ -24391,15 +24423,16 @@ async function generateParts() {
     }
     for (const part of picked) {
       let prev = null;
+      const whole = wholes.has(part.n);
       if (chained && part.n > 1) {
         const prevId = chain.jobs[part.n - 1];
         if (!prevId) throw new Error(`${part.n}편은 ${part.n - 1}편 영상에 이어 만들어요 — ${part.n - 1}편을 먼저 만들어 주세요.`);
         if (jobStatus(prevId) !== 'completed') {
           leave();
-          status(`${part.n - 1}편 만드는 중 — 다 되면 ${part.n}편을 그 끝 ${PREV_SECONDS}초에 이어 보내요 (한 편에 보통 10~20분). 이 페이지는 열어 두세요.`);
+          status(`${part.n - 1}편 만드는 중 — 다 되면 ${part.n}편을 ${whole ? '그 영상에' : `그 끝 ${PREV_SECONDS}초에`} 이어 보내요 (한 편에 보통 10~20분). 이 페이지는 열어 두세요.`);
           await waitForPart(prevId, part.n - 1, run);
         }
-        prev = { job: prevId, seconds: PREV_SECONDS };
+        prev = whole ? { job: prevId, extend: true } : { job: prevId, seconds: PREV_SECONDS };
       }
       if (done > 0 && partsPlan && partsPlan.ctx && window.SeedancePartBatch) {
         let now;
@@ -24409,7 +24442,7 @@ async function generateParts() {
       const label = `${part.n}편 ${tune ? '노래 자르고 ' : ''}접수하는 중… (${done + 1}/${picked.length})`;
       if (left) status(label); else go.textContent = label;
       const sig = partSig(part);   // 보내는 동안 구도를 바꿔도 보낸 그대로를 적는다
-      const body = Object.assign({ model, prompt: partText(part, model, !!prev, !!tune), duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
+      const body = Object.assign({ model, prompt: partText(part, model, !!prev, !!tune, whole), duration: part.seconds }, settings, { images: settings.images.slice(), frames: false });
       if (prev) body.prev = prev;
       if (tune) body.audio = await songClip(tune, songFrom + part.start, part.seconds);
       if (window.SeedanceRefVideos && refVideoCount(body.prompt, part.skill)) {   // 참고 영상(@视频 · @Video): 앞 편 영상이 붙으면 2번부터
@@ -24496,7 +24529,7 @@ $('hfSongFile').addEventListener('change', async event => {
   try { await decodeSong(next); }
   catch (e) { renderSong(); $('hfWarn').textContent = String(e.message || e); return; }
   song = next;
-  renderSong(); updateCost();
+  renderParts(); renderSong(); updateCost();
   /* 대화 탭도 이 노래에 맞춰 기획하게 알린다 (탭끼리는 이벤트로만) */
   window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'video', title: song.title, seconds: song.seconds } }));
 });
@@ -24508,10 +24541,10 @@ window.addEventListener('seedance:song-for-video', event => {
   const d = (event && event.detail) || {};
   if (d.from === 'video') return;
   if (d.file instanceof Blob) { if (song && song.file === d.file) return;   // 같은 파일 — 풀어 둔 소리를 다시 쓴다
-    song = { title: String(d.title || '노래').slice(0, 80), file: d.file, seconds: Math.round(Number(d.seconds)) || 0 }; if (!$('hfConfirm').hidden) { renderSong(); updateCost(); } return; }   // 올린 노래 파일
+    song = { title: String(d.title || '노래').slice(0, 80), file: d.file, seconds: Math.round(Number(d.seconds)) || 0 }; if (!$('hfConfirm').hidden) { if (partsPlan) renderParts(); renderSong(); updateCost(); } return; }   // 올린 노래 파일
   if (!/^https:\/\//i.test(String(d.url || ''))) { if (d.from === 'music') song = null; return; }   // 주소 없는 곡 — 앞 곡을 이 곡의 편에 붙이지 않는다
   song = { title: String(d.title || '노래').slice(0, 80), url: String(d.url), seconds: Math.round(Number(d.seconds)) || 0 };
-  if (!$('hfConfirm').hidden) { renderSong(); updateCost(); }
+  if (!$('hfConfirm').hidden) { if (partsPlan) renderParts(); renderSong(); updateCost(); }
 });
 // 길이·비율·해상도·소리를 바꿀 때마다 예상 크레딧을 도우미(CLI generate cost)에 묻는다
 let costSeq = 0;
@@ -24575,11 +24608,12 @@ async function updatePartsCost() {
     if (withSong) q.set('songs', '1');
     const videos = (linked(part) ? 1 : 0) + refVideoCount(part.prompt, part.skill) + camCount(part, m.id, linked(part));   // 앞 편 영상 + 참고 영상(@视频 · @Video) + 카메라 프리셋
     if (videos) q.set('videos', String(videos));
+    if (linked(part) && extendsPrev(part, m.id, withSong)) q.set('extend', 'true');
     if (refAudioCount()) q.set('audios', String(refAudioCount()));
     return q;
   };
   const ask = q => call(`/cost?${q}`).then(r => r.credits).catch(() => null);
-  const kindOf = part => `${part.seconds}${linked(part) ? '+v' : ''}+r${refVideoCount(part.prompt, part.skill)}+c${VIDEO_MODELS.map(m => camCount(part, m.id, linked(part))).join(',')}`;   // 모델마다 붙는 카메라 수까지 같은 편끼리만 한 번
+  const kindOf = part => `${part.seconds}${linked(part) ? '+v' : ''}+r${refVideoCount(part.prompt, part.skill)}+c${VIDEO_MODELS.map(m => camCount(part, m.id, linked(part))).join(',')}${linked(part) && extendsPrev(part, 'muse_video_2_0', withSong) ? '+e' : ''}`;   // 모델마다 붙는 카메라 수까지 같은 편끼리만 한 번
   const kinds = Array.from(new Map(picked.map(part => [kindOf(part), part])).values());   // 같은 길이(·참고 영상)는 한 번만 묻는다
   const prices = {};
   const models = VIDEO_MODELS.filter(m => modelAllowed(m) && picked.every(part => part.seconds <= m.max));

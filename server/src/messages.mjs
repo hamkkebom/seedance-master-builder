@@ -119,6 +119,8 @@ export const INPUT = Object.freeze({
   prev_seconds: '앞 편에서 가져올 길이는 2~30초여야 합니다.',
   prev_missing: '앞 편 영상을 찾지 못했어요. 「🎞 만든 영상」에 있는지 확인해 주세요.',
   prev_pending: '앞 편 영상이 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 보내 주세요.',
+  prev_extend_model: '앞 편 이어 만들기는 Muse Video 2에서만 돼요.',
+  prev_extend_alone: '앞 편 이어 만들기에는 노래와 참고 영상을 함께 붙일 수 없어요.',
   prev_frames: 'MAGI-2·Happy Wan은 첫 장면·끝 장면 사진과 앞 편 영상을 함께 쓸 수 없어요.',
   // 완성본 굽기 (서버에만 있는 길)
   edit_shape: '편집 문서의 모양이 올바르지 않아요. 메이커를 새로고침한 뒤 다시 눌러 주세요.',

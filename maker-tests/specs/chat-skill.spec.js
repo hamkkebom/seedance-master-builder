@@ -271,6 +271,7 @@ for (const [tool, name, body, lang, frame, rule] of [
     await openMaker(page);
     const seen = await fake(page, { writes: [part(1, 12, '9:16', body)] });
     await page.evaluate(id => { setMakerTool(id, { source: 'picker', persist: false }); AITabs.select('chat'); }, tool);
+    await page.evaluate(() => { window.SeedancePartChain = Object.assign({}, window.SeedancePartChain, { extend: () => true }); });   // 이어 만들 수 있는 연결인 척
     await page.fill('#aiChatInput', '퇴근길 버스 정류장에서 민지가 혼잣말을 하는 영상. 대사는 「오늘도 수고했어」');
     await page.click('#aiChatSendBtn');
     await page.waitForTimeout(150);
@@ -286,6 +287,7 @@ for (const [tool, name, body, lang, frame, rule] of [
     expect(sys).toContain(rule);   // 메이커가 공식 가이드에서 옮긴 그 도구의 규칙 조각 (TOOL_RULES)
     expect(sys).toContain(`One generation is 4–30 seconds (${name});`);
     expect(sys).toContain('=== MAKER ADDITIONS');
+    expect(sys.includes('40 seconds = 30 + 10')).toBe(tool === 'muse_video_2_0');   // 긴 첫 편 + 8~10초는 Muse 만
     if (tool === 'muse_video_2_0') { expect(sys).toContain('a prompt is at most 32,000 characters'); expect(sys).toContain('as Name says in <language>'); }
     else if (tool === 'magi_2') {
       expect(sys).toContain('a prompt is at most 15,000 characters'); expect(sys).toContain('inside quotation marks “ ”'); expect(sys).not.toContain('inside {}');

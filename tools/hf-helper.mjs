@@ -25,6 +25,9 @@ import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const VERSION = 13;  // 13: 참고 영상을 네 모델이 모두 받는다 (Seedance 2.5 · MAGI-2 도 — 한도는 REF_LIMITS)
+// 프롬프트 인자. CLI(1.1.20)는 @ 로 시작하는 값을 「@파일이름」으로 읽어 「Failed to read …」로 멈춘다 (2026-12-22 확인).
+// 앞에 줄바꿈 하나를 두면 글 그대로 받는다 — 「@Image1 …」 · 「@Video1: …」로 시작하는 글이 흔하다
+const promptFlag = (prompt) => `--prompt=${String(prompt).startsWith('@') ? '\n' : ''}${prompt}`;
 // 12: Muse Video 2 모델 (4~30초 · 720p 고정 · 소리 늘 켜짐 — 해상도·소리 인자를 보내지 않음 · 참조 사진 20장 · 참고 영상 5개 · 프롬프트 32,000자)
 // 11: 그림 품질 고르기(quality — low·medium·high·xhigh·max, 안 보내면 high)
 // 10: 모델의 공식 한도 그대로 — 참조 사진 50·30·10장(한 장 30MB) · 콘티 16장 · 참고 영상 한 개 200MB
@@ -656,7 +659,7 @@ const server = http.createServer(async (req, res) => {
       try {
         // CLI가 접수했는지 모를 때도 한도에는 센다 (크레딧 쪽으로 안전하게). 기록을 못 남기면 만들지 않는다
         if (!countOne(duration)) return send(res, 500, { error: '도우미가 오늘 생성 수를 기록하지 못해 만들지 않았습니다.' }, cors);
-        const args = ['generate', 'create', model, `--prompt=${prompt}`, `--duration=${duration}`,
+        const args = ['generate', 'create', model, promptFlag(prompt), `--duration=${duration}`,
           `--aspect_ratio=${aspect}`, ...outputFlags(model, resolution, audio)];
         if (magi) args.push('--enhance_prompt=false');   // 비교해 보니 메이커 프롬프트 그대로가 가장 좋았다
         if (frames) {   // 첫 장면·끝 장면 사진
@@ -743,7 +746,7 @@ const server = http.createServer(async (req, res) => {
       creating = true;
       try {
         if (!countBoard()) return send(res, 500, { error: '도우미가 오늘 콘티 수를 기록하지 못해 만들지 않았습니다.' }, cors);
-        const args = ['generate', 'create', BOARD_MODEL, `--prompt=${prompt}`, `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k'];
+        const args = ['generate', 'create', BOARD_MODEL, promptFlag(prompt), `--aspect_ratio=${aspect}`, `--quality=${quality}`, '--resolution=2k'];
         saved.paths.forEach((file) => args.push(`--image-references=${file}`));
         const r = await runCli(args, 180000);
         const j = parseJson(r.out);
