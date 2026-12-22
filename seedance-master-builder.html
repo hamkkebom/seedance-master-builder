@@ -14605,7 +14605,8 @@ async function upBuild() {
   let seconds = upTargetSeconds();
   const keepVoice = upBrief.keepVoice && upState.source === 'file';
   const usePhoto = upBrief.usePhoto;
-  if (keepVoice && (chatWriterOf(tool.id) || {}).noMedia) { upStatus('error', `${tool.name}는 참고 소리를 받지 않아 A의 목소리를 그대로 쓸 수 없어요 — 위에서 영상 도구를 Happy Wan으로 바꾸거나, 목소리를 새로 만들자고 대화에 적어 주세요.`); return; }
+  const soundLimit = ((window.SeedanceRefLimits || {})[tool.id] || {}).audio;   // 소리를 받지 않는 도구(Kling) — 요금이 드는 분석 전에 멈춘다
+  if (keepVoice && soundLimit && soundLimit.count === 0) { upStatus('error', `${tool.name}는 참고 소리를 받지 않아 A의 목소리를 그대로 쓸 수 없어요 — 위에서 영상 도구를 Happy Wan으로 바꾸거나, 목소리를 새로 만들자고 대화에 적어 주세요.`); return; }
   const task = keepVoice || usePhoto ? 'r2v' : 't2v';
   const gen = upGen;
   const applied = await runAIJob(async () => {
@@ -23880,11 +23881,11 @@ function checkReady() {
   }
   /* 참고 영상: 받는 곳 · 붙인 영상 · 그 모델의 한도 (앞 편 이음 영상 포함) */
   if (dlg.dataset.mode !== 'finalize') {
+    if (modelSpec(checked ? checked.value : chosenModel()).noMedia && songAttached()) { go.disabled = true; warn.textContent = `${topicOf(modelSpec(checked ? checked.value : chosenModel()).name)} 노래를 받지 않아요 — 노래에 맞춰 쓴 편은 Happy Wan을 골라 주세요.`; return; }
     const rvBlock = refVideoBlock(checked ? checked.value : chosenModel());
     if (rvBlock) { go.disabled = true; warn.textContent = rvBlock; return; }
     const raBlock = refAudioBlock(checked ? checked.value : chosenModel());
     if (raBlock) { go.disabled = true; warn.textContent = raBlock; return; }
-    if (modelSpec(checked ? checked.value : chosenModel()).noMedia && songAttached()) { go.disabled = true; warn.textContent = `${topicOf(modelSpec(checked ? checked.value : chosenModel()).name)} 노래를 받지 않아요 — 노래에 맞춰 쓴 편은 Happy Wan을 골라 주세요.`; return; }
     const cams = camBlock(checked ? checked.value : chosenModel());
     if (cams) { go.disabled = true; warn.textContent = cams; return; }
     if (refs.length > maxRefs() && !skillPhotoCap()) { go.disabled = true; warn.textContent = `${topicOf(modelSpec(chosenModel()).name)} 참조 사진을 ${maxRefs()}장까지 받아요 — ${refs.length - maxRefs()}장을 빼 주세요.`; return; }

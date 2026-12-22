@@ -322,6 +322,27 @@ test('영상 업그레이드: Gemini 키 없이 넣으면 「다시 분석하기
   await expect(page.locator('#upMeta')).toHaveText('');
 });
 
+test('영상 업그레이드: Kling 4.5 는 참고 소리를 받지 않아 A 목소리 유지면 B 기획(요금)을 부르기 전에 멈추고 까닭을 알린다', async ({ page }) => {
+  await openMaker(page);
+  await page.evaluate(() => setMakerTool('kling_4_5_preview', { source: 'picker', persist: false }));
+  let plans = 0;
+  await page.route('https://generativelanguage.googleapis.com/**', async route => {
+    if ((route.request().postData() || '').includes('광고주 피드백')) plans += 1;
+    await route.fulfill(geminiReply({ seconds: 2, format: 'dialog', summary: '상담사 소개', cuts: [{ start: 0, end: 2, scene: '굿당 앞 상담사', camera: '고정 미디엄', speech: '안녕하세요', speaker: '상담사', sound: '' }] }));
+  });
+  await page.route('https://api.deepseek.com/**', route => route.fulfill(deepSeekReply({ reply: '바로 만들게요.', suggestions: [], brief: { feedback: '- 더 자연스럽게', keep: '', seconds: null, format: 'dialog', keepVoice: true, usePhoto: false }, ready: true })));
+  await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);
+  await page.fill('#aiApiKey', FAKE_DS_KEY);
+  await page.click('#aiTabUpgrade');
+  await page.setInputFiles('#upFile', { name: 'voice-sample.webm', mimeType: 'video/webm', buffer: readFileSync(VOICE_FIXTURE) });
+  await expect(page.locator('#upAnalysis')).toHaveValue(/안녕하세요/);
+  await page.fill('#upChatInput', '목소리는 그대로. 바로 만들어 줘');
+  await page.click('#upChatSendBtn');
+  await expect(page.locator('#aiStatus')).toContainText('Kling 4.5는 참고 소리를 받지 않아');
+  expect(plans).toBe(0);
+  await expectUnlocked(page);
+});
+
 test('영상 업그레이드 · 목소리 음색 유지: 대화로 정한 목소리 유지면 A에서 목소리 WAV를 뽑고, B를 참조 영상(음성 1)으로 구성 요청한다', async ({ page }) => {
   await openMaker(page);
   await page.route('https://generativelanguage.googleapis.com/**', async route => {
