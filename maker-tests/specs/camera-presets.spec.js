@@ -26,6 +26,7 @@ const ZH = '首尔夜晚的公交站，敏智疲惫地坐在长椅上。台词�
 const LINE = n => `Follow the camera movement and framing of @Video${n} only; ignore its subject and set (the plain 3D shapes in @Video${n} are only stand-ins).`;
 const SCENE = n => `For this scene, follow${LINE(n).slice(6)}`;
 const SCENE_ZH = n => `这一场以白模参考视频${n}作为运镜和构图的参考，不参考视频${n}中的主体和场景（其中的简单3D模型只是替身）。`;
+const MAGI = '【整体内容】12秒，9:16，写实。首尔夜晚的公交站，敏智坐在长椅上。\n【画面过程】\n0.0—12.0秒\n敏智用韩语轻声说：“오늘도 수고했어”。公交车从左侧驶来停下，她站起来。\n【声音】\n公交车刹车声由远到近。';   // MAGI-2: 시간 구간 · 따옴표 대사 (2026-12-22)
 
 /* 가짜 DeepSeek — 대화 · 스킬 초안 · 다듬기 · 다른 도구 쓰기 · 카메라 고르기를 system 글로 나눈다 */
 async function fake(page, { drafts = [], refines = [], writes = [], camera = [] } = {}) {
@@ -202,7 +203,7 @@ test('마무리를 누르면 글보다 먼저 추천한다 — 대화 전체와 
 
 for (const [tool, model, body, line] of [
   ['happy_wan', 'happy_wan', BODY1, n => SCENE(n)], ['muse_video_2_0', 'muse_video_2_0', BODY1, n => SCENE(n)],
-  ['seedance_2_5', 'seedance_2_5', ZH, n => SCENE_ZH(n)], ['magi_2', 'magi_2', ZH, n => SCENE_ZH(n)]]) {
+  ['seedance_2_5', 'seedance_2_5', ZH, n => SCENE_ZH(n)], ['magi_2', 'magi_2', MAGI, n => SCENE_ZH(n)]]) {
   test(`${tool}: 추천 → 다른 후보 고르기 → 글 → 만들기 — 고른 클립 그대로 · 번호가 맞고 · 복사한 글 = 보낸 글`, async ({ page }) => {
     let seen, sent;
     const text = `${T1} ${body}`;
@@ -227,6 +228,21 @@ for (const [tool, model, body, line] of [
     expect(bytes(sent.generate[0].refVideos[0]).equals(PILL('CAM03-PushIn'))).toBe(true);
   });
 }
+
+test('MAGI-2 대화 글: 다른 중국어 도구를 고르면 같은 글이라고 하지 않고, 15,000자를 넘으면 만들지 못한다', async ({ page }) => {
+  const long = `${MAGI}\n【全局画面】\n${'雨'.repeat(15000)}`;
+  await openWeb(page, async () => { await fake(page, { writes: [part(1, 12, '9:16', long)], camera: [{ scenes: [], none: '없음' }] }); await fakeHelper(page); });
+  await pair(page);
+  await finalize(page, 'magi_2');
+  await press(page, '.cam-none');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfWarn')).toContainText('MAGI-2');
+  await expect(page.locator('#hfWarn')).toContainText('15,000자까지라 만들 수 없어요');
+  await expect(page.locator('#hfGo')).toBeDisabled();
+  await page.locator('input[name="hfModel"][value="seedance_2_5"]').check({ force: true });
+  await expect(page.locator('#hfRetool')).toContainText('MAGI-2 쓰는 법으로 쓴 중국어 글을 그대로 보내요');
+  await expect(page.locator('#hfRetool')).not.toContainText('같은 형식이에요');
+});
 
 test('구도 없음: 영상 전체가 없음이면 「구도 없이 쓰기」만 — 글 쓰는 AI 에게 구도 이야기를 하지 않고 영상도 붙이지 않는다', async ({ page }) => {
   let seen, sent;
