@@ -23,14 +23,14 @@ const part = (n, seconds, ratio, body) => `=== Part ${n} ===\nSettings: ${second
 const BODY1 = 'A rainy bus stop at night in Seoul. Minji (Korean) [tired but warm; slow; soft]: "오늘도 수고했어" The bus arrives.';
 const BODY2 = 'Continuing from the bus doors opening, Minji steps inside and sits by the window as the city lights pass.';
 const ZH = '首尔夜晚的公交站，敏智疲惫地坐在长椅上。台词语言：韩语，自然的首尔口音，她轻声说：{오늘도 수고했어}<公交车驶来的刹车声>。';
-const LINE = n => `Follow the camera movement and framing of @Video${n} only; ignore its subject and set (the plain 3D shapes in @Video${n} are only stand-ins).`;
+const LINE = n => `Follow the camera movement and framing of @Video${n} only; ignore its subject and set. The plain 3D shapes in @Video${n} are only stand-ins.`;
 const SCENE = n => `For this scene, follow${LINE(n).slice(6)}`;
-const SCENE_ZH = n => `这一场以白模参考视频${n}作为运镜和构图的参考，不参考视频${n}中的主体和场景（其中的简单3D模型只是替身）。`;
+const SCENE_ZH = n => `这一场以白模参考视频${n}作为运镜和构图的参考，不参考视频${n}中的主体和场景；视频${n}中的简单3D模型只是替身。`;
 const MAGI = '【整体内容】12秒，9:16，写实。首尔夜晚的公交站，敏智坐在长椅上。\n【画面过程】\n0.0—12.0秒\n敏智用韩语轻声说：“오늘도 수고했어”。公交车从左侧驶来停下，她站起来。\n【声音】\n公交车刹车声由远到近。';   // MAGI-2: 시간 구간 · 따옴표 대사 (2026-12-22)
 
 /* 가짜 DeepSeek — 대화 · 스킬 초안 · 다듬기 · 다른 도구 쓰기 · 카메라 고르기를 system 글로 나눈다 */
-async function fake(page, { drafts = [], refines = [], writes = [], camera = [] } = {}) {
-  const seen = { camera: [], writes: [], drafts: [], refineBodies: [], refines: 0 };
+async function fake(page, { drafts = [], refines = [], writes = [], camera = [], checks = [] } = {}) {
+  const seen = { camera: [], writes: [], drafts: [], refineBodies: [], refines: 0, checks: [] };
   const handler = async route => {
     const body = JSON.parse(route.request().postData() || '{}');
     const sys = String(((body.messages || []).find(m => m.role === 'system') || {}).content || '');
@@ -44,6 +44,7 @@ async function fake(page, { drafts = [], refines = [], writes = [], camera = [] 
       if (answer && answer.status) return route.fulfill({ status: answer.status, contentType: 'application/json', body: '{"error":{"message":"busy"}}' });
       return send(answer || '{}');
     }
+    if (sys.includes('=== CHECK PASS ===')) { seen.checks.push(body); return send(checks.length ? nth(checks, seen.checks.length) : String(body.messages[1].content).split('DRAFT PROMPT TO CHECK:\n')[1]); }   // 마지막 확인 — 따로 주지 않으면 고칠 것 없음
     if (sys.startsWith(SKILL.slice(0, 200)) && sys.includes('Work as this official skill says')) { seen.refines += 1; seen.refineBodies.push(body); return send(nth(refines, seen.refines)); }
     if (sys.startsWith(SKILL.slice(0, 200))) { seen.drafts.push(body); return send(nth(drafts, 1)); }
     if (sys.startsWith('Write one ready-to-use ')) { seen.writes.push(body); return send(nth(writes, seen.writes.length)); }
@@ -188,7 +189,7 @@ test('마무리를 누르면 글보다 먼저 추천한다 — 대화 전체와 
   expect(seen.drafts).toHaveLength(1);
   const rules = seen.drafts[0].messages[0].content;
   expect(rules).toContain('- CHOSEN CAMERAS:');
-  expect(rules).toContain(`${T1} — scene: 정류장에 혼자 앉은 민지 | what this camera says: Everything turns around this person`);
+  expect(rules).toContain(`[[CAMERA 1: …]] — scene: 정류장에 혼자 앉은 민지 | what this camera says: Everything turns around this person`);
   expect(rules).not.toContain(T2);                                             // 「없음」인 장면은 넘기지 않는다
   expect(seen.refineBodies[0].messages[1].content).toContain(`CAMERA TAGS IN THIS PART: ${T1} — keep each exactly once`);
   expect(await page.evaluate(() => lastPromptCn)).toBe(`${SCENE(1)} ${BODY1}`);
@@ -785,5 +786,24 @@ test('AI 가 고르지 않은 장면에도 직접 넣는다 — 글 쓰는 AI �
   await page.evaluate(() => AITabs.select('chat'));
   await expect(box(page).locator('.cam-scene legend')).toHaveText('1. 버스 문이 열리는 장면');
   await press(page, '.cam-write');
-  expect(seen.drafts[0].messages[0].content).toContain('[[CAMERA 1]] — scene: 버스 문이 열리는 장면');
+  expect(seen.drafts[0].messages[0].content).toContain('[[CAMERA 1: …]] — scene: 버스 문이 열리는 장면');
+});
+
+test('카메라 표시의 「: 누구」 — 클립 속 3D 모형이 누구인지가 그 장면의 줄에 들어가고, 단계 머리 앞의 표시는 단계 안으로 (2026-12-22)', async ({ page }) => {
+  await openMaker(page);
+  const out = await page.evaluate(() => {
+    const t = window.SeedanceChatSkill.__test, tag = window.SeedanceCameraTag;
+    return {
+      read: t.camera('A. [[CAMERA 1: the robot]] B. [[CAMERA 2]] 【CAMERA 3：机器人】'),
+      strip: [tag.strip('[[CAMERA 1: the robot]]\nGo.'), tag.strip('Go. [[CAMERA 1: the robot]] Stop.')],
+      moved: t.inScene('阶段一：开门。\n[[CAMERA 1: 机器人]]\n阶段二：灯灭。'), kept: t.inScene('阶段一：[[CAMERA 1: 机器人]]开门。'),
+      lines: [window.SeedanceCameraPresets.lineFor('en', 1, true, 'the robot'), window.SeedanceCameraPresets.lineFor('zh', 2, true, '机器人（左）。')]
+    };
+  });
+  expect(out.read).toEqual([[1, 'the robot'], [2, ''], [3, '机器人']]);
+  expect(out.strip).toEqual(['Go.', 'Go. Stop.']);
+  expect(out.moved).toBe('阶段一：开门。\n阶段二：[[CAMERA 1: 机器人]]灯灭。');
+  expect(out.kept).toBe('阶段一：[[CAMERA 1: 机器人]]开门。');
+  expect(out.lines).toEqual(['For this scene, follow the camera movement and framing of @Video1 only; ignore its subject and set. The plain 3D shapes in @Video1 stand for the robot.',
+    '这一场以白模参考视频2作为运镜和构图的参考，不参考视频2中的主体和场景；视频2中的简单3D模型对应机器人 左。']);
 });
