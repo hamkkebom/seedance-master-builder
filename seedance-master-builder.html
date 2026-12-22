@@ -11849,7 +11849,8 @@ async function chatLoadSkill() {
    도구끼리 독립: 한 도구의 쓰기 조각이 없거나 고장 나면 그 도구만 한국어로 알리고 멈춘다 (다른 도구 형식으로 몰래 대신 쓰지 않는다).
    lang: 글의 언어 (en · zh) · refs: 참조 표기 · chars: 공식 글자 한도 (모르면 없음) · advise: 공식 권장 글자 수 (막지 않는다) · min: 한 번에 만드는 최소 초
    images: 참조 사진 한도 (서버 REF_LIMITS) — 참고 영상 · 참고 소리는 네 도구 모두 받는다 (2026-12-22)
-   ratios: 받는 화면 비율 (서버 RATIOS — 네 도구가 같다) */
+   ratios: 받는 화면 비율 (서버 RATIOS — 네 도구가 같다)
+   saidTimes: 사용자가 직접 말한 시각은 그대로 적는다 (2026-12-22 사용자 결정 「말한 시간만 적기」, Happy Wan 만 — 공식 스킬이 사용자가 정한 시간을 지키라고 한다). Muse · Seedance 2.5 는 2026-12-21 「말한 초도 빼기」 그대로, MAGI-2 는 timeline) */
 const CHAT_REF_EN = { Image: n => `@Image${n}`, Video: n => `@Video${n}`, Audio: n => `@Audio${n}`, re: /@(Image|Video|Audio)\s?(\d+)/g };
 const CHAT_REF_ZH = { Image: n => `图${n}`, Video: n => `视频${n}`, Audio: n => `音频${n}`, re: /(图|视频|音频)\s?(?!(?:9\s?[:：]\s?16|16\s?[:：]\s?9|1\s?[:：]\s?1|4\s?[:：]\s?3|3\s?[:：]\s?4|21\s?[:：]\s?9)(?![\d.名个位只人岁至到~\-–秒分帧张条段]))(\d+)(?!\d|\s*(?:秒|分钟|分\s?\d+\s?秒|帧|[pP]\b))/g, kind: { 图: 'Image', 视频: 'Video', 音频: 'Audio' } };   // LLM_RULES.md §3-1 (Seedance 2.5 공식 2607688 · 2607689)
 /* Seedance 2.5 에만 더하는 쓰는 법 (2026-12-22 사용자 결정 「지금 고치기」) — 단계: 공식 2.5 프롬프트 가이드 페이슈 판 (bytedance.larkoffice.com/docx/OsiUdR1OxoDqvnxsK8LczYx7nPd, 2026-09-21).
@@ -11905,7 +11906,7 @@ const CHAT_MAGI_CHECK = [
   '8 Compare with the user\'s words sentence by sentence; every decision is on screen.'
 ].join('\n');
 const CHAT_WRITERS = Object.freeze({
-  happy_wan: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: 25000, min: CHAT_SKILL_MIN, skill: true, images: 50, ratios: CHAT_SKILL_RATIOS,
+  happy_wan: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: 25000, min: CHAT_SKILL_MIN, skill: true, saidTimes: true, images: 50, ratios: CHAT_SKILL_RATIOS,
     say: '- Write the prompt in English; every spoken line stays in its original language, letter for letter as the user gave it, as Name (language) [delivery]: "line"; delivery directions inside the brackets only.' }),
   /* Muse Video 2: Meta 공식 가이드 · Higgsfield 안내 (TOOL_RULES.muse_video_2_0 이 줄마다 근거를 적어 둔다) — 늘 영어, 32,000자 */
   muse_video_2_0: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: 32000, min: DURATION_MIN, rules: 'muse_video_2_0', images: 20, ratios: CHAT_SKILL_RATIOS,
@@ -11966,11 +11967,11 @@ function chatPartText(part) {
   try { if (window.SeedanceCameraPresets) return window.SeedanceCameraPresets.text(part); } catch (error) { /* 아래에서 표시만 지운다 */ }
   return window.SeedanceCameraTag.strip(part.prompt);
 }
-function chatCameraRules(cameras, timeline) {
+function chatCameraRules(cameras, timeline, saidTimes) {
   if (!cameras.length) return [];
   return ['- CHOSEN CAMERAS: for the scenes below the user chose a reference clip; the video model copies only its camera movement and framing. '
     + 'Put each tag exactly once, as a sentence of its own, at the start of the scene it belongs to, spelled exactly as given; the maker replaces it with the sentence that points to the clip. Keep that whole scene inside one part. '
-    + 'Place the people, their movement and the space of that scene so that this camera makes sense. In that scene describe no camera move, shot size or angle that conflicts with the clip, and write no seconds or timing for it' + (timeline ? ' other than the time line of its segment; the tag comes on the line right after that time line' : '') + '.\n'
+    + 'Place the people, their movement and the space of that scene so that this camera makes sense. In that scene describe no camera move, shot size or angle that conflicts with the clip, and write no seconds or timing for it' + (timeline ? ' other than the time line of its segment; the tag comes on the line right after that time line' : saidTimes ? ' beyond a time the user gave' : '') + '.\n'
     + cameras.map(c => `  ${chatCamTag(c.tag)} — scene: ${c.scene} | what this camera says: ${c.says} | use: ${c.use} | avoid: ${c.avoid}`).join('\n')];
 }
 function chatSkillAdditions(tool, assets, cameras) {
@@ -11980,8 +11981,10 @@ function chatSkillAdditions(tool, assets, cameras) {
     '=== MAKER ADDITIONS (the owner\'s decisions; they win over the skill where they differ) ===',
     writer.timeline
       ? '- Leave camera work, shot division and cuts to the video model; write the time segments. A time the user gave for a moment is kept exactly (in a later part, counted from the start of that part). Write no shot numbers, camera moves, shot sizes or angles unless the user asked for them in their own words; keep such a camera wish.'
-      : '- Leave camera work, shot division, cuts and timing to the video model. Write no seconds, time ranges or shot numbers, not even for a moment the user timed: tell such a moment at its place in the order of events. Write no camera moves, shot sizes or angles unless the user asked for them in their own words; keep such a camera wish.',
-    ...chatCameraRules(cameras || [], writer.timeline),
+      : `- Leave camera work, shot division, cuts and timing to the video model. ${writer.saidTimes
+      ? 'Write no shot numbers, and no seconds or time ranges of your own. Only when the user timed a moment in their own words ("at 5 seconds the door opens", "the last 4 seconds") keep exactly that time, with that moment, at its place in the order of events; times the assistant proposed are not the user\'s, and the film\'s total length is not such a time. If the film is split into parts, count the user\'s time from the start of the part it falls in.'
+      : 'Write no seconds, time ranges or shot numbers, not even for a moment the user timed: tell such a moment at its place in the order of events.'} Write no camera moves, shot sizes or angles unless the user asked for them in their own words; keep such a camera wish.`,
+    ...chatCameraRules(cameras || [], writer.timeline, writer.saidTimes),
     writer.say,
     '- With nothing said about people, they are Korean.',
     `- Output format, nothing else: for each part a line "=== Part N ===", then "Settings: <seconds>s, <aspect ratio>" (the aspect ratio is one of ${(writer.ratios || CHAT_SKILL_RATIOS).join(', ')}), then the prompt. One generation is ${writer.min}–${tool.max} seconds (${tool.name});${writer.chars ? ` a prompt is at most ${writer.chars.toLocaleString('en-US')} characters;` : ''} if the film is longer, split it into parts of at most ${tool.max} seconds; each later part continues exactly where the previous ended.`,
@@ -12152,7 +12155,8 @@ function chatHas(text, quote) {
   return false;
 }
 const chatHasLine = (text, item) => item.alts.some(alt => chatHas(text, alt));
-/* 초 · 샷 번호 (2026-12-21 사용자 결정 「말한 초도 빼기」 — 사용자가 말한 시점도 초로 쓰지 않고 이야기의 차례 속에 쓴다. 카메라 바람만 남긴다).
+/* 초 · 샷 번호 (2026-12-21 사용자 결정 「말한 초도 빼기」 — 사용자가 말한 시점도 초로 쓰지 않고 이야기의 차례 속에 쓴다. 카메라 바람만 남긴다.
+   Happy Wan 만 2026-12-22 「말한 시간만 적기」로 바뀌었다 — 아래 chatTimedUnsaid 가 사용자가 말한 초만 봐준다).
    이야기 중심 글의 점검(SeedanceStory TIMED)과 같은 꼴 + 「Shot N」 + 붙여 쓴 초 구간(0–4s). 「a 30-second ad」 · 「16:9」 · 연대(1970s–1980s · 80s–90s)는 잡지 않는다 */
 const CHAT_SKILL_TIMED = [
   /\bShot\s*\d+/i,
@@ -12183,6 +12187,43 @@ function chatTimelineGap(text, seconds) {
     if (i && !same(rows[i][0], rows[i - 1][1])) return `${rows[i - 1][1]} is followed by ${rows[i][0]}`;
   }
   return seconds && !same(rows[rows.length - 1][1], seconds) ? `it ends at ${rows[rows.length - 1][1]}, but the part is ${seconds} seconds long` : '';
+}
+/* 사용자가 직접 말한 시각(초) — 사용자 메시지만 읽는다 (도우미가 보인 토막별 초는 사용자의 말이 아니다). 「5초」 · 「19~20초」 · 「1분 5초」 · 「오 초」 · 「0:12」 · 「at 5 seconds」 */
+const CHAT_KO_DIGIT = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
+const CHAT_EN_NUMBER = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60 };
+const CHAT_CHO = '초(?!록|등|반|상|기|콜)';   // 숫자 뒤의 「초」 (초록 · 초등 · 초반은 아니다)
+const CHAT_CHO_WORD = '초(?![가-힣])|초(?=[에의간쯤부까동뒤후안만가는를로은와도이마째정짜면엔경전랑])';   // 한글 숫자 뒤의 「초」는 더 좁게 (「이 초상화」는 아니다)
+const CHAT_SEC = `(?:${CHAT_CHO}|s\\b|secs?\\b|seconds?\\b)`;
+const CHAT_NUM = '\\d{1,4}(?:\\.\\d{1,2})?';
+const CHAT_NUMS = `(?<![\\d:.])${CHAT_NUM}(?:\\s?(?:초|s|secs?|seconds?)?\\s?(?:~|～|-|–|—|,\\s?(?:and|or)|,|/|·|에서|부터|와|과|랑|to|and|or)\\s?${CHAT_NUM}){0,9}`;   // 「19~20」 · 「2, 5, 8」
+const CHAT_LENGTH_SAID = new RegExp(`${CHAT_NUM}\\s?초\\s?(?:(?:짜리|분량)?(?:의)?\\s?(?:(?:세로|가로|짧은)\\s?)?(?:영상|광고(?!판|주|지)|홍보|쇼츠|릴스|숏폼|티저)|(?:짜리|분량)(?=로|\\s?(?:$|[.,!?])))|(?:^|[.,!?]|영상[을은도]?|광고[를는도]?)\\s?${CHAT_NUM}\\s?초로\\s?(?:만들|제작|해)|(?:길이|분량|총|전체)(?:는|은|를|을)?\\s{0,2}${CHAT_NUM}\\s?초(?!\\s?동안)|${CHAT_NUM}[\\s-]?(?:seconds?|secs?)[\\s-](?:(?:vertical|horizontal|short)\\s)?(?:long|video|film|clip|ad)\\b`, 'gi');   // 영상의 총 길이는 시각이 아니다 (「로고는 8초로 만들어줘」는 시각이다)
+function chatSaidTimes(texts) {
+  const said = new Set();
+  (texts || []).forEach(raw => {
+    const text = String(raw || '').replace(/\s+/g, ' ')
+      .replace(/(^|[^가-힣])(열|스물|스무|서른|마흔|쉰)?\s?(한|두|세|네|다섯|여섯|일곱|여덟|아홉)?(?=\s?초(?!록|등|상|기|콜))/g, (all, before, tens, ones) => (tens || ones
+        ? `${before}${({ 열: 10, 스물: 20, 스무: 20, 서른: 30, 마흔: 40, 쉰: 50 }[tens] || 0) + ['한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉'].indexOf(ones) + 1}` : all))
+      .replace(new RegExp(`(^|[^가-힣])([일이삼사오육칠팔구]?)(십?)([일이삼사오육칠팔구]?)(?=\\s?(?:${CHAT_CHO_WORD}))`, 'g'), (all, before, tens, ten, ones) => {
+        if (!ten) return tens && !ones ? `${before}${CHAT_KO_DIGIT[tens]}` : all;
+        return `${before}${(CHAT_KO_DIGIT[tens] || 1) * 10 + (CHAT_KO_DIGIT[ones] || 0)}`;
+      })
+      .replace(new RegExp(`\\b(?:(twenty|thirty|forty|fifty)[ -])?(${Object.keys(CHAT_EN_NUMBER).join('|')})\\b`, 'gi'), (_, tens, word) => String((tens ? CHAT_EN_NUMBER[tens.toLowerCase()] : 0) + CHAT_EN_NUMBER[word.toLowerCase()]))
+      .replace(new RegExp(`(?<!\\d)(\\d{1,3})\\s?(?:분|minutes?|mins?)(?: and)?\\s?(${CHAT_NUMS})\\s?${CHAT_SEC}`, 'gi'), (_, m, list) => ` ${list.replace(new RegExp(CHAT_NUM, 'g'), n => String(Number(m) * 60 + Number(n)))}초 `)
+      .replace(/(?<!\d)(\d{1,3})\s?(?:분|minutes?\b|mins?\b)/gi, (_, m) => `${Number(m) * 60}초`)
+      .replace(CHAT_LENGTH_SAID, ' ');
+    Array.from(text.matchAll(/(?<![\d:])(\d{1,2}):(\d\d)(?![\d:])/g)).forEach(m => said.add(Number(m[1]) * 60 + Number(m[2])));
+    Array.from(text.matchAll(new RegExp(`(${CHAT_NUMS})[\\s-]?${CHAT_SEC}`, 'gi'))).forEach(m => m[1].match(new RegExp(CHAT_NUM, 'g')).forEach(n => said.add(Number(n))));
+  });
+  return said;
+}
+/* 글에 사용자가 말하지 않은 초 · 샷 번호가 있는가. start: 이 편이 영상의 몇 초에 시작하는지 (뒤 편은 그 편의 처음부터 센 초도 사용자의 시각이다). 0 은 「처음부터」라 봐준다 */
+function chatTimedUnsaid(text, said, start) {
+  const ok = n => n === 0 || said.has(n) || (start > 0 && said.has(Math.round((n + start) * 100) / 100));
+  const numbers = found => Array.from(found.matchAll(/(\d+):(\d\d)|\d+(?:\.\d+)?/g), m => (m[1] ? Number(m[1]) * 60 + Number(m[2]) : Number(m[0])));
+  const left = String(text || '').replace(/(?<![\d.])\d{1,3}(?:\.\d{1,2})?s?\s?(?:–|-)\s?\d{1,3}(?:\.\d{1,2})?s\b/g, found => (numbers(found).every(ok) ? ' ' : found));
+  if (chatTimed(left) && CHAT_SKILL_TIMED[0].test(left)) return true;   // 샷 번호는 늘 뺀다
+  return CHAT_SKILL_TIMED.slice(1).some(pattern => Array.from(left.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))).some(m => !numbers(m[0]).every(ok)))
+    || (chatTimed(left) && !CHAT_SKILL_TIMED.some(pattern => pattern.test(left)));   // 남은 것은 「0–4s」 꼴
 }
 /* 대사만 어림한 시간 — 한글 1초 4자(메이커의 실제 시험 기준, 한국어 공식 기준은 없음) · 영어 1초 5단어(공식 기준) + 줄마다 숨·반응 1초.
    편 길이의 4분의 3을 넘으면 한 줄 알린다 (막지 않고 AI 에게 되돌려 보내지도 않는다) */
@@ -12215,7 +12256,10 @@ function chatSkillProblems(parts, ctx, want) {
   const add = (list, en, ko, kind) => list.push({ en, ko, ...(kind ? { kind } : {}) });
   if (!parts.length) add(format, 'The answer does not follow the output format: a line "=== Part N ===", then "Settings: <seconds>s, <aspect ratio>", then the prompt.', '답이 정해진 형식(편 머리 · Settings 줄)을 따르지 않았어요');
   if (want.count && parts.length && parts.length !== want.count) add(format, want.whole ? `Answer with all ${want.count} parts of the draft.` : `Answer with exactly ${want.count} part${want.count > 1 ? 's' : ''} (this part only).`, want.whole ? `${want.count}편이어야 하는데 ${parts.length}편이 왔어요` : `한 편만 답해야 하는데 ${parts.length}편이 왔어요`);
+  let start = want.start || 0;   // 이 편이 영상의 몇 초에 시작하는지
   parts.forEach((part, i) => {
+    const partStart = start;
+    start += part.seconds || 0;
     const label = parts.length > 1 ? `Part ${part.n || i + 1}: ` : '', kl = parts.length > 1 ? `${part.n || i + 1}편: ` : '';
     if (!part.settings || !part.seconds) add(format, `${label}the line "Settings: <seconds>s, <aspect ratio>" is missing or unreadable.`, `${kl}Settings 줄(길이 · 화면 비율)을 읽지 못했어요`);
     else if (!Number.isInteger(part.seconds) || part.seconds < ctx.min || part.seconds > ctx.tool.max) add(format, `${label}one generation must be a whole number of seconds from ${ctx.min} to ${ctx.tool.max} (${ctx.tool.name}); it says ${part.seconds}s.${part.seconds > ctx.tool.max ? ` Split the film into parts of at most ${ctx.tool.max} seconds.` : ''}`, `${kl}한 편 길이 ${part.seconds}초 — ${ctx.tool.name}는 ${ctx.min}~${ctx.tool.max}초예요`);
@@ -12238,6 +12282,8 @@ function chatSkillProblems(parts, ctx, want) {
       const gap = part.prompt && part.seconds ? chatTimelineGap(part.prompt, part.seconds) : '';
       if (gap) add(content, `${label}the timeline is not complete: ${gap}. In 【画面过程】 every segment starts with a line that holds only its time (0.0—4.0秒), and the segments run from 0 to ${part.seconds} seconds with no gap or overlap.`, `${kl}시간 구간이 0초부터 ${part.seconds}초까지 빈틈없이 이어지지 않아요`);
       if (!ctx.shots && /(?:^|[。；;])[ \t*【]*镜头\s*\d+[ \t*】]*(?:[:：（(—–-]|$)/m.test(part.prompt)) add(content, `${label}take out the shot numbers (镜头1 …); camera and cuts are left to the video model.`, `${kl}샷 번호가 들어갔어요 (카메라와 컷은 영상 모델에게 맡겨요)`);
+    } else if (writer.saidTimes) {
+      if (chatTimedUnsaid(part.prompt, ctx.said || new Set(), partStart)) add(content, `${label}take out shot numbers and the times in seconds that the user did not give; keep only the times the user gave in their own words${ctx.said && ctx.said.size ? '' : ' (here the user gave none)'}. Camera, cuts and all other timing are left to the video model.`, `${kl}샷 번호나 말씀하지 않은 초가 들어갔어요 (직접 말한 시간만 적어요)`);
     } else if (chatTimed(part.prompt, (chatWriterOf(ctx.tool.id) || {}).lang)) add(content, `${label}take out shot numbers and times in seconds, also the times the user gave: tell each such moment at its place in the order of events instead. Camera, cuts and timing are left to the video model.`, `${kl}샷 번호 · 초가 들어갔어요 (하신 시점도 초로 쓰지 않고 이야기의 차례로 써요)`);
     const limit = { Image: ctx.assets.images, Video: ctx.assets.videos, Audio: ctx.assets.audios }, ref = ctx.assets.ref || CHAT_REF_EN;
     const extra = Array.from(new Set(Array.from(part.prompt.matchAll(ref.re)).filter(m => Number(m[2]) > limit[ref.kind ? ref.kind[m[1]] : m[1]]).map(m => ref[ref.kind ? ref.kind[m[1]] : m[1]](Number(m[2])))));
@@ -12335,14 +12381,15 @@ async function finalizeWithSkill(credentials, cameras) {
       if (!chatMessages.some(message => message.role === 'note' && message.text === text)) { chatMessages.push({ role: 'note', images: [], text }); try { renderChatLog(); } catch (error) { /* 다음에 그릴 때 */ } }
     }
     const ctx = { tool, assets, quotes: chatUserQuotes(), min: writer.min, chars: writer.chars || 0, pick, cameras: cameras || [],
-      shots: chatMessages.some(message => message.role === 'user' && /(?:샷|컷|镜头|\bshots?\b|\bcuts?\b)\s*\d|(?:\d|(?:^|[^가-힣])(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|여러))\s*(?:개의?\s*)?(?:샷|컷|shots?\b|cuts?\b)|(?:샷|컷)\s*번호/i.test(String(message.text || ''))) };   // 사용자가 샷 · 컷을 나눠 달라고 했다 (MAGI-2 의 샷 번호 점검만 본다)
+      shots: chatMessages.some(message => message.role === 'user' && /(?:샷|컷|镜头|\bshots?\b|\bcuts?\b)\s*\d|(?:\d|(?:^|[^가-힣])(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|여러))\s*(?:개의?\s*)?(?:샷|컷|shots?\b|cuts?\b)|(?:샷|컷)\s*번호/i.test(String(message.text || ''))),   // 사용자가 샷 · 컷을 나눠 달라고 했다 (MAGI-2 의 샷 번호 점검만 본다)
+      said: chatSaidTimes([...chatMessages.filter(message => message.role === 'user').map(message => message.text), loadMyDefaults().note]) };   // 저장해 둔 메모도 사용자의 말이다
     const additions = chatSkillAdditions(tool, assets, ctx.cameras), request = chatSkillRequest(tool);
     const guide = writer.skill ? skill : chatToolGuide(tool);
     say(writer.skill ? '공식 프롬프트 스킬로 초안을 쓰고 있어요' : `${tool.name} 공식 쓰는 법으로 쓰고 있어요`);
     let draft = await chatSkillAsk(credentials, `${guide}\n\n${additions}`, request, parts => chatSkillProblems(parts, ctx, {}), say, stop.signal);
     if (!alive()) return chatSkillStopped(convo);
     const finals = [], warns = [];   // warns: { n: 편 번호 (0 = 영상 전체), text }
-    let previous = '';
+    let previous = '', from = 0;
     const keepWarn = problem => problem.kind !== 'ratio';   // 화면 비율은 고르신 것으로 맞춘다 (아래) — ⚠ 로 남기지 않는다
     let checked = false;
     if (writer.check) {   // MAGI-2: 다 쓴 글 전체를 한 번 검사해서 고친다. 검사가 실패해도 쓴 글은 버리지 않는다 (이미 요금이 나갔다)
@@ -12376,7 +12423,7 @@ async function finalizeWithSkill(credentials, cameras) {
       const tags = Array.from(new Set(chatCamTags(part.prompt))).filter(n => ctx.cameras.some(c => c.tag === n));
       const user = `${request}\n\nTHIS IS PART ${part.n} OF ${of}.${previous ? `\n\nPREVIOUS PART'S FINAL PROMPT:\n${previous}` : ''}${ctx.cameras.length ? `\n\nCAMERA TAGS IN THIS PART: ${tags.length ? `${tags.map(chatCamTag).join(', ')} — keep each exactly once, at its scene` : 'none'}` : ''}\n\nDRAFT PROMPT TO REFINE:\n${chatSkillBlock(part)}`;
       const keep = ctx.quotes.filter(item => chatHasLine(part.prompt, item));
-      const refined = await chatSkillAsk(credentials, `${skill}\n\n${additions}\n\n${CHAT_SKILL_REFINE}`, user, parts => chatSkillProblems(parts, ctx, { count: 1, keep, tags, seconds: pick.seconds ? part.seconds : 0 }), say, stop.signal);
+      const refined = await chatSkillAsk(credentials, `${skill}\n\n${additions}\n\n${CHAT_SKILL_REFINE}`, user, parts => chatSkillProblems(parts, ctx, { count: 1, keep, tags, start: from, seconds: pick.seconds ? part.seconds : 0 }), say, stop.signal);
       if (!alive()) return chatSkillStopped(convo);
       const out = Object.assign({}, refined.parts[0], { n: part.n });
       out.prompt = chatKeepCamTags(out.prompt, tags);   // 초안의 이 편에 없던 표시는 지운다 (알림은 위 점검의 CHAT_CAM_STRAY 한 줄)
@@ -12384,6 +12431,7 @@ async function finalizeWithSkill(credentials, cameras) {
       refined.warn.filter(keepWarn).forEach(problem => warns.push({ n: part.n, text: problem.ko }));
       if (out.cut) warns.push({ n: part.n, text: `글 끝에 붙은 AI 설명을 글에서 뺐어요 — 「${out.cut.replace(/\s+/g, ' ').slice(0, 200)}${out.cut.length > 200 ? '…' : ''}」` });
       previous = out.prompt;
+      from += out.seconds || 0;
     }
     /* 어느 편에도 없는 사용자 대사 (다듬기는 초안의 그 편에 있던 줄만 본다) — 영상 전체의 것이라 모든 편 메모에 보인다 */
     ctx.quotes.filter(item => !finals.some(part => chatHasLine(part.prompt, item))).forEach(item => {
@@ -12451,7 +12499,7 @@ function chatSkillStopped(convo) {
 }
 /* 시험이 코드 점검을 직접 본다 (SeedanceStory.__test 와 같은 자리) — 화면에는 쓰이지 않는다 */
 window.SeedanceChatSkill = Object.freeze({ __test: Object.freeze({
-  parse: chatSkillParse, refs: tool => chatWriterOf(tool).refs.re, timed: chatTimed, timeline: chatTimelineGap, speechNote: chatSpeechNote, save: () => saveChatSession(),
+  parse: chatSkillParse, refs: tool => chatWriterOf(tool).refs.re, timed: chatTimed, timeline: chatTimelineGap, said: texts => Array.from(chatSaidTimes(texts)).sort((a, b) => a - b), unsaid: (text, texts, start) => chatTimedUnsaid(text, chatSaidTimes(texts), start || 0), speechNote: chatSpeechNote, save: () => saveChatSession(),
   storeKey: () => chatStoreKey(), restore: () => restoreChatSession(), pick: () => Object.assign({}, chatPick),
   talk: text => ({ ratio: CHAT_TALK_RATIO.test(String(text || '')), length: CHAT_TALK_LENGTH.test(String(text || '')) }),
   quotes: list => { const kept = chatMessages.splice(0); (list || []).forEach(message => chatMessages.push(message)); try { return chatUserQuotes(); } finally { chatMessages.length = 0; kept.forEach(message => chatMessages.push(message)); } }

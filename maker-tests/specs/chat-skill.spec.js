@@ -163,7 +163,7 @@ test('샷 번호 · 초 구간 · 붙이지 않은 @ 재료는 코드가 잡아 
   await talkThenFinalize(page);
   expect(seen.drafts).toHaveLength(2);
   const asked = seen.drafts[1].messages.at(-1).content;
-  expect(asked).toContain('take out shot numbers and times in seconds');
+  expect(asked).toContain('take out shot numbers and the times in seconds that the user did not give');
   expect(asked).toContain('@Image2 is not attached (attached: none)');
   expect(await page.evaluate(() => lastPromptCn)).toBe(`${BODY1} done`);
   await expect(page.locator('#aiChatLog')).not.toContainText('⚠ 확인해 주세요');
@@ -557,17 +557,49 @@ test('답 읽기: 꾸민 머리 · Settings 줄을 받아 주고, 닫는 ``` 뒤
   await expect(page.locator('#formatMemo .fm-red')).toContainText('글 끝에 붙은 AI 설명을 글에서 뺐어요 — 「I tightened the story.」');
 });
 
-test('초 점검: 하신 시점도 초로 쓰지 않는다 (「말한 초도 빼기」) · 길이 소개 · 화면 비율 · 연대는 잡지 않는다', async ({ page }) => {
+test('초 점검: 말하지 않은 초 · 샷 번호는 다시 쓰게 한다 · 길이 소개 · 화면 비율 · 연대는 잡지 않는다', async ({ page }) => {
   await openMaker(page);
   const marks = await page.evaluate(() => ['(0–4s) she waits.', 'Shot 2: the bus.', 'At 19 seconds he brakes.', 'In the last 4 seconds the screen splits.', 'Around the 20-second mark she turns.',
     'A 30-second ad in 16:9.', 'Songs of the 1970s–1980s play.', 'Fashion of the 80s–90s.', 'She is in her 20s.', 'He waits a few seconds.'].map(window.SeedanceChatSkill.__test.timed));
   expect(marks).toEqual([true, true, true, true, true, false, false, false, false, false]);
-  /* 사용자가 「3초에」를 말해도 그 글은 다시 쓰게 한다 */
+  /* 말하지 않은 초는 Happy Wan 도 다시 쓰게 한다 */
   const seen = await fake(page, { drafts: [part(1, 12, '9:16', `At 3 seconds the bus arrives. ${BODY1}`), part(1, 12, '9:16', BODY1)], refines: [part(1, 12, '9:16', BODY1)] });
-  await talkThenFinalize(page, '3초에 버스가 오고, 대사는 「오늘도 수고했어」');
+  await talkThenFinalize(page);
   expect(seen.drafts).toHaveLength(2);
-  expect(seen.drafts[1].messages.at(-1).content).toContain('also the times the user gave');
-  expect(seen.drafts[0].messages[0].content).toContain('not even for a moment the user timed');
+  expect(seen.drafts[1].messages.at(-1).content).toContain('the user gave none');
+});
+
+test('말한 시간만 적기 (Happy Wan, 2026-12-22): 사용자가 말한 초는 글에 남고, 다듬기도 그대로 지킨다', async ({ page }) => {
+  await openMaker(page);
+  const timed = `At 3 seconds the bus arrives. ${BODY1}`;
+  const seen = await fake(page, { drafts: [part(1, 12, '9:16', timed)], refines: [part(1, 12, '9:16', `At 7 seconds the bus arrives. ${BODY1}`), part(1, 12, '9:16', timed)] });
+  await talkThenFinalize(page, '3초에 버스가 오고, 대사는 「오늘도 수고했어」');
+  expect(seen.drafts).toHaveLength(1);
+  expect(seen.refines).toHaveLength(2);   // 7초는 말하지 않았다
+  const sys = seen.drafts[0].messages[0].content;
+  expect(sys).toContain('keep exactly that time');
+  expect(sys).not.toContain('not even for a moment the user timed');
+  expect(await page.evaluate(() => lastPromptCn)).toBe(timed);
+  await expect(page.locator('#aiChatLog')).not.toContainText('⚠ 확인해 주세요');
+});
+
+test('말한 시간 읽기와 견주기', async ({ page }) => {
+  await openMaker(page);
+  const out = await page.evaluate(() => {
+    const t = window.SeedanceChatSkill.__test;
+    return {
+      said: [['5초에 문이 열려'], ['19~20초에 밟는 순간'], ['1분 5초쯤 암전'], ['오 초에 꺼지고 십이 초에 켜져'], ['0:12에 멈춤'], ['the last 4 seconds'], ['2초부터 6초까지'], ['화면비 16:9 로'], ['초록 이 초상화'], ['1분 5~10초'], ['1 minute and 5 seconds'], ['2, 5, 8초에 번쩍'], ['삼 초가 지나면'], ['last four seconds'], ['30초짜리 광고'], ['길이는 40초, 7초에 정전'], ['사진 3 초록색으로'], ['마지막 5초엔 로고'], ['5초경 암전'], ['30초로 만들어줘'], ['30초 광고'], ['3초짜리 정적 뒤에'], ['전체 5초 동안 어둡게'], ['다섯 초에'], ['5초랑 8초'], ['문 여는 시점은 5초로 해줘'], ['로고는 8초로 만들어줘'], ['버스 이야기, 30초로 만들어줘'], ['at 2, 5, and 8 seconds'], ['five or six seconds'], ['2/5/8초'], ['열두 초에'], ['스무 초에'], ['두 초 뒤'], ['5초 광고판이 켜져'], ['30초 세로 영상으로 해줘'], ['a 30-second vertical video'], ['총 1분 30초'], ['네 초록 우산'], ['9'.repeat(30000) + ' '.repeat(30000)]].map(t.said),
+      unsaid: [
+        ['At 5 seconds the door opens.', ['5초에 문이 열려'], 0], ['At 6 seconds the door opens.', ['5초에 문이 열려'], 0],
+        ['Shot 1: at 5 seconds the door opens.', ['5초에 문이 열려'], 0], ['(0–5s) dark.', ['처음 5초는 어둡게'], 0], ['(0–4s) dark.', ['처음 5초는 어둡게'], 0],
+        ['At 5 seconds it stops.', ['50초에 멈춰'], 45], ['At 5 seconds it stops.', ['50초에 멈춰'], 0], ['A 30-second ad.', [], 0], ['Fashion of the 80s–90s.', [], 0],
+        ['At 5 seconds it opens and at 9 seconds it shuts.', ['5초에 열려'], 0], ['From 0:19 to 0:20 he brakes.', ['19~20초'], 0],
+        ['0.5–3s dark.', ['0.5초부터 3초까지'], 0], ['At 30 seconds it ends.', ['30초짜리 광고'], 0]
+      ].map(a => t.unsaid(...a))
+    };
+  });
+  expect(out.said).toEqual([[5], [19, 20], [65], [5, 12], [12], [4], [2, 6], [], [], [65, 70], [65], [2, 5, 8], [3], [4], [], [7], [], [5], [5], [], [], [3], [5], [5], [5, 8], [5], [8], [], [2, 5, 8], [5, 6], [2, 5, 8], [12], [20], [2], [5], [], [], [], [], []]);
+  expect(out.unsaid).toEqual([false, true, true, false, true, false, true, false, false, true, false, false, true]);
 });
 
 test('여러 편: 편마다 다듬고 · 새로고침해도 편 · 글 · 메모가 남고 · 어느 편에도 없는 대사 ⚠ 는 편마다 보인다', async ({ page }) => {
