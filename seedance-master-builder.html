@@ -2209,6 +2209,10 @@
   .cam-thumb { flex: 0 0 auto; width: 96px; aspect-ratio: 12 / 5; border-radius: 6px; overflow: hidden; background: #222; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: #aaa; }
   .cam-thumb img, .cam-thumb video, .cam-art img, .cam-art video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .cam-thumb.cam-empty { cursor: default; font-size: 18px; }
+  .cam-thumb, .cam-art { position: relative; }
+  .cam-thumb:not(.cam-empty, .cam-broken, .cam-on)::after, .cam-art:not(.cam-broken, .cam-on)::after { content: '▶'; position: absolute; right: 5px; bottom: 5px; width: 20px; height: 20px; border-radius: 50%; background: rgba(0, 0, 0, .6); color: #fff; font-size: 10px; line-height: 20px; text-align: center; pointer-events: none; }
+  .cam-add { display: flex; gap: 8px; flex-wrap: wrap; }
+  .cam-add input { flex: 1 1 200px; min-width: 0; min-height: 36px; padding: 4px 8px; }
   .cam-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
   .cam-name small { color: var(--muted); margin-left: 4px; }
   .cam-tools { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -2249,7 +2253,7 @@
     .cam-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
     .cam-row { flex-wrap: wrap; }
     .cam-thumb { width: 84px; }
-    .cam-tools .btn, .cam-choose, .cam-other, .cam-go .btn { min-height: 44px; }
+    .cam-tools .btn, .cam-choose, .cam-other, .cam-go .btn, .cam-add .btn, .cam-add input { min-height: 44px; }
     .cam-cands { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
   }
   .rv-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -21269,9 +21273,10 @@ async function attach(part, opts) {
    고르기를 기다리는 추천 { convo, tool, state: 'asking' | 'ready' | 'failed', why, scenes: [{ scene, none, cameras: [{ id, why }], id(고른 것) }], t } — 이 브라우저에 두어 새로 고쳐도 남는다 */
 const PEND_KEY = 'seedanceCameraPending';
 const ASK_SYSTEM = [
-  'You help plan a short film before its video prompt is written. Read the whole conversation, find the scenes where a camera reference would clearly raise the quality of this film, and recommend camera presets for them. The user makes the final choice.',
+  'You help plan a short film before its video prompt is written. Read the whole conversation, choose the few moments where a camera reference would clearly raise the quality of this film, and recommend camera presets for them. The user makes the final choice.',
   'Each preset is a short 3D reference clip with plain shapes standing in for the subject and the set; the video model will copy only its camera movement and framing, never its content.',
-  'Name only scenes that truly gain from a reference: a scene may need none, and the whole film may need none. Follow any camera wish the user already stated.',
+  'The video model directs ordinary beats well by itself, and a different reference on every beat makes the film jump between unrelated moves. So do not go through the story beat by beat. First find the one moment this film lives on (its emotional turn, its reveal, or its hardest action) and ask whether a reference would lift it. Add another moment only when it matters just as much and its camera belongs with the first. One or two moments is usual for a short film; name more only when the film is long enough to give each its own room, or the user asked for those cameras.',
+  'Leave every other scene out of the list; the video model will handle it. When the film works by staying simple, such as people who mostly sit and talk, one moment or none is right. Follow any camera wish the user already stated.',
   'For each scene give up to 3 presets, best first, each a real alternative that serves what happens there (the story beat, the emotion, the action, the place), with one short plain Korean reason a person who knows no camera terms understands.',
   'Use only ids from the list. Choose camera and framing only: say nothing about seconds or timing.',
   'Answer with JSON only: {"scenes":[{"scene":"<what happens in the scene, one short Korean phrase>","cameras":[{"id":"<preset id>","why":"<one short Korean sentence>"}],"none":"<only when cameras is empty: one short Korean sentence why>"}],"none":"<only when no scene needs a preset: one short Korean sentence why>"}'
@@ -21375,19 +21380,25 @@ function broken(holder) {
   holder.appendChild(el('small', 'cam-ph-note', '미리 보기를 불러오지 못했어요'));
 }
 /* holder 안의 그림을 클립으로 바꿔 보이기 · 되돌리기 */
+let playing = null;
 function preview(holder, img, preset) {
   let video = null;
+  const view = { play: () => play(), stop: () => stop(), toggle: () => (video ? stop() : play()), on: () => !!video };
   const play = () => {
     if (video || holder.classList.contains('cam-broken') || !img.isConnected) return;
+    if (playing && playing !== view) playing.stop();   // 한 번에 하나만 돈다
+    playing = view;
     video = el('video');
+    video.poster = img.src;
     video.muted = true; video.loop = true; video.autoplay = true; video.playsInline = true; video.setAttribute('playsinline', '');
-    video.addEventListener('error', () => { video = null; broken(holder); }, { once: true });
+    video.addEventListener('error', () => { video = null; if (playing === view) playing = null; broken(holder); }, { once: true });
     video.src = `${DIR}/${preset.id}/pill.mp4`;
     holder.replaceChild(video, img);
+    holder.classList.add('cam-on');
     try { const p = video.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* 그림 그대로 */ }
   };
-  const stop = () => { if (!video) return; try { video.pause(); } catch (e) { /* 무시 */ } if (video.isConnected) holder.replaceChild(img, video); video = null; };
-  return { play, stop, toggle: () => (video ? stop() : play()), on: () => !!video };
+  const stop = () => { if (!video) return; try { video.pause(); } catch (e) { /* 무시 */ } if (video.parentNode === holder) holder.replaceChild(img, video); holder.classList.remove('cam-on'); video = null; if (playing === view) playing = null; };
+  return view;
 }
 /* 구도 하나의 줄 — 대화 칸 · 만들기 창 편 목록이 같이 쓴다. note: 붙는지 · 왜 안 붙는지 */
 function row(part, cam, note) {
@@ -21429,8 +21440,7 @@ function dialogRow(part, opts) {
   });
   return box;
 }
-/* 글을 쓰기 전 고르기 화면 — 장면마다 후보(움직이는 미리 보기) · 다른 구도 · 없음 */
-const calm = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+/* 글을 쓰기 전 고르기 화면 — 장면마다 후보(올리거나 누르면 도는 미리 보기) · 다른 구도 · 없음 */
 /* 고른 것만 그 자리에서 바꾼다 — 화면을 다시 그리면 글쇠로 고르던 자리(초점)를 잃고 미리 보기가 처음부터 다시 돈다. 후보에 없던 것(「다른 구도」)이면 그 장면만 다시 그린다 */
 function choose(i, id) {
   if (!pend || !pend.scenes[i]) return;
@@ -21453,11 +21463,19 @@ function sceneBox(scene, i) {
   box.appendChild(el('legend', '', `${i + 1}. ${scene.scene}`));
   if (scene.none) box.appendChild(el('div', 'cam-why', scene.none));
   const list = el('div', 'cam-cands');
-  const add = (id, name, why, art) => {
+  const add = (id, name, why, art, view) => {
     const card = el('label', `cam-cand${scene.id === id ? ' on' : ''}`), pick = el('input');
     card.dataset.id = id || 'none';
     pick.type = 'radio'; pick.name = `camScene${i}`; pick.checked = scene.id === id;
-    pick.addEventListener('change', () => choose(i, id));
+    pick.addEventListener('change', () => { if (view) view.play(); choose(i, id); });
+    /* 마우스는 올리면 돌고 벗어나면 멈춘다. 손가락은 누르면 돌고(고르기도 함께) 다시 누르면 멈춘다 */
+    if (view) {
+      let touch = false;
+      card.addEventListener('pointerdown', event => { touch = event.pointerType !== 'mouse'; });
+      card.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') view.play(); });
+      card.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') view.stop(); });
+      card.addEventListener('click', event => { if (event.target === pick) return; if (touch) view.toggle(); else view.play(); });
+    }
     if (art) card.appendChild(art);
     const head = el('span', 'cam-cand-name');
     head.append(pick, el('b', '', name));
@@ -21472,12 +21490,27 @@ function sceneBox(scene, i) {
     const art = el('span', 'cam-art'), img = posterOf(preset);
     img.addEventListener('error', () => broken(art), { once: true });
     art.appendChild(img);
-    add(c.id, preset.ko, c.why, art);
-    if (!calm()) setTimeout(() => preview(art, img, preset).play(), 0);
+    add(c.id, preset.ko, c.why, art, preview(art, img, preset));
   });
   add(null, '없음', '');
   box.appendChild(list);
-  box.appendChild(button('ghost cam-other', '다른 구도', () => openChoice(i)));
+  const tools = el('div', 'cam-go');
+  tools.appendChild(button('ghost cam-other', '다른 구도', () => openChoice(i)));
+  if (scene.mine) tools.appendChild(button('ghost cam-unadd', '이 장면 빼기', () => setPend(Object.assign({}, pend, { scenes: pend.scenes.filter((s, k) => k !== i) }))));
+  box.appendChild(tools);
+  return box;
+}
+/* AI 가 고르지 않은 장면에도 넣고 싶을 때 — 어떤 장면인지 적고 137개에서 고른다 */
+function addBox(p) {
+  const box = el('div', 'cam-add'), words = el('input'), L = limitsOf(p.tool);
+  words.type = 'text'; words.placeholder = '다른 장면에도 넣기 — 예: 문을 열고 들어오는 장면'; words.setAttribute('aria-label', '구도를 넣을 장면');
+  const go = () => {
+    const scene = one(words.value);
+    if (!scene) { words.focus(); showToast('어떤 장면인지 먼저 적어 주세요', true); return; }
+    showPicker({ title: `「${scene}」 구도 고르기`, note: PICK_NOTE, now: null, off: preset => !inRange(preset, L), pick: id => { if (pend && pend.state === 'ready') setPend(Object.assign({}, pend, { scenes: pend.scenes.concat({ scene, cameras: [], id, none: '', mine: true }) })); } });
+  };
+  words.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
+  box.append(words, button('ghost cam-add-go', '구도 고르기', go));
   return box;
 }
 const noneButton = (p, main) => button(`${main ? 'primary' : 'ghost'} cam-none`, '구도 없이 쓰기', () => write([], p.tool));
@@ -21512,9 +21545,9 @@ function renderPending(box, p) {
     box.appendChild(go);
     return;
   }
-  head.appendChild(el('span', 'cam-sub', p.scenes.length ? '장면마다 하나를 고르면 그 구도에 맞춰 프롬프트를 써요 (간단한 3D 모형 클립 — 움직임과 구도만 따라요)' : `이 영상에는 구도 참고가 없어도 좋대요${p.why ? ` — ${p.why}` : ''}`));
+  head.appendChild(el('span', 'cam-sub', p.scenes.length ? '구도가 큰 힘이 되는 장면만 골랐어요. 나머지는 영상 모델이 알아서 해요. 그림에 마우스를 올리거나 누르면 움직임이 보여요 (3D 모형은 대역이에요)' : `이 영상에는 구도 참고가 없어도 좋대요${p.why ? ` — ${p.why}` : ''}`));
   p.scenes.forEach((scene, i) => box.appendChild(sceneBox(scene, i)));
-  box.appendChild(choiceFoot(p));
+  box.append(addBox(p), choiceFoot(p));
 }
 let lastSig = '';
 /* 지금 그릴 것과 그 서명 (같으면 다시 그리지 않는다) */
