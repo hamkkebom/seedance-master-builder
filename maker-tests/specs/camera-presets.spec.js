@@ -430,7 +430,7 @@ test('표시가 빠지거나 두 번 있거나 모르는 번호면 한 번 다�
   await finalize(page, 'seedance_2_5');
   await press(page, '.cam-write');
   expect(seen.writes).toHaveLength(2);
-  expect(seen.writes[1].messages[3].content).toContain(`The tag ${T1} is missing; put it exactly once`);
+  expect(seen.writes[1].messages[3].content).toContain(`The tag [[CAMERA 1: …]] is missing; put it exactly once`);
   expect(await page.evaluate(() => lastPromptCn)).toBe(`${SCENE_ZH(1)}${ZH}`);
   await page.click('#aiChatFinalizeBtn');
   await idle(page);
@@ -794,13 +794,15 @@ test('카메라 표시의 「: 누구」 — 클립 속 3D 모형이 누구인�
   const out = await page.evaluate(() => {
     const t = window.SeedanceChatSkill.__test, tag = window.SeedanceCameraTag;
     return {
-      read: t.camera('A. [[CAMERA 1: the robot]] B. [[CAMERA 2]] 【CAMERA 3：机器人】'),
+      read: t.camera('A. [[CAMERA 1: the robot]] B. [[CAMERA 2]] 【CAMERA 3：机器人】 [[CAMERA 4 — the woman [Mina]]] [[CAMERA 5: the\nman]]'),
+      heading: tag.strip('【CAMERA 1】\n【画面过程】她走。'),
       strip: [tag.strip('[[CAMERA 1: the robot]]\nGo.'), tag.strip('Go. [[CAMERA 1: the robot]] Stop.')],
       moved: t.inScene('阶段一：开门。\n[[CAMERA 1: 机器人]]\n阶段二：灯灭。'), kept: t.inScene('阶段一：[[CAMERA 1: 机器人]]开门。'),
       lines: [window.SeedanceCameraPresets.lineFor('en', 1, true, 'the robot'), window.SeedanceCameraPresets.lineFor('zh', 2, true, '机器人（左）。')]
     };
   });
-  expect(out.read).toEqual([[1, 'the robot'], [2, ''], [3, '机器人']]);
+  expect(out.read).toEqual([[1, 'the robot'], [2, ''], [3, '机器人'], [4, 'the woman [Mina]'], [5, 'the\nman']]);
+  expect(out.heading).toBe('【画面过程】她走。');
   expect(out.strip).toEqual(['Go.', 'Go. Stop.']);
   expect(out.moved).toBe('阶段一：开门。\n阶段二：[[CAMERA 1: 机器人]]灯灭。');
   expect(out.kept).toBe('阶段一：[[CAMERA 1: 机器人]]开门。');

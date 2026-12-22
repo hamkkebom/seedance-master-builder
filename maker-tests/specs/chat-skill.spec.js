@@ -615,6 +615,11 @@ for (const [tool, body, korean] of [['seedance_2_5', ZH, '一位三十多岁的�
     expect(out.text).toBe(fixed);
     expect(out.log).not.toContain('⚠');
   });
+  test(`${tool}: 마지막 확인이 글을 줄여 답하면 고치기 전 글을 지킨다`, async ({ page }) => {
+    const answer = part(1, 12, '9:16', body);
+    const { out } = await finalizeWith(page, tool, { drafts: [answer], refines: [answer], writes: [answer], checks: [part(1, 12, '9:16', '(unchanged)')] }, '버스 정류장 이야기');
+    expect(out.text).toBe(body);
+  });
   test(`${tool}: 마지막 확인이 사용자 대사를 바꾸면 고치기 전 글을 지키고 알린다`, async ({ page }) => {
     const answer = part(1, 12, '9:16', body);
     const { out } = await finalizeWith(page, tool, { drafts: [answer], refines: [answer], writes: [answer], checks: [part(1, 12, '9:16', body.replace('오늘도 수고했어', '수고했어요'))] }, '버스 정류장. 대사는 「오늘도 수고했어」');
@@ -634,15 +639,15 @@ test('말한 시간은 Seedance · Muse 글에도 남는다 · 말하지 않은 
   expect(out.text).toBe(`第3秒公交车进站。${ZH}`);
   expect(await page.evaluate(() => {
     const t = window.SeedanceChatSkill.__test.unsaid;
-    return [t('第5秒灯亮。', ['5초에 켜져'], 0, 'zh'), t('第6秒灯亮。', ['5초에 켜져'], 0, 'zh'), t('5-8秒灯亮着。', ['5초부터 8초까지'], 0, 'zh'), t('镜头2：第5秒灯亮。', ['5초에 켜져'], 0, 'zh'), t('5秒时灯亮。', ['25초에 켜져'], 20, 'zh'), t('灯亮。', [], 0, 'zh')];
-  })).toEqual([false, true, false, true, false, false]);
+    return [t('第5秒灯亮。', ['5초에 켜져'], 0, 'zh'), t('第6秒灯亮。', ['5초에 켜져'], 0, 'zh'), t('5-8秒灯亮着。', ['5초부터 8초까지'], 0, 'zh'), t('镜头2：第5秒灯亮。', ['5초에 켜져'], 0, 'zh'), t('5秒时灯亮。', ['25초에 켜져'], 20, 'zh'), t('灯亮。', [], 0, 'zh'), t('1分5秒时门打开。', ['1분 5초에 문이 열려'], 0, 'zh')];
+  })).toEqual([false, true, false, true, false, false, false]);
 });
 test('사용자가 말한 전체 길이와 편 길이의 합이 다르면 한 번 다시', async ({ page }) => {
   const two = (a, b) => `${part(1, a, '16:9', MUSE)}\n\n${part(2, b, '16:9', 'Minji sits by the bus window.')}`;
   const { seen, out } = await finalizeWith(page, 'muse_video_2_0', { writes: [two(19, 19), two(20, 20)] }, '40초 가로 이야기. 대사는 「오늘도 수고했어」');
   expect(seen.writes[1].messages.at(-1).content).toContain('must add up to exactly 40 seconds (they add up to 38)');
   expect(out.parts.map(p => p[0])).toEqual([20, 20]);
-  expect(await page.evaluate(() => [['40초 가로 실사 느낌의 SF'], ['30초짜리로'], ['20초 영상', '30초로 만들어 줘'], ['처음 5초 영상은 어둡게'], ['30초 영상 두 편'], ['1분 영상'], ['5초에 문이 열려'], ['a 30-second film']].map(window.SeedanceChatSkill.__test.saidLength))).toEqual([40, 30, 0, 0, 0, 0, 0, 30]);
+  expect(await page.evaluate(() => [['40초 가로 실사 느낌의 SF'], ['30초짜리로'], ['20초 영상', '30초로 만들어 줘'], ['처음 5초 영상은 어둡게'], ['30초 영상 두 편'], ['1분 영상'], ['5초에 문이 열려'], ['a 30-second film'], ['첨부한 15초 영상을 참고해서'], ['20~30초 영상'], ['마지막 컷 길이는 3초로 해줘'], ['편마다 15초 영상으로']].map(window.SeedanceChatSkill.__test.saidLength))).toEqual([40, 30, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0]);
 });
 
 test('말한 시간 읽기와 견주기', async ({ page }) => {
