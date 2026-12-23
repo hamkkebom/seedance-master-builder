@@ -57,7 +57,10 @@ test('비밀번호로 로그인하면 통행증만 받고, DeepSeek 호출은 �
   await page.fill('#aiChatInput', '비 오는 골목 15초 영상');
   await page.click('#aiChatSendBtn');
   await expect(page.locator('#aiStatus')).toHaveAttribute('data-state', 'error');
-  expect(relayed).toEqual({ url: `${PROXY}/deepseek/chat/completions`, auth: `Bearer ${TOKEN}` });
+  expect(relayed.auth).toBe(`Bearer ${TOKEN}`);
+  const [address, query] = relayed.url.split('?');
+  expect(address).toBe(`${PROXY}/deepseek/chat/completions`);
+  expect(decodeURIComponent(query)).toMatch(/^log=[0-9a-f]{28}~[0-9a-f]{32}~chat~chat\.reply~/);   // 어느 대화 · 어느 단계인지만 (내용은 없다)
 });
 
 test('「내 키로 로그인」은 없다: 화면에도 없고, 로그인 전에는 AI를 부르지 못한다', async ({ page }) => {

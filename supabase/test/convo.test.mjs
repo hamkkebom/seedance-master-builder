@@ -132,6 +132,14 @@ test('비밀처럼 보이는 글자는 지운다 — 통행증·키·비밀번�
 });
 
 test('비밀 지우기는 아주 긴 이상한 글에서도 빠르다', () => {
+  const N = 200_000, fill = (s) => s.repeat(Math.ceil(N / s.length));
+  for (const text of ['-eyJaaaaaaaa', '-eyJaaaaaaaa.', 'data:a/', 'data:a', 'mk1.1', 'mk2.1.', 'Bearer ', 'sk-', 'AIza', 'ghp_', '비밀 ', 'token ', 'token:', 'api ', '0a', 'a-'].map(fill)
+    .concat([`Bearer${' '.repeat(N)}`, `비밀${' '.repeat(N)}`, `token${' '.repeat(N / 2)}:${' '.repeat(N / 2)}`, `${'0a'.repeat(N / 2)}g`, `data:a/b;base64,${' '.repeat(N)}`])) {
+    const t0 = performance.now();
+    redact(text);
+    assert.ok(performance.now() - t0 < 700, `${JSON.stringify(text.slice(0, 24))} ${Math.round(performance.now() - t0)}ms`);
+  }
+  assert.equal(redact('키 eyJhbGciOiJI.eyJzdWIiOiIx.SflKxwRJSMeK 끝'), '키 [토큰 뺌] 끝');
   const weird = 'ab-'.repeat(7000) + '!';
   const t0 = performance.now();
   redact(weird);

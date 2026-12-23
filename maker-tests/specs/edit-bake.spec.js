@@ -28,6 +28,7 @@ const DOC = {
 
 async function fakeServer(page, opts = {}) {
   const token = opts.person ? PERSON : TOKEN;
+  const stuck = opts.stuck || [];   // 로그인 확인이 계속 안 되는 경로
   const hiccups = new Set(opts.hiccups || []);   // 로그인 확인이 한 번 안 되는 경로 (/health 는 답을 막지 않고 「확인 못 함」이라고만 한다)
   const st = { calls: [], begun: null, uploads: [], polls: 0, cancels: 0, features: opts.features || ['video', 'board', 'edit-render'], states: opts.states || [{ state: 'queued', ahead: 1 }, { state: 'rendering', percent: 40 }, { state: 'done', percent: 100, bytes: 9 }] };
   await page.route(`${SRV}/**`, async route => {
@@ -39,7 +40,7 @@ async function fakeServer(page, opts = {}) {
     const good = h['x-helper-token'] === token;
     if (url.pathname === '/health') return ok({ ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: st.features, cli: true, ready: true, notice: '', problems: [], paired: good, auth: hiccups.has('/health') ? 'unavailable' : good ? 'ok' : 'none', serverTime: Date.now() });
     if (!good) return ok({ error: '다시 로그인해 주세요.', code: 'pass_expired' }, 401);
-    if (hiccups.delete(url.pathname)) return ok({ error: '로그인 확인이 잠시 안 되고 있어요.', code: 'auth_unavailable' }, 503);
+    if (hiccups.delete(url.pathname) || stuck.includes(url.pathname)) return ok({ error: '로그인 확인이 잠시 안 되고 있어요.', code: 'auth_unavailable' }, 503);
     if (url.pathname === '/account') return ok({ signedIn: true, plan: 'team', credits: 100, account: 'me***@gmail.com', locked: true, lockedAccount: 'me***@gmail.com', accountOk: true, activeAccount: 'main', accountCount: 1 });
     if (url.pathname === '/list') return ok({ items: [], usedToday: 0, dailyLimit: 30 });
     if (url.pathname === '/storyboard/list') return ok({ items: [], usedToday: 0, dailyLimit: 40 });
@@ -172,4 +173,42 @@ test('서버가 아직 굽기를 모르면 올리지 않고 알려 준다 · 파
   await openMaker(page);
   expect(await page.evaluate(doc => { MakerEdit.load(doc); return MakerEdit.bake(); }, DOC)).toBe(false);
   await expect(page.locator('#edStatus')).toContainText('웹 주소로 연 메이커');
+});
+
+test('로그인 확인이 계속 안 되면 끝없이 묻지 않고 까닭을 알린다', async ({ page }) => {
+  const st = await setup(page, { person: true, stuck: ['/edit/begin'] });
+  await page.click('#edBakeBtn');
+  await expect(page.locator('#edStatus')).toContainText('로그인 확인이 잠시 안 되고 있어요', { timeout: 15000 });
+  await expect(page.locator('#edStatus')).toHaveAttribute('data-state', 'error');
+  expect(st.calls.filter(c => c === 'POST /edit/begin').length).toBe(8);
+  await expect(page.locator('#edBakeBtn')).toHaveText('🎬 완성본 굽기');
+});
+
+test('다시 묻기를 기다리는 중에도 「멈추기」가 바로 듣고, 치우라는 말은 한 번 막혀도 다시 보낸다', async ({ page }) => {
+  const st = await setup(page, { person: true, stuck: ['/edit/status'], hiccups: ['/edit/cancel'] });
+  await page.evaluate(() => { window.SeedanceTestPollMs = 60000; });   // 다시 묻기까지 1분
+  const asked = page.waitForResponse(response => response.url().includes('/edit/status'));
+  await page.click('#edBakeBtn');
+  await asked;
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));
+  await page.evaluate(() => { window.SeedanceTestPollMs = 50; });
+  await page.click('#edBakeBtn');
+  await expect(page.locator('#edStatus')).toContainText('굽기를 멈췄습니다');
+  await expect(page.locator('#edBakeBtn')).toHaveText('🎬 완성본 굽기');
+  await expect.poll(() => st.cancels).toBe(1);
+  expect(st.calls.filter(c => c === 'POST /edit/cancel').length).toBe(2);
+});
+
+/* 편집 탭에는 대화가 없다 — 굽기는 「대화 밖의 과정」으로 남는다 (convo-log.spec.js 의 내부 과정) */
+test('굽기 과정도 남는다: 보낸 편집 문서 · 시작 · 다 구워졌는지', async ({ page }) => {
+  await setup(page);
+  const steps = [];
+  await page.route(`${PROXY}/convo/steps`, route => { steps.push(...JSON.parse(route.request().postData() || '{}').steps); return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); });
+  await page.evaluate(() => { window.SeedanceConvoWaitMs = 50; });
+  await page.click('#edBakeBtn');
+  await expect(page.locator('#edStatus')).toContainText('완성본을 구웠습니다');
+  await expect.poll(() => steps.filter(s => s.step.startsWith('edit.')).map(s => [s.kind, s.step, s.ok, s.session])).toEqual([
+    ['make', 'edit.edit.begin', true, ''], ['make', 'edit.edit.start', true, ''], ['result', 'edit.result', true, '']]);
+  expect(steps[0].data.request.tracks[0].clips[0].text).toBe('자막');
+  expect(JSON.stringify(steps)).not.toContain('base64');
 });

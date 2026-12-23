@@ -434,12 +434,15 @@ test('콘티 탭: 한 편 시험 → 편별 생성 — 값을 확인받고 만�
   const sent = await openAtStep(page, 6);
   const asked = [];
   page.on('dialog', dialog => { asked.push(dialog.message()); dialog.accept(); });
+  /* 서버에 부탁한 것은 내부 과정 기록에도 알린다 (이 화면은 로그인하지 않아 기록 쪽에 넘기는지만 본다) */
+  await page.evaluate(() => { const log = window.SeedanceConvoLog; window.told = []; window.SeedanceConvoLog = { ...log, net: (...args) => { window.told.push([args[0], args[1]]); return log.net(...args); } }; });
   /* 6 시험: 1편만 보인다 */
   await expect(page.locator('#sbSteps li[data-state="now"]')).toHaveText('6시험');
   await expect(page.locator('#sbStage .sb-vcard')).toHaveCount(1);
   await expect(page.locator('#sbGo')).toBeDisabled();
   await vcard(page, 1).locator('button', { hasText: '1편 시험 만들기' }).click();
   await expect.poll(() => sent.videos.length).toBe(1);
+  expect(await page.evaluate(() => window.told)).toContainEqual(['board', '/generate']);
   expect(asked[0]).toContain('1편 영상을 만들까요?');
   expect(asked[0]).toContain('Happy Wan · 12초 · 16:9 · 1080p');
   expect(asked[0]).toContain('붙이는 그림 3장: @图片1 순자 (인물), @图片2 휴대폰 (소품), @图片3 거실 (장소)');

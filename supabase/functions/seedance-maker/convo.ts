@@ -50,7 +50,7 @@ const SECRET_RES: [RegExp, string | ((m: string) => string)][] = [
   [/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}/g, '[키 뺌]'],
   [/\bAIza[0-9A-Za-z_-]{20,}/g, '[키 뺌]'],
   [/\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{20,}/g, '[키 뺌]'],
-  [/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, '[토큰 뺌]'],
+  [/(?<![\w-])eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, '[토큰 뺌]'],   // \b 로 시작하면 「-eyJ…-eyJ…」 같은 글에서 아주 느려진다
   [/((?:비밀\s*번호|비번|패스워드|암호|password|passwd|api\s*key|api\s*키|access\s*key|secret|시크릿|토큰|token)\s*(?:은|는|이|가|:|=|：)\s*)["'「]?[!#-&(-+\--~]{4,}/gi, '$1[뺌]'],
   [/\b[0-9a-f]{32,}\b/gi, longValue],
   [/[A-Za-z0-9_-]{40,}/g, longValue],

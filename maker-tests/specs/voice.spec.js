@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, MAKER_FILE } from './helpers.js';
+import { blockNetwork, catchSteps, MAKER_FILE } from './helpers.js';
 
 /* 🎙 목소리 바꾸기 — 「🎞 만든 영상」의 완성된 영상에 붙는 버튼 (팀 영상 서버가 'voice' 를 알릴 때만).
    Seed Audio 1.5 공식 가이드 1.3 형식 2 로 프롬프트를 쓰고, 점검표를 다 통과해야 견적·만들기를 누를 수 있다.
@@ -85,6 +85,7 @@ const PLAN = {
 async function setup(page, opts = {}) {
   await blockNetwork(page);
   const st = await fakeServer(page, opts);
+  st.steps = await catchSteps(page);
   await page.route('http://127.0.0.1:8766/**', route => route.abort());
   const html = readFileSync(MAKER_FILE, 'utf8');
   await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
@@ -119,6 +120,7 @@ test('🎙 목소리 변경: 원본 프롬프트에서 화자·대사·시간을
   await page.click('#hfList button:has-text("🎙 목소리 변경")');
   const box = page.locator('.vc-box');
   await expect(box).toBeVisible();
+  expect(await page.evaluate(() => window.SeedanceVoice.source())).toBe(SRC);   // 대화 기록이 원래 영상을 부탁한 대화를 찾는다
   await expect(box.locator('.vc-sp')).toHaveCount(2);
   await expect(box.locator('.vc-sp').nth(0)).toContainText('组长');
   await expect(box.locator('.vc-sp select').nth(0)).toHaveValue('m40');   // 40대 남성
@@ -305,6 +307,9 @@ test('🤖 AI 목소리 기획: 창은 바로 열리고(기다리는 동안 견�
   await expect(box).toHaveCount(0);
   expect(st.generates).toHaveLength(1);
   expect(st.generates[0].body.prompt).toContain('stress on the repeated 미신');
+  /* 내부 과정 기록: 기획 점검과 만들기가 남는다 — 누가 부탁했는지 모르는 영상이라 어느 대화에도 붙지 않는다 */
+  await expect.poll(() => st.steps.filter(s => ['voice.plan_check', 'maker.voice.generate'].includes(s.step)).map(s => [s.step, s.kind, s.ok, s.session])).toEqual([['voice.plan_check', 'check', true, ''], ['maker.voice.generate', 'make', true, '']]);
+  expect(st.steps.find(s => s.step === 'maker.voice.generate').data.cost).toBeCloseTo(14.57, 1);
 });
 
 test('AI 답이 오기 전에 목소리를 고치면 바로 넣지 않고 「AI 기획 넣기」로 묻는다 · 「AI 기획 다시」는 새로 물어 넣는다', async ({ page }) => {

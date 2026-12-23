@@ -4033,6 +4033,13 @@ const MAKER_PROXY_URL = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/s
    빈 문자열로 바꾸면 모두 예전처럼 도우미를 쓴다 (되돌리기) */
 const MAKER_HF_SERVER_URL = 'https://video-server-production-48af057e.up.railway.app';
 window.SeedanceRoute = window.SeedanceRoute || { proxy: '' };
+/* 내부 과정 기록: 무엇을 하려고 AI 를 불렀는지 주소 뒤에 붙인다 — 중계 서버가 보낸 글과 답을 그 대화의 기록에 적는다 (기록 스크립트가 없거나 기록하지 않는 때는 빈 글) */
+function aiTrace(step) { try { return (window.SeedanceConvoLog && window.SeedanceConvoLog.trace(step, aiJobPlace)) || ''; } catch (error) { return ''; } }
+/* 기록 스크립트에 알리기만 한다 — 없거나 고장 나도 하던 일은 그대로 */
+function toLog(what, ...args) { try { const log = window.SeedanceConvoLog; if (log && log[what]) log[what](...args); } catch (error) { /* 기록은 덤 */ } }
+/* 지금의 대화를 미리 받아 둔다 — 몇 분 · 몇십 분 뒤에 끝나는 일도 부탁한 때의 대화에 적으려고. where: { tab, ctx } · { applied: true } · { open: true } (지금 연 탭) · { job } (그 영상을 부탁한 대화) */
+let aiJobPlace = null;   // 지금 도는 AI 작업(runAIJob)을 시작한 자리 — 그사이 탭을 옮겨도 그 작업의 일은 모두 여기에
+function logPlace(where) { try { return (where && where.open && aiJobPlace) || window.SeedanceConvoLog.place(where); } catch (error) { return where; } }
 function deepSeekUrl(beta) {
   const proxy = window.SeedanceRoute && window.SeedanceRoute.proxy;
   if (proxy) return `${proxy}/deepseek/${beta ? 'beta/' : ''}chat/completions`;
@@ -4698,6 +4705,7 @@ async function callDeepSeek(apiKey, model, messages, options) {
 /* options.temperature : 생각 모드가 꺼져 있을 때만 효과가 있다(공식 문서)
    options.tools       : 형식 강제(strict) 도구 목록 — 베타 주소로 보내고, 도구 호출의 arguments(JSON 문자열)를 돌려준다
    시간 제한은 두지 않는다 — 오래 생각할수록 잘 쓰므로 답이 올 때까지 기다린다 (2026-12-17 사용자 결정)
+   options.step        : 어느 단계의 부르기인가 (내부 과정 기록에 적힌다)
    options.signal      : 부른 쪽이 기다리기를 그만두면 요청도 끊는다 (버린 답에 요금이 계속 나가지 않게) */
 async function callDeepSeekOnce(apiKey, model, messages, opts) {
   const controller = new AbortController();
@@ -4714,7 +4722,7 @@ async function callDeepSeekOnce(apiKey, model, messages, opts) {
   body.max_tokens = DEEPSEEK_MAX_OUTPUT;
   if (opts.tools) { body.tools = opts.tools; body.tool_choice = 'auto'; }
   try {
-    const response = await fetch(deepSeekUrl(!!opts.tools), {
+    const response = await fetch(deepSeekUrl(!!opts.tools) + aiTrace(opts.step || 'maker.other'), {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
@@ -4824,13 +4832,13 @@ async function callComposer(apiKey, model, messages, task) {
       const strictMessages = messages.map((message, index) => index === 0
         ? { role: message.role, content: `${message.content}\n결과는 반드시 submit_composition 도구를 호출해 json으로 낸다. 고르지 않는 축은 빈 배열, 쓰지 않는 글은 빈 문자열로 둔다.` }
         : message);
-      return compactComposition(await callDeepSeek(apiKey, model, strictMessages, { effort: DEEPSEEK_EFFORT, tools: buildCompositionTool(task) }));
+      return compactComposition(await callDeepSeek(apiKey, model, strictMessages, { step: 'maker.compose', effort: DEEPSEEK_EFFORT, tools: buildCompositionTool(task) }));
     } catch (error) {
       if (![400, 404, 422].includes(error && error.status)) throw error;
       aiStrictUnavailable = true;
     }
   }
-  return callDeepSeek(apiKey, model, messages, { effort: DEEPSEEK_EFFORT });
+  return callDeepSeek(apiKey, model, messages, { step: 'maker.compose', effort: DEEPSEEK_EFFORT });
 }
 
 /* 실사용(2026-12-05, 노래 영상 대화): json_object 로 달라고 해도 DeepSeek 가 글(reply) 안에 줄바꿈을 날것으로 넣어
@@ -5104,11 +5112,12 @@ function formatValidationErrors(errors) {
   return errors.map((error, index) => `${index + 1}. ${error.path}: ${error.message}`).join('\n');
 }
 
-function setAIStatus(stateName, message) {
+function setAIStatus(stateName, message, place) {
   const status = document.getElementById('aiStatus');
   if (!status) return;
   status.dataset.state = stateName;
   status.textContent = message;
+  if (stateName === 'error') toLog('shown', message, place);   // place: 그 일을 시작한 대화 (AI 작업 오류)
 }
 
 /* 공용 키·모델 칸만 직접 잠그고, 각 탭의 입력칸은 탭이 등록한 setLocked가 잠근다 (이 함수는 탭을 모른다) */
@@ -5295,7 +5304,7 @@ async function composeWithAI(apiKey, model, userRequest, opts, plan) {
     const taskContent = await callDeepSeek(apiKey, model, [
       { role: 'system', content: taskSystemMessage() },
       { role: 'user', content: userRequest }
-    ], { effort: 'none' });
+    ], { step: 'maker.task', effort: 'none' });
     const parsedTask = parseAIJson(taskContent);
     if (parsedTask.errors.length) throw new Error(`작업 유형 응답 검증 실패\n${formatValidationErrors(parsedTask.errors)}`);
     const taskResult = validateTaskResponse(parsedTask.value);
@@ -6405,7 +6414,7 @@ async function runKoTranslation(cn, apiKey) {
     const translated = (await callDeepSeek(apiKey, DEEPSEEK_VISION_MODEL, [
       { role: 'system', content: promptIsEnglish(cn) ? KO_TRANSLATE_SYSTEM_EN : KO_TRANSLATE_SYSTEM },
       { role: 'user', content: cn }
-    ], { json: false, effort: 'none', temperature: 1.3 })).trim();
+    ], { step: 'maker.translate', json: false, effort: 'none', temperature: 1.3 })).trim();
     if (!translated) throw new Error('빈 번역이 돌아왔습니다.');
     koTranslationCache.set(cn, translated);
     if (koTranslationCache.size > 20) koTranslationCache.delete(koTranslationCache.keys().next().value);
@@ -6861,6 +6870,7 @@ function showToast(msg, isErr) {
   const m = document.getElementById('toastMsg');
   if (!t || !m) return;
   m.textContent = msg;
+  if (isErr) toLog('shown', msg);
   t.classList.toggle('toast-err', !!isErr);
   t.classList.add('show');
   clearTimeout(toastTimer);
@@ -6972,18 +6982,20 @@ const AITabs = (() => {
     const safe = (name, arg) => { try { if (typeof opts[name] === 'function') opts[name](arg); } catch (error) { console.error(`[runAIJob] ${name} 오류`, error); } };
     busy = true;
     setAIComposerBusy(true);
+    let place;
     try {
       safe('onStart');
+      place = aiJobPlace = opts.place || logPlace({ open: true });   // 내부 과정 기록: 기다리는 동안 다른 탭으로 옮겨 가도 시작한 대화에 적는다
       await job();
       return true;
     } catch (error) {
       safe('onError', error);
       let message = error && error.message ? error.message : '알 수 없는 오류가 발생했습니다.';
       (secrets || []).forEach(secret => { if (secret) message = redactSecret(message, secret); });
-      setAIStatus('error', message);
+      setAIStatus('error', message, place);
       return false;
     } finally {
-      busy = false;
+      busy = false; aiJobPlace = null;
       setAIComposerBusy(false);
       safe('onFinally');
     }
@@ -9576,7 +9588,7 @@ try {
     if (todo.length) {
       const asking = (async () => {
         const context = en ? texts.map(text => String(text || '').slice(Math.max(0, String(text || '').search(/^Shots$/m))).slice(0, 8000)).join('\n\n').slice(0, 24000) : '';
-        const text = await callDeepSeek(glossKey(), glossModel(), [{ role: 'system', content: en ? GLOSS_SYSTEM_EN : GLOSS_SYSTEM }, { role: 'user', content: JSON.stringify(en ? { context, lines: todo } : todo) }], { effort: 'none' });
+        const text = await callDeepSeek(glossKey(), glossModel(), [{ role: 'system', content: en ? GLOSS_SYSTEM_EN : GLOSS_SYSTEM }, { role: 'user', content: JSON.stringify(en ? { context, lines: todo } : todo) }], { step: 'maker.gloss', effort: 'none' });
         const parsed = JSON.parse(String(text || '').trim());
         const items = parsed && Array.isArray(parsed.items) ? parsed.items : null;
         if (!items || items.length !== todo.length) throw new Error('뜻풀이 개수가 대사와 맞지 않아요');
@@ -9630,7 +9642,7 @@ try {
     const todo = Array.from(new Set(lines)).filter(line => !subCache.has(key(line)) && !subPending.has(key(line)));
     if (todo.length) {
       const asking = (async () => {
-        const text = await callDeepSeek(glossKey(), glossModel(), [{ role: 'system', content: subSystem(tw) }, { role: 'user', content: JSON.stringify(todo) }], { effort: 'none' });
+        const text = await callDeepSeek(glossKey(), glossModel(), [{ role: 'system', content: subSystem(tw) }, { role: 'user', content: JSON.stringify(todo) }], { step: 'maker.subtitle', effort: 'none' });
         const parsed = JSON.parse(String(text || '').trim());
         const items = parsed && Array.isArray(parsed.items) ? parsed.items : null;
         if (!items || items.length !== todo.length) throw new Error('자막 글 개수가 대사와 맞지 않아요');
@@ -9760,7 +9772,7 @@ try {
     let failure = null;
     for (const effort of efforts) {
       try {
-        const parsed = parseAIJson(String(await callDeepSeek(credentials.apiKey, credentials.model, messages, { effort }) || '').trim());
+        const parsed = parseAIJson(String(await callDeepSeek(credentials.apiKey, credentials.model, messages, { step: 'maker.writer', effort }) || '').trim());
         if (isPlainObject(parsed.value)) return parsed.value;
         failure = new Error('답의 형식이 맞지 않습니다.');
       } catch (error) {
@@ -10133,7 +10145,7 @@ try {
 
   async function call(credentials, system, input, json) {
     const messages = [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(input) }];
-    return callDeepSeek(credentials.apiKey, credentials.model, messages, json ? { effort: 'high' } : { effort: 'high', json: false });
+    return callDeepSeek(credentials.apiKey, credentials.model, messages, json ? { step: 'maker.writer', effort: 'high' } : { step: 'maker.writer', effort: 'high', json: false });
   }
 
   /* job: { credentials, part:{n,of,seconds}, note, alive } — 지금 메이커에 떠 있는 재료(손으로 채운 칸)로 쓴다.
@@ -11156,7 +11168,7 @@ function applyChatMaker(maker) {
 /* 대화 기록(독립 스크립트 SeedanceConvoLog)에 지금 대화를 넘긴다 — 실패해도 대화·저장은 그대로 */
 function chatConvoLog() {
   try {
-    if (!chatConvoId && chatMessages.length) chatConvoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    if (!chatConvoId) chatConvoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     const log = window.SeedanceConvoLog;
     if (!log) return;
     const mv = chatIsMV();
@@ -11397,6 +11409,7 @@ async function addChatFiles(fileList) {
   if (chatIsMV()) return;   // 노래 영상 기획(음악 탭)이 열려 있으면 자유대화 첨부 칸에 넣지 않는다
   /* 영상은 참고 영상으로도 쓸지 참고 영상 칸(독립 스크립트)이 묻는다 — 칸이 없으면 아무 일도 없다 */
   try { const videos = media.filter(file => kind(file) === 'video'); if (videos.length) window.dispatchEvent(new CustomEvent('seedance:chat-videos', { detail: { files: videos } })); } catch (error) { /* 첨부는 그대로 */ }
+  chatConvoLog();   // 첫 말을 보내기 전에 붙인 파일도 이 대화의 기록에 적히게 번호를 먼저 만든다
   await window.SeedanceMedia.attach(media, { pending: chatPendingMedia, render: renderChatAttachments });
 }
 
@@ -11612,6 +11625,7 @@ async function sendChatMessage(presetText) {
   renderChatAttachments();
 
   await runAIJob(async () => {
+    chatConvoLog();   // 새 대화의 첫 부르기도 이 대화의 기록에 붙게
     await chatReadLinks(userMessage, credentials);   // 붙인 링크는 서버가 대신 열어 글·사진을 함께 보낸다
     setAIStatus('loading', '기획 도우미가 생각하며 답하고 있습니다...');
     /* 가끔 AI 답 형식이 어긋난다(빈 답 · 말풍선 글 reply 빠짐 · 길이 제한으로 잘림). 서버에는 정상 응답으로 남고
@@ -11627,8 +11641,8 @@ async function sendChatMessage(presetText) {
       try {
         if (chatPicsLoading) await chatPicsLoading;   // 새로 고친 뒤 저장 칸에서 사진을 꺼내는 중이면 기다린다
         content = (await callDeepSeek(credentials.apiKey, credentials.model, chatApiMessages(), think
-          ? { effort: DEEPSEEK_EFFORT }
-          : { effort: 'none', temperature: 0.6 })).trim();
+          ? { step: 'chat.reply', effort: DEEPSEEK_EFFORT }
+          : { step: 'chat.reply', effort: 'none', temperature: 0.6 })).trim();
       } catch (error) {
         if (think && error && [400, 422].includes(error.status)) { noThink('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
         if (!last && error && error.code === 'length') {
@@ -11664,7 +11678,7 @@ async function sendChatMessage(presetText) {
       try {
         const ask = '방금 답에 plan이 빠졌다. 지금까지 정한 기획 전체를 plan에 담아 정해진 JSON 형식으로 다시 답해라. 새로 바꾸거나 더하지 말고 이미 정한 길이·컷·대사·소리를 그대로 옮긴다.';
         const again = parseAIJson((await callDeepSeek(credentials.apiKey, credentials.model, chatApiMessages().concat(
-          { role: 'assistant', content: JSON.stringify({ reply }) }, { role: 'user', content: ask }), { effort: 'none', temperature: 0.3 })).trim()).value;
+          { role: 'assistant', content: JSON.stringify({ reply }) }, { role: 'user', content: ask }), { step: 'chat.card_again', effort: 'none', temperature: 0.3 })).trim()).value;
         if (isPlainObject(again) && isPlainObject(again.plan)) payload.plan = again.plan;
       } catch (error) { console.warn('[자유대화] 기획 카드를 다시 받지 못함:', error && error.name); }
     }
@@ -12522,15 +12536,18 @@ function chatSkillProblems(parts, ctx, want) {
   return { format, content };
 }
 /* 한 번 부르고, 코드 점검에 걸리면 문제 목록과 함께 한 번만 다시 → { parts, warn }. signal: 새 대화 · 로그아웃 · 도구 바꿈에 요청을 끊는다 */
-async function chatSkillAsk(credentials, system, user, check, note, signal) {
+async function chatSkillAsk(credentials, system, user, check, note, signal, step) {
   const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
-  const ask = list => callDeepSeek(credentials.apiKey, credentials.model, list, { effort: 'high', json: false, signal });
+  const ask = list => callDeepSeek(credentials.apiKey, credentials.model, list, { step, effort: 'high', json: false, signal });
+  const logCheck = (round, seen, count) => toLog('step', 'check', step, { round, parts: count, problems: seen.format.concat(seen.content).map(p => ({ kind: p.kind || 'format', text: p.ko || p.en })) }, { ok: !seen.format.length && !seen.content.length });
   let answer = await ask(messages), parts = chatSkillParse(answer), found = check(parts);
+  logCheck(1, found, parts.length);
   /* 화면 비율만 다르면 다시 묻지 않는다 (요금) — 비율은 고르신 것으로 코드가 맞춘다 */
   if (found.format.length || found.content.some(problem => problem.kind !== 'ratio')) {
     note('코드 점검에 걸린 곳이 있어 한 번 다시 쓰고 있어요');
     const again = await ask(messages.concat({ role: 'assistant', content: answer }, { role: 'user', content: `The maker's program checked your answer and found these problems:\n${found.format.concat(found.content).map(p => `- ${p.en}`).join('\n')}\nAnswer again in full, in the same output format, fixing these problems and changing nothing else.` }));
     const next = chatSkillParse(again), left = check(next);
+    logCheck(2, left, next.length);
     if (!left.format.length) { parts = next; found = left; }
     else if (found.format.length) throw new Error(`AI 답의 형식이 맞지 않아 프롬프트를 쓰지 못했어요 (한 번 다시 물어도 같았어요): ${left.format.map(p => p.ko).join(' / ')}. 잠시 뒤 「🎬 마무리」를 다시 눌러 주세요.`);
   }
@@ -12604,7 +12621,7 @@ async function finalizeWithSkill(credentials, cameras) {
     const additions = chatSkillAdditions(tool, assets, ctx.cameras), request = chatSkillRequest(tool);
     const guide = writer.skill ? skill : guideFile || chatToolGuide(tool);
     say(writer.skill ? '공식 프롬프트 스킬로 초안을 쓰고 있어요' : `${tool.name} 공식 쓰는 법으로 쓰고 있어요`);
-    const draft = await chatSkillAsk(credentials, `${guide}\n\n${additions}`, request, parts => chatSkillProblems(parts, ctx, {}), say, stop.signal);
+    const draft = await chatSkillAsk(credentials, `${guide}\n\n${additions}`, request, parts => chatSkillProblems(parts, ctx, {}), say, stop.signal, 'chat.write');
     if (!alive()) return chatSkillStopped(convo);
     let finals = [], warns = [];   // warns: { n: 편 번호 (0 = 영상 전체), text }
     let previous = '', from = 0;
@@ -12624,7 +12641,7 @@ async function finalizeWithSkill(credentials, cameras) {
       const tags = Array.from(new Set(chatCamTags(part.prompt))).filter(n => ctx.cameras.some(c => c.tag === n));
       const user = `${request}\n\nTHIS IS PART ${part.n} OF ${of}.${previous ? `\n\nPREVIOUS PART'S FINAL PROMPT:\n${previous}` : ''}${ctx.cameras.length ? `\n\nCAMERA TAGS IN THIS PART: ${tags.length ? `${tags.map(chatCamTag).join(', ')} — keep each exactly once, in its scene, with the words after its number` : 'none'}` : ''}\n\nDRAFT PROMPT TO REFINE:\n${chatSkillBlock(part)}`;
       const keep = ctx.quotes.filter(item => chatHasLine(part.prompt, item));
-      const refined = await chatSkillAsk(credentials, `${skill}\n\n${additions}\n\n${CHAT_SKILL_REFINE}`, user, parts => chatSkillProblems(parts, ctx, { count: 1, keep, tags, start: from, seconds: pick.seconds || ctx.length ? part.seconds : 0 }), say, stop.signal);
+      const refined = await chatSkillAsk(credentials, `${skill}\n\n${additions}\n\n${CHAT_SKILL_REFINE}`, user, parts => chatSkillProblems(parts, ctx, { count: 1, keep, tags, start: from, seconds: pick.seconds || ctx.length ? part.seconds : 0 }), say, stop.signal, 'chat.refine');
       if (!alive()) return chatSkillStopped(convo);
       const out = Object.assign({}, refined.parts[0], { n: part.n });
       out.prompt = chatKeepCamTags(out.prompt, tags);   // 초안의 이 편에 없던 표시는 지운다 (알림은 위 점검의 CHAT_CAM_STRAY 한 줄)
@@ -12642,7 +12659,7 @@ async function finalizeWithSkill(credentials, cameras) {
         const kindOf = problem => problem.ko.replace(/[\d,]+(?=자)|(?<=모두 )\d+(?=초로)/g, '').replace(/(?:图|视频|音频|@Image|@Video|@Audio)\s?\d+(?:\s*[·,、]\s*)?/g, '');   // 글자 수 · 재료 번호만 달라진 것은 같은 문제다 (줄어든 글을 버리지 않게)
         const now = chatSkillProblems(finals, ctx, {}).content, had = new Set(now.map(kindOf));
         const want = { whole: true, count: finals.length, lengths: now.some(problem => /(?:고르신|말씀하신) 길이/.test(problem.ko)) ? null : finals.map(part => part.seconds) };
-        const next = await chatSkillAsk(credentials, `${guide}\n\n${additions}\n\n${writer.check}`, user, parts => chatSkillProblems(parts, ctx, want), say, stop.signal);
+        const next = await chatSkillAsk(credentials, `${guide}\n\n${additions}\n\n${writer.check}`, user, parts => chatSkillProblems(parts, ctx, want), say, stop.signal, 'chat.final_check');
         const cutShort = next.parts.some((part, i) => part.prompt.length < finals[i].prompt.length / 2);   // 「나머지는 그대로」처럼 줄여 답한 것
         if (cutShort) warns.push({ n: 0, text: '마지막 확인의 답이 글을 절반 넘게 줄여 고치기 전 글을 그대로 뒀어요' });
         else if (next.warn.some(problem => keepWarn(problem) && !had.has(kindOf(problem)))) warns.push({ n: 0, text: '확인하면서 고친 글이 코드 점검에 새로 걸려 고치기 전 글을 그대로 뒀어요' });
@@ -13312,17 +13329,21 @@ async function mvFetchLyricTimes() {
   const pass = passInput ? String(passInput.value || '').trim() : '';
   if (!base || !pass) return;
   mvTimesTried.add(id);
-  let data = null, retry = false;
+  chatConvoLog();
+  const place = logPlace({ tab: 'mv', ctx: chatCtx });   // 답을 기다리는 동안 다른 곡으로 옮겨 갈 수 있다
+  let data = null, retry = false, code = 0;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 30000);
   try {
     const res = await fetch(`${base}/suno/lyrics-time?id=${encodeURIComponent(id.slice(0, cut))}&audio=${encodeURIComponent(id.slice(cut + 1))}`, { headers: { Authorization: `Bearer ${pass}` }, signal: ctrl.signal });
+    code = res.status;
     retry = res.status === 401 || res.status === 429 || res.status >= 500;   // 잠깐의 실패는 다음에 곡을 열 때 다시 묻는다
     data = res.ok ? await res.json() : null;
   } catch (error) { data = null; retry = true; }
   finally { clearTimeout(timer); }
   if (retry) mvTimesTried.delete(id);
   const lines = data ? mvCleanTimes(mvLinesFromWords(data.words)) : null;
+  toLog('step', 'check', 'chat.lyric_times', { status: code, lines }, { ok: !!lines && lines.length > 1, place });   // 내부 과정 기록: 못 받으면 어림한 시간으로 간다
   if (!lines || lines.length < 2) return;
   mvApplyLyricTimes(id, lines, 0);
 }
@@ -13519,7 +13540,7 @@ async function mvCritique(credentials, plan) {
     plan.total ? `편 나누기: ${chatPartsLine(plan)}` : '',
     `기획 카드: ${JSON.stringify({ tone: plan.tone, hook: plan.hook, ending: plan.ending, turn: plan.turn || '', total: plan.total || 0, songStart: plan.songStart || 0, cuts: plan.cuts })}`
   ].filter(Boolean).join('\n');
-  const text = await callDeepSeek(credentials.apiKey, credentials.model, [{ role: 'system', content: MV_CRITIC_SYSTEM }, { role: 'user', content: user }], { effort: DEEPSEEK_EFFORT });
+  const text = await callDeepSeek(credentials.apiKey, credentials.model, [{ role: 'system', content: MV_CRITIC_SYSTEM }, { role: 'user', content: user }], { step: 'chat.review', effort: DEEPSEEK_EFFORT });
   const parsed = parseAIJson(String(text || '').trim());
   return mvCleanReview(parsed.value);
 }
@@ -13703,6 +13724,7 @@ window.addEventListener('seedance:mv-reset', () => {
 if (window.SeedanceTestPollMs) window.__mvTest = { mvLinesFromWords, songParseTimedLyrics };   // 시험 전용
 if (window.SeedanceTestPollMs) window.__chatTest = { add: (...list) => { chatMessages.push(...list); }, save: saveChatSession, reset: resetChat, cutSlots: chatCutSlots };   // 시험 전용   // 시험 전용
 window.SeedanceMV = {
+  ctx: () => (chatIsMV() ? chatCtx : ''),   // 지금 연 노래 영상 기획의 맥락 (대화 기록이 어느 대화의 일인지 가릴 때 묻는다)
   view() {
     if (!chatIsMV()) return { open: false, wanted: mvWanted };
     const last = chatMessages.length ? chatMessages[chatMessages.length - 1] : null;
@@ -13826,8 +13848,10 @@ async function upGeminiFetch(url, init, label) {
     /* 시간 제한은 두지 않는다 — 긴 영상은 오래 봐야 잘 본다 (2026-12-17 사용자 결정) */
     let response, text;
     try {
+      const asked = Date.now(), place = logPlace({ tab: 'upgrade' });
       response = await fetch(url, init);
       text = await response.text();
+      toLog('gemini', 'upgrade', label, url, init, text, response.status, asked, place);
     } catch (error) {
       throw new Error(`네트워크 오류로 Gemini에 연결하지 못했습니다 (${label}). 인터넷 연결을 확인하세요.`);
     }
@@ -14144,7 +14168,6 @@ function upRenderSuggest(busy) {
 function upConvoLog() {
   try {
     const log = window.SeedanceConvoLog;
-    if (!upChat.length) return;
     if (!upConvoId) upConvoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     if (!log) return;
     log.save('upgrade', {
@@ -14403,8 +14426,8 @@ async function upSend(presetText) {
       const last = attempt === 2;
       try {
         content = (await callDeepSeek(credentials.apiKey, credentials.model, upApiMessages(), think
-          ? { effort: DEEPSEEK_EFFORT }
-          : { effort: 'none', temperature: 0.6 })).trim();
+          ? { step: 'upgrade.reply', effort: DEEPSEEK_EFFORT }
+          : { step: 'upgrade.reply', effort: 'none', temperature: 0.6 })).trim();
       } catch (error) {
         if (think && error && [400, 422].includes(error.status)) { noThink('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
         if (!last && error && error.code === 'length') {
@@ -15168,12 +15191,14 @@ function newRequestId() { const b = new Uint8Array(12); crypto.getRandomValues(b
 /* 서버로 보낼 때: 읽기는 60초, 만들기(사진 올리기 포함)는 290초까지 기다린다.
    답을 못 받으면 접수됐는지 모르는 것(unknown). 만들기 중 서버 안의 오류(internal)도 접수됐을 수 있으므로 모르는 것으로 본다 */
 /* 고른 계정이 막혀 있으면(접수되지 않은 것이 분명할 때만) 다른 계정으로 넘어가 다시 보낸다 — 넘어가는 일은 「만든 영상」 탭이 맡는다. 그쪽이 없으면 예전처럼 오류를 보여 준다 */
+/* 내부 과정 기록: 만들기 요청 · 실패 · 목록에 뜬 최종 결과 (기록 스크립트는 답을 옆에서 볼 뿐이다) */
+function loggedCall(path, init, opts) { const answer = callOnce(path, init, opts); toLog('net', 'board', path, init, answer); return answer; }
 async function call(path, init, opts) {
-  try { return await callOnce(path, init, opts); }
+  try { return await loggedCall(path, init, opts); }
   catch (e) {
     const mover = viaServer() && accountKey() && window.SeedanceHFApi && window.SeedanceHFApi.elsewhere;
     if (!mover) throw e;
-    return mover(e, path, () => callOnce(path, init, opts));
+    return mover(e, path, () => loggedCall(path, init, opts));
   }
 }
 async function callOnce(path, init, opts) {
@@ -15225,6 +15250,7 @@ function saveLabel(id, label) {
   } catch (e) { /* 이름표 없이 그림만 보인다 */ }
 }
 function setState(text, warn, link) {
+  if (warn) toLog('shown', text, { tab: 'board' });   // 내부 과정 기록
   const box = $('sbState');
   box.textContent = text || '';
   box.dataset.state = warn ? 'warn' : '';
@@ -15867,7 +15893,7 @@ async function writeDubs(list) {
       thinking = `${part.no}편 연기 지문을 쓰고 있어요 (${done + 1}/${list.length})`;
       render(true);
       setAIStatus('loading', `${part.no}편 연기 지문을 쓰고 있습니다... (${done + 1}/${list.length})`);
-      const out = await askJson(credentials, [{ role: 'system', content: DUB_RULES + soundRules() }, { role: 'user', content: dubInput(part) }], note => setAIStatus('loading', note));
+      const out = await askJson(credentials, [{ role: 'system', content: DUB_RULES + soundRules() }, { role: 'user', content: dubInput(part) }], note => setAIStatus('loading', note), undefined, 'dub');
       if (myGen !== talkGen) return;
       applyDubScript(part, out);
       if (dubBuild(part).issues.length) bad++;
@@ -16170,7 +16196,7 @@ async function planSheet(credentials, part, note) {
   const ask = [{ role: 'system', content: SHEET_RULES }, { role: 'user', content: JSON.stringify(Object.assign({ prompt }, want ? { shots: want } : {},
     { materials: usedMats(part).map(m => ({ kind: m.kind, name: m.name })) }, wrong.length ? { wrong } : {})) }];
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const out = await askJson(credentials, ask, note);
+    const out = await askJson(credentials, ask, note, undefined, 'sheet');
     const panels = (Array.isArray(out.panels) ? out.panels : []).filter(isObj).map(p => ({ moment: txt(p.moment), framing: txt(p.framing) }));
     if (panels.length && panels.every(p => p.moment) && (want ? panels.length === want : panels.length <= PART_MAX)) {
       const names = {};
@@ -16243,7 +16269,7 @@ async function checkBoards(list) {
       const text = JSON.stringify({ prompt: promptScene(promptText(part)), shots: shotCount(promptText(part)) || undefined,
         pictures: ['그림 A = 콘티'].concat(mats.map((one, i) => `기준 그림 ${i + 1} = ${one.m.name} (${KIND_KO[one.m.kind]})`)) });
       const out = await askJson(credentials, [{ role: 'system', content: BOARD_CHECK_RULES },
-        { role: 'user', content: [{ type: 'text', text }].concat(pics.map(url => ({ type: 'image_url', image_url: { url } }))) }], note => setAIStatus('loading', note));
+        { role: 'user', content: [{ type: 'text', text }].concat(pics.map(url => ({ type: 'image_url', image_url: { url } }))) }], note => setAIStatus('loading', note), undefined, 'check');
       if (myGen !== talkGen) return;
       if (!Array.isArray(out.gaps)) throw new Error(`${part.no}편 점검 답의 형식이 맞지 않아요. 다시 눌러 주세요.`);
       const gaps = out.gaps.filter(isObj).map(gap => ({ panel: Math.round(Number(gap.panel)) || 0, item: txt(gap.item), where: gap.where === 'prompt' ? 'prompt' : 'picture', problem: txt(gap.problem), fix: txt(gap.fix) })).filter(gap => gap.problem);
@@ -17485,7 +17511,7 @@ function pickImage(name, onData) {
 
 /* ---------- DeepSeek 부르기 (자유대화와 같은 방식: 생각 모드로 묻고, 거부되거나 잘리면 생각 없이 다시) ---------- */
 /* effort: 생각 깊이. 콘티 대화는 'high' — 2026-12-14 기록에서 「바꿨어요」라 하고 값을 안 보내는 일이 되풀이돼 깊게 생각하게 한다 */
-async function askJson(credentials, messages, onNote, effort) {
+async function askJson(credentials, messages, onNote, effort, step) {
   let think = true;
   const depth = effort || DEEPSEEK_EFFORT;
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -17493,8 +17519,8 @@ async function askJson(credentials, messages, onNote, effort) {
     let content = '';
     try {
       content = (await callDeepSeek(credentials.apiKey, credentials.model, messages, think
-        ? { effort: depth }
-        : { effort: 'none', temperature: 0.6 })).trim();
+        ? { step: `board.${step}`, effort: depth }
+        : { step: `board.${step}`, effort: 'none', temperature: 0.6 })).trim();
     } catch (error) {
       if (think && error && [400, 422].includes(error.status)) { think = false; onNote('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
       if (!last && error && error.code === 'length') { think = false; onNote('답이 길어 끝까지 다시 받고 있습니다...'); continue; }
@@ -17533,7 +17559,7 @@ async function audit() {
     /* 사용자의 최근 말 몇 줄 — 사용자가 일부러 정한 구성(결말 먼저·편마다 끊기 등)을 점검자가 문제 삼지 않게 (2026-12-15 자유 기획 결정) */
     const asked = work.talk.filter(m => m.role === 'user' && typeof m.text === 'string').map(m => txt(m.text)).filter(Boolean);
     const input = Object.assign({ brief: work.brief, parts: work.parts }, asked.length ? { asked } : {}, prev.length ? { prev } : {});
-    const out = await askJson(credentials, [{ role: 'system', content: AUDIT_RULES }, { role: 'user', content: JSON.stringify(input) }], note => setAIStatus('loading', note));
+    const out = await askJson(credentials, [{ role: 'system', content: AUDIT_RULES }, { role: 'user', content: JSON.stringify(input) }], note => setAIStatus('loading', note), undefined, 'audit');
     if (myGen !== talkGen || sig !== storySig()) return;
     const gaps = (Array.isArray(out.gaps) ? out.gaps : []).filter(isObj).map(gap => ({
       part: Math.round(Number(gap.part)) || 0, shot: Math.round(Number(gap.shot)) || 0, item: txt(gap.item), problem: txt(gap.problem), fix: txt(gap.fix)
@@ -17562,7 +17588,7 @@ async function writePrompts(list) {
       render(true);
       setAIStatus('loading', `${part.no}편 프롬프트를 쓰고 있습니다... (${done + 1}/${list.length})`);
       const sig = promptSig(part);
-      let out = await askJson(credentials, [{ role: 'system', content: lang === 'en' ? WRITER_RULES_EN : WRITER_RULES }, { role: 'user', content: writerInput(part, lang) }], note => setAIStatus('loading', note));
+      let out = await askJson(credentials, [{ role: 'system', content: lang === 'en' ? WRITER_RULES_EN : WRITER_RULES }, { role: 'user', content: writerInput(part, lang) }], note => setAIStatus('loading', note), undefined, 'write');
       if (myGen !== talkGen) return;
       /* 기획 대조 (Happy Wan 영어 글): 사용자가 한 말·이야기에 완성된 글을 맞춰 본다 */
       const loop = window.SeedanceCheckLoop;
@@ -17703,14 +17729,16 @@ function renderSuggest(locked) {
   });
 }
 /* 대화 기록(독립 스크립트)에 이 탭의 대화를 넘긴다 — 실패해도 이 탭은 그대로 */
+let nextConvo = '';   // 아직 말이 없는 작업의 기록 번호 — 첫 말이 생기면 작업에 옮겨 저장한다
 function convoLog() {
   try {
     /* 기록 번호는 작업과 함께 저장한다 — 새로 고칠 때마다 같은 대화가 새 기록으로 겹쳐 쌓이던 것 (2026-12-14 기록 273·274·286) */
-    if (!work.convo && work.talk.length) { work.convo = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); saveWork(); }
+    if (!work.convo && !nextConvo) nextConvo = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    if (!work.convo && work.talk.length) { work.convo = nextConvo; nextConvo = ''; saveWork(); }
     const log = window.SeedanceConvoLog;
     if (!log) return;
     log.save('board', {
-      start: work.convo,
+      start: work.convo || nextConvo,
       /* 첨부는 이름·크기·종류만 (files) — 사진·글 파일의 내용, AI가 영상·음악을 읽고 적은 글은 넣지 않는다 */
       messages: work.talk.map(m => { const files = fileMeta(m); const said = `${m.text}${window.SeedanceLinks ? window.SeedanceLinks.note(m.links) : ''}`; return files.length ? { role: m.role, text: said, files } : { role: m.role, text: said }; }),
       final: { step: work.step, brief: work.brief, parts: work.parts, mats: work.mats.map(m => ({ kind: m.kind, name: m.name, look: m.look, voice: m.voice, photo: matPhoto(m) ? photoNo(m.photo) : 0, asis: !!(m.job && m.job.photo) })), audit: work.audit, prompts: work.prompts },
@@ -17838,7 +17866,7 @@ async function send(presetText) {
     if (myGen !== talkGen) return;
     const sent = apiMessages(sees, seen);
     const onNote = note => { thinking = '답을 쓰고 있어요'; render(true); setAIStatus('loading', note); };
-    let payload = await askJson(credentials, sent, onNote, 'high');
+    let payload = await askJson(credentials, sent, onNote, 'high', 'reply');
     if (myGen !== talkGen) return;   // 기다리는 동안 대화를 비웠으면(새로 시작·로그아웃) 이 답은 버린다
     if (!String(payload.reply == null ? '' : payload.reply).trim()) throw new Error('DeepSeek 답에 reply가 없습니다. 다시 보내 보세요.');
     const stepBefore = work.step;   // 고치기 전 단계 — 고쳐서 점검이 풀렸으면 다시 그리기 전에 이 단계로 올라간다
@@ -17853,7 +17881,7 @@ async function send(presetText) {
       const again = await askJson(credentials, sent.concat([
         { role: 'assistant', content: JSON.stringify(payload) },
         { role: 'user', content: `[화면 확인] 방금 답에 문제가 있다:\n- ${gaps.join('\n- ')}\n지금 화면의 실제 값은 위 맥락과 같다(바뀌지 않았다). 말한 대로 실제 값을 보내라 — 편을 고치면 그 편 전체(no 숫자·title·story·feeling·sec·uses·shots 전부)를, 재료를 고치면 그 재료(name·kind·look)를 보낸다. 바꾸지 않을 거면 reply에서 바꿨다고 말하지 않는다. reply는 사용자에게 할 말로 처음부터 다시 쓴다(이 확인을 언급하지 않는다).` }
-      ]), onNote, 'high');
+      ]), onNote, 'high', 'reply_again');
       if (myGen !== talkGen) return;
       if (isObj(again) && String(again.reply || '').trim()) {
         const mid = snapStory();
@@ -17987,7 +18015,7 @@ function clearWork() {
   talkGen++;
   dropVoiceUrls();
   failedText = null; thinking = ''; styleRef = '';
-  work = blankWork();
+  work = blankWork(); nextConvo = '';
   photos = [];
   try { localStorage.removeItem(WORK_KEY); localStorage.removeItem(PHOTO_KEY); } catch (e) { /* 그대로 */ }
   savePhotos();   // 큰 칸도 비운다
@@ -18069,11 +18097,12 @@ window.addEventListener('seedance:login', () => {
   renderList(); if (boardShown()) refresh();
 });
 // 시험·다른 스크립트에서 볼 수 있게 (만들지는 않음)
-window.SeedanceBoard = { layout: sheetLayout, steps: STEPS.slice(), work: () => JSON.parse(JSON.stringify(work)), photoCount, photoMax: PHOTO_MAX };
+window.SeedanceBoard = { place() { convoLog(); return logPlace({ tab: 'board' }); },   // 📎 첨부가 읽은 것을 이 작업의 기록에 적을 자리 (첫 말 전이면 번호를 먼저 만든다)
+  layout: sheetLayout, steps: STEPS.slice(), work: () => JSON.parse(JSON.stringify(work)), photoCount, photoMax: PHOTO_MAX };
 if (window.SeedanceTestPollMs) window.__sbTest = {
   /* 시험용: next.step 앞 단계들은 통과한 것으로 채운다 (점검 통과 · 그림 있음) */
   set(next) {
-    work = Object.assign(blankWork(), next); work.parts = work.parts.map(normPart).filter(Boolean);
+    work = Object.assign(blankWork(), next); nextConvo = ''; work.parts = work.parts.map(normPart).filter(Boolean);
     if (work.step > 2 && !work.audit) work.audit = { sig: storySig(), gaps: [], at: Date.now(), skipped: false };
     if (work.step > 3) work.mats.forEach(m => { if (!m.job) m.job = { id: `t-${m.name}`, at: Date.now(), url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', sig: matSig(m) }; });
     if (work.step > 4) work.parts.forEach((part, index) => {
@@ -18224,12 +18253,14 @@ try {
       render();
     } finally { reading = false; }
     /* 영상·음악은 Gemini가 읽는다 — 하나씩 읽고 이름·크기·종류를 곁들여 둔다 */
+    let place;
+    try { place = board().place(); } catch (e) { /* 기록은 덤 */ }
     for (const file of media) {
       let why = '';
       try { why = window.SeedanceMedia.unavailable(); } catch (e) { why = '영상·음악 첨부 기능을 불러오지 못했어요.'; }
       if (why) { skipped.push(`${file.name}(${why})`); continue; }
       const got = [];
-      try { await window.SeedanceMedia.attach([file], { pending: got, max: 1, render() {} }); } catch (e) { /* 아래에서 알린다 */ }
+      try { await window.SeedanceMedia.attach([file], { pending: got, max: 1, place, render() {} }); } catch (e) { /* 아래에서 알린다 */ }
       if (!got.length) continue;   // SeedanceMedia 가 까닭을 상태줄에 적었다
       pending.media.push(Object.assign({}, got[0], { size: file.size, type: file.type || got[0].kind }));
       added++;
@@ -19151,6 +19182,11 @@ function muHttpError(status, data) {
   return muError(message, { status, relogin: status === 401, told: !!told });
 }
 async function muApi(method, path, body, pass) {
+  const answer = muApiOnce(method, path, body, pass);
+  toLog('net', 'music', path, { method, body: body ? JSON.stringify(Object.assign({}, body, { uploadUrl: undefined, uploadSig: undefined })) : undefined }, answer);   // 내부 과정 기록 (올린 파일의 주소와 서명은 뺀다)
+  return answer;
+}
+async function muApiOnce(method, path, body, pass) {
   const base = muProxy();
   if (!base) throw muError(MU_MSG.needPw);
   const ctrl = new AbortController();
@@ -20110,7 +20146,7 @@ function muCriticInput(b) {
 }
 async function muCritique(credentials, b, mode, signal) {
   const text = await callDeepSeek(credentials.apiKey, credentials.model, [{ role: 'system', content: MU_CRITIC_SYSTEM }, { role: 'user', content: muCriticInput(b) }],
-    mode !== 'none' ? { effort: mode, signal } : { effort: 'none', temperature: 0.2, signal });
+    mode !== 'none' ? { step: 'music.review', effort: mode, signal } : { step: 'music.review', effort: 'none', temperature: 0.2, signal });
   return muCleanReview(parseAIJson(String(text || '')).value);
 }
 /* 카드에 한 줄 — 점수(25점 중)와 가장 약한 항목. 고칠 점 목록은 카드에 따로 보인다 (자동으로 고치지 않으니 사용자가 보고 고르게) */
@@ -20300,7 +20336,7 @@ function muConvoLog() {
   try {
     const log = window.SeedanceConvoLog;
     if (!log) return;
-    if (!muConvoId && muTalk.length) muConvoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    if (!muConvoId) muConvoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     const body = b => { try { return muRequestBody(b); } catch (e) { return null; } };
     log.save('music', {
       start: muConvoId,
@@ -20429,8 +20465,8 @@ async function muSend(presetText) {
       const last = attempt === 2;
       try {
         content = (await callDeepSeek(credentials.apiKey, credentials.model, muApiMessages(), think
-          ? { effort: MU_EFFORT, signal: turn.signal }
-          : { effort: 'none', temperature: 0.7, signal: turn.signal })).trim();
+          ? { step: 'music.reply', effort: MU_EFFORT, signal: turn.signal }
+          : { step: 'music.reply', effort: 'none', temperature: 0.7, signal: turn.signal })).trim();
       } catch (error) {
         if (myGen !== muTalkGen) return;   // 로그아웃·새 대화로 끊었다 — 알리지 않고 끝낸다
         if (think && error && [400, 422].includes(error.status)) { noThink('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
@@ -20574,6 +20610,7 @@ async function muAttach(fileList) {
   let usable = [];
   try { usable = files.filter(file => window.SeedanceMedia.kindOf(file)); } catch (e) { usable = []; }
   if (!usable.length) { setAIStatus('error', '음악·영상 파일만 첨부할 수 있어요 (mp3·wav·m4a·mp4·mov·webm).'); return; }
+  muConvoLog();   // 첫 말 전에 붙인 파일도 이 대화의 기록에 적히게
   try { await window.SeedanceMedia.attach(usable, { pending, render() {} }); }
   catch (e) { console.warn('[음악] 첨부를 읽지 못했어요:', e && e.message); setAIStatus('error', '첨부한 파일을 읽지 못했어요 — 올린 노래 칸에 둔 노래는 영상 기획에 그대로 쓸 수 있어요.'); return; }
   if (gen !== muTalkGen) return;   // 읽는 동안 대화를 비웠으면(새 대화·로그아웃) 버린다
@@ -20686,11 +20723,13 @@ function hide(text) { let out = String(text || ''); const k = key(); if (k) out 
 async function call(url, init, label) {
   for (let attempt = 1; ; attempt++) {
     let response, text;   // 시간 제한은 두지 않는다 — 긴 파일은 오래 봐야 잘 본다 (2026-12-17 사용자 결정)
+    const asked = Date.now(), place = logPlace({ open: true });
     try { response = await fetch(url, init); text = await response.text(); }
     catch (error) {
       throw new Error(`Gemini에 연결하지 못했어요 (${label}). 인터넷 연결을 확인해 주세요.`);
     }
     /* 오래 걸린 답은 서버가 먼저 200 으로 시작하므로, 그 뒤의 실패는 본문의 error 로 온다 (supabase/functions/seedance-maker/slow.ts) */
+    toLog('gemini', 'maker', label, url, init, text, response.status, asked, place);   // 내부 과정 기록
     let late = null;
     if (response.ok) { try { late = JSON.parse(text).error || null; } catch (e) { late = null; } }
     if (response.ok && !late) return { json: async () => JSON.parse(text), headers: response.headers };
@@ -20907,19 +20946,19 @@ function bubble(item) {
   box.appendChild(el('div', 'ai-media-text', item.text));
   return box;
 }
-/* 고른 파일들을 차례로 읽어 opts.pending 에 넣는다. opts: { pending: [], max?: 몇 개까지(안 적으면 막지 않는다), render() } — 읽는 동안 AI 탭을 잠근다 */
+/* 고른 파일들을 차례로 읽어 opts.pending 에 넣는다. opts: { pending: [], max?: 몇 개까지(안 적으면 막지 않는다), place?: 기록할 자리, render() } — 읽는 동안 AI 탭을 잠근다 */
 async function attach(files, opts) {
   const list = Array.from(files || []).filter(file => kindOf(file));
   if (!list.length) return 0;
   const why = unavailable();
   if (why) { status('error', why); return 0; }
-  const max = opts.max || Infinity;
+  const max = opts.max || Infinity, place = opts.place || logPlace({ open: true });   // 읽는 동안 탭을 옮겨도 붙인 대화에 적는다
   let added = 0;
   for (const file of list) {
     if (opts.pending.length >= max) { status('error', `영상·음악 파일은 한 번에 ${max}개까지 붙일 수 있어요.`); break; }
     if (file.size > FILE_MAX) { status('error', `「${file.name}」은 ${(file.size / 1048576).toFixed(0)}MB예요 — Gemini는 파일 하나 2GB까지 읽어요. 더 짧게 잘라 넣어 주세요.`); continue; }
     let item = null;
-    const ran = await runAIJob(async () => { item = await analyze(file); }, [key()], { onFinally() { try { opts.render(); } catch (e) { /* 무시 */ } } });
+    const ran = await runAIJob(async () => { item = await analyze(file); }, [key()], { place, onFinally() { try { opts.render(); } catch (e) { /* 무시 */ } } });
     if (!ran || !item) { if (!ran && !item && AITabs.isBusy()) status('error', '다른 AI 작업이 끝난 뒤 다시 넣어 주세요.'); break; }
     opts.pending.push(item);
     added++;
@@ -21154,7 +21193,7 @@ async function addFiles(files) {
     try { const item = await add(file); note = `「${item.name}」을 ${tagWord()}${items.length}로 붙였어요 — 쓰임을 골라 주세요.`; }
     catch (e) { errors.push(String(e.message || e)); }
   }
-  if (errors.length) note = `⚠ ${errors.join(' ')}`;
+  if (errors.length) { note = `⚠ ${errors.join(' ')}`; toLog('shown', note); }
   changed();
   return errors;
 }
@@ -21755,7 +21794,7 @@ async function recommend(job) {
   const user = [job.request, '', ...room, 'PRESETS (id | family | says | use | avoid | clip length):', ...list.map(compact)].join('\n');
   let answer = '';
   try {
-    answer = await callDeepSeek(job.credentials.apiKey, job.credentials.model, [{ role: 'system', content: inWords ? `${ASK_SYSTEM}\n${ASK_WORDS}` : ASK_SYSTEM }, { role: 'user', content: user }], { effort: 'low', json: true, signal: job.signal });
+    answer = await callDeepSeek(job.credentials.apiKey, job.credentials.model, [{ role: 'system', content: inWords ? `${ASK_SYSTEM}\n${ASK_WORDS}` : ASK_SYSTEM }, { role: 'user', content: user }], { step: 'chat.camera', effort: 'low', json: true, signal: job.signal });
     const data = JSON.parse(String(answer || '').replace(/^```(?:json)?\s*|\s*```$/g, ''));
     if (!data || !Array.isArray(data.scenes)) throw new Error('답에 장면 목록이 없어요');
     const whole = v => (Number.isSafeInteger(Number(v)) && Number(v) > 0 ? Number(v) : 0);
@@ -22361,6 +22400,7 @@ function createStore(key, boxId, shown, modelOf) {
       } catch (e) { errors.push(`「${file.name}」 — ${e && /[가-힣]/.test(String(e.message)) ? e.message : '소리 파일을 읽지 못했어요 (mp3·wav·m4a 를 넣어 주세요).'}`); }
     }
     note = errors.join(' ');
+    toLog('shown', note);
     changed();
   }
   /* 보내기 전 점검 — songSeconds: 함께 가는 노래 조각의 길이(없으면 0) · model: 보낼 모델(없으면 가게의 모델). 문제면 글, 아니면 '' */
@@ -23313,8 +23353,10 @@ async function elsewhere(error, path, send) {
   back();
   throw errors.find(e => BLOCKED.test(e.code)) || error;
 }
+/* 내부 과정 기록: 만들기 요청 · 실패 · 목록에 뜬 최종 결과 (기록 스크립트는 답을 옆에서 볼 뿐이다) */
+function loggedCall(path, init, opts) { const answer = callOnce(path, init, opts); toLog('net', 'maker', path, init, answer, opts && opts.place); return answer; }
 async function call(path, init, opts) {
-  try { return await callOnce(path, init, opts); } catch (e) { return elsewhere(e, path, () => callOnce(path, init, opts)); }
+  try { return await loggedCall(path, init, opts); } catch (e) { return elsewhere(e, path, () => loggedCall(path, init, opts)); }
 }
 async function callOnce(path, init, opts) {
   const server = routeMode() === 'server';
@@ -24632,7 +24674,7 @@ async function checkSongCovers(tune, picked, songFrom) {
   if (short.length) throw new Error(`노래가 ${short.map(part => `${part.n}편(노래의 ${fmtClock(songFrom + part.start)}~${fmtClock(songFrom + part.start + part.seconds)})`).join(', ')}까지 닿지 않아요 — 노래 길이 ${fmtClock(buffer.duration)}. 「노래에서 시작할 곳」을 당기거나 그 편을 빼 주세요.`);
 }
 /* 한 편 보내기 — 답을 못 받으면 같은 요청 번호로 다시 보낼 수 있게 남긴다 (한 번 만들기와 같다) */
-async function submitPart(fields, server, say) {
+async function submitPart(fields, server, say, place) {
   const text = signBody(fields);
   const reused = server && !!pendingCreate && pendingCreate.sig === text;
   let requestId = server ? (reused ? pendingCreate.id : newRequestId()) : '';
@@ -24641,7 +24683,7 @@ async function submitPart(fields, server, say) {
     const r = await sendBody(fields, say, (sending, again) => {
       if (started !== session) throw Object.assign(new Error('멈췄어요.'), { stopped: true });   // 올리는 동안 로그아웃했으면 보내지 않는다
       if (again && server) requestId = newRequestId();
-      return call('/generate', { method: 'POST', body: sending }, { long: true, requestId });
+      return call('/generate', { method: 'POST', body: sending }, { long: true, requestId, place });
     });
     pendingCreate = null;
     return r || {};
@@ -24827,6 +24869,7 @@ async function generateParts() {
   const chain = chained ? planJobs(partsPlan) : null;
   const record = chain || planJobs(partsPlan);   // 편마다 어느 작업인지 늘 적어 둔다 (음악 탭의 편 한 번에 내려받기·이어보기)
   const run = { key: chain ? chain.key : '', ctx: String(partsPlan.ctx || ''), session, stop: false, text: '', wake: null };
+  const talk = logPlace(run.ctx.startsWith('mv:') ? { tab: 'mv', ctx: run.ctx } : { tab: 'chat' });   // 대화 기록: 차례로 만들면 뒤 편은 몇십 분 뒤에 나간다 — 누른 때의 대화에 적는다
   if (chained) { chainRun = run; chainError = ''; }
   const mine = creating = { session };
   let done = 0;
@@ -24890,7 +24933,7 @@ async function generateParts() {
       let made;
       for (let attempt = 0; ; attempt += 1) {
         const busy = left && !createBusy() ? (creating = { session }) : null;   // 보내는 동안만 다른 만들기를 막는다 (다른 만들기가 접수 중이면 그 표시를 그대로 둔다)
-        try { made = await submitPart(body, server, what => { if (left) status(`${part.n}편 ${what}`); else go.textContent = `${part.n}편 ${what}`; }); break; }
+        try { made = await submitPart(body, server, what => { if (left) status(`${part.n}편 ${what}`); else go.textContent = `${part.n}편 ${what}`; }, talk); break; }
         catch (error) {
           /* 목록에서는 완성인데 서버가 그 작업을 몇 초 전 상태(만드는 중)로 기억하고 있으면 409 — 접수 전이라 크레딧은 안 나갔다. 잠시 뒤 다시 보낸다 */
           if (!(prev && error.status === 409 && error.code === 'bad_input' && attempt < 5)) throw error;
@@ -24905,10 +24948,9 @@ async function generateParts() {
         if (left) status(label); else go.textContent = label;
       }
       try {   // 대화 기록: 그 기획의 대화에 「이 편을 만들었다(다시 만들었다)」를 붙인다
-        const ctx = String(partsPlan.ctx || '');
         if (window.SeedanceConvoLog) window.SeedanceConvoLog.event(record.jobs[part.n] ? 'video_part_remake' : 'video_part', {
           id: made && made.id, part: part.n, parts: partsPlan.parts.length, seconds: part.seconds, model, prompt_tool: String(part.tool || ''), chained: !!chained, song: !!tune, prompt: body.prompt
-        }, { tab: ctx.startsWith('mv:') ? 'mv' : 'chat', ctx: ctx.startsWith('mv:') ? ctx : '' });
+        }, talk);
       } catch (e) { /* 기록은 덤 */ }
       record.jobs[part.n] = String(made.id || ''); saveChain(record); rememberPartJob(part, String(made.id || ''), sig);   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)   // 접수됐다 — 로그아웃했어도 적어 둔다 (다시 들어와 같은 편을 또 만들지 않게)
       if (mine.session !== session) return;
@@ -24934,7 +24976,7 @@ async function generateParts() {
     failure = error.changed ? head + String(error.message) : error.stopped ? `${head}멈췄어요 — 「🎞 만들기」에서 남은 편을 이어 만들 수 있어요.` : head + (server && error.unknown && !error.code
       ? '팀 영상 서버의 답을 받지 못해 이 편이 접수됐는지 모르겠어요. 「🎞 만든 영상」 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.'
       : String(error.message || error));
-    if (left) { chainError = failure; chainErrorCtx = run.ctx; }
+    if (left) { chainError = failure; chainErrorCtx = run.ctx; toLog('shown', failure, talk); }
     if (done || (server && error.unknown)) load();
   } finally {
     if (creating === mine) creating = null;
@@ -25144,6 +25186,7 @@ async function confirmGenerate() {
   if (go.disabled || createBusy()) return;
   const finalize = dlg.dataset.mode === 'finalize';
   if (!finalize && blankBlock([dlg.dataset.prompt])) { checkReady(); return; }   // 단추가 어떻게 켜졌든 빈 양식은 보내지 않는다
+  const talk = logPlace(finalize ? { job: dlg.dataset.draftId } : { applied: true });   // 대화 기록: 메이커에 프롬프트를 넣은 대화(없으면 마지막으로 쓴 대화). 올리는 동안 대화를 옮길 수 있어 누른 때 정한다
   const model = chosenModel();
   const body = finalize ? { draft_job_id: dlg.dataset.draftId, resolution: $('hfRes').value } : {
     model,
@@ -25196,14 +25239,14 @@ async function confirmGenerate() {
     const r = await sendBody(fields, what => { go.textContent = what; }, (sending, again) => {
       if (mine.session !== session) throw new Error('멈췄어요.');   // 올리는 동안 로그아웃했으면 보내지 않는다
       if (again && server) requestId = newRequestId();
-      return call('/generate', { method: 'POST', body: sending }, { long: true, requestId });
+      return call('/generate', { method: 'POST', body: sending }, { long: true, requestId, place: talk });
     });
     if (mine.session !== session) return;
     pendingCreate = null;
-    try {   // 대화 기록: 메이커에 프롬프트를 넣은 대화(없으면 마지막으로 쓴 대화)에 「영상 만들기를 눌렀다」를 붙인다 (보낸 프롬프트·모델·길이 그대로, 사진은 수만)
+    try {   // 대화 기록: 누른 때의 대화에 「영상 만들기를 눌렀다」를 붙인다 (보낸 프롬프트·모델·길이 그대로, 사진은 수만)
       if (window.SeedanceConvoLog) window.SeedanceConvoLog.event(finalize ? 'video_finalize' : 'video_make', finalize ? { id: r && r.id } : {
         id: r && r.id, model: body.model, prompt_tool: dlg.dataset.promptTool || '', duration: body.duration, ratio: body.aspect_ratio, resolution: body.resolution, audio: body.generate_audio, draft: body.draft, photos: refs.length, prompt: body.prompt
-      }, { applied: true });
+      }, talk);
     } catch (e) { /* 기록은 덤 */ }
     dlg.hidden = true;
     /* 같은 번호로 다시 보냈더니 목록에 이미 있던 영상 번호가 왔다 = 앞서 누른 것이 접수돼 있었다 (서버는 같은 번호에 같은 답을 준다).
@@ -25864,7 +25907,7 @@ let drag = null;
 
 const fmt = t => { const s = Math.max(0, t); return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
 const total = () => Core.duration(store.doc);
-function status(state, message) { const box = el('edStatus'); box.dataset.state = state; box.textContent = message || ''; }
+function status(state, message) { const box = el('edStatus'); box.dataset.state = state; box.textContent = message || ''; if (state === 'error') toLog('shown', message, { tab: 'edit' }); }
 function findSelected() {
   for (const track of store.doc.tracks) { const clip = track.clips.find(item => item.id === selected); if (clip) return { track, clip }; }
   return null;
@@ -26474,7 +26517,7 @@ async function ask(request) {
     const messages = aiMessages(text);
     const asked = store.doc;
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const content = await callDeepSeek(credentials.apiKey, credentials.model, messages, { effort: 'low' });
+      const content = await callDeepSeek(credentials.apiKey, credentials.model, messages, { step: 'edit.command', effort: 'low' });
       const answer = parseAiAnswer(content);
       if (!answer.commands.length) { el('edAiReply').textContent = answer.reply || '무엇을 고칠지 알 수 없었습니다.'; status('', '바꾼 것이 없습니다.'); return; }
       if (store.doc !== asked) throw new Error('AI가 답하는 사이 편집이 바뀌어 적용하지 않았습니다. 다시 말해 주세요.');
@@ -26536,13 +26579,17 @@ async function bakeOk(path, init, ms) {
     if (response.ok) return response;
     const data = await response.json().catch(() => ({}));
     if (data.code === 'auth_unavailable' && tries <= 7 && !(job && job.stop)) {
-      await bakeWait(Math.min(10000, tries * 2000));
+      await bakeWait(Number(window.SeedanceTestPollMs) || Math.min(10000, tries * 2000), job);
       if (!(job && job.stop)) continue;
     }
     const e = new Error(data.error || `팀 영상 서버가 요청을 받지 않았습니다 (HTTP ${response.status}).`); e.status = response.status; e.code = data.code || ''; throw e;
   }
 }
-async function bakeCall(path, init, ms) { return (await bakeOk(path, init, ms)).json().catch(() => ({})); }
+function bakeCall(path, init, ms) {
+  const answer = bakeOk(path, init, ms).then(response => response.json().catch(() => ({})));
+  toLog('net', 'edit', path, init, answer);   // 내부 과정 기록
+  return answer;
+}
 async function bakeBlob(asset) {
   const file = files.get(asset.src);
   if (file) return file;
@@ -26553,7 +26600,7 @@ async function bakeBlob(asset) {
   if (!response.ok) throw new Error(`재료 「${asset.name}」 파일을 읽지 못했습니다 (HTTP ${response.status}).`);
   return response.blob();
 }
-const bakeWait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const bakeWait = (ms, job) => new Promise(resolve => { setTimeout(resolve, ms); if (job) job.wake = resolve; });   // 「멈추기」를 누르면 기다림도 바로 끝난다
 function bakeButton() {
   el('edBakeBtn').textContent = bakeJob ? '■ 굽기 멈추기' : '🎬 완성본 굽기';
   el('edBakeBtn').classList.toggle('ghost', !!bakeJob);
@@ -26589,7 +26636,7 @@ async function bake() {
       status('', `재료 올리는 중 ${i + 1}/${begun.need.length} — ${asset.name} (${Math.max(1, Math.round(blob.size / 1048576))}MB)`);
       for (let tries = 0; ; tries++) {
         try { await call(`/edit/asset?id=${job.id}&n=${item.n}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob }, 290000); break; }
-        catch (error) { if (job.stop || error.code !== 'busy' || tries >= 8) throw error; status('', `다른 분이 재료를 올리는 중이라 차례를 기다립니다 — ${asset.name}`); await bakeWait(5000); }   // 올리는 자리는 하나다
+        catch (error) { if (job.stop || error.code !== 'busy' || tries >= 8) throw error; status('', `다른 분이 재료를 올리는 중이라 차례를 기다립니다 — ${asset.name}`); await bakeWait(5000, job); stopped(); }   // 올리는 자리는 하나다
       }
       stopped();
     }
@@ -26600,11 +26647,11 @@ async function bake() {
       stopped();
       let state;
       try { state = await call(`/edit/status?id=${job.id}`, undefined, 20000); misses = 0; }
-      catch (error) { if (!error.network || ++misses > 10) throw error; await bakeWait(3000); continue; }   // 잠깐 끊긴 것은 기다린다
+      catch (error) { if (!error.network || ++misses > 10) throw error; await bakeWait(3000, job); continue; }   // 잠깐 끊긴 것은 기다린다
       if (state.state === 'failed') throw new Error(state.error || '완성본을 굽지 못했습니다.');
       if (state.state === 'done') break;
       status('', state.state === 'queued' ? `굽는 차례를 기다리는 중 (앞에 ${state.ahead || 1}개)…` : `굽는 중 ${state.percent || 0}%${swapped ? ` — 서버에 없는 글꼴은 바꿔 굽습니다: ${swapped}` : ''}`);
-      await bakeWait(2000);
+      await bakeWait(2000, job);
     }
     status('', '다 구웠습니다. 완성본을 받는 중…');
     const response = await bakeOk(`/edit/file?id=${job.id}`, { job }, 600000);
@@ -26619,7 +26666,7 @@ async function bake() {
     status('ok', `완성본을 구웠습니다 (${Math.max(1, Math.round(blob.size / 1048576))}MB). 내려받기가 안 떴으면 「⬇ 완성본 받기」를 누르세요.${swapped ? ` 글꼴 바꿈: ${swapped}` : ''}`);
     return true;
   } catch (error) {
-    if (job.id && error.code !== 'edit_gone') bakeFetch(`/edit/cancel?id=${job.id}`, { method: 'POST' }, 15000).catch(() => {});   // 서버에 남은 것을 치운다 (멈춘 때도 — 번호를 받기 전에 멈췄을 수 있다)
+    if (job.id && error.code !== 'edit_gone') bakeCall(`/edit/cancel?id=${job.id}`, { method: 'POST' }, 15000).catch(() => {});   // 서버에 남은 것을 치운다 (멈춘 때도 — 번호를 받기 전에 멈췄을 수 있다)
     if (job.stop) status('', '굽기를 멈췄습니다.'); else status('error', error.message || '완성본을 굽지 못했습니다.');
     return false;
   } finally {
@@ -26632,6 +26679,7 @@ function stopBake() {
   job.stop = true;
   status('', '굽기를 멈추는 중…');
   if (job.ctrl) job.ctrl.abort();   // 올리던 것 · 받던 것을 바로 끊는다 (서버의 작업은 bake 의 끝에서 치운다)
+  if (job.wake) job.wake();
 }
 el('edBakeBtn').addEventListener('click', () => { if (bakeJob) stopBake(); else bake(); });
 
@@ -27242,10 +27290,12 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
    탭이 쓰는 법 (없을 수도 있으니 늘 window.SeedanceConvoLog && … 로):
      SeedanceConvoLog.save(tab, { ctx, start, applied?, messages: [{ role, text, images?, files?, extra? }], final, choices })
        start  : 대화 하나의 번호 — 탭이 새 대화를 열 때마다 바꾼다 (기록 번호는 브라우저 번호와 이것으로 정해진다)
+                 말이 아직 없어도(messages 가 비어도) 부른다 — 첫 말 전에 한 일(파일 읽기 · 영상 분석)이 앞 대화에 붙지 않게
        applied: 이 대화가 메이커에 프롬프트를 넣은 표시 — 바뀌면 메이커의 주인이 이 대화가 된다
      SeedanceConvoLog.claim({ tab, ctx } | null)   — 메이커를 채운(또는 비운) 탭이 부른다
-     SeedanceConvoLog.event(type, detail, { tab, ctx } | { applied: true } | { key })   — key: 늦게 오는 답을 부른 때의 대화에 적을 때 (SeedanceConvoLog.key({ tab, ctx }) 로 미리 받아 둔다)
+     SeedanceConvoLog.event(type, detail, { tab, ctx } | { applied: true } | { key })   — key: 늦게 오는 답을 부른 때의 대화에 적을 때 (SeedanceConvoLog.place(…) 로 미리 받아 둔다)
        applied: 메이커의 주인 대화에 붙인다 (주인이 없으면 마지막으로 쓴 대화)
+     내부 과정: trace(단계) · step(종류, 단계, 내용, { ok, ms }) · net(탭, 주소, 요청, 답의 약속) · shown(화면에 뜬 오류) — 단계 이름은 「탭.하는 일」
    ================================================================ */
 (function convoLog() {
   try {
@@ -27262,7 +27312,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
     const MAX_BYTES = 560 * 1024;    // 보내는 기록 크기 (서버 상한 600KB 바이트 안쪽)
     const LEAVE_BYTES = 60000;       // 창을 닫을 때 보내기는 브라우저가 모두 합쳐 64KB 까지만 받는다
     const wait = () => Number(window.SeedanceConvoWaitMs) || 4000;
-    const NOTE_TEXT = '💬 AI와 나눈 대화는 메이커를 더 좋게 고치는 데 쓰려고 기록돼요 — 이름·비밀번호·사진 파일은 남기지 않아요.';
+    const NOTE_TEXT = '💬 AI와 나눈 대화와 만드는 과정(AI에 보낸 글·받은 답·만들기 결과·오류)은 메이커를 더 좋게 고치는 데 쓰려고 기록돼요 — 비밀번호·사진 파일은 남기지 않아요.';
     /* 서버(convo.ts)와 같은 규칙 — 비밀번호 말 뒤의 값은 「:」·「=」·「은/는/이/가」 뒤의 영문·숫자 값만 지운다 (「secret garden」 같은 말은 그대로) */
     const longValue = m => (/\d/.test(m) && /[A-Za-z]/.test(m) ? '[긴 값 뺌]' : m);
     const SECRET_RES = [
@@ -27272,7 +27322,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
       [/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}/g, '[키 뺌]'],
       [/\bAIza[0-9A-Za-z_-]{20,}/g, '[키 뺌]'],
       [/\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{20,}/g, '[키 뺌]'],
-      [/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, '[토큰 뺌]'],
+      [/(?<![\w-])eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, '[토큰 뺌]'],
       [/((?:비밀\s*번호|비번|패스워드|암호|password|passwd|api\s*key|api\s*키|access\s*key|secret|시크릿|토큰|token)\s*(?:은|는|이|가|:|=|：)\s*)["'「]?[!#-&(-+\--~]{4,}/gi, '$1[뺌]'],
       [/\b[0-9a-f]{32,}\b/gi, longValue],
       [/[A-Za-z0-9_-]{40,}/g, longValue]
@@ -27289,7 +27339,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
       if (typeof value === 'boolean') return value;
       if (d >= 5 || typeof value === 'function') return null;
       if (typeof File !== 'undefined' && value instanceof File) return { name: cut(value.name, 120), size: value.size, type: value.type };
-      if (Array.isArray(value)) return value.slice(0, 100).map(item => tidy(item, d + 1, max));
+      if (Array.isArray(value)) return value.slice(0, 100).map(item => tidy(item, d + 1, max)).concat(value.length > 100 ? `…(${value.length - 100}개 줄임)` : []);
       if (typeof value === 'object') {
         const out = {};
         Object.keys(value).slice(0, 80).forEach(key => { out[cut(key, 60)] = SECRET_KEY_RE.test(key) ? '[뺌]' : tidy(value[key], d + 1, max); });
@@ -27361,13 +27411,20 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
     let appliedSeen = new Map(); // 대화 열쇠 → 마지막으로 본 「메이커에 넣음」 표시
     let offline = new Map();     // 로그인 전(또는 내 키로) 이 페이지에서 본 대화 → 그때의 말풍선 수 (그 앞은 기록하지 않는다)
     let last = '';               // 마지막으로 내용이 바뀐 대화의 열쇠
-    let owner = '';              // 메이커의 주인 `${tab}|${ctx}` (그 탭의 지금 대화가 영상 만들기 기록을 받는다)
+    let owner = '';              // 메이커의 주인 `${tab}|${ctx}` (그 탭의 대화가 영상 만들기 기록을 받는다)
+    let ownerKey = '';           // 메이커를 채운 바로 그 대화 — 그 탭이 새 대화로 넘어가도 그대로
+    let life = 0;                // 로그아웃할 때마다 바뀐다 — 그 전에 시작한 일의 늦은 답을 다음 사람 기록에 적지 않는다
     let lastPass = '';           // 로그아웃 직전에 기다리던 기록을 보낼 통행증 (이 페이지 메모리에만)
     const convoKey = (tab, ctx, start) => `${tab}|${ctx}|${h53(String(start), 3)}`;
     function save(tab, snap) {
       try {
         if (!TABS.includes(tab) || !snap || !Array.isArray(snap.messages)) return;
-        const ctx = String(snap.ctx || '').slice(0, 160);
+        const ctx = String(snap.ctx || '').slice(0, 160), here = `${tab}|${ctx}`;
+        if (!snap.messages.length) {   // 아직 말이 없는 대화 — 번호만 알아 둔다
+          if (owner === here && !ownerKey) ownerKey = current[here] || '';
+          if (snap.start) current[here] = convoKey(tab, ctx, String(snap.start)); else delete current[here];
+          return;
+        }
         if (!on()) {   // 기록하지 않는다 — 다만 나중에 비밀번호로 들어와 이어 가면 그 앞은 빼도록 말풍선 수만 기억 (메모리에만)
           if (snap.start) offline.set(convoKey(tab, ctx, snap.start), snap.messages.length);
           return;
@@ -27389,9 +27446,10 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
         const body = { tab, ctx, messages, final: tidy(snap.final), choices: tidy(snap.choices) };
         const sig = JSON.stringify(body);
         const prev = snaps.get(key);
-        current[`${tab}|${ctx}`] = key;
+        current[here] = key;
         const tok = snap.applied ? String(snap.applied).slice(0, 80) : '';
-        if (tok && appliedSeen.get(key) !== tok) { appliedSeen.set(key, tok); owner = `${tab}|${ctx}`; }
+        if (tok && appliedSeen.get(key) !== tok) { appliedSeen.set(key, tok); owner = here; ownerKey = key; }
+        else if (owner === here && !ownerKey) ownerKey = key;
         if (prev && prev.sig === sig) return;
         /* 새로 연 페이지가 복원한 대화(이미 아는 대화, 이번이 첫 그리기)는 「마지막으로 쓴 대화」로 치지 않는다 */
         if (!(known && !prev)) { s.at = Date.now(); last = key; }
@@ -27402,15 +27460,21 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
       } catch (e) { /* 기록은 덤 */ }
     }
     function claim(where) {
-      try { owner = where && TABS.includes(where.tab) ? `${where.tab}|${String(where.ctx || '').slice(0, 160)}` : ''; } catch (e) { /* 기록은 덤 */ }
+      try { ownerKey = ''; owner = where && TABS.includes(where.tab) ? `${where.tab}|${String(where.ctx || '').slice(0, 160)}` : ''; } catch (e) { /* 기록은 덤 */ }
     }
     const live = new Map();   // `${열쇠}|${종류}|${시각}` → 이 페이지에서 일어난 만들기 기록 (온전한 프롬프트 — 보낼 때 쓴다)
     const keyOf = where => current[`${where.tab}|${String(where.ctx || '').slice(0, 160)}`] || '';
+    const stale = where => !!where && where.life != null && where.life !== life;   // 로그아웃하기 전에 받아 둔 자리
+    /* 부른 쪽이 아는 자리 → 대화 열쇠. { key } 는 그대로(빈 글 = 대화가 없는 일) · { tab, ctx } 는 그 탭의 지금 대화 · { applied } 는 메이커의 주인 */
+    function keyFor(where) {
+      if (where && where.key != null) return where.key;
+      if (where && where.tab) return keyOf(where);
+      return (where && where.applied && [ownerKey, owner && current[owner]].find(key => key && snaps.has(key))) || last;   // 말이 없는 대화는 주인이 아니다
+    }
     function event(type, detail, where) {
       try {
-        if (!on() || !/^[a-z][a-z0-9_-]{1,39}$/.test(String(type))) return;
-        const key = where && where.key ? where.key : where && where.tab ? current[`${where.tab}|${String(where.ctx || '').slice(0, 160)}`]
-          : where && where.applied ? ((owner && current[owner]) || last) : last;
+        if (!on() || stale(where) || !/^[a-z][a-z0-9_-]{1,39}$/.test(String(type))) return;
+        const key = keyFor(where);
         if (!key) return;
         const store = load();
         const s = store[key];
@@ -27444,6 +27508,209 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
       }
       return { id: body.session, text };
     }
+    /* ---------- 내부 과정 (2026-12-23 사용자 결정: 모든 내부 과정을 남긴다) ----------
+       DeepSeek 부르기는 중계 서버가 적는다 (trace 가 주소 뒤에 어느 대화 · 어느 단계인지만 붙인다).
+       서버가 모르는 것 — 만들기 요청과 실패 · 최종 결과 · 코드 점검 · 화면에 뜬 오류 · 속으로만 넘어간 문제 · Gemini 가 읽은 것 — 은 여기서 모아 /convo/steps 로 보낸다. */
+    const STEPS_KEEP = 300, STEPS_BYTES = 700 * 1024, STEP_TEXT = 120000;
+    const ENDED = ['completed', 'failed', 'nsfw', 'ip_detected', 'canceled', 'cancelled'];
+    const JOBS_KEY = 'seedanceConvoJobs', JOBS_KEEP = 200;
+    const PRIVATE_ROUTES = /^\/(?:accounts|relogin|pair|unpair)/;   // 계정 일은 적지 않는다
+    let steps = [], stepTimer = 0, costs = [], memJobs = {};
+    const said = new Map();
+    /* 같은 말이 잇달아 오면 한 번만 */
+    function once(text, gap) {
+      const now = Date.now();
+      if (now - (said.get(text) || 0) < gap) return false;
+      said.delete(text); said.set(text, now);
+      if (said.size > 200) said.delete(said.keys().next().value);
+      return true;
+    }
+    /* 열려 있는 메이커가 배포된 때 — GitHub Pages 가 파일의 Last-Modified 로 알려 준다 */
+    const VERSION = (() => { try { return new Date(document.lastModified).toISOString().replace(/\.\d+Z$/, 'Z'); } catch (e) { return ''; } })();
+    /* 지금의 자리를 미리 받아 둔다 → { tab, key, life } */
+    function place(where) {
+      const at = where && where.job ? jobs()[where.job] || { tab: 'maker', key: '' } : placeOf('maker', where && where.open ? null : where);
+      return { tab: at.tab, key: at.key, life };
+    }
+    /* 어느 대화의 일인가 → { tab, key }. where 가 있으면 부른 쪽이 아는 자리(keyFor), 없으면 단계 이름의 첫 낱말로.
+       'maker' = 여러 탭이 함께 쓰는 일 → 지금 연 탭의 대화, 없으면 메이커의 주인 · 마지막 대화 */
+    function placeOf(name, where) {
+      if (where) { const key = keyFor(where); return { tab: key ? key.split('|')[0] : where.tab || 'maker', key }; }
+      const mv = (window.SeedanceMV && window.SeedanceMV.ctx()) || '';   // 음악 탭 안에서 연 노래 영상 기획 — 글로 시작 탭의 엔진이 돈다
+      if (name === 'chat') { const tab = mv ? 'mv' : 'chat'; return { tab, key: keyOf({ tab, ctx: mv }) }; }
+      if (name === 'voice') { const made = window.SeedanceVoice && jobs()[window.SeedanceVoice.source()]; if (made) return made; }   // 목소리 바꾸기 창: 원래 영상을 부탁한 대화
+      if (TABS.includes(name)) return { tab: name, key: keyOf({ tab: name }) };
+      if (name !== 'maker') return { tab: name, key: '' };
+      const open = typeof AITabs !== 'undefined' ? AITabs.active : '';
+      if (open === 'edit') return { tab: 'edit', key: '' };   // 편집 탭에는 대화가 없다
+      const here = TABS.includes(open) ? placeOf(mv && open === 'music' ? 'chat' : open).key : '';
+      const key = here || keyFor({ applied: true }) || '';
+      return { tab: key ? key.split('|')[0] : 'maker', key };
+    }
+    /* job: 지금 도는 AI 작업을 시작한 자리 — 탭 이름이 없는 단계(maker.…)만 이것을 따른다 */
+    function trace(step, job) {
+      try {
+        if (!on() || stale(job)) return '';
+        const name = String(step).split('.')[0], at = name === 'maker' && job && job.key != null ? job : placeOf(name);
+        return `?log=${encodeURIComponent([at.key ? recordId(at.key) : '', browserId(), at.tab, step, VERSION].join('~'))}`;
+      } catch (e) { return ''; }
+    }
+    /* kind: make · check · result · error · ai(Gemini). opts: { at, ms, ok, dedupe, place(placeOf 가 준 자리) } */
+    function step(kind, name, data, opts) {
+      try {
+        if (!on() || stale(opts && opts.place)) return;
+        const o = opts || {}, here = o.place || placeOf(String(name).split('.')[0]);
+        steps.push({ session: here.key ? recordId(here.key) : '', tab: here.tab, kind, step: name, version: VERSION, at: o.at || Date.now(), ms: o.ms == null ? null : Math.round(o.ms), ok: o.ok !== false, dedupe: o.dedupe || '', data: tidy(data, -3, STEP_TEXT) });   // -3: 편집 문서처럼 깊은 것도 (서버의 상한 8겹까지)
+        trim();
+        lastPass = pass() || lastPass;
+        if (!stepTimer) stepTimer = setTimeout(() => sendSteps(false), wait());
+      } catch (e) { /* 기록은 덤 */ }
+    }
+    /* 너무 많이 밀리면 오류부터 버린다 — 만들기 · 결과를 밀어내지 않게 */
+    function trim() { while (steps.length > STEPS_KEEP) steps.splice(Math.max(0, steps.findIndex(s => s.kind === 'error')), 1); }
+    function sendSteps(leaving, usePass) {
+      try {
+        clearTimeout(stepTimer); stepTimer = 0;
+        const token = usePass || (on() ? pass() : '');
+        if (!PROXY || !token || !steps.length) return;
+        const room = leaving ? leaveBudget : STEPS_BYTES, batch = [], rest = [], mine = life;
+        let size = 200;
+        steps.forEach(s => {
+          if (batch.length >= 50 || (rest.length && !leaving)) { rest.push(s); return; }
+          const one = bytes(JSON.stringify(s)) + 1;
+          if (one + 200 > STEPS_BYTES) return;   // 혼자서도 못 보내는 크기
+          if (size + one > room) { rest.push(s); return; }   // 창을 닫을 때는 큰 것을 건너뛰고 들어가는 것만이라도 보낸다
+          size += one; batch.push(s);
+        });
+        steps = rest;
+        if (!batch.length) return;
+        if (leaving) leaveBudget -= size;
+        const back = () => { if (leaving || usePass || mine !== life) return; batch.forEach(s => { s.again = (s.again || 0) + 1; }); steps = batch.filter(s => s.again < 3).concat(steps); trim(); if (steps.length && !stepTimer) stepTimer = setTimeout(() => sendSteps(false), wait() * 5); };
+        fetch(`${PROXY}/convo/steps`, {
+          method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ browser: browserId(), steps: batch }), keepalive: !!leaving
+        }).then(res => { if (res.ok) delivered(batch); else if (res.status >= 500) back(); }).catch(back);
+        if (steps.length && !leaving) { if (usePass) sendSteps(false, usePass); else stepTimer = setTimeout(() => sendSteps(false), wait()); }
+      } catch (e) { /* 기록은 덤 */ }
+    }
+    /* 만든 것의 번호 → 그것을 부탁한 대화. 결과는 몇십 분 뒤에, 새로 연 창에서 보일 수도 있어 이 브라우저에 적어 둔다 (글은 없고 번호뿐이라 로그아웃해도 둔다) */
+    const tag = id => id.slice(0, 12);   // 부탁과 결과를 짝짓는 짧은 번호 (긴 번호는 비밀 글자와 구별이 안 돼 지워진다)
+    function jobs() { const book = Object.assign(Object.create(null), memJobs); try { return Object.assign(book, JSON.parse(localStorage.getItem(JOBS_KEY) || '{}')); } catch (e) { return book; } }
+    function keepJobs(book) {
+      memJobs = Object.fromEntries(Object.entries(book).sort((a, b) => b[1].at - a[1].at).slice(0, JOBS_KEEP));
+      try { localStorage.setItem(JOBS_KEY, JSON.stringify(memJobs)); } catch (e) { /* 이 창에서만 기억한다 */ }
+    }
+    /* 보낸 글에서 사진 · 영상 자료(base64)를 먼저 잘라 내고 읽는다 — 몇백 MB 를 두 번 읽지 않게 */
+    function slim(text) {
+      let out = '', from = 0, at = 0;
+      while ((at = text.indexOf('"data:', at)) !== -1) {
+        const stop = text.indexOf('"', at + 6);
+        if (stop < 0) break;
+        if (text[at - 1] === '\\' || !/^"data:[^",]{3,100};base64,/.test(text.slice(at, at + 120))) { at += 6; continue; }
+        out += `${text.slice(from, at)}"[파일 ${Math.round((stop - at) * 0.75)}바이트 뺌]"`;
+        from = at = stop + 1;
+      }
+      try { return JSON.parse(out + text.slice(from)); } catch (e) { return null; }
+    }
+    /* 그 만들기의 예상 크레딧 — 창이 모델마다 · 고칠 때마다 묻는다. 물은 조건이 보낸 것과 모두 맞는 마지막 답만 쓴다 (하나라도 다르면 틀린 값 대신 비워 둔다) */
+    function costOf(area, body) {
+      const n = v => (Array.isArray(v) ? v.length : 0), norm = v => (!v || v === 'false' ? '' : String(v));
+      const have = Object.assign({ draft_job_id: '' }, body, { images: n(body.images), videos: n(body.refVideos) + (body.prev ? 1 : 0), audios: n(body.refAudios), songs: body.audio ? 1 : 0, extend: !!(body.prev && body.prev.extend) });
+      const film = body.frames ? ['videos', 'audios', 'songs', 'extend', 'draft'] : ['images', 'videos', 'audios', 'songs', 'extend', 'draft'];   // 첫·끝 장면은 참조 사진으로 세지 않고 묻기도 한다
+      const best = costs.filter(c => c.area === area && [...new Set(Object.keys(c.asked).concat('draft_job_id', c.asked.model ? film : []))]
+        .every(k => !(k in have) && !film.includes(k) || (k === 'images' && body.frames) || norm(c.asked[k]) === norm(have[k]))).pop();
+      return best ? best.credits : null;
+    }
+    /* 팀 영상 서버 · 수노에 보낸 것. answered = 진짜 부르기의 약속 — 옆에서 볼 뿐 건드리지 않는다.
+       어느 대화의 일인지는 보낼 때 정한다 (답은 몇 분 뒤에 온다 — 그사이 다른 대화로 옮겨 갈 수 있다). where: 부른 쪽이 아는 자리 */
+    function net(tab, path, init, answered, where) {
+      const at = Date.now(), mine = life, [route, query] = String(path).split('?');
+      if (!on() || PRIVATE_ROUTES.test(route)) return;
+      const post = !!init && String(init.method || '').toUpperCase() === 'POST', body = post ? init.body : null;
+      const file = !!body && typeof body !== 'string', price = /\/cost$/.test(route);
+      const request = Object.assign(Object.fromEntries(new URLSearchParams(query || '')), file ? { file: true, size: body.size || body.byteLength || 0 } : body ? slim(body) : null);
+      const from = request.draft_job_id || request.source;   // 초안 확정 · 목소리 바꾸기는 원래 영상을 부탁한 대화의 일이다
+      const place = jobs()[from] || (from && tab === 'maker' ? { tab, key: '' } : placeOf(tab, where));   // 누가 부탁했는지 모르는 옛 영상이면 아무 대화에나 붙이지 않는다
+      const name = `${tab}${route.replace(/\//g, '.')}`.replace(/[^a-z0-9_.-]/gi, '').toLowerCase().slice(0, 60);
+      const area = `${tab}${route.replace(/\/(?:cost|generate|sample)$/, '')}`;
+      answered.then(answer => {
+        try {
+          if (!on() || file || mine !== life) return;   // 파일 올리기는 실패만 적는다
+          const got = answer || {};
+          if (price) { costs = costs.concat({ area, asked: request, credits: got.credits }).slice(-60); return; }
+          if (!post) {
+            const state = got.state || got.status, status = got.failed ? 'failed' : got.done || state === 'done' ? 'completed' : state;   // 영상 · 곡 · 굽기가 끝난 것을 저마다 다른 말로 알린다
+            if (/\/(?:list|sample|task|status)$/.test(route)) results(got.items || [Object.assign({}, got, { id: request.id, state, status })]);
+            return;
+          }
+          const id = String(got.id || got.taskId || '');
+          if (id) { const book = jobs(); book[id] = { tab: place.tab, key: place.key, at }; keepJobs(book); }
+          const cost = costOf(area, request);
+          step('make', name, Object.assign(id ? { job: tag(id) } : {}, { request }, cost == null ? {} : { cost }, { answer }), { at, ms: Date.now() - at, place });
+        } catch (e) { /* 기록은 덤 */ }
+      }, error => {
+        try {
+          if (mine !== life) return;
+          const e = error || {}, why = { message: String(e.message || error), status: e.status || 0, code: e.code || '', unknown: !!e.unknown, account: e.account || '' };
+          if (post && !price) step('make', name, { request, error: why }, { at, ms: Date.now() - at, ok: false, place });
+          else if (once(`읽기|${name}|${why.message}`, 600000)) step('error', name, why, { at, ms: Date.now() - at, ok: false, place });   // 목록은 몇 초마다 다시 읽는다 — 같은 실패는 10분에 한 번
+        } catch (e) { /* 기록은 덤 */ }
+      });
+    }
+    /* 목록에 끝난 것이 보이면 그것을 부탁한 대화에 최종 결과를 한 번 적는다 (이 브라우저에서 부탁한 것만). 주소와 이미 적은 가사는 뺀다 */
+    const plain = item => Object.fromEntries(Object.entries(item).filter(([key]) => !/url$/i.test(key) && key !== 'lyrics'));
+    const told = new Set();   // 이 창에서 이미 적은 결과
+    /* 서버가 받은 뒤에야 「적었다」고 해 둔다 — 못 보냈으면 다음에 열 때 다시 적는다 (같은 결과는 서버가 한 번만 저장한다) */
+    function delivered(batch) {
+      const ids = batch.filter(s => s.kind === 'result' && s.dedupe).map(s => s.dedupe.slice(0, s.dedupe.lastIndexOf(':')));
+      if (!ids.length) return;
+      const book = jobs();
+      ids.forEach(id => { if (book[id]) book[id].done = true; });
+      keepJobs(book);
+    }
+    function results(items) {
+      const book = jobs();
+      (Array.isArray(items) ? items : []).forEach(item => {
+        const id = String((item && item.id) || ''), job = book[id];
+        if (!job || job.done || told.has(id) || !ENDED.includes(item.status)) return;
+        told.add(id);
+        step('result', `${job.tab}.result`, Object.assign({ job: tag(id) }, plain(item), Array.isArray(item.tracks) ? { tracks: item.tracks.map(plain) } : {}), { ok: item.status === 'completed', dedupe: `${id}:${item.status}`, place: job });
+      });
+    }
+    /* 화면에 뜬 오류 */
+    function shown(message, where) {
+      const text = String(message || '').trim();
+      if (text && once(`화면|${text}`, 60000)) step('error', 'maker.shown', { message: text }, { ok: false, place: where && where.life != null ? where : placeOf('maker', where) });
+    }
+    /* 영상 만들기 창이 단추를 막은 까닭 · 실패 안내도 화면에 뜬 말이다 */
+    const makeWindow = document.getElementById('hfConfirm'), makeWarn = document.getElementById('hfWarn');
+    if (makeWindow && makeWarn) new MutationObserver(() => { if (!makeWindow.hidden) shown(makeWarn.textContent); }).observe(makeWarn, { childList: true, characterData: true, subtree: true });
+    /* 속으로만 넘어간 문제 — 화면에는 안 뜨고 콘솔에만 남던 것 (예: 점검에 걸려 예비 방식으로 넘어갔다) */
+    const spell = value => (value instanceof Error ? `${value.name}: ${value.message} ${String(value.stack || '').split('\n').slice(1, 3).map(line => line.trim()).join(' / ').slice(0, 300)}` : value && typeof value === 'object' ? JSON.stringify(tidy(value, 3, 500)) : String(value));
+    ['warn', 'error'].forEach(level => {
+      const write = console[level];
+      console[level] = (...args) => {
+        write.apply(console, args);
+        try { const text = args.map(spell).join(' ').slice(0, 2000); if (text && once(`콘솔|${text}`, 60000)) step('error', 'maker.quiet', { message: text }, { ok: false }); } catch (e) { /* 기록은 덤 */ }
+      };
+    });
+    function gemini(tab, label, url, init, text, status, at, place) {
+      try {
+        if (!on() || !/:generateContent$/.test(String(url).split('?')[0])) return;
+        const parts = (((JSON.parse(init.body).contents || [])[0] || {}).parts || []);
+        const read = { request: parts.map(p => (typeof p.text === 'string' ? { text: p.text } : { file: ((p.inlineData || p.fileData || {}).mimeType) || '파일' })) };
+        let reply = null;
+        try { reply = JSON.parse(text); } catch (e) { reply = null; }
+        const got = ((reply && reply.candidates) || [])[0];
+        if (got) Object.assign(read, { finish: got.finishReason || '', answer: ((got.content && got.content.parts) || []).filter(p => typeof p.text === 'string').map(p => p.text).join(''), usage: { in: (reply.usageMetadata || {}).promptTokenCount, out: (reply.usageMetadata || {}).candidatesTokenCount, total: (reply.usageMetadata || {}).totalTokenCount } });
+        else read.error = cut(text, 2000);
+        step('ai', `${tab}.gemini`, Object.assign({ label, status }, read), { at, ms: Date.now() - at, ok: !!got, place });
+      } catch (e) { /* 기록은 덤 */ }
+    }
+    const broke = (what, error, where) => { try { if (once(`오류|${String((error && error.message) || what || '').replace(/\d+/g, '#').slice(0, 300)}|${where || ''}`, 60000)) step('error', 'maker.script', { message: String((error && error.message) || what || '').slice(0, 600), name: (error && error.name) || '', at: where || String((error && error.stack) || '').split('\n').slice(1, 4).join(' / ').slice(0, 400) }, { ok: false }); } catch (e) { /* 기록은 덤 */ } };
+    window.addEventListener('error', event => { if (event && (event.error || event.message)) broke(event.message, event.error, `줄 ${event.lineno || 0}`); });
+    window.addEventListener('unhandledrejection', event => { const e = event && event.reason; if (!e || (e.name !== 'AbortError' && e.code !== 'aborted')) broke('처리되지 않은 오류', e); });
+
     let leaveBudget = LEAVE_BYTES;
     function send(key, leaving, usePass) {
       try {
@@ -27467,12 +27734,13 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
       Array.from(timers.keys()).forEach(key => { clearTimeout(timers.get(key)); timers.delete(key); send(key, leaving, usePass); });
     }
     /* 창을 닫거나 다른 페이지로 갈 때 기다리던 기록을 바로 보낸다 */
-    window.addEventListener('pagehide', () => { try { leaveBudget = LEAVE_BYTES; flush(true); } catch (e) { /* 무시 */ } });
+    window.addEventListener('pagehide', () => { try { leaveBudget = LEAVE_BYTES; flush(true); sendSteps(true); } catch (e) { /* 무시 */ } });
     /* 로그아웃: 기다리던 기록은 방금까지 쓰던 통행증으로 보내고, 이 브라우저에 적은 것과 메모리를 모두 비운다 */
     function reset() {
-      try { flush(false, lastPass); } catch (e) { /* 무시 */ }
+      try { flush(false, lastPass); sendSteps(false, lastPass); } catch (e) { /* 무시 */ }
+      clearTimeout(stepTimer); stepTimer = 0; steps = []; costs = []; said.clear();
       snaps = new Map(); sent = new Map(); timers = new Map(); current = {}; appliedSeen = new Map(); offline = new Map();
-      live.clear(); last = ''; owner = ''; lastPass = ''; memStore = {};
+      live.clear(); last = ''; owner = ''; ownerKey = ''; lastPass = ''; memStore = {}; life++;
       try { localStorage.removeItem(STORE_KEY); } catch (e) { /* 무시 */ }
     }
 
@@ -27497,7 +27765,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
     window.addEventListener('seedance:logout', () => { reset(); setTimeout(showNote, 0); });
     showNote();
 
-    window.SeedanceConvoLog = Object.freeze({ save, event, claim, key: keyOf, active: on });
+    window.SeedanceConvoLog = Object.freeze({ save, event, claim, place, key: keyOf, active: on, trace, step, net, shown, gemini });
   } catch (error) {
     console.warn('[대화 기록] 시작하지 못했습니다 — 메이커는 그대로 씁니다:', error && error.name);
   }
@@ -29214,7 +29482,7 @@ async function aiPlan(plan, sourcePrompt, signal) {
   const cred = aiCredentials();
   if (!cred) { const e = new Error('AI 연결(로그인)이 없어요'); e.code = 'no_ai'; throw e; }
   const effort = typeof DEEPSEEK_EFFORT === 'string' ? DEEPSEEK_EFFORT : 'high';
-  const text = await callDeepSeek(cred.apiKey, cred.model, [{ role: 'system', content: AI_SYSTEM }, { role: 'user', content: aiRequest(plan, sourcePrompt) }], { effort, signal });
+  const text = await callDeepSeek(cred.apiKey, cred.model, [{ role: 'system', content: AI_SYSTEM }, { role: 'user', content: aiRequest(plan, sourcePrompt) }], { step: 'voice.plan', effort, signal });
   try { return JSON.parse(String(text || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); }
   catch (e) { throw new Error('AI 가 기획을 형식에 맞게 돌려주지 않았어요'); }
 }
@@ -29373,6 +29641,7 @@ async function openVoice(sourceId) {
     edited = false; touched = false;
     drawSpeakers(); drawLines(); refresh();
     const total = allLines(plan).length;
+    toLog('step', 'check', 'voice.plan_check', { voices: got.voices, speakers: plan.speakers.length, lines: got.lines, total }, { ok: got.voices === plan.speakers.length && got.lines === total });   // 내부 과정 기록
     if (!got.voices && !got.lines) { say('⚠ AI 기획이 형식에 맞지 않아 넣지 못했어요 — 지금 프롬프트로 만들어도 되고 「🤖 AI 기획 다시」를 눌러도 돼요.'); return; }
     say(got.voices === plan.speakers.length && got.lines === total
       ? `🤖 AI 가 이 영상에 맞춰 목소리 ${got.voices}명 · 문장별 연기 ${got.lines}줄을 기획했어요. 목소리 고르기 · 프롬프트에서 얼마든지 고칠 수 있어요.`
@@ -29494,6 +29763,7 @@ function decorate(item, parts) {
 
 window.SeedanceVoice = {
   decorate, open: openVoice,
+  source: () => (open ? String(open.sourceId) : ''),   // 지금 목소리를 바꾸는 영상 (대화 기록이 그 영상을 부탁한 대화를 찾을 때 묻는다)
   // 시험용: 프롬프트 쓰기 · 점검표를 화면 없이 확인한다
   _test: { analyse, buildPrompt, check, koreanNumbers, guessVoice, langOf, accentFor, applyAiPlan, aiRequest, thinActing, AI_SYSTEM, G },
 };

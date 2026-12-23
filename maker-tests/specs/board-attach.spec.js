@@ -248,6 +248,8 @@ test('콘티 말로 행동: 「넘어가」는 점검을 돌려 통과하면 넘
   expect(asked[0]).toContain('순자(인물)');
   expect(asked[0]).toContain('크레딧');
   expect(st.boards[0].prompt).toContain('순자');
+  const steps = () => st.logs.flatMap(l => l.body.steps || []);
+  await expect.poll(() => steps().filter(s => s.step === 'board.storyboard').map(s => [s.kind, s.ok, s.data.cost, !!s.session])).toEqual([['make', true, 2, true]]);   // 내부 과정 기록
 
   /* 그림이 아직이라 못 넘어간다 — 까닭을 말한다 */
   await page.fill('#sbChatInput', '넘어가');

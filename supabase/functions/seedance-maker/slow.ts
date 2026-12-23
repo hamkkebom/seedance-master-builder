@@ -20,7 +20,13 @@ export async function slowJson(call: (signal: AbortSignal) => Promise<Response>,
     const out = new Headers(headers);
     const type = first.headers.get('content-type');
     if (type) out.set('Content-Type', type);
-    return new Response(first.body, { status: first.status, headers: out });
+    // 메이커가 기다리기를 그만두면 AI 요청도 끊는다 — 답을 옆에서 적는 복사본(steps.ts)이 있으면 본문만 닫아서는 끊기지 않는다
+    const reader = first.body?.getReader();
+    const passing = reader && new ReadableStream<Uint8Array>({
+      async pull(ctl) { const { done, value } = await reader.read(); if (done) ctl.close(); else ctl.enqueue(value); },
+      cancel() { stop.abort(); },
+    });
+    return new Response(passing ?? null, { status: first.status, headers: out });
   }
   const utf8 = new TextEncoder();
   const out = new Headers(headers);
@@ -28,9 +34,9 @@ export async function slowJson(call: (signal: AbortSignal) => Promise<Response>,
   const failure = (status: number, message: string) => utf8.encode(JSON.stringify({ error: { message, status } }));
   let beat: ReturnType<typeof setInterval> | undefined, end: ReturnType<typeof setTimeout> | undefined;
   const quiet = () => { clearInterval(beat); clearTimeout(end); };
+  let closed = false;
   const body = new ReadableStream<Uint8Array>({
     start(ctl) {
-      let closed = false;
       const finish = (bytes: Uint8Array) => { if (closed) return; closed = true; quiet(); ctl.enqueue(bytes); ctl.close(); };
       ctl.enqueue(utf8.encode(' '));
       beat = setInterval(() => { if (!closed) ctl.enqueue(utf8.encode(' ')); }, beatMs);
@@ -44,7 +50,7 @@ export async function slowJson(call: (signal: AbortSignal) => Promise<Response>,
         finish(failure(res.status, message));
       }).catch(() => finish(failure(502, 'AI 서버와 연결이 끊겼어요. 다시 보내 주세요.')));
     },
-    cancel() { quiet(); stop.abort(); },   // 메이커가 기다리기를 그만두면 AI 요청도 끊는다
+    cancel() { closed = true; quiet(); stop.abort(); },   // 메이커가 기다리기를 그만두면 AI 요청도 끊는다
   });
   return new Response(body, { status: 200, headers: out });
 }
