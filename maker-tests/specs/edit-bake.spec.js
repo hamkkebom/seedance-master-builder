@@ -7,7 +7,8 @@ import { blockNetwork, collectErrors, openMaker, MAKER_FILE } from './helpers.js
 const SRV = 'https://video-server-production-48af057e.up.railway.app';
 const PROXY = 'https://vxyzqymlnqxlcbqbrvip.supabase.co/functions/v1/seedance-maker';
 const WEB = 'http://localhost:5500/seedance-master-builder.html';
-const TOKEN = 'mk1.9999999999999.' + 'c'.repeat(64);
+const TOKEN = 'mk1.9999999999999.' + 'c'.repeat(64);              // 공용 비밀번호
+const PERSON = 'mk2.7.1.9999999999999.' + 'd'.repeat(64);          // 사람별 계정
 const JOB = 'ab'.repeat(12);
 const dataUrl = (type, text) => `data:${type};base64,${Buffer.from(text).toString('base64')}`;
 const DOC = {
@@ -26,6 +27,8 @@ const DOC = {
 };
 
 async function fakeServer(page, opts = {}) {
+  const token = opts.person ? PERSON : TOKEN;
+  const hiccups = new Set(opts.hiccups || []);   // 로그인 확인이 한 번 안 되는 경로 (/health 는 답을 막지 않고 「확인 못 함」이라고만 한다)
   const st = { calls: [], begun: null, uploads: [], polls: 0, cancels: 0, features: opts.features || ['video', 'board', 'edit-render'], states: opts.states || [{ state: 'queued', ahead: 1 }, { state: 'rendering', percent: 40 }, { state: 'done', percent: 100, bytes: 9 }] };
   await page.route(`${SRV}/**`, async route => {
     const req = route.request();
@@ -33,9 +36,10 @@ async function fakeServer(page, opts = {}) {
     const h = req.headers();
     st.calls.push(`${req.method()} ${url.pathname}`);
     const ok = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    const good = h['x-helper-token'] === TOKEN;
-    if (url.pathname === '/health') return ok({ ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: st.features, cli: true, ready: true, notice: '', problems: [], paired: good, auth: good ? 'ok' : 'none', serverTime: Date.now() });
+    const good = h['x-helper-token'] === token;
+    if (url.pathname === '/health') return ok({ ok: true, app: 'seedance-hf-helper', server: true, version: 6, features: st.features, cli: true, ready: true, notice: '', problems: [], paired: good, auth: hiccups.has('/health') ? 'unavailable' : good ? 'ok' : 'none', serverTime: Date.now() });
     if (!good) return ok({ error: '다시 로그인해 주세요.', code: 'pass_expired' }, 401);
+    if (hiccups.delete(url.pathname)) return ok({ error: '로그인 확인이 잠시 안 되고 있어요.', code: 'auth_unavailable' }, 503);
     if (url.pathname === '/account') return ok({ signedIn: true, plan: 'team', credits: 100, account: 'me***@gmail.com', locked: true, lockedAccount: 'me***@gmail.com', accountOk: true, activeAccount: 'main', accountCount: 1 });
     if (url.pathname === '/list') return ok({ items: [], usedToday: 0, dailyLimit: 30 });
     if (url.pathname === '/storyboard/list') return ok({ items: [], usedToday: 0, dailyLimit: 40 });
@@ -60,10 +64,13 @@ async function setup(page, opts = {}) {
   const html = readFileSync(MAKER_FILE, 'utf8');
   await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
   await page.addInitScript(() => { window.SeedanceHelperGateTest = true; window.SeedanceTestPollMs = 300; window.SeedanceTestLocalAccess = () => 'prompt'; });
-  await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: TOKEN, expiresAt: Date.now() + 3600000, gemini: true }) }));
+  await page.route(`${PROXY}/login`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.person
+    ? { token: PERSON, expiresAt: Date.now() + 3600000, gemini: true, user: { id: '7', login: 'minsu', name: '김민수', role: 'trainee', active: true, password: 'set', dailyCredits: null, monthlyCredits: 100, extraCredits: 0, onlyAccounts: [] } }
+    : { token: TOKEN, expiresAt: Date.now() + 3600000, gemini: true }) }));
   await page.goto(WEB);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
-  await page.click('#gateTeam'); await page.fill('#gatePw', '0000');
+  if (opts.person) await page.fill('#gateId', 'minsu'); else await page.click('#gateTeam');
+  await page.fill('#gatePw', opts.person ? 'minsu-pass-1' : '0000');
   await page.click('#gateGo');
   await expect(page.locator('#keyGate')).toBeHidden();
   await page.click('#aiTabEdit');
@@ -99,6 +106,39 @@ test('완성본 굽기: 문서(재료 주소는 빼고) → 서버가 말한 재
   /* 굽기는 편집 문서를 바꾸지 않는다 */
   expect(await page.evaluate(() => MakerEdit.history().length)).toBe(0);
   expect(errors).toEqual([]);
+});
+
+/* 2026-12-16 에 사람별 계정이 생겼는데 편집 탭만 공용 통행증만 알아봐서, 로그인한 사람에게 「로그인해 주세요」라고 했다 (2026-12-23 고침) */
+test('개인 계정으로 로그인한 사람도 완성본을 굽는다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const st = await setup(page, { person: true });
+  const download = page.waitForEvent('download');
+  await page.click('#edBakeBtn');
+  expect(readFileSync(await (await download).path(), 'utf8')).toBe('BAKED-MP4');   // 가짜 서버는 그 사람의 통행증이 아니면 401 을 준다
+  await expect(page.locator('#edStatus')).toContainText('완성본을 구웠습니다');
+  expect(st.uploads.length).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+/* 사람별 계정은 영상 서버가 요청마다 로그인을 확인한다 — 한 번 삐끗했다고 다 올린 재료와 굽던 것을 버리면 처음부터 다시 올려야 한다 */
+test('로그인 확인이 잠깐 안 돼도 굽던 것을 버리지 않고 이어 간다', async ({ page }) => {
+  const st = await setup(page, { person: true, hiccups: ['/health', '/edit/asset', '/edit/status', '/edit/file'], states: [{ state: 'done', percent: 100, bytes: 9 }] });
+  const download = page.waitForEvent('download');
+  await page.click('#edBakeBtn');
+  expect(readFileSync(await (await download).path(), 'utf8')).toBe('BAKED-MP4');
+  await expect(page.locator('#edStatus')).toContainText('완성본을 구웠습니다');
+  expect(st.uploads.map(u => u.n)).toEqual(['0', '1']);
+  expect(st.calls.filter(c => c === 'POST /edit/asset').length).toBe(3);   // 거절된 첫 번째만 다시 보냈다
+  expect(st.cancels).toBe(0);
+});
+
+test('로그인 확인은 메이커 어디서나 공용 · 개인 통행증을 모두 알아본다', () => {
+  const shapes = readFileSync(MAKER_FILE, 'utf8').match(/\/\^(?:\(\?:)?mk1\\\.[^\n]*?\$\//g) || [];
+  expect(shapes.length).toBeGreaterThan(0);
+  for (const shape of shapes) {
+    const re = new RegExp(shape.slice(1, -1));
+    expect([re.test(TOKEN), re.test(PERSON)], shape).toEqual([true, true]);
+  }
 });
 
 test('굽다가 실패하면 서버가 말한 까닭을 보여 주고, 서버에 남은 것을 치운다', async ({ page }) => {
