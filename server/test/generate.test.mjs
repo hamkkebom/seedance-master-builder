@@ -81,15 +81,18 @@ describe('POST /generate', { concurrency: 5 }, () => {
     const server = await startServer(ROOMY);
     t.after(() => server.close());
     const prompt = uniquePrompt('끼워 넣기');
-    // 받아들여지는 것: 모르는 모델 → 기본 모델, 글자로 온 숫자 → 숫자, 그 밖의 칸은 정확히 true/false 일 때만 듣는다
+    // 받아들여지는 것: 글자로 온 숫자 → 숫자, 그 밖의 칸은 정확히 true/false 일 때만 듣는다
     await expectCreate(server, {
-      prompt, model: '--draft=true', duration: '6', aspect_ratio: '16:9', resolution: '480p', generate_audio: 'false --draft=true',
+      prompt, duration: '6', aspect_ratio: '16:9', resolution: '480p', generate_audio: 'false --draft=true',
       draft: 'true', frames: 'true', images: 'data:image/png;base64,AAAA', extra: '--image-references=/etc/passwd', '--draft': true,
     }, videoArgv(prompt, { duration: 6, aspect: '16:9', resolution: '480p', audio: true }), '모르는 칸 · 글자로 온 값');
     // 거절되는 것: 검사를 통과하지 못하면 아예 띄우지 않는다
     server.resetCalls();
     const before = used(server);
     const refused = [
+      ['모델에 인자', { model: '--draft=true' }, INPUT.modelUnknown],
+      ['모르는 모델', { model: 'sora' }, INPUT.modelUnknown],
+      ['글로 바꿀 수 없는 모델', { model: { toString: 1, valueOf: 1 } }, INPUT.modelUnknown],
       ['길이에 덧붙임', { duration: '5 --resolution=1080p' }, INPUT.duration],
       ['길이에 명령', { duration: '5; rm -rf /' }, INPUT.duration],
       ['비율에 덧붙임', { aspect_ratio: '16:9 --draft=true' }, INPUT.ratio],
@@ -134,7 +137,7 @@ describe('POST /generate', { concurrency: 5 }, () => {
       row('Happy Wan + 참조 사진: --mode 없음 (기본 generate)', { model: 'happy_wan', images: [p1, p2] }, { model: 'happy_wan', extra: refs(p1, p2) }),
       row('Happy Wan + 첫/끝 장면: --mode 없음', { model: 'happy_wan', images: [p1, p2], frames: true },
         { model: 'happy_wan', extra: [`--start-image=${fileToken(p1)}`, `--end-image=${fileToken(p2)}`] }),
-      row('모르는 모델은 기본 모델로', { model: 'kling_3_0' }, {}),
+      row('모델을 비우면 기본 모델로', { model: '' }, {}),
     ];
     for (const [name, body, want] of cases) {
       const { call } = await expectCreate(server, body, want, name);
@@ -406,7 +409,7 @@ describe('POST /generate', { concurrency: 5 }, () => {
       ['영상 resolution', video({ resolution: odd }), INPUT.resolution],
       ['영상 draft_job_id', video({ draft_job_id: odd }), INPUT.draftId],
       ['영상 draft_job_id = {}', video({ draft_job_id: {} }), INPUT.draftId],
-      ['영상 model', video({ model: odd }), INPUT.value],
+      ['영상 model', video({ model: odd }), INPUT.modelUnknown],
       ['영상 사진', video({ images: [odd] }), INPUT.photoType],
       ['콘티 prompt', board({ prompt: odd }), INPUT.boardPromptEmpty],
       ['콘티 aspect_ratio', board({ aspect_ratio: odd }), INPUT.ratio],

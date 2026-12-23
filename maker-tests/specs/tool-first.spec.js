@@ -190,17 +190,6 @@ test('기획 규칙(처음 쓰는 사람): 도구를 넘기지 않으면 Happy W
   expect(now).not.toContain('[영상 도구: Seedance 2.5]');
 });
 
-test('VIDEO_TOOLS 와 결과 탭의 VIDEO_MODELS 는 id · 한 번에 만드는 길이가 같다', async ({ page }) => {
-  await openMaker(page);
-  const tools = await page.evaluate(() => VIDEO_TOOLS.map(t => `${t.id}:${t.max}`));
-  /* VIDEO_MODELS 는 결과 탭 스크립트 안에 있어 밖에서 안 보인다 — 파일 글에서 읽는다 */
-  const html = readFileSync(MAKER_FILE, 'utf8');
-  const block = html.slice(html.indexOf('const VIDEO_MODELS = ['), html.indexOf('];', html.indexOf('const VIDEO_MODELS = [')));
-  const models = Array.from(block.matchAll(/\{ id: '([a-z0-9_]+)'[^\n]*?max: (\d+)/g)).map(m => `${m[1]}:${m[2]}`);
-  expect(models.length).toBe(5);   // Happy Wan · Seedance 2.5 · MAGI-2 · Muse Video 2 · Kling 4.5
-  expect(tools).toEqual(models);
-});
-
 test('길이 상한은 고른 도구를 따른다: Seedance 직접 입력 30초까지 · Happy Wan 45초까지, 편 나누기도 도구 한계로', async ({ page }) => {
   await chooseSeedance(page);   // Seedance 를 골라 둔 사람 (기본 도구는 Happy Wan — 2026-12-15)
   await openMaker(page);

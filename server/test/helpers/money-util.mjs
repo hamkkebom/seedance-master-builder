@@ -52,6 +52,7 @@ export const INPUT = Object.freeze({
   draftPending: '초안이 다 만들어진 뒤에 확정할 수 있어요.',
   promptEmpty: '프롬프트가 비어 있습니다.',
   promptLong: '프롬프트가 너무 깁니다.',
+  modelUnknown: '모르는 영상 모델이에요. 메이커를 새로고침한 뒤 모델을 다시 골라 주세요.',
   promptDash: '프롬프트는 -로 시작할 수 없습니다.',
   promptChars: '프롬프트에 쓸 수 없는 글자가 들어 있어요.',
   duration: '길이는 4~30초여야 합니다.',

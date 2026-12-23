@@ -3259,6 +3259,83 @@
 </div>
 <div class="toast" id="toast"><span class="t-ico">✅</span><span id="toastMsg">복사됨!</span></div>
 
+<!-- ===== 모든 탭이 같이 읽는 표 — 로그인 통행증 · 영상 모델 (여기 한 곳에만 적는다). 하나가 고장 나도 다른 하나는 돌게 script 를 나눈다 ===== -->
+<script>
+/* ================================================================
+   로그인 통행증 — 모양을 아는 곳은 메이커에서 여기 하나다. 탭마다 따로 적어 두었다가 편집 탭 하나를 놓쳐
+   사람별 계정으로는 완성본을 구울 수 없었다 (2026-12-23). 발급은 중계 서버, 확인은 팀 영상 서버가 한다.
+   서버 쪽 모양과 어긋나면 maker-tests/specs/one-source.spec.js 가 실패한다
+   ================================================================ */
+window.SeedancePass = (() => {
+  const SHAPE = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;   // 공용 비밀번호(mk1) · 사람별 계정(mk2)
+  const CLIENT_KEY = 'seedanceMakerClient';   // 이 브라우저의 표시 (서버가 「내가 만든 것」을 알아보게) — 비밀이 아니다
+  const ok = value => SHAPE.test(String(value || ''));
+  /* 지금 로그인한 통행증 (로그인하지 않았으면 빈 글) */
+  function token() { const box = document.getElementById('aiApiKey'), value = String((box || {}).value || '').trim(); return ok(value) ? value : ''; }
+  /* 사람별 계정(통행증 mk2): 서버의 Higgsfield 계정 가운데 내가 고른 것. 이 창은 처음 고른 것을 계속 쓴다(다른 창에서 바꿔도 이 창의 크레딧 계정이 몰래 바뀌지 않게).
+     고른 것이 맞는지는 서버가 요청마다 확인한다 */
+  function accountKey() { const m = /^mk2\.(\d+)\./.exec(token()); return m ? `seedanceHfAccount.${m[1]}` : ''; }
+  let memAccount = '', memClient = '';
+  function pickedAccount() {
+    const key = accountKey();
+    if (!key) return '';
+    try {
+      let id = sessionStorage.getItem(key);
+      if (id === null) { id = localStorage.getItem(key) || ''; sessionStorage.setItem(key, id); }
+      return /^(?:main|slot-\d{1,2})$/.test(id) ? id : '';
+    } catch (e) { return memAccount; }
+  }
+  function pickAccount(id) {
+    const key = accountKey();
+    memAccount = id;
+    if (!key) return;
+    try { sessionStorage.setItem(key, id); localStorage.setItem(key, id); } catch (e) { /* 이 창에서만 기억한다 */ }
+  }
+  function client() {
+    try { const saved = localStorage.getItem(CLIENT_KEY) || ''; if (/^[A-Za-z0-9_-]{8,64}$/.test(saved)) return saved; } catch (e) { /* 아래에서 만든다 */ }
+    if (!memClient) { const b = new Uint8Array(16); crypto.getRandomValues(b); memClient = Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
+    try { localStorage.setItem(CLIENT_KEY, memClient); } catch (e) { /* 이 창에서만 같은 표시 */ }
+    return memClient;
+  }
+  /* 팀 영상 서버로 보내는 요청의 머리말. account: 이 요청에 쓸 Higgsfield 계정 (크레딧을 쓰지 않는 굽기는 비운다 — 서버가 고른다) */
+  const headers = account => Object.assign({ 'X-Helper-Token': token(), 'X-Maker-Client': client() }, account ? { 'X-Maker-Account': account } : {});
+  return Object.freeze({ ok, token, accountKey, pickedAccount, pickAccount, client, headers });
+})();
+</script>
+<script>
+/* ================================================================
+   영상 모델의 공식 한도 — 모델 하나 = 한 줄. 메이커의 모든 탭이 이 표를 읽는다.
+   서버(server/src/models.mjs)와 PC 도우미(tools/hf-helper.mjs 의 MODEL_SPECS)는 따로 도는 프로그램이라 표가 하나씩 더 있다 —
+   셋이 다르면 maker-tests/specs/one-source.spec.js 가 어느 모델의 어느 칸인지 알려 주며 실패한다.
+     max: 한 번에 만드는 길이(초) · chars: 프롬프트 글자 · images: 참조 사진 · fixedRes: 해상도가 하나뿐일 때
+     video · audio: 참고 영상 · 참고 소리 — count 개수(영상은 앞 편 이음 영상까지, 소리는 노래 조각까지) · min · max 한 개의 초 · total 모두 합친 초
+     Infinity(또는 min 0) = 공식 표에 그 한도가 없다 — 지어내지 않는다
+   근거: Higgsfield 모델 표 (2026-12-22 확인). 그 밖에
+     Happy Wan   25,000자 · 소리 「모두 합쳐 45초」 — 공식 가이드 skills/happywan-pe/SKILL.en.md
+     Seedance    「한 개 2~30초 · 종류마다 모두 30초」 — docs.volcengine.com/docs/ark/seedance-2-5-and-2-6. 글자 수는 공식 한도를 찾지 못했다 (25,000 = 팀 영상 서버가 받는 만큼)
+     MAGI-2      15,000자 — open.higgsfield.ai/models/sand/magi-2 · platform.sand.ai/docs/create-generation
+     Muse        32,000자 — Higgsfield 블로그 「Muse 2.0 on Higgsfield」 · 참고 소리는 개수만 — dev.meta.ai/docs/muse-video
+     Kling       공식은 16,000토큰(영어 약 64,000자) — PC 도우미의 명령줄에 들어가는 32,000자로 둔다 · 참고 영상 · 참고 소리 칸이 없다
+   ================================================================ */
+window.SeedanceModels = (() => {
+  const open = { min: 0, max: Infinity, total: Infinity };
+  const table = {
+    happy_wan: { name: 'Happy Wan', max: 45, chars: 25000, images: 50, fixedRes: '', video: { count: 10, min: 2, max: 45, total: 45 }, audio: { count: 10, min: 2, max: 45, total: 45 } },
+    seedance_2_5: { name: 'Seedance 2.5', max: 30, chars: 25000, images: 30, fixedRes: '', video: { count: 10, min: 2, max: 30, total: 30 }, audio: { count: 10, min: 2, max: 30, total: 30 } },
+    magi_2: { name: 'MAGI-2', max: 30, chars: 15000, images: 10, fixedRes: '1080p', video: { count: 5, min: 2, max: 30, total: 30 }, audio: { count: 5, min: 2, max: 30, total: 30 } },
+    muse_video_2_0: { name: 'Muse Video 2', max: 30, chars: 32000, images: 20, fixedRes: '720p', video: { count: 5, min: 4, max: 30, total: 30 }, audio: { count: 5, ...open } },
+    kling_4_5_preview: { name: 'Kling 4.5', max: 45, chars: 32000, images: 10, fixedRes: '', video: { count: 0, ...open }, audio: { count: 0, ...open } }
+  };
+  Object.values(table).forEach(row => { Object.freeze(row.video); Object.freeze(row.audio); Object.freeze(row); });
+  return Object.freeze(table);
+})();
+/* 참고 영상 · 참고 소리 한도만 뽑은 것 — 안내 글에 쓸 이름(name · is)을 붙인다 (참고 영상 · 참고 소리 · 카메라 프리셋이 읽는다) */
+window.SeedanceRefLimits = Object.freeze(Object.fromEntries(Object.entries(window.SeedanceModels).map(([id, row]) => {
+  const say = { name: row.name, is: `${row.name}${/\d$/.test(row.name) ? '는' : '은'}` };
+  return [id, Object.freeze({ video: Object.freeze({ ...say, ...row.video }), audio: Object.freeze({ ...say, ...row.audio }) })];
+})));
+</script>
+
 <!-- ===== 🖼 사진 많이 첨부하기 — 독립 스크립트 (여기서 오류가 나도 대화는 예전처럼: 사진을 그대로 보내고, 저장할 때 사진은 뺀다) ===== -->
 <script>
 (() => {
@@ -4162,21 +4239,21 @@ const DURATION_MIN = 4;
 const DURATION_MAX = 30;
 /* 한 번에 만들 수 있는 가장 긴 길이 — Happy Wan 45초 (Seedance 2.5 · MAGI-2 는 30초까지: Higgsfield 모델 표, 2026-12-15 확인).
    2026-12-15 사용자 결정: Happy Wan 을 고르면 일반 영상도 한 번에 45초까지 — 31~45초는 만들기 창에서 Happy Wan 만 고를 수 있다 */
-const GEN_MAX = 45;
+const GEN_MAX = window.SeedanceModels.happy_wan.max;
 /* ---- 영상 도구 먼저 고르기 (tool-first) ----
-   시작할 때 영상 도구를 고르고 그 도구 형식으로 프롬프트를 쓴다. id·max 는 결과 탭의 VIDEO_MODELS 와 같아야 한다 (테스트로 묶음 — 탭 격리라 표는 따로 둔다).
+   시작할 때 영상 도구를 고르고 그 도구 형식으로 프롬프트를 쓴다. id·max 는 결과 탭의 VIDEO_MODELS 와 같다. 이름 · 길이는 공용 표(window.SeedanceModels)에서 읽는다.
    format: 쓰기 조각 이름 — seedance(지금 형식) · magi_2(지금은 Seedance 와 같은 글, 2026-11-30 결정) · happy_wan(공식 가이드 형식)
    · muse(Muse Video 2 공식 가이드 형식 — dev.meta.ai/docs/skills/muse-video-2-guide.md · Higgsfield 가이드, 2026-12-20 확인).
    고른 값은 이 브라우저에 남긴다 (없으면 Happy Wan — DEFAULT_TOOL). 노래 영상 맥락의 도구는 대화 스크립트가 곡마다 따로 정한다 */
 /* 늘어선 순서 = 화면 순서 — Happy Wan 이 맨 앞 (2026-12-16 사용자 결정 「Seedance 2.5 말고 Happy Wan이 앞으로」). Muse Video 2 는 맨 뒤에 더한다 (2026-12-20) */
 const VIDEO_TOOLS = Object.freeze([
-  Object.freeze({ id: 'happy_wan', name: 'Happy Wan', min: 4, max: 45, format: 'happy_wan', hint: '45초까지' }),   // min: 공식 스킬은 2초부터(SKILL.en.md 347줄)지만 팀 영상 서버 · PC 도우미가 4초 미만을 거절한다 (server/src/routes-video.mjs 434줄 · tools/hf-helper.mjs 613줄) — 실제로 만들 수 있는 4초
-  Object.freeze({ id: 'seedance_2_5', name: 'Seedance 2.5', max: 30, format: 'seedance', hint: '30초까지' }),
-  Object.freeze({ id: 'magi_2', name: 'MAGI-2', max: 30, format: 'magi_2', hint: '30초 · 1080p · 싸게' }),
+  Object.freeze({ id: 'happy_wan', name: window.SeedanceModels.happy_wan.name, min: 4, max: window.SeedanceModels.happy_wan.max, format: 'happy_wan', hint: '45초까지' }),   // min: 공식 스킬은 2초부터(SKILL.en.md 347줄)지만 팀 영상 서버 · PC 도우미가 4초 미만을 거절한다 (서버 routes-video.mjs · 도우미의 길이 검사) — 실제로 만들 수 있는 4초
+  Object.freeze({ id: 'seedance_2_5', name: window.SeedanceModels.seedance_2_5.name, max: window.SeedanceModels.seedance_2_5.max, format: 'seedance', hint: '30초까지' }),
+  Object.freeze({ id: 'magi_2', name: window.SeedanceModels.magi_2.name, max: window.SeedanceModels.magi_2.max, format: 'magi_2', hint: '30초 · 1080p · 싸게' }),
   /* Muse Video 2: 4~30초 · 720p 하나 · 소리는 늘 켜짐 (Higgsfield 블로그 「Muse 2.0 on Higgsfield」 설정 표 · 모델 표, 2026-12-20 확인) */
-  Object.freeze({ id: 'muse_video_2_0', name: 'Muse Video 2', max: 30, format: 'muse', hint: '30초 · 720p · 소리 늘 켜짐' }),
+  Object.freeze({ id: 'muse_video_2_0', name: window.SeedanceModels.muse_video_2_0.name, max: window.SeedanceModels.muse_video_2_0.max, format: 'muse', hint: '30초 · 720p · 소리 늘 켜짐' }),
   /* Kling 4.5 Preview: 3~45초(서버 · 도우미는 4초부터) · 소리는 늘 켜짐 · 참고 영상 · 참고 소리 · 노래를 받지 않는다 (Higgsfield 모델 표 · 값 묻기, 2026-12-22 확인) */
-  Object.freeze({ id: 'kling_4_5_preview', name: 'Kling 4.5', max: 45, format: 'kling', hint: '45초 · 소리 늘 켜짐 · 영상과 노래 재료 없음' })
+  Object.freeze({ id: 'kling_4_5_preview', name: window.SeedanceModels.kling_4_5_preview.name, max: window.SeedanceModels.kling_4_5_preview.max, format: 'kling', hint: '45초 · 소리 늘 켜짐 · 영상과 노래 재료 없음' })
 ]);
 /* 영어로 쓰는 형식 — Happy Wan(2026-12-16 결정) · Muse Video 2(공식 가이드가 영어, 2026-12-20) */
 const ENGLISH_FORMATS = Object.freeze(['happy_wan', 'muse', 'kling']);
@@ -8655,9 +8732,7 @@ try {
    뒤의 중국어 뜻풀이 （意为：…）는 AI 로 한 번에 옮겨 붙인다 (2026-12-15 사용자 결정) — 없거나 실패해도 글은 쓰고, 빠졌다고 알린다 */
 try {
   if (!window.PromptWriters || typeof window.PromptWriters.register !== 'function') return;
-  const HW_TEXT_MAX = 25000;
-  /* Muse Video 2 프롬프트 한도 — Higgsfield 블로그 「Muse 2.0 on Higgsfield」 설정 표 「Up to 32,000 characters」 (2026-12-20 확인) */
-  const MUSE_TEXT_MAX = 32000;
+  const HW_TEXT_MAX = window.SeedanceModels.happy_wan.chars;
   /* 뜻풀이: 대사 원문 → 중국어 뜻 (이 탭에서만 기억) */
   const glossCache = new Map();
   const glossFailed = new Map();   // 원문 묶음 → 실패 까닭 (같은 묶음을 계속 다시 묻지 않게)
@@ -8723,7 +8798,7 @@ try {
      · 편 안내(「This is part X of Y」)는 쓰지 않는다 — 제작 메모는 영상에 그려진다 (Meta 1장)
      · 한 컷으로 20초 이상이면 「One continuous shot, no cuts」 (Meta 2장 Long clips) */
   function writeEn(f, opt) {
-    const kling = !!(opt && opt.kling), muse = !!(opt && (opt.muse || opt.kling)), toolName = kling ? 'Kling 4.5' : muse ? 'Muse Video 2' : 'Happy Wan', textMax = muse ? MUSE_TEXT_MAX : HW_TEXT_MAX;
+    const kling = !!(opt && opt.kling), muse = !!(opt && (opt.muse || opt.kling)), toolName = kling ? 'Kling 4.5' : muse ? 'Muse Video 2' : 'Happy Wan', textMax = kling ? window.SeedanceModels.kling_4_5_preview.chars : muse ? window.SeedanceModels.muse_video_2_0.chars : HW_TEXT_MAX;
     const kit = kitOf(), ax = kit.axis;
     const notes = [], missingGloss = [], missingSub = [], unnamedCuts = [];
     let usedDirection = false;
@@ -10016,7 +10091,7 @@ try {
    · 글머리(Overview · Reference Mapping · Overall Setup)는 같게 둔다 — 참조 붙이기 · 앞 편 잇기 · 언어 알아보기가 그 머리를 읽는다
    · 노래 편은 쓰지 않는다 (가사와 컷이 노래의 초에 맞아야 한다) */
 try {
-  const MODE_KEY = 'seedance.storyMode', TEXT_KEY = 'seedance.storyTexts', KEEP = 120, TEXT_MAX = 25000;
+  const MODE_KEY = 'seedance.storyMode', TEXT_KEY = 'seedance.storyTexts', KEEP = 120, TEXT_MAX = window.SeedanceModels.happy_wan.chars;
   /* 초 · 샷 번호는 사용자가 말했어도 쓰지 않는다 (2026-12-21 사용자 결정 「말한 초도 빼기」 — 이야기 글은 컷 · 빠르기를 영상 AI에 맡기므로.
      예전에는 「사용자가 말한 것은 남긴다」여서 「19~20초 밟는 순간」을 옮겨 쓰면 아래 점검이 초라고 되돌려 보냈다). 카메라 바람만 남긴다 */
   const CAMERA_RULE = 'The camera, the shot division, the cuts and the timing belong to the video model. Write no seconds, shot numbers, shot sizes, angles, lenses, camera positions, camera moves or transitions. Only a camera wish the user asked for in their own words (a shot size, an angle, a lens, a move or a transition) stays, at the place in the story where it belongs. Times never stay, not even times the user gave ("at 19 seconds", "the last 4 seconds", "0:12"): tell that moment at its place in the order of events (at the start, in the middle, just before the end), and give a moment the user wanted to last more words.';
@@ -10477,7 +10552,7 @@ function chatAxisMenu(tool) {
    프롬프트는 「🎬 마무리」에서 공식 Happy Wan 프롬프트 스킬이 대화 전체를 읽고 쓴다 (아래 마무리 — 스킬 초안 → 편마다 다듬기).
    예시는 쓰는 방법만 보여 준다 — 특정 작업 이름을 쓰지 않는다 */
 function chatTalkRules(tool) {
-  let spec = { id: 'happy_wan', name: 'Happy Wan', max: 45 };
+  let spec = { id: 'happy_wan', name: 'Happy Wan', max: window.SeedanceModels.happy_wan.max };
   try { spec = toolSpec(tool); } catch (error) { /* 도구 상태가 없으면 Happy Wan 한도로 */ }
   return [
     '너는 영상 프롬프트 메이커의 영상 기획 파트너다. 사용자와 한국어로 대화하며 영상을 함께 기획한다. 너는 말만 한다 — 프롬프트는 사용자가 「🎬 마무리」를 누르면 메이커가 이 대화 전체를 읽고 공식 프롬프트 스킬로 쓴다. 그러니 기획 카드·정해진 항목 수·남은 항목 목록·컷 표·JSON 기획을 만들거나 말하지 않는다.',
@@ -11925,8 +12000,8 @@ function chatSettings(seconds) {
    ③ 코드로 본다 (AI 없이): 편 형식 · 한 편 2초~도구 한도 · 화면 비율 · 사용자가 준 대사가 글자 그대로인지 · 샷 번호/초 구간 · 붙이지 않은 @ 재료.
       걸리면 그 부름을 문제 목록과 함께 한 번만 다시. 형식이 그래도 틀리면 멈추고 한국어로 알린다. 내용이 그래도 틀리면 글은 보이고 ⚠ 목록을 붙인다 — 예전 방식으로 몰래 바꾸지 않는다 */
 const CHAT_SKILL_URL = 'skills/happywan-pe/SKILL.en.md';
-const CHAT_SKILL_RATIOS = Object.freeze(['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']);   // SKILL.en.md 347줄: 16:9, 4:3, 1:1, 3:4, 9:16, 21:9 — 팀 영상 서버도 네 도구 모두 이 여섯만 받는다 (server/src/routes-video.mjs 46줄 RATIOS · 436줄)
-const CHAT_SKILL_MIN = 4;   // SKILL.en.md 347줄은 「2 to 45 seconds」지만 팀 영상 서버 · PC 도우미가 4초 미만을 거절한다 (routes-video.mjs 434줄 · hf-helper.mjs 613줄 「4~45초」) — 만들 수 없는 편을 쓰지 않는다. 위 끝은 고른 도구의 한도(toolSpec.max)
+const CHAT_SKILL_RATIOS = Object.freeze(['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']);   // SKILL.en.md 347줄: 16:9, 4:3, 1:1, 3:4, 9:16, 21:9 — 팀 영상 서버도 네 도구 모두 이 여섯만 받는다 (server/src/routes-video.mjs 의 RATIOS)
+const CHAT_SKILL_MIN = 4;   // SKILL.en.md 347줄은 「2 to 45 seconds」지만 팀 영상 서버 · PC 도우미가 4초 미만을 거절한다 (routes-video.mjs · hf-helper.mjs 의 길이 검사) — 만들 수 없는 편을 쓰지 않는다. 위 끝은 고른 도구의 한도(toolSpec.max)
 /* 다듬기 지시 — 사용자가 시험에 쓴 글(검증_프롬프트쓰기방식_2026-12-17/방식_스킬과일곱역할.mjs)을 바탕으로 한다. 공식 글이 아니라 사용자 글이다. 시험 글과 다른 곳:
    ① 「짜임·빠르기」 역할: 샷 · 시간 나누기를 보던 글 → 이야기의 양이 길이에 맞는지(서두르거나 빈 곳이 없는지)를 본다
    ② 「카메라」 역할: 카메라 자리 · 움직임 · 컷을 짜던 글 → 사용자가 말하지 않은 카메라 움직임 · 샷 크기를 넣지 않고, 사용자가 바란 카메라는 그대로 지킨다
@@ -11990,7 +12065,7 @@ async function chatCameraWords(cameras) {
    Happy Wan = 공식 프롬프트 스킬(SKILL.en.md) + 일곱 역할 다듬기. 그 밖의 도구 = 그 도구의 공식 쓰는 법(TOOL_RULES 조각 + 아래 frame) 으로 한 번 쓰고 코드로 본다.
    도구끼리 독립: 한 도구의 쓰기 조각이 없거나 고장 나면 그 도구만 한국어로 알리고 멈춘다 (다른 도구 형식으로 몰래 대신 쓰지 않는다).
    lang: 글의 언어 (en · zh) · refs: 참조 표기 · chars: 공식 글자 한도 (모르면 없음) · advise: 공식 권장 글자 수 (막지 않는다) · min: 한 번에 만드는 최소 초
-   images: 참조 사진 한도 (서버 REF_LIMITS) — 참고 영상 · 참고 소리는 Kling 말고 모두 받는다 (2026-12-22)
+   images: 참조 사진 한도 (공용 표) — 참고 영상 · 참고 소리는 Kling 말고 모두 받는다 (2026-12-22)
    directs: 장면마다 초와 카메라를 글에 적는 도구 (Kling — 2026-12-22 사용자 결정) · guide: 쓰는 법 글 파일 · noMedia: 참고 영상 · 소리 · 노래를 받지 않는다
    ratios: 받는 화면 비율 (서버 RATIOS — 네 도구가 같다)
    사용자가 직접 말한 시각은 네 도구 모두 그대로 적는다 (2026-12-22 사용자 결정 — Happy Wan 「말한 시간만 적기」 뒤 「다섯 가지 고쳐」로 Seedance 2.5 · Muse 도. 2026-12-21 「말한 초도 빼기」를 뒤집는다). MAGI-2 는 시간 구간을 쓴다 (timeline)
@@ -12068,10 +12143,10 @@ const CHAT_KLING_CHECK = `${CHAT_FINAL_CHECK.replace('every [[CAMERA n: …]] ta
 9 A camera the user chose stands in its own scene, right after its tag, in the same words; no other segment repeats that move.
 10 Every part has the guide's bracketed section headings, each alone on its line: [Overall Settings], [Sequence of Events], [Audio] (and [Asset Roles] first when photos are attached). An [Audio] section names the time or event of each cue and agrees with the segments.`;
 const CHAT_WRITERS = Object.freeze({
-  happy_wan: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: 25000, min: CHAT_SKILL_MIN, skill: true, check: CHAT_FINAL_CHECK, images: 50, ratios: CHAT_SKILL_RATIOS,
+  happy_wan: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: window.SeedanceModels.happy_wan.chars, min: CHAT_SKILL_MIN, skill: true, check: CHAT_FINAL_CHECK, images: window.SeedanceModels.happy_wan.images, ratios: CHAT_SKILL_RATIOS,
     say: '- Write the prompt in English; every spoken line stays in its original language, letter for letter as the user gave it, as Name (language) [delivery]: "line"; delivery directions inside the brackets only.' }),
   /* Muse Video 2: Meta 공식 가이드 · Higgsfield 안내 (TOOL_RULES.muse_video_2_0 이 줄마다 근거를 적어 둔다) — 늘 영어, 32,000자 */
-  muse_video_2_0: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: 32000, min: DURATION_MIN, rules: 'muse_video_2_0', check: CHAT_FINAL_CHECK, images: 20, ratios: CHAT_SKILL_RATIOS,
+  muse_video_2_0: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: window.SeedanceModels.muse_video_2_0.chars, min: DURATION_MIN, rules: 'muse_video_2_0', check: CHAT_FINAL_CHECK, images: window.SeedanceModels.muse_video_2_0.images, ratios: CHAT_SKILL_RATIOS,
     frame: 'Write one ready-to-use Muse Video 2 prompt in English, following the official Meta Muse Video 2 guide and the Higgsfield notes summarised below: describe only what is seen and heard, concretely rather than long, keep the user\'s own wording, actions as a chain of verbs in order, emotion shown through the body, the camera as a place and a person, light and focus as they look, no quality buzzwords (cinematic, 8K, film grain, 50mm).',
     say: '- Every spoken line stays in its original language, letter for letter as the user gave it, as Name says in <language>, <how>: "line". Sounds as "Sound: …". A voice-over keeps the on-screen mouth closed.',
     /* 옛 카드 길은 아래 줄을 코드가 붙였다 — 이 길에서는 아무것도 붙이지 않으니 쓰는 AI 가 직접 쓴다 (Meta 1장 Sound · 2장 Long clips · 4장 Copying audio). 편 길이도 공식 권장 — 9장 표(30초까지는 한 번에 · Over 30 s: 20–30 s opening, then 8–10 s extensions) */
@@ -12079,14 +12154,14 @@ const CHAT_WRITERS = Object.freeze({
     /* 앞 편 전체로 이어 만드는 연결(서버 'prev-extend')일 때만 덧붙인다 — 아래 규칙 글의 「30초씩」보다 이것이 먼저 */
     long: 'Length, unless the user set the parts: a film of 30 seconds or less is one part; a longer film is a 20–30 second opening followed by parts of 8–10 seconds (40 seconds = 30 + 10; 60 seconds = 30 + 10 + 10 + 10). This wins over the 30-second split in the notes below, except for a song film, which keeps 30-second parts.' }),
   /* Seedance 2.5 · MAGI-2: 중국어 그대로 (2026-12-15 사용자 결정 — MAGI-2 도 영어로 바꾸지 않는다). MAGI-2 는 글 형식이 따로다 (CHAT_MAGI_FRAME) */
-  seedance_2_5: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, min: DURATION_MIN, rules: 'seedance_2_5', frame: CHAT_ZH_FRAME('Seedance 2.5', CHAT_SEEDANCE_EXTRA), advise: CHAT_SEEDANCE_CHARS, check: CHAT_FINAL_CHECK, images: 30, ratios: CHAT_SKILL_RATIOS,
+  seedance_2_5: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, min: DURATION_MIN, rules: 'seedance_2_5', frame: CHAT_ZH_FRAME('Seedance 2.5', CHAT_SEEDANCE_EXTRA), advise: CHAT_SEEDANCE_CHARS, check: CHAT_FINAL_CHECK, images: window.SeedanceModels.seedance_2_5.images, ratios: CHAT_SKILL_RATIOS,
     say: '- Every spoken line stays in its original language, letter for letter as the user gave it, inside {}.' }),
   /* chars: 공식 한도 15,000자 (Higgsfield API open.higgsfield.ai/models/sand/magi-2 · Sand AI API platform.sand.ai/docs/create-generation, 2026-12-22 확인)
      timeline: 시간 구간을 쓰는 글 · quoted: 대사가 따옴표 안 · check: 다 쓴 뒤 한 번 검사하는 지시 */
-  magi_2: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, chars: 15000, min: DURATION_MIN, rules: 'magi_2', frame: CHAT_MAGI_FRAME, timeline: true, quoted: true, check: CHAT_MAGI_CHECK, images: 10, ratios: CHAT_SKILL_RATIOS,
+  magi_2: Object.freeze({ lang: 'zh', refs: CHAT_REF_ZH, chars: window.SeedanceModels.magi_2.chars, min: DURATION_MIN, rules: 'magi_2', frame: CHAT_MAGI_FRAME, timeline: true, quoted: true, check: CHAT_MAGI_CHECK, images: window.SeedanceModels.magi_2.images, ratios: CHAT_SKILL_RATIOS,
     say: '- Every spoken line stays in its original language, letter for letter as the user gave it, inside quotation marks “ ”.' }),
   /* Kling 4.5 Preview: 쓰는 법은 skills/kling-4-5/PROMPT_GUIDE.en.md 전문. chars 는 서버 · 도우미와 같은 32,000자 (공식 한도는 16,000토큰) */
-  kling_4_5_preview: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: 32000, min: DURATION_MIN, guide: CHAT_KLING_URL, directs: true, noMedia: true, check: CHAT_KLING_CHECK, images: 10, ratios: CHAT_SKILL_RATIOS,
+  kling_4_5_preview: Object.freeze({ lang: 'en', refs: CHAT_REF_EN, chars: window.SeedanceModels.kling_4_5_preview.chars, min: DURATION_MIN, guide: CHAT_KLING_URL, directs: true, noMedia: true, check: CHAT_KLING_CHECK, images: window.SeedanceModels.kling_4_5_preview.images, ratios: CHAT_SKILL_RATIOS,
     say: '- Every part has the guide\'s sections in its order, each under its bracketed heading alone on a line: [Asset Roles] (only when photos are attached), [Overall Settings], [Sequence of Events], [Audio].\n- Every spoken line stays in its original language, letter for letter as the user gave it, inside its time segment, as Name says in <language>, <how>: "line".' })
 });
 const chatWriterOf = tool => CHAT_WRITERS[tool] || null;
@@ -14922,22 +14997,21 @@ const HELPER = 'http://127.0.0.1:8766';
 const TOKEN_KEY = 'seedanceHfHelperToken';   // 「🎞 만든 영상」 탭에서 맺은 연결을 같이 쓴다
 const NEED_VERSION = 5;
 const SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL.replace(/\/+$/, '') : '';
-const PASS_RE = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;   // 공용 비밀번호(mk1) · 사람별 계정(mk2)
-const CLIENT_KEY = 'seedanceMakerClient';    // 이 브라우저의 표시 (서버가 「내가 만든 것」을 알아보게) — 비밀이 아니다
+const { token: serverPass, accountKey, pickedAccount, headers: serverHeaders } = window.SeedancePass;   // 로그인 통행증 · 고른 계정 — 공용 표 (맨 위 스크립트)
 const FRAMED = (() => { try { return window.top !== window.self; } catch (e) { return true; } })();
 const WORK_KEY = 'seedanceBoardWork';        // 지금 작업 (이 브라우저에만)
 const LABEL_KEY = 'seedanceBoards';          // 그린 그림의 이름표 (작업 번호별, 이 브라우저에만)
 const SHEET_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '9:8', '8:9', '4:5', '5:4'];
 const RATIOS = ['16:9', '9:16', '1:1'];
 const newLimits = () => !!health && (viaServer() ? Array.isArray(health.features) && health.features.includes('upload') : Number(health.version) >= 10);
-const maxAttach = () => (!health || newLimits() ? 50 : 8);   // 영상 한 편에 붙이는 그림 (Happy Wan 공식 한도 50장 — 예전 판 서버 · 도우미는 8장)
+const maxAttach = () => (!health || newLimits() ? window.SeedanceModels.happy_wan.images : 8);   // 영상 한 편에 붙이는 그림 (Happy Wan 공식 한도 50장 — 예전 판 서버 · 도우미는 8장)
 const maxRefs = () => (newLimits() ? 16 : 4);   // 그림 한 장에 붙이는 참조 사진 (GPT Image 2.6 공식 한도 16장 — 예전 판 서버 · 도우미는 4장)
 /* 그림 품질 — 쓰임에 따라 (2026-12-17 사용자 결정). 인물은 영상에 붙어 얼굴·옷을 모든 편이 따라가니 한 단계 위, 콘티는 흐름·구도를 눈으로 보는 그림이라 한 단계 아래.
    한 장 값(2K): medium 1.75 · high 2 · xhigh 3.5 · max 7 크레딧. 품질을 모르는 예전 판 서버 · 도우미에는 보내지 않는다(늘 high 로 그린다) */
 const canQuality = () => !!health && (viaServer() ? Array.isArray(health.features) && health.features.includes('board-quality') : Number(health.version) >= 11);
 const MAT_QUALITY = { person: 'xhigh', prop: 'high', place: 'high' };
 const SHEET_QUALITY = 'medium';
-const PART_MAX = 45;
+const PART_MAX = window.SeedanceModels.happy_wan.max;
 const ACTIVE = ['queued', 'in_progress', 'processing', 'pending', 'waiting'];
 const STATUS_KO = { queued: '대기 중', in_progress: '그리는 중', processing: '그리는 중', pending: '대기 중', waiting: '대기 중', completed: '완료', failed: '실패', nsfw: '차단됨', canceled: '취소됨', cancelled: '취소됨' };
 const FILE_MODE = location.protocol === 'file:';
@@ -15167,26 +15241,6 @@ function fileMeta(m) {
 function token() { if (FILE_MODE) return ''; try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
 /* 어디로 보낼지: 비밀번호 로그인 = 팀 영상 서버, 내 키 로그인 = 이 컴퓨터의 도우미 (서버 주소가 비어 있으면 늘 도우미) */
 function viaServer() { return !!SERVER && !FILE_MODE && !FRAMED && (window.SeedanceRoute || {}).via === 'server'; }
-function serverPass() { const v = String(($('aiApiKey') || {}).value || '').trim(); return PASS_RE.test(v) ? v : ''; }
-/* 사람별 계정(통행증 mk2): 서버의 Higgsfield 계정 가운데 내가 고른 것. 이 창은 처음 고른 것을 계속 쓴다(다른 창에서 바꿔도 이 창의 크레딧 계정이 몰래 바뀌지 않게).
-   고른 것이 맞는지는 서버가 요청마다 확인한다 */
-function accountKey() { const m = /^mk2\.(\d+)\./.exec(serverPass()); return m ? `seedanceHfAccount.${m[1]}` : ''; }
-function pickedAccount() {
-  const key = accountKey();
-  if (!key) return '';
-  try {
-    let id = sessionStorage.getItem(key);
-    if (id === null) { id = localStorage.getItem(key) || ''; sessionStorage.setItem(key, id); }
-    return /^(?:main|slot-\d{1,2})$/.test(id) ? id : '';
-  } catch (e) { return ''; }
-}
-let memClient = '';
-function makerClient() {
-  try { const saved = localStorage.getItem(CLIENT_KEY) || ''; if (/^[A-Za-z0-9_-]{8,64}$/.test(saved)) return saved; } catch (e) { /* 아래에서 만든다 */ }
-  if (!memClient) { const b = new Uint8Array(16); crypto.getRandomValues(b); memClient = Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
-  try { localStorage.setItem(CLIENT_KEY, memClient); } catch (e) { /* 이 탭에서만 같은 표시 */ }
-  return memClient;
-}
 function newRequestId() { const b = new Uint8Array(12); crypto.getRandomValues(b); return 'b' + Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
 /* 서버로 보낼 때: 읽기는 60초, 만들기(사진 올리기 포함)는 290초까지 기다린다.
    답을 못 받으면 접수됐는지 모르는 것(unknown). 만들기 중 서버 안의 오류(internal)도 접수됐을 수 있으므로 모르는 것으로 본다 */
@@ -15203,10 +15257,8 @@ async function call(path, init, opts) {
 }
 async function callOnce(path, init, opts) {
   const server = viaServer();
-  const headers = { 'X-Helper-Token': server ? serverPass() : token() };
-  if (server) headers['X-Maker-Client'] = makerClient();
   const account = server ? pickedAccount() : '';
-  if (account) headers['X-Maker-Account'] = account;
+  const headers = server ? serverHeaders(account) : { 'X-Helper-Token': token() };
   if (server && opts && opts.requestId) headers['X-Request-Id'] = opts.requestId;
   if (init && init.body) headers['Content-Type'] = (opts && opts.type) || 'application/json';
   if (!server) {
@@ -16015,7 +16067,7 @@ async function loadVoiceVideo(part) {
   try {
     const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 290000);
     let res;
-    try { res = await fetch(`${SERVER}/voice/video?id=${encodeURIComponent(job.id)}`, { headers: Object.assign({ 'X-Helper-Token': serverPass(), 'X-Maker-Client': makerClient() }, pickedAccount() ? { 'X-Maker-Account': pickedAccount() } : {}), signal: ctrl.signal }); }
+    try { res = await fetch(`${SERVER}/voice/video?id=${encodeURIComponent(job.id)}`, { headers: serverHeaders(pickedAccount()), signal: ctrl.signal }); }
     finally { clearTimeout(timer); }
     if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error(data.error || `HTTP ${res.status}`); }
     const blob = await res.blob();
@@ -20970,25 +21022,6 @@ async function attach(files, opts) {
 window.SeedanceMedia = { ACCEPT, kindOf, unavailable, analyze, attach, upload, clean, block, chip, bubble, title };
 })();
 </script>
-<!-- ===== 참고 영상 · 참고 소리의 모델마다 공식 한도 — 표 하나 (참고 영상 · 참고 소리 · 카메라 프리셋이 같이 읽는다) ===== -->
-<script>
-/* 팀 영상 서버 routes-video.mjs 의 REF_LIMITS · PC 도우미 hf-helper.mjs 의 REF_LIMITS 와 같은 값 (Higgsfield 모델 표, 2026-12-22 확인). 바꿀 때 셋을 같이 바꾼다.
-   count: 개수 (영상은 앞 편 이음 영상까지, 소리는 노래 조각까지) · min · max: 한 개의 초 · total: 모두 합친 초 · Infinity(또는 min 0) = 공식 표에 그 한도가 없다
-   Seedance 2.5 의 「한 개 2~30초 · 종류마다 모두 30초」는 만든 곳의 사용 설명 (docs.volcengine.com/docs/ark/seedance-2-5-and-2-6, 2026-12-22 확인). Muse 참고 소리는 개수만 (dev.meta.ai/docs/muse-video)
-   Happy Wan 소리의 「모두 합쳐 45초」도 공식 — skills/happywan-pe/SKILL.en.md 「Audio | Up to 10 clips, 2–45 seconds each and 45 seconds total」 */
-window.SeedanceRefLimits = (() => {
-  const row = (name, is, video, audio) => Object.freeze({ video: Object.freeze({ name, is, ...video }), audio: Object.freeze({ name, is, ...audio }) });
-  const open = { min: 0, max: Infinity, total: Infinity };
-  return Object.freeze({
-    happy_wan: row('Happy Wan', 'Happy Wan은', { count: 10, min: 2, max: 45, total: 45 }, { count: 10, min: 2, max: 45, total: 45 }),
-    seedance_2_5: row('Seedance 2.5', 'Seedance 2.5는', { count: 10, min: 2, max: 30, total: 30 }, { count: 10, min: 2, max: 30, total: 30 }),
-    magi_2: row('MAGI-2', 'MAGI-2는', { count: 5, min: 2, max: 30, total: 30 }, { count: 5, min: 2, max: 30, total: 30 }),
-    muse_video_2_0: row('Muse Video 2', 'Muse Video 2는', { count: 5, min: 4, max: 30, total: 30 }, { count: 5, ...open }),
-    kling_4_5_preview: row('Kling 4.5', 'Kling 4.5는', { count: 0, ...open }, { count: 0, ...open })   // 참고 영상 · 참고 소리 칸이 없다 (Higgsfield 모델 표, 2026-12-22)
-  });
-})();
-</script>
-
 <!-- ===== 🎬 참고 영상 (네 영상 도구) — 독립 스크립트 (여기서 오류가 나도 대화·사진·영상 만들기는 참고 영상 없이 그대로 동작) ===== -->
 <script>
 (() => {   // 이 안의 이름은 밖으로 새지 않는다 — 밖에는 window.SeedanceRefVideos 하나만 둔다
@@ -21010,7 +21043,7 @@ window.SeedanceRefLimits = (() => {
      서로 섞이지 않지만 번호 · 한도 · 줄 모양 · 보내기는 한 벌이다. 콘티 목록은 영상마다 「쓰는 편」을 고를 수 있다 (비우면 모든 편)
    ================================================================ */
 const MAX_BYTES = 200 * 1024 * 1024;  // 공식: 한 개 200MB (팀 영상 서버 · PC 도우미도 같은 한계)
-const TABLE = window.SeedanceRefLimits || {};   // 모델마다의 공식 한도 (바로 위 표)
+const TABLE = window.SeedanceRefLimits || {};   // 모델마다의 공식 한도 (맨 위 공용 표)
 const LIMITS = Object.fromEntries(Object.entries(TABLE).map(([id, row]) => [id, row.video]));
 const MUSE = 'muse_video_2_0';
 const BARE = ['seedance_2_5', 'magi_2'];   // 글이 재료를 @ 없이 「视频1」로 부르는 도구 (LLM_RULES.md §3-1)
@@ -23183,8 +23216,7 @@ window.SeedanceMVReady = true;
 const HELPER = 'http://127.0.0.1:8766';
 const TOKEN_KEY = 'seedanceHfHelperToken';
 const SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL.replace(/\/+$/, '') : '';
-const PASS_RE = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;   // 공용 비밀번호(mk1) · 사람별 계정(mk2)
-const CLIENT_KEY = 'seedanceMakerClient';   // 이 브라우저의 표시 (서버가 「내가 만든 것」을 알아보게) — 비밀이 아니다
+const { accountKey, pickedAccount, pickAccount, headers: serverHeaders } = window.SeedancePass;   // 로그인 통행증 · 고른 계정 — 공용 표 (맨 위 스크립트)
 const HF_RATIOS = ['9:16', '16:9', '1:1', '4:3', '3:4', '21:9'];
 const STATUS_KO = { queued: '대기 중', in_progress: '만드는 중', processing: '만드는 중', pending: '대기 중', waiting: '대기 중', completed: '완료', failed: '실패', nsfw: '안전 검사에 막힘', ip_detected: '저작권 검사에 막힘', canceled: '취소됨', cancelled: '취소됨' };
 /* 왜 안 만들어졌나 — Higgsfield 는 상태 이름만 준다 (까닭 글이 없다, 2026-12-23 확인). 아는 만큼만 말하고, 모르면 모른다고 한다 */
@@ -23288,33 +23320,6 @@ function routeMode() {
   if (via === 'key') return 'helper';
   return window.SeedanceGate ? 'none' : 'helper';
 }
-function serverPass() { const v = String(($('aiApiKey') || {}).value || '').trim(); return PASS_RE.test(v) ? v : ''; }
-let memAccount = '';
-/* 사람별 계정(통행증 mk2): 서버의 Higgsfield 계정 가운데 내가 고른 것. 이 창은 처음 고른 것을 계속 쓴다(다른 창에서 바꿔도 이 창의 크레딧 계정이 몰래 바뀌지 않게).
-   고른 것이 맞는지는 서버가 요청마다 확인한다 */
-function accountKey() { const m = /^mk2\.(\d+)\./.exec(serverPass()); return m ? `seedanceHfAccount.${m[1]}` : ''; }
-function pickedAccount() {
-  const key = accountKey();
-  if (!key) return '';
-  try {
-    let id = sessionStorage.getItem(key);
-    if (id === null) { id = localStorage.getItem(key) || ''; sessionStorage.setItem(key, id); }
-    return /^(?:main|slot-\d{1,2})$/.test(id) ? id : '';
-  } catch (e) { return memAccount; }
-}
-function pickAccount(id) {
-  const key = accountKey();
-  memAccount = id;
-  if (!key) return;
-  try { sessionStorage.setItem(key, id); localStorage.setItem(key, id); } catch (e) { /* 이 창에서만 기억한다 */ }
-}
-let memClient = '';
-function makerClient() {
-  try { const saved = localStorage.getItem(CLIENT_KEY) || ''; if (/^[A-Za-z0-9_-]{8,64}$/.test(saved)) return saved; } catch (e) { /* 아래에서 만든다 */ }
-  if (!memClient) { const b = new Uint8Array(16); crypto.getRandomValues(b); memClient = Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
-  try { localStorage.setItem(CLIENT_KEY, memClient); } catch (e) { /* 이 탭에서만 같은 표시 */ }
-  return memClient;
-}
 function newRequestId() { const b = new Uint8Array(12); crypto.getRandomValues(b); return 'v' + Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
 /* 서버로 보낼 때: 읽기는 60초(서버가 Higgsfield를 45초까지 기다린다), 콘티 그림 받기는 120초, 만들기(사진 올리기 포함)는 290초까지 기다린다.
    답을 못 받으면 접수됐는지 모르는 것(unknown). 만들기 중 서버 안의 오류(internal)도 접수됐을 수 있으므로 모르는 것으로 본다 */
@@ -23361,10 +23366,8 @@ async function call(path, init, opts) {
 async function callOnce(path, init, opts) {
   const server = routeMode() === 'server';
   const gen = session;
-  const headers = { 'X-Helper-Token': server ? serverPass() : token() };
-  if (server) headers['X-Maker-Client'] = makerClient();
   const account = server ? pickedAccount() : '';
-  if (account) headers['X-Maker-Account'] = account;
+  const headers = server ? serverHeaders(account) : { 'X-Helper-Token': token() };
   if (server && opts && opts.requestId) headers['X-Request-Id'] = opts.requestId;
   if (init && init.body) headers['Content-Type'] = (opts && opts.type) || 'application/json';
   if (!server) {
@@ -23399,7 +23402,7 @@ async function callBlob(path) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 180000);
   let res;
-  try { res = await fetch(`${SERVER}${path}`, { headers: Object.assign({ 'X-Helper-Token': serverPass(), 'X-Maker-Client': makerClient() }, pickedAccount() ? { 'X-Maker-Account': pickedAccount() } : {}), signal: ctrl.signal }); }
+  try { res = await fetch(`${SERVER}${path}`, { headers: serverHeaders(pickedAccount()), signal: ctrl.signal }); }
   catch (error) { throw new Error(ctrl.signal.aborted ? '팀 영상 서버가 너무 오래 답하지 않아요. 잠시 뒤 다시 해 주세요.' : '팀 영상 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.'); }
   finally { clearTimeout(timer); }
   if (!res.ok) {
@@ -23973,10 +23976,10 @@ function defaultRatio() {
 }
 const PHOTO_TASKS = ['r2v', 'fl'];       // 사진이 있어야 하는 작업
 const VIDEO_TASKS = ['edit', 'ext'];     // 영상이 있어야 하는 작업 (아직 바로 생성 안 됨)
-const ALL_REFS = 50;                     // 담아 두는 사진 (가장 많이 받는 모델 = Happy Wan)
+const ALL_REFS = window.SeedanceModels.happy_wan.images;                     // 담아 두는 사진 (가장 많이 받는 모델 = Happy Wan)
 /* 참조 사진 수 — 모델마다의 공식 한도. 예전 판 서버 · 도우미는 9장까지만 안다 */
 const newLimits = () => (helper.server ? Array.isArray(helper.features) && helper.features.includes('upload') : Number(helper.version) >= 10);
-const maxRefs = () => (newLimits() ? ({ happy_wan: 50, magi_2: 10, muse_video_2_0: 20, kling_4_5_preview: 10 })[chosenModel()] || 30 : 9);
+const maxRefs = () => (newLimits() ? modelSpec(chosenModel()).images : 9);
 /* 「글로 시작」 편: 글이 이미 「사진 N+1번부터는 보내지 않아요」로 썼다 (chatSkillAssets) — 넘는 사진은 막지 않고 앞에서 N장만 보낸다 */
 const skillPhotoCap = () => $('hfConfirm').dataset.mode === 'parts' && !!partsPlan && partsPlan.parts.some(part => part.skill);
 const sentRefs = () => (skillPhotoCap() ? refs.slice(0, maxRefs()) : refs.slice());   // Muse 20장 (dev.meta.ai/docs/muse-video, 2026-12-20)
@@ -24046,8 +24049,8 @@ function checkReady() {
   const checked = document.querySelector('input[name="hfModel"]:checked');
   const unknown = checked ? VIDEO_MODELS.find(m => m.id === checked.value && !modelAllowed(m)) : null;
   if (unknown) { go.disabled = true; warn.textContent = `${topicOf(unknown.name)} 지금 연결된 ${helper.server ? '팀 영상 서버' : 'PC 도우미'}가 몰라요 — 다른 모델을 골라 주세요.`; return; }
-  /* 도구 한계: Happy Wan 프롬프트는 25,000자까지 (공식 가이드) · Muse Video 2 는 32,000자까지 (Higgsfield 모델 정보, 2026-12-20) · MAGI-2 는 15,000자까지 (Higgsfield API 문서, 2026-12-22) — 넘으면 보내지 않는다 */
-  const textMax = checked ? ({ happy_wan: 25000, muse_video_2_0: 32000, magi_2: 15000, kling_4_5_preview: 32000 })[checked.value] : 0;
+  /* 도구 한계: 모델마다의 글자 수 (공용 표 window.SeedanceModels) — 넘으면 보내지 않는다 */
+  const textMax = checked ? modelSpec(checked.value).chars : 0;
   if (textMax) {
     const texts = dlg.dataset.mode === 'parts' ? pickedParts().map(part => sentLike(checked.value, part)) : [sentLike(checked.value)];   // 화면의 글이 아니라 보낼 글로 센다
     const long = texts.find(t => t.length > textMax);
@@ -24099,26 +24102,26 @@ function checkReady() {
   go.disabled = !!block;
 }
 /* ---------- 영상 모델 표 ----------
-   모델 하나 = 한 줄. 새 모델(예: happy_wan_prime)은 여기 한 줄만 더하면 확인 창의 선택지 · 값 · 길이 · 초안 · 해상도가 따라온다
-   (도우미 · 팀 영상 서버의 MODEL_SPECS 에도 한 줄씩). 모든 탭(대화 · 음악 · 프리셋 · 복사)이 이 확인 창 하나로 만든다.
+   모델 하나 = 한 줄 — 이 창에서만 쓰는 것(칸 이름 · 안내 · 아는 서버)을 적는다. 이름 · 길이 · 글자 수 · 사진 수 · 고정 해상도는 공용 표(window.SeedanceModels)에서 온다.
+   새 모델을 넣는 차례는 CLAUDE.md 「새 영상 모델」. 모든 탭(대화 · 음악 · 프리셋 · 복사)이 이 확인 창 하나로 만든다.
    · max: 한 번에 만들 수 있는 길이(초) · fixedRes: 해상도 고정 · draft: 초안 있음 (Seedance 만 — 초안 확정도 Seedance)
    · feature / helperVersion: 이 모델을 아는 팀 영상 서버 표시 · PC 도우미 판. 예전 서버 · 도우미는 모르는 모델을 Seedance 로
      만들었다(값이 크게 다르다) → 아는 곳에서만 고르게 한다. 없으면 어디서나 */
 const VIDEO_MODELS = [   // 늘어선 순서 = 창의 선택지 순서 — Happy Wan 이 맨 앞 (2026-12-16 사용자 결정)
-  { id: 'happy_wan', name: 'Happy Wan', costId: 'hfCostWan', labelId: 'hfModelWan', noteId: 'hfWanNote', max: 45,   // 아래 끝 4초 — 공식 스킬은 2초부터지만 서버 · 도우미가 4초 미만을 거절한다 (min 이 없으면 4)
+  { id: 'happy_wan', costId: 'hfCostWan', labelId: 'hfModelWan', noteId: 'hfWanNote',   // 아래 끝 4초 — 공식 스킬은 2초부터지만 서버 · 도우미가 4초 미만을 거절한다 (min 이 없으면 4)
     hint: '한 번에 45초까지 · 해상도 선택 · 초안 없음', feature: 'happy-wan', helperVersion: 8, prevDoubles: true, typedRefs: true, noNegative: true, refFeature: 'ref-video', refHelper: 9, framesAlone: true },   // prevDoubles: 앞 편 영상(video_references)을 붙이면 값이 두 배 (2026-12-08 견적)
-  { id: 'seedance_2_5', name: 'Seedance 2.5', costId: 'hfCostSeedance', max: 30, draft: true, refFeature: 'ref-all', refHelper: 13 },
-  { id: 'magi_2', name: 'MAGI-2', costId: 'hfCostMagi', max: 30, fixedRes: '1080p', refFeature: 'ref-all', refHelper: 13, framesAlone: true },
+  { id: 'seedance_2_5', costId: 'hfCostSeedance', draft: true, refFeature: 'ref-all', refHelper: 13 },
+  { id: 'magi_2', costId: 'hfCostMagi', refFeature: 'ref-all', refHelper: 13, framesAlone: true },
   /* Muse Video 2 — 근거: Higgsfield 모델 정보(muse_video_2_0: duration 4~30 · 해상도 · 소리 인자 없음, 2026-12-20 확인) ·
      dev.meta.ai/docs/muse-video (720p · 소리 늘 함께 · 참고 사진 20 · 영상 5 · 소리 5, 2026-12-20 확인).
      첫·끝 장면 칸이 없어 두 장은 참조 사진(@Image1 · @Image2)으로 간다 (framesAsRefs) */
-  { id: 'muse_video_2_0', name: 'Muse Video 2', costId: 'hfCostMuse', labelId: 'hfModelMuse', max: 30, fixedRes: '720p', audioAlways: true, framesAsRefs: true,
+  { id: 'muse_video_2_0', costId: 'hfCostMuse', labelId: 'hfModelMuse', audioAlways: true, framesAsRefs: true,
     hint: '한 번에 30초까지 · 720p 고정 · 소리 늘 켜짐 · 초안 없음', feature: 'muse-video', helperVersion: 12, refFeature: 'ref-video', refHelper: 9 },
   /* Kling 4.5 Preview — 근거: Higgsfield 모델 정보 · 값 묻기 (2026-12-22 확인): 3~45초 · 480p/1080p · 소리 인자 없음(늘 켜짐) · 참조 사진 10장(<<<image_1>>>) ·
      참고 영상 · 참고 소리 칸 없음(noMedia). 초안은 480p 와 같은 값이라 쓰지 않는다 */
-  { id: 'kling_4_5_preview', name: 'Kling 4.5', costId: 'hfCostKling', labelId: 'hfModelKling', max: 45, audioAlways: true, noMedia: true, imageTags: true,
+  { id: 'kling_4_5_preview', costId: 'hfCostKling', labelId: 'hfModelKling', audioAlways: true, noMedia: true, imageTags: true,
     hint: '한 번에 45초까지 · 1080p · 소리 늘 켜짐 · 참고 영상과 노래는 못 붙여요', feature: 'kling-video', helperVersion: 14 },
-];
+].map(row => ({ ...window.SeedanceModels[row.id], ...row }));   // name · max · chars · images · fixedRes 는 공용 표에서
 /*   · typedRefs: 첨부를 종류별 순번으로 부른다 — 「图片1 / 视频1 / 音频1」(공식: Image 1 · Video 1 · Audio 1). 메이커의 「图 1」을 「图片1」로
      · noNegative: 네거티브 칸이 없다 (표시만 — 보낼 때 덧붙이는 것은 없다)
      · refFeature / refHelper: 이 모델의 참고 영상 · 참고 소리를 받는 팀 영상 서버 표시 · PC 도우미 판 (네 모델 모두 받지만 예전 서버 · 도우미는 Happy Wan · Muse 만 — 한도는 SeedanceRefLimits)
@@ -26545,26 +26548,17 @@ el('edAiInput').addEventListener('keydown', event => { if (event.key === 'Enter'
    문서 보내기 → 서버가 말한 재료만 하나씩 올리기 → 굽기 → 진행 보기 → 받기. 크레딧은 들지 않는다.
    문서의 재료 주소(내 PC의 폴더 경로)는 보내지 않는다 — 서버는 올라온 파일만 쓴다. */
 const BAKE_SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL.replace(/\/+$/, '') : '';
-/* 공용 비밀번호(mk1) · 사람별 계정(mk2) — 다른 탭과 같은 모양이어야 한다. 굽기는 크레딧을 쓰지 않아 계정(X-Maker-Account)은 보내지 않는다 — 서버가 그 사람이 쓸 수 있는 계정을 알아서 고른다 */
-const BAKE_PASS = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;
-const BAKE_CLIENT_KEY = 'seedanceMakerClient';   // 다른 탭과 같은 표시 (비밀이 아니다)
+/* 로그인 통행증은 공용 표(맨 위 스크립트)에서 읽는다. 굽기는 크레딧을 쓰지 않아 계정(X-Maker-Account)은 보내지 않는다 — 서버가 그 사람이 쓸 수 있는 계정을 알아서 고른다 */
+const { token: bakePass, headers: bakeHeaders } = window.SeedancePass;
 let bakeJob = null;            // 굽는 중: { id, stop, ctrl(지금 보내는 요청을 끊는 것) }
 let bakeUrl = '';              // 받아 둔 완성본 (blob:)
-let bakeMemClient = '';
-function bakePass() { const box = document.getElementById('aiApiKey'); const value = String((box || {}).value || '').trim(); return BAKE_PASS.test(value) ? value : ''; }
-function bakeClient() {
-  try { const saved = localStorage.getItem(BAKE_CLIENT_KEY) || ''; if (/^[A-Za-z0-9_-]{8,64}$/.test(saved)) return saved; } catch (error) { /* 아래에서 만든다 */ }
-  if (!bakeMemClient) { const bytes = new Uint8Array(16); crypto.getRandomValues(bytes); bakeMemClient = Array.from(bytes, x => x.toString(16).padStart(2, '0')).join(''); }
-  try { localStorage.setItem(BAKE_CLIENT_KEY, bakeMemClient); } catch (error) { /* 이 창에서만 같은 표시 */ }
-  return bakeMemClient;
-}
 async function bakeFetch(path, init, ms) {
   const ctrl = new AbortController();
   let late = false;
   const timer = setTimeout(() => { late = true; ctrl.abort(); }, ms || 60000);
   const job = init && init.job;   // 굽기 흐름의 요청은 「멈추기」가 끊을 수 있게 걸어 둔다
   if (job) job.ctrl = ctrl;
-  const headers = Object.assign({ 'X-Helper-Token': bakePass(), 'X-Maker-Client': bakeClient() }, (init && init.headers) || {});
+  const headers = Object.assign(bakeHeaders(), (init && init.headers) || {});
   try { return await fetch(`${BAKE_SERVER}${path}`, { method: (init && init.method) || 'GET', body: init && init.body, headers, signal: ctrl.signal }); }
   catch (error) { const e = new Error(late ? '팀 영상 서버가 너무 오래 답하지 않습니다. 잠시 뒤 다시 눌러 주세요.' : '팀 영상 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'); e.network = true; throw e; }
   finally { clearTimeout(timer); if (job && job.ctrl === ctrl) job.ctrl = null; }
@@ -27300,7 +27294,6 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
 (function convoLog() {
   try {
     const PROXY = typeof MAKER_PROXY_URL === 'string' ? MAKER_PROXY_URL.replace(/\/+$/, '') : '';
-    const PASS_RE = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;   // 공용 비밀번호(mk1) · 사람별 계정(mk2)
     const TABS = ['chat', 'mv', 'board', 'upgrade', 'music'];
     const BROWSER_KEY = 'seedanceConvoBrowser';
     const STORE_KEY = 'seedanceConvoSessions';
@@ -27365,7 +27358,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
         return id;
       } catch (e) { return memBrowser || (memBrowser = rid()); }
     }
-    function pass() { const input = document.getElementById('aiApiKey'); const v = input ? String(input.value || '').trim() : ''; return PASS_RE.test(v) ? v : ''; }
+    const pass = window.SeedancePass.token;
     const on = () => !!PROXY && !!(window.SeedanceRoute && window.SeedanceRoute.proxy) && !!pass();
     const bytes = text => { try { return new TextEncoder().encode(text).length; } catch (e) { return text.length * 3; } };
     /* 이 브라우저에 적는 것: 대화 열쇠 → { 시작 시각, 짧게 줄인 만들기 기록 }. 다른 창이 적은 것과 합쳐서 적는다 */
@@ -27791,7 +27784,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
     const PROXY = typeof MAKER_PROXY_URL === 'string' ? MAKER_PROXY_URL : '';
     // 서버 통행증(12시간)을 이 브라우저에 기억한다 — 새로고침해도 다시 넣지 않게. 비밀번호는 어디에도 적지 않는다
     const LOGIN_KEY = 'seedanceLogin', LAST_USER = 'seedanceLastUser';   // LAST_USER = 마지막으로 들어온 사람의 번호만
-    const PASS_RE = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;
+    const isPass = window.SeedancePass.ok;
     const CAN_REMEMBER = location.protocol !== 'file:';
     const readUser = u => (u && typeof u === 'object' && typeof u.name === 'string' ? { id: String(u.id || ''), login: String(u.login || ''), name: u.name, role: String(u.role || '') } : null);
     function rememberLogin(data, user) {
@@ -27802,7 +27795,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
     function recallLogin() {
       try {
         const saved = JSON.parse(localStorage.getItem(LOGIN_KEY) || 'null');
-        if (saved && PASS_RE.test(saved.token || '') && saved.exp > Date.now() + 60000) return saved;
+        if (saved && isPass(saved.token) && saved.exp > Date.now() + 60000) return saved;
       } catch (e) { /* 아래에서 지움 */ }
       forgetLogin();
       return null;
@@ -27944,7 +27937,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
         if (typeof r.data.name === 'string' && r.data.name) $('gateSub').textContent = `${r.data.name} 님, ${MODES[mode].sub}`;
         return undefined;
       }
-      if (!PASS_RE.test(r.data.token || '')) return say('서버의 답을 알아볼 수 없어요. 잠시 뒤 다시 해 주세요.', 'err');
+      if (!isPass(r.data.token)) return say('서버의 답을 알아볼 수 없어요. 잠시 뒤 다시 해 주세요.', 'err');
       return enter(r.data);
     }
     function newPassword() {   // 두 칸이 같은 새 비밀번호 (안 되면 빈 글 — 까닭은 이미 보였다)
@@ -28107,7 +28100,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
     async function ask(path) {
       const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 30000);
       try {
-        const res = await fetch(SERVER + path, { headers: { 'X-Helper-Token': String(($('aiApiKey') || {}).value || '').trim() }, signal: ctrl.signal });
+        const res = await fetch(SERVER + path, { headers: window.SeedancePass.headers(), signal: ctrl.signal });
         return (await res.json()) || {};
       } catch (e) { return {}; } finally { clearTimeout(timer); }
     }
@@ -28205,7 +28198,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
       } finally { clearTimeout(timer); }
     }
     const users = (path, body) => send(`${PROXY}/users/${path}`, { Authorization: `Bearer ${pass()}` }, body);
-    const video = path => (SERVER ? send(`${SERVER}${path}`, { 'X-Helper-Token': pass() }) : Promise.reject(new Error('팀 영상 서버 주소가 없어요.')));
+    const video = path => (SERVER ? send(`${SERVER}${path}`, window.SeedancePass.headers()) : Promise.reject(new Error('팀 영상 서버 주소가 없어요.')));
 
     const open = button('👥 사용자 관리', 'btn ghost', () => show());
     open.id = 'acAdminBtn';
