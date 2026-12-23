@@ -2324,6 +2324,12 @@
   .hf-model-badge { background: rgba(255,255,255,.08) !important; color: var(--text) !important; }
   .hf-cost { font-size: 12.5px; font-weight: 800; color: var(--accent2); }
   .hf-cost:empty { display: none; }
+  /* 값과 「만들기」는 창 아래에 붙여 둔다 — 창이 길어 휴대폰에서는 끝까지 내려야 이번에 드는 크레딧이 보였다 (2026-12-23) */
+  .hf-foot { position: sticky; bottom: -20px; z-index: 2; margin: 0 -20px -20px; padding: 10px 20px 20px; background: var(--panel); border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+  .hf-foot .hf-cost { font-size: 14px; }
+  .hf-foot .hf-warn { max-height: 22vh; overflow-y: auto; }
+  #hfConfirm .hf-dialog { scroll-padding-bottom: 150px; }   /* 다음 칸으로 넘어갈 때 고른 칸이 아래 띠에 가리지 않게 */
+  @media (max-height: 480px) { .hf-foot { position: static; } #hfConfirm .hf-dialog { scroll-padding-bottom: 0; } }   /* 눕힌 휴대폰: 띠가 창을 다 덮는다 */
   .hf-btns { display: flex; justify-content: flex-end; gap: 8px; }
   .hf-btns #hfGo { background: var(--accent2); border-color: var(--accent2); color: #062016; font-weight: 800; padding: 10px 18px; }
   body[data-mode="results"] .preview > .params-axis { display: none !important; }
@@ -3243,10 +3249,12 @@
       <label>해상도 <select id="hfRes" title="영상은 늘 1080p로 만들어요"><option selected>1080p</option></select></label>
       <label class="hf-check"><input type="checkbox" id="hfAudio" checked> 소리 만들기</label>
     </div>
-    <p class="hf-cost" id="hfCost"></p>
+    <div class="hf-foot">
+    <p class="hf-cost" id="hfCost" role="status"></p>
     <p class="hf-warn" id="hfWarn"></p>
     <button type="button" class="btn primary" id="hfFinish" hidden>🎬 마무리하러 가기</button>
     <div class="hf-btns"><button type="button" class="btn ghost" id="hfCancel">나중에</button><button type="button" class="btn primary" id="hfGo">🎞 생성하기</button></div>
+    </div>
   </div>
 </div>
 <div class="toast" id="toast"><span class="t-ico">✅</span><span id="toastMsg">복사됨!</span></div>
@@ -24968,6 +24976,7 @@ window.addEventListener('seedance:song-for-video', event => {
 });
 // 길이·비율·해상도·소리를 바꿀 때마다 예상 크레딧을 도우미(CLI generate cost)에 묻는다
 let costSeq = 0;
+const COST_UNKNOWN = '이번에 드는 크레딧을 확인하지 못했어요';   // 말없이 비워 두지 않는다
 async function updateCost() {
   const out = $('hfCost');
   if (!out) return;
@@ -25003,7 +25012,7 @@ async function updateCost() {
   });
   const pick = prices[chosenModel()];
   const balance = Number($('hfBalance').dataset.credits);
-  if (pick == null) { out.textContent = ''; return; }
+  if (pick == null) { out.classList.remove('short'); out.textContent = COST_UNKNOWN; return; }
   const after = Number.isFinite(balance) && $('hfBalance').dataset.credits !== '' ? balance - pick : null;
   out.textContent = `이번에 ${Number(pick).toLocaleString('ko-KR')} 크레딧${after != null ? ` → 만든 뒤 ${after.toLocaleString('ko-KR')} 남음` : ''}`;
   out.classList.toggle('short', after != null && after < 0);
@@ -25048,7 +25057,7 @@ async function updatePartsCost() {
     if (box) box.textContent = fmt(sums[m.id]) + (sums[m.id] && m.draft && !chainedBy[m.id] && $('hfDraft').checked ? ' (초안)' : '');
   });
   const pick = sums[chosenModel()];
-  if (!pick) { out.textContent = ''; return; }
+  if (!pick) { out.classList.remove('short'); out.textContent = models.some(m => m.id === chosenModel()) ? COST_UNKNOWN : ''; return; }   // 묻지도 않은 모델(편이 너무 길다)은 아래 안내가 말한다
   const balance = Number($('hfBalance').dataset.credits);
   const after = Number.isFinite(balance) && $('hfBalance').dataset.credits !== '' ? balance - pick.total : null;
   out.textContent = `이번에 ${picked.length}편 ${Number(pick.total).toLocaleString('ko-KR')} 크레딧${picked.length > 1 ? ` (${picked.map((part, i) => `${part.n}편 ${pick.each[i].toLocaleString('ko-KR')}`).join(' + ')})` : ''}${after != null ? ` → 만든 뒤 ${after.toLocaleString('ko-KR')} 남음` : ''}`;

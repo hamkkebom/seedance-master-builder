@@ -462,3 +462,36 @@ test('만든 영상: 최근 40개가 모두 메이커 밖에서 만든 영상이
   expect(st.listQueries).toContain('?size=100');
   await expect(page.locator('#hfMore')).toBeEmpty();
 });
+
+/* 휴대폰: 만들기 창이 길어 이번에 드는 크레딧이 맨 아래에 숨어 있었다 (2026-12-23 사용자 제보) */
+for (const size of [{ width: 375, height: 812 }, { width: 360, height: 640 }]) {
+  test(`휴대폰 ${size.width}x${size.height}: 만들기 창을 어디까지 내려도 이번에 드는 크레딧과 만들기 단추가 보인다`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await setup(page);
+    await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
+    await page.evaluate(() => document.getElementById('hfMakeBtn').click());
+    await expect(page.locator('#hfCost')).toContainText('이번에 45 크레딧');
+    for (const part of [0, 0.5, 1]) {
+      const seen = await page.evaluate(at => {
+        const box = document.querySelector('#hfConfirm .hf-dialog');
+        box.scrollTop = (box.scrollHeight - box.clientHeight) * at;
+        const edge = box.getBoundingClientRect();
+        return ['hfCost', 'hfGo'].map(id => {
+          const el = document.getElementById(id), r = el.getBoundingClientRect();
+          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return r.height > 0 && r.top >= edge.top && r.bottom <= edge.bottom + 1 && (top === el || el.contains(top));
+        });
+      }, part);
+      expect(seen, `스크롤 ${part}`).toEqual([true, true]);
+    }
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/after${size.width}.png` });
+  });
+}
+
+test('이번에 드는 크레딧을 알아내지 못하면 비워 두지 않고 그렇게 말한다', async ({ page }) => {
+  await setup(page);
+  await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
+  await page.route(url => url.pathname === '/cost', route => route.abort());
+  await page.evaluate(() => document.getElementById('hfMakeBtn').click());
+  await expect(page.locator('#hfCost')).toHaveText('이번에 드는 크레딧을 확인하지 못했어요');
+});
