@@ -26502,7 +26502,8 @@ el('edAiInput').addEventListener('keydown', event => { if (event.key === 'Enter'
    문서 보내기 → 서버가 말한 재료만 하나씩 올리기 → 굽기 → 진행 보기 → 받기. 크레딧은 들지 않는다.
    문서의 재료 주소(내 PC의 폴더 경로)는 보내지 않는다 — 서버는 올라온 파일만 쓴다. */
 const BAKE_SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL.replace(/\/+$/, '') : '';
-const BAKE_PASS = /^mk1\.\d{10,16}\.[0-9a-f]{64}$/;
+/* 공용 비밀번호(mk1) · 사람별 계정(mk2) — 다른 탭과 같은 모양이어야 한다. 굽기는 크레딧을 쓰지 않아 계정(X-Maker-Account)은 보내지 않는다 — 서버가 그 사람이 쓸 수 있는 계정을 알아서 고른다 */
+const BAKE_PASS = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;
 const BAKE_CLIENT_KEY = 'seedanceMakerClient';   // 다른 탭과 같은 표시 (비밀이 아니다)
 let bakeJob = null;            // 굽는 중: { id, stop, ctrl(지금 보내는 요청을 끊는 것) }
 let bakeUrl = '';              // 받아 둔 완성본 (blob:)
@@ -26550,7 +26551,7 @@ async function bake() {
   if (bakeJob) return false;
   if (!total()) { status('error', '구울 것이 없습니다. 영상이나 소리 조각을 먼저 놓아 주세요.'); return false; }
   if (!BAKE_SERVER || location.protocol === 'file:') { status('error', '완성본 굽기는 웹 주소로 연 메이커에서 팀 영상 서버로 합니다 (파일로 연 메이커에서는 쓸 수 없습니다).'); return false; }
-  if (!bakePass()) { status('error', '완성본을 구우려면 시작 화면에서 비밀번호로 로그인해 주세요 (팀 영상 서버가 굽습니다).'); return false; }
+  if (!bakePass()) { status('error', '완성본을 구우려면 시작 화면에서 로그인해 주세요 (팀 영상 서버가 굽습니다).'); return false; }
   const job = { id: '', stop: false, ctrl: null };
   bakeJob = job; bakeButton();
   const call = (path, init, ms) => bakeCall(path, Object.assign({ job }, init), ms);
