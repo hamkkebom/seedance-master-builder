@@ -43,6 +43,9 @@
   pre { white-space: pre-wrap; word-break: break-word; background: #0c111b; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12px; max-height: 420px; overflow: auto; }
   h2 { font-size: 15px; margin: 18px 0 6px; }
   .ev { padding: 6px 8px; border-left: 3px solid var(--ac); margin: 6px 0; background: #131a29; }
+  .step { padding: 6px 8px; border-left: 3px solid var(--line); margin: 6px 0; background: #131a29; }
+  .step.bad { border-left-color: #ff8f8f; }
+  .step .why { color: #ff8f8f; white-space: pre-wrap; word-break: break-word; }
   .empty { color: var(--muted); padding: 20px; }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; } #list, #detail { max-height: none; } }
   #who { margin: 0 16px 12px; }
@@ -57,6 +60,7 @@
   메이커 대화 기록 보기 — 관리자 전용 (2026-12-09)
   · 팀원이 메이커 AI와 나눈 대화를 중계 서버(Supabase 함수 seedance-maker)의 /convo/export 로 읽어 온다
   · 관리자 비밀번호(Supabase 비밀 값 MAKER_ADMIN_PASSWORD)가 있어야 열린다. 비밀번호는 이 페이지 메모리에만 두고 어디에도 저장하지 않는다
+  · 대화를 고르면 그 대화의 내부 과정(AI에 보낸 글·생각·답, 점검, 만들기 요청과 실패, 화면에 뜬 오류)을 /convo/steps 에서 읽어 함께 보인다 (2026-12-23)
   · 다섯 번 틀리면 15분 동안 잠긴다
   · 기록 글은 모두 textContent 로만 화면에 넣는다 (기록 안의 글이 HTML 로 실행되지 않게)
   열기: 이 파일을 브라우저로 열거나(파일 더블클릭), GitHub Pages 주소 뒤에 /tools/convo-viewer.html
@@ -81,6 +85,7 @@
   <label>시작일 <input type="date" id="from"></label>
   <label>끝일 <input type="date" id="to"></label>
   <button class="primary" id="go" type="submit">불러오기</button>
+  <button id="loose" type="button">대화 밖의 과정 보기</button>
   <button id="dl" type="button" disabled>받은 기록 JSON으로 내려받기</button>
 </form>
 <div id="state">관리자 비밀번호를 넣고 「불러오기」를 누르세요.</div>
@@ -96,12 +101,27 @@
 <script>
 (function viewer() {
   const $ = id => document.getElementById(id);
-  const TAB_KO = { chat: '💬 글로 시작', mv: '🎞 노래 영상 기획', board: '🎨 그림으로 시작', upgrade: '🎬 영상으로 시작', music: '🎵 음악으로 시작' };
+  const TAB_KO = { chat: '💬 글로 시작', mv: '🎞 노래 영상 기획', board: '🎨 그림으로 시작', upgrade: '🎬 영상으로 시작', music: '🎵 음악으로 시작', edit: '✂ 편집', voice: '🗣 목소리 바꾸기' };
   const EVENT_KO = {
     video_make: '🎞 영상 만들기를 눌렀다', video_finalize: '✅ 초안 확정', video_part: '🎞 편 영상 만들기', video_part_remake: '🔁 편 다시 만들기',
     music_make: '🎵 음악 만들기', board_make: '🎨 콘티 그리기', upgrade_build: '🔁 영상 B 만들기',
     music_redo_ending: '🎵 끝부분 다시', music_replace_lyrics: '🎵 가사 바꾸기', board_video: '🎞 콘티 영상', board_voice: '🗣 목소리 교체', board_prompts: '📝 편 프롬프트', board_check: '🔎 콘티 점검', board_dub_scripts: '🗣 더빙 대본'
   };
+  const STEP_KO = {
+    'chat.reply': 'AI 답 쓰기', 'chat.card_again': '기획 카드 다시 묻기', 'chat.write': '프롬프트 쓰기', 'chat.refine': '프롬프트 다듬기', 'chat.final_check': '프롬프트 마지막 점검', 'chat.review': '감독 검수', 'chat.camera': '카메라 추천',
+    'maker.compose': '메이커 칸 채우기', 'maker.task': '작업 고르기', 'maker.translate': '한국어로 옮기기', 'maker.gloss': '대사 뜻풀이', 'maker.subtitle': '자막 글', 'maker.writer': '프롬프트 쓰기 · 대조', 'maker.gemini': 'Gemini 가 영상·음악 읽기',
+    'maker.shown': '화면에 뜬 오류', 'maker.quiet': '화면에 안 뜨고 넘어간 문제', 'maker.script': '프로그램 오류', 'maker.generate': '영상 만들기 요청', 'chat.lyric_times': '수노에서 가사 시간 받기', 'upgrade.reply': 'AI 답 쓰기', 'upgrade.gemini': 'Gemini 가 영상 보기',
+    'board.reply': 'AI 답 쓰기', 'board.reply_again': '말과 실제가 달라 다시 묻기', 'board.write': '편 프롬프트 쓰기', 'board.audit': '빈 구간 점검', 'board.sheet': '콘티 칸 설명', 'board.check': '콘티 점검', 'board.dub': '연기 지문 쓰기',
+    'board.generate': '영상 만들기 요청', 'board.storyboard': '콘티 그리기 요청', 'board.voice.generate': '목소리 바꾸기 요청', 'maker.voice.generate': '목소리 바꾸기 요청', 'music.reply': 'AI 답 쓰기', 'music.review': '음악감독 검수', 'music.suno.generate': '곡 만들기 요청',
+    'edit.command': '편집 명령', 'voice.plan': '목소리 기획', 'voice.plan_check': '목소리 기획이 다 왔는지'
+  };
+  /* 위에 없는 이름은 마지막 낱말로 (결과 · 읽기 실패 · 굽기는 여러 탭에서 같은 말로 끝난다) */
+  const LAST_KO = {
+    result: '다 만들어졌는지', list: '목록 읽기', cost: '값 묻기', health: '서버 확인', account: '계정 읽기', status: '상태 읽기', task: '곡 상태 읽기', sample: '목소리 견본', source: '원본 읽기', upload: '파일 올리기',
+    extend: '끝부분 다시 만들기 요청', relyric: '가사 바꾸기 요청', begin: '완성본 굽기 · 편집 문서 보내기', asset: '완성본 굽기 · 재료 올리기', start: '완성본 굽기 · 시작', cancel: '완성본 굽기 · 멈춤'
+  };
+  const stepName = step => STEP_KO[step] || LAST_KO[String(step).split('.').pop()] || step;
+  const KIND_KO = { ai: '🤖 AI', make: '🎞 만들기', check: '🔎 코드 점검', result: '🏁 최종 결과', error: '⚠ 오류' };
   const whoOf = item => item.userName || (item.userId != null ? `사람 ${item.userId}` : `브라우저 ${String(item.browser || '').slice(0, 6)}`);
   let only = null;   // 고른 사람 { user } 또는 { browser } — 그 사람의 대화만 불러온다
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
@@ -132,7 +152,7 @@
       if (!more) loadWho(base, pw);
       say(`${only ? `${only.label}의 ` : ''}${items.length}개 대화${next ? ' — 아래 「더 보기」로 더 불러올 수 있어요' : ''}`);
       renderList();
-      if (!more) { picked = null; $('detail').textContent = ''; $('detail').append(el('div', 'empty', items.length ? '왼쪽에서 대화를 고르세요.' : '조건에 맞는 기록이 없어요.')); }
+      if (!more) { picked = null; stepSeq++; $('detail').textContent = ''; $('detail').append(el('div', 'empty', items.length ? '왼쪽에서 대화를 고르세요.' : '조건에 맞는 기록이 없어요.')); }
     } catch (error) {
       say(String(error && error.message || error), true);
       if (!more) { whoSeq++; $('who').hidden = true; }
@@ -208,6 +228,79 @@
     return box;
   }
 
+  /* ---------- 내부 과정 ---------- */
+  /* 긴 글은 서버가 번호로 한 번만 저장한다 → 글로 되돌린다 */
+  function fillTexts(value, texts) {
+    if (!value || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map(v => fillTexts(v, texts));
+    if (typeof value.$text === 'string') return value.$text in texts ? texts[value.$text] : '(글을 찾지 못했어요)';
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillTexts(v, texts)]));
+  }
+  async function readSteps(query) {
+    const all = [];
+    let after = 0;
+    do {
+      const q = new URLSearchParams(query);
+      if (after) q.set('after', String(after));
+      const res = await fetch(`${$('url').value.trim().replace(/\/+$/, '')}/convo/steps?${q}`, { headers: { Authorization: `Bearer ${$('pw').value}` }, cache: 'no-store' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((body && body.error && body.error.message) || `서버 답 ${res.status}`);
+      (body.items || []).forEach(s => all.push(Object.assign(s, { data: fillTexts(s.data, body.texts || {}) })));
+      after = body.next;
+    } while (after && all.length < 2000);
+    all.sort((a, b) => a.at - b.at || a.id - b.id);   // 서버가 적은 것과 메이커가 보낸 것은 도착 순서가 다르다
+    return { steps: query.loose ? all.reverse() : all, more: !!after };   // 대화 밖의 과정은 새것부터
+  }
+  function textBlock(title, text) {
+    const box = el('details');
+    box.append(el('summary', '', `${title} (${String(text).length}자)`), el('pre', '', text));
+    return box;
+  }
+  function stepNode(s) {
+    const data = s.data || {}, box = el('div', `step${s.ok ? '' : ' bad'}`);
+    const usage = data.usage || {}, model = data.request && data.request.settings && data.request.settings.model;
+    box.append(el('div', '', [KIND_KO[s.kind] || s.kind, stepName(s.step), when(s.at), s.ms != null ? `${Math.round(s.ms / 100) / 10}초` : '', model || '', usage.total_tokens || usage.total ? `토큰 ${usage.total_tokens || usage.total}` : '', data.cost != null ? `예상 ${data.cost} 크레딧` : '', data.job ? `번호 ${data.job}` : '', s.ok ? '' : '실패'].filter(Boolean).join(' · ')));
+    const why = data.message || (data.error && (data.error.message || (typeof data.error === 'string' ? data.error : ''))) || (data.finish === 'length' ? '답이 길이 제한에 걸려 잘렸어요' : '')
+      || (Array.isArray(data.problems) ? data.problems.map(p => (p && p.text) || '').filter(Boolean).join(' / ') : '');   // 코드 점검에서 걸린 것
+    if (why) box.append(el('div', 'why', why));
+    if (s.kind === 'ai' && data.request && Array.isArray(data.request.messages)) {
+      data.request.messages.forEach((m, i) => box.append(textBlock(`보낸 글 ${i + 1} · ${m.role === 'system' ? '지시문' : m.role === 'assistant' ? 'AI가 앞서 한 답' : '물은 것'}${m.photos ? ` · 사진 ${m.photos}장` : ''}`, m.text || '')));
+      box.append(jsonBlock('설정 (모델 · 생각 깊이)', data.request.settings));
+      if (data.thinking) box.append(textBlock('AI의 생각', data.thinking));
+      if (data.answer) box.append(textBlock('받은 답', data.answer));
+      if (data.tools) data.tools.forEach(t => box.append(textBlock('받은 답 (칸 채우기)', t)));
+      if (data.usage) box.append(jsonBlock('쓴 토큰', data.usage));
+    } else box.append(jsonBlock('내용', data));
+    const tail = [s.session ? '' : `${TAB_KO[s.tab] || s.tab} · ${whoOf(s)}`, s.version ? `메이커 판 ${when(Date.parse(s.version))}` : ''].filter(Boolean).join(' · ');   // 대화 밖의 과정은 누가 어느 탭에서 했는지도
+    if (tail) box.append(el('div', 'sub', tail));
+    return box;
+  }
+  let stepSeq = 0;
+  async function showSteps(place, query, keep) {
+    const seq = ++stepSeq;   // 늦게 온 옛 답이 다른 대화에 붙지 않게
+    place.append(el('div', 'sub', '내부 과정을 불러오는 중…'));
+    try {
+      const { steps, more } = await readSteps(query);
+      if (seq !== stepSeq) return;
+      if (keep) keep.steps = steps;   // 내려받는 JSON 에도 함께
+      place.textContent = '';
+      const bad = steps.filter(s => !s.ok).length;
+      const cut = !more ? '' : query.loose ? ' · 너무 많아 새것만 보여요 (시작일 · 끝일을 넣으면 그 기간만 보여요)' : ' · 너무 많아 앞의 것만 보여요';
+      place.append(el('div', 'sub', steps.length ? `${steps.length}개${bad ? ` · 문제 있던 것 ${bad}개 (빨간 줄)` : ''}${cut}` : '남은 과정이 없어요 (2026-12-23 기록을 넣기 전의 대화이거나 AI를 부르지 않았어요).'));
+      // 한 줄의 모양이 낯설어도 나머지는 그대로 보인다
+      steps.forEach(s => { let node; try { node = stepNode(s); } catch (e) { node = el('div', 'step bad'); node.append(el('div', '', `${s && s.step || '과정'} — 내용 그대로`), jsonBlock('내용', s)); } place.append(node); });
+    } catch (error) { if (seq === stepSeq) { place.textContent = ''; place.append(el('div', 'step bad', `내부 과정을 불러오지 못했어요: ${String(error && error.message || error)}`)); } }
+  }
+  $('loose').addEventListener('click', () => {
+    if (!$('pw').value) { say('관리자 비밀번호를 넣어 주세요.', true); return; }
+    picked = null; renderList();
+    const d = $('detail'), place = el('div'), q = { loose: '1' };
+    if ($('from').value) q.from = $('from').value;
+    if ($('to').value) q.to = $('to').value;
+    d.textContent = '';
+    d.append(el('h2', '', '대화 밖의 과정 (편집 탭 · 말 없이 만든 영상 등)'), el('div', 'sub', q.from || q.to ? '새것부터 보여요.' : '최근 30일을 새것부터 보여요. 더 예전 것은 시작일을 넣어 주세요.'), place);
+    showSteps(place, q);
+  });
   function renderDetail(item) {
     const d = $('detail');
     d.textContent = '';
@@ -230,6 +323,9 @@
       d.append(box);
     });
     d.append(el('h2', '', '최종 결과'), jsonBlock('최종 결과 (마지막 프롬프트·기획)', data.final, true), jsonBlock('선택값', data.choices));
+    const place = el('div');
+    d.append(el('h2', '', '내부 과정'), place);
+    showSteps(place, { session: item.session, browser: item.browser }, item);
   }
 
   $('f').addEventListener('submit', event => { event.preventDefault(); if (busy) return; only = null; $('whoAll').hidden = true; fetchPage(false); });

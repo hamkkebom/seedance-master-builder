@@ -198,3 +198,17 @@ test('다시 묻기를 기다리는 중에도 「멈추기」가 바로 듣고, 
   await expect.poll(() => st.cancels).toBe(1);
   expect(st.calls.filter(c => c === 'POST /edit/cancel').length).toBe(2);
 });
+
+/* 편집 탭에는 대화가 없다 — 굽기는 「대화 밖의 과정」으로 남는다 (convo-log.spec.js 의 내부 과정) */
+test('굽기 과정도 남는다: 보낸 편집 문서 · 시작 · 다 구워졌는지', async ({ page }) => {
+  await setup(page);
+  const steps = [];
+  await page.route(`${PROXY}/convo/steps`, route => { steps.push(...JSON.parse(route.request().postData() || '{}').steps); return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); });
+  await page.evaluate(() => { window.SeedanceConvoWaitMs = 50; });
+  await page.click('#edBakeBtn');
+  await expect(page.locator('#edStatus')).toContainText('완성본을 구웠습니다');
+  await expect.poll(() => steps.filter(s => s.step.startsWith('edit.')).map(s => [s.kind, s.step, s.ok, s.session])).toEqual([
+    ['make', 'edit.edit.begin', true, ''], ['make', 'edit.edit.start', true, ''], ['result', 'edit.result', true, '']]);
+  expect(steps[0].data.request.tracks[0].clips[0].text).toBe('자막');
+  expect(JSON.stringify(steps)).not.toContain('base64');
+});

@@ -139,3 +139,14 @@ export function writeVariant(testInfo, name, transform) {
   writeFileSync(file, changed);
   return pathToFileURL(file).href;
 }
+
+/* 내부 과정 기록(/convo/steps)이 받은 것을 모은다 — blockNetwork 뒤, 페이지를 열기 전에 부른다 (비밀번호로 로그인한 화면에서만 온다) */
+export async function catchSteps(page) {
+  const steps = [];
+  await page.addInitScript(() => { window.SeedanceConvoWaitMs = 120; });
+  await page.route('**/seedance-maker/convo/steps', route => {
+    if (route.request().method() === 'POST') steps.push(...JSON.parse(route.request().postData() || '{}').steps);
+    return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+  });
+  return steps;
+}

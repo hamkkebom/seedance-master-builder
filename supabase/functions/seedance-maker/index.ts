@@ -16,7 +16,7 @@
 //   GET  /login/options · /users/... 사람별 계정 · 사용자 관리 (users.ts)
 //   GET  /session                    (Authorization: Bearer <통행증>) → { ok, app, expiresAt, teamLogin, user? } — 영상 서버가 통행증을 확인할 때
 //                                    user = { id, login, name, role, accounts, dailyCredits, monthlyCredits } (사람의 통행증일 때만)
-//   POST /deepseek/chat/completions  (Authorization: Bearer <통행증>)
+//   POST /deepseek/chat/completions  (Authorization: Bearer <통행증>) — 주소 뒤의 ?log=<대화>~<브라우저>~<탭>~<단계>~<메이커 판> 이 있으면 보낸 글과 답을 내부 과정으로 적는다 (steps.ts)
 //   POST /deepseek/beta/chat/completions
 //   *    /gemini/v1beta/...           (x-goog-api-key: <통행증>)
 //   POST /gemini/upload/v1beta/files
@@ -36,6 +36,8 @@
 //                                    곡 상태는 메이커가 /suno/task 로 직접 본다
 //   POST /page                       (Authorization: Bearer <통행증>) { url } → 웹 페이지의 글·사진 (page.ts — 대화에 붙인 링크 열기)
 //   POST /convo/log                  (Authorization: Bearer <통행증>) AI 대화 기록 하나를 남긴다 (같은 session 이면 새 내용으로 바꾼다)
+//   POST /convo/steps                (Authorization: Bearer <통행증>) 메이커 안에서 일어난 과정 — 만들기 요청 · 결과 · 점검 · 오류 (steps.ts)
+//   GET  /convo/steps                (Authorization: Bearer <관리자 비밀번호>) 대화 하나의 내부 과정 보기 (steps.ts)
 //   GET  /convo/export               (Authorization: Bearer <관리자 비밀번호>) 대화 기록 보기 — convo.ts 와 tools/convo-viewer.html
 //   GET  /convo/summary              (Authorization: Bearer <관리자 비밀번호>) 누가 어느 탭에서 무엇을 했나 (사람 × 탭)
 import postgres from 'https://deno.land/x/postgresjs@v3.4.5/mod.js';
@@ -43,6 +45,7 @@ import { makeConvo } from './convo.ts';
 import { makeUsers, maySpend, type MakerUser } from './users.ts';
 import { slowJson } from './slow.ts';
 import { MAX_BODY, rewrite } from './bigbody.ts';
+import { keepRequest, makeSteps, traceOf } from './steps.ts';
 import { readPage } from './page.ts';
 
 const SESSION_HOURS = 12;
@@ -590,6 +593,11 @@ async function sunoList(req: Request, user: MakerUser | null) {
 }
 
 const convo = makeConvo({ db, json, tokenValid, env, sha256, sameBytes, clientId, userOf: async (token: string | null) => (await users.passOf(token))?.user ?? null });
+const steps = makeSteps({
+  db, json, tokenValid, sha256, userOf: async (token: string | null) => (await users.passOf(token))?.user ?? null, admin: (req: Request) => convo.admin(req),
+  // 답을 보낸 뒤에도 기록을 마칠 때까지 함수를 살려 둔다 (supabase.com/docs/guides/functions/background-tasks)
+  later: (work: Promise<unknown>) => { const rt = (globalThis as any).EdgeRuntime; if (rt && rt.waitUntil) rt.waitUntil(work); },
+});
 const users = makeUsers({
   db, json, env, clientId, teamTokenExp,
   sign: async (text: string) => hex(new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(), enc.encode(text)))),
@@ -626,16 +634,22 @@ Deno.serve(async (req) => {
       if (Number(req.headers.get('content-length') || 0) > MAX_BODY) return tooBig();
       let raw: Uint8Array | null = new Uint8Array(await req.arrayBuffer());
       if (raw.length > MAX_BODY) return tooBig();
+      const trace = traceOf(url);
+      let kept: unknown = null;
       const body = rewrite(raw, (b) => {
         if (!DEEPSEEK_MODELS.includes(String(b.model))) return '허용되지 않은 모델입니다.';
         if (b.stream) return '스트리밍 요청은 받지 않습니다.';
         if (typeof b.max_tokens === 'number' && b.max_tokens > DEEPSEEK_MAX_TOKENS) b.max_tokens = DEEPSEEK_MAX_TOKENS;
+        if (trace) try { kept = keepRequest(b); } catch { /* 기록은 덤 */ }
       });
       raw = null;   // 답을 기다리는 동안 받은 본문을 들고 있지 않는다
       if (body === null) return json(req, 400, { error: { message: '요청 본문이 JSON이 아닙니다.' } });
       if (typeof body === 'string') return json(req, 400, { error: { message: body } });
       const headers = new Headers({ 'Content-Type': 'application/json', 'Authorization': `Bearer ${env('DEEPSEEK_API_KEY')}` });
-      return await slowJson((signal) => fetch(`https://api.deepseek.com/${rest}`, { method: 'POST', headers, body, signal }), new Headers(cors(req)));
+      return await slowJson((signal) => {
+        const answer = fetch(`https://api.deepseek.com/${rest}`, { method: 'POST', headers, body, signal });
+        return trace && kept ? steps.watch(trace, kept, bearer, answer) : answer;
+      }, new Headers(cors(req)));
     }
 
     if (path.startsWith('gemini/')) {
@@ -688,6 +702,7 @@ Deno.serve(async (req) => {
       if (!target || target.length > 4000) return json(req, 400, { error: { message: '열 주소가 없어요.' } });
       return json(req, 200, await readPage(target), { 'Cache-Control': 'no-store' });
     }
+    if (path === 'convo/steps') return await steps.route(req, url);
     if (path.startsWith('convo/')) return await convo.route(req, path.slice('convo/'.length), url);
     return json(req, 404, { error: '없는 경로입니다.' });
   } catch (error) {

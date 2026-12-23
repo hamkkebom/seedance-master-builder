@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, MAKER_FILE, chooseChineseHappyWan } from './helpers.js';
+import { blockNetwork, catchSteps, MAKER_FILE, chooseChineseHappyWan } from './helpers.js';
 
 /* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
 test.beforeEach(({ page }) => chooseChineseHappyWan(page));
@@ -82,6 +82,7 @@ async function fakeAI(page, answers = GOOD) {
 async function openPassed(page, { serverOpts = {}, answers = GOOD, parts = [P1, P2], brief = BRIEF, transform = html => html } = {}) {
   await blockNetwork(page);
   const st = await fakeServer(page, serverOpts);
+  st.steps = await catchSteps(page);
   const ai = await fakeAI(page, answers);
   const html = transform(readFileSync(MAKER_FILE, 'utf8'));
   await page.route(WEB, route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
@@ -163,6 +164,7 @@ test('목소리 교체: 인물 목소리 → 연기 지문 → 값 확인 뒤 �
   expect(st.voice[0].body).toEqual({ source: VID1, prompt: (await built(page, 1)).text });
   expect(st.voice[0].rid).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   expect(st.voiceCost[0].prompt).toBe(st.voice[0].body.prompt);
+  await expect.poll(() => st.steps.filter(s => s.step === 'board.voice.generate').map(s => [s.kind, s.ok, s.data.cost])).toEqual([['make', true, 14.56]]);   // 내부 과정 기록
   await expect(card(page, 1)).toContainText('만드는 중');
   await expect(card(page, 1).locator('button', { hasText: '다시 만들기' })).toBeDisabled();
 
