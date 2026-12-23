@@ -243,7 +243,7 @@ AI 컴포저의 탭(한 번에 구성 · 💬 자유대화 · 🔁 영상 업그
 
 `seedance-master-builder.html`을 실제 브라우저(Playwright)로 열어 검사합니다. 외부 API는 가짜 응답으로 막으므로 키가 필요 없습니다. PR을 올리면 `.github/workflows/maker-check.yml`이 네 조각으로 나눠 동시에 돌립니다.
 
-`main`에 합치면 바로 실제 사이트와 영상 서버에 나가므로, `check`(메이커)와 `server-check`(서버) 두 검사를 통과한 PR만 합칠 수 있게 GitHub 규칙으로 막아 두었습니다. PC에서는 고친 곳의 시험에 `smoke`·`isolation`만 더해 돌리고, 전체는 GitHub에 맡깁니다.
+`main`에 합치면 바로 실제 사이트와 영상 서버에 나가므로, `check`(메이커)와 `server-check`(서버) 두 검사를 통과한 PR만 합칠 수 있게 GitHub 규칙으로 막아 두었습니다. 그 사이 다른 PR이 먼저 합쳐졌으면 `main`을 받아(`gh pr update-branch`) 다시 통과해야 합니다. PC에서는 고친 곳의 시험에 `smoke`·`isolation`만 더해 돌리고, 전체는 GitHub에 맡깁니다.
 
 | 검사 | 내용 |
 |---|---|

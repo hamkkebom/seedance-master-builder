@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   tests:
-    name: 시험 ${{ matrix.part }}/4
+    name: 시험 ${{ matrix.part }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -40,9 +40,13 @@ jobs:
         if: matrix.part == 1
         run: node ../tools/sync-axes.mjs --check
       - run: npm ci
+      # 나눠 돌리면 시험이 하나도 없어도 「통과」로 끝난다 — 목록 보기는 하나도 없을 때 실패한다
+      - name: 시험을 찾았는지
+        if: matrix.part == 1
+        run: npx playwright test --list > /dev/null
       - run: npx playwright install --with-deps chromium
       - name: 브라우저 테스트
-        run: npx playwright test --shard=${{ matrix.part }}/4
+        run: npx playwright test --shard=${{ matrix.part }}/${{ strategy.job-total }}
       - name: 실패하면 결과 보관
         if: failure()
         uses: actions/upload-artifact@v4
