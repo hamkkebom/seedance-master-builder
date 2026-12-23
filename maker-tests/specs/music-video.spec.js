@@ -549,6 +549,7 @@ test('영상 창: Happy Wan 을 모르는 (옛) 팀 영상 서버면 45초 편�
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfGo')).toBeDisabled();
   await expect(page.locator('#hfWarn')).toHaveText('45초 편은 Happy Wan만 만들 수 있어요 — 팀 영상 서버를 새 판으로 올려 주세요.');
+  await expect(page.locator('#hfCost')).toBeEmpty();                       // 값을 묻지 않은 것이지 확인에 실패한 것이 아니다
   await expect(page.locator('input[name="hfModel"][value="seedance_2_5"]')).toBeDisabled();
   expect(st.generate).toHaveLength(0);
 });
