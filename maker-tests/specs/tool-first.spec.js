@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openMaker, blockNetwork, passGate, collectErrors, writeVariant, MAKER_FILE, chooseSeedance, chooseChineseHappyWan } from './helpers.js';
+import { openMaker, blockNetwork, passGate, collectErrors, writeVariant, MAKER_FILE, chooseSeedance, chooseChineseHappyWan, writeStoryBeforeMake } from './helpers.js';
+
+test.beforeEach(({ page }) => writeStoryBeforeMake(page));   // 빈 양식으로는 만들 수 없다
 
 /* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
 test.beforeEach(({ page }) => chooseChineseHappyWan(page));
@@ -541,8 +543,9 @@ test('Happy Wan: 한국어 보기에서 개요·전체 설정·샷 설계가 보
   await openMaker(page);
   await page.evaluate(() => { applySelection({ axes: { task: ['t2v'], duration: ['10s'] } }); setMakerTool('happy_wan', { source: 'picker' }); renderPrompt(); });
   expect(await page.evaluate(() => lastPromptCn)).toContain('<主体>');
-  await expect(page.locator('#placeholderWarn')).toContainText('주체');
+  await expect(page.locator('#placeholderWarn')).toBeEmpty();   // 이야기를 하나도 안 썼으면 아직 프롬프트가 아니다 — 빈 양식도 경고도 내지 않는다
   const ko = await page.evaluate(() => { document.getElementById('ci_scene').value = '白天的客厅'; renderPrompt(); return translateToKorean(lastPromptCn); });
+  await expect(page.locator('#placeholderWarn')).toContainText('주체');   // 손으로 쓰는 중이면 남은 자리를 알려 준다
   expect(ko).toContain('장소: 白天的客厅');
   for (const head of ['개요: ', '\n전체 설정\n', '\n샷 설계\n']) expect(ko).toContain(head);
 });
@@ -612,8 +615,8 @@ test('만들기 창: Seedance로 쓴 글에 Happy Wan을 고르면 「다시 쓸
   await openWebMaker(page, async () => { sent = await fakeHelper(page); });
   await pair(page);
   await useDrama(page);
-  const seedance = await page.evaluate(() => lastPromptCn);
   await page.click('#hfMakeBtn');
+  const seedance = await page.evaluate(() => lastPromptCn);
   await expect(page.locator('input[name="hfModel"][value="seedance_2_5"]')).toBeChecked();
   await expect(page.locator('#hfRetool')).toBeHidden();
   await pickModel(page, 'happy_wan');
@@ -915,9 +918,10 @@ test('만들기 창: 뜻풀이가 창을 연 뒤에 와도 보내는 글에는 �
 test('만들기 창: 다시 쓰면 길이가 줄어들 때 미리 말하고 단추 이름도 「30초로 줄이고 다시 쓰기」', async ({ page }) => {
   await openWebMaker(page, async () => { await fakeHelper(page); });
   await pair(page);
-  await page.evaluate(() => setMakerTool('happy_wan', { source: 'picker' }));
+  await page.evaluate(() => { window.__leaveBlank = true; setMakerTool('happy_wan', { source: 'picker' }); });   // 컷 수가 기본안일 때의 말을 본다 (만들지는 않는다)
   await useDrama(page, 40);
   await page.click('#hfMakeBtn');
+  await page.evaluate(() => { document.getElementById('hfConfirm').dataset.prompt = '一位年轻的面包师烤好当天的第一炉面包。'; });   // 빈 양식이면 「다시 쓸까요?」를 묻지 않는다
   await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
   await pickModel(page, 'seedance_2_5');
   await expect(page.locator('#hfRetool')).toContainText('다시 쓰면 30초로 줄여요 (컷 8개 → 6개)');

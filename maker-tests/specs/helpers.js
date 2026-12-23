@@ -72,6 +72,25 @@ export async function chooseCardChat(page, { song = true } = {}) {
   }, song);
 }
 
+/* 빈 양식으로는 영상을 만들 수 없다 (2026-12-23 — 그 시험은 blank-prompt.spec.js · camera-presets.spec.js 에 있고, 거기서는 이 준비를 쓰지 않는다). 만들기 창의 다른 것을 보는 시험은 이야기를 적어 둔 사람처럼 연다:
+   만들기(또는 복사)를 누르는 순간 비어 있는 이야기 칸만 채운다. 이미 적은 칸은 그대로 둔다. 페이지를 열기 전에 부른다 */
+export async function writeStoryBeforeMake(page) {
+  await page.addInitScript(() => {
+    const fill = () => {
+      if (window.__leaveBlank || typeof blankSpots !== 'function' || !blankSpots(lastPromptCn).length) return;
+      if (window.SeedanceChatPrompt && window.SeedanceChatPrompt()) return;
+      const english = composeLang() === 'en';
+      const put = (el, value) => { if (el && !el.value.trim()) el.value = value; };
+      put(document.getElementById('ci_subject'), english ? 'a young baker' : '一位年轻的面包师');
+      put(document.getElementById('ci_event'), english ? 'bakes the first loaf of the day' : '烤好当天的第一炉面包');
+      document.querySelectorAll('#timelineWrap .tl-scene').forEach((el, i) => put(el, english ? `the baker works at the oven, step ${i + 1}` : `面包师在烤炉前忙碌，第${i + 1}步`));
+      renderPrompt();
+    };
+    window.addEventListener('click', event => { if (event.target.closest && event.target.closest('#hfMakeBtn, #copyBtn')) fill(); }, true);
+    window.addEventListener('seedance:make-video', fill);
+  });
+}
+
 export async function openMaker(page, { story = false, skill = true } = {}) {
   if (!story) await chooseShots(page);
   if (skill) await routeSkill(page);

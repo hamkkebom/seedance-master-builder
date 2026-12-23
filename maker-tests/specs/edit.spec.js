@@ -220,7 +220,7 @@ test('편집 탭 스크립트가 고장 나도 메이커와 다른 탭은 그대
   await blockNetwork(page);
   await page.goto(url);
   await page.waitForFunction(() => document.querySelectorAll('#slots > *').length > 0);
-  await expect(page.locator('#promptOut')).toContainText('【任务类型】');
+  expect(await page.evaluate(() => lastPromptCn)).toContain('【任务类型】');   // 이야기를 쓰기 전이라 화면에는 내지 않는다
   expect(await page.evaluate(() => AITabs.list())).toEqual(['chat', 'board', 'music', 'upgrade', 'results']);
   await expect(page.locator('#aiStatus')).toContainText('「편집」 탭을 불러오지 못했습니다');
   await passGate(page);

@@ -11,7 +11,7 @@ test('메이커가 오류 없이 열리고 탭 6개(글·그림·음악·영상�
   await expect(page.locator('#aiPanelChat')).toBeVisible();   // 자유대화가 기본
   await expect(page.locator('#aiPanelUpgrade')).toBeHidden();
   expect(await page.evaluate(() => AXES.length)).toBe(44);
-  await expect(page.locator('#promptOut')).toContainText('【任务类型】');
+  expect(await page.evaluate(() => lastPromptCn)).toContain('【任务类型】');
   expect(errors).toEqual([]);
 });
 

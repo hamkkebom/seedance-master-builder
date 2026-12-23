@@ -2,7 +2,9 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { openMaker, blockNetwork, passGate, MAKER_FILE, chooseSeedance, chooseChineseHappyWan } from './helpers.js';
+import { openMaker, blockNetwork, passGate, MAKER_FILE, chooseSeedance, chooseChineseHappyWan, writeStoryBeforeMake } from './helpers.js';
+
+test.beforeEach(({ page }) => writeStoryBeforeMake(page));   // 빈 양식으로는 만들 수 없다
 
 /* 예전 중국어 길의 시험 — 영어 글은 hw-english.spec.js */
 test.beforeEach(({ page }) => chooseChineseHappyWan(page));
@@ -545,4 +547,20 @@ test('길이: Happy Wan 이면 직접 입력은 4~45초 · 45초 이하 긴 기�
   expect(r.p40).toEqual([40]);
   expect(r.p45).toEqual([45]);
   expect(r.p60).toEqual([30, 30]);
+});
+
+test('만든 영상: 안 만들어진 까닭을 아는 만큼 보인다 — 같은 글로 거듭 실패하면 다시 눌러도 소용없다고 알린다', async ({ page }) => {
+  const job = (id, status, prompt) => ({ id, status, prompt, created_at: '2026-12-22T13:05:00Z', job_type: 'happy_wan', params: { duration: 37, aspect_ratio: '16:9', resolution: '1080p' }, draft: false, refs: 0, video_url: '' });
+  await openWebMaker(page);
+  await fakeHelper(page, { version: 14, items: [job('a1', 'failed', '같은 글'), job('a2', 'failed', '같은 글'), job('b1', 'failed', '다른 글'), job('c1', 'nsfw', '셋째'), job('d1', 'ip_detected', '넷째'), job('e1', 'canceled', '다섯째'), job('f1', 'queued', '같은 글'), job('g1', 'failed', '여섯째'), job('g2', 'failed', '여섯째'), job('g3', 'completed', '여섯째')] });
+  await pair(page);
+  const card = id => page.locator(`.hf-card[data-id="${id}"]`);
+  await expect(card('a1').locator('.hf-why')).toContainText('같은 글로 2번 만들지 못했어요');
+  await expect(card('b1').locator('.hf-why')).toContainText('까닭을 알려 주지 않고 실패로 끝냈어요');
+  await expect(card('b1').locator('.hf-why')).not.toContainText('같은 글로');
+  await expect(card('c1').locator('.hf-why')).toContainText('안전 검사');
+  await expect(card('d1')).toContainText('저작권 검사에 막힘');
+  await expect(card('d1').locator('.hf-why')).toContainText('이름이나 사진을 빼 보세요');
+  await expect(card('g1').locator('.hf-why')).not.toContainText('같은 글로');   // 같은 글이 된 적이 있다
+  for (const id of ['e1', 'f1']) await expect(card(id).locator('.hf-why')).toHaveCount(0);
 });

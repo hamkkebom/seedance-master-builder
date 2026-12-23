@@ -1822,6 +1822,7 @@
   #emptyHint, #emptyHint.show { display: none !important; }
   /* ===== 프롬프트 가림막: 마무리 전 흐리게 + 가운데 마무리 / 뒤에는 복사 아래 ===== */
   .out-col { position: relative; }
+  .out-col.no-prompt #promptOut:empty::before { content: '아직 프롬프트가 없어요. 대화를 나눈 뒤 「🎬 마무리」를 누르면 여기에 써져요.'; color: var(--muted); font-family: inherit; }
   .out-gate { display: none; }
   body[data-mode="chat"] .out-col.gated:not(.revealed) .out-gate {
     display: flex; position: absolute; left: 0; right: 0; top: 49px; bottom: 0; z-index: 5;
@@ -2169,7 +2170,8 @@
   .hf-badge { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: var(--panel3); color: var(--muted); }
   .st-completed .hf-badge { background: rgba(60, 207, 145, .16); color: var(--accent2); }
   .st-queued .hf-badge, .st-in_progress .hf-badge { background: rgba(var(--ac-rgb), .16); color: var(--accent); }
-  .st-failed .hf-badge, .st-nsfw .hf-badge { background: rgba(240, 112, 106, .16); color: var(--danger); }
+  .hf-why { font-size: 12.5px; line-height: 1.6; color: var(--warn); }
+  .st-failed .hf-badge, .st-nsfw .hf-badge, .st-ip_detected .hf-badge { background: rgba(240, 112, 106, .16); color: var(--danger); }
   .hf-meta { font-size: 11.5px; color: var(--muted); }
   .hf-prompt { font-size: 11.5px; color: var(--muted); line-height: 1.6; max-height: 3.2em; overflow: hidden; font-family: var(--font-prompt); }
   .hf-err { font-size: 11.5px; color: var(--danger); }
@@ -3243,6 +3245,7 @@
     </div>
     <p class="hf-cost" id="hfCost"></p>
     <p class="hf-warn" id="hfWarn"></p>
+    <button type="button" class="btn primary" id="hfFinish" hidden>🎬 마무리하러 가기</button>
     <div class="hf-btns"><button type="button" class="btn ghost" id="hfCancel">나중에</button><button type="button" class="btn primary" id="hfGo">🎞 생성하기</button></div>
   </div>
 </div>
@@ -4473,6 +4476,14 @@ const promptLangName = text => (promptIsEnglish(text) ? '영어' : '중국어');
 /* 아직 채우지 않은 자리 · 아직 못 받은 번역 자막 (중국어 글 · 영어 글 모두) */
 const unfilledSpots = text => (String(text || '').match(/<[^<>\n]{1,24}>/g) || []).filter(t => /[一-鿿]/.test(t) && /画面|主体|事件|描述|文案|台词/.test(t)).length
   + (String(text || '').match(/<fill in: [^<>\n]{1,60}>/g) || []).length;
+/* 영상으로 보내면 안 되는 빈 양식인가 (2026-12-23): 메이커 칸으로 쓰는 글은 비어 있는 칸에 자리표시자를 넣는다. 예전 방식(칸을 손으로 채움)에서 남은 것이라
+   대화로 쓰는 지금은 「마무리」 전의 글이 통째로 빈 양식이다 — 그대로 보내 크레딧만 든 일이 있었다. 빈 자리의 이름(한국어)을 돌려준다.
+   정해진 자리표시자만 본다 — 공식 효과음 표기 <…> 를 빈 자리로 잘못 보고 막지 않게 */
+const blankSpots = text => {
+  const t = String(text || '');
+  const known = Object.keys(PLACEHOLDER_MAP).filter(key => !subtitlePending(key) && t.includes(key)).map(key => PLACEHOLDER_MAP[key]);
+  return known.length || !/<fill in: [^<>\n]{1,60}>/.test(t) ? Array.from(new Set(known)) : ['내용'];
+};
 const subtitlePending = text => /<台词字幕译文>|<subtitle text pending>/.test(String(text || ''));
 
 function validateVisualText(value, path, errors) {
@@ -6721,6 +6732,13 @@ function renderFormatState(written, wantedTool) {
     memo.querySelectorAll('.fm-action').forEach(button => button.addEventListener('click', () => { const note = notes[Number(button.dataset.i)]; try { note.action.run(); } catch (e) { console.warn('[형식 메모] 단추가 동작하지 못했어요', e && e.name); } }));
   }
 }
+/* 메이커 칸에 손으로 쓴 글이 조금이라도 있는가 (축만 고른 것은 쓴 글이 아니다) — 있으면 쓰는 대로 프롬프트를 보여 준다 */
+function makerHasStory() {
+  const filled = value => !!String(value || '').trim();
+  return Array.from(document.querySelectorAll('input[type="text"][id^="ci_"], textarea[id^="ci_"]')).some(el => filled(el.value))
+    || (contentInput.timeline || []).some(row => ['scene', 'dialog', 'cam', 'light', 'sfx', 'hands', 'speaker', 'delivery'].some(key => filled(row[key])))
+    || (contentInput.subjects || []).some(row => filled(row.name)) || (contentInput.cast || []).length > 0;
+}
 function renderPrompt() {
   const out = document.getElementById('promptOut');
   /* ✍️ 콘텐츠 입력 읽기 (DOM 입력 먼저 읽고 → 아래에서 렌더 재생성) */
@@ -6788,14 +6806,22 @@ function renderPrompt() {
   lastPromptCn = cn;
   lastPromptTool = written.tool;
   renderFormatState(written, getMakerTool());
-  if (promptLang === 'ko') {
+  /* 이야기를 하나도 쓰지 않았으면 아직 프롬프트가 아니다 — 빈 양식을 보여 주거나 복사하게 하지 않는다 (2026-12-23) */
+  const empty = !(chatWritten && chatWritten.text) && !makerHasStory() && blankSpots(cn).length > 0;
+  const outCol = document.getElementById('outCol');
+  if (outCol) outCol.classList.toggle('no-prompt', empty);
+  if (empty) {
+    clearTimeout(koTranslationTimer);
+    out.textContent = '';
+  } else if (promptLang === 'ko') {
     /* 번역해 둔 것이 있으면 그것을, 없으면 단어 단위 해석을 먼저 보여 주고 문장 번역을 요청한다 */
     out.textContent = koTranslationCache.get(cn) || translateToKorean(cn);
     if (!koTranslationCache.has(cn)) scheduleKoTranslation(cn, 1200);
   } else {
     out.textContent = cn;
   }
-  renderPlaceholderWarn(cn);
+  if (empty) document.getElementById('placeholderWarn').textContent = '';
+  else renderPlaceholderWarn(cn);
 
   const meta = document.getElementById('metaBar');
   /* 「글로 시작」 스킬 글이 떠 있으면 메이커 축(작업·운경·감정…)은 그 글과 상관없다 — 길이 · 비율만 */
@@ -7245,6 +7271,7 @@ function myDefaultsContextLine() {
 /* ---- 복사 (기존 클립보드 로직 유지 + 토스트 피드백) ---- */
 document.getElementById('copyBtn').addEventListener('click', async () => {
   /* 한글로 보기 중이어도 복사는 항상 중국어 원문 */
+  if (document.getElementById('outCol').classList.contains('no-prompt')) { showToast('아직 프롬프트가 없어요 — 「🎬 마무리」를 먼저 눌러 주세요', true); return; }
   const text = promptLang === 'ko' && lastPromptCn ? lastPromptCn : document.getElementById('promptOut').textContent;
   try {
     await navigator.clipboard.writeText(text);
@@ -7276,6 +7303,7 @@ document.getElementById('langToggleBtn').addEventListener('click', () => {
   const btn = document.getElementById('langToggleBtn');
   btn.textContent = promptLang === 'ko' ? (promptIsEnglish(lastPromptCn) ? '🔤 원문 보기' : '🇨🇳 원문 보기') : '🇰🇷 한글로 보기';
   renderPrompt();
+  if (document.getElementById('outCol').classList.contains('no-prompt')) return;   // 번역할 글이 없다
   if (promptLang !== 'ko') { clearTimeout(koTranslationTimer); showToast(promptIsEnglish(lastPromptCn) ? '🔤 영어 원문 표시' : '🇨🇳 중국어 원문 표시'); return; }
   if (koTranslationCache.has(lastPromptCn)) showToast(`🇰🇷 한국어 번역 표시 (복사는 ${promptLangName(lastPromptCn)} 원문)`);
   else if (scheduleKoTranslation(lastPromptCn, 0)) showToast('🇰🇷 한국어로 번역하는 중입니다…');
@@ -22908,8 +22936,8 @@ $('mvMake').addEventListener('click', () => makeVideo());
 $('mvBoardMake').addEventListener('click', () => makeVideo());
 $('mvResults').addEventListener('click', () => { try { AITabs.select('results'); } catch (error) { /* 탭 없음 */ } });
 function partVideos() { try { return window.SeedancePartVideos ? window.SeedancePartVideos() : []; } catch (error) { return []; } }
-const STATE_KO = { completed: '✅ 완성', queued: '⏳ 접수함', in_progress: '⏳ 만드는 중', processing: '⏳ 만드는 중', pending: '⏳ 기다리는 중', waiting: '⏳ 기다리는 중', failed: '⚠ 실패', nsfw: '⚠ 거절됨', canceled: '⚠ 취소됨', cancelled: '⚠ 취소됨' };
-const STATE_TONE = { completed: 'ok', failed: 'bad', nsfw: 'bad', canceled: 'bad', cancelled: 'bad' };
+const STATE_KO = { completed: '✅ 완성', queued: '⏳ 접수함', in_progress: '⏳ 만드는 중', processing: '⏳ 만드는 중', pending: '⏳ 기다리는 중', waiting: '⏳ 기다리는 중', failed: '⚠ 실패', nsfw: '⚠ 거절됨', ip_detected: '⚠ 저작권 검사에 막힘', canceled: '⚠ 취소됨', cancelled: '⚠ 취소됨' };
+const STATE_TONE = { completed: 'ok', failed: 'bad', nsfw: 'bad', ip_detected: 'bad', canceled: 'bad', cancelled: 'bad' };
 const ACTIVE_STATES = ['queued', 'in_progress', 'processing', 'pending', 'waiting'];   // 아직 만드는 중 (영상 창의 ACTIVE 와 같다)
 function renderParts(v, busy, videos, allDone) {
   const box = $('mvParts');
@@ -23053,7 +23081,20 @@ const SERVER = typeof MAKER_HF_SERVER_URL === 'string' ? MAKER_HF_SERVER_URL.rep
 const PASS_RE = /^(?:mk1\.\d{10,16}|mk2\.\d{1,15}\.\d{1,9}\.\d{10,16})\.[0-9a-f]{64}$/;   // 공용 비밀번호(mk1) · 사람별 계정(mk2)
 const CLIENT_KEY = 'seedanceMakerClient';   // 이 브라우저의 표시 (서버가 「내가 만든 것」을 알아보게) — 비밀이 아니다
 const HF_RATIOS = ['9:16', '16:9', '1:1', '4:3', '3:4', '21:9'];
-const STATUS_KO = { queued: '대기 중', in_progress: '만드는 중', processing: '만드는 중', pending: '대기 중', waiting: '대기 중', completed: '완료', failed: '실패', nsfw: '차단됨', canceled: '취소됨', cancelled: '취소됨' };
+const STATUS_KO = { queued: '대기 중', in_progress: '만드는 중', processing: '만드는 중', pending: '대기 중', waiting: '대기 중', completed: '완료', failed: '실패', nsfw: '안전 검사에 막힘', ip_detected: '저작권 검사에 막힘', canceled: '취소됨', cancelled: '취소됨' };
+/* 왜 안 만들어졌나 — Higgsfield 는 상태 이름만 준다 (까닭 글이 없다, 2026-12-23 확인). 아는 만큼만 말하고, 모르면 모른다고 한다 */
+const FAIL_WHY = {
+  failed: '힉스필드가 까닭을 알려 주지 않고 실패로 끝냈어요. 한 번 더 해 보고 또 실패하면, 붙인 사진·영상을 빼거나 글을 바꿔서 만들어 보세요.',
+  nsfw: '힉스필드의 안전 검사에 걸렸어요. 노출·폭력·위험해 보일 수 있는 장면이나 사진을 바꿔 보세요.',
+  ip_detected: '저작권이 있는 캐릭터·상표나 유명인으로 보여 막혔어요. 그 이름이나 사진을 빼 보세요.'
+};
+const failWhy = item => (item.job_type === 'voice' && item.status === 'failed' ? '힉스필드가 까닭을 알려 주지 않고 실패로 끝냈어요. 한 번 더 해 보고 또 실패하면 다른 목소리로 바꿔 보세요.' : FAIL_WHY[item.status] || '');
+/* 같은 글 · 같은 수의 사진으로 거듭 실패한 횟수 (목록에 있는 것만) — 같은 것을 자꾸 다시 누르지 않게 알린다. 그렇게 해서 된 적이 있으면 말하지 않는다 */
+const failRuns = item => {
+  if (!FAIL_WHY[item.status] || !item.prompt) return 0;
+  const same = items.filter(other => other.job_type === item.job_type && other.prompt === item.prompt && (other.refs || 0) === (item.refs || 0));
+  return same.some(other => other.status === 'completed') ? 0 : same.filter(other => FAIL_WHY[other.status]).length;
+};
 const ACTIVE = ['queued', 'in_progress', 'processing', 'pending', 'waiting'];   // waiting: Higgsfield 줄 서기 (2026-12-07 실제 시험 — 빠지면 목록 새로 보기가 멈춰 완성을 못 알아챈다)
 const $ = id => document.getElementById(id);
 let items = [];
@@ -23657,7 +23698,7 @@ function cardSig(item) {
   const p = item.params || {};
   const hasVideo = /^https:\/\//i.test(item.video_url || '') ? 1 : 0;
   const voice = routeMode() === 'server' && Array.isArray(helper.features) && helper.features.includes('voice') ? 1 : 0;   // 🎙 버튼이 생기고 없어질 때 카드를 다시 그린다
-  return JSON.stringify([item.status, hasVideo, item.job_type, !!item.draft, !!item.from_draft, item.refs || 0, item.created_at, p.duration, p.aspect_ratio, p.resolution, p.generate_audio, item.prompt || '', item.mine === true, allMakers(), voice]);
+  return JSON.stringify([item.status, hasVideo, item.job_type, !!item.draft, !!item.from_draft, item.refs || 0, item.created_at, p.duration, p.aspect_ratio, p.resolution, p.generate_audio, item.prompt || '', item.mine === true, allMakers(), voice, failRuns(item)]);
 }
 /* 목록은 만드는 중인 영상이 있으면 10초마다 새로 받는다. 예전에는 그때마다 카드를 모두 지우고 다시 그려,
    재생 중이던 영상이 멈추고 처음으로 돌아갔다 (2026-12-03 사용자 제보). 바뀐 카드만 바꾸고 나머지는 건드리지 않는다 */
@@ -23703,6 +23744,10 @@ function buildCard(item) {
     if (item.mine === true && (!accountKey() || allMakers())) top.appendChild(el('span', 'hf-badge hf-mine-badge', '🙋 내가 만듦'));   // 팀 영상 서버 목록에서만 온다
     top.appendChild(el('span', 'hf-meta', `${fmtTime(item.created_at)} · ${p.duration || '?'}초 · ${p.aspect_ratio || ''} · ${p.resolution || ''}${p.generate_audio === false ? ' · 무음' : ''}`));
     body.appendChild(top);
+    if (failWhy(item)) {
+      const runs = failRuns(item);
+      body.appendChild(el('div', 'hf-why', `${runs > 1 ? `같은 글로 ${runs}번 만들지 못했어요 — 그대로 다시 누르면 또 실패하기 쉬워요. ` : ''}${failWhy(item)}`));
+    }
     body.appendChild(el('div', 'hf-prompt', item.prompt || ''));
     const actions = el('div', 'hf-actions');
     if (item.status === 'completed' && safeUrl) {
@@ -23861,13 +23906,35 @@ function fileToDataUrl(file) {
     reader.readAsDataURL(file);
   });
 }
+/* 비어 있는 글은 만들지 않는다 (2026-12-23 — 예전에는 알리기만 해서, 이야기를 다 정하고도 빈 양식으로 영상 네 편이 만들어졌다). 막을 까닭 · 없으면 '' */
+function blankBlock(texts) {
+  if (texts.some(text => !String(text || '').trim())) return '아직 프롬프트가 없어요 — 만들 이야기를 먼저 써 주세요.';
+  const spots = Array.from(new Set(texts.flatMap(text => (typeof blankSpots === 'function' ? blankSpots(text) : []))));
+  if (!spots.length) return '';
+  return `아직 프롬프트가 완성되지 않아 만들 수 없어요 — 비어 있는 곳: ${spots.slice(0, 4).join(' · ')}${spots.length > 4 ? ` 외 ${spots.length - 4}곳` : ''}.`;
+}
+/* 「글로 시작」에서 나눈 대화가 있으면 그 자리에서 마무리로 갈 수 있다 (구도를 고르는 중이면 그 화면으로 — 마무리 단추가 알아서 한다) */
+function canFinishChat() {
+  const button = $('aiChatFinalizeBtn'), ready = $('aiChatReady');
+  return AITabs.active === 'chat' && !!button && !button.disabled && !!ready && !!ready.dataset.state && ready.dataset.state !== 'empty';
+}
 function checkReady() {
   const task = currentTask(), warn = $('hfWarn'), go = $('hfGo'), dlg = $('hfConfirm');
+  $('hfFinish').hidden = true;
   /* 앞서 누른 만들기를 아직 접수하는 중(사진을 올리면 몇 분)이면, 창을 닫았다 다시 열어도 다시 누를 수 없다 — 두 번 만들어 크레딧이 두 번 나가지 않게 */
   if (createBusy()) { go.disabled = true; warn.textContent = '앞에서 누른 만들기를 아직 접수하는 중이에요. 끝나면 알려 드릴게요.'; return; }
   if (dlg.dataset.mode === 'finalize') { go.disabled = false; return; }
+  /* 빈 양식이면 다른 것을 볼 것도 없다 */
+  const blank = blankBlock(dlg.dataset.mode === 'parts' ? pickedParts().map(part => part.prompt) : [dlg.dataset.prompt]);
+  if (blank) {
+    go.disabled = true;
+    $('hfRetool').hidden = true;   // 다시 쓸 글이 아직 없다
+    $('hfFinish').hidden = !canFinishChat();
+    warn.textContent = `${blank}${$('hfFinish').hidden ? '' : ' 「🎬 마무리」를 하면 나눈 대화로 채워 써요.'}`;
+    return;
+  }
   /* 프롬프트 형식과 모델이 다르다 — 「다시 쓰기」나 「그대로 보내기」를 고르기 전에는 보내지 않는다 (말없이 고쳐 쓰지도, 그냥 보내지도 않음) */
-  if (dlg.dataset.retoolPending === '1') { go.disabled = true; warn.textContent = '위 상자에서 「✍️ 다시 쓰기」나 「그대로 보내기」를 골라 주세요.'; return; }
+  if (dlg.dataset.retoolPending === '1') { $('hfRetool').hidden = false; go.disabled = true; warn.textContent = '위 상자에서 「✍️ 다시 쓰기」나 「그대로 보내기」를 골라 주세요.'; return; }
   /* 고른 모델을 지금 도우미 · 서버가 모르면 만들지 않는다 (모르는 모델은 Seedance 로 만들어졌다) */
   const checked = document.querySelector('input[name="hfModel"]:checked');
   const unknown = checked ? VIDEO_MODELS.find(m => m.id === checked.value && !modelAllowed(m)) : null;
@@ -23910,20 +23977,18 @@ function checkReady() {
       : needPrev ? `${needPrev.n}편은 ${needPrev.n - 1}편 영상에 이어 만들어요 — ${needPrev.n - 1}편도 골라 주세요.`
       : PHOTO_TASKS.includes(task) && !refs.length ? '이 작업은 참조 사진이 필요해요. 「＋ 사진 추가」로 넣어 주세요.'
       : picked.some(part => (typeof subtitlePending === 'function' ? subtitlePending(part.prompt) : false)) ? `${picked.filter(part => (typeof subtitlePending === 'function' ? subtitlePending(part.prompt) : false)).map(part => `${part.n}편`).join('·')}의 번역 자막 글을 아직 받지 못했어요 — 자막 글이 채워지면 만들 수 있어요 (모델이 자막을 지어내지 않게).` : '';
-    const unfilled = picked.filter(part => (typeof unfilledSpots === 'function' ? unfilledSpots(part.prompt) : 0) > 0).map(part => `${part.n}편`);
     const capped = skillPhotoCap() && refs.length > maxRefs() ? ` 📷 사진 ${maxRefs() + 1}~${refs.length}번은 보내지 않아요 (${topicOf(modelSpec(chosenModel()).name)} ${maxRefs()}장까지 — 글도 그렇게 썼어요).` : '';
-    warn.textContent = block || ((unfilled.length ? `⚠ ${unfilled.join('·')}에 아직 채우지 않은 자리가 남아 있어요. 대화에서 「🎬 마무리」를 다시 하는 걸 권해요.` : '') + capped).trim();
+    warn.textContent = block || capped.trim();
     go.disabled = !!block;
     go.textContent = picked.length ? `🎞 ${picked.length}편 ${chain ? '차례로 ' : ''}만들기` : '🎞 만들기';
     return;
   }
   const text = dlg.dataset.prompt || '';
-  const placeholders = (typeof unfilledSpots === 'function' ? unfilledSpots(text) : 0);
   let block = '';
   if (VIDEO_TASKS.includes(task)) block = '영상 편집·이어 붙이기는 아직 바로 만들 수 없어요 (영상 업로드가 필요).';
   else if (PHOTO_TASKS.includes(task) && !refs.length) block = '이 작업은 참조 사진이 필요해요. 「＋ 사진 추가」로 넣어 주세요.';
   else if ((typeof subtitlePending === 'function' ? subtitlePending(text) : false)) block = '번역 자막 글을 아직 받지 못했어요 — 자막 글이 채워지면 만들 수 있어요 (모델이 자막을 지어내지 않게).';
-  warn.textContent = block || (placeholders ? `⚠ 아직 채우지 않은 자리(${placeholders}곳)가 남아 있어요. 「🎬 마무리」 뒤에 만드는 걸 권해요.` : '');
+  warn.textContent = block;
   go.disabled = !!block;
 }
 /* ---------- 영상 모델 표 ----------
@@ -24200,7 +24265,6 @@ function openConfirm() {
   renderRefs();
   $('hfBoardPick').hidden = true;
   const text = (typeof lastPromptCn === 'string' && lastPromptCn) ? lastPromptCn : (($('promptOut') || {}).textContent || '');
-  const placeholders = (typeof unfilledSpots === 'function' ? unfilledSpots(text) : 0);
   $('hfDur').value = String(defaultDuration());
   $('hfRatio').value = defaultRatio();
   // 기본 설정: 1080p · 초안 끔 (창을 열 때마다 이 값으로 시작. 모델은 아래 — 프롬프트를 쓴 도구, 아니면 Happy Wan)
@@ -24318,7 +24382,7 @@ function songAttached() { return !!song && songAllowed() && partsHaveSong(); }
    창·페이지를 닫았다 열어도 남은 편부터 이어 만든다 */
 const CHAIN_KEY = 'seedance.partChain.v1';
 const PREV_SECONDS = 15;
-const FAIL_STATES = ['failed', 'nsfw', 'canceled', 'cancelled'];
+const FAIL_STATES = ['failed', 'nsfw', 'ip_detected', 'canceled', 'cancelled'];   // ip_detected: 저작권 검사 (2026-12-15 실제 작업에서 나옴 — 빠져 있어 이어 만들기가 끝난 줄 모르고 기다렸다)
 let chainRun = null;   // 지금 차례로 만드는 중 { key, session, stop, text, wake }
 let chainError = '';   // 차례로 만들다 멈춘 까닭 (결과 탭 위에 남긴다)
 let chainErrorCtx = '';   // 그 까닭이 어느 기획(곡)의 것인지
@@ -24580,7 +24644,7 @@ function renderParts() {
     box.addEventListener('change', () => { checkReady(); updateCost(); });
     row.appendChild(box);
     row.appendChild(el('span', '', `${part.n}편 · ${part.start}~${part.start + part.seconds}초 (${part.seconds}초)`));
-    const mark = job ? (status === 'completed' ? '✅ 완성' : failed ? '⚠ 실패 — 다시 만들 수 있어요' : ACTIVE.includes(status) ? '⏳ 만드는 중' : '✅ 접수함') : made ? '✅ 접수함' : '';
+    const mark = job ? (status === 'completed' ? '✅ 완성' : failed ? `⚠ ${STATUS_KO[status] || '실패'} — 다시 만들 수 있어요 (까닭은 「🎞 만든 영상」에)` : ACTIVE.includes(status) ? '⏳ 만드는 중' : '✅ 접수함') : made ? '✅ 접수함' : '';
     if (mark) row.appendChild(el('small', '', mark));
     /* 편 이어 만들기면 보낼 때 이 편 글 앞에 붙는 줄을 그대로 보인다 (새 이야기 채점 H — 복사한 글에는 없는 줄이 보낼 때만 붙었다) */
     if (chainOn() && part.n > 1) {
@@ -24681,6 +24745,7 @@ async function generateParts() {
   const dlg = $('hfConfirm'), go = $('hfGo');
   const picked = pickedParts();
   if (go.disabled || createBusy() || !picked.length) return;
+  if (blankBlock(picked.map(part => part.prompt))) { checkReady(); return; }
   if (chainRun && chainRun.session === session) return;   // 이어 만들기는 한 번에 하나 (checkReady 가 단추도 막는다)
   /* 누른 때의 설정을 한 번만 읽어 모든 편에 쓴다 — 접수 중에 창을 닫았다 열면 해상도·초안·사진이 처음 값으로 돌아가
      뒤 편이 견적과 다른 설정으로 나갔다 */
@@ -25012,6 +25077,7 @@ async function confirmGenerate() {
   if (dlg.dataset.mode === 'parts') return generateParts();
   if (go.disabled || createBusy()) return;
   const finalize = dlg.dataset.mode === 'finalize';
+  if (!finalize && blankBlock([dlg.dataset.prompt])) { checkReady(); return; }   // 단추가 어떻게 켜졌든 빈 양식은 보내지 않는다
   const model = chosenModel();
   const body = finalize ? { draft_job_id: dlg.dataset.draftId, resolution: $('hfRes').value } : {
     model,
@@ -25059,6 +25125,7 @@ async function confirmGenerate() {
   let requestId = server ? (reused ? pendingCreate.id : newRequestId()) : '';
   const listed = new Set(items.map(item => item.id));   // 보내기 전 목록에 이미 있던 영상
   const mine = creating = { session };   // 기다리는 동안 로그아웃·다시 로그인하면 이 답은 화면에 쓰지 않는다
+  let failure = '';
   try {
     const r = await sendBody(fields, what => { go.textContent = what; }, (sending, again) => {
       if (mine.session !== session) throw new Error('멈췄어요.');   // 올리는 동안 로그아웃했으면 보내지 않는다
@@ -25085,14 +25152,20 @@ async function confirmGenerate() {
     if (mine.session !== session) return;
     /* 접수됐는지 모르면 번호를 남긴다 — 목록에 없어서 같은 설정으로 다시 누르면 서버가 같은 요청으로 알아봐 두 번 만들지 않는다 */
     pendingCreate = server && (error.unknown || error.code === 'in_progress' || error.code === 'check_first') ? { sig: text, id: requestId } : null;
-    $('hfWarn').textContent = server && error.unknown && !error.code
+    failure = server && error.unknown && !error.code
       ? '팀 영상 서버의 답을 받지 못해 접수됐는지 모르겠어요. 「🎞 만든 영상」 목록을 먼저 보고, 새 영상이 없을 때만 다시 눌러 주세요.'
       : String(error.message || error);
     if (server && error.unknown) load();   // 목록을 새로 받아 둔다 (접수됐으면 거기 보인다)
   } finally {
     if (creating === mine) creating = null;
     /* 기다리는 사이 창을 닫았다 다른 방식(확정·새로 만들기)으로 다시 열었을 수 있다 → 지금 창에 맞는 이름으로 되돌린다 */
-    if (mine.session === session) { go.disabled = false; go.textContent = dlg.dataset.mode === 'finalize' ? '✅ 확정하기' : '🎞 만들기'; }
+    if (mine.session === session) {
+      go.disabled = false; go.textContent = dlg.dataset.mode === 'finalize' ? '✅ 확정하기' : '🎞 만들기';
+      if (!dlg.hidden) {   // 그 사이 다른 글로 다시 연 창이면 그 글로 다시 본다. 앞 접수가 어떻게 됐는지는 늘 함께 보인다 (모르고 또 만들지 않게)
+        checkReady();
+        if (failure) $('hfWarn').textContent = go.disabled ? `${failure} ${$('hfWarn').textContent}` : failure;
+      } else if (failure) showToast(failure, true);
+    }
   }
 }
 let pendingCreate = null;   // 서버에서 접수됐는지 모르는 만들기 { sig, id }
@@ -25151,9 +25224,10 @@ window.SeedancePartVideos = () => {
 };
 
 const copy = $('copyBtn');
-if (copy) copy.addEventListener('click', () => { if (canUse()) setTimeout(() => { stayHere = AITabs.active === 'music'; openConfirm(); }, 350); });
+if (copy) copy.addEventListener('click', () => { if (canUse() && !$('outCol').classList.contains('no-prompt')) setTimeout(() => { stayHere = AITabs.active === 'music'; openConfirm(); }, 350); });
 $('hfGo').addEventListener('click', confirmGenerate);
 $('hfCancel').addEventListener('click', () => { $('hfConfirm').hidden = true; });
+$('hfFinish').addEventListener('click', () => { $('hfConfirm').hidden = true; $('aiChatFinalizeBtn').click(); });
 $('hfConfirm').addEventListener('keydown', event => { if (event.key === 'Escape') $('hfConfirm').hidden = true; });
 $('hfRefresh').addEventListener('click', () => load(true));   // 직접 누른 때는 허용 전이어도 한 번 접속해 본다
 $('hfMakeBtn').addEventListener('click', async () => {
