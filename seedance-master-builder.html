@@ -21904,7 +21904,7 @@ function sceneBox(scene, i) {
   box.dataset.scene = String(i + 1);
   box.appendChild(el('legend', '', `${i + 1}. ${scene.scene}`));
   if (scene.none) box.appendChild(el('div', 'cam-why', scene.none));
-  if (scene.cut || scene.short) box.appendChild(el('div', 'cam-why cam-cut', scene.cut ? '한 편에 붙일 수 있는 참고 영상 자리가 차서 비워 뒀어요 — 넣고 싶으면 고르고, 다른 장면을 「없음」으로 바꿔 주세요.' : '한 편에 들어가게 더 짧은 구도로 골라 뒀어요 — 바꿔도 돼요.'));
+  if (scene.cut || scene.short) box.appendChild(el('div', 'cam-why cam-cut', scene.cut ? '추천할 때 한 편에 붙일 수 있는 참고 영상 자리가 모자라 비워 뒀어요 — 넣고 싶으면 더 짧은 구도를 고르거나, 다른 장면을 「없음」으로 바꿔 주세요.' : '한 편에 들어가게 다른 후보로 골라 뒀어요 — 바꿔도 돼요.'));
   const list = el('div', 'cam-cands');
   const add = (id, name, why, art, view) => {
     const card = el('label', `cam-cand${scene.id === id ? ' on' : ''}`), pick = el('input');
@@ -21977,7 +21977,7 @@ function choiceFoot(p) {
     const long = use.seconds > room.seconds + 0.05, less = room.seconds < L.total || room.count < L.count ? ` (올린 참고 영상 · 앞 편 이음을 빼면 ${room.count}개 · ${fmt(room.seconds)}초)` : '';
     foot.appendChild(el('div', 'cam-note cam-over', `${many ? `${n}편에 ` : ''}고른 클립이 모두 ${use.count}개 · ${fmt(use.seconds)}초예요 — ${L.is} 한 편에 ${long ? `합쳐서 ${L.total}초` : `${L.count}개`}까지라${less}, ${unknown.length && !many ? '모두 한 편에 들어가면 ' : ''}다 붙이지 못해요. 몇 장면을 「없음」으로 바꿔 주세요.`));
   });
-  if (L && many && unknown.length) foot.appendChild(el('div', 'cam-note cam-unknown', '직접 넣은 장면은 몇 편에 들어갈지 아직 몰라 길이에 세지 않았어요. 넘치면 만들기 전에 알려 드려요.'));
+  if (L && many && unknown.length) foot.appendChild(el('div', 'cam-note cam-unknown', '몇 편에 들어갈지 아직 모르는 장면은 길이에 세지 않았어요. 넘치면 만들기 전에 알려 드려요.'));
   if (chosen.length) go.appendChild(button('primary cam-write', '이대로 프롬프트 쓰기', () => write(chosen.map(s => ({ scene: s.scene, id: s.id, part: s.part || 0, why: (s.cameras.find(c => c.id === s.id) || {}).why || '' })), p.tool)));
   go.append(noneButton(p, !chosen.length), ...keepButton(p));
   foot.appendChild(go);

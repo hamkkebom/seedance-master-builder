@@ -726,7 +726,7 @@ test('추천이 한 편의 자리를 넘으면: 더 짧은 후보로 바꾸고, 
   await finalize(page, 'seedance_2_5');                                        // 한 편에 합쳐서 30초
   const picked = () => page.evaluate(() => window.SeedanceCameraPresets.__test.pending().scenes.map(s => s.id));
   expect(await picked()).toEqual([six[0], six[1], six[2], six[3], six[4], null, 'SC01-ForestClearing']);
-  await expect(box(page).locator('.cam-scene[data-scene="1"] .cam-cut')).toContainText('더 짧은 구도로');
+  await expect(box(page).locator('.cam-scene[data-scene="1"] .cam-cut')).toContainText('다른 후보로 골라 뒀어요');
   await expect(box(page).locator('.cam-scene[data-scene="6"] .cam-cut')).toContainText('비워 뒀어요');
   await expect(box(page).locator('.cam-cut')).toHaveCount(2);
   await expect(box(page).locator('.cam-over')).toHaveCount(0);
