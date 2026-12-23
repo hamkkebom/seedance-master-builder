@@ -12127,8 +12127,9 @@ function chatCameraRules(cameras, timeline, directs) {
   return ['- CHOSEN CAMERAS: for the scenes below the user chose a reference clip; the video model copies only its camera movement and framing. '
     + 'The clip shows plain 3D shapes as stand-ins. Put each tag exactly once, as a sentence of its own, inside the scene it belongs to, at its start (after the scene\'s label or heading if it has one), and write after its number who or what of this scene the shapes stand for, named as in the rest of the prompt and in the prompt\'s language: [[CAMERA 1: <who or what>]]. If the scene needs more than one, name the one the camera follows first. '
     + 'Every tag listed here has to stand in the finished prompt: the maker replaces it with the sentence that points to the clip, and without it the user\'s choice is lost. Keep that whole scene inside one part. '
+    + (cameras.some(c => c.part) ? 'Where a scene below names a planned part, put it in that part if the film is split into that many parts: the clips were counted to fit each part. ' : '')
     + 'Place the people, their movement and the space of that scene so that this camera makes sense: who or what it follows is already there when the scene starts. In that scene describe no camera move, shot size or angle that conflicts with the clip, and give the camera itself no seconds or timing' + (timeline ? ' (the story and sound cues of the segment keep theirs); the tag comes on the line right after the time line of its segment' : ' (a time the user gave for an event stays)') + '.\n'
-    + cameras.map(c => `  ${chatCamAsk(c.tag)} — scene: ${c.scene} | what this camera says: ${c.says} | use: ${c.use} | avoid: ${c.avoid}`).join('\n')];
+    + cameras.map(c => `  ${chatCamAsk(c.tag)} — scene: ${c.scene}${c.part ? ` | planned part: ${c.part}` : ''} | what this camera says: ${c.says} | use: ${c.use} | avoid: ${c.avoid}`).join('\n')];
 }
 function chatSkillAdditions(tool, assets, cameras) {
   const writer = chatWriterOf(tool.id) || CHAT_WRITERS.happy_wan;
@@ -21457,7 +21458,7 @@ window.SeedanceRefVideos = Object.assign({}, chat, { board, withLines, limits: L
 /* ================================================================
    🎥 카메라 프리셋 — 2026-12-22 사장님 결정. 출처: github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5 (MIT, camera-presets/LICENSE · README.md).
    · 「💬 글로 시작」의 「🎬 마무리」를 누르면 글을 쓰기 전에 따로 한 번 DeepSeek 에 대화 전체와 프리셋 목록(id · 묶음 · 영어 says/use/avoid)을 보내
-     구도 참고가 정말 도움이 될 장면과 장면마다 후보(3개까지) · 한국어 까닭을 받는다. 목록에 있는 id 만 받는다 (장면도 영상도 「없음」일 수 있다)
+     주요 장면마다 후보(3개까지) · 한국어 까닭을 받는다 (2026-12-23 사장님 결정 — 전에는 가장 중요한 한두 장면만). 한 편의 참고 영상 한도를 넘으면 덜 중요한 장면부터 비우고 알린다. 목록에 있는 id 만 받는다 (장면도 영상도 「없음」일 수 있다)
    · 사람이 장면마다 고른다(다른 후보 · 137개에서 · 없음). 「이대로 프롬프트 쓰기」나 「구도 없이 쓰기」를 눌러야 글을 쓴다 — 고른 구도를 알고 쓴다
    · 글 쓰는 AI 는 구도마다 [[CAMERA n]] 표시를 그 장면 자리에 둔다. 코드가 화면 · 복사 · 보내기 때 그 자리를 진짜 영상 번호의 한 줄로 바꾼다
    · 카메라 움직임 · 구도만 고른다 — 초 · 때는 고르지 않는다 (2026-12-21 「말한 초도 빼기」)
@@ -21665,18 +21666,21 @@ async function attach(part, opts) {
    고르기를 기다리는 추천 { convo, tool, state: 'asking' | 'ready' | 'failed', why, scenes: [{ scene, none, cameras: [{ id, why }], id(고른 것) }], t } — 이 브라우저에 두어 새로 고쳐도 남는다 */
 const PEND_KEY = 'seedanceCameraPending';
 const ASK_SYSTEM = [
-  'You help plan a short film before its video prompt is written. Read the whole conversation, choose the few moments where a camera reference would clearly raise the quality of this film, and recommend camera presets for them. The user makes the final choice.',
+  'You help plan a short film before its video prompt is written. Read the whole conversation, go through the film in story order, and recommend a camera preset for every main scene. The user makes the final choice.',
   'Each preset is a short 3D reference clip with plain shapes standing in for the subject and the set; the video model will copy only its camera movement and framing, never its content.',
-  'The video model directs ordinary beats well by itself, and a different reference on every beat makes the film jump between unrelated moves. So do not go through the story beat by beat. First find the one moment this film lives on (its emotional turn, its reveal, or its hardest action) and ask whether a reference would lift it. Add another moment only when it matters just as much and its camera belongs with the first. One or two moments is usual for a short film; name more only when the film is long enough to give each its own room, or the user asked for those cameras.',
-  'Leave every other scene out of the list; the video model will handle it. When the film works by staying simple, such as people who mostly sit and talk, one moment or none is right. Follow any camera wish the user already stated.',
+  'A main scene is a stretch of the film where something new happens or is felt: an arrival, a look, a line that matters, an action, a turn, the ending. The user expects the framing to change about every 3 to 5 seconds, so a film usually has several main scenes, but do not split one continuous action just to add cameras, and do not list more scenes than the length of the film can show. A quiet scene of people who sit and talk gets a quiet camera. Give no cameras to a scene only when no preset fits it.',
+  'The cameras have to work as one film: neighbouring scenes should differ clearly in shot size or angle, so that the cut between them reads as meant, while the moves share one temper. Keep the strongest moves for the moments that matter most. Do not give the same first choice to two scenes unless the return is meant.',
+  'Follow any camera wish the user already stated. If the user asked for one unbroken shot, or for few or no cameras, that wish wins over everything above.',
   'For each scene give up to 3 presets, best first, each a real alternative that serves what happens there (the story beat, the emotion, the action, the place), with one short plain Korean reason a person who knows no camera terms understands.',
-  'Use only ids from the list. Choose camera and framing only: say nothing about seconds or timing.',
-  'Answer with JSON only: {"scenes":[{"scene":"<what happens in the scene, one short Korean phrase>","cameras":[{"id":"<preset id>","why":"<one short Korean sentence>"}],"none":"<only when cameras is empty: one short Korean sentence why>"}],"none":"<only when no scene needs a preset: one short Korean sentence why>"}'
+  'Use only ids from the list. Choose camera and framing only: in your Korean words say nothing about seconds or timing.',
+  'Answer with JSON only: {"scenes":[{"scene":"<what happens in the scene, one short Korean phrase>","part":<number of the generation this scene falls in; 1 when the whole film fits one generation>,"rank":<1 for the scene where a camera reference matters most, 2 for the next, and so on over all scenes>,"cameras":[{"id":"<preset id>","why":"<one short Korean sentence>"}],"none":"<only when cameras is empty: one short Korean sentence why>"}],"none":"<only when no scene needs a preset: one short Korean sentence why>"}'
 ].join('\n');
+/* 클립을 붙이는 도구: 한 편에 붙일 수 있는 자리(공식 한도)를 알려 준다 — 넘치면 아래 fitRoom 이 덜 중요한 장면부터 비운다 */
+const askRoom = (first, later) => `ROOM FOR CLIPS: the first choices of all scenes in one generation have to fit together. Each preset line ends with the length of its clip. In generation 1 there is room for ${first.count} clips, ${fmt(first.seconds)} seconds in all${later.seconds < first.seconds ? `; in each later generation for ${later.count} clips, ${fmt(later.seconds)} seconds in all` : ''}. The same preset used twice in one generation counts once. When not every main scene fits, choose shorter clips first, then leave out the scenes that matter least. A clip that holds several cuts by itself (ids beginning with SC or STORY) takes the room of several scenes: choose it only when it serves better than separate clips.`;
 const ASK_WORDS = 'For this film the video model receives no clip: the camera the user chooses is written into the prompt in words, one camera for one scene. So prefer cameras whose move can be told in a sentence or two.';
 /* 원본의 설명이 다른 템플릿 것을 그대로 옮겨 둔 것 — AI 에게는 보이지 않는다 (손으로는 고를 수 있다 · camera-presets/README.md) */
 const NOT_FOR_AI = new Set(['STORY03-TheGap']);
-const compact = p => `${p.id} | ${(FAMILIES[p.family] || {}).en || p.family} | says: ${p.says} | use: ${p.use} | avoid: ${p.avoid}`;
+const compact = p => `${p.id} | ${(FAMILIES[p.family] || {}).en || p.family} | says: ${p.says} | use: ${p.use} | avoid: ${p.avoid} | clip: ${p.seconds}s`;
 const one = value => String(value || '').replace(/\s+/g, ' ').trim();
 let pend = null;
 try { pend = JSON.parse(localStorage.getItem(PEND_KEY) || 'null'); } catch (e) { pend = null; }
@@ -21685,6 +21689,45 @@ function setPend(value) { savePend(value); changed(); }
 function savePend(value) {
   pend = value;
   try { if (value) localStorage.setItem(PEND_KEY, JSON.stringify(value)); else localStorage.removeItem(PEND_KEY); } catch (e) { /* 저장 못 해도 이 화면에서는 그대로 */ }
+}
+/* 고르는 때의 어림 — n편에 구도 클립을 붙일 수 있는 개수 · 길이. 사용자가 올린 참고 영상과, 이어 만드는 뒤 편의 앞 편 이음을 뺀다 (만들 때는 plan 이 진짜 글로 다시 센다) */
+function roomFor(tool, n, parts) {
+  const L = limitsOf(tool);
+  if (!L) return null;
+  let mine = [];
+  try { mine = window.SeedanceRefVideos ? window.SeedanceRefVideos.list() : []; } catch (e) { mine = []; }
+  const prev = prevFor({ n }, parts);
+  return { count: Math.max(0, L.count - mine.length - (prev ? 1 : 0)), seconds: Math.max(0, L.total - prev - mine.reduce((sum, v) => sum + Number((v && v.seconds) || 0), 0)) };
+}
+/* 고른 장면들의 편 번호 (AI 가 적은 것, 겹치지 않게). 적히지 않은 장면(손으로 넣은 것 · 옛 추천)은 0 — 어느 편인지 모른다 */
+const partNos = scenes => Array.from(new Set(scenes.map(s => s.part || 0))).filter(Boolean).sort((a, b) => a - b);
+/* 그 편에서 고른 클립 (같은 클립은 한 번) → { count, seconds } */
+function taken(scenes) { const ids = Array.from(new Set(scenes.filter(s => s.id && BY_ID.has(s.id)).map(s => s.id))); return { count: ids.length, seconds: ids.reduce((sum, id) => sum + Number(BY_ID.get(id).seconds || 0), 0) }; }
+const over = (use, room) => use.count > room.count || use.seconds > room.seconds + 0.05;
+/* AI 가 고른 첫 후보들이 한 편의 자리를 넘으면 중요한 장면부터 다시 고른다:
+   뒤에 남은 장면들의 자리(가장 짧은 후보)를 남기고도 들어가는 첫 후보 → 없으면 들어가는 가장 짧은 후보 → 그것도 없으면 비운다.
+   바꾼 장면(short) · 비운 장면(cut)은 화면에 까닭이 보이고 사람이 다시 고를 수 있다. 편 번호가 빠진 답이면 어림하지 않고 그대로 둔다 (고르기 화면이 알리고, 만들 때 다시 센다) */
+function fitRoom(scenes, tool) {
+  if (!limitsOf(tool) || scenes.some(s => s.id && !s.part)) return scenes;
+  const nos = partNos(scenes), len = id => Number(BY_ID.get(id).seconds || 0);
+  nos.forEach(n => {
+    const room = roomFor(tool, n, nos.length > 1 ? nos[nos.length - 1] : n), group = scenes.filter(s => s.part === n && s.id);
+    if (!over(taken(group), room)) return;
+    const order = group.map((s, i) => ({ s, i })).sort((a, b) => a.s.rank - b.s.rank || a.i - b.i).map(o => o.s);
+    const least = s => Math.min(...s.cameras.map(c => len(c.id)));
+    const used = new Set();
+    let seconds = 0;
+    order.forEach((s, i) => {
+      const fits = (id, keep) => used.has(id) || (used.size < room.count && seconds + len(id) + keep <= room.seconds + 0.05);
+      const later = order.slice(i + 1).filter(o => least(o) <= room.seconds + 0.05).slice(0, Math.max(0, room.count - used.size - 1)).reduce((sum, o) => sum + least(o), 0);
+      const ids = s.cameras.map(c => c.id), first = s.id;
+      s.id = ids.find(id => fits(id, later)) || ids.slice().sort((a, b) => len(a) - len(b)).find(id => fits(id, 0)) || null;
+      if (!s.id) { s.cut = true; return; }
+      if (s.id !== first) s.short = true;
+      if (!used.has(s.id)) { used.add(s.id); seconds += len(s.id); }
+    });
+  });
+  return scenes;
 }
 const info = () => { try { return (window.SeedanceChatPartsInfo && window.SeedanceChatPartsInfo()) || {}; } catch (e) { return {}; } };
 const waitingFor = i => (pend && i.chat && pend.convo && pend.convo === i.convo ? pend : null);   // 지금 대화의 추천만
@@ -21700,17 +21743,19 @@ async function recommend(job) {
   setPend(Object.assign({ state: 'asking' }, base));
   const inWords = WORD_TOOLS.includes(job.tool);
   const list = PRESETS.filter(p => !NOT_FOR_AI.has(p.id) && inRange(p, L) && !(inWords && MULTI_CUT.test(p.id))), known = new Set(list.map(p => p.id));
-  const user = [job.request, '', 'PRESETS (id | family | says | use | avoid):', ...list.map(compact)].join('\n');
+  const room = L && !inWords ? [askRoom(roomFor(job.tool, 1, 2), roomFor(job.tool, 2, 2)), ''] : [];
+  const user = [job.request, '', ...room, 'PRESETS (id | family | says | use | avoid | clip length):', ...list.map(compact)].join('\n');
   let answer = '';
   try {
     answer = await callDeepSeek(job.credentials.apiKey, job.credentials.model, [{ role: 'system', content: inWords ? `${ASK_SYSTEM}\n${ASK_WORDS}` : ASK_SYSTEM }, { role: 'user', content: user }], { effort: 'low', json: true, signal: job.signal });
     const data = JSON.parse(String(answer || '').replace(/^```(?:json)?\s*|\s*```$/g, ''));
     if (!data || !Array.isArray(data.scenes)) throw new Error('답에 장면 목록이 없어요');
-    const scenes = data.scenes.filter(item => item && typeof item === 'object').map((item, i) => {
+    const whole = v => (Number.isSafeInteger(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+    const scenes = fitRoom(data.scenes.filter(item => item && typeof item === 'object').map((item, i) => {
       const asked = Array.isArray(item.cameras) ? item.cameras : [], cameras = [];
       asked.forEach(c => { const id = one(c && c.id); if (known.has(id) && cameras.length < 3 && !cameras.some(o => o.id === id)) cameras.push({ id, why: one(c.why) }); });   // 목록에 있는 id 만
-      return { scene: one(item.scene) || `장면 ${i + 1}`, cameras, id: cameras.length ? cameras[0].id : null, none: cameras.length ? '' : asked.length ? 'AI가 목록에 없는 구도를 골라 비워 두었어요' : one(item.none) };
-    });
+      return { scene: one(item.scene) || `장면 ${i + 1}`, part: whole(item.part), rank: whole(item.rank) || i + 1, cameras, id: cameras.length ? cameras[0].id : null, none: cameras.length ? '' : asked.length ? 'AI가 목록에 없는 구도를 골라 비워 두었어요' : one(item.none) };
+    }), job.tool);
     log({ answer, scenes });
     if (!mine()) return '';
     setPend(Object.assign({}, base, { state: 'ready', why: one(data.none), scenes }));
@@ -21731,7 +21776,7 @@ function drop() { if (!pend || pend.state === 'asking') return false; const had 
 const forWriter = list => list.map((c, i) => { const p = BY_ID.get(c.id); return { tag: i + 1, scene: c.scene || '', id: p.id, ko: p.ko, why: c.why || '', says: p.says, use: p.use, avoid: p.avoid }; });
 function write(list, tool) {
   try { if (typeof AITabs !== 'undefined' && AITabs.isBusy()) { showToast('AI가 쓰는 중이에요 — 끝나면 다시 눌러 주세요', true); return; } } catch (e) { /* 그대로 */ }
-  const cameras = forWriter(list);
+  const many = new Set(list.map(c => c.part).filter(Boolean)).size > 1, cameras = forWriter(list).map((c, i) => (many && list[i].part ? Object.assign(c, { part: list[i].part }) : c));
   logPick(tool, { chosen: cameras.map(c => ({ scene: c.scene, id: c.id })) });
   window.dispatchEvent(new CustomEvent('seedance:camera-write', { detail: { cameras, tool } }));
 }
@@ -21839,9 +21884,11 @@ function dialogRow(part, opts) {
 /* 고른 것만 그 자리에서 바꾼다 — 화면을 다시 그리면 글쇠로 고르던 자리(초점)를 잃고 미리 보기가 처음부터 다시 돈다. 후보에 없던 것(「다른 구도」)이면 그 장면만 다시 그린다 */
 function choose(i, id) {
   if (!pend || !pend.scenes[i]) return;
-  savePend(Object.assign({}, pend, { scenes: pend.scenes.map((s, k) => (k === i ? Object.assign({}, s, { id }) : s)) }));
+  savePend(Object.assign({}, pend, { scenes: pend.scenes.map((s, k) => (k === i ? Object.assign({}, s, { id, cut: false, short: false }) : s)) }));
   const box = $('camChatBox'), old = box && box.querySelector(`.cam-scene[data-scene="${i + 1}"]`), foot = box && box.querySelector('.cam-foot');
   if (!old || !foot) { renderChat(true); return; }
+  const fitted = old.querySelector('.cam-cut');   // 사람이 골랐다 — 저절로 맞춘 까닭은 지운다
+  if (fitted) fitted.remove();
   const cards = Array.from(old.querySelectorAll('.cam-cand'));
   if (cards.some(card => card.dataset.id === (id || 'none'))) cards.forEach(card => { const on = card.dataset.id === (id || 'none'); card.classList.toggle('on', on); card.querySelector('input').checked = on; });
   else {
@@ -21857,6 +21904,7 @@ function sceneBox(scene, i) {
   box.dataset.scene = String(i + 1);
   box.appendChild(el('legend', '', `${i + 1}. ${scene.scene}`));
   if (scene.none) box.appendChild(el('div', 'cam-why', scene.none));
+  if (scene.cut || scene.short) box.appendChild(el('div', 'cam-why cam-cut', scene.cut ? '한 편에 붙일 수 있는 참고 영상 자리가 차서 비워 뒀어요 — 넣고 싶으면 고르고, 다른 장면을 「없음」으로 바꿔 주세요.' : '한 편에 들어가게 더 짧은 구도로 골라 뒀어요 — 바꿔도 돼요.'));
   const list = el('div', 'cam-cands');
   const add = (id, name, why, art, view) => {
     const card = el('label', `cam-cand${scene.id === id ? ' on' : ''}`), pick = el('input');
@@ -21921,9 +21969,16 @@ function keepButton(p) {
 function choiceFoot(p) {
   const foot = el('div', 'cam-foot'), go = el('div', 'cam-go'), L = limitsOf(p.tool);
   const chosen = p.scenes.filter(s => s.id && BY_ID.has(s.id));
-  const sum = Array.from(new Set(chosen.map(s => s.id))).reduce((total, id) => total + Number(BY_ID.get(id).seconds || 0), 0);
-  if (L && sum > L.total + 0.05) foot.appendChild(el('div', 'cam-note cam-over', `고른 클립이 모두 ${fmt(sum)}초예요 — ${L.is} 한 편에 합쳐서 ${L.total}초까지라, 모두 한 편에 들어가면 다 붙이지 못해요.`));
-  if (chosen.length) go.appendChild(button('primary cam-write', '이대로 프롬프트 쓰기', () => write(chosen.map(s => ({ scene: s.scene, id: s.id, why: (s.cameras.find(c => c.id === s.id) || {}).why || '' })), p.tool)));
+  /* 편마다 센다. 어느 편인지 모르는 장면(손으로 넣은 것 · 편 번호가 빠진 답)은 편이 하나뿐이면 거기에, 아니면 따로 알린다 */
+  const nos = partNos(p.scenes), many = nos.length > 1, unknown = chosen.filter(s => !s.part);
+  if (L) (nos.length ? nos : [1]).forEach(n => {
+    const use = taken(chosen.filter(s => (s.part || (many ? 0 : n)) === n)), room = roomFor(p.tool, n, many ? nos[nos.length - 1] : n);
+    if (!over(use, room)) return;
+    const long = use.seconds > room.seconds + 0.05, less = room.seconds < L.total || room.count < L.count ? ` (올린 참고 영상 · 앞 편 이음을 빼면 ${room.count}개 · ${fmt(room.seconds)}초)` : '';
+    foot.appendChild(el('div', 'cam-note cam-over', `${many ? `${n}편에 ` : ''}고른 클립이 모두 ${use.count}개 · ${fmt(use.seconds)}초예요 — ${L.is} 한 편에 ${long ? `합쳐서 ${L.total}초` : `${L.count}개`}까지라${less}, ${unknown.length && !many ? '모두 한 편에 들어가면 ' : ''}다 붙이지 못해요. 몇 장면을 「없음」으로 바꿔 주세요.`));
+  });
+  if (L && many && unknown.length) foot.appendChild(el('div', 'cam-note cam-unknown', '직접 넣은 장면은 몇 편에 들어갈지 아직 몰라 길이에 세지 않았어요. 넘치면 만들기 전에 알려 드려요.'));
+  if (chosen.length) go.appendChild(button('primary cam-write', '이대로 프롬프트 쓰기', () => write(chosen.map(s => ({ scene: s.scene, id: s.id, part: s.part || 0, why: (s.cameras.find(c => c.id === s.id) || {}).why || '' })), p.tool)));
   go.append(noneButton(p, !chosen.length), ...keepButton(p));
   foot.appendChild(go);
   return foot;
@@ -21940,7 +21995,7 @@ function renderPending(box, p) {
     box.appendChild(go);
     return;
   }
-  head.appendChild(el('span', 'cam-sub', p.scenes.length ? '구도가 큰 힘이 되는 장면만 골랐어요. 나머지는 영상 모델이 알아서 해요. 그림에 마우스를 올리거나 누르면 움직임이 보여요 (3D 모형은 대역이에요)' : `이 영상에는 구도 참고가 없어도 좋대요${p.why ? ` — ${p.why}` : ''}`));
+  head.appendChild(el('span', 'cam-sub', p.scenes.length ? '주요 장면마다 어울리는 구도를 골랐어요. 필요 없는 장면은 「없음」으로 빼세요. 그림에 마우스를 올리거나 누르면 움직임이 보여요 (3D 모형은 대역이에요)' : `이 영상에는 구도 참고가 없어도 좋대요${p.why ? ` — ${p.why}` : ''}`));
   p.scenes.forEach((scene, i) => box.appendChild(sceneBox(scene, i)));
   box.append(addBox(p), choiceFoot(p));
 }
@@ -22112,6 +22167,8 @@ window.addEventListener('seedance:chat-parts-written', event => {
   }
   setPend(null);
 });
+/* 올린 참고 영상이 바뀌면 남은 자리도 바뀐다 — 고르기 화면의 알림을 다시 센다 */
+window.addEventListener('seedance:ref-videos', () => { const foot = document.querySelector('#camChatBox .cam-foot'); if (foot && pend && pend.state === 'ready') foot.replaceWith(choiceFoot(pend)); });
 let queued = false;
 window.addEventListener('seedance:chat-saved', () => { if (queued) return; queued = true; setTimeout(() => { queued = false; renderChat(false); }, 0); });
 window.addEventListener('seedance:chat-reset', () => { closePicker(); setPend(null); setTimeout(() => renderChat(true), 0); });
@@ -22127,7 +22184,7 @@ window.SeedanceCameraPresets = Object.freeze({
   focus: () => { const box = $('camChatBox'); if (box && !box.hidden && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
   /* 만들기 창 */
   plan, problem, count, attach, sentText, ids, dialogRow, lineFor, withLine,
-  __test: Object.freeze({ set: setCam, store: readStore, pending: () => pend, render: () => renderChat(true), system: ASK_SYSTEM })
+  __test: Object.freeze({ set: setCam, store: readStore, pending: () => pend, render: () => renderChat(true), system: ASK_SYSTEM, fit: fitRoom })
 });
 })();
 </script>

@@ -159,12 +159,14 @@ test('마무리를 누르면 글보다 먼저 추천한다 — 대화 전체와 
   expect(seen.drafts).toHaveLength(0);
   const [sys, user] = seen.camera[0].messages.map(m => m.content);
   expect(sys).toContain('say nothing about seconds or timing');
-  expect(sys).toContain('do not go through the story beat by beat');            // 장면마다 채우지 않고 꼭 필요한 순간만 (2026-12-22 진짜 AI 시험)
-  expect(sys).toContain('one moment or none is right');
+  expect(sys).toContain('recommend a camera preset for every main scene');       // 2026-12-23 사장님 결정: 한두 순간이 아니라 주요 장면마다
+  expect(sys).toContain('that wish wins over everything above');                 // 원테이크 · 구도 없이를 원하면 그 말이 먼저
+  expect(user).toContain('In generation 1 there is room for 10 clips, 45 seconds in all');
   expect(seen.camera[0].response_format).toEqual({ type: 'json_object' });
   expect(user).toContain('퇴근길 버스 정류장에서 민지가 혼잣말을 하는 영상');       // 대화 전체
   expect(user).toContain('좋아요. 정류장 이야기로 갈게요.');
   expect(user).toContain('CAM06-Orbit | Camera moves | says: Everything turns around this person');
+  expect(user).toMatch(/^CAM06-Orbit \|.*\| clip: [\d.]+s$/m);
   expect(user).not.toContain('STORY03-TheGap');
   expect(user.split('PRESETS (id')[1].split('\n').slice(1).filter(line => / \| says: /.test(line))).toHaveLength(136);
   const first = box(page).locator('.cam-scene[data-scene="1"]');
@@ -391,6 +393,7 @@ test('한도를 넘으면 말없이 빼지 않는다 — 어느 구도가 왜인
   expect(await addVideo(page, 15)).toEqual([]);
   await page.evaluate(() => { const rv = window.SeedanceRefVideos; rv.need = () => 1; rv.used = () => rv.list(); rv.payload = async text => ({ text, videos: ['data:video/mp4;base64,AAAA'] }); });   // 글이 사용자 영상 15초를 부른다
   await finalize(page, 'muse_video_2_0');
+  await expect(box(page).locator('.cam-over')).toContainText('올린 참고 영상 · 앞 편 이음을 빼면 4개 · 15초');
   await press(page, '.cam-write');
   const over = box(page).locator('.cam-row', { has: page.locator('.cam-note.bad') });
   await expect(over).toHaveCount(1);
@@ -710,6 +713,85 @@ test('고른 클립을 모두 합친 길이가 한 편의 한도를 넘으면 �
   await expect(box(page).locator('.cam-over')).toContainText('Happy Wan은 한 편에 합쳐서 45초까지라');
   await expect(box(page).locator('.cam-write')).toBeEnabled();
   for (const n of [1, 2]) await box(page).locator(`.cam-scene[data-scene="${n}"] .cam-cand[data-id="none"] input`).check();
+  await expect(box(page).locator('.cam-over')).toHaveCount(0);
+});
+
+test('추천이 한 편의 자리를 넘으면: 더 짧은 후보로 바꾸고, 그래도 넘으면 덜 중요한 장면부터 비운다 — 편마다 따로 센다', async ({ page }) => {
+  const sec = id => INDEX.presets.find(p => p.id === id).seconds;
+  const scene = (n, part, rank, ...ids) => ({ scene: `장면 ${n}`, part, rank, cameras: ids.map(id => cam(id, '가')) });
+  const six = INDEX.presets.filter(p => p.family === 'ANG' && p.seconds === 6).map(p => p.id);
+  expect(sec('SC01-ForestClearing')).toBe(22);
+  await openWeb(page, async () => { await fake(page, { ...one(TAGGED), camera: [
+    { scenes: [scene(1, 1, 2, 'SC01-ForestClearing', six[0]), scene(2, 1, 1, six[1]), scene(3, 1, 5, six[2]), scene(4, 1, 3, six[3]), scene(5, 1, 4, six[4]), scene(6, 1, 6, six[5]), scene(7, 2, 7, 'SC01-ForestClearing')] }] }); });
+  await finalize(page, 'seedance_2_5');                                        // 한 편에 합쳐서 30초
+  const picked = () => page.evaluate(() => window.SeedanceCameraPresets.__test.pending().scenes.map(s => s.id));
+  expect(await picked()).toEqual([six[0], six[1], six[2], six[3], six[4], null, 'SC01-ForestClearing']);
+  await expect(box(page).locator('.cam-scene[data-scene="1"] .cam-cut')).toContainText('더 짧은 구도로');
+  await expect(box(page).locator('.cam-scene[data-scene="6"] .cam-cut')).toContainText('비워 뒀어요');
+  await expect(box(page).locator('.cam-cut')).toHaveCount(2);
+  await expect(box(page).locator('.cam-over')).toHaveCount(0);
+  await box(page).locator(`.cam-scene[data-scene="6"] .cam-cand[data-id="${six[5]}"] input`).check();
+  await expect(box(page).locator('.cam-scene[data-scene="6"] .cam-cut')).toHaveCount(0);   // 사람이 골랐으니 까닭도 사라진다
+  await expect(box(page).locator('.cam-over')).toContainText('1편에 고른 클립이 모두 6개 · 36초예요');
+  await box(page).locator('.cam-scene[data-scene="3"] .cam-cand[data-id="none"] input').check();
+  await expect(box(page).locator('.cam-over')).toHaveCount(0);
+});
+
+test('자리 맞추기: 너무 긴 구도 하나가 다른 장면을 비우지 않는다 · 같은 클립은 한 번만 · 이상한 편 번호 · 편 번호가 없는 답 · 이어 만드는 뒤 편', async ({ page }) => {
+  await openWeb(page, async () => { await fake(page, {}); });
+  const got = await page.evaluate(() => {
+    const cams = window.SeedanceCameraPresets, six = cams.list().filter(p => p.seconds === 6).map(p => p.id), long = 'SC01-ForestClearing';
+    const S = (part, rank, ...ids) => ({ part, rank, id: ids[0], cameras: ids.map(id => ({ id })) });
+    const run = (scenes, tool = 'seedance_2_5') => { const t = performance.now(), out = cams.__test.fit(scenes, tool).map(s => (s.id ? (s.id === long ? 'L' : six.indexOf(s.id)) : null)); return { out, slow: performance.now() - t > 500 }; };
+    const rv = window.SeedanceRefVideos, base = {
+      same: run([S(1, 1, long), S(1, 2, six[0]), S(1, 3, six[1]), S(1, 4, long)]),
+      tie: run([0, 1, 2, 3, 4, 5].map(i => S(1, 1, six[i]))),
+      huge: run([S(1, 1, six[0]), S(20251223, 2, six[1]), S(Number.MAX_SAFE_INTEGER, 3, six[2])]),
+      none: run([S(0, 1, long), S(0, 2, long), S(1, 3, six[0]), S(0, 4, 'STORY02-DiveToShutter')])
+    };
+    const later = [S(1, 9, six[5]), S(2, 1, long), S(2, 2, six[0]), S(2, 3, six[1])], chain = window.SeedancePartChain;
+    window.SeedancePartChain = { ready: () => true, seconds: 15 };
+    base.chained = run(later);
+    window.SeedancePartChain = chain;
+    window.SeedanceRefVideos = Object.assign({}, rv, { list: () => [{ seconds: 2 }, { seconds: 2 }, { seconds: 2 }] });
+    base.count = run([S(1, 1, 'CAM03-PushIn', six[0]), S(1, 2, 'CAM06-Orbit', six[1]), S(1, 3, six[2])], 'magi_2');
+    window.SeedanceRefVideos = rv;
+    return base;
+  });
+  expect(got.same).toEqual({ out: ['L', 0, null, 'L'], slow: false });
+  expect(got.tie).toEqual({ out: [0, 1, 2, 3, 4, null], slow: false });        // 같은 무게면 뒤 장면부터
+  expect(got.huge).toEqual({ out: [0, 1, 2], slow: false });
+  expect(got.none.out).toEqual(['L', 'L', 0, -1]);                             // 편을 모르면 어림해 비우지 않는다
+  expect(got.chained.out).toEqual([5, null, 0, 1]);                            // 30초 - 이음 15초: 22초짜리만 비운다
+  expect(got.count.out).toEqual([-1, -1, null]);                               // 개수만 찼다 — 첫 후보를 짧은 것으로 바꾸지 않는다
+});
+
+test('여러 편: 손으로 넣은 장면은 세지 않았다고 알리고, 편 계획은 글 쓰는 AI 에게 간다 · 올린 영상이 바뀌면 다시 센다', async ({ page }) => {
+  let seen;
+  const six = INDEX.presets.filter(p => p.family === 'ANG' && p.seconds === 6).map(p => p.id);
+  await openWeb(page, async () => { seen = await fake(page, { writes: [part(1, 30, '16:9', ZH)], camera: [{ scenes: [
+    { scene: '앞', part: 1, rank: 1, cameras: [cam(six[0], '가')] }, { scene: '뒤', part: 2, rank: 2, cameras: [cam(six[1], '나')] }] }] }); });
+  await finalize(page, 'seedance_2_5');
+  await box(page).locator('.cam-add input').fill('더 넣은 장면');
+  await page.keyboard.press('Enter');
+  await page.locator(`#camPicker .cam-card[data-id="${six[2]}"] .cam-choose`).click();
+  await expect(box(page).locator('.cam-unknown')).toContainText('세지 않았어요');
+  await page.evaluate(() => { const rv = window.SeedanceRefVideos; window.SeedanceRefVideos = Object.assign({}, rv, { list: () => [{ seconds: 28 }] }); window.dispatchEvent(new CustomEvent('seedance:ref-videos', { detail: {} })); });
+  await expect(box(page).locator('.cam-over')).toHaveCount(2);
+  await press(page, '.cam-write');
+  const rules = seen.writes[0].messages[0].content;
+  expect(rules).toContain('scene: 앞 | planned part: 1 |');
+  expect(rules).toContain('scene: 뒤 | planned part: 2 |');
+  expect(rules).toContain('scene: 더 넣은 장면 | what this camera says');
+});
+
+test('Kling 4.5(글로 적는 도구): 클립 자리를 세지 않는다 — 추천한 장면을 비우지 않는다', async ({ page }) => {
+  const ids = INDEX.presets.filter(p => p.family === 'CAM').slice(0, 9).map(p => p.id);
+  let seen;
+  await openWeb(page, async () => { seen = await fake(page, { camera: [ASK(...ids.map((id, i) => [`장면 ${i + 1}`, cam(id, '가')]))] }); });
+  await finalize(page, 'kling_4_5_preview');
+  expect(await page.evaluate(() => window.SeedanceCameraPresets.__test.pending().scenes.map(s => s.id))).toEqual(ids);
+  expect(seen.camera[0].messages[1].content).not.toContain('ROOM FOR CLIPS');
   await expect(box(page).locator('.cam-over')).toHaveCount(0);
 });
 
