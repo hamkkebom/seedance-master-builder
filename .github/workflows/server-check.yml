@@ -13,12 +13,9 @@ on:
       - 'tools/hf-helper.mjs'
       - 'supabase/**'
       - '.github/workflows/server-check.yml'
+  # PR 에서는 늘 시작한다: main 의 규칙(ruleset)이 맨 아래 「server-check」 의 결과를 기다리는데, paths 로 거르면 결과가 영영 오지 않아 합칠 수 없다.
+  # 서버 쪽이 바뀌지 않은 PR 은 「바뀐 곳 보기」 가 시험과 이미지를 건너뛴다
   pull_request:
-    paths:
-      - 'server/**'
-      - 'tools/hf-helper.mjs'
-      - 'supabase/**'
-      - '.github/workflows/server-check.yml'
 
 permissions:
   contents: read
@@ -32,9 +29,41 @@ env:
   # 서버용 로그인은 서버와 같은 판으로 만들어야 해서, 세 곳이 같은지 아래 「운영 파일 규칙」이 본다.
   HF_CLI_VERSION: '1.1.20'
 
+# 같은 PR 에 새 커밋이 올라오면 옛 커밋의 점검은 그만둔다. main 에 합친 것은 커밋마다 끝까지 돌린다
+concurrency:
+  group: server-check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
+  changes:
+    name: 바뀐 곳 보기
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      server: ${{ steps.look.outputs.server }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          server=true   # main 에 합친 것(push)은 위의 paths 가 이미 걸렀다 → 늘 시험한다
+          if [ -n "$PR" ]; then
+            # 아래 목록은 위의 push.paths 와 같아야 한다. 이름을 바꾼 파일은 옛 이름도 본다
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' > files.txt
+            # GitHub 는 바뀐 파일을 3,000개까지만 알려 준다 — 그만큼 크면 가리지 않고 시험한다
+            if [ "$(wc -l < files.txt)" -lt 3000 ] && ! grep -qE '^(server/|supabase/|tools/hf-helper\.mjs$|\.github/workflows/server-check\.yml$)' files.txt; then server=false; fi
+          fi
+          echo "서버 쪽이 바뀌었나: $server"
+          echo "server=$server" >> "$GITHUB_OUTPUT"
+
   test:
     name: 시험
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -123,6 +152,8 @@ jobs:
 
   image:
     name: 이미지 빌드와 켜 보기
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -339,3 +370,25 @@ jobs:
           docker image ls
           echo "::endgroup::"
           exit 0
+
+  # main 의 규칙(ruleset)이 이 이름을 기다린다 — 이름을 바꾸려면 규칙도 같이 바꾼다. 한쪽만 바꾸면 아무 PR 도 합칠 수 없다
+  verdict:
+    name: server-check
+    if: always()   # 앞이 실패하거나 취소돼도 꼭 돈다 — GitHub 는 건너뛴 검사를 「통과」로 친다
+    needs: [changes, test, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 서버 점검이 모두 통과했는지
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          SERVER: ${{ needs.changes.outputs.server }}
+          TEST: ${{ needs.test.result }}
+          IMAGE: ${{ needs.image.result }}
+        run: |
+          echo "바뀐 곳 보기: $CHANGES (서버 쪽: $SERVER) · 시험: $TEST · 이미지: $IMAGE"
+          # 서버 쪽이 바뀌었으면 둘 다 통과, 안 바뀌었으면 둘 다 건너뜀이어야 한다. 그 밖(실패 · 취소 · 바뀐 곳을 못 봄)은 막는다
+          case "$CHANGES/$SERVER/$TEST/$IMAGE" in
+            success/true/success/success | success/false/skipped/skipped) echo "통과" ;;
+            *) echo "::error::서버 점검이 통과하지 못했어요"; exit 1 ;;
+          esac

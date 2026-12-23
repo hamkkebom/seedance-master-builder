@@ -241,7 +241,9 @@ AI 컴포저의 탭(한 번에 구성 · 💬 자유대화 · 🔁 영상 업그
 
 ## 🧪 메이커 테스트 (`maker-tests/`)
 
-`seedance-master-builder.html`을 실제 브라우저(Playwright)로 열어 검사합니다. 외부 API는 가짜 응답으로 막으므로 키가 필요 없습니다. GitHub에 push·PR하면 `.github/workflows/maker-check.yml`이 자동으로 돌립니다.
+`seedance-master-builder.html`을 실제 브라우저(Playwright)로 열어 검사합니다. 외부 API는 가짜 응답으로 막으므로 키가 필요 없습니다. PR을 올리면 `.github/workflows/maker-check.yml`이 네 조각으로 나눠 동시에 돌립니다.
+
+`main`에 합치면 바로 실제 사이트와 영상 서버에 나가므로, `check`(메이커)와 `server-check`(서버) 두 검사를 통과한 PR만 합칠 수 있게 GitHub 규칙으로 막아 두었습니다. PC에서는 고친 곳의 시험에 `smoke`·`isolation`만 더해 돌리고, 전체는 GitHub에 맡깁니다.
 
 | 검사 | 내용 |
 |---|---|
@@ -255,7 +257,8 @@ AI 컴포저의 탭(한 번에 구성 · 💬 자유대화 · 🔁 영상 업그
 cd maker-tests
 npm install
 npx playwright install chromium      # 처음 한 번 (또는 PW_CHANNEL=chrome 으로 PC의 Chrome 사용)
-npx playwright test                  # 전체 실행
+npx playwright test smoke isolation edit   # 고친 곳만 (여기서는 편집 탭) — 평소에는 이것으로 충분
+npx playwright test                  # 전체 실행 (PC에서는 20분 안팎)
 npm run test:update                  # 프롬프트를 일부러 바꿨을 때: 스냅샷을 새로 만들고 차이를 확인한 뒤 커밋
 ```
 

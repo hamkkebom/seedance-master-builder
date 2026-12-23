@@ -1,4 +1,7 @@
 # 메이커(seedance-master-builder.html) 검사 — 축 정의 불일치 + 브라우저 테스트(스모크·탭 격리·AI 탭·프롬프트 스냅샷)
+#   · 시험을 네 조각으로 나눠 컴퓨터 네 대가 함께 돌린다 (2026-12-23 — 한 줄로 12분 반이 걸렸고, 15분 제한에 두 번 끊겼다)
+#   · 마지막 「check」 가 네 조각의 결과를 하나로 모은다. main 의 규칙(ruleset)이 이 이름을 기다린다 —
+#     이름을 바꾸려면 규칙도 같이 바꾼다. 한쪽만 바꾸면 아무 PR 도 합칠 수 없다
 name: maker-check
 
 on:
@@ -9,10 +12,20 @@ on:
 permissions:
   contents: read
 
+# 같은 PR 에 새 커밋이 올라오면 옛 커밋의 시험은 그만둔다. main 에 합친 것은 커밋마다 끝까지 돌린다
+concurrency:
+  group: maker-check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
-  check:
+  tests:
+    name: 시험 ${{ matrix.part }}/4
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false   # 한 조각이 실패해도 나머지 결과를 끝까지 본다
+      matrix:
+        part: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: maker-tests
@@ -24,15 +37,29 @@ jobs:
           cache: npm
           cache-dependency-path: maker-tests/package-lock.json
       - name: axes.json이 HTML 축 정의와 같은지
+        if: matrix.part == 1
         run: node ../tools/sync-axes.mjs --check
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: 브라우저 테스트
-        run: npx playwright test
+        run: npx playwright test --shard=${{ matrix.part }}/4
       - name: 실패하면 결과 보관
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: maker-test-results
+          name: maker-test-results-${{ matrix.part }}
           path: maker-tests/test-results/
           retention-days: 7
+
+  check:
+    if: always()   # 앞이 실패하거나 취소돼도 꼭 돈다 — GitHub 는 건너뛴 검사를 「통과」로 친다
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 네 조각이 모두 통과했는지
+        env:
+          RESULT: ${{ needs.tests.result }}
+        run: |
+          echo "네 조각의 결과: $RESULT"
+          [ "$RESULT" = success ]
