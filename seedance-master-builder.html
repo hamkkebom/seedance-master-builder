@@ -26526,12 +26526,23 @@ async function bakeFetch(path, init, ms) {
   catch (error) { const e = new Error(late ? '팀 영상 서버가 너무 오래 답하지 않습니다. 잠시 뒤 다시 눌러 주세요.' : '팀 영상 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'); e.network = true; throw e; }
   finally { clearTimeout(timer); if (job && job.ctrl === ctrl) job.ctrl = null; }
 }
-async function bakeCall(path, init, ms) {
-  const response = await bakeFetch(path, init, ms);
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) { const e = new Error(data.error || `팀 영상 서버가 요청을 받지 않았습니다 (HTTP ${response.status}).`); e.status = response.status; e.code = data.code || ''; throw e; }
-  return data;
+/* 서버가 받아들인 답만 돌려준다. 「로그인 확인이 잠시 안 됨」은 일을 시작하기 전에 돌려보낸 것이라 조금 뒤 그대로 다시 보낸다 —
+   사람별 계정은 서버가 요청마다 로그인을 확인해서, 한 번 삐끗했다고 올린 재료와 굽던 것을 버리면 안 된다.
+   점점 천천히 다시 묻는다: 처음 보는 통행증은 서버가 1분에 10번까지만 확인한다 */
+async function bakeOk(path, init, ms) {
+  const job = init && init.job;
+  for (let tries = 1; ; tries++) {
+    const response = await bakeFetch(path, init, ms);
+    if (response.ok) return response;
+    const data = await response.json().catch(() => ({}));
+    if (data.code === 'auth_unavailable' && tries <= 7 && !(job && job.stop)) {
+      await bakeWait(Math.min(10000, tries * 2000));
+      if (!(job && job.stop)) continue;
+    }
+    const e = new Error(data.error || `팀 영상 서버가 요청을 받지 않았습니다 (HTTP ${response.status}).`); e.status = response.status; e.code = data.code || ''; throw e;
+  }
 }
+async function bakeCall(path, init, ms) { return (await bakeOk(path, init, ms)).json().catch(() => ({})); }
 async function bakeBlob(asset) {
   const file = files.get(asset.src);
   if (file) return file;
@@ -26562,7 +26573,7 @@ async function bake() {
     status('', '팀 영상 서버를 확인하는 중…');
     const health = await call('/health', undefined, 20000);
     if (!Array.isArray(health.features) || !health.features.includes('edit-render')) throw new Error('팀 영상 서버가 아직 완성본 굽기를 지원하지 않습니다 (서버 배포 전). 관리자에게 알려 주세요.');
-    if (health.auth !== 'ok') throw new Error(health.auth === 'expired' ? '로그인한 지 12시간이 지났습니다. 다시 로그인한 뒤 눌러 주세요.' : '로그인 확인이 되지 않았습니다. 다시 로그인한 뒤 눌러 주세요.');
+    if (health.auth !== 'ok' && health.auth !== 'unavailable') throw new Error(health.auth === 'expired' ? '로그인한 지 12시간이 지났습니다. 다시 로그인한 뒤 눌러 주세요.' : '로그인 확인이 되지 않았습니다. 다시 로그인한 뒤 눌러 주세요.');
     const doc = JSON.parse(JSON.stringify(store.doc));
     const title = doc.title;
     Object.keys(doc.assets).forEach(id => { const a = doc.assets[id]; doc.assets[id] = { kind: a.kind, name: a.name, hasAudio: a.hasAudio }; });
@@ -26596,8 +26607,7 @@ async function bake() {
       await bakeWait(2000);
     }
     status('', '다 구웠습니다. 완성본을 받는 중…');
-    const response = await bakeFetch(`/edit/file?id=${job.id}`, { job }, 600000);
-    if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.error || `완성본을 받지 못했습니다 (HTTP ${response.status}).`); }
+    const response = await bakeOk(`/edit/file?id=${job.id}`, { job }, 600000);
     const blob = await response.blob();
     stopped();
     if (bakeUrl) URL.revokeObjectURL(bakeUrl);
