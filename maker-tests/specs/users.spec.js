@@ -780,7 +780,7 @@ test('윗줄: 도구 메뉴는 원래 단추를 눌러 주고, 판은 하나만 
   await expect(page.locator('#toolPicker .tp-btn')).toHaveCount(5);   // Happy Wan · Seedance 2.5 · MAGI-2 · Muse Video 2 · Kling 4.5
   await page.click('#hdMenu');
   await expect(page.locator('#toolPicker')).toBeHidden();
-  await expect(page.locator('#hdMenuPanel .hd-item')).toHaveText(['📘 공식 가이드', '📖 사용 가이드', '⚙ 연결 · 내 기본값']);
+  await expect(page.locator('#hdMenuPanel .hd-item')).toHaveText(['📘 공식 가이드', '📚 공식 문서 한국어로', '📖 사용 가이드', '⚙ 연결 · 내 기본값']);
   await expect(page.locator('#connectBtn')).toBeHidden();
   await page.click('#hdMenuPanel [data-hd=settings]');
   await expect(page.locator('#aiSettings')).toBeVisible();

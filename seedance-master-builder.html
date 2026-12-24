@@ -4246,6 +4246,8 @@ const toolFormatGroup = id => { const format = toolSpec(id || LEGACY_TOOL).forma
 function readSavedTool() { try { const saved = localStorage.getItem(VIDEO_TOOL_KEY); return toolKnown(saved) ? saved : DEFAULT_TOOL; } catch (error) { return DEFAULT_TOOL; } }
 let makerTool = readSavedTool();
 function getMakerTool() { return makerTool; }
+/* 공식 문서 한국어 페이지 — 지금 고른 모델의 자리로 연다 (guides-ko.html 의 모델 이름: happywan · kling · seedance · magi · muse) */
+function guideKoHref() { return 'guides-ko.html#' + (makerTool === 'happy_wan' ? 'happywan' : String(makerTool).split('_')[0]); }
 function toolMax(id) { return toolSpec(id || makerTool).max; }
 /* source: 'picker'(헤더에서 고름) · 'dialog'(만들기 창에서 다시 쓰기) · 'ctx'(맥락이 바뀜 — 노래 영상 곡 등).
    노래 영상 맥락에서 고른 도구는 그 곡의 것이라 전역 값으로 남기지 않는다 (persist:false 이거나 노래 영상 맥락이면 저장 안 함) */
@@ -27019,15 +27021,16 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
       ['out', '📄', '프롬프트', () => go('out')],
       ['new', '＋', '새 대화', item => { go('make'); press(item.dataset.target); }],              // 탭마다 그 탭의 「새 대화」·「새로 시작」
       ['refresh', '↻', '새로고침', item => { go('make'); press(item.dataset.target); }],     // 콘티·음악·만든 영상
+      ['docs', '📚', '공식 문서', null],                                                    // 한국어로 읽는 페이지
       ['guide', '📖', '사용 가이드', null],
       ['connect', '⚙️', '연결·내 기본값', () => { if (window.SeedanceSettings) window.SeedanceSettings.open(); }]
     ];
     const grid = document.createElement('div'); grid.className = 'mk-grid';
     const acts = {};
     ITEMS.forEach(([key, icon, label, act]) => {
-      const link = key === 'guide' && guide;
+      const link = key === 'docs' ? 'guides-ko.html' : key === 'guide' && guide ? guide.getAttribute('href') : '';
       const item = document.createElement(link ? 'a' : 'button');
-      if (link) { item.href = guide.getAttribute('href'); item.target = '_blank'; item.rel = 'noopener'; } else item.type = 'button';
+      if (link) { item.href = link; item.target = '_blank'; item.rel = 'noopener'; } else item.type = 'button';
       item.className = 'mk-item'; item.dataset.mk = key;
       item.innerHTML = '<span class="mk-i" aria-hidden="true">' + icon + '</span><span>' + label + '</span><small></small>';
       if (key === 'guide' && !guide) item.hidden = true;
@@ -27039,6 +27042,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
     const openMenu = on => {
       bg.hidden = sheet.hidden = !on;
       menuBtn.setAttribute('aria-expanded', String(on));
+      if (on && typeof guideKoHref === 'function') grid.querySelector('[data-mk="docs"]').href = guideKoHref();
       if (on) { sync(); const first = sheet.querySelector('.mk-item:not([hidden])'); if (first) first.focus(); }
     };
     menuBtn.addEventListener('click', () => openMenu(sheet.hidden));
@@ -27972,10 +27976,11 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
     menuBtn.id = 'hdMenu'; menu.id = 'hdMenuPanel'; menu.hidden = true;
     const guideLink = actions.querySelector(':scope > a.btn'), items = {};
     [['guide', '📘 공식 가이드', () => window.SeedanceToolGuide.open()],
+      ['docs', '📚 공식 문서 한국어로', null, 'guides-ko.html'],
       ['help', '📖 사용 가이드'],
-      ['settings', '⚙ 연결 · 내 기본값', () => window.SeedanceSettings && window.SeedanceSettings.open()]].forEach(([key, text, run]) => {
+      ['settings', '⚙ 연결 · 내 기본값', () => window.SeedanceSettings && window.SeedanceSettings.open()]].forEach(([key, text, run, href]) => {
       const b = run ? button('hd-item', text) : el('a', 'hd-item', text);
-      if (!run) { if (!guideLink) return; b.href = guideLink.getAttribute('href'); b.target = '_blank'; b.rel = 'noopener'; }
+      if (!run) { if (!href && !guideLink) return; b.href = href || guideLink.getAttribute('href'); b.target = '_blank'; b.rel = 'noopener'; }
       if (key === 'settings') b.classList.add('sep');
       b.dataset.hd = key; items[key] = b;
       b.addEventListener('click', () => { menuPop.set(false); menuBtn.focus(); if (run) run(); });
@@ -27984,6 +27989,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
     const menuPop = popup(menuBtn, menu, on => {
       menu.hidden = !on;
       items.guide.hidden = !window.SeedanceToolGuide;
+      if (on && typeof guideKoHref === 'function') items.docs.href = guideKoHref();
     });
     menuBox.append(menuBtn, menu); actions.appendChild(menuBox);
 

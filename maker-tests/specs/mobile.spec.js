@@ -144,13 +144,14 @@ for (const size of PHONES) {
     await page.click('#mkMenuBtn');
     await expect(page.locator('#mkSheet')).toBeVisible();
     await expect(page.locator('#mkMenuBtn')).toHaveAttribute('aria-expanded', 'true');
-    expect(await page.locator('#mkSheet .mk-item:visible').evaluateAll(list => list.map(el => el.dataset.mk))).toEqual(['left', 'out', 'new', 'guide', 'me', 'connect']);
+    expect(await page.locator('#mkSheet .mk-item:visible').evaluateAll(list => list.map(el => el.dataset.mk))).toEqual(['left', 'out', 'new', 'docs', 'guide', 'me', 'connect']);
     const sheet = await page.locator('#mkSheet').boundingBox();
     expect(sheet.x).toBeGreaterThanOrEqual(0);
     expect(sheet.x + sheet.width).toBeLessThanOrEqual(size.width);
     expect(sheet.y).toBeGreaterThanOrEqual(0);
     expect(Math.round(sheet.y + sheet.height)).toBeLessThanOrEqual(size.height);
     await expect(page.locator('#mkSheet .mk-item[data-mk="guide"]')).toHaveAttribute('href', 'README.html');
+    await expect(page.locator('#mkSheet .mk-item[data-mk="docs"]')).toHaveAttribute('href', /^guides-ko\.html#(happywan|kling|seedance|magi|muse)$/);
     await page.keyboard.press('Escape');
     await expect(page.locator('#mkSheet')).toBeHidden();
     await page.click('#mkMenuBtn');
