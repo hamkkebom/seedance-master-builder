@@ -528,15 +528,15 @@ test('격리: Happy Wan 쓰기 조각이 고장 나면 Seedance 글 + 경고 띠
   await expect(page.locator('#formatChip')).toContainText('Seedance 형식');
 });
 
-test('Happy Wan: 한국어 보기에서 개요·전체 설정·샷 설계가 보이고, 채우지 않은 자리 경고도 그 글에서 뜬다', async ({ page }) => {
+test('Happy Wan: 개요·전체 설정·샷 설계가 있고, 채우지 않은 자리 경고도 그 글에서 뜬다', async ({ page }) => {
   await openMaker(page);
   await page.evaluate(() => { applySelection({ axes: { task: ['t2v'], duration: ['10s'] } }); setMakerTool('happy_wan', { source: 'picker' }); renderPrompt(); });
   expect(await page.evaluate(() => lastPromptCn)).toContain('<主体>');
   await expect(page.locator('#placeholderWarn')).toBeEmpty();   // 이야기를 하나도 안 썼으면 아직 프롬프트가 아니다 — 빈 양식도 경고도 내지 않는다
-  const ko = await page.evaluate(() => { document.getElementById('ci_scene').value = '白天的客厅'; renderPrompt(); return translateToKorean(lastPromptCn); });
+  const text = await page.evaluate(() => { document.getElementById('ci_scene').value = '白天的客厅'; renderPrompt(); return lastPromptCn; });
   await expect(page.locator('#placeholderWarn')).toContainText('주체');   // 손으로 쓰는 중이면 남은 자리를 알려 준다
-  expect(ko).toContain('장소: 白天的客厅');
-  for (const head of ['개요: ', '\n전체 설정\n', '\n샷 설계\n']) expect(ko).toContain(head);
+  expect(text).toContain('白天的客厅');
+  for (const head of ['概要：', '\n整体设定\n', '\n分镜设计\n']) expect(text).toContain(head);
 });
 
 test('Happy Wan 뜻풀이: AI 로 대사를 한 번에 옮겨 （意为：…）를 붙이고, AI 가 실패하면 뜻풀이 없이 쓰고 빠졌다고 알린다', async ({ page }) => {

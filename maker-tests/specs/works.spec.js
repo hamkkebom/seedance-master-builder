@@ -121,7 +121,7 @@ test('다른 컴퓨터에서 이어 하고, 두 곳에서 따로 고치면 둘 �
   await expect(b.locator('#aiChatLog')).toContainText('등대 이야기');
   expect(await b.evaluate(() => __chatTest.all().find(m => m.role === 'user').images)).toEqual([PIC]);
   await talk(b, '밤으로 바꿔 줘');
-  await idle(b);
+  await expect.poll(() => server.mine('2')[0].rev).toBe(2);
   expect(server.mine('2')).toHaveLength(1);
   await talk(a, '아침으로 바꿔 줘');   // a 는 b 가 고친 것을 모른다
   await idle(a);
@@ -377,4 +377,36 @@ test('여는 동안 음악 탭에서 쓴 말도 사라지지 않는다', async (
     m.open({ talk: [{ role: 'user', text: '가' }] }, {}, 'music-aaaaaaaa1'); u.open({ chat: [{ role: 'user', text: '나' }] }, {}, 'upgrade-aaaaaaaa1'); return seen; });
   expect(both[0]).toEqual(['music', true]);   // 바꾸기 바로 전에 지금 것을 담는다
   expect(both).toContainEqual(['upgrade', true]);
+});
+
+test('지우는 답이 늦게 와도 그사이 시작한 새 작업은 비우지 않는다', async ({ page }) => {
+  const server = makeServer();
+  await device(page, server);
+  page.on('dialog', d => d.accept());
+  await talk(page, '지울 이야기');
+  await idle(page);
+  const wait = slow(server, 'remove');
+  await item(page, '지울 이야기').locator('.wk-del').click();
+  await wait.asked;
+  await page.click('#wkNew');
+  await talk(page, '새로 시작한 이야기');
+  wait.release();
+  await expect(item(page, '지울 이야기')).toHaveCount(0);
+  await expect(page.locator('#aiChatLog')).toContainText('새로 시작한 이야기');
+  await expect.poll(() => server.mine('2').map(w => w.title)).toEqual(['새로 시작한 이야기']);
+});
+
+test('사진이 아직 서버에 없으면 물어보고, 취소하면 열지 않는다', async ({ browser }) => {
+  const server = makeServer(), a = await device(browser, server), b = await device(browser, server), asked = [];
+  await talk(a, '큰 사진 이야기', { images: [PIC] });
+  await idle(a);
+  server.photos.clear();   // 아직 올리는 중
+  b.on('dialog', d => { asked.push(d.message()); d.dismiss(); });
+  await b.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  await item(b, '큰 사진 이야기').locator('.wk-open').click();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toContain('사진 1장이 아직 서버에 없어요');
+  await expect(b.locator('#aiChatLog')).not.toContainText('큰 사진 이야기');
+  await idle(b);
+  expect(server.mine('2')[0].body).toContain('wk-photo:');
 });

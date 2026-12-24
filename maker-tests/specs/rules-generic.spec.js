@@ -5,7 +5,7 @@ import { MAKER_FILE } from './helpers.js';
 /* 메이커는 범용 프로그램이다 — 탭마다 AI에게 주는 규칙의 예시에 한 사용자 작업의 이름·물건이 들어가면
    AI가 다른 기획에도 그 말을 끌어온다 (2026-12-15: 마담K·타로·할머니·연필선 예시가 규칙에 남아 있었다).
    새 규칙을 쓸 때 예시는 여러 분야로 섞어 쓴다 — 이 시험은 지난 작업에서 나온 이름이 다시 들어오는 것만 막는다 */
-const BLOCKS = ['const AI_SYSTEM_CONTRACT', 'const KO_TRANSLATE_SYSTEM', 'const CHAT_SYSTEM_RULES', 'function chatSystemPrompt',
+const BLOCKS = ['const AI_SYSTEM_CONTRACT', 'const READ_SYSTEM', 'const CHAT_SYSTEM_RULES', 'function chatSystemPrompt',
   'const MV_CRITIC_SYSTEM', 'function upChatSystem', 'const DUB_RULES', 'const WRITER_RULES', 'const AUDIT_RULES', 'const RULES = [',
   'const MU_CRITIC_SYSTEM', 'const MU_RULES', 'const MU_SLOTS',
   /* 구성 AI 계약 — 축 선택 에이전트에게 주는 규칙 묶음 (2026-12-15: 纸牌·女咨询师·茶杯·猫咪呼噜 예시가 남아 있었다) */

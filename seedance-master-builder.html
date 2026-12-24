@@ -2551,6 +2551,7 @@
     <!-- 영상 도구 고르기 — 독립 스크립트(도구 고르기)가 채운다. 그 스크립트가 고장 나도 메이커는 저장된 도구로 동작 -->
     <div class="tool-picker" id="toolPicker" role="radiogroup" aria-label="영상 도구"></div>
     <a class="btn ghost" href="README.html" target="_blank">📖 사용 가이드</a>
+    <button class="btn ghost" id="connectBtn" type="button">⚙ 연결</button><!-- 「윗줄 정리」 · 휴대폰 메뉴가 고장 났을 때의 길 — 평소에는 CSS 가 감춘다 -->
   </div>
 </header>
 
@@ -13372,7 +13373,7 @@ function mvSyncCtx() {
   if (target === chatCtx) return true;
   if (AITabs.isBusy()) { mvScheduleSync(); return false; }
   saveChatSession();
-  workClosing('chat');
+  workClosing('chat', true);   // 다른 작업을 여는 사이 노래 영상에서 쓴 말도 담는다
   makerShelf[chatCtx] = captureChatMaker();
   clearChatMemory();
   chatCtx = target;
@@ -26950,6 +26951,7 @@ if (wanted) openUrl(wanted).then(opened => { if (opened !== false) AITabs.select
       if (to) to.focus();
     }
     $('aiSettingsClose').addEventListener('click', close);
+    if ($('connectBtn')) $('connectBtn').addEventListener('click', () => open());
     box.addEventListener('click', e => { if (e.target === box) close(); });
     /* 다시 로그인 · 로그아웃 · 사용자 관리는 다른 창을 연다 — 이 창을 먼저 닫는다 */
     box.addEventListener('click', e => { if (e.target.closest('.ac-actions button')) { back = null; close(); } }, true);
@@ -29757,7 +29759,7 @@ const GUIDE = {
 };
 /* 역할 묶음 — 보이는 차례대로 */
 const ROLES = [['place', '장소'], ['people', '인물'], ['action', '일어나는 일'], ['line', '대사'], ['camera', '카메라'], ['look', '화면 느낌'], ['sound', '소리'], ['refs', '참조'], ['text', '화면 글자'], ['avoid', '빼는 것'], ['etc', '그 밖']];
-const SYSTEM = [
+const READ_SYSTEM = [
   'You explain a finished video-generation prompt to a Korean beginner who wants to learn how such prompts are written. You never rewrite the prompt.',
   'You get PIECES (the prompt cut into numbered pieces), USER WORDS (what the user said, numbered), and GUIDE (rules from the model\'s official documents, each with an id).',
   'Return JSON only: {"summary":"","items":[{"n":1,"role":"","short":"","ko":"","why":"","rule":"","said":[]}]} with exactly one item for every piece number, in order.',
@@ -29823,7 +29825,7 @@ async function ask(now) {
   running.set(now.id, stop); failed.delete(now.id); draw();
   try {
     const user = [`MODEL: ${toolSpec(now.tool).name}`, '', 'GUIDE', ...(rules.length ? rules.map(r => `${r[0]}: ${r[1]}`) : ['(none)']), '', 'USER WORDS', ...(said.length ? said.map((s, i) => `${i + 1}. ${s}`) : ['(none)']), '', 'PIECES', ...pieces.map((p, i) => `[${i + 1}] ${p}`)].join('\n');
-    const answer = await callDeepSeek(cred.apiKey, cred.model, [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }], { step: 'maker.read', effort: 'low', signal: stop.signal });
+    const answer = await callDeepSeek(cred.apiKey, cred.model, [{ role: 'system', content: READ_SYSTEM }, { role: 'user', content: user }], { step: 'maker.read', effort: 'low', signal: stop.signal });
     const data = parseAIJson(String(answer || '').trim()).value, got = new Map();
     (data && Array.isArray(data.items) ? data.items : []).forEach(x => { if (x && String(x.ko || '').trim()) got.set(Number(x.n), x); });
     if (!got.size) throw new Error('AI의 답을 읽지 못했어요.');
@@ -30271,14 +30273,16 @@ async function open(key) {
     if (!here(who)) return;
     if (AITabs.isBusy() || (tab.busy && tab.busy())) throw new Error('그사이 AI가 일을 시작했어요 — 끝난 뒤에 다시 눌러 주세요');
     if (nowKey() === key) { const shot = shotOf(OF_KIND(kind)); if (shot && !shot.wait && raw.get(key) !== shot.sig) throw new Error('그사이 더 쓴 글이 있어요 — 한 번 더 눌러 주세요'); }   // 같은 작업의 새 판을 여는 사이 더 썼다
+    /* 서버에 없다(404) — 다른 기기가 아직 올리는 중일 수 있다. 사진 없이 이어 쓰면 그 뒤로는 사진이 빠지므로 물어본다 */
+    if (wanted.size > pics.size && !window.confirm(`이 작업의 사진 ${wanted.size - pics.size}장이 아직 서버에 없어요. 다른 기기에서 올리는 중일 수 있어요.\n사진 없이 열까요? (취소하고 나중에 다시 열어도 돼요)`)) return;
     const data = eachPhoto(saved.data, hash => pics.get(hash) || '');
     tab.open(data, saved.view || {}, key);
     if (files && tab.takeFiles) tab.takeFiles(files.lists);
     /* 연 모습이 곧 저장된 모습이다 — 열기만 해서는 새로 담지 않는다. 사진을 못 받았으면 그 모습을 서버에 덮지 않게 여기서도 담지 않는다 (기다리기 전에 — 그사이 쓴 말을 「이미 담았다」로 알지 않게) */
     const shot = shotOf(OF_KIND(kind));
     if (shot && !shot.wait) raw.set(key, shot.sig);
-    const lost = wanted.size - pics.size, refs = !files && Array.isArray(data.refs) ? data.refs.flat().length : 0;
-    if (lost || refs) say(`${[lost ? `사진 ${lost}장` : '', refs ? `참고 영상 · 소리 ${refs}개` : ''].filter(Boolean).join(', ')}는 이 컴퓨터에 없어요 — 필요하면 다시 붙여 주세요`, true);
+    const refs = !files && Array.isArray(data.refs) ? data.refs.flat().length : 0;
+    if (refs) say(`참고 영상 · 소리 ${refs}개는 이 컴퓨터에 없어요 — 필요하면 다시 붙여 주세요`, true);
     seen.set(key, rev);
     if (fromServer) {
       const meta = { key, tab: kind, title: srv.title, at: srv.at, rev, sig: `${cleanTitle(srv.title)}\n${sigOf(JSON.stringify(saved.data))}`, photos: Array.from(wanted), dirty: false };
@@ -30322,7 +30326,8 @@ async function remove(key) {
   if (!here(who)) return;
   await chain;
   items.delete(key); remote.delete(key); raw.delete(key); seen.delete(key);
-  if (current) { opening = key; try { tab.fresh(); } finally { opening = ''; } }   // 비우면서 다시 담지 않게
+  /* 지우는 사이 새 작업을 시작했거나 다른 작업을 열었으면 그것은 비우지 않는다 */
+  if (tab && (() => { try { return tab.key() === key; } catch (e) { return false; } })()) { const was = opening; opening = key; try { tab.fresh(); } finally { opening = was; } }   // 비우면서 다시 담지 않게
   await Promise.all(['meta', 'body', 'files'].map(name => drop(name, at(who, key)).catch(() => {})));
   draw();
 }
