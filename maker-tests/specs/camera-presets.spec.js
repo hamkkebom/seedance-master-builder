@@ -8,7 +8,7 @@ import { blockNetwork, passGate, openMaker, MAKER_FILE, SKILL_FILE, chooseShots,
  * 🎥 카메라 프리셋 137개 (2026-12-22 사장님 결정 — github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5, MIT)
  *   「💬 글로 시작」의 마무리를 누르면 글을 쓰기 전에 AI 가 장면마다 후보를 추천하고, 사람이 고른 뒤에 그 구도를 알고 글을 쓴다
  *   글의 [[CAMERA n]] 자리는 보이기 · 복사 · 보내기 때 진짜 영상 번호의 한 줄이 된다. pill.mp4 는 참고 영상 맨 뒤에 (앞 편 이음 → 사용자 영상 → 구도)
- *   한도를 넘거나 받지 못하는 예전 서버 · 도우미면 말없이 빼지 않고 까닭을 보인다
+ *   한도를 넘으면 덜 중요한 장면의 구도부터 저절로 빼고 알린다 (2026-12-24 — 만들기를 막지 않는다). 받지 못하는 예전 서버 · 도우미면 까닭을 보이고 막는다
  * DeepSeek · 도우미는 가짜 응답으로만 (진짜 AI · 유료 서비스를 부르지 않는다)
  */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -30,13 +30,13 @@ const MAGI = '【整体内容】12秒，9:16，写实。首尔夜晚的公交站
 
 /* 가짜 DeepSeek — 대화 · 스킬 초안 · 다듬기 · 다른 도구 쓰기 · 카메라 고르기를 system 글로 나눈다 */
 async function fake(page, { drafts = [], refines = [], writes = [], camera = [], checks = [] } = {}) {
-  const seen = { camera: [], writes: [], drafts: [], refineBodies: [], refines: 0, checks: [] };
+  const seen = { chat: [], camera: [], writes: [], drafts: [], refineBodies: [], refines: 0, checks: [] };
   const handler = async route => {
     const body = JSON.parse(route.request().postData() || '{}');
     const sys = String(((body.messages || []).find(m => m.role === 'system') || {}).content || '');
     const send = content => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: typeof content === 'string' ? content : JSON.stringify(content) } }] }) }).catch(() => {});
     const nth = (list, i) => list[Math.min(i, list.length) - 1];
-    if (sys.startsWith('너는 영상 프롬프트 메이커의 영상 기획 파트너다')) return send({ reply: '좋아요. 정류장 이야기로 갈게요.', suggestions: ['좋아'] });
+    if (sys.startsWith('너는 영상 프롬프트 메이커의 영상 기획 파트너다')) { seen.chat.push(body); return send({ reply: '좋아요. 정류장 이야기로 갈게요.', suggestions: ['좋아'] }); }
     if (sys.startsWith('You help plan a short film')) {
       seen.camera.push(body);
       const answer = nth(camera, seen.camera.length);
@@ -384,30 +384,148 @@ test('두 편을 이어 만들기: 뒤 편은 앞 편 이음(1번) → 사용자
   expect(out.zh).toBe(`【参考素材】视频1是第1段成片的最后15秒。\n${SCENE_ZH(3)}她挥手，动作参考视频2。`);
 });
 
-test('한도를 넘으면 말없이 빼지 않는다 — 어느 구도가 왜인지 알리고 막는다 · 빼면 만들 수 있다', async ({ page }) => {
+test('한도를 넘으면 저절로 빼고 알린다 — 만들기를 막지 않고, 붙인 것만 글과 요청에 간다 · 바꾸기에는 남은 자리만', async ({ page }) => {
   let sent;
   const long = INDEX.presets.filter(p => p.seconds === 10).slice(0, 2).map(p => p.id);   // 사용자 영상 15초 + 10초는 되고, 10초 하나 더면 35초
   expect(long).toHaveLength(2);
   await openWeb(page, async () => { await fake(page, { writes: [part(1, 12, '9:16', `${T1} ${BODY1} ${T2} The bus leaves.`)], camera: [ASK(['정류장', cam(long[0], '가')], ['버스가 떠난다', cam(long[1], '나')])] }); sent = await fakeHelper(page); });
   await pair(page);
   expect(await addVideo(page, 15)).toEqual([]);
-  await page.evaluate(() => { const rv = window.SeedanceRefVideos; rv.need = () => 1; rv.used = () => rv.list(); rv.payload = async text => ({ text, videos: ['data:video/mp4;base64,AAAA'] }); });   // 글이 사용자 영상 15초를 부른다
+  await page.evaluate(() => { const rv = window.SeedanceRefVideos; rv.need = () => 1; rv.used = () => rv.list(); rv.tags = () => [1]; rv.payload = async text => ({ text, videos: ['data:video/mp4;base64,AAAA'] }); });   // 글이 사용자 영상 15초를 부른다
   await finalize(page, 'muse_video_2_0');
   await expect(box(page).locator('.cam-over')).toContainText('올린 참고 영상 · 앞 편 이음을 빼면 4개 · 15초');
   await press(page, '.cam-write');
-  const over = box(page).locator('.cam-row', { has: page.locator('.cam-note.bad') });
-  await expect(over).toHaveCount(1);
-  await expect(over).toContainText('참고 영상이 모두 35초예요 — Muse Video 2는 합쳐서 30초까지예요');
+  await expect(box(page).locator('.cam-note.bad')).toHaveCount(0);
+  const left = box(page).locator('.cam-row', { has: page.locator('.cam-left') });
+  await expect(left).toHaveCount(1);
+  await expect(left).toContainText('참고 영상이 모두 35초예요 — Muse Video 2는 합쳐서 30초까지예요');
+  const shown = await page.evaluate(() => lastPromptCn);
+  expect(shown).toBe(`${SCENE(2)} ${BODY1} The bus leaves.`);
+  await left.locator('.cam-change').click();
+  await expect(page.locator('#camPickerNote')).toContainText('이 편에는 5초까지의 클립을 붙일 수 있어요');
+  await page.click('#camPickerClose');
   await page.click('#hfMakeBtn');
-  await expect(page.locator('#hfWarn')).toContainText('(버스가 떠난다)');
-  await expect(page.locator('#hfWarn')).toContainText('Muse Video 2는 합쳐서 30초까지예요');
-  await expect(page.locator('#hfGo')).toBeDisabled();
-  await page.locator('#hfPartsList .cam-row', { has: page.locator('.cam-note.bad') }).locator('.cam-drop').click();
+  const row = page.locator('#hfPartsList .cam-row', { has: page.locator('.cam-left') });
+  await expect(row).toContainText('버스가 떠난다');
+  await expect(row).toContainText('이 구도는 빼고 만들어요');
   await expect(page.locator('#hfGo')).toBeEnabled();
   await page.click('#hfGo');
   await expect.poll(() => sent.generate.length).toBe(1);
-  expect(sent.generate[0].prompt).toBe(`${SCENE(2)} ${BODY1} The bus leaves.`);
+  expect(sent.generate[0].prompt).toBe(shown);
   expect(sent.generate[0].refVideos).toHaveLength(2);
+});
+
+test('47초를 고른 45초 편(2026-12-24 팀원 화면): 덜 중요한 장면의 구도만 빼고 만든다 · 사람이 바꾼 구도는 남긴다 · 번호는 글의 차례', async ({ page }) => {
+  let sent;
+  const sec = n => INDEX.presets.filter(p => p.seconds === n && !/^(SC|STORY)/.test(p.id)).map(p => p.id);
+  const ids = [...sec(6).slice(0, 6), INDEX.presets.find(p => p.seconds === 10).id];   // 6 × 6 + 10 = 46초
+  const text = ids.map((id, i) => `[[CAMERA ${i + 1}]] Beat ${i + 1}.`).join(' ');
+  const ranks = [2, 3, 7, 4, 5, 6, 1];
+  /* AI 가 두 편으로 나눠 셌지만 글은 한 편으로 나왔다 — 추천할 때의 셈을 빠져나간다 */
+  const scenes = ids.map((id, i) => ({ scene: `장면 ${i + 1}`, part: i < 4 ? 1 : 2, rank: ranks[i], cameras: [cam(id, '가')] }));
+  await openWeb(page, async () => { await fake(page, { ...one(`${text}\n${BODY1}`), camera: [{ scenes }] }); sent = await fakeHelper(page); });
+  await pair(page);
+  await finalize(page);
+  await press(page, '.cam-write');
+  const left = box(page).locator('.cam-row', { has: page.locator('.cam-left') });
+  await expect(left).toHaveCount(1);
+  await expect(left).toContainText('장면 3');                                  // 순위가 가장 낮은 장면 (맨 뒤 장면이 아니다)
+  const want = drop => { let n = 0; return `${ids.map((id, i) => (i + 1 === drop ? `Beat ${i + 1}.` : `${SCENE(n += 1)} Beat ${i + 1}.`)).join(' ')}\n${BODY1}`; };
+  expect(await page.evaluate(() => lastPromptCn)).toBe(want(3));
+  /* 저절로 뺀 줄에는 「빼기」가 없다 — 보내는 것은 같은데 다른 편으로 보여 또 사게 된다 */
+  await expect(left.locator('.cam-drop')).toHaveCount(0);
+  await expect(box(page).locator('.cam-drop')).toHaveCount(6);
+  /* 사람이 바꾼 구도가 먼저 자리를 받는다 → 그 다음으로 덜 중요한 장면 6 이 빠진다 */
+  const other = sec(6)[6];
+  await page.evaluate(id => { const C = window.SeedanceCameraPresets; C.__test.set(window.SeedanceVideoPlan().parts[0], 3, id); }, other);
+  await expect(left).toHaveCount(1);
+  await expect(left).toContainText('장면 6');
+  await page.click('#hfMakeBtn');
+  await expect(page.locator('#hfGo')).toBeEnabled();
+  await page.click('#hfGo');
+  await expect.poll(() => sent.generate.length, { timeout: 30000 }).toBe(1);   // 클립 6개를 실어 보낸다
+  expect(sent.generate[0].prompt).toBe(want(6));
+  const clips = ids.map((id, i) => (i === 2 ? other : id)).filter((id, i) => i !== 5);
+  expect(sent.generate[0].refVideos).toHaveLength(6);
+  sent.generate[0].refVideos.forEach((v, i) => expect(bytes(v).equals(PILL(clips[i]))).toBe(true));
+  /* 그 구도로 글을 다시 써도 사람이 고른 것이 남는다 */
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { document.getElementById('hfConfirm').hidden = true; AITabs.select('chat'); });
+  await press(page, '.cam-rewrite');
+  await expect(left).toHaveCount(1);
+  await expect(left).toContainText('장면 6');
+});
+
+/* 2026-12-24 팀원 화면: 「알아서 만들어줘」라고 써도 추천이 접히고 처음으로 돌아가, 고르기 → 접힘이 되풀이됐다 */
+test('「알아서 해줘」: 떠 있는 추천이면 골라진 구도로 바로 쓰고, 없으면 추천받아 바로 쓴다 · 못 받으면 구도 없이 쓰고 알린다', async ({ page }) => {
+  let seen;
+  await openWeb(page, async () => { seen = await fake(page, { ...one(TAGGED), camera: [ORBIT, ORBIT, { status: 400 }] }); });
+  const say = async text => { await page.fill('#aiChatInput', text); await page.click('#aiChatSendBtn'); await page.waitForTimeout(200); await expect.poll(() => page.evaluate(() => AITabs.isBusy()), { timeout: 45000 }).toBe(false); await page.waitForTimeout(200); await idle(page); };
+  await finalize(page);
+  await box(page).locator('.cam-cand[data-id="CAM03-PushIn"] input').check();   // 사람이 바꿔 둔 것도 그대로 쓴다
+  await say('제발 알아서 만들어줘');
+  expect(seen.camera).toHaveLength(1);
+  await expect(box(page).locator('.cam-row')).toContainText(ko('CAM03-PushIn'));
+  await say('그냥 빼고 알아서 해달라고요ㅠㅠㅠ');
+  expect(seen.camera).toHaveLength(2);
+  await expect(box(page).locator('.cam-row')).toContainText(ko('CAM06-Orbit'));
+  await say('알아서 수정해서 만들어달라고...');
+  await expect(page.locator('#aiChatLog')).toContainText('카메라 구도를 추천받지 못해 구도 없이 써요');
+  expect(seen.drafts.length).toBeGreaterThanOrEqual(3);
+  await expect(box(page).locator('.cam-scene')).toHaveCount(0);
+  /* 한 가지만 맡기거나 다른 부탁이 섞인 말은 그대로 대화로 간다 */
+  for (const text of ['음악은 알아서 해줘', '노래는 빼고 알아서 해줘', '어울리게 만들고 효과음도 넣어줘', '그냥 빼고', '바로 앞 장면을 만들어줘', '그럼 네가 추천한 대로 해줘', '알아서 고쳐줘', '응 그냥 써줘', '그냥 빼고 해줘']) {
+    const [cams, chats] = [seen.camera.length, seen.chat.length];
+    await say(text);
+    expect([seen.camera.length, seen.chat.length], text).toEqual([cams, chats + 1]);
+  }
+  /* 이미 쓴 글이 있다는 것을 대화 AI 도 안다 */
+  expect(JSON.stringify(seen.chat.at(-1).messages.at(-1).content)).toContain('프롬프트를 이미 써 두었다 (1편 12초)');
+});
+
+test('추천이 떠 있을 때 「추천한 대로 해줘」는 그대로 쓰고, 다 쓴 뒤 「알아서 만들어줘」는 만들기 창을 연다 — 다시 쓰지도, 저절로 만들지도 않는다', async ({ page }) => {
+  let seen, sent;
+  await openWeb(page, async () => { seen = await fake(page, { ...one(TAGGED), camera: [ORBIT] }); sent = await fakeHelper(page); });
+  await pair(page);
+  await finalize(page);
+  const chats = seen.chat.length;
+  await page.fill('#aiChatInput', '그럼 네가 추천한 대로 해줘');
+  await page.click('#aiChatSendBtn');
+  await idle(page);
+  await expect(box(page).locator('.cam-row')).toContainText(ko('CAM06-Orbit'));
+  const drafts = seen.drafts.length;
+  await page.evaluate(() => AITabs.select('chat'));
+  await page.fill('#aiChatInput', '제발 알아서 만들어줘');
+  await page.click('#aiChatSendBtn');
+  await expect(page.locator('#hfGo')).toBeEnabled();
+  expect([seen.chat.length, seen.camera.length, seen.drafts.length, sent.generate.length]).toEqual([chats, 1, drafts, 0]);
+  /* 「마무리」를 다시 눌러 새 추천이 떠 있으면 옛 글로 만들지 않고 새로 쓴다 */
+  await page.evaluate(() => { document.getElementById('hfConfirm').hidden = true; AITabs.select('chat'); });
+  await page.click('#aiChatFinalizeBtn');
+  await idle(page);
+  await expect(box(page).locator('.cam-write')).toBeVisible();
+  await page.fill('#aiChatInput', '제발 알아서 만들어줘');
+  await page.click('#aiChatSendBtn');
+  await idle(page);
+  expect(seen.drafts.length).toBeGreaterThan(drafts);
+  await expect(page.locator('#hfConfirm')).toBeHidden();
+});
+
+test('구도 고르는 칸이 길어도 그 안에서 스크롤되고 「이대로 프롬프트 쓰기」는 늘 보인다', async ({ page }) => {
+  const ids = INDEX.presets.filter(p => p.seconds === 6).slice(0, 7).map(p => p.id);
+  await openWeb(page, async () => { await fake(page, { ...one(TAGGED), camera: [ASK(...ids.map((id, i) => [`장면 ${i + 1}`, cam(id, '가')]))] }); });
+  await page.setViewportSize({ width: 1366, height: 720 });
+  await finalize(page);
+  await expect(box(page).locator('.cam-write')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#aiChatInput')).toBeInViewport({ ratio: 1 });
+  await expect(box(page).locator('.cam-scene').last()).not.toBeInViewport();
+  await box(page).hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(box(page).locator('.cam-add input')).toBeInViewport({ ratio: 1 });
+  await box(page).locator('.cam-scene').last().locator('.cam-cand[data-id="none"] input').check();
+  await expect(box(page).locator('.cam-write')).toBeInViewport({ ratio: 1 });
+  expect(await box(page).evaluate(n => n.scrollTop)).toBeGreaterThan(0);          // 고르던 자리를 잃지 않는다
+  await page.screenshot({ path: process.env.CAM_SHOT || test.info().outputPath('pick.png') });
 });
 
 test('옛 도우미(12판): Seedance 2.5 로는 구도를 보낼 수 없다고 알린다 — 빼면 만들 수 있고 글에 표시가 남지 않는다', async ({ page }) => {
