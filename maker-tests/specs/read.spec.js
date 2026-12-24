@@ -166,6 +166,8 @@ test('어느 언어의 글이든 새 순간(시간 · 샷)에서 줄을 나누�
     ['0-4s: foam slides in\n4-9s: a kite hums\n9-15s: the camera rises', ['0-4s', '4-9s', '9-15s']],
     ['**Shot 1:** Buds push up. **Shot 2:** The gills open.', ['**Shot 1:**', '**Shot 2:**']],
     ['[Shots]\nShot 1\nBuds push the moss apart.\nShot 2\nThe gills unfurl.', ['[Shots]\nShot 1', 'Buds push', 'Shot 2\nThe gills']],
+    ['[0-4s] Foam slides in (slow)\n[4-9s] A kite hums', ['[0-4s]', '[4-9s]']],
+    ['- 0-4s: foam\n- 4-9s: kite', ['- 0-4s', '- 4-9s']],
     ['She waits 3-4 seconds by the door. Then she leaves.', ['She waits']]
   ]) {
     await finish(page, 'happy_wan', text, `b${text.length}`);
@@ -178,10 +180,10 @@ test('어느 언어의 글이든 새 순간(시간 · 샷)에서 줄을 나누�
 });
 
 test('「내가 한 말」은 닫는 따옴표까지, AI가 풀어 적은 첨부 설명은 하신 말이 아니다', async ({ page }) => {
-  const quotes = ['아이 대사 이거 쓰세요', '느린 신스 패드', '밤이면 좋겠어', '5초'];
+  const quotes = ['아이 대사 이거 쓰세요', '느린 신스 패드', '밤이면 좋겠어', '5초', '5배'];
   await start(page, body => all(body, n => ({ said: [quotes[n - 1]] })));
-  await page.evaluate(() => { const tab = window.SeedanceWorkTabs.chat; tab.said = () => ['[첨부 음악 「a.mp3」 — AI가 적은 내용]\n느린 신스 패드\n[첨부 끝]\n아이 대사: 「이거 쓰세요.」 밤이면   좋겠어! 15초로']; });
-  await finish(page, 'happy_wan', 'First thing.\nSecond thing.\nThird thing.\nFourth thing.');
+  await page.evaluate(() => { const tab = window.SeedanceWorkTabs.chat; tab.said = () => ['[첨부 음악 「a.mp3」 — AI가 적은 내용]\n느린 신스 패드\n[첨부 끝]\n아이 대사: 「이거 쓰세요.」 밤이면   좋겠어! 15초로 1.5배 빠르게']; });
+  await finish(page, 'happy_wan', 'First thing.\nSecond thing.\nThird thing.\nFourth thing.\nFifth thing.');
   await page.click('#outTabRead');
   await expect(page.locator('.rd-said')).toHaveText(['내가 한 말「아이 대사: 「이거 쓰세요.」」', '내가 한 말「밤이면 좋겠어!」']);
 });

@@ -29812,11 +29812,11 @@ const READ_SYSTEM = [
 /* 한글 · 한자 · 가나는 한 글자에 담긴 뜻이 많다 — 영어 두 글자 남짓으로 친다 (어느 언어든 한 줄이 한눈에 들어오게) */
 const wide = text => text.length + (text.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]/g) || []).length * 1.2;
 /* 새 순간의 시작 — 「0–4秒」 · 「4-9s」 · 「00:04–00:09」 · 「Shot 2」 · 「镜头二」 꼴이면 거기서 줄을 나눈다 */
-const MOMENT = /(?:^|[\s。！？；.!?;）)\]】])(?:[*_#]{1,4}\s*)?(?:[\[(（【]?\d{1,3}(?:[:：]\d{2})?(?:\.\d+)?\s*(?:s|sec|seconds?|秒|초)?\s*[-–—~～至到]\s*\d{1,3}(?:[:：]\d{2})?(?:\.\d+)?\s*(?:s\b|sec|秒|초|[\])）】:：])|(?:Shot|Scene|Cut)\s+\d+\b|(?:镜头|分镜|컷|샷)\s*[\d一二三四五六七八九十]+)/gi;
+const MOMENT = /(?:^|[\s。！？；.!?;）)\]】])(?:[*_#]{1,4}\s*|[-•·]\s+)?(?:[\[(（【]?\d{1,3}(?:[:：]\d{2})?(?:\.\d+)?\s*(?:s|sec|seconds?|秒|초)?\s*[-–—~～至到]\s*\d{1,3}(?:[:：]\d{2})?(?:\.\d+)?\s*(?:s\b|sec|秒|초|[\])）】:：])|(?:Shot|Scene|Cut)\s+\d+\b|(?:镜头|分镜|컷|샷)\s*[\d一二三四五六七八九十]+)/gi;
 const FIRST_MOMENT = new RegExp(MOMENT.source, 'i');
 const starts = text => { const head = text.slice(0, 60), m = head.match(FIRST_MOMENT); return !!m && !head.slice(0, m.index).trim(); };
 /* 제목뿐인 줄인가 — 「[Shots]」 「## 장면」 「소리:」 「Shot 1」 */
-const heading = text => /^(?:[\[【(（].*[\]】)）]|#.*|\*\*[^*]*\*\*|.*[:：])$/.test(text) || (starts(text) && !/[\p{L}\p{N}]/u.test(text.replace(FIRST_MOMENT, '')));
+const heading = text => /^(?:[\[【(（][^\[\]【】()（）]*[\]】)）]|#.*|\*\*[^*]*\*\*|.*[:：])$/.test(text) || (starts(text) && !/[\p{L}\p{N}]/u.test(text.replace(FIRST_MOMENT, '')));
 let lastSplit = { text: null, out: [] };   // 그릴 때마다 다시 나누지 않게
 function split(text) {
   if (lastSplit.text !== text) lastSplit = { text, out: cutUp(text) };
@@ -29885,10 +29885,10 @@ function quoteOf(said, quote) {
   const want = bare(String(quote || '')).letters;
   if (want.length < 2) return '';
   for (const words of said) {
-    const own = words.replace(/\[첨부 (?!글 파일)[\s\S]*?\[첨부 끝\]/g, '\n'), { letters, at } = bare(own), digit = n => /\d/.test(own[n] || '');
+    const own = words.replace(/\[첨부 (?!글 파일)[\s\S]*?\[첨부 끝\]/g, '\n'), { letters, at } = bare(own), digit = n => /\d/.test(own[n] || ''), more = (n, step) => digit(n) && (digit(n + step) || (/[.,:]/.test(own[n + step] || '') && digit(n + 2 * step)));
     let i = letters.indexOf(want);
-    /* 「15초」 안의 「5초」처럼 숫자 가운데를 자른 것은 하신 말이 아니다 */
-    while (i >= 0 && ((digit(at[i]) && digit(at[i] - 1)) || (digit(at[i + want.length - 1]) && digit(at[i + want.length - 1] + 1)))) i = letters.indexOf(want, i + 1);
+    /* 「15초」 안의 「5초」, 「1.5배」 안의 「5배」처럼 숫자 가운데를 자른 것은 하신 말이 아니다 */
+    while (i >= 0 && (more(at[i], -1) || more(at[i + want.length - 1], 1))) i = letters.indexOf(want, i + 1);
     if (i < 0) continue;
     const end = at[i + want.length - 1] + 1, part = own.slice(at[i], end) + own.slice(end).match(/^[.!?。！？…~]*/)[0], next = own[at[i] + part.length] || '';
     const open = { '」': '「', '』': '『', '”': '“', '’': '‘', ')': '(', '"': '"' }[next];   // 안에서 연 따옴표 · 괄호는 닫힌 데까지
