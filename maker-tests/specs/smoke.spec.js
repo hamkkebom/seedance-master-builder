@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { collectErrors, openMaker, chooseSeedance } from './helpers.js';
 /* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
 test.beforeEach(({ page }) => chooseSeedance(page));
@@ -58,4 +59,12 @@ test('업그레이드 탭 입력칸에서 Enter를 눌러도 페이지가 새로
   await page.locator('#upChatInput').press('Enter');
   expect(await page.evaluate(() => window.__alive)).toBe(true);
   await expect(page.locator('#aiStatus')).toContainText('메시지를 입력하세요');
+});
+
+test('메뉴의 「공식 문서 한국어로」는 고른 모델의 자리로 연다 — 그 자리가 페이지에 있다', async ({ page }) => {
+  await openMaker(page);
+  const guide = readFileSync(new URL('../../guides-ko.html', import.meta.url), 'utf8');
+  const hrefs = await page.evaluate(() => VIDEO_TOOLS.map(t => t.id).map(id => { setMakerTool(id, { source: 'picker' }); return guideKoHref(); }));
+  expect(hrefs.length).toBeGreaterThan(4);
+  for (const href of hrefs) expect(guide, href).toContain(`id="${href.split('#')[1]}"`);
 });
