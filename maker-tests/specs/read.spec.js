@@ -173,6 +173,15 @@ test('어느 언어의 글이든 새 순간(시간 · 샷)에서 줄을 나누�
   }
 });
 
+test('「내가 한 말」은 닫는 따옴표까지, AI가 풀어 적은 첨부 설명은 하신 말이 아니다', async ({ page }) => {
+  const quotes = ['아이 대사 이거 쓰세요', '느린 신스 패드', '밤이면 좋겠어'];
+  await start(page, body => all(body, n => ({ said: [quotes[n - 1]] })));
+  await page.evaluate(() => { const tab = window.SeedanceWorkTabs.chat; tab.said = () => ['[첨부 음악 「a.mp3」 — AI가 적은 내용]\n느린 신스 패드\n[첨부 끝]\n아이 대사: 「이거 쓰세요.」 밤이면   좋겠어!']; });
+  await finish(page, 'happy_wan', 'First thing.\nSecond thing.\nThird thing.');
+  await page.click('#outTabRead');
+  await expect(page.locator('.rd-said')).toHaveText(['내가 한 말「아이 대사: 「이거 쓰세요.」」', '내가 한 말「밤이면 좋겠어!」']);
+});
+
 test('묶음 하나가 실패해도 나머지는 보이고, 못 받은 줄만 다시 받는다', async ({ page }) => {
   let broken = true;
   const line = Array.from({ length: 12 }, (_, i) => `Row ${i + 1}: a quiet thing happens here.`).join('\n');

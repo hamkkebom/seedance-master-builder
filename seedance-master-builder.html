@@ -29867,7 +29867,11 @@ function quoteOf(said, quote) {
   if (want.length < 2) return '';
   for (const words of said) {
     const own = words.replace(/\[첨부 (?!글 파일)[\s\S]*?\[첨부 끝\]/g, '\n'), { letters, at } = bare(own), i = letters.indexOf(want);
-    if (i >= 0) { const end = at[i + want.length - 1] + 1; return (own.slice(at[i], end) + own.slice(end).match(/^[.!?。！？…~]*/)[0]).replace(/\s+/g, ' '); }
+    if (i < 0) continue;
+    const end = at[i + want.length - 1] + 1, part = own.slice(at[i], end) + own.slice(end).match(/^[.!?。！？…~]*/)[0], next = own[at[i] + part.length] || '';
+    const open = { '」': '「', '』': '『', '”': '“', '’': '‘', ')': '(', '"': '"' }[next];   // 안에서 연 따옴표 · 괄호는 닫힌 데까지
+    const count = mark => part.split(mark).length - 1;
+    return (open && (open === next ? count(open) % 2 : count(open) > count(next)) ? part + next : part).replace(/\s+/g, ' ');
   }
   return '';
 }
