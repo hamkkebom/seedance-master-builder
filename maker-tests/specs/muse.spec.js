@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openMaker, blockNetwork, passGate, collectErrors, MAKER_FILE, writeStoryBeforeMake } from './helpers.js';
+import { openMaker, blockNetwork, passGate, collectErrors, MAKER_FILE, writeStoryBeforeMake, peek } from './helpers.js';
 
 test.beforeEach(({ page }) => writeStoryBeforeMake(page));   // 빈 양식으로는 만들 수 없다
 
@@ -183,7 +183,7 @@ async function useMuseDrama(page) {
     const pr = BUILTIN_PRESETS.find(i => i.id === 'drama');
     applySelection({ axes: pr.basic });
   });
-  await page.click('#outGatePeek');
+  await peek(page);
 }
 
 test('만들기 창: 옛 도우미(11판)는 Muse 를 고르지 못한다 — 새 판을 설치하라고 알린다', async ({ page }) => {
@@ -273,7 +273,7 @@ test('참고 영상: Muse 로 쓰면 한 개 4초 이상 · 영어 @Video 줄 ·
   const errors = collectErrors(page);
   await openMaker(page);
   await page.evaluate(() => { setMakerTool('muse_video_2_0', { source: 'picker', persist: false }); const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
   await page.setInputFiles('#rvFormBox .rv-file', mp4File('short.mp4', 3));
   await expect(page.locator('#rvFormBox .rv-note')).toContainText('한 개 4~30초여야 해요 (Muse Video 2 한계)');
   await page.setInputFiles('#rvFormBox .rv-file', [mp4File('a.mp4', 8), mp4File('b.mp4', 8), mp4File('c.mp4', 8)]);

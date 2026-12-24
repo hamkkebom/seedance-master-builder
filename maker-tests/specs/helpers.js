@@ -37,10 +37,10 @@ export async function chooseChineseHappyWan(page) {
   await page.addInitScript(() => { window.SeedanceHwLang = 'zh'; });
 }
 
-/* 글 쓰는 방식을 「샷마다」로 골라 둔 사람으로 연다 — 2026-12-18 부터 Happy Wan 은 이야기 중심이 기본이다 (story.spec.js).
-   샷마다 쓴 글은 그대로 남아 있고 이야기 글의 바탕이 되므로, 예전부터 있던 시험은 모두 이 길로 돌린다. 페이지를 열기 전에 부른다 */
+/* 글을 「샷마다」 쓰게 하고 연다 — 2026-12-18 부터 이야기 중심이 기본이고, 화면의 고르는 단추는 2026-12-24 에 없앴다 (story.spec.js).
+   샷마다 쓴 글은 콘티 · 노래 영상과 이야기 글의 바탕으로 남아 있으므로, 예전부터 있던 시험은 모두 이 길로 돌린다. 페이지를 열기 전에 부른다 */
 export async function chooseShots(page) {
-  await page.addInitScript(() => { try { if (localStorage.getItem('seedance.storyMode') === null) localStorage.setItem('seedance.storyMode', 'shots'); } catch (error) { /* 저장소 없음 */ } });
+  await page.addInitScript(() => { window.SeedanceTestShots = true; });
 }
 
 /* 공식 Happy Wan 프롬프트 스킬 (「💬 글로 시작」 마무리가 같은 곳에서 읽는다). 메이커는 file:// 로 열려 fetch 가 막히므로 시험은 진짜 파일을 넘겨 준다 */
@@ -103,7 +103,7 @@ export async function openMaker(page, { story = false, skill = true } = {}) {
 /* 로그인 화면을 지나 「서버를 거치지 않는」 메이커로 만든다 (AI 를 직접 부르고, 영상은 이 컴퓨터의 도우미로).
    이렇게 들어가는 길(「내 키로 로그인」)은 2026-12-16 화면에서 없앴지만 그 아래 코드는 남아 있고, 대부분의 시험이 이 길의 가짜 응답을 쓴다.
    그래서 제품에 뒷문을 두지 않고, 시작 화면이 하던 일을 시험이 직접 한다: 보내는 곳 · 키 칸 · 로그인 알림.
-   키 칸은 제품에서 감춰져 있다 — 값을 바꾸는 시험을 위해 여기서 다시 보이고, 세부 조정의 「AI 연결」을 펼쳐 둔다 */
+   키 칸은 제품에서 감춰져 있다 — 값을 바꾸는 시험을 위해 여기서 다시 보인다 */
 export async function passGate(page, key = 'sk-test-gate-0000') {
   const gate = page.locator('#keyGate');
   if (!(await gate.count()) || !(await gate.isVisible())) return;
@@ -117,14 +117,26 @@ export async function passGate(page, key = 'sk-test-gate-0000') {
     window.dispatchEvent(new CustomEvent('seedance:login', { detail: { via: 'key', gemini: false } }));
   }, key);
   await expect(gate).toBeHidden();
-  /* 키 칸은 왼쪽 「⚙ 세부 조정」 안의 「AI 연결」에 있다 — 그 보기를 열고 펼쳐 둔다 */
+  await showFields(page);
+}
+
+/* 2026-12-24 에 화면에서 없앤 칸(축 · 콘텐츠 입력 · 생성 파라미터)과 메뉴로 옮긴 「AI 연결」 — 글을 짜는 길이 그 칸의 값을 그대로 쓰므로,
+   값을 넣고 보는 시험을 위해 문서 맨 아래에 펼쳐 보인다. 진짜 화면을 보는 시험(works · read · mobile …)에서는 부르지 않거나 hideFields 로 되돌린다 */
+export async function showFields(page) {
   await page.evaluate(() => {
-    const rail = document.getElementById('leftRail');
-    const tab = document.getElementById('railTabAxes');
-    if (rail && tab) tab.click();
+    if (document.getElementById('testFields')) return;
+    const style = document.createElement('style');
+    style.id = 'testFields';
+    style.textContent = '.maker-fields { display: block !important; position: absolute !important; top: 3000px; left: 0; width: min(1100px, 100vw); overflow-x: hidden; } #aiSettings { display: block !important; position: absolute !important; inset: 2000px auto auto 0 !important; width: min(700px, 100vw); height: auto !important; z-index: 0 !important; background: none !important; }';
+    document.head.append(style);
+    const box = document.getElementById('aiSettings');
+    if (box) { box.hidden = false; box.inert = false; }
     const band = document.getElementById('aiConnect');
-    if (band) band.open = true;
+    if (band && 'open' in band) band.open = true;
   });
+}
+export async function hideFields(page) {
+  await page.evaluate(() => { const style = document.getElementById('testFields'); if (style) { style.remove(); document.getElementById('aiSettings').hidden = true; } });
 }
 
 /* 메이커 HTML을 바꾼 사본을 만들어 그 주소를 돌려준다 (고장 시험용) */
@@ -150,3 +162,6 @@ export async function catchSteps(page) {
   });
   return steps;
 }
+
+/* 프롬프트 가림막을 걷는다 — 「그냥 보기」 단추는 없앴다 (2026-12-24). 마무리한 뒤와 같은 모습으로 만든다 */
+export async function peek(page) { await page.evaluate(() => document.getElementById('outCol').classList.add('revealed')); }

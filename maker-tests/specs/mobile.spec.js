@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { blockNetwork, collectErrors, openMaker, MAKER_URL } from './helpers.js';
+import { blockNetwork, collectErrors, openMaker as openWithFields, hideFields, MAKER_URL } from './helpers.js';
+
+/* 여기서는 진짜 화면을 잰다 — 다른 시험이 쓰는 「숨긴 칸 펼치기」를 되돌린다 */
+const openMaker = async page => { await openWithFields(page); await hideFields(page); };
 
 /* 📱 휴대폰 다듬기 (2026-12-09 사용자 요청 "휴대폰 uiux 최적화") — 휴대폰 폭에서 모든 탭을 돌며 잰다:
    옆으로 넘치지 않는다 · 입력창 글자 16px 이상(작으면 아이폰이 누를 때 확대) · 누르는 것은 높이 44px 이상.
@@ -58,19 +61,11 @@ for (const size of PHONES) {
     await page.click('#mkMenuBtn');
     seen.menu = await page.evaluate(measure);
     await page.click('.mk-item[data-mk="left"]');
-    await expect(page.locator('#railTabPlan')).toBeVisible();
+    await expect(page.locator('#leftRail')).toBeVisible();   // 「내 작업 기록」
     seen.plan = await page.evaluate(measure);
-    await page.click('#railTabAxes');
-    await page.evaluate(() => { document.querySelectorAll('#leftRail details').forEach(el => { el.open = true; }); });
-    seen.axes = await page.evaluate(measure);
     await page.click('#mkBar [data-mk="out"]');
     seen.out = await page.evaluate(measure);
     for (const key of Object.keys(seen)) expect(seen[key], key).toEqual(CLEAN);
-    /* 축 보기(칩)도 손가락으로 고를 만한 높이 */
-    await page.click('#mkMenuBtn');
-    await page.click('.mk-item[data-mk="axes"]');
-    const chip = await page.locator('#slots .opt').first().boundingBox();
-    expect(chip.height).toBeGreaterThanOrEqual(40);
     expect(errors).toEqual([]);
   });
 
@@ -149,7 +144,7 @@ for (const size of PHONES) {
     await page.click('#mkMenuBtn');
     await expect(page.locator('#mkSheet')).toBeVisible();
     await expect(page.locator('#mkMenuBtn')).toHaveAttribute('aria-expanded', 'true');
-    expect(await page.locator('#mkSheet .mk-item:visible').evaluateAll(list => list.map(el => el.dataset.mk))).toEqual(['left', 'out', 'axes', 'new', 'summary', 'preset', 'guide', 'connect', 'me', 'reset']);
+    expect(await page.locator('#mkSheet .mk-item:visible').evaluateAll(list => list.map(el => el.dataset.mk))).toEqual(['left', 'out', 'new', 'guide', 'me', 'connect']);
     const sheet = await page.locator('#mkSheet').boundingBox();
     expect(sheet.x).toBeGreaterThanOrEqual(0);
     expect(sheet.x + sheet.width).toBeLessThanOrEqual(size.width);
@@ -161,17 +156,12 @@ for (const size of PHONES) {
     await page.click('#mkMenuBtn');
     await page.locator('.mk-sheet-bg').click({ position: { x: 20, y: 80 } });
     await expect(page.locator('#mkSheet')).toBeHidden();
-    /* 메뉴의 단추는 원래 단추를 대신 눌러 준다: 프리셋 목록이 화면 안에 뜨고, 현재 선택이 켜진다 */
+    /* 메뉴의 「연결 · 내 기본값」은 설정 창을 화면 안에 띄운다 (2026-12-24 왼쪽 칸에서 옮겼다) */
     await page.click('#mkMenuBtn');
-    await page.click('.mk-item[data-mk="preset"]');
-    await expect(page.locator('#presetPop')).toBeVisible();
-    const pop = await page.locator('#presetPop').boundingBox();
-    expect(pop.x).toBeGreaterThanOrEqual(0);
-    expect(pop.x + pop.width).toBeLessThanOrEqual(size.width);
-    expect(pop.y + pop.height).toBeLessThanOrEqual(size.height);
-    await page.click('#mkMenuBtn');
-    await page.click('.mk-item[data-mk="summary"]');
-    await expect(page.locator('#summaryToggleBtn')).toHaveAttribute('aria-pressed', 'true');
+    await page.click('.mk-item[data-mk="connect"]');
+    await expect(page.locator('#aiSettings')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#aiSettings')).toBeHidden();
     /* 「새 대화」·「새로고침」은 탭마다 그 탭의 것 — 없는 탭에서는 감춘다 */
     const items = async tab => {
       await page.click('#' + tab);
@@ -220,14 +210,13 @@ for (const size of PHONES) {
     const talking = await look();
     expect(talking).toMatchObject({ shown: ['left', 'out', 'finalize'], aboveInput: true, inside: true, small: 0, pageScrolls: false, sideways: false });
     expect(talking.big).toBeGreaterThan(150);                    // 큰 단추가 띠의 절반 넘게
-    await expect(bar.locator('[data-mk="left"] .mk-n')).toHaveText('');   // 「글로 시작」은 채울 카드 칸이 없다 (2026-12-18) — 숫자를 달지 않는다
     /* 「마무리」는 원래 마무리 단추를 대신 누른다 (여기서는 눌린 것만 센다 — 실제 마무리는 chat 시험이 본다) */
     await page.evaluate(() => { window.__fin = 0; document.getElementById('aiChatFinalizeBtn').addEventListener('click', e => { e.stopImmediatePropagation(); window.__fin += 1; }, true); });
     await bar.locator('[data-mk="finalize"]').click();
     expect(await page.evaluate(() => window.__fin)).toBe(1);
-    /* 📋 → 기획 카드 화면: 띠는 화면 아래에 붙고 「← 돌아가기」가 생긴다. 내용이 띠에 가리지 않게 아래를 비운다 */
+    /* 🗂 → 작업 기록 화면: 띠는 화면 아래에 붙고 「← 돌아가기」가 생긴다. 내용이 띠에 가리지 않게 아래를 비운다 */
     await bar.locator('[data-mk="left"]').click();
-    await expect(page.locator('#railTabPlan')).toBeVisible();
+    await expect(page.locator('#leftRail')).toBeVisible();
     await expect(page.locator('#aiChatComposer')).toBeHidden();
     const sub = await page.evaluate(() => {
       const b = document.getElementById('mkBar').getBoundingClientRect();
@@ -260,12 +249,11 @@ for (const size of PHONES) {
     await expect(page.locator('#aiChatSuggest .ai-chip').nth(1)).toBeVisible();
     await bar.locator('[data-mk="copy"]').click();
     expect(await page.evaluate(() => window.__copy)).toBe(2);
-    /* 다른 탭(음악): 띠가 화면 아래에 붙고 왼쪽 화면 이름이 그 탭 것으로 바뀐다 */
+    /* 다른 탭(음악): 띠가 화면 아래에 붙는다. 왼쪽 화면은 어느 탭에서나 「작업 기록」 */
     await page.click('#aiTabMusic');
     await expect(bar).toHaveClass(/fixed/);
     expect(await bar.locator('[data-mk]:visible').evaluateAll(list => list.map(el => el.dataset.src || el.dataset.mk))).toEqual(['left', 'out', 'muGo']);
-    expect(await bar.locator('[data-mk="left"]').innerText()).toMatch(/음악/);
-    expect(await bar.locator('[data-mk="left"]').innerText()).not.toMatch(/기획 카드/);
+    expect(await bar.locator('[data-mk="left"]').innerText()).toMatch(/작업 기록/);
     /* 새 대화 → 다시 대화 전: 띠가 사라진다 */
     await page.click('#aiTabChat');
     page.once('dialog', d => d.accept());
@@ -330,7 +318,6 @@ for (const size of PHONES) {
     await openMaker(page);
     await page.evaluate(() => document.body.classList.remove('mk-on'));
     await expect(page.locator('.pane-tabs')).toBeVisible();
-    await expect(page.locator('#presetBtn')).toBeVisible();
     await expect(page.locator('#mkMenuBtn')).toBeHidden();
     await expect(page.locator('#mkBar')).toBeHidden();
     await page.click('#aiTabMusic');
@@ -406,16 +393,17 @@ for (const size of PHONES) {
     });
     expect(forced).toEqual({ actionFirst: true, longFits: true, height: 44 });
   });
-  test(`휴대폰 ${size.width}px: 「콘텐츠 입력」 칸은 어느 탭에서도 보이지 않고, 세부 파라미터 칸은 그대로 남는다`, async ({ page }) => {
-    /* 2026-12-10 사용자 결정 "콘텐츠 입력은 그냥 없애버려" */
+  test(`휴대폰 ${size.width}px: 축 · 콘텐츠 입력 · 파라미터 칸은 어느 탭 어느 화면에서도 보이지 않는다`, async ({ page }) => {
+    /* 2026-12-24 사용자 결정: 모델마다 공식 글을 보고 쓰므로 축은 의미가 없다 (콘텐츠 입력은 2026-12-10 에 먼저 없앴다) */
     await page.setViewportSize(size);
     await openMaker(page);
     for (const tab of ['#aiTabChat', '#aiTabUpgrade', '#aiTabBoard', '#aiTabMusic', '#aiTabResults']) {
       await page.click(tab);
-      expect(await page.evaluate(() => getComputedStyle(document.querySelector('.params-axis[data-axis="content"]')).display), tab).toBe('none');
+      for (const pane of ['make', 'works']) {
+        if (pane === 'works') { await page.click('#mkMenuBtn'); await page.click('.mk-item[data-mk="left"]'); }
+        expect(await page.evaluate(() => Array.from(document.querySelectorAll('.maker-fields, .params-axis')).filter(el => el.getClientRects().length).length), `${tab} ${pane}`).toBe(0);
+      }
     }
-    await page.click('#aiTabUpgrade');
-    expect(await page.evaluate(() => getComputedStyle(document.querySelector('.params-axis[data-axis="params"]')).display)).not.toBe('none');
   });
 }
 

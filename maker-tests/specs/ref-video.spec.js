@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openMaker, blockNetwork, passGate, collectErrors, writeVariant, MAKER_FILE, chooseChineseHappyWan, writeStoryBeforeMake } from './helpers.js';
+import { openMaker, blockNetwork, passGate, collectErrors, writeVariant, MAKER_FILE, chooseChineseHappyWan, writeStoryBeforeMake, peek } from './helpers.js';
 
 test.beforeEach(({ page }) => writeStoryBeforeMake(page));   // 빈 양식으로는 만들 수 없다
 
@@ -50,7 +50,7 @@ const addInPage = (page, list) => page.evaluate(async items => {
 
 async function useDrama(page) {
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
 }
 const hwText = page => page.evaluate(() => { renderPrompt(); return lastPromptCn; });
 

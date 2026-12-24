@@ -166,10 +166,12 @@ test('이름으로 로그인: 틀리면 안내, 맞으면 이름이 보이고 �
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && window.SeedanceHF && window.SeedanceHF.connected);
   await expect(page.locator('#keyGate')).toBeHidden();
   await expect(page.locator('#aiConnectState')).toContainText('김민수 님');
-  await page.evaluate(() => { document.getElementById('railTabAxes').click(); document.getElementById('aiConnect').open = true; });
+  await page.click('#hdMenu');
+  await page.click('#hdMenuPanel [data-hd=settings]');
   await expect(page.locator('#acLogoutBtn')).toBeVisible();
   await expect(page.locator('#aiApiKey')).toBeHidden();   // 펼쳐도 키 칸과 관리자 단추는 없다
   await expect(page.locator('#upGeminiKey')).toBeHidden();
+  await page.click('#aiSettingsClose');
   await page.click('#hdUser');
   await expect(page.locator('#hdMe [data-hd=logout]')).toBeVisible();
   await expect(page.locator('#hdMe [data-hd=admin]')).toHaveCount(0);
@@ -778,13 +780,12 @@ test('윗줄: 도구 메뉴는 원래 단추를 눌러 주고, 판은 하나만 
   await expect(page.locator('#toolPicker .tp-btn')).toHaveCount(5);   // Happy Wan · Seedance 2.5 · MAGI-2 · Muse Video 2 · Kling 4.5
   await page.click('#hdMenu');
   await expect(page.locator('#toolPicker')).toBeHidden();
-  await expect(page.locator('#hdMenuPanel .hd-item')).toHaveText(['👁️ 현재 선택 보기', '📁 프리셋', '📘 공식 가이드', '📖 사용 가이드', '↺ 초기화']);
-  await page.click('#hdMenuPanel [data-hd=summary]');
-  await expect(page.locator('#summaryBar')).toHaveClass(/show/);
-  await page.click('#hdMenu');
-  await expect(page.locator('#hdMenuPanel [data-hd=summary]')).toHaveText('👁️ 현재 선택 감추기');
-  await page.click('#hdMenuPanel [data-hd=preset]');
-  await expect(page.locator('#presetPop')).toBeVisible();
+  await expect(page.locator('#hdMenuPanel .hd-item')).toHaveText(['📘 공식 가이드', '📖 사용 가이드', '⚙ 연결 · 내 기본값']);
+  await expect(page.locator('#connectBtn')).toBeHidden();
+  await page.click('#hdMenuPanel [data-hd=settings]');
+  await expect(page.locator('#aiSettings')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#aiSettings')).toBeHidden();
   await page.click('#hdMenu');
   await page.keyboard.press('Escape');
   await expect(page.locator('#hdMenuPanel')).toBeHidden();
@@ -883,9 +884,9 @@ test('윗줄 정리 스크립트가 고장 나도 예전 윗줄로 쓸 수 있�
   });
   await login(page, 'boss', 'boss-pass-1');
   await expect(page.locator('#keyGate')).toBeHidden();
-  await expect(page.locator('#presetBtn')).toBeVisible();
+  await expect(page.locator('#wkNew')).toBeVisible();
   await expect(page.locator('#toolPicker .tp-btn').first()).toBeVisible();
-  await page.evaluate(() => { document.getElementById('railTabAxes').click(); document.getElementById('aiConnect').open = true; });
+  await page.click('#connectBtn');
   await page.click('#acAdminBtn');
   await expect(page.locator('#admGrid')).toBeVisible();
 });

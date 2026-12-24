@@ -78,15 +78,6 @@ test('작은 연기는 최대 3개이고, 강한 감정과 함께 골라도 「�
   expect(line).toContain('语气放松');
 });
 
-test('한국어 보기에서 새 블록 제목이 온전히 번역된다', async ({ page }) => {
-  await openMaker(page);
-  const out = await build(page, { cambody: ['tripod'], microact: ['blink'], lightlock: ['lock'] });
-  const ko = await page.evaluate(text => translateToKorean(text), out);
-  expect(ko).toContain('【카메라 몸체】');
-  expect(ko).toContain('【작은 연기】');
-  expect(ko).toContain('【조명 고정】');
-});
-
 test('자연스러움 점검: 흔한 한 장면은 경고하지 않고, 진짜 위험만 잡는다', async ({ page }) => {
   await openMaker(page);
   const result = await page.evaluate(() => {
