@@ -14,7 +14,7 @@ async function ai(page, reply) {
     window.fetch = async (input, init) => {
       if (!/chat\/completions/.test(String((input && input.url) || input))) return real(input, init);
       const text = JSON.parse(await window.__reply(init.body));
-      if (text && text.fail) return new Response(JSON.stringify({ error: { message: '시험 실패' } }), { status: 500 });
+      if (text && text.fail) return new Response(JSON.stringify({ error: { message: '시험 실패' } }), { status: text.status || 500 });
       return new Response(JSON.stringify({ choices: [{ message: { content: text }, finish_reason: 'stop' }] }), { status: 200 });
     };
   });
@@ -162,9 +162,13 @@ test('어느 언어의 글이든 새 순간(시간 · 샷)에서 줄을 나누�
     ['0–4秒：薄膜起伏，波纹扩散。4–8秒：薄膜裂成小球，按节拍聚散。8–12秒：小球重新融合。', ['0–4秒', '4–8秒', '8–12秒']],
     ['0-4s: foam slides in. 4-9s: a kite string hums. 9-15s: the camera rises.', ['0-4s', '4-9s', '9-15s']],
     ['Shot 1. Buds push the moss apart. Shot 2. The gills unfurl.', ['Shot 1', 'Shot 2']],
+    ['0–4秒：薄膜起伏；4–8秒：裂成小球；8–12秒：重新融合。', ['0–4秒', '4–8秒', '8–12秒']],
+    ['0-4s: foam slides in\n4-9s: a kite hums\n9-15s: the camera rises', ['0-4s', '4-9s', '9-15s']],
+    ['**Shot 1:** Buds push up. **Shot 2:** The gills open.', ['**Shot 1:**', '**Shot 2:**']],
+    ['[Shots]\nShot 1\nBuds push the moss apart.\nShot 2\nThe gills unfurl.', ['[Shots]\nShot 1', 'Buds push', 'Shot 2\nThe gills']],
     ['She waits 3-4 seconds by the door. Then she leaves.', ['She waits']]
   ]) {
-    await finish(page, 'happy_wan', text, `b${heads.length}${text.length}`);
+    await finish(page, 'happy_wan', text, `b${text.length}`);
     await page.evaluate(() => window.SeedanceRead.open());
     await expect(page.locator('.rd-src')).toHaveCount(heads.length);
     const rows = await page.locator('.rd-src').allTextContents();
@@ -174,10 +178,10 @@ test('어느 언어의 글이든 새 순간(시간 · 샷)에서 줄을 나누�
 });
 
 test('「내가 한 말」은 닫는 따옴표까지, AI가 풀어 적은 첨부 설명은 하신 말이 아니다', async ({ page }) => {
-  const quotes = ['아이 대사 이거 쓰세요', '느린 신스 패드', '밤이면 좋겠어'];
+  const quotes = ['아이 대사 이거 쓰세요', '느린 신스 패드', '밤이면 좋겠어', '5초'];
   await start(page, body => all(body, n => ({ said: [quotes[n - 1]] })));
-  await page.evaluate(() => { const tab = window.SeedanceWorkTabs.chat; tab.said = () => ['[첨부 음악 「a.mp3」 — AI가 적은 내용]\n느린 신스 패드\n[첨부 끝]\n아이 대사: 「이거 쓰세요.」 밤이면   좋겠어!']; });
-  await finish(page, 'happy_wan', 'First thing.\nSecond thing.\nThird thing.');
+  await page.evaluate(() => { const tab = window.SeedanceWorkTabs.chat; tab.said = () => ['[첨부 음악 「a.mp3」 — AI가 적은 내용]\n느린 신스 패드\n[첨부 끝]\n아이 대사: 「이거 쓰세요.」 밤이면   좋겠어! 15초로']; });
+  await finish(page, 'happy_wan', 'First thing.\nSecond thing.\nThird thing.\nFourth thing.');
   await page.click('#outTabRead');
   await expect(page.locator('.rd-said')).toHaveText(['내가 한 말「아이 대사: 「이거 쓰세요.」」', '내가 한 말「밤이면 좋겠어!」']);
 });
@@ -195,6 +199,39 @@ test('묶음 하나가 실패해도 나머지는 보이고, 못 받은 줄만 �
   await page.click('#outRead .btn');
   await expect(page.locator('#outRead')).not.toContainText('받지 못했어요');
   expect(calls.slice(before).map(asked)).toEqual([[1, 2, 3, 4]]);
+});
+
+test('로그인이 풀리면 더 부르지 않고 까닭을 보인다 — 받은 줄은 남는다', async ({ page }) => {
+  let out = false;
+  const line = Array.from({ length: 80 }, (_, i) => `Row ${i + 1}: a quiet thing happens here.`).join('\n');
+  const calls = await start(page, async (body, n) => { if (n > 1 && !out) await new Promise(r => setTimeout(r, 300)); if (n > 1) { out = true; return { fail: true, status: 401 }; } return all(body); });
+  await finish(page, 'happy_wan', line);
+  await page.click('#outTabRead');
+  await expect(page.locator('#outRead')).toContainText('76줄은 해석을 받지 못했어요 — ');
+  expect(calls.length).toBeLessThanOrEqual(9);   // 처음 함께 나간 것까지만
+  const before = calls.length;
+  await page.click('#outRead .btn');
+  await expect(page.locator('#outRead .btn')).toBeVisible();
+  expect(calls.length - before).toBeLessThanOrEqual(8);
+});
+
+test('풀어 쓰는 동안 다른 글을 보다 돌아와도 그 글의 자리가 보인다 · 로그아웃하면 남기지 않는다', async ({ page }) => {
+  let go; const wait = new Promise(r => { go = r; });
+  await start(page, async body => { await wait; return all(body); });
+  await finish(page, 'happy_wan', 'First thing.\nSecond thing.');
+  await page.click('#outTabRead');
+  await expect(page.locator('#outRead')).toContainText('풀어 쓰고 있어요');
+  await finish(page, 'kling_4_5_preview', 'Kling text.', 'b2');
+  await expect(page.locator('#outRead')).toContainText('이 글도 풀어 볼까요');
+  await page.click('#outTabText');
+  await page.click('#outModels button[data-tool="happy_wan"]');
+  await page.click('#outTabRead');
+  await expect(page.locator('#outRead')).toContainText('풀어 쓰고 있어요');
+  go();
+  await expect(page.locator('.rd-line')).toHaveCount(2);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:logout')));
+  await expect(page.locator('#outRead')).toBeEmpty();
+  expect(await page.evaluate(() => localStorage.getItem('seedance.read.v3'))).toBeNull();
 });
 
 test('「내가 고른 것」은 고른 카메라 구도가 그 줄에 있을 때만 — 말로 적는 도구는 AI가 짚은 것만', async ({ page }) => {
