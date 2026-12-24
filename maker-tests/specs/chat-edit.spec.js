@@ -80,6 +80,7 @@ for (const [name, first] of [
     await expect(page.locator('#aiChatLog')).toContainText('15초 사주 광고');   // 보낸 메시지가 되돌려지지 않음
     // 생각 모드에서 잘렸으면 생각을 빼고 길이를 모두 답에 쓴다 (모델 한계까지 쓴 것이다)
     if (name.startsWith('길이')) expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, max_tokens: 393216 });
+    if (name.startsWith('빈 답')) expect(bodies[1].response_format).toBeUndefined();   // 공백만 오면 JSON 모드를 끄고 다시 묻는다
   });
 }
 

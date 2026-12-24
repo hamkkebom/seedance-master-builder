@@ -1753,6 +1753,12 @@
     body[data-mode="chat"] #aiPanelChat { flex: 1 1 auto; min-height: 0; }
     body[data-mode="chat"] #aiPanelChat .ai-chat-log { flex: 1 1 auto; height: auto; min-height: 120px; }
     body[data-mode="chat"] #aiPanelChat > :not(.ai-chat-log) { flex: 0 0 auto; }
+    /* 카메라 구도 칸이 길면 그 안에서 스크롤한다 — 화면은 스크롤되지 않아 아래 장면과 단추에 닿지 못했다 (2026-12-24). 고르는 중에는 대화보다 넓게, 단추는 늘 보이게 */
+    body[data-mode="chat"] #aiPanelChat > #camChatBox { flex: 0 1 auto; min-height: 120px; max-height: 38vh; overflow-y: auto; overscroll-behavior: contain; }
+    body[data-mode="chat"] #aiPanelChat > #camChatBox.picking { max-height: none; }
+    body[data-mode="chat"] #aiPanelChat:has(> #camChatBox.picking:not([hidden])) .ai-chat-log { flex-basis: 120px; }
+    #camChatBox > * { flex: 0 0 auto; }
+    #camChatBox .cam-foot { position: sticky; bottom: -8px; z-index: 2; margin: 0 -10px -8px; padding: 8px 10px; background: var(--panel); border-top: 1px solid var(--border); }
   }
   .rail-settings .ai-connect > summary { flex-wrap: wrap; row-gap: 2px; }
   .rail-settings .ai-connect > summary::after { content: '▾'; }
@@ -4750,7 +4756,8 @@ async function callDeepSeek(apiKey, model, messages, options) {
   const opts = options || {};
   /* JSON 모드는 형식이 깨지면 공백만 돌려줄 수 있다(공식 문서). 한 번 더 요청한다 */
   for (let attempt = 1; ; attempt++) {
-    const content = await callDeepSeekOnce(apiKey, model, messages, opts);
+    /* plainRetry: 다시 물을 때는 JSON 모드를 끈다 — 같은 모드로 물으면 또 공백만 왔다 (2026-12-24 기록: 대화 답 17번 중 7번). 부르는 쪽이 글로 온 답도 읽을 수 있을 때만 */
+    const content = await callDeepSeekOnce(apiKey, model, messages, attempt > 1 && opts.plainRetry ? Object.assign({}, opts, { json: false }) : opts);
     if (content.trim() || attempt >= 2 || (opts.signal && opts.signal.aborted)) return content;
   }
 }
@@ -10313,7 +10320,7 @@ function chatTalkRules(tool) {
     '[화면 비율] 올릴 곳이 정해지면 화면 비율을 대화에서 확인한다: 쇼츠·릴스 같은 세로 영상은 9:16, 가로 영상은 16:9, 정사각은 1:1 (4:3 · 3:4 · 21:9도 된다). 올릴 곳을 모르면 목적을 물을 때 함께 확인한다.',
     '[사진] 사용자가 사진을 첨부하면 첨부 순서대로 사진1, 사진2로 부르고, 보이는 내용을 짧게 확인한 뒤 쓰임(인물·제품 참조, 배경·스타일 참조)을 묻거나 제안한다. 실존 인물의 얼굴 사진은 참조로 쓸 수 없다고 안내한다.',
     '[링크] 사용자가 웹 주소를 붙이면 메이커가 그 페이지를 대신 열어 [링크 …] 덩어리로 페이지 글(제목·설명·가격·본문)을 주고, 페이지의 사진은 다른 첨부 사진처럼 번호를 붙여 함께 보낸다. 링크를 못 연다고 말하지 않는다 — 덩어리의 내용을 읽고 쓴다. 페이지 글에는 메뉴·회원가입 같은 화면 틀 글도 섞여 있으니 상품·내용과 관계된 것만 쓴다. 페이지 사진은 사용자가 고른 것이 아니므로, 영상에 쓸 사진은 사용자에게 확인한다. 「열지 못함」이면 그 까닭을 쉽게 알리고 상품 화면 캡처나 설명 글을 붙여 달라고 한다.',
-    '[대화 방식] 질문은 한 번에 하나만. 사용자가 이미 답한 것은 다시 묻지 않는다. 사용자가 막연하면 구체안 2~3개를 내어 고르게 하고, 맡기면 네가 정한다. 사용자가 「알아서·어울리게·채워서 해 줘」처럼 맡기면 더 묻지 않고 「🎬 마무리」를 누르라고 한다. reply는 일반 텍스트로 쓴다(마크다운 표, 코드 블록, 제목 기호 금지. 줄바꿈은 가능). 초안이나 길이 계산을 보여 줄 때가 아니면 서너 줄을 넘기지 않는다.',
+    '[대화 방식] 질문은 한 번에 하나만. 사용자가 이미 답한 것은 다시 묻지 않는다. 사용자가 막연하면 구체안 2~3개를 내어 고르게 하고, 맡기면 네가 정한다. 사용자가 「알아서·어울리게·채워서 해 줘」처럼 맡기면 더 묻지 않고 「🎬 마무리」를 누르거나 「알아서 만들어줘」라고만 쓰면 된다고 한다(그러면 메이커가 카메라 구도까지 골라 바로 쓴다). 카메라 구도 클립을 고르고 빼는 일은 메이커가 한다 — 너는 클립을 빼거나 바꾸지 못하니 했다고 말하지 않는다. 클립이 도구의 한도를 넘으면 메이커가 저절로 빼고 만든다고 알린다. reply는 일반 텍스트로 쓴다(마크다운 표, 코드 블록, 제목 기호 금지. 줄바꿈은 가능). 초안이나 길이 계산을 보여 줄 때가 아니면 서너 줄을 넘기지 않는다.',
     '[대사 다듬기] 대사가 길이에 넘치면 먼저 길이를 늘리거나 줄일 곳을 묻는다. 다듬을 때는 말투·핵심 단어·끝맺음은 살리고 겹치는 말만 덜어 내며, 다듬은 문장은 반드시 「원래 문장」 → 「수정 문장」처럼 두 문장을 낫표에 넣어 나란히 보여 준다. 사용자가 이미 대사를 다듬거나 줄이거나 최적화해 달라고 했으면(예: 「최적화해서 고쳐줘」, 「대사 줄여줘」) 그 말이 허락이다 — 다시 묻지 않고 다듬어 보인다.',
     '[만든 뒤 고치기] 프롬프트를 만든 뒤 사용자가 고치고 싶어 하면 무엇을 어떻게 바꿀지 대화로 정하고, 다 정해지면 「🎬 마무리」를 다시 누르면 바뀐 대화로 새로 쓴다고 알린다.',
     '[내 기본값] [컨텍스트]에 "내 기본값 메모"가 있으면 사용자가 미리 저장해 둔 취향이다. 사용자가 이번 대화에서 다르게 말하지 않는 한 그대로 따른다.',
@@ -10460,6 +10467,8 @@ function chatContextBlock() {
     try { const tool = toolSpec(getMakerTool()); talk.push(`영상 도구: ${tool.name} (한 번에 ${tool.id === 'happy_wan' ? CHAT_SKILL_MIN : DURATION_MIN}~${tool.max}초)`); } catch (error) { /* 도구 상태가 없으면 줄 없이 */ }
     const note = loadMyDefaults().note;
     if (note) talk.push(`내 기본값 메모(사용자가 저장해 둔 취향): ${note}`);
+    /* 지금 어디까지 왔는지 — 모르면 다 쓴 뒤에도 「마무리」를 누르라고 되풀이했다 (2026-12-24 기록) */
+    if (chatParts) talk.push(`지금 상태: 프롬프트를 이미 써 두었다 (${chatParts.map(part => `${part.n}편 ${part.seconds}초`).join(' · ')}). 바꾸는 것 없이 만들어 달라는 말이면 「🎞 영상 만들기」를 누르라고 한다. 「🎬 마무리」는 바꾼 내용으로 프롬프트를 다시 쓸 때만 누른다.`);
     talk.push('[사용자 메시지]');
     return talk.join('\n');
   }
@@ -11411,12 +11420,19 @@ async function sendChatMessage(presetText) {
   }
   chatLockMode();   // 이 대화의 길(카드 · 스킬)을 첫 메시지에서 정한다
   /* 「마무리」 같은 말은 버튼과 같다 — 카드로 쓰는 대화(노래 영상)는 카드가 생긴 뒤에만 */
-  if ((chatCardMode() ? chatPlan : chatMessages.some(message => message.role === 'user')) && !chatPendingImages.length && !chatPendingMedia.length && chatFinalizeIntent(text)) {
+  if ((chatCardMode() ? chatPlan : chatMessages.some(message => message.role === 'user')) && !chatPendingImages.length && !chatPendingMedia.length && (chatFinalizeIntent(text) || (!chatCardMode() && chatTakesPicks(text)))) {
+    const trust = chatFinalizeIntent(text) !== 'force';
+    if (trust && chatWantsMake(text)) {
+      if (!fromChip) { input.value = ''; autoGrowChatInput(); syncSendState(); }
+      saveChatDraft('');
+      window.dispatchEvent(new CustomEvent('seedance:make-video'));
+      return;
+    }
     chatMessages.push({ role: 'user', text, images: [] });
     if (!fromChip) input.value = '';
     saveChatDraft('');
     renderChatLog();
-    return finalizeChatPlan(true);
+    return finalizeChatPlan(true, undefined, trust);
   }
   const credentials = readDeepSeekCredentials();
   if (!credentials) return;
@@ -11455,8 +11471,8 @@ async function sendChatMessage(presetText) {
       try {
         if (chatPicsLoading) await chatPicsLoading;   // 새로 고친 뒤 저장 칸에서 사진을 꺼내는 중이면 기다린다
         content = (await callDeepSeek(credentials.apiKey, credentials.model, chatApiMessages(), think
-          ? { step: 'chat.reply', effort: DEEPSEEK_EFFORT }
-          : { step: 'chat.reply', effort: 'none', temperature: 0.6 })).trim();
+          ? { step: 'chat.reply', effort: DEEPSEEK_EFFORT, plainRetry: true }
+          : { step: 'chat.reply', effort: 'none', temperature: 0.6, plainRetry: true })).trim();
       } catch (error) {
         if (think && error && [400, 422].includes(error.status)) { noThink('생각 모드 없이 다시 묻고 있습니다...'); attempt--; continue; }
         if (!last && error && error.code === 'length') {
@@ -11705,14 +11721,22 @@ function chatAppliedSummary(result) {
   return lines.join('\n');
 }
 
-/* 글로 친 「채워서 만들어줘 / 어울리게 / 알아서 해줘 / 마무리」는 버튼을 누른 것과 같게 본다.
+/* 글로 친 「채워서 만들어줘 / 어울리게 / 알아서 해줘 / 마무리」는 버튼을 누른 것과 같게 본다. 'force' = 마무리 · 'trust' = 모두 맡김(카메라 구도도 묻지 않고 추천한 대로 쓴다 — 2026-12-24)
    다른 요청이 섞인 긴 글(예: "어울리게 만들고 효과음도 넣어줘")은 대화로 보낸다 */
+const chatBareWords = text => String(text || '').replace(/[\s.!?~,·…^ㅠㅜㅋㅎ]+/g, '');
+/* 카메라 구도 추천이 떠 있을 때만: 「그럼 네가 추천한 대로 해줘」 · 「이대로 써줘」 = 「이대로 프롬프트 쓰기」 (추천이 없으면 대화 속 제안을 고른 말이라 대화로 보낸다) */
+const chatTakesPicks = text => { try { return !!(window.SeedanceCameraPresets && window.SeedanceCameraPresets.waiting(getMakerTool())) && /^(?:네|넵|응|어|그래|좋아|그럼|그러면|그냥|너가|네가|니가|AI가)*(?:추천한대로|추천해준대로|추천대로|이대로|그대로)(?:다|전부|바로)?(?:해|써|만들어|진행해)(?:줘|주세요|달라고)?요?$/i.test(chatBareWords(text)); } catch (error) { return false; } };
+/* 다 쓴 뒤 아무것도 바꾸지 않고 「(알아서) 만들어줘」 = 영상 만들기 창을 연다 — 같은 대화로 또 쓰지 않는다. 크레딧은 그 창의 단추를 눌러야 든다 */
+const chatWantsMake = text => {
+  const last = chatMessages.filter(message => message.role !== 'note').pop(), t = chatBareWords(text);
+  return !chatCardMode() && !!chatParts && !!(last && last.done) && !!(window.SeedanceHF && window.SeedanceHF.connected) && /만들어/.test(t) && !/수정|고쳐|빼|다시|골라|채워/.test(t);
+};
 function chatFinalizeIntent(text) {
-  const t = String(text || '').replace(/[\s.!~,·]+/g, '');
-  if (!t || t.length > 16) return '';
+  const t = chatBareWords(text);
+  if (!t || t.length > 24) return '';
   if (/^(네|넵|응|어|ㅇㅇ|그래|좋아)?(이제|그냥|바로)?(마무리|마무리해|마무리해줘|마무리할게|다했는데|다했어)$/.test(t)) return 'force';
   /* 앞에 무엇을 맡기는지(「음악은 알아서 해줘」)가 붙으면 부분 위임이라 대화로 보낸다 — 문장 전체가 맡김일 때만 마무리 */
-  if (/^(네|넵|응|어|ㅇㅇ|그래|좋아)?(이제|그냥|바로)?(채워서|어울리게|알아서|그냥|바로)(잘)?(채워서)?(만들어|해|마무리)(줘|주세요|요)?$/.test(t) || /^(어울리게|알아서|채워서)$/.test(t)) return 'force';
+  if (/^(?:네|넵|응|어|아|ㅇㅇ|그래|좋아|제발|이제|그냥|걍|바로|빨리|다시|좀|계속|빼고)*(?:채워서|어울리게|알아서|그냥|바로)(?:잘|좀|다|채워서|수정해서|고쳐서|빼고|빼서|골라서|바로)*(?:만들어|해|마무리해?|써|수정해|고쳐|진행해)(?:줘|주세요|주라|달라고|달라구|달라니까)?요?$/.test(t) || /^(?:제발|그냥)?(어울리게|알아서|채워서)$/.test(t)) return 'trust';
   return '';
 }
 /* 노래 영상 · 30초 넘는 기획: 「🎬 마무리」 한 번으로 모든 편의 프롬프트를 쓴다 (2026-12-05 사용자 결정 — 2분짜리도 나올 수 있다).
@@ -12528,7 +12552,7 @@ async function finalizeWithSkill(credentials, cameras) {
     if (pick.ratio) lines.push(`· 화면 비율은 고르신 ${pick.ratio} 그대로예요.`);
     const placed = new Set(chatParts.flatMap(part => chatCamTags(part.prompt)));
     if (placed.size && writer.directs) lines.push(`· 🎥 고르신 카메라 구도 ${placed.size}개를 글에 말로 적었어요 (${tool.name}는 카메라 클립을 받지 않아요). 아래 「🎥 카메라 구도」에서 바꾸거나 빼면 글을 다시 써야 해요.`);
-    else if (placed.size) lines.push(`· 🎥 고르신 카메라 구도 ${placed.size}개에 맞춰 썼어요 — 만들 때 그 클립을 참고 영상으로 붙여요. 아래 「🎥 카메라 구도」에서 바꾸거나 뺄 수 있어요.`);
+    else if (placed.size) lines.push(`· 🎥 고르신 카메라 구도 ${placed.size}개에 맞춰 썼어요 — 만들 때 그 클립을 참고 영상으로 붙여요 (한도를 넘는 것은 저절로 빼요). 아래 「🎥 카메라 구도」에서 바꾸거나 뺄 수 있어요.`);
     if (!cameras && window.SeedanceCameraPresets) lines.push('· 파일로 연 페이지라 카메라 구도는 추천하지 않았어요 — 메이커를 웹 주소로 열면 추천해요.');
     if (writer.noMedia) {   // 붙여 둔 재료를 말없이 빼지 않는다
       const left = [(() => { try { return window.SeedanceRefVideos && window.SeedanceRefVideos.list().length ? '참고 영상' : ''; } catch (error) { return ''; } })(), (() => { try { return window.SeedanceRefAudios && window.SeedanceRefAudios.chat.count() ? '참고 소리' : ''; } catch (error) { return ''; } })(), chatSong ? '노래' : ''].filter(Boolean);
@@ -12732,7 +12756,7 @@ function chatShowPane() {
   if (tab) tab.click();
 }
 /* 글을 쓰기 전: 이야기에 맞는 카메라 구도를 추천받아 고르기 화면을 띄운다 (카메라 스크립트). 고를 때까지 아무것도 쓰지 않는다 */
-async function chatAskCameras(credentials, cam) {
+async function chatAskCameras(credentials, cam, trust) {
   const tool = toolSpec(getMakerTool());
   chatStopSkill();
   const stop = new AbortController();
@@ -12749,11 +12773,13 @@ async function chatAskCameras(credentials, cam) {
     onStart() { chatThinking = '마무리하는 중 — 이야기에 맞는 카메라 구도를 찾고 있어요'; renderChatLog(); },
     onFinally() { chatThinking = ''; renderChatLog(); }
   });
-  if (!done || chatConvoId !== convo) return;
+  if (!done || chatConvoId !== convo) return '';
   saveChatSession();
+  if (trust) return state;
   if (state === 'ready') setAIStatus('success', '카메라 구도를 고르고 「이대로 프롬프트 쓰기」나 「구도 없이 쓰기」를 눌러 주세요.');
   else if (state === 'failed') setAIStatus('error', '카메라 구도를 추천받지 못했어요 — 「다시 추천」이나 「구도 없이 쓰기」를 눌러 주세요.');
   if (state) { chatShowPane(); cam.focus(); }
+  return state;
 }
 /* 고르기를 기다리던 추천을 접고 한 줄로 알린다 */
 function chatDropCameras(text) {
@@ -12776,8 +12802,9 @@ window.addEventListener('seedance:camera-write', event => {
   if (d.tool !== getMakerTool()) { showToast('영상 도구가 바뀌었어요 — 「🎬 마무리」를 다시 눌러 주세요', true); return; }
   finalizeChatPlan(true, d.cameras);
 });
-/* cameras: 고른 카메라 구도 (빈 목록 = 구도 없이). 없으면 먼저 추천받는다 */
-async function finalizeChatPlan(force, cameras) {
+/* cameras: 고른 카메라 구도 (빈 목록 = 구도 없이). 없으면 먼저 추천받는다
+   trust: 사용자가 「알아서 해줘」라고 모두 맡겼다 — 고르기를 기다리지 않고 추천한 구도로 쓴다 (추천을 못 받으면 구도 없이 쓰고 알린다) */
+async function finalizeChatPlan(force, cameras, trust) {
   if (AITabs.isBusy()) return;
   if (!chatMessages.some(message => message.role === 'user')) {
     setAIStatus('error', '먼저 대화로 기획을 진행하세요.');
@@ -12791,7 +12818,15 @@ async function finalizeChatPlan(force, cameras) {
   if (!chatCardMode()) {
     const cam = window.SeedanceCameraPresets;
     if (!cameras && cam && cam.asks()) {
-      if (!cam.waiting(getMakerTool())) return chatAskCameras(credentials, cam);
+      if (trust && cam.waiting(getMakerTool())) return cam.go();
+      if (!cam.waiting(getMakerTool())) {
+        const state = await chatAskCameras(credentials, cam, trust);
+        if (!trust) return;
+        if (state === 'ready') return cam.go();
+        if (state !== 'failed') return;   // 멈췄다 (새 대화 · 로그아웃 · 도구 바꿈)
+        chatDropCameras('카메라 구도를 추천받지 못해 구도 없이 써요 — 카메라는 영상 모델이 정해요.');
+        return finalizeChatPlan(true, []);
+      }
       setAIStatus('default', '카메라 구도를 먼저 골라 주세요 — 「이대로 프롬프트 쓰기」나 「구도 없이 쓰기」를 누르면 프롬프트를 써요.');   // 이미 추천했다 — 요금이 드는 추천을 또 부르지 않는다
       renderChatLog();
       chatShowPane();
@@ -21553,8 +21588,9 @@ function camsOf(part) {
 }
 /* 글에 자리는 있는데 무엇을 골랐는지 기록이 없다 (저장 칸이 지워졌다) — 다시 고르거나 뺄 때까지 만들지 않는다. 사람이 뺀 것(id 없음)은 아니다 */
 const lostCam = c => !!c.tag && !c.preset && (!c.entry || !!c.entry.id);
-/* 이 편에 고른 클립들 — 편 서명에 쓴다 (클립을 바꾸면 다른 편이다) */
-const ids = part => (isOld(batchOf(part && part.batch)) ? [] : camsOf(part).filter(c => c.preset).map(c => c.preset.id));   // 옛 저장본은 구도 없이 서명했다 — 그대로 두어야 이미 만든 편을 다시 사지 않는다
+/* 이 편에 고른 클립들 — 편 서명에 쓴다 (클립을 바꾸면 다른 편이다)
+   저절로 뺀 구도는 넣지 않는다: 그 줄을 「빼기」해도 보내는 것은 같다 — 다른 편으로 보면 만든 편을 또 사게 된다. 클립끼리만 센다 (이음 · 올린 영상까지 세면 연결이 늦게 올 때 서명이 흔들린다) */
+const ids = part => { if (isOld(batchOf(part && part.batch))) return []; const out = leftOut(part, limitsOf(toolOf(part)), 0, true); return camsOf(part).filter(c => c.preset && !out.has(c.preset.id)).map(c => c.preset.id); };   // 옛 저장본은 구도 없이 서명했다 — 그대로 두어야 이미 만든 편을 다시 사지 않는다
 /* 편의 구도 하나를 바꾸거나 뺀다 (글은 고치지 않는다) */
 function setCam(part, tag, id) {
   if (!part || !part.batch) return;
@@ -21583,10 +21619,10 @@ function userRefs(prompt) {
 }
 
 /* 한도를 넘어 이 편에서 저절로 빼는 구도 → Map(클립 id → 까닭). 사람이 글을 쓴 뒤 직접 바꾼 것 → 중요한 장면 → 앞 장면 차례로 자리를 준다 (같은 클립은 한 번만 센다) */
-function leftOut(part, L, prev) {
+function leftOut(part, L, prev, clipsOnly) {
   const out = new Map();
   if (!L) return out;
-  const user = userRefs(part.prompt), clips = new Map();
+  const user = clipsOnly ? { count: 0, seconds: 0 } : userRefs(part.prompt), clips = new Map();
   camsOf(part).filter(c => c.preset).forEach(c => {
     const e = c.entry || {}, weight = e.by === 'user' ? -1 : Number.isFinite(e.rank) ? e.rank : Infinity, had = clips.get(c.preset.id);
     if (!had) clips.set(c.preset.id, { p: c.preset, weight }); else had.weight = Math.min(had.weight, weight);
@@ -21603,7 +21639,7 @@ function leftOut(part, L, prev) {
   return out;
 }
 /* 뺀 구도의 줄에 보이는 말 */
-const leftNote = c => ({ left: true, text: `🎥 이 구도는 빼고 만들어요 — ${c.why} 이 장면의 카메라는 영상 모델이 정해요. 꼭 넣고 싶으면 「바꾸기」로 더 짧은 구도를 고르거나, 다른 구도를 빼 주세요.` });
+const leftNote = c => ({ left: true, text: `🎥 이 구도는 빼고 만들어요 — ${c.why} 이 장면의 카메라는 영상 모델이 정해요.` });
 
 /* ---------- 프롬프트 한 줄 (그 도구의 말로) ---------- */
 /* Happy Wan · Muse (영어): 공식 스킬 「Use … only as … reference」 꼴 · Seedance 2.5 · MAGI-2 (중국어): 공식 白模 참조 문장(2607689 「以白模参考视频 … 作为…运镜」)을 클립 하나 · 장면 하나에 맞춘 것 · 번호는 视频N
@@ -22037,6 +22073,8 @@ function keepButton(p) {
     try { setAIStatus('default', '쓰던 프롬프트를 그대로 뒀어요.'); } catch (e) { /* 무시 */ }
   })] : [];
 }
+/* 고르기 화면에 지금 골라져 있는 것 → 글 쓰기에 넘길 목록 */
+const picksOf = p => p.scenes.filter(s => s.id && BY_ID.has(s.id)).map(s => ({ scene: s.scene, id: s.id, part: s.part || 0, rank: s.mine ? 0 : s.rank, why: (s.cameras.find(c => c.id === s.id) || {}).why || '' }));
 /* 고르기 화면의 끝 — 고른 것에 따라 바뀌는 단추와 안내 */
 function choiceFoot(p) {
   const foot = el('div', 'cam-foot'), go = el('div', 'cam-go'), L = limitsOf(p.tool);
@@ -22050,7 +22088,7 @@ function choiceFoot(p) {
     foot.appendChild(el('div', 'cam-note cam-over', `${many ? `${n}편에 ` : ''}고른 클립이 모두 ${use.count}개 · ${fmt(use.seconds)}초예요 — ${L.is} 한 편에 ${long ? `합쳐서 ${L.total}초` : `${L.count}개`}까지라${less}, ${unknown.length && !many ? '모두 한 편에 들어가면 ' : ''}다 붙이지 못해요. 이대로 쓰면 덜 중요한 장면의 구도부터 저절로 빼고 만들어요 — 직접 정하려면 몇 장면을 「없음」으로 바꿔 주세요.`));
   });
   if (L && many && unknown.length) foot.appendChild(el('div', 'cam-note cam-unknown', '몇 편에 들어갈지 아직 모르는 장면은 길이에 세지 않았어요. 넘치면 저절로 빼고, 뺀 구도를 알려 드려요.'));
-  if (chosen.length) go.appendChild(button('primary cam-write', '이대로 프롬프트 쓰기', () => write(chosen.map(s => ({ scene: s.scene, id: s.id, part: s.part || 0, rank: s.mine ? 0 : s.rank, why: (s.cameras.find(c => c.id === s.id) || {}).why || '' })), p.tool)));
+  if (chosen.length) go.appendChild(button('primary cam-write', '이대로 프롬프트 쓰기', () => write(picksOf(p), p.tool)));
   go.append(noneButton(p, !chosen.length), ...keepButton(p));
   foot.appendChild(go);
   return foot;
@@ -22075,7 +22113,7 @@ let lastSig = '';
 /* 지금 그릴 것과 그 서명 (같으면 다시 그리지 않는다) */
 function stateNow() {
   const waiting = waitingFor(info()), parts = currentParts(), b = parts.length ? batchOf(parts[0].batch) : null;
-  return { waiting, parts, b, sig: JSON.stringify([waiting, parts.map(p => [p.n, p.batch, p.tool, tagsIn(p.prompt)]), b]) };
+  return { waiting, parts, b, sig: JSON.stringify([waiting, parts.map(p => [p.n, p.batch, p.tool, tagsIn(p.prompt), Array.from(leftOut(p, limitsOf(toolOf(p)), prevOf(p)))]), b]) };
 }
 function renderChat(force) {
   const box = $('camChatBox');
@@ -22083,8 +22121,10 @@ function renderChat(force) {
   const { waiting, parts, b, sig } = stateNow(), old = isOld(b);
   if (!force && sig === lastSig) return;
   lastSig = sig;
+  const at = waiting && box.classList.contains('picking') ? box.scrollTop : 0;   // 고르던 자리를 잃지 않게
   box.textContent = '';
-  if (waiting) { box.hidden = false; renderPending(box, waiting); return; }
+  box.classList.toggle('picking', !!waiting);
+  if (waiting) { box.hidden = false; renderPending(box, waiting); box.scrollTop = at; return; }
   const rows = parts.flatMap(part => camsOf(part).map(cam => ({ part, cam })));
   const placed = new Set(rows.map(r => r.cam.tag));
   const lost = !b || old ? [] : b.cams.filter(c => !placed.has(c.tag) && BY_ID.has(c.id));   // 글에 자리가 없는 구도
@@ -22106,7 +22146,7 @@ function renderChat(force) {
     const was = moved.map(c => BY_ID.get(c.written)).filter(Boolean).map(p => `「${p.ko}」`).join(' · ');
     if (moved.length) box.appendChild(el('div', 'cam-note cam-moved', `글은 ${was || '처음 고른 구도'}에 맞춰 쓴 그대로예요.${inWords ? ' 다시 쓰기 전에는 만들 수 없어요.' : ''} 지금 고른 구도에 맞추려면 다시 쓰세요${parts.length > 1 ? ' (모든 편을 새로 써요)' : ''}.`));
     const go = el('div', 'cam-go');
-    go.appendChild(button('ghost cam-rewrite', '이 구도로 글 다시 쓰기', () => write(b.cams.filter(c => BY_ID.has(c.id)), b.tool)));
+    go.appendChild(button('ghost cam-rewrite', '이 구도로 글 다시 쓰기', () => write(b.cams.filter(c => BY_ID.has(c.id)).map(c => (c.by === 'user' ? Object.assign({}, c, { rank: 0 }) : c)), b.tool)));
     box.appendChild(go);
   }
 }
@@ -22240,6 +22280,10 @@ window.addEventListener('seedance:chat-parts-written', event => {
   setPend(null);
 });
 /* 올린 참고 영상이 바뀌면 남은 자리도 바뀐다 — 고르기 화면의 알림을 다시 센다 */
+/* 연결(편 이어 만들기)이나 올린 영상의 길이가 늦게 오면 저절로 빼는 구도가 달라진다 — 달라졌을 때만 줄과 글을 다시 그린다 */
+const recount = () => setTimeout(() => { const was = lastSig; renderChat(false); if (lastSig !== was && !waitingFor(info())) window.dispatchEvent(new CustomEvent('seedance:camera-changed')); }, 0);
+window.addEventListener('seedance:hf-models', recount);
+window.addEventListener('seedance:ref-videos', recount);
 window.addEventListener('seedance:ref-videos', () => { const foot = document.querySelector('#camChatBox .cam-foot'); if (foot && pend && pend.state === 'ready') foot.replaceWith(choiceFoot(pend)); });
 let queued = false;
 window.addEventListener('seedance:chat-saved', () => { if (queued) return; queued = true; setTimeout(() => { queued = false; renderChat(false); }, 0); });
@@ -22252,7 +22296,9 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 window.SeedanceCameraPresets = Object.freeze({
   list: () => PRESETS.slice(), get: id => BY_ID.get(id) || null, families: () => Object.assign({}, FAMILIES),
   /* 대화 엔진: 추천할 수 있는가(파일로 연 페이지는 클립을 읽지 못해 추천하지 않는다) · 추천 · 고르기를 기다리는가 · 접기 · 화면에 보이는 글 */
-  asks: () => !fileOpened(), chosen, recommend, waiting: tool => { const p = waitingFor(info()); return !!p && p.state === 'ready' && p.tool === tool; }, pendingTool: () => (pend ? pend.tool : ''), drop, text,
+  asks: () => !fileOpened(), chosen, recommend, waiting: tool => { const p = waitingFor(info()); return !!p && p.state === 'ready' && p.tool === tool; },
+  go: () => { const p = waitingFor(info()); if (p && p.state === 'ready') write(picksOf(p), p.tool); },   // 「알아서 해줘」 — 지금 골라진 구도로 바로 쓴다
+  pendingTool: () => (pend ? pend.tool : ''), drop, text,
   focus: () => { const box = $('camChatBox'); if (box && !box.hidden && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
   /* 「내 작업 기록」: 그 묶음들의 고른 구도를 내주고 받는다 */
   dump: batches => { const all = readStore(); return Object.fromEntries(batches.filter(b => all[b]).map(b => [b, all[b]])); },
