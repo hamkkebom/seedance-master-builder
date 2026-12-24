@@ -166,7 +166,7 @@ test('이름으로 로그인: 틀리면 안내, 맞으면 이름이 보이고 �
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && window.SeedanceHF && window.SeedanceHF.connected);
   await expect(page.locator('#keyGate')).toBeHidden();
   await expect(page.locator('#aiConnectState')).toContainText('김민수 님');
-  await page.evaluate(() => { document.getElementById('railTabAxes').click(); document.getElementById('aiConnect').open = true; });
+  await page.evaluate(() => { document.getElementById('aiConnect').open = true; });
   await expect(page.locator('#acLogoutBtn')).toBeVisible();
   await expect(page.locator('#aiApiKey')).toBeHidden();   // 펼쳐도 키 칸과 관리자 단추는 없다
   await expect(page.locator('#upGeminiKey')).toBeHidden();
@@ -883,9 +883,9 @@ test('윗줄 정리 스크립트가 고장 나도 예전 윗줄로 쓸 수 있�
   });
   await login(page, 'boss', 'boss-pass-1');
   await expect(page.locator('#keyGate')).toBeHidden();
-  await expect(page.locator('#presetBtn')).toBeVisible();
+  await expect(page.locator('#wkNew')).toBeVisible();
   await expect(page.locator('#toolPicker .tp-btn').first()).toBeVisible();
-  await page.evaluate(() => { document.getElementById('railTabAxes').click(); document.getElementById('aiConnect').open = true; });
+  await page.evaluate(() => { document.getElementById('aiConnect').open = true; });
   await page.click('#acAdminBtn');
   await expect(page.locator('#admGrid')).toBeVisible();
 });

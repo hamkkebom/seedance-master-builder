@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blockNetwork, passGate, openMaker, MAKER_FILE, SKILL_FILE, chooseShots } from './helpers.js';
+import { blockNetwork, passGate, openMaker, MAKER_FILE, SKILL_FILE, chooseShots, peek } from './helpers.js';
 
 /*
  * 🎥 카메라 프리셋 137개 (2026-12-22 사장님 결정 — github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5, MIT)
@@ -530,7 +530,7 @@ test('예전에 저장한 대화(글을 쓴 뒤 편마다 하나를 고르던 �
   await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
   await page.evaluate(() => AITabs.select('chat'));
   await expect(box(page).locator('.cam-row[data-part="1"]')).toContainText('감싸 돌아요');
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfPartsList .cam-row')).toContainText(`🎥 보낼 때 @Video1로 붙이고 글 앞에 한 줄: ${LINE(1)}`);
   await expect(page.locator('#hfPartsList')).toContainText('접수함');
@@ -898,7 +898,7 @@ test('구도를 고르지 않은 채 만들기를 누르면 빈 양식을 보내
   await pair(page);
   await expect(page.locator('#promptOut')).toBeEmpty();
   await finalize(page);                                   // 추천까지만 — 아직 아무것도 쓰지 않았다
-  await page.click('#outGatePeek');
+  await peek(page);
   await expect(page.locator('#promptOut')).toBeEmpty();
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfWarn')).toContainText('아직 프롬프트가 완성되지 않아 만들 수 없어요');

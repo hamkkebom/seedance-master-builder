@@ -82,7 +82,6 @@ test('대화하다 새로고침해도 대화·메이커 선택이 그대로 이�
   await expect(page.locator('#aiChatLog')).toContainText('이렇게 짜 봤어요');
   const after = await page.evaluate(() => ({ prompt: buildPrompt(), duration: [...state.duration] }));
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession') || '{}').plan)).toBeNull();   // 「글로 시작」은 숨은 기획 카드가 없다 (2026-12-19) — 답에 plan 이 와도 담지 않는다
-  await expect(page.locator('#aiChatPlan')).toContainText('15초 사주 광고');           // 왼쪽 열 「하신 말」
   expect(after.duration).toEqual(before.duration);
   expect(after.prompt).toBe(before.prompt);
   await passGate(page);   // 내 키 로그인은 기억하지 않으므로 다시

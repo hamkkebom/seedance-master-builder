@@ -136,7 +136,6 @@ test('음악 탭: 대화로 배경음악을 정하고 → 확인 → 수노에 �
   await seedMaker(page);
   await page.click('#aiTabMusic');
   await expect(page.locator('#railMusic')).toBeVisible();
-  await expect(page.locator('#railTabPlan')).toContainText('🎵 음악');
   await expect(page.locator('#muChatLog')).toContainText('가사 있는 노래');
   await expect(page.locator('#muChatLog')).toContainText('메이커에 지금 기획이 있어요');
   await expect(page.locator('#muChatLog')).not.toContainText('비밀번호로 로그인했을 때만');
@@ -730,9 +729,7 @@ test('음악 탭: 휴대폰 폭(375px)에서도 결과 말풍선과 목록이 �
     font: getComputedStyle(document.getElementById('muChatInput')).fontSize
   }));
   expect(touch).toEqual({ small: [], font: '16px' });
-  /* 아래 실행 띠의 「📋 음악」(왼쪽 화면) → 목록의 곡을 펼쳐도 넘치지 않는다 */
-  expect(await page.locator('#mkBar [data-mk="left"]').innerText()).toMatch(/음악/);
-  await page.locator('#mkBar [data-mk="left"]').click();
+  /* 만든 음악 목록은 이 탭 가운데에 있다 (2026-12-24) → 목록의 곡을 펼쳐도 넘치지 않는다 */
   await expect(page.locator('#railMusic')).toBeVisible();
   await page.locator('#muList .mu-item-btn').first().click();
   await expect(page.locator('#muList audio')).toHaveCount(2);
@@ -2349,7 +2346,7 @@ test('음악 탭: 있는 곡을 그대로 쓰겠다고 하면 새 음악을 짓�
   await say(page, st, '올린 노래 그대로 영상 기획해 줘', 1);
   const sent = st.chats[0].messages.map(m => String(m.content)).join('\n');
   expect(sent).toContain('[있는 곡 그대로 쓰기]');
-  expect(sent).toContain('그대로 쓸 수 있는 곡(왼쪽 목록 · 올린 파일): 「우리 노래 (올린 파일)」');
+  expect(sent).toContain('그대로 쓸 수 있는 곡(「만든 음악」 목록 · 올린 파일): 「우리 노래 (올린 파일)」');
   await expect(page.locator('#aiPanelMusic')).toHaveAttribute('data-view', 'video');
   await expect(page.locator('#mvTitle')).toContainText('우리 노래');
   await expect(page.locator('#muChatLog .mu-card')).toHaveCount(0);   // 새 음악 카드를 만들지 않았다

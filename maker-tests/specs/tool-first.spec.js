@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openMaker, blockNetwork, passGate, collectErrors, writeVariant, MAKER_FILE, chooseSeedance, chooseChineseHappyWan, writeStoryBeforeMake } from './helpers.js';
+import { openMaker, blockNetwork, passGate, collectErrors, writeVariant, MAKER_FILE, chooseSeedance, chooseChineseHappyWan, writeStoryBeforeMake, peek } from './helpers.js';
 
 test.beforeEach(({ page }) => writeStoryBeforeMake(page));   // 빈 양식으로는 만들 수 없다
 
@@ -61,7 +61,7 @@ async function useDrama(page, seconds) {
     applySelection({ axes: pr.basic });
     if (sec) setMakerDurationSeconds(sec, toolMax());
   }, seconds || 0);
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
 }
 
 /* ---------- 1단계: 도구 상태 · 고르기 · 길이 · 만들기 창 기본값 ---------- */
@@ -171,7 +171,7 @@ test('만들기 창(처음 쓰는 사람): 도구 표시 없는 예전 편(노�
     window.SeedanceVideoPlan = () => ({ mv: false, total: 40, song: null, parts: list });
     const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic });
   }, old);
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfPartsList .hf-part')).toHaveCount(2);
   await expect(page.locator('input[name="hfModel"][value="seedance_2_5"]')).toBeChecked();
@@ -661,7 +661,7 @@ test('편 여러 개: 만들기 창에서 Happy Wan으로 다시 쓰면 모든 �
   await openWebMaker(page, async () => { await fakeHelper(page); await partsInit(page); });
   await pair(page);
   await seedChatParts(page);
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
   expect((await partsNow(page)).map(([tool, prompt]) => [tool, prompt.includes('【任务类型】')])).toEqual([['seedance_2_5', true], ['seedance_2_5', true]]);
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfPartsList .hf-part')).toHaveCount(2);
@@ -687,7 +687,7 @@ test('도구 표시 없는 예전 노래 영상 편: 모델은 Happy Wan으로 �
     window.SeedanceVideoPlan = () => ({ mv: true, total: 45, song: { title: '노을 산책', seconds: 60 }, songStart: 12, parts: list });
     const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic });
   }, old);
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
   await expect(page.locator('#hfRetool')).toContainText('도구 표시가 없는 예전 글이에요');
@@ -874,7 +874,7 @@ test('뜻풀이: 대화 탭의 글 모델로 묻고, 실패하면 형식 메모�
   await page.evaluate(() => { window.SeedanceGlossDelayMs = 10; document.getElementById('aiApiKey').value = 'sk-test-live-0000'; document.getElementById('aiModel').value = 'deepseek-v4-pro'; });
   await fillSaju(page);
   await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker' }); renderPrompt(); });
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
   const retry = page.locator('#formatMemo button', { hasText: '다시 시도' });
   await expect(retry).toBeVisible();
   expect(state.calls[0].model).toBe('deepseek-v4-pro');
@@ -892,7 +892,7 @@ test('만들기 창: 뜻풀이가 창을 연 뒤에 와도 보내는 글에는 �
   await pair(page);
   await page.evaluate(() => { window.SeedanceGlossDelayMs = 10; document.getElementById('aiApiKey').value = 'sk-test-live-0000'; });
   await fillSaju(page);
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
   await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker' }); renderPrompt(); });
   await page.click('#hfMakeBtn');
   await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
@@ -930,7 +930,7 @@ test('편 다시 쓰기: 편이 그 도구의 한 번 길이보다 길면 막고
   });
   await pair(page);
   await seedChatParts(page);
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
   const before = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceChatSession')).parts.map(p => p.prompt));
   await page.click('#hfMakeBtn');
   await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
@@ -953,7 +953,7 @@ test('편 도구가 섞이면(예전 편 포함) 늘 묻는다 — 「예전 편
     window.SeedanceVideoPlan = () => ({ total: 20, parts: [{ n: 1, start: 0, seconds: 10, ratio: '9:16', tool: 'happy_wan', prompt: '【概述】1\n【分镜】\n镜头 1：女孩。' }, { n: 2, start: 10, seconds: 10, ratio: '9:16', prompt: '【生成目标】2\n镜头 1(0-5秒)：女孩。' }] });
     const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic });
   });
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfRetool')).toContainText('도구 표시 없는 예전 편 포함');
   await expect(page.locator('#hfGo')).toBeDisabled();
@@ -963,7 +963,7 @@ test('편 다시 쓰기: 키가 없으면 「N편에 뜻풀이가 빠졌어요�
   await openWebMaker(page, async () => { await fakeHelper(page); await partsInit(page); });
   await pair(page);
   await seedChatParts(page);
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
   /* 1편은 이미 접수한 편 (편 서명으로 적힌 작업 번호) */
   const first = await page.evaluate(() => window.SeedanceVideoPlan().parts[0]);
   await page.evaluate(([sig]) => localStorage.setItem('seedance.partJobs.v1', JSON.stringify({ [sig]: { id: 'job-old', at: Date.now() } })), [partSigOf(first)]);

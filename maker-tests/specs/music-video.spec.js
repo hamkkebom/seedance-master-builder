@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, openMaker, passGate, MAKER_FILE, chooseSeedance, chooseChineseHappyWan, writeStoryBeforeMake } from './helpers.js';
+import { blockNetwork, openMaker, passGate, MAKER_FILE, chooseSeedance, chooseChineseHappyWan, writeStoryBeforeMake, peek } from './helpers.js';
+
+/* 「만든 영상」에는 오른쪽 칸이 없다 (2026-12-24) — 다시 만들 때는 「글로 시작」으로 돌아가 누른다 */
+const openMake = async page => { await page.click('#aiTabChat'); await page.click('#hfMakeBtn'); };
 
 test.beforeEach(({ page }) => writeStoryBeforeMake(page));   // 빈 양식으로는 만들 수 없다
 
@@ -193,8 +196,8 @@ test('음악 탭 영상 기획: 노래로 60초 기획 → 「🎬 마무리」 
   expect(chats[0].messages.at(-1).content).toContain('붙일 노래: {"title":"노을 산책","seconds":95,"style":"Korean ballad","lyrics":"[Verse]\\n노을 진 거리"}');
   /* 기획 카드는 없앴다 (2026-12-18) — 왼쪽에는 하신 말과 노래에 맞춘 편 나눔만 */
   const card = page.locator('#mvPlanSlot');
-  await expect(card).toContainText('📝 하신 말');
-  await expect(card).toContainText('노래에 맞춘 편 나눔: 60초 — 1편 45초 + 2편 15초');
+  await expect(card).not.toContainText('📝 하신 말');   // 대화에 그대로 있어 없앴다 (2026-12-24)
+  await expect(card).toContainText('편 나눔: 60초 — 1편 45초 + 2편 15초');
   await expect(card).not.toContainText('가사 10번 줄');
 
   await expect(page.locator('#mvFinalize')).toHaveText('🎬 마무리 (2편 한 번에)');
@@ -449,7 +452,7 @@ async function seedParts(page, parts, extra = {}) {
     const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic });
   }, [parts, extra]);
   await page.click('#aiTabChat');
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');   // 두 번째부터는 이미 열려 있다
+  await peek(page);   // 두 번째부터는 이미 열려 있다
 }
 const TWO_PARTS = [
   { n: 1, start: 0, seconds: 30, ratio: '9:16', songFrom: 12, prompt: '1편 프롬프트 【参考素材】音频1' },
@@ -460,7 +463,7 @@ test('영상 창: 45초 기획은 편 목록으로 보이고, 한 번 누르면 
   const st = await openServerMaker(page);
   await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 60, lyrics: '', style: '' } })), SONG_URL);
   await seedParts(page, TWO_PARTS);
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   const dlg = page.locator('#hfConfirm');
   await expect(dlg).toBeVisible();
   await expect(page.locator('#hfPartsBox')).toBeVisible();
@@ -495,7 +498,7 @@ test('영상 창: 45초 기획은 편 목록으로 보이고, 한 번 누르면 
   near(b.at(0.5), 0.42); near(b.at(14.5), 0.56);                           // 노래의 42~57초
 
   /* 다시 열면 접수한 편은 그 작업 상태(만드는 중)로 보이고 골라져 있지 않다. 2편만 MAGI-2로 다시 만들 수 있다 */
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfPartsList')).toContainText('⏳ 만드는 중');
   await expect(page.locator('#hfPartsList input[type=checkbox]:checked')).toHaveCount(0);
   await expect(page.locator('#hfGo')).toBeDisabled();
@@ -519,7 +522,7 @@ test('영상 창: 노래 영상의 45초 편 — 기본은 Happy Wan, Seedance �
     { n: 2, start: 45, seconds: 15, ratio: '9:16', songFrom: 45, prompt: '2편 프롬프트 【参考素材】音频1' }
   ];
   await seedParts(page, parts, { mv: true, songStart: 0 });   // 시험 노래는 1분 — 처음부터 쓴다
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfPartsList .hf-part')).toHaveText(['1편 · 0~45초 (45초)', '2편 · 45~60초 (15초)']);
   await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
   for (const id of ['seedance_2_5', 'magi_2']) {
@@ -546,7 +549,7 @@ test('영상 창: 노래 영상의 45초 편 — 기본은 Happy Wan, Seedance �
 test('영상 창: Happy Wan 을 모르는 (옛) 팀 영상 서버면 45초 편은 만들지 못하게 하고 새 판을 알린다', async ({ page }) => {
   const st = await openServerMaker(page);
   await seedParts(page, [{ n: 1, start: 0, seconds: 45, ratio: '9:16', songFrom: null, prompt: '1편' }, { n: 2, start: 45, seconds: 15, ratio: '9:16', songFrom: null, prompt: '2편' }], { mv: true, song: null });
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfGo')).toBeDisabled();
   await expect(page.locator('#hfWarn')).toHaveText('45초 편은 Happy Wan만 만들 수 있어요 — 팀 영상 서버를 새 판으로 올려 주세요.');
   await expect(page.locator('#hfCost')).toBeEmpty();                       // 값을 묻지 않은 것이지 확인에 실패한 것이 아니다
@@ -557,7 +560,7 @@ test('영상 창: Happy Wan 을 모르는 (옛) 팀 영상 서버면 45초 편�
 test('영상 창: 노래 영상의 편이 모두 30초 이하면 기본만 Happy Wan 이고 Seedance · MAGI-2 도 고를 수 있다', async ({ page }) => {
   await openServerMaker(page, ['video', 'board', 'board-ref', 'song-ref', 'happy-wan']);
   await seedParts(page, TWO_PARTS, { mv: true });
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
   await expect(page.locator('input[name="hfModel"][value="seedance_2_5"]')).toBeEnabled();
   await expect(page.locator('input[name="hfModel"][value="magi_2"]')).toBeEnabled();
@@ -566,7 +569,7 @@ test('영상 창: 노래 영상의 편이 모두 30초 이하면 기본만 Happy
 test('영상 창: 「＋ 노래 파일」로 넣은 노래도 편 길이만큼 잘라 붙이고, 대화 탭에도 노래가 붙었다고 알린다', async ({ page }) => {
   const st = await openServerMaker(page);
   await seedParts(page, [{ n: 1, start: 0, seconds: 20, ratio: '16:9', songFrom: 0, prompt: '한 편 프롬프트' }], { songStart: 0, song: null });
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfPartsNote')).toHaveText('20초 한 편');
   await expect(page.locator('#hfSongNote')).toHaveText('없음 — 노래 없이 화면만 만들어요');
   await page.setInputFiles('#hfSongFile', { name: '내 노래.wav', mimeType: 'audio/wav', buffer: makeWav(30) });
@@ -587,7 +590,7 @@ test('영상 창: 노래 붙이기를 모르는 (옛) 팀 영상 서버면 노�
   const st = await openServerMaker(page, ['video', 'board', 'board-ref']);
   await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 60 } })), SONG_URL);
   await seedParts(page, TWO_PARTS);
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfSongNote')).toContainText('팀 영상 서버가 아직 노래 붙이기를 몰라요');
   await expect(page.locator('#hfSongFile')).toBeDisabled();
   await expect(page.locator('#hfChainInfo')).toContainText('팀 영상 서버가 앞 편 이어 붙이기를 몰라 편을 한꺼번에 보내요');
@@ -611,7 +614,7 @@ test('영상 창: 편 이어 만들기 — 1편을 보내고 창을 닫은 뒤, 
   const st = await openServerMaker(page, CHAIN_FEATURES);
   await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 60 } })), SONG_URL);
   await seedParts(page, TWO_PARTS);
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfChainInfo')).toContainText('🔗 편 이어 만들기: 앞 편이 완성되면 그 끝 15초를 다음 편에 붙여 차례로 보내요');
   await expect(page.locator('#hfChainInfo')).toContainText('2편이면 약 20~40분');
   await expect(page.locator('#hfDraftRow')).toBeHidden();             // 이어 만들기는 초안 없이
@@ -639,14 +642,14 @@ test('영상 창: 편 이어 만들기 — 1편을 보내고 창을 닫은 뒤, 
   const seen = listCalls(st);
   await expect.poll(() => listCalls(st)).toBeGreaterThan(seen + 3);
   expect(st.generate).toHaveLength(1);
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfPartsList')).toContainText('⏳ 만드는 중');
   await expect(page.locator('#hfWarn')).toHaveText('이 편들은 지금 차례로 만드는 중이에요 — 「🎞 만든 영상」 위에서 차례를 볼 수 있어요.');
   await expect(page.locator('#hfGo')).toBeDisabled();
   await page.click('#hfCancel');
   /* 그사이 다른 기획(다시 마무리한 편)으로 바뀌어도 새 이어 만들기는 시작하지 않는다 — 앞 것이 멈추기 단추 없이 뒤에서 돌지 않게 */
   await seedParts(page, TWO_PARTS.map(part => Object.assign({}, part, { prompt: part.prompt.replace('편 프롬프트', '편 새 프롬프트') })));
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfWarn')).toHaveText('다른 편들을 아직 차례로 만드는 중이에요 — 「🎞 만든 영상」 위에서 멈추거나 다 끝난 뒤 만들어 주세요.');
   await expect(page.locator('#hfGo')).toBeDisabled();
   await page.click('#hfCancel');
@@ -664,7 +667,7 @@ test('영상 창: 편 이어 만들기 — 1편을 보내고 창을 닫은 뒤, 
   expect(await chainJobs(page)).toEqual({ 1: 'job-1', 2: 'job-2' });
 
   /* 다시 열면 1편은 ✅ 완성, 2편은 ⏳ — 고른 편이 없다 */
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfPartsList .hf-part').nth(0)).toContainText('✅ 완성');
   await expect(page.locator('#hfPartsList .hf-part').nth(1)).toContainText('⏳ 만드는 중');
   await expect(page.locator('#hfPartsList input[type=checkbox]:checked')).toHaveCount(0);
@@ -676,7 +679,7 @@ test('영상 창: 편 이어 만들기 — 1편이 실패하면 2편을 보내�
   /* 노래 없이 마무리한 편 — 노래 줄(音频1)이 없으면 생성 목표 다음 줄에 앞 편 영상을 알린다 */
   const plain = TWO_PARTS.map(part => Object.assign({}, part, { songFrom: null, prompt: `【生成目标】${part.n}편 목표\n【主体设定】女生` }));
   await seedParts(page, plain, { song: null });
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
   await expect(page.locator('#hfChain')).toContainText('1편 만드는 중');
@@ -688,7 +691,7 @@ test('영상 창: 편 이어 만들기 — 1편이 실패하면 2편을 보내�
   expect(st.generate).toHaveLength(1);
 
   /* 다시 열면 1편은 ⚠ 실패, 두 편 모두 골라져 있다. 1편을 빼면 2편은 이어 붙일 앞 편이 없어 보낼 수 없다 */
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfPartsList .hf-part').nth(0)).toContainText('⚠ 실패 — 다시 만들 수 있어요');
   await expect(page.locator('#hfPartsList input[type=checkbox]:checked')).toHaveCount(2);
   await expect(page.locator('#hfGo')).toHaveText('🎞 2편 차례로 만들기');
@@ -716,7 +719,7 @@ test('영상 창: 편 이어 만들기 — 1편이 실패하면 2편을 보내�
   await expect(page.locator('#toastMsg')).toContainText('✅ 영상이 완성됐어요');
   let refusedOnce = false;
   st.respond = body => (body.prev && !refusedOnce ? (refusedOnce = true, { status: 409, body: { error: '앞 편 영상이 아직 만들어지는 중이에요. 다 만들어진 뒤 다시 보내 주세요.', code: 'bad_input' } }) : null);
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfPartsList .hf-part').nth(0)).toContainText('✅ 완성');
   await expect(page.locator('#hfPartsList input[type=checkbox]:checked')).toHaveCount(1);
   await expect(page.locator('#hfPartsList input[data-n="2"]')).toBeChecked();
@@ -738,8 +741,8 @@ test('영상 창: 편 목록이 없으면(보통 기획) 예전 창 그대로 �
   const st = await openServerMaker(page);
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
   await page.click('#aiTabChat');
-  await page.click('#outGatePeek');
-  await page.click('#hfMakeBtn');
+  await peek(page);
+  await openMake(page);
   await expect(page.locator('#hfConfirm')).toBeVisible();
   await expect(page.locator('#hfPartsBox')).toBeHidden();
   await expect(page.locator('#hfSongBox')).toBeHidden();
@@ -756,12 +759,12 @@ test('영상 창: 접수하는 동안 창을 닫았다 다시 열어도, 뒤 편
   let release;
   st.hold = new Promise(resolve => { release = resolve; });
   await seedParts(page, TWO_PARTS);
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await page.check('#hfDraft');
   await page.click('#hfGo');
   await expect.poll(() => st.generate.length).toBe(1);
   await page.click('#hfCancel');
-  await page.click('#hfMakeBtn');                                      // 다시 열면 창은 처음 값(초안 끔)으로 돌아간다
+  await openMake(page);                                      // 다시 열면 창은 처음 값(초안 끔)으로 돌아간다
   await expect(page.locator('#hfRes')).toHaveValue('1080p');
   await expect(page.locator('#hfGo')).toBeDisabled();                  // 아직 접수 중이라 다시 누를 수 없다
   release();
@@ -773,7 +776,7 @@ test('영상 창: 노래가 고른 편을 다 덮지 못하면 한 편도 보내
   const st = await openServerMaker(page);
   await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 60 } })), SONG_URL);
   await seedParts(page, TWO_PARTS);
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await page.fill('#hfSongStart', '40');
   await expect(page.locator('#hfSongRange')).toHaveText('→ 노래의 0:40~1:25');
   await page.click('#hfGo');
@@ -788,7 +791,7 @@ test('영상 창: 노래 없이 마무리한 편에는 노래를 붙이지 않�
   await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 60 } })), SONG_URL);
   const plain = TWO_PARTS.map(part => Object.assign({}, part, { songFrom: null, prompt: part.prompt.replace(' 【参考素材】音频1', '') }));
   await seedParts(page, plain, { song: null });
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfSongNote')).toContainText('이 편들은 노래 없이 마무리했어요');
   await expect(page.locator('#hfCost')).toContainText('이번에 2편 135 크레딧');
   expect(st.costs.some(q => 'songs' in q)).toBe(false);
@@ -799,7 +802,7 @@ test('영상 창: 노래 없이 마무리한 편에는 노래를 붙이지 않�
   await page.click('#aiTabChat');
   await page.click('#aiChatResetBtn');
   await seedParts(page, TWO_PARTS);
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfSongNote')).toHaveText('「노을 산책」 — 노래 파일을 넣어 주세요 (「음악으로 시작」에서 넘긴 곡이 아니면)');
 });
 
@@ -808,14 +811,14 @@ test('영상 창: 노래가 붙으면 영상 소리를 한 번 꺼 두지만, �
   await openServerMaker(page);
   await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 60 } })), SONG_URL);
   await seedParts(page, TWO_PARTS);
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfAudio')).not.toBeChecked();          // 처음엔 노래가 곧 소리
   await page.locator('#hfAudio').check();
   await page.fill('#hfSongStart', '5');
   await expect(page.locator('#hfSongRange')).toHaveText('→ 노래의 0:05~0:50');
   await expect(page.locator('#hfAudio')).toBeChecked();              // 다시 그려도 사용자가 고른 값 그대로
   await page.click('#hfCancel');
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await expect(page.locator('#hfAudio')).not.toBeChecked();          // 창을 새로 열면 다시 한 번 꺼 둔다
 });
 
@@ -824,7 +827,7 @@ test('영상 창: 편 이어 만들기 — 다음 편 기획에 옷·때가 바�
   const changed = [TWO_PARTS[0], Object.assign({}, TWO_PARTS[1], { prompt: '第二天，她换上新的衣服 【参考素材】音频1' })];
   await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 60 } })), SONG_URL);
   await seedParts(page, changed);
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden({ timeout: 15000 });
   st.list.find(item => item.id === 'job-1').status = 'completed';
@@ -844,7 +847,7 @@ const MUSE_PARTS = [
 async function museTwo(page, features, second = {}) {
   const st = await openServerMaker(page, features);
   await seedParts(page, [MUSE_PARTS[0], { ...MUSE_PARTS[1], ...second }], { song: null });
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await page.click('label.hf-model:has(input[value="muse_video_2_0"])');
   return st;
 }
@@ -872,7 +875,7 @@ test('Muse 편 잇기: 저장 글의 @Video1 이음 줄은 빼고, 이미 이어
   const two = await sendTwo(page, st);
   expect(two.prompt).toBe('Hard cut to the next morning. The astronaut wakes up.');
   await seedParts(page, [MUSE_PARTS[0], { ...MUSE_PARTS[1], prompt: 'The next morning the astronaut wakes up.' }], { song: null });
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await page.click('label.hf-model:has(input[value="muse_video_2_0"])');
   await expect(page.locator('.hf-prev-line')).toContainText('This part comes right after the previous video;');
 });
@@ -884,7 +887,7 @@ test('Muse 편 잇기: 옛 서버 · 소리를 그대로 옮기는 글 · 다른
   expect(two.prev).toEqual({ job: 'job-1', seconds: 15 });
   expect(two.prompt).toContain('@Video1: the last 15 seconds of finished part 1.');
   await seedParts(page, MUSE_PARTS, { song: null });
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await page.click('label.hf-model:has(input[value="happy_wan"])');
   await expect(page.locator('#hfChainInfo')).toContainText('그 끝 15초를 다음 편에 붙여');
   await page.click('label.hf-model:has(input[value="muse_video_2_0"])');
@@ -894,7 +897,7 @@ test('Muse 편 잇기: 옛 서버 · 소리를 그대로 옮기는 글 · 다른
 test('Kling 4.5: 편 이음을 받지 않아 편마다 따로 보내고 그렇다고 알린다 · 노래를 붙이면 까닭을 알리고 막는다', async ({ page }) => {
   const st = await openServerMaker(page, [...MUSE_CHAIN, 'kling-video']);
   await seedParts(page, MUSE_PARTS.map(part => ({ ...part, tool: 'kling_4_5_preview' })), { song: null });
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await page.click('label.hf-model:has(input[value="kling_4_5_preview"])');
   await expect(page.locator('#hfChainInfo')).toContainText('앞 편 영상을 받지 않아 편마다 따로 만들어요');
   await expect(page.locator('.hf-prev-line')).toHaveCount(0);
@@ -911,7 +914,7 @@ test('Kling 4.5: 노래가 붙어 있으면 말없이 빼지 않고 막는다', 
   await openServerMaker(page, [...MUSE_CHAIN, 'kling-video']);
   await page.evaluate(url => window.dispatchEvent(new CustomEvent('seedance:song-for-video', { detail: { from: 'music', title: '노을 산책', url, seconds: 60 } })), SONG_URL);
   await seedParts(page, TWO_PARTS);
-  await page.click('#hfMakeBtn');
+  await openMake(page);
   await page.click('label.hf-model:has(input[value="kling_4_5_preview"])');
   await expect(page.locator('#hfWarn')).toContainText('Kling 4.5는 노래를 받지 않아요');
   await expect(page.locator('#hfGo')).toBeDisabled();

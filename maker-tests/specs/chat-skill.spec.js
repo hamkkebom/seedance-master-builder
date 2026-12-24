@@ -212,7 +212,6 @@ test('붙인 사진과 화면에서 고른 길이 · 비율(대화를 열기 전
   await page.click('#aiChatSendBtn');
   await page.waitForTimeout(150);
   await page.waitForFunction(() => !AITabs.isBusy());
-  await expect(page.locator('#aiChatPlan')).toContainText('(화면에서 고르신 18초 · 1:1 그대로)');
   await page.click('#aiChatFinalizeBtn');
   await page.waitForTimeout(150);
   await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
@@ -704,9 +703,6 @@ test('편 이어 만들기: 스킬 편은 영어 이음 줄(Extend @Video1 forwa
   expect(out.renumbered.split('\n')[0].startsWith('Extend @Video1 forward:')).toBe(true);
   expect(out.renumbered.split('\n')[1]).toBe('A rainy bus stop. Her walk follows @Video2.');
   expect(out.zh).toBe(true);            // 예전 중국어 글은 예전 줄 그대로
-  /* 한글로 보기: 스킬 글은 영어 글이다 */
-  await page.click('#langToggleBtn');
-  await expect(page.locator('#langToggleBtn')).toHaveText('🔤 원문 보기');
 });
 
 test('마무리한 뒤 영상 창에서 노래를 붙여도 편은 그대로 · 마무리를 다시 누르라고 알리고 · 대화 규칙도 카드로 바뀌지 않는다', async ({ page }) => {

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { openMaker, blockNetwork, passGate, MAKER_FILE, chooseSeedance, chooseChineseHappyWan, writeStoryBeforeMake } from './helpers.js';
+import { openMaker, blockNetwork, passGate, MAKER_FILE, chooseSeedance, chooseChineseHappyWan, writeStoryBeforeMake, peek } from './helpers.js';
 
 test.beforeEach(({ page }) => writeStoryBeforeMake(page));   // 빈 양식으로는 만들 수 없다
 
@@ -75,7 +75,7 @@ test('짝맞춤 후 복사하면 「바로 생성할까요?」 → 생성하기�
   await pair(page);
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#copyBtn');
   await expect(page.locator('#hfConfirm')).toBeVisible();
   await expect(page.locator('#hfCost')).toContainText('45 크레딧');
@@ -113,7 +113,7 @@ test('도우미가 꺼져 있으면 설치·실행 안내를 보이고, 복사�
   await expect(page.locator('#hfHelper a[download="시던스-도우미-설치.cmd"]')).toHaveAttribute('href', 'tools/seedance-helper-setup.cmd');
   await expect(page.locator('#hfHelper a[href="seedance-helper://start"]')).toBeVisible();
   await page.click('#aiTabChat');
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#copyBtn');
   await page.waitForTimeout(600);
   await expect(page.locator('#hfConfirm')).toBeHidden();
@@ -153,7 +153,7 @@ test('도우미가 정해진 계정으로 고정돼 있는데 다른 계정으�
   await expect.poll(() => sent.relogin).toBe(true);
   await expect(page.locator('.hf-card')).toHaveCount(0);
   await page.click('#aiTabChat');
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#copyBtn');
   await page.waitForTimeout(600);
   await expect(page.locator('#hfConfirm')).toBeHidden();
@@ -211,10 +211,10 @@ test('「🔗 이 컴퓨터와 연결하기」를 누르면 (도우미 화면 �
   await expect(page.locator('#hfHelper')).toContainText('연결됨');
   expect(sent.confirmed).toBe(1);
   expect(await page.evaluate(() => localStorage.getItem('seedanceHfHelperToken'))).toBe(CODE);
-  await expect(page.locator('#hfMakeBtn')).toBeVisible();
   await page.click('#aiTabChat');
+  await expect(page.locator('#hfMakeBtn')).toBeVisible();
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfConfirm')).toBeVisible();
 });
@@ -237,7 +237,7 @@ test('사진 참조: 대화에 넣은 사진이 참조 사진으로 들어가고
   await page.evaluate(src => { window.SeedanceChatPhotos = () => [src, src]; }, PNG);
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfConfirm')).toBeVisible();
   await expect(page.locator('#hfRefsList .hf-ref')).toHaveCount(2);
@@ -260,7 +260,7 @@ test('사진이 필요한 작업(참조)인데 사진이 없으면 만들지 못
   await pair(page);
   await page.click('#aiTabChat');
   await page.evaluate(() => { state.task = new Set(['r2v']); renderSlots(); renderPrompt(); });
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfWarn')).toContainText('참조 사진이 필요');
   await expect(page.locator('#hfGo')).toBeDisabled();
@@ -316,7 +316,7 @@ test('영상 만들기: Seedance 2.5 / MAGI-2 중 고르고, 두 모델 가격�
   await pair(page);
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfCostSeedance')).toContainText('45 크레딧');
   await expect(page.locator('#hfCostMagi')).toContainText('12 크레딧');
@@ -349,7 +349,7 @@ test('영상 만들기: Happy Wan — 아는 도우미(8판)에서만 고르고,
   await pair(page);
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeEnabled();
   await expect(page.locator('#hfWanNote')).toContainText('한 번에 45초까지');
@@ -385,7 +385,7 @@ test('영상 만들기: Happy Wan 으로 보낼 때만 첨부를 「图片1」�
   await pair(page);
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  await page.click('#outGatePeek');
+  await peek(page);
   const song = '【生成目标】一段MV\n【参考素材】图 1是女孩，音频1是歌\n镜头 1(0-5秒)：女孩走在雨中。\n镜头 2：手拿伞。';
   const send = async (model, text = song) => {
     await page.click('#hfMakeBtn');
@@ -416,7 +416,7 @@ test('영상 만들기: 예전 도우미는 Happy Wan 을 몰라(모르는 모�
   await pair(page);
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfCostSeedance')).toContainText('45 크레딧');
   await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeDisabled();
@@ -457,7 +457,7 @@ test('연결한 적이 있으면 도우미가 꺼져 있어도 「영상 만들�
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
   await page.click('#aiTabResults');   // 도우미를 찾아본다 → 꺼져 있음
   await page.click('#aiTabChat');
-  await page.click('#outGatePeek');
+  await peek(page);
   await expect(page.locator('#hfMakeBtn')).toBeVisible();          // 꺼져 있어도 버튼은 보인다
   await expect(page.locator('#hfMakeBtn')).toHaveAttribute('data-helper', 'off');
   // 누르면 도우미 켜기(seedance-helper://)를 부른다 → 조금 뒤 도우미가 뜬다
@@ -476,7 +476,7 @@ test('연결한 적이 없는 컴퓨터에서는 도우미가 꺼져 있으면 �
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
   await page.click('#aiTabResults');
   await page.click('#aiTabChat');
-  await page.click('#outGatePeek');
+  await peek(page);
   await expect(page.locator('#hfMakeBtn')).toBeHidden();
 });
 
@@ -513,7 +513,7 @@ test('영상 만들기: 메이커 길이가 31~45초면 창이 Happy Wan 으로 
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); setMakerDurationSeconds(40, GEN_MAX); });
   expect(await page.evaluate(() => currentDurationPlan().seconds)).toBe(40);
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator('input[name="hfModel"][value="happy_wan"]')).toBeChecked();
   await expect(page.locator('#hfDur')).toHaveValue('40');

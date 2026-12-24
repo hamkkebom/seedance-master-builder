@@ -61,11 +61,7 @@ test('「✨ 이야기로 쓰기」를 누르면 이야기 글이 프롬프트�
   expect(text).toContain('"고마웠어요."');
   expect(toast).toContain('✨ 이야기 중심으로 썼어요');
   expect(await page.evaluate(() => document.body.innerText)).not.toContain('어긋난 곳을 찾고 있어요');   // 끝난 뒤 진행 글이 남지 않는다
-  await expect(page.locator('#storyMode')).toBeVisible();
-  await page.locator('#storyMode [data-mode="shots"]').dispatchEvent('click');
-  expect(await page.evaluate(() => lastPromptCn)).toContain('Shot 1 (');
-  await page.locator('#storyMode [data-mode="story"]').dispatchEvent('click');
-  expect(await page.evaluate(() => lastPromptCn)).toContain('with his free hand');
+  await expect(page.locator('#storyMode [data-mode]')).toHaveCount(0);   // 이야기 중심/샷마다 고르기는 없앴다 (2026-12-24)
   expect(errors).toEqual([]);
 });
 
@@ -132,7 +128,7 @@ test('AI 가 답하지 못하면 샷마다 쓴 글이 남고 다시 쓰기 단�
 });
 
 test('고장 격리: 이 조각이 없어도 샷마다 쓴 글은 그대로 나온다', async ({ page }, testInfo) => {
-  const url = writeVariant(testInfo, 'no-story', html => html.replace("const MODE_KEY = 'seedance.storyMode'", "null.broken; const MODE_KEY = 'seedance.storyMode'"));
+  const url = writeVariant(testInfo, 'no-story', html => html.replace("const mode = window.SeedanceTestShots === true", "null.broken; const mode = window.SeedanceTestShots === true"));
   await blockNetwork(page);
   await page.goto(url);
   await page.waitForFunction(() => typeof AITabs !== 'undefined' && document.querySelectorAll('#slots > *').length > 0);
