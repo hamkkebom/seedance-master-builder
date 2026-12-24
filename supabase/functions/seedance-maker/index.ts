@@ -40,6 +40,7 @@
 //   GET  /convo/steps                (Authorization: Bearer <관리자 비밀번호>) 대화 하나의 내부 과정 보기 (steps.ts)
 //   GET  /convo/export               (Authorization: Bearer <관리자 비밀번호>) 대화 기록 보기 — convo.ts 와 tools/convo-viewer.html
 //   GET  /convo/summary              (Authorization: Bearer <관리자 비밀번호>) 누가 어느 탭에서 무엇을 했나 (사람 × 탭)
+//   *    /works/...                  (Authorization: Bearer <사람의 통행증>) 내 작업 기록 — 본인 것만 (works.ts)
 import postgres from 'https://deno.land/x/postgresjs@v3.4.5/mod.js';
 import { makeConvo } from './convo.ts';
 import { makeUsers, maySpend, type MakerUser } from './users.ts';
@@ -47,6 +48,7 @@ import { slowJson } from './slow.ts';
 import { MAX_BODY, rewrite } from './bigbody.ts';
 import { keepRequest, makeSteps, traceOf } from './steps.ts';
 import { readPage } from './page.ts';
+import { makeWorks } from './works.ts';
 
 const SESSION_HOURS = 12;
 const LOCK_WINDOW_MIN = 15;
@@ -604,6 +606,10 @@ const users = makeUsers({
   sameText: (a: string, b: string) => sameBytes(enc.encode(a), enc.encode(b)),
   rootCheck: (req: Request) => convo.admin(req),
 });
+const works = makeWorks({
+  db, json, sha256, passOf: users.passOf,
+  text: (req: Request, body: string) => new Response(body, { status: 200, headers: { ...cors(req), 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } }),
+});
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
@@ -703,6 +709,7 @@ Deno.serve(async (req) => {
       return json(req, 200, await readPage(target), { 'Cache-Control': 'no-store' });
     }
     if (path === 'convo/steps') return await steps.route(req, url);
+    if (path.startsWith('works/')) return await works.route(req, path.slice('works/'.length), url);
     if (path.startsWith('convo/')) return await convo.route(req, path.slice('convo/'.length), url);
     return json(req, 404, { error: '없는 경로입니다.' });
   } catch (error) {

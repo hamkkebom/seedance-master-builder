@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, collectErrors, openMaker, MAKER_FILE, chooseSeedance, writeStoryBeforeMake } from './helpers.js';
+import { blockNetwork, collectErrors, openMaker, MAKER_FILE, chooseSeedance, writeStoryBeforeMake, peek } from './helpers.js';
 
 test.beforeEach(({ page }) => writeStoryBeforeMake(page));   // 빈 양식으로는 만들 수 없다
 /* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
@@ -203,7 +203,7 @@ test('대화 기록: 영상 만들기를 누르면 메이커에 프롬프트를 
   await expect.poll(() => st.logs.filter(l => l.body.tab === 'music').length).toBeGreaterThan(0);
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfConfirm')).toBeVisible();
   await page.click('#hfGo');
@@ -540,7 +540,7 @@ test('내부 과정: 편을 차례로 보내는 사이 새 대화를 열어도 �
   let open;
   srv.hold = new Promise(resolve => { open = resolve; });
   await page.click('#aiTabChat');
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await page.click('#hfGo');
   await expect.poll(() => srv.generate.length).toBe(1);

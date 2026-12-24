@@ -301,7 +301,6 @@ test('노래 영상 기획: 이야기 규칙(한 줄 사건·엔진·훅·후렴
   await page.waitForFunction(() => !AITabs.isBusy());
   const sections = await page.evaluate(() => JSON.parse(localStorage.getItem('seedanceMV:rule-song')).plan.cuts.map(cut => cut.section || ''));
   expect(sections).toEqual(['전주', '절', '절', '절', '절', '후렴', '후렴', '후렴', '후렴', '', '후렴', '후렴', '후렴']);   // '2절' 같은 값은 버린다
-  await expect(page.locator('#mvPlanSlot')).toContainText('📝 하신 말');   // 기획 카드는 없앴다 (2026-12-18) — 컷의 부분은 저장된 기획으로 본다 (위)
 });
 
 /* 2026-12-08 2차 (재채점 Codex 19·Claude 26점): 엔진을 말로만 하고 화면에서 안 함, 후주를 10초로 늘려 무음 여운 — 규칙만으로는 비켜 가니 메이커가 카드를 점검한다 */

@@ -51,7 +51,6 @@ test('마무리한 뒤 대화로 고치면 자동으로 다시 마무리하고, 
   expect(finals[0]).toContain('바닷가');   // 바뀐 카드로 마무리
   await page.waitForFunction(() => !AITabs.isBusy());
   const afterEdit = finals.length;
-  await expect(page.locator('#aiChatPlan')).toContainText('바닷가');
 
   await send('고마워', '답 3');
   expect(finals.length).toBe(afterEdit);   // 카드가 그대로면 다시 하지 않음
@@ -302,9 +301,6 @@ test('마무리: 「글로 시작」은 미정 항목이 있어도 「아직 정
   await expect.poll(() => seen.finals).toBeGreaterThan(0);
   await page.waitForFunction(() => !AITabs.isBusy());
   await expect(page.locator('#aiChatLog')).not.toContainText('정해지지 않았습니다');
-  await expect(page.locator('#aiChatPlan')).toContainText('📝 하신 말');
-  await expect(page.locator('#aiChatPlan')).toContainText('15초 사주 광고');
-  await expect(page.locator('#aiChatPlan')).not.toContainText('미정');
   await expect(page.locator('#aiChatReadyText')).not.toContainText('남은 것');
 });
 
@@ -354,12 +350,10 @@ test('새 대화: 지난 대화·기획 카드와 함께 메이커의 지난 영
 
   await page.click('#aiChatResetBtn');
   const after = await page.evaluate(() => ({
-    snapshot: getMakerSnapshot(), cast: (contentInput.cast || []).length, log: document.getElementById('aiChatLog').textContent,
-    planHidden: document.getElementById('aiChatPlan').hidden
+    snapshot: getMakerSnapshot(), cast: (contentInput.cast || []).length, log: document.getElementById('aiChatLog').textContent
   }));
   expect(after.snapshot).toBeNull();                               // 메이커에 지난 내용이 남지 않는다
   expect(after.cast).toBe(0);
-  expect(after.planHidden).toBe(true);
   expect(after.log).not.toContain('지난 영상 이야기');
 
   await page.fill('#aiChatInput', '고양이 타로 15초');

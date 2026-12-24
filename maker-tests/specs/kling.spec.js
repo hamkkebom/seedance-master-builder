@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blockNetwork, passGate, openMaker, collectErrors, MAKER_FILE, SKILL_FILE, chooseShots } from './helpers.js';
+import { blockNetwork, passGate, openMaker, collectErrors, MAKER_FILE, SKILL_FILE, chooseShots, peek } from './helpers.js';
 
 /*
  * Kling 4.5 Preview (Higgsfield kling_4_5_preview) — 2026-12-22 사용자 결정.
@@ -174,7 +174,7 @@ test('안내 글을 못 읽으면 쓰지 않고 알린다', async ({ page }) => 
 test('옛 도우미(13판)는 Kling 을 고르지 못한다', async ({ page }) => {
   await open(page, { version: 13 });
   await page.evaluate(() => { setMakerTool('kling_4_5_preview', { source: 'picker', persist: false }); applySelection({ axes: BUILTIN_PRESETS.find(i => i.id === 'drama').basic }); });
-  await page.click('#outGatePeek');
+  await peek(page);
   await page.click('#hfMakeBtn');
   await expect(page.locator(`input[name="hfModel"][value="${KLING}"]`)).toBeDisabled();
   await expect(page.locator('#hfModelKling small')).toContainText('PC 도우미를 새 판으로 설치하면');
@@ -211,7 +211,7 @@ test('한 편 글: Kling 형식 · 노래를 넣지 않고 알림 · 자막 없�
 test('참고 영상 칸: Kling 이면 받지 않는다고 알리고 붙이지 않는다', async ({ page }) => {
   await openMaker(page);
   await page.evaluate(() => { setMakerTool('kling_4_5_preview', { source: 'picker', persist: false }); applySelection({ axes: BUILTIN_PRESETS.find(i => i.id === 'drama').basic }); });
-  if (await page.locator('#outGatePeek').isVisible()) await page.click('#outGatePeek');
+  await peek(page);
   await page.setInputFiles('#rvFormBox .rv-file', { name: 'a.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(200) });
   await expect(page.locator('#rvFormBox .rv-note')).toContainText('Kling 4.5는 참고 영상을 받지 않아요');
   expect(await page.evaluate(() => window.SeedanceRefVideos.count())).toBe(0);

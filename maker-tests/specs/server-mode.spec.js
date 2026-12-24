@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { blockNetwork, passGate, MAKER_FILE, chooseSeedance, writeStoryBeforeMake } from './helpers.js';
+import { blockNetwork, passGate, MAKER_FILE, chooseSeedance, writeStoryBeforeMake, peek } from './helpers.js';
+
+/* 「만든 영상」에는 오른쪽 칸이 없다 (2026-12-24) — 다시 만들 때는 「글로 시작」으로 돌아가 누른다 */
+const openMake = async page => { await page.click('#aiTabChat'); await page.click('#hfMakeBtn'); };
 
 test.beforeEach(({ page }) => writeStoryBeforeMake(page));   // 빈 양식으로는 만들 수 없다
 /* 이 파일은 Seedance 2.5 흐름을 시험한다 — 기본 도구가 Happy Wan(2026-12-15)이 되어 Seedance 를 골라 둔 사람으로 연다 */
@@ -144,8 +147,8 @@ test('만들기는 팀 서버로 요청 번호와 함께 보내고, 접수됐는
   await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  await page.click('#outGatePeek');
-  await page.click('#hfMakeBtn');
+  await peek(page);
+  await openMake(page);
   await expect(page.locator('#hfConfirm')).toBeVisible();
   await expect(page.locator('#hfCost')).toContainText('45 크레딧');
   await expect(page.locator('#hfBalance')).toContainText('me***@gmail.com');
@@ -161,7 +164,7 @@ test('만들기는 팀 서버로 요청 번호와 함께 보내고, 접수됐는
   expect(st.generate[1].rid).toBe(st.generate[0].rid);                  // 같은 번호 → 서버가 두 번 만들지 않는다
   /* 목록에 없던 영상 번호가 왔다 = 서버가 이번에 만든 것 (처음 것은 접수되지 않았다) → 보통 안내 */
   await expect(page.locator('#toastMsg')).toContainText('생성을 접수했어요');
-  await page.click('#hfMakeBtn');                                      // 접수된 뒤 새로 누르면 새 번호
+  await openMake(page);                                      // 접수된 뒤 새로 누르면 새 번호
   await page.click('#hfGo');
   await expect(page.locator('#hfConfirm')).toBeHidden();
   await expect(page.locator('#toastMsg')).toContainText('생성을 접수했어요');
@@ -177,8 +180,8 @@ test('접수됐는지 모르던 요청이 실제로는 접수돼 목록에 있�
   await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  await page.click('#outGatePeek');
-  await page.click('#hfMakeBtn');
+  await peek(page);
+  await openMake(page);
   await page.click('#hfGo');
   await expect(page.locator('#hfWarn')).toContainText('접수됐는지 확인하지 못했어요');
   await expect(page.locator('#aiTabResults')).toContainText('⏳1');     // 목록을 새로 받아 보니 있다
@@ -197,13 +200,13 @@ test('접수를 기다리는 동안 만들기 창을 닫았다 다시 열어도 
   await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  await page.click('#outGatePeek');
-  await page.click('#hfMakeBtn');
+  await peek(page);
+  await openMake(page);
   await page.click('#hfGo');
   await expect.poll(() => st.generate.length).toBe(1);
   await expect(page.locator('#hfGo')).toBeDisabled();
   await page.click('#hfCancel');                                       // 기다리다 창을 닫고
-  await page.click('#hfMakeBtn');                                      // 다시 연다
+  await openMake(page);                                      // 다시 연다
   await expect(page.locator('#hfConfirm')).toBeVisible();
   await expect(page.locator('#hfGo')).toBeDisabled();                  // 아직 누를 수 없다
   await expect(page.locator('#hfWarn')).toContainText('접수하는 중');
@@ -214,7 +217,7 @@ test('접수를 기다리는 동안 만들기 창을 닫았다 다시 열어도 
   await expect(page.locator('#hfConfirm')).toBeHidden();
   await expect(page.locator('#toastMsg')).toContainText('생성을 접수했어요');
   st.hold = null;
-  await page.click('#hfMakeBtn');                                      // 그 뒤에는 다시 만들 수 있다 (새 요청)
+  await openMake(page);                                      // 그 뒤에는 다시 만들 수 있다 (새 요청)
   await expect(page.locator('#hfGo')).toBeEnabled();
   await page.click('#hfGo');
   await expect.poll(() => st.generate.length).toBe(2);
@@ -261,8 +264,8 @@ test('만드는 도중 통행증이 끝나면(401) 만들기 창에 이유를 �
   await page.waitForFunction(() => window.SeedanceHF && window.SeedanceHF.connected);
   await page.click('#aiTabChat');
   await page.evaluate(() => { const pr = BUILTIN_PRESETS.find(i => i.id === 'drama'); applySelection({ axes: pr.basic }); });
-  await page.click('#outGatePeek');
-  await page.click('#hfMakeBtn');
+  await peek(page);
+  await openMake(page);
   await expect(page.locator('#hfConfirm')).toBeVisible();
   st.expired = true;
   await page.click('#hfGo');

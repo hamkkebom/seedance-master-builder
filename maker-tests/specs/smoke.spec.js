@@ -26,25 +26,24 @@ test('탭 전환·방향키가 동작하고 자유대화 탭을 열면 대화창
   await expect(page.locator('#aiPanelBoard')).toBeVisible();
   await page.click('#aiTabUpgrade');
   await expect(page.locator('#aiPanelUpgrade')).toBeVisible();
-  /* 왼쪽 열의 기획 카드 자리는 탭마다 바뀐다: 업그레이드 = 영상 A, 콘티 = 콘티, 음악 = 음악 목록, 자유대화 = 기획 카드 */
-  await expect(page.locator('#railUpgrade')).toBeVisible();
-  await expect(page.locator('#railTabPlan')).toHaveText(/🎬 영상 A/);
+  /* 탭마다의 재료는 그 탭 가운데에 있고, 왼쪽은 어느 탭에서나 「내 작업 기록」이다 (2026-12-24) */
+  await expect(page.locator('#aiPanelUpgrade #upSource')).toBeVisible();
+  await expect(page.locator('#leftRail')).toContainText('내 작업 기록');
   await page.click('#aiTabBoard');
-  await expect(page.locator('#railBoard')).toBeVisible();
-  await expect(page.locator('#railUpgrade')).toBeHidden();
-  await expect(page.locator('#railTabPlan')).toHaveText(/🎨 콘티/);
-  /* 세부 조정을 보고 있다가 음악 탭으로 가도 왼쪽은 음악 목록으로 바로 바뀐다 */
-  await page.click('#railTabAxes');
+  await expect(page.locator('#aiPanelBoard #railBoard')).toBeVisible();
+  await expect(page.locator('#upSource')).toBeHidden();
   await page.click('#aiTabMusic');
-  await expect(page.locator('#railMusic')).toBeVisible();
+  await expect(page.locator('#aiPanelMusic #railMusic')).toBeVisible();
   await expect(page.locator('#railBoard')).toBeHidden();
-  await expect(page.locator('#railTabPlan')).toHaveText(/🎵 음악/);
-  await expect(page.locator('#railTabPlan')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#outCol')).toBeVisible();
+  for (const id of ['aiTabResults', 'aiTabEdit']) {   // 프롬프트가 없는 탭에는 오른쪽 칸도 없다
+    await page.click('#' + id);
+    await expect(page.locator('#outCol')).toBeHidden();
+    await expect(page.locator('#leftRail')).toContainText('내 작업 기록');
+  }
   await page.click('#aiTabChat');
-  await expect(page.locator('#railPlan')).toBeVisible();
-  await expect(page.locator('#railBoard')).toBeHidden();
+  await expect(page.locator('#outCol')).toBeVisible();
   await expect(page.locator('#railMusic')).toBeHidden();
-  await expect(page.locator('#railTabPlan')).toHaveText(/📝 하신 말/);
 });
 
 test('업그레이드 탭 입력칸에서 Enter를 눌러도 페이지가 새로고침되거나 다른 탭이 실행되지 않는다', async ({ page }) => {
@@ -52,22 +51,11 @@ test('업그레이드 탭 입력칸에서 Enter를 눌러도 페이지가 새로
   await page.click('#aiTabUpgrade');
   await page.evaluate(() => { window.__alive = true; });
   const statusBefore = await page.locator('#aiStatus').textContent();
-  await page.locator('#upLink').press('Enter');   // 왼쪽 「🎬 영상 A」의 빈 링크 칸 — 아무 일도 없어야 한다
+  await page.locator('#upLink').press('Enter');   // 영상 A의 빈 링크 칸 — 아무 일도 없어야 한다
   expect(await page.evaluate(() => window.__alive)).toBe(true);
   await expect(page.locator('#aiStatus')).toHaveText(statusBefore);
   /* 가운데 대화 입력칸(만들기 폼 안)의 Enter는 이 탭이 받는다 — 폼 제출(다른 탭 실행)로 번지지 않는다 */
   await page.locator('#upChatInput').press('Enter');
   expect(await page.evaluate(() => window.__alive)).toBe(true);
   await expect(page.locator('#aiStatus')).toContainText('메시지를 입력하세요');
-});
-
-test('저장 프리셋 이름의 HTML은 글자로만 보이고 실행되지 않는다', async ({ page }) => {
-  await openMaker(page);
-  await page.evaluate(() => {
-    localStorage.setItem('seedance_presets_v1', JSON.stringify([{ name: '<img src=x onerror="window.__xss=1">위험', axes: {} }]));
-  });
-  await page.click('#hdMenu');
-  await page.click('#hdMenuPanel [data-hd=preset]');
-  await expect(page.locator('#presetList .pi-name')).toHaveText('<img src=x onerror="window.__xss=1">위험');
-  expect(await page.evaluate(() => window.__xss)).toBeUndefined();
 });

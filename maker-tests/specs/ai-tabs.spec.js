@@ -75,16 +75,14 @@ test('영상 업그레이드: 파일을 넣으면 바로 분석하고, 대화로
     }));
   });
 
-  await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);   // 키 칸은 「⚙ 세부 조정」 안 — 탭을 바꾸면 왼쪽 열이 「🎬 영상 A」로 바뀐다
+  await page.fill('#upGeminiKey', FAKE_GEMINI_KEY);   // 키 칸은 「⚙ 연결 · 내 기본값」 안
   await page.fill('#aiApiKey', FAKE_DS_KEY);
   await page.click('#aiTabUpgrade');
   await expect(page.locator('#upChatLog')).toContainText('고칠 영상 A를 넣어 주세요');
-  /* 왼쪽 열: 기획 카드 자리에 영상 A(링크·첨부)가 나온다 */
-  await expect(page.locator('#railUpgrade')).toBeVisible();
-  await expect(page.locator('#railPlan')).toBeHidden();
-  await expect(page.locator('#railTabPlan')).toContainText('🎬 영상 A');
+  /* 영상 A(링크·첨부)는 이 탭 가운데 위에 있다 */
+  await expect(page.locator('#aiPanelUpgrade #upSource')).toBeVisible();
   await expect(page.locator('#upLink')).toBeVisible();
-  /* 대화창의 「📎 영상 파일 첨부」로도 넣을 수 있다 (휴대폰은 왼쪽 열이 따로 있어서) */
+  /* 대화창의 「📎 영상 파일 첨부」로도 넣을 수 있다 */
   const chooser = page.waitForEvent('filechooser');
   await page.locator('#upChatSuggest .ai-chip', { hasText: '📎 영상 파일 첨부' }).click();
   await (await chooser).setFiles({ name: 'a.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not really a video') });
