@@ -20,11 +20,14 @@ async function ai(page, reply) {
   });
   return calls;
 }
+/* 이번에 물은 줄 번호 · 그 줄들만 답하기 */
+const asked = body => body.messages[1].content.split('EXPLAIN: ')[1].split(', ').map(Number);
+const all = (body, more = () => ({})) => answer(asked(body).map(n => ({ n, role: 'action', short: `움직임 ${n}`, ko: '뜻', why: '', rule: '', said: [], ...more(n) })));
 const answer = items => JSON.stringify({ summary: '비 오는 밤 정류장, 소녀가 우산을 빌려주는 이야기', items });
 const good = () => answer([
-  { n: 1, role: 'place', short: '비 오는 밤 버스 정류장', ko: '비 오는 밤 버스 정류장, 소녀가 노인에게 우산을 빌려준다.', why: '첫 문장에서 무슨 영상인지 알려 줘요.', rule: 'overview', said: [1] },
+  { n: 1, role: 'place', short: '비 오는 밤 버스 정류장', ko: '비 오는 밤 버스 정류장, 소녀가 노인에게 우산을 빌려준다.', why: '첫 문장에서 무슨 영상인지 알려 줘요.', rule: 'overview', said: ['비 오는  정류장', '하신 적 없는 말'] },
   { n: 2, role: 'line', short: '미나, 부드럽게 "이거 쓰세요."', ko: '미나가 우산을 내민다. 미나가 한국어로 부드럽게: "이거 쓰세요."', why: '말투를 대사 옆에 붙였어요.', rule: 'line', said: [] },
-  { n: 3, role: 'nonsense', short: '자막 없음', ko: '자막 없음.', why: '공식 규칙처럼 보이게 지어낸 번호예요.', rule: 'made_up_rule', said: [9] }
+  { n: 3, role: 'nonsense', short: '자막 없음', ko: '자막 없음.', why: '공식 규칙처럼 보이게 지어낸 번호예요.', rule: 'made_up_rule', said: ['자막은 빼 주세요'], picks: [7] }
 ]);
 async function start(page, reply, options) {
   await page.addInitScript(() => { window.SeedanceTestPollMs = 5000; });
@@ -62,7 +65,7 @@ test('처음 열 때 한 번만 부르고, 한 줄 요약과 역할별 짧은 �
   await expect(more.nth(0).locator('.rd-src')).toContainText('A quiet rainy night');   // 원문은 우리가 나눈 그대로
   await expect(more.nth(0)).toContainText('공식 가이드');
   await expect(more.nth(0).locator('a')).toHaveAttribute('href', /^https:\/\/www\.happywan\.com\//);
-  await expect(more.nth(0).locator('.rd-said')).toContainText('비 오는 정류장에서');
+  await expect(more.nth(0).locator('.rd-said')).toHaveText('내가 한 말「비 오는 정류장」');   // 하신 말에 정말 있는 것만, 그 부분만
   await expect(more.nth(1)).toBeHidden();
   await page.click('.rd-all');
   await expect(page.locator('.rd-src:visible')).toHaveCount(3);
@@ -140,7 +143,7 @@ test('새 대화를 시작하면 모델별 글도 비운다', async ({ page }) =
 
 test('긴 줄을 나눠도 원문 글자를 하나도 잃지 않는다 · 줄이 많은 묶음은 「더 보기」', async ({ page }) => {
   const line = Array.from({ length: 24 }, (_, i) => `他说：“走${i}！”。She runs 0.5 m to the left (slowly.) and stops`).join('. ') + '.';
-  const calls = await start(page, body => answer(body.messages[1].content.match(/^\[\d+\] /gm).map((_, i) => ({ n: i + 1, role: 'action', short: `움직임 ${i + 1}`, ko: '뜻', why: '', rule: '', said: [] }))));
+  const calls = await start(page, body => all(body));
   await finish(page, 'happy_wan', line);
   await page.click('#outTabRead');
   await expect(page.locator('.rd-more')).toBeVisible();
@@ -149,7 +152,58 @@ test('긴 줄을 나눠도 원문 글자를 하나도 잃지 않는다 · 줄이
   await expect(page.locator('.rd-more')).toHaveCount(0);
   const bare = s => s.replace(/\s/g, '');
   expect(bare((await page.locator('.rd-src').allTextContents()).join(''))).toBe(bare(line));
-  expect(calls).toHaveLength(1);
+  /* 여러 번에 나눠 물어도 줄마다 한 번씩만 */
+  expect(calls.flatMap(asked).sort((a, b) => a - b)).toEqual((await page.locator('.rd-src').allTextContents()).map((_, i) => i + 1));
+});
+
+test('어느 언어의 글이든 새 순간(시간 · 샷)에서 줄을 나누고, 원문은 그대로다', async ({ page }) => {
+  await start(page, body => all(body));
+  for (const [text, heads] of [
+    ['0–4秒：薄膜起伏，波纹扩散。4–8秒：薄膜裂成小球，按节拍聚散。8–12秒：小球重新融合。', ['0–4秒', '4–8秒', '8–12秒']],
+    ['0-4s: foam slides in. 4-9s: a kite string hums. 9-15s: the camera rises.', ['0-4s', '4-9s', '9-15s']],
+    ['Shot 1. Buds push the moss apart. Shot 2. The gills unfurl.', ['Shot 1', 'Shot 2']],
+    ['She waits 3-4 seconds by the door. Then she leaves.', ['She waits']]
+  ]) {
+    await finish(page, 'happy_wan', text, `b${heads.length}${text.length}`);
+    await page.evaluate(() => window.SeedanceRead.open());
+    await expect(page.locator('.rd-src')).toHaveCount(heads.length);
+    const rows = await page.locator('.rd-src').allTextContents();
+    rows.forEach((row, i) => expect(row.startsWith(heads[i])).toBe(true));
+    expect(rows.join('').replace(/\s/g, '')).toBe(text.replace(/\s/g, ''));
+  }
+});
+
+test('묶음 하나가 실패해도 나머지는 보이고, 못 받은 줄만 다시 받는다', async ({ page }) => {
+  let broken = true;
+  const line = Array.from({ length: 12 }, (_, i) => `Row ${i + 1}: a quiet thing happens here.`).join('\n');
+  const calls = await start(page, body => (broken && asked(body).includes(1) ? { fail: true } : all(body)));
+  await finish(page, 'happy_wan', line);
+  await page.click('#outTabRead');
+  await expect(page.locator('#outRead')).toContainText('4줄은 해석을 받지 못했어요');
+  await expect(page.locator('.rd-line')).toHaveCount(9);   // 받은 8줄(5줄 + 더 보기) + 못 받은 4줄은 원문으로
+  const before = calls.length;
+  broken = false;
+  await page.click('#outRead .btn');
+  await expect(page.locator('#outRead')).not.toContainText('받지 못했어요');
+  expect(calls.slice(before).map(asked)).toEqual([[1, 2, 3, 4]]);
+});
+
+test('「내가 고른 것」은 고른 카메라 구도가 그 줄에 있을 때만 — 말로 적는 도구는 AI가 짚은 것만', async ({ page }) => {
+  await start(page, body => all(body, i => ({ picks: i === 2 ? [1] : [] })));
+  await page.evaluate(() => {
+    const t = window.SeedanceCameraPresets, [a] = t.list();
+    localStorage.setItem('seedanceCameraPicks', JSON.stringify({ b1: { t: 1, tool: 'happy_wan', cams: [{ tag: 1, id: a.id, scene: 'opening', written: '' }] }, b2: { t: 1, tool: 'kling_4_5_preview', cams: [{ tag: 1, id: a.id, scene: 'opening', written: a.id }] } }));
+    window.__name = a.ko;
+  });
+  const name = await page.evaluate(() => window.__name), open = () => page.evaluate(() => { window.SeedanceRead.open(); });
+  await finish(page, 'happy_wan', 'A lamp glows.\n[[CAMERA 1]]\nThe lamp goes out.', 'b1');
+  await open();
+  await expect(page.locator('.rd-said')).toHaveCount(1);
+  await expect(page.locator('.rd-more-box', { hasText: '@Video1' }).locator('.rd-said')).toContainText(`카메라 구도 「${name}」`);
+  await finish(page, 'kling_4_5_preview', 'A lamp glows.\n[[CAMERA 1]] The camera drifts closer.\nThe lamp goes out.', 'b2');
+  await open();
+  await expect(page.locator('.rd-more-box', { hasText: 'drifts closer' }).locator('.rd-said')).toContainText(`카메라 구도 「${name}」`);
+  await expect(page.locator('.rd-said')).toHaveCount(1);
 });
 
 test('공식 가이드 표: 도구마다 있고, 주소는 모두 https, 번호는 겹치지 않는다', async ({ page }) => {
@@ -163,7 +217,7 @@ test('공식 가이드 표: 도구마다 있고, 주소는 모두 https, 번호�
 });
 
 test('해석하기가 고장 나도 프롬프트 보기는 그대로다', async ({ page }, testInfo) => {
-  const url = writeVariant(testInfo, 'no-read', html => html.replace("const KEEP_KEY = 'seedance.read.v2'", "null.broken; const KEEP_KEY = 'seedance.read.v2'"));
+  const url = writeVariant(testInfo, 'no-read', html => html.replace("const KEEP_KEY = 'seedance.read.v3'", "null.broken; const KEEP_KEY = 'seedance.read.v3'"));
   await page.addInitScript(() => { window.SeedanceTestPollMs = 5000; });
   await blockNetwork(page);
   await page.goto(url);
