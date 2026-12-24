@@ -389,6 +389,8 @@ test('지우는 답이 늦게 와도 그사이 시작한 새 작업은 비우지
   await item(page, '지울 이야기').locator('.wk-del').click();
   await wait.asked;
   await page.click('#wkNew');
+  await item(page, '지울 이야기').locator('.wk-open').click();   // 지우는 중인 것은 열리지 않는다
+  await expect(page.locator('#aiChatLog')).not.toContainText('지울 이야기');
   await talk(page, '새로 시작한 이야기');
   wait.release();
   await expect(item(page, '지울 이야기')).toHaveCount(0);

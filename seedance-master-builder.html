@@ -30231,6 +30231,7 @@ async function open(key) {
   const who = me, kind = key.split('-')[0], tab = TABS()[OF_KIND(kind)];
   if (!who || opening) return;
   if (!tab) { say('그 탭을 불러오지 못해 열 수 없어요 — 새로고침해 주세요', true); return; }
+  if (removing.has(key)) { say('지우는 중인 작업이에요'); return; }   // 지우는 답이 늦을 때 열어 이어 쓰면 그 말은 담기지 않는다
   const ahead = () => { const m = items.get(key), srv = remote.get(key); return !!srv && (!m || srv.rev > m.rev); };   // 다른 기기에서 더 썼는가
   if (nowKey() === key && !ahead()) { toMiddle(); return; }
   if (!free(tab) || loading(tab)) return;
