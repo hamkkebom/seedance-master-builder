@@ -233,7 +233,7 @@ test('풀어 쓰는 동안 다른 글을 보다 돌아와도 그 글의 자리�
   await expect(page.locator('.rd-line')).toHaveCount(2);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('seedance:logout')));
   await expect(page.locator('#outRead')).toBeEmpty();
-  expect(await page.evaluate(() => localStorage.getItem('seedance.read.v3'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('seedance.read.v4'))).toBeNull();
 });
 
 test('「내가 고른 것」은 고른 카메라 구도가 그 줄에 있을 때만 — 말로 적는 도구는 AI가 짚은 것만', async ({ page }) => {
@@ -264,8 +264,52 @@ test('공식 가이드 표: 도구마다 있고, 주소는 모두 https, 번호�
   }
 });
 
+test('모델 이야기는 문서에 있는 것만: 모델마다 그 모델의 규칙만 보내고, 「왜」에 모델의 특징을 짐작한 문장은 빼고 보인다', async ({ page }) => {
+  const calls = await start(page, body => all(body, n => (n === 1
+    ? { rule: 'timeline', why: '전기가 끊긴 순간을 알려 줘요. 이 모델은 시간을 잘 알아들어서 이렇게 써요. 다음 장면으로 이어져요.' }
+    : { why: '패션 모델이 불빛처럼 규칙적으로 천천히 돌아서요.', ko: '패션 모델이 돌아선다.' })));
+  await finish(page, 'magi_2', 'The lights go out.\nA fashion model turns around.');
+  await page.click('#outTabRead');
+  await page.click('.rd-all');
+  const more = page.locator('.rd-more-box');
+  await expect(more.nth(0)).toContainText('왜전기가 끊긴 순간을 알려 줘요. 다음 장면으로 이어져요.');
+  await expect(more.nth(0)).not.toContainText('알아들어서');
+  await expect(more.nth(1)).toContainText('패션 모델이 불빛처럼 규칙적으로 천천히 돌아서요.');   // 영상에 정말 나오는 모델은 둔다
+  const guide = await page.evaluate(() => window.SeedanceRead.guide), sent = calls[0].messages[1].content;
+  guide.magi_2.forEach(r => expect(sent).toContain(`${r[0]}: ${r[1]}`));
+  expect(sent).not.toContain(guide.seedance_2_5.find(r => r[0] === 'marks')[1]);
+});
+
+test('「왜」 거르기: 낱말 속에 우연히 든 글자에 속지 않고, 영상 이야기는 지우지 않는다', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('seedance.read.v3', '[]'); });
+  const why = ['AI가 헷갈리지 않게 적었어요.', '이 모델은 짧은 문장을 잘 알아들어요.', '불규칙하게 깜빡여 불안해 보여요.', '다음에 나올 패션 모델을 기다리게 해요.', 'Muse는 이런 글을 좋아해요.'];
+  await start(page, body => all(body, n => ({ why: why[n - 1], rule: n === 1 ? 'action' : '', ko: n === 2 ? '패션 모델이 돌아선다.' : '뜻' })));
+  await finish(page, 'magi_2', 'Rain falls on her hair.\nA fashion model turns.\nThe lamp flickers.\nThe runway is empty.\nInside a museum.');
+  await page.click('#outTabRead');
+  await page.click('.rd-all');
+  const reason = n => page.locator('.rd-more-box').nth(n).locator('.rd-why', { hasText: /^왜/ });
+  await expect(page.locator('.rd-line')).toHaveCount(5);
+  for (const n of [0, 1, 4]) await expect(reason(n)).toHaveCount(0);
+  await expect(page.locator('.rd-more-box').nth(0)).toContainText('공식 가이드');   // 「왜」가 비어도 문서의 규칙은 보인다
+  await expect(reason(2)).toContainText(why[2]);
+  await expect(reason(3)).toContainText(why[3]);
+  await expect(page.locator('#outRead')).not.toContainText('Higgsfield');
+  expect(await page.evaluate(() => localStorage.getItem('seedance.read.v3'))).toBeNull();
+});
+
+test('만든 회사가 아닌 곳의 글은 「서비스 안내」로 나눠 보인다', async ({ page }) => {
+  await start(page, body => all(body, n => ({ rule: n === 1 ? 'timecode' : 'silence' })));
+  await finish(page, 'muse_video_2_0', '0-4s: foam slides in.\nNo speech, no music at all.');
+  await page.click('#outTabRead');
+  await page.click('.rd-all');
+  const more = page.locator('.rd-more-box');
+  await expect(more.nth(0).locator('.rd-tag.guide')).toHaveText('서비스 안내');
+  await expect(more.nth(1).locator('.rd-tag.guide')).toHaveText('공식 가이드');
+  await expect(page.locator('#outRead')).toContainText('Higgsfield가 써 보고 적은 규칙');
+});
+
 test('해석하기가 고장 나도 프롬프트 보기는 그대로다', async ({ page }, testInfo) => {
-  const url = writeVariant(testInfo, 'no-read', html => html.replace("const KEEP_KEY = 'seedance.read.v3'", "null.broken; const KEEP_KEY = 'seedance.read.v3'"));
+  const url = writeVariant(testInfo, 'no-read', html => html.replace("const KEEP_KEY = 'seedance.read.v4'", "null.broken; const KEEP_KEY = 'seedance.read.v4'"));
   await page.addInitScript(() => { window.SeedanceTestPollMs = 5000; });
   await blockNetwork(page);
   await page.goto(url);
