@@ -282,17 +282,19 @@ test('모델 이야기는 문서에 있는 것만: 모델마다 그 모델의 �
 
 test('「왜」 거르기: 낱말 속에 우연히 든 글자에 속지 않고, 영상 이야기는 지우지 않는다', async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('seedance.read.v3', '[]'); });
-  const why = ['AI가 헷갈리지 않게 적었어요.', '이 모델은 짧은 문장을 잘 알아들어요.', '불규칙하게 깜빡여 불안해 보여요.', '다음에 나올 패션 모델을 기다리게 해요.', 'Muse는 이런 글을 좋아해요.'];
-  await start(page, body => all(body, n => ({ why: why[n - 1], rule: n === 1 ? 'action' : '', ko: n === 2 ? '패션 모델이 돌아선다.' : '뜻' })));
-  await finish(page, 'magi_2', 'Rain falls on her hair.\nA fashion model turns.\nThe lamp flickers.\nThe runway is empty.\nInside a museum.');
+  const why = ['AI가 헷갈리지 않게 적었어요.', '이 모델은 짧은 문장을 잘 알아들어요.', '불규칙하게 깜빡여 불안해 보여요.', '다음에 나올 패션 모델을 기다리게 해요.', 'Muse는 이런 글을 좋아해요.', '아이 모델이 환하게 웃어요.', '클링은 짧은 문장을 잘 알아들어요.'];
+  await start(page, body => all(body, n => ({ why: why[n - 1], rule: n === 1 ? 'action' : '', ko: n === 2 ? '패션 모델이 돌아선다.' : n === 6 ? '아이 모델이 웃는다.' : '뜻' })));
+  await page.evaluate(() => window.__chatTest.add({ role: 'user', text: '클링 같은 AI 영상 만들어줘' }, { role: 'assistant', text: '좋아요' }));   // 하신 말에 도구 이름이 있어도 속지 않는다
+  await finish(page, 'magi_2', 'Rain falls on her hair.\nA fashion model turns.\nThe lamp flickers.\nThe runway is empty.\nInside a museum.\nA child model smiles.\nThe door closes.');
   await page.click('#outTabRead');
   await page.click('.rd-all');
   const reason = n => page.locator('.rd-more-box').nth(n).locator('.rd-why', { hasText: /^왜/ });
-  await expect(page.locator('.rd-line')).toHaveCount(5);
-  for (const n of [0, 1, 4]) await expect(reason(n)).toHaveCount(0);
+  await expect(page.locator('.rd-line')).toHaveCount(7);
+  for (const n of [0, 1, 4, 6]) await expect(reason(n)).toHaveCount(0);
   await expect(page.locator('.rd-more-box').nth(0)).toContainText('공식 가이드');   // 「왜」가 비어도 문서의 규칙은 보인다
   await expect(reason(2)).toContainText(why[2]);
   await expect(reason(3)).toContainText(why[3]);
+  await expect(reason(5)).toContainText(why[5]);
   await expect(page.locator('#outRead')).not.toContainText('Higgsfield');
   expect(await page.evaluate(() => localStorage.getItem('seedance.read.v3'))).toBeNull();
 });

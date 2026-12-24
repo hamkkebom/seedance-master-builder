@@ -29948,7 +29948,7 @@ function userPicked() {
 }
 /* 「왜」는 이 영상 이야기만 — 모델의 특징이나 규칙을 말하는 문장은 문서에서 온 것이 아니므로 뺀다 (규칙은 표의 것을 그대로 보인다). 영상에 정말 나오는 것(로봇 AI, 패션 모델 …)이면 둔다 */
 const MODEL_TALK = /모델|인공지능|(?<!불)규칙(?!적)|(?<![a-z])AI(?![a-z])|생성기|(?<!비)공식|가이드|Seedance|시[댄덴]스|Kling|클링|Happy\s?Wan|해피\s?완|MAGI|Muse|뮤즈/gi;
-const THIS_MODEL = /(?:이|영상|생성)\s?모델(?:은|는|이|에게|한테|의)/;   // 영상에 패션 모델이 나와도 「이 모델은 …」은 모델 이야기로 본다
+const THIS_MODEL = /(?:(?<![가-힣])이|영상|생성)\s?모델(?:은|는|이|에게|한테|의)/;   // 영상에 패션 모델이 나와도 「이 모델은 …」은 모델 이야기로 본다
 const inVideo = (own, word) => (/^[a-z\s]+$/i.test(word) ? new RegExp(`(?<![a-z])${word}(?![a-z])`, 'i').test(own) : own.includes(word));   // rain 속의 ai 는 AI 가 아니다
 const aboutVideo = (why, own) => why.split(/(?<=[.!?。])\s+/).filter(line => !THIS_MODEL.test(line) && (line.match(MODEL_TALK) || []).every(word => inVideo(own, word))).join(' ').trim();
 /* AI 가 옮겨 온 말이 하신 말에 정말 있는가 — 띄어쓰기 · 부호는 보지 않고 찾아, 하신 말 그대로를 돌려준다. 첨부 파일을 AI 가 풀어 적은 글은 하신 말이 아니다 */
@@ -29994,7 +29994,7 @@ async function ask(now) {
     const answer = await callDeepSeek(cred.apiKey, cred.model, [{ role: 'system', content: READ_SYSTEM }, { role: 'user', content: `${material}\nEXPLAIN: ${list.map(i => i + 1).join(', ')}` }], { step: 'maker.read', effort: READ_EFFORT, signal: stop.signal });
     if (stop.signal.aborted) return;
     const data = parseAIJson(String(answer || '').trim()).value;
-    const items = data && Array.isArray(data.items) ? data.items : [], own = [now.text, ...said, ...items.map(x => (x && x.ko) || '')].join('\n');   // 다른 줄에 나오는 것을 가리켜 말해도 된다
+    const items = data && Array.isArray(data.items) ? data.items : [], own = [now.text, ...items.map(x => (x && x.ko) || '')].join('\n');   // 다른 줄에 나오는 것을 가리켜 말해도 된다. 하신 말은 넣지 않는다 — 도구 이름이 흔히 들어 있다
     items.forEach(x => {
       const i = x ? Number(x.n) - 1 : -1, ko = x ? String(x.ko || '').trim() : '';
       if (!ko || !list.includes(i)) return;
