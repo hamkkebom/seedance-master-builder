@@ -249,7 +249,7 @@ test('만들기 창: Muse 는 참조 사진 20장까지 · Muse 프롬프트는 
   await page.click('#hfMakeBtn');
   await expect(page.locator(`input[name="hfModel"][value="${MUSE}"]`)).toBeChecked();
   const html = readFileSync(MAKER_FILE, 'utf8');
-  expect(html).toContain("({ happy_wan: 50, magi_2: 10, muse_video_2_0: 20, kling_4_5_preview: 10 })[chosenModel()]");
+  expect(html).toContain("const maxRefs = () => (newLimits() ? modelSpec(chosenModel()).images : 9);");
   await page.evaluate(() => { const dlg = document.getElementById('hfConfirm'); dlg.dataset.prompt = `Overview: ${'a'.repeat(32001)}`; });
   await page.click('.hf-model:has(input[value="happy_wan"])');
   await page.click('.hf-model:has(input[value="muse_video_2_0"])');

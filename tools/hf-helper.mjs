@@ -24,8 +24,9 @@ import { homedir, tmpdir } from 'node:os';
 import { join, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 14;  // 14: Kling 4.5 Preview 모델 (4~45초 · 480p/1080p · 소리 늘 켜짐 — 소리 인자를 보내지 않음 · 참조 사진 10장 · 참고 영상 없음 · 프롬프트 32,000자)
-// 13: 참고 영상을 네 모델이 모두 받는다 (Seedance 2.5 · MAGI-2 도 — 한도는 REF_LIMITS)
+const VERSION = 15;  // 15: 모르는 모델은 거절한다 (예전에는 말없이 Seedance 로 만들었다) · MAGI-2 프롬프트 15,000자 (공식 한도)
+// 14: Kling 4.5 Preview 모델 (4~45초 · 480p/1080p · 소리 늘 켜짐 — 소리 인자를 보내지 않음 · 참조 사진 10장 · 참고 영상 없음 · 프롬프트 32,000자)
+// 13: 참고 영상을 네 모델이 모두 받는다 (Seedance 2.5 · MAGI-2 도 — 한도는 MODEL_SPECS)
 // 프롬프트 인자. CLI(1.1.20)는 @ 로 시작하는 값을 「@파일이름」으로 읽어 「Failed to read …」로 멈춘다 (2026-12-22 확인).
 // 앞에 줄바꿈 하나를 두면 글 그대로 받는다 — 「@Image1 …」 · 「@Video1: …」로 시작하는 글이 흔하다
 const promptFlag = (prompt) => `--prompt=${String(prompt).startsWith('@') ? '\n' : ''}${prompt}`;
@@ -45,13 +46,23 @@ const MODEL = 'seedance_2_5';
 // / Muse Video 2(Meta — 720p 고정 · 소리 늘 켜짐: Higgsfield 모델 표에 해상도·소리 칸이 없어 그 인자를 보내지 않는다 · 첫·끝 장면 칸이 없어 두 장은 참조 사진으로)
 // / Kling 4.5 Preview(480p·1080p · 소리 늘 켜짐 · 한 번에 45초까지 · 영상과 소리 재료를 받지 않는다)
 const MUSE = 'muse_video_2_0', KLING = 'kling_4_5_preview';
-const MODELS = ['seedance_2_5', 'magi_2', 'happy_wan', MUSE, KLING];
-const pickModel = (v) => (MODELS.includes(String(v)) ? String(v) : MODEL);
-const maxSeconds = (model) => (model === 'happy_wan' || model === KLING ? 45 : 30);   // 나머지는 30초 (CLI 가 31초를 거절한다)
-const durationText = (model) => (model === 'happy_wan' ? 'Happy Wan은 길이가 4~45초여야 합니다.' : model === KLING ? 'Kling 4.5는 길이가 4~45초여야 합니다.' : '길이는 4~30초여야 합니다.');
-const isVideoType = (t) => String(t || '').startsWith('seedance') || ['magi_2', 'happy_wan', MUSE, KLING].includes(String(t || ''));
+const MAX_IMAGES = 50;                     // 참조 사진 (Happy Wan 공식 한도)
+// 영상 모델 표 — 모델 하나 = 한 줄. 팀 영상 서버(server/src/models.mjs) · 메이커(window.SeedanceModels)와 같은 값이다.
+// 도우미는 파일 하나로 받아 쓰는 프로그램이라 표를 따로 둔다 — 셋이 다르면 maker-tests/specs/one-source.spec.js 가 실패한다 (근거도 서버의 표에)
+//   max = 한 번에 만드는 길이(초) · chars = 프롬프트 글자 수 · resolution = 안 적었을 때 · fixedRes = 언제나 이 해상도
+//   images = 참조 사진 수 · videos.max = 참고 영상 수 · range = 한 개의 [최소, 최대] 초 · total = 모두 합친 초 · audios = 참고 소리 수 (도우미는 초안에 붙은 소리만 그대로 다시 넘긴다)
+const MODEL_SPECS = {
+  seedance_2_5: { max: 30, durationText: '길이는 4~30초여야 합니다.', chars: 25000, charsText: '프롬프트가 너무 깁니다.', resolutions: ['480p', '720p', '1080p'], resolution: '720p', fixedRes: '', images: 30, audios: 10, videos: { max: 10, range: [2, 30], total: 30, lengthText: '참고 영상은 한 개 2~30초여야 합니다 (Seedance 2.5).', totalText: 'Seedance 2.5는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.' } },
+  magi_2: { max: 30, durationText: '길이는 4~30초여야 합니다.', chars: 15000, charsText: '프롬프트가 너무 깁니다 (MAGI-2는 15,000자까지).', resolutions: ['480p', '720p', '1080p'], resolution: '1080p', fixedRes: '1080p', images: 10, audios: 5, videos: { max: 5, range: [2, 30], total: 30, lengthText: '참고 영상은 한 개 2~30초여야 합니다 (MAGI-2).', totalText: 'MAGI-2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.' } },
+  happy_wan: { max: 45, durationText: 'Happy Wan은 길이가 4~45초여야 합니다.', chars: 25000, charsText: '프롬프트가 너무 깁니다.', resolutions: ['480p', '720p', '1080p'], resolution: '720p', fixedRes: '', images: 50, audios: 10, videos: { max: 10, range: [2, 45], total: 45, lengthText: '참고 영상은 한 개 2~45초여야 합니다.', totalText: '참고 영상은 모두 합쳐 45초까지예요.' } },
+  muse_video_2_0: { max: 30, durationText: '길이는 4~30초여야 합니다.', chars: 32000, charsText: '프롬프트가 너무 깁니다 (Muse Video 2는 32,000자까지).', resolutions: ['480p', '720p', '1080p'], resolution: '720p', fixedRes: '720p', images: 20, audios: 5, videos: { max: 5, range: [4, 30], total: 30, lengthText: '참고 영상은 한 개 4초 이상이어야 합니다 (Muse Video 2).', totalText: 'Muse Video 2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.' } },
+  kling_4_5_preview: { max: 45, durationText: 'Kling 4.5는 길이가 4~45초여야 합니다.', chars: 32000, charsText: '프롬프트가 너무 깁니다 (Kling 4.5는 32,000자까지).', resolutions: ['480p', '1080p'], resolution: '1080p', fixedRes: '', images: 10, audios: 0, videos: { max: 0, range: [0, Infinity], total: Infinity, lengthText: '', totalText: '' } },   // 참고 영상은 받기 전에 까닭을 알리며 거절한다
+};
+// 보낸 모델 → 표의 모델. 안 보냈으면 Seedance (모델이 하나뿐이던 때의 요청) · 모르는 모델이면 빈 글 (부르는 쪽이 거절한다)
+const pickModel = (v) => (v === undefined || v === null || v === '' ? MODEL : Object.hasOwn(MODEL_SPECS, String(v)) ? String(v) : '');
+const MODEL_UNKNOWN = '모르는 영상 모델이에요. 메이커를 새로고침한 뒤 모델을 다시 골라 주세요.';
+const isVideoType = (t) => String(t || '').startsWith('seedance') || Object.hasOwn(MODEL_SPECS, String(t || ''));
 const outputFlags = (model, resolution, audio) => [...(model === MUSE ? [] : [`--resolution=${resolution}`]), ...(model === MUSE || model === KLING ? [] : [`--generate_audio=${audio}`])];   // Muse 는 둘 다, Kling 은 소리 칸이 없다
-const promptMax = (model) => (model === MUSE || model === KLING ? 32000 : 25000);   // Happy Wan 공식 25,000자 · Muse 32,000자 (팀 영상 서버와 같다)
 const RATIOS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'];
 // 콘티(스토리보드) 한 장 — 이미지 모델 하나로 고정. 영상보다 훨씬 싸서(약 2크레딧) 영상 만들기 전에 미리 본다
 const BOARD_MODEL = 'gpt_image_2_6';
@@ -59,20 +70,7 @@ const BOARD_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9',
 const BOARD_QUALITIES = ['low', 'medium', 'high', 'xhigh', 'max'];
 const BOARD_DAILY = Math.max(1, Number(process.env.SEEDANCE_HF_DAILY_BOARDS) || 40);
 const BOARD_REFS = 16;                     // 콘티에 넣는 인물 참조 사진 (GPT Image 2.6 공식 한도)
-const RESOLUTIONS = ['480p', '720p', '1080p'];
-const resolutionsOf = (model) => (model === KLING ? ['480p', '1080p'] : RESOLUTIONS);   // Kling 은 720p 가 없다
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_IMAGES = 50;                     // 참조 사진 (Happy Wan 공식 한도)
-// 모델마다 받는 참조의 공식 한도 — 팀 영상 서버의 REF_LIMITS(routes-video.mjs)와 같은 값 · 같은 문장 (도우미는 참고 소리를 받지 않는다 — 초안에 붙은 소리만 그대로 다시 넘긴다)
-//   images = 참조 사진 수 · videos.max = 참고 영상 수 · range = 한 개의 [최소, 최대] 초 · total = 모두 합친 초
-const REF_LIMITS = {
-  [MODEL]: { images: 30, videos: { max: 10, range: [2, 30], total: 30, lengthText: '참고 영상은 한 개 2~30초여야 합니다 (Seedance 2.5).', totalText: 'Seedance 2.5는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.' } },
-  magi_2: { images: 10, videos: { max: 5, range: [2, 30], total: 30, lengthText: '참고 영상은 한 개 2~30초여야 합니다 (MAGI-2).', totalText: 'MAGI-2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.' } },
-  happy_wan: { images: MAX_IMAGES, videos: { max: 10, range: [2, 45], total: 45, lengthText: '참고 영상은 한 개 2~45초여야 합니다.', totalText: '참고 영상은 모두 합쳐 45초까지예요.' } },
-  [MUSE]: { images: 20, videos: { max: 5, range: [4, 30], total: 30, lengthText: '참고 영상은 한 개 4초 이상이어야 합니다 (Muse Video 2).', totalText: 'Muse Video 2는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.' } },
-  [KLING]: { images: 10, videos: { max: 0, range: [0, 0], total: 0, lengthText: '', totalText: '' } },   // 참고 영상은 받기 전에 까닭을 알리며 거절한다
-};
-const maxImages = (model) => REF_LIMITS[model].images;
 const MAX_IMAGE_BYTES = 30 * 1024 * 1024;  // 한 장 30MB
 const MAX_REF_VIDEO_BYTES = 200 * 1024 * 1024;   // 참고 영상 한 개 200MB
 const MAX_GEN_BODY = 380 * 1024 * 1024;    // 요청 하나의 크기 — Node 가 글 하나로 다룰 수 있는 크기(약 512MB) 안
@@ -393,12 +391,12 @@ function mp4Seconds(buf) {
   return scale > 0 && dur > 0 ? dur / scale : null;
 }
 // 메이커가 보낸 참고 영상(data URL)을 임시 폴더에 둔다 → CLI 가 올린다(--video-references) → 끝나면 지운다.
-// 팀 영상 서버의 saveRefVideos 와 같은 검사 · 같은 문장 (한도는 REF_LIMITS)
+// 팀 영상 서버의 saveRefVideos 와 같은 검사 · 같은 문장 (한도는 MODEL_SPECS)
 function saveRefVideos(list, model) {
   const none = { paths: [], cleanup() {} };
   if (list === undefined || list === null || list === '' || (Array.isArray(list) && !list.length)) return none;
   const bad = (status, text) => Object.assign(new Error(text), { status });
-  const { max: most, range: [shortest, longest], total, lengthText, totalText } = REF_LIMITS[model].videos;
+  const { max: most, range: [shortest, longest], total, lengthText, totalText } = MODEL_SPECS[model].videos;
   if (!Array.isArray(list)) throw bad(400, '참고 영상은 MP4·MOV만 보낼 수 있어요.');
   if (list.length > most) throw bad(400, `참고 영상은 ${most}개까지예요.`);
   let seconds = 0;
@@ -587,8 +585,9 @@ const server = http.createServer(async (req, res) => {
       const duration = Math.round(Number(q.get('duration')));
       const aspect = String(q.get('aspect_ratio') || ''), resolution = String(q.get('resolution') || '');
       const model = pickModel(q.get('model'));
-      if (!(duration >= 4 && duration <= maxSeconds(model)) || !RATIOS.includes(aspect) || !resolutionsOf(model).includes(resolution)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors);
-      const magi = model === 'magi_2', seed = model === MODEL;   // 초안 · omni_reference 는 Seedance 만
+      if (!model) return send(res, 400, { error: MODEL_UNKNOWN }, cors);
+      if (!(duration >= 4 && duration <= MODEL_SPECS[model].max) || !RATIOS.includes(aspect) || !MODEL_SPECS[model].resolutions.includes(resolution)) return send(res, 400, { error: '값이 올바르지 않습니다.' }, cors);
+      const seed = model === MODEL;   // 초안 · omni_reference 는 Seedance 만
       const extra = [];
       if (seed && q.get('draft') === 'true') extra.push('--draft=true');
       const fromDraft = String(q.get('draft_job_id') || '');
@@ -596,14 +595,14 @@ const server = http.createServer(async (req, res) => {
       // 초안 확정은 초안에 붙은 사진 · 영상 · 소리를 그대로 다시 넘긴다 → 값도 그 수로 묻는다. 초안을 찾지 못하면 물어 온 수대로
       const from = fromDraft && seed ? await getJob(fromDraft) : null;
       const own = from && from.params;
-      const refs = Math.min(maxImages(model), own ? mediaIds(own).length : Math.max(0, Math.round(Number(q.get('images')) || 0)));
-      const clips = Math.min(REF_LIMITS[model].videos.max, own ? videoIds(own).length : Math.max(0, Math.round(Number(q.get('videos')) || 0)));   // 참고 영상 (팀 영상 서버와 같은 자리 번호)
-      const tunes = own ? Math.min(10, songIds(own).length) : 0;   // 소리는 초안에 붙은 것만 (도우미는 소리를 받지 않는다). 10 = 서버 REF_LIMITS 의 Seedance 소리 수
+      const refs = Math.min(MODEL_SPECS[model].images, own ? mediaIds(own).length : Math.max(0, Math.round(Number(q.get('images')) || 0)));
+      const clips = Math.min(MODEL_SPECS[model].videos.max, own ? videoIds(own).length : Math.max(0, Math.round(Number(q.get('videos')) || 0)));   // 참고 영상 (팀 영상 서버와 같은 자리 번호)
+      const tunes = own ? Math.min(MODEL_SPECS[model].audios, songIds(own).length) : 0;   // 소리는 초안에 붙은 것만 (도우미는 소리를 받지 않는다)
       if (refs || clips || tunes) { if (seed) extra.push('--mode=omni_reference'); for (let i = 0; i < refs; i++) extra.push(`--image-references=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`); }
       for (let i = 0; i < clips; i++) extra.push(`--video-references=00000000-0000-4000-8000-${String(MAX_IMAGES + 10 + i).padStart(12, '0')}`);
       for (let i = 0; i < tunes; i++) extra.push(`--audio-references=00000000-0000-4000-8000-${String(MAX_IMAGES + i).padStart(12, '0')}`);
       const r = await runCli(['generate', 'cost', model, '--prompt=cost', `--duration=${duration}`, `--aspect_ratio=${aspect}`,
-        ...outputFlags(model, magi ? '1080p' : resolution, q.get('generate_audio') !== 'false'), ...extra], 30000);
+        ...outputFlags(model, MODEL_SPECS[model].fixedRes || resolution, q.get('generate_audio') !== 'false'), ...extra], 30000);
       const j = parseJson(r.out);
       if (r.code !== 0 || !j || typeof j.credits !== 'number') { const e = cliError(r); return send(res, e.status, { error: e.message }, cors); }
       return send(res, 200, { credits: j.credits }, cors);
@@ -630,25 +629,26 @@ const server = http.createServer(async (req, res) => {
         b = { ...b, prompt: dp.prompt, duration: dp.duration, aspect_ratio: dp.aspect_ratio, generate_audio: dp.generate_audio !== false && dp.generate_audio !== 'False', images: [], refVideos: null };
       }
       const model = fromDraft ? MODEL : pickModel(b.model);   // 초안 확정은 Seedance만
+      if (!model) return send(res, 400, { error: MODEL_UNKNOWN }, cors);
       const magi = model === 'magi_2', seed = model === MODEL;
       const prompt = String(b.prompt || '').trim();
       const duration = Math.round(Number(b.duration));
       const aspect = String(b.aspect_ratio || '9:16');
-      const resolution = magi ? '1080p' : model === MUSE ? '720p' : String(b.resolution || (model === KLING ? '1080p' : '720p'));   // Muse 는 언제나 720p (보내지 않는다)
+      const resolution = MODEL_SPECS[model].fixedRes || String(b.resolution || MODEL_SPECS[model].resolution);   // 해상도가 하나뿐인 모델은 보낸 값을 보지 않는다
       const audio = b.generate_audio !== false;
       const draft = seed && !fromDraft && b.draft === true;
       if (!prompt) return send(res, 400, { error: '프롬프트가 비어 있습니다.' }, cors);
-      if (prompt.length > promptMax(model)) return send(res, 413, { error: model === MUSE ? '프롬프트가 너무 깁니다 (Muse Video 2는 32,000자까지).' : model === KLING ? '프롬프트가 너무 깁니다 (Kling 4.5는 32,000자까지).' : '프롬프트가 너무 깁니다.' }, cors);   // Happy Wan 공식 한계 25,000자 · Muse 32,000자
+      if (prompt.length > MODEL_SPECS[model].chars) return send(res, 413, { error: MODEL_SPECS[model].charsText }, cors);
       if (/^-/.test(prompt)) return send(res, 400, { error: '프롬프트는 -로 시작할 수 없습니다.' }, cors);
-      if (!(duration >= 4 && duration <= maxSeconds(model))) return send(res, 400, { error: durationText(model) }, cors);
+      if (!(duration >= 4 && duration <= MODEL_SPECS[model].max)) return send(res, 400, { error: MODEL_SPECS[model].durationText }, cors);
       if (!RATIOS.includes(aspect)) return send(res, 400, { error: '허용되지 않은 화면 비율입니다.' }, cors);
-      if (!resolutionsOf(model).includes(resolution)) return send(res, 400, { error: model === KLING ? 'Kling 4.5는 480p와 1080p만 만들 수 있어요.' : '허용되지 않은 해상도입니다.' }, cors);
+      if (!MODEL_SPECS[model].resolutions.includes(resolution)) return send(res, 400, { error: model === KLING ? 'Kling 4.5는 480p와 1080p만 만들 수 있어요.' : '허용되지 않은 해상도입니다.' }, cors);
       if (model === KLING && b.refVideos && !(Array.isArray(b.refVideos) && !b.refVideos.length)) return send(res, 400, { error: 'Kling 4.5는 참고 영상을 받지 않아요. 참고 영상을 빼거나 Happy Wan을 골라 주세요.' }, cors);
       if (creating) return send(res, 409, { error: '다른 생성 요청을 접수하는 중입니다. 잠시 뒤 다시 누르세요.' }, cors);
       if (usedToday() >= DAILY_LIMIT) return send(res, 429, { error: `오늘 생성 한도(${DAILY_LIMIT}개)에 닿았습니다. 도우미의 SEEDANCE_HF_DAILY_LIMIT로 늘릴 수 있습니다.` }, cors);
       if (secondsToday() + duration > DAILY_SECONDS) return send(res, 429, { error: `오늘 생성 길이 한도(${DAILY_SECONDS}초 · 지금까지 ${secondsToday()}초)를 넘습니다. 도우미의 SEEDANCE_HF_DAILY_SECONDS로 늘릴 수 있습니다.` }, cors);
       let saved;
-      try { saved = saveImages(b.images, maxImages(model)); } catch (e) { return send(res, e.status || 400, { error: e.message }, cors); }
+      try { saved = saveImages(b.images, MODEL_SPECS[model].images); } catch (e) { return send(res, e.status || 400, { error: e.message }, cors); }
       const refIds = draftJob ? mediaIds(draftJob.params || {}) : [];
       const refs = [...saved.paths, ...refIds];
       const draftClips = draftJob ? videoIds(draftJob.params || {}) : [], draftTunes = draftJob ? songIds(draftJob.params || {}) : [];   // 초안에 붙었던 영상 · 소리

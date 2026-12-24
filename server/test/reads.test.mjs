@@ -238,7 +238,7 @@ describe('읽기: 함께 쓰는 기억과 한 번만 띄우기', { concurrency: 
       BASE,
       'resolution=720p&aspect_ratio=9:16&duration=5',
       BASE.replace('duration=5', 'duration=5.4'), BASE.replace('duration=5', 'duration=4.5'),
-      `${BASE}&model=seedance_2_5`, `${BASE}&model=sora`,
+      `${BASE}&model=seedance_2_5`, `${BASE}&model=`,
       `${BASE}&generate_audio=true`, `${BASE}&generate_audio=1`,
       `${BASE}&images=0`, `${BASE}&images=abc`, `${BASE}&images=-3`, `${BASE}&images=0.4`,
       `${BASE}&draft=false`, `${BASE}&draft=1`, `${BASE}&something=else`,

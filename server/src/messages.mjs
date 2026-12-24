@@ -170,6 +170,9 @@ export const INPUT = Object.freeze({
   ref_video_total_seedance: 'Seedance 2.5는 참고 영상을 앞 편 영상까지 모두 합쳐 30초까지 받아요.',
   ref_audio_length_seedance: '참고 소리는 한 개 2~30초여야 합니다 (Seedance 2.5).',
   ref_audio_total_seedance: 'Seedance 2.5는 참고 소리를 노래까지 모두 합쳐 30초까지 받아요.',
+  // 모르는 모델은 Seedance 로 바꿔 만들지 않는다 (도우미 15판도 같은 문장)
+  model_unknown: '모르는 영상 모델이에요. 메이커를 새로고침한 뒤 모델을 다시 골라 주세요.',
+  prompt_long_magi: '프롬프트가 너무 깁니다 (MAGI-2는 15,000자까지).',
   prompt_long_muse: '프롬프트가 너무 깁니다 (Muse Video 2는 32,000자까지).',
   // Kling 4.5 Preview (Higgsfield 모델 표, 2026-12-22): 참고 영상 · 참고 소리 칸이 없다
   prompt_long_kling: '프롬프트가 너무 깁니다 (Kling 4.5는 32,000자까지).',

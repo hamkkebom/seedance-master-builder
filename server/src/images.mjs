@@ -88,7 +88,7 @@ export function wavInfo(buf) {
 
 export const wavInfoFile = (file) => wavInfo(readFileSync(file));   // 소리는 15MB 까지라 통째로 읽는다
 
-// 참고 소리 → 파일들. 한도(개수 · 한 개의 [최소, 최대] 초 · 모두 합친 초)는 모델마다 다르다 — routes-video.mjs 의 REF_LIMITS 가 준다
+// 참고 소리 → 파일들. 한도(개수 · 한 개의 [최소, 최대] 초 · 모두 합친 초)는 모델마다 다르다 — models.mjs 의 표 가 준다
 // max · usedSeconds 는 먼저 붙는 노래 조각을 뺀 개수 · 그 길이. 글을 주지 않으면 Happy Wan 의 글이다
 export function saveRefAudios(list, { max, usedSeconds = 0, take, range, total, countText = INPUT.ref_audio_count, lengthText = INPUT.ref_audio_length, totalText = INPUT.ref_audio_total }) {
   if (list === undefined || list === null || list === '' || (Array.isArray(list) && !list.length)) return { paths: [], cleanup: () => true };
@@ -203,7 +203,7 @@ export function mp4SecondsFile(file) {
 
 // 참고 영상 → 임시 파일들. max = 이번에 받을 수 있는 개수, usedSeconds = 먼저 붙는 앞 편 영상의 길이 (모두 합친 길이에 든다)
 // 도우미의 saveRefVideos 와 같은 검사 · 같은 문장. 모두 검사한 뒤에 쓴다
-// range · total · 글: 모델마다 다른 한도 — routes-video.mjs 의 REF_LIMITS 가 준다 (글을 주지 않으면 Happy Wan 의 글)
+// range · total · 글: 모델마다 다른 한도 — models.mjs 의 표 가 준다 (글을 주지 않으면 Happy Wan 의 글)
 export function saveRefVideos(list, { max, usedSeconds = 0, take, range, total, lengthText = INPUT.ref_video_length, totalText = INPUT.ref_video_total }) {
   if (list === undefined || list === null || list === '' || (Array.isArray(list) && !list.length)) return { paths: [], seconds: 0, cleanup: () => true };
   if (!Array.isArray(list)) throw badInput(400, INPUT.ref_video_type);

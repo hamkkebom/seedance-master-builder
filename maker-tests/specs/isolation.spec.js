@@ -24,6 +24,14 @@ test('업그레이드 탭이 불러오는 중 오류를 내면 그 탭만 빠진
   await expect(page.locator('#aiPanelChat')).toBeVisible();
 });
 
+test('로그인 통행증 표가 고장 나도 메이커 본체와 글로 시작 탭은 불러온다 (표 둘은 서로 다른 script)', async ({ page }, testInfo) => {
+  const url = writeVariant(testInfo, 'pass-throws', html => html.replace('window.SeedancePass = (() => {', "throw new Error('고장 시험');\nwindow.SeedancePass = (() => {"));
+  await blockNetwork(page);
+  await page.goto(url);
+  await expectMakerAlive(page);
+  expect(await page.evaluate(() => [typeof window.SeedancePass, Object.keys(window.SeedanceModels).length, AITabs.list()])).toEqual(['undefined', 5, ['chat', 'music', 'upgrade']]);
+});
+
 test('자유대화 탭에 문법 오류가 있어도 나머지는 동작한다', async ({ page }, testInfo) => {
   const url = writeVariant(testInfo, 'chat-syntax', html =>
     html.replace('let chatDefaultOverrides = new Set();', 'let chatDefaultOverrides = new Set(;'));

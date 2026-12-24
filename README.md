@@ -206,7 +206,7 @@ AI 컴포저의 탭(한 번에 구성 · 💬 자유대화 · 🔁 영상 업그
 
 | 구분 | 위치 | 내용 |
 |---|---|---|
-| 본체 스크립트 | `seedance-master-builder.html`의 첫 `<script>` | 44축·프롬프트 조립·프리셋·인터뷰 + **탭 틀 `AITabs`** + **AI 탭 공용 도구** |
+| 본체 스크립트 | `seedance-master-builder.html`의 가장 큰 `<script>` (「슬롯 정의」로 시작) | 44축·프롬프트 조립·프리셋·인터뷰 + **탭 틀 `AITabs`** + **AI 탭 공용 도구** |
 | 탭 스크립트 | 파일 맨 아래, 탭마다 `<script>` 하나 | 그 탭의 화면 동작만. 마지막에 `AITabs.register({...})` |
 
 **새 탭 추가 (HTML 패널 1개 + script 1개 + 테스트 기대값 1줄)**
@@ -243,12 +243,13 @@ AI 컴포저의 탭(한 번에 구성 · 💬 자유대화 · 🔁 영상 업그
 
 `seedance-master-builder.html`을 실제 브라우저(Playwright)로 열어 검사합니다. 외부 API는 가짜 응답으로 막으므로 키가 필요 없습니다. PR을 올리면 `.github/workflows/maker-check.yml`이 네 조각으로 나눠 동시에 돌립니다.
 
-`main`에 합치면 바로 실제 사이트와 영상 서버에 나가므로, `check`(메이커)와 `server-check`(서버) 두 검사를 통과한 PR만 합칠 수 있게 GitHub 규칙으로 막아 두었습니다. 그 사이 다른 PR이 먼저 합쳐졌으면 `main`을 받아(`gh pr update-branch`) 다시 통과해야 합니다. PC에서는 고친 곳의 시험에 `smoke`·`isolation`만 더해 돌리고, 전체는 GitHub에 맡깁니다.
+`main`에 합치면 바로 실제 사이트와 영상 서버에 나가므로, `check`(메이커)와 `server-check`(서버) 두 검사를 통과한 PR만 합칠 수 있게 GitHub 규칙으로 막아 두었습니다. 그 사이 다른 PR이 먼저 합쳐졌으면 `main`을 받아(`gh pr update-branch`) 다시 통과해야 합니다. PC에서는 고친 곳의 시험에 `smoke`·`isolation`·`one-source`만 더해 돌리고, 전체는 GitHub에 맡깁니다.
 
 | 검사 | 내용 |
 |---|---|
 | 축 정의 불일치 | `axes.json` 2개가 HTML의 `AXES`·`BUILTIN_PRESETS`와 같은지 (`node tools/sync-axes.mjs --check`) |
 | 스모크 | 콘솔 오류 없음 · 탭 3개 등록 · 탭 전환·방향키 · Enter로 새로고침 안 됨 · 저장 프리셋 이름 XSS 차단 |
+| 한 곳에만 (`one-source`) | 로그인 통행증 모양 · 영상 모델 한도가 메이커·팀 영상 서버·중계 서버·PC 도우미에서 같은지, 메이커 안에 따로 적은 곳이 없는지 |
 | 탭 격리 | 탭 스크립트에 일부러 실행 오류·문법 오류를 넣어도 그 탭만 빠지고 메이커·다른 탭은 동작 · 탭 안 이름이 밖으로 새지 않음 |
 | AI 탭 | 호출 중 모든 탭 잠금 → 실패해도 잠금 해제 · 오류 메시지에서 키 가림 · 자유대화 실패 시 메시지 되돌림 · Gemini 키는 헤더로만 |
 | 프롬프트 스냅샷 | 프리셋 14개 + 콘텐츠를 채운 경우 1개의 `buildPrompt` 결과를 저장본과 비교 — 프롬프트 조립을 고쳤는데 결과가 바뀌면 실패 |
@@ -257,7 +258,7 @@ AI 컴포저의 탭(한 번에 구성 · 💬 자유대화 · 🔁 영상 업그
 cd maker-tests
 npm install
 npx playwright install chromium      # 처음 한 번 (또는 PW_CHANNEL=chrome 으로 PC의 Chrome 사용)
-npx playwright test smoke isolation edit   # 고친 곳만 (여기서는 편집 탭) — 평소에는 이것으로 충분
+npx playwright test smoke isolation one-source edit   # 고친 곳만 (여기서는 편집 탭) — 평소에는 이것으로 충분
 npx playwright test                  # 전체 실행 (PC에서는 20분 안팎)
 npm run test:update                  # 프롬프트를 일부러 바꿨을 때: 스냅샷을 새로 만들고 차이를 확인한 뒤 커밋
 ```
