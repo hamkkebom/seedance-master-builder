@@ -11729,15 +11729,32 @@ const chatTakesPicks = text => { try { return !!(window.SeedanceCameraPresets &&
 /* 다 쓴 뒤 아무것도 바꾸지 않고 「(알아서) 만들어줘」 = 영상 만들기 창을 연다 — 같은 대화로 또 쓰지 않는다. 크레딧은 그 창의 단추를 눌러야 든다 */
 const chatWantsMake = text => {
   const last = chatMessages.filter(message => message.role !== 'note').pop(), t = chatBareWords(text);
-  return !chatCardMode() && !!chatParts && !!(last && last.done) && !!(window.SeedanceHF && window.SeedanceHF.connected) && /만들어/.test(t) && !/수정|고쳐|빼|다시|골라|채워/.test(t);
+  const shown = chatShowsPart() ? chatParts.find(part => part.n === chatShownPart) : null;   // 지금 이 도구로 쓴 글이 떠 있을 때만 — 고르는 중이거나 도구를 바꿨으면 옛 글로 만들게 된다
+  const picking = (() => { try { return !!window.SeedanceCameraPresets && window.SeedanceCameraPresets.waiting(getMakerTool()); } catch (error) { return false; } })();
+  return !chatCardMode() && !!shown && shown.tool === getMakerTool() && !picking && !!(last && last.done) && !!(window.SeedanceHF && window.SeedanceHF.connected) && /만들어/.test(t) && !/수정|고쳐|빼|다시|골라|채워/.test(t);
 };
 function chatFinalizeIntent(text) {
+  /* 카드로 쓰는 대화(노래 영상)는 예전 그대로 — 「알아서 고쳐줘」는 대화 AI 가 카드를 고칠 말이다 */
+  if (chatCardMode()) {
+    const c = String(text || '').replace(/[\s.!~,·]+/g, '');
+    if (!c || c.length > 16) return '';
+    return /^(네|넵|응|어|ㅇㅇ|그래|좋아)?(이제|그냥|바로)?(마무리|마무리해|마무리해줘|마무리할게|다했는데|다했어)$/.test(c)
+      || /^(네|넵|응|어|ㅇㅇ|그래|좋아)?(이제|그냥|바로)?(채워서|어울리게|알아서|그냥|바로)(잘)?(채워서)?(만들어|해|마무리)(줘|주세요|요)?$/.test(c)
+      || /^(어울리게|알아서|채워서)$/.test(c) ? 'force' : '';
+  }
   const t = chatBareWords(text);
   if (!t || t.length > 24) return '';
   if (/^(네|넵|응|어|ㅇㅇ|그래|좋아)?(이제|그냥|바로)?(마무리|마무리해|마무리해줘|마무리할게|다했는데|다했어)$/.test(t)) return 'force';
-  /* 앞에 무엇을 맡기는지(「음악은 알아서 해줘」)가 붙으면 부분 위임이라 대화로 보낸다 — 문장 전체가 맡김일 때만 마무리 */
-  if (/^(?:네|넵|응|어|아|ㅇㅇ|그래|좋아|제발|이제|그냥|걍|바로|빨리|다시|좀|계속|빼고)*(?:채워서|어울리게|알아서|그냥|바로)(?:잘|좀|다|채워서|수정해서|고쳐서|빼고|빼서|골라서|바로)*(?:만들어|해|마무리해?|써|수정해|고쳐|진행해)(?:줘|주세요|주라|달라고|달라구|달라니까)?요?$/.test(t) || /^(?:제발|그냥)?(어울리게|알아서|채워서)$/.test(t)) return 'trust';
-  return '';
+  /* 앞에 무엇을 맡기는지(「음악은 알아서 해줘」)가 붙거나 한 곳을 고치라는 말(「알아서 고쳐줘」 · 「그냥 빼고 해줘」)이면 대화로 보낸다 — 문장 전체가 맡김일 때만 마무리.
+     「빼고 · 수정해서」는 「알아서」와 함께일 때만 맡김으로 본다 */
+  const LEAD = '(?:네|넵|응|어|아|ㅇㅇ|그래|좋아|제발|이제|그냥|걍|바로|빨리|다시|좀|계속)*', END = '(?:줘|주세요|주라|달라고|달라구|달라니까)?요?$';
+  const trusts = [
+    `^${LEAD}(?:빼고)?${LEAD}알아서(?:잘|좀|다|채워서|수정해서|고쳐서|빼고|빼서|골라서|바로)*(?:만들어|해|마무리해?|써|진행해)${END}`,
+    `^${LEAD}(?:채워서|어울리게)(?:잘|좀|다|알아서|채워서|바로)*(?:만들어|해|마무리해?|써|진행해)${END}`,
+    `^${LEAD}(?:그냥|바로)(?:잘|다)*(?:만들어|해|마무리해?|진행해)${END}`,
+    '^(?:제발|그냥)?(?:어울리게|알아서|채워서)$'
+  ];
+  return trusts.some(re => new RegExp(re).test(t)) ? 'trust' : '';
 }
 /* 노래 영상 · 30초 넘는 기획: 「🎬 마무리」 한 번으로 모든 편의 프롬프트를 쓴다 (2026-12-05 사용자 결정 — 2분짜리도 나올 수 있다).
    편마다 구성 AI 를 한 번씩 부르고, 1편에서 정한 축을 뒤 편에도 그대로 써서 편끼리 어긋나지 않게 한다 */
@@ -21588,9 +21605,8 @@ function camsOf(part) {
 }
 /* 글에 자리는 있는데 무엇을 골랐는지 기록이 없다 (저장 칸이 지워졌다) — 다시 고르거나 뺄 때까지 만들지 않는다. 사람이 뺀 것(id 없음)은 아니다 */
 const lostCam = c => !!c.tag && !c.preset && (!c.entry || !!c.entry.id);
-/* 이 편에 고른 클립들 — 편 서명에 쓴다 (클립을 바꾸면 다른 편이다)
-   저절로 뺀 구도는 넣지 않는다: 그 줄을 「빼기」해도 보내는 것은 같다 — 다른 편으로 보면 만든 편을 또 사게 된다. 클립끼리만 센다 (이음 · 올린 영상까지 세면 연결이 늦게 올 때 서명이 흔들린다) */
-const ids = part => { if (isOld(batchOf(part && part.batch))) return []; const out = leftOut(part, limitsOf(toolOf(part)), 0, true); return camsOf(part).filter(c => c.preset && !out.has(c.preset.id)).map(c => c.preset.id); };   // 옛 저장본은 구도 없이 서명했다 — 그대로 두어야 이미 만든 편을 다시 사지 않는다
+/* 이 편에 고른 클립들 — 편 서명에 쓴다 (클립을 바꾸면 다른 편이다). 저절로 뺀 구도도 넣는다: 연결 · 올린 영상에 따라 달라지는 것을 빼면 서명이 흔들려 만든 편을 또 사게 된다 */
+const ids = part => (isOld(batchOf(part && part.batch)) ? [] : camsOf(part).filter(c => c.preset).map(c => c.preset.id));   // 옛 저장본은 구도 없이 서명했다 — 그대로 두어야 이미 만든 편을 다시 사지 않는다
 /* 편의 구도 하나를 바꾸거나 뺀다 (글은 고치지 않는다) */
 function setCam(part, tag, id) {
   if (!part || !part.batch) return;
@@ -21619,10 +21635,10 @@ function userRefs(prompt) {
 }
 
 /* 한도를 넘어 이 편에서 저절로 빼는 구도 → Map(클립 id → 까닭). 사람이 글을 쓴 뒤 직접 바꾼 것 → 중요한 장면 → 앞 장면 차례로 자리를 준다 (같은 클립은 한 번만 센다) */
-function leftOut(part, L, prev, clipsOnly) {
+function leftOut(part, L, prev) {
   const out = new Map();
   if (!L) return out;
-  const user = clipsOnly ? { count: 0, seconds: 0 } : userRefs(part.prompt), clips = new Map();
+  const user = userRefs(part.prompt), clips = new Map();
   camsOf(part).filter(c => c.preset).forEach(c => {
     const e = c.entry || {}, weight = e.by === 'user' ? -1 : Number.isFinite(e.rank) ? e.rank : Infinity, had = clips.get(c.preset.id);
     if (!had) clips.set(c.preset.id, { p: c.preset, weight }); else had.weight = Math.min(had.weight, weight);
@@ -21967,7 +21983,8 @@ function row(part, cam, note) {
   box.appendChild(words);
   const tools = el('div', 'cam-tools');
   tools.appendChild(button('ghost cam-change', preset ? '바꾸기' : '고르기', () => openPicker(part, cam.tag)));
-  if (preset || lostCam(cam)) tools.appendChild(button('ghost cam-drop', '빼기', () => setCam(part, cam.tag, null)));
+  /* 저절로 뺀 줄에는 「빼기」가 없다 — 눌러도 보내는 것은 같은데 다른 편으로 보여, 만든 편을 또 사기 쉽다 */
+  if ((preset || lostCam(cam)) && !(note && note.left)) tools.appendChild(button('ghost cam-drop', '빼기', () => setCam(part, cam.tag, null)));
   box.appendChild(tools);
   return box;
 }

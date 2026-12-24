@@ -432,11 +432,9 @@ test('47초를 고른 45초 편(2026-12-24 팀원 화면): 덜 중요한 장면�
   await expect(left).toContainText('장면 3');                                  // 순위가 가장 낮은 장면 (맨 뒤 장면이 아니다)
   const want = drop => { let n = 0; return `${ids.map((id, i) => (i + 1 === drop ? `Beat ${i + 1}.` : `${SCENE(n += 1)} Beat ${i + 1}.`)).join(' ')}\n${BODY1}`; };
   expect(await page.evaluate(() => lastPromptCn)).toBe(want(3));
-  /* 저절로 뺀 구도를 「빼기」해도 보내는 것이 같다 → 같은 편 (다시 사지 않는다) */
-  const sig = () => page.evaluate(() => window.SeedanceCameraPresets.ids(window.SeedanceVideoPlan().parts[0]));
-  const before = await sig();
-  await left.locator('.cam-drop').click();
-  expect(await sig()).toEqual(before);
+  /* 저절로 뺀 줄에는 「빼기」가 없다 — 보내는 것은 같은데 다른 편으로 보여 또 사게 된다 */
+  await expect(left.locator('.cam-drop')).toHaveCount(0);
+  await expect(box(page).locator('.cam-drop')).toHaveCount(6);
   /* 사람이 바꾼 구도가 먼저 자리를 받는다 → 그 다음으로 덜 중요한 장면 6 이 빠진다 */
   const other = sec(6)[6];
   await page.evaluate(id => { const C = window.SeedanceCameraPresets; C.__test.set(window.SeedanceVideoPlan().parts[0], 3, id); }, other);
@@ -476,7 +474,7 @@ test('「알아서 해줘」: 떠 있는 추천이면 골라진 구도로 바로
   expect(seen.drafts.length).toBeGreaterThanOrEqual(3);
   await expect(box(page).locator('.cam-scene')).toHaveCount(0);
   /* 한 가지만 맡기거나 다른 부탁이 섞인 말은 그대로 대화로 간다 */
-  for (const text of ['음악은 알아서 해줘', '노래는 빼고 알아서 해줘', '어울리게 만들고 효과음도 넣어줘', '그냥 빼고', '바로 앞 장면을 만들어줘', '그럼 네가 추천한 대로 해줘']) {
+  for (const text of ['음악은 알아서 해줘', '노래는 빼고 알아서 해줘', '어울리게 만들고 효과음도 넣어줘', '그냥 빼고', '바로 앞 장면을 만들어줘', '그럼 네가 추천한 대로 해줘', '알아서 고쳐줘', '응 그냥 써줘', '그냥 빼고 해줘']) {
     const [cams, chats] = [seen.camera.length, seen.chat.length];
     await say(text);
     expect([seen.camera.length, seen.chat.length], text).toEqual([cams, chats + 1]);
@@ -501,6 +499,16 @@ test('추천이 떠 있을 때 「추천한 대로 해줘」는 그대로 쓰고
   await page.click('#aiChatSendBtn');
   await expect(page.locator('#hfGo')).toBeEnabled();
   expect([seen.chat.length, seen.camera.length, seen.drafts.length, sent.generate.length]).toEqual([chats, 1, drafts, 0]);
+  /* 「마무리」를 다시 눌러 새 추천이 떠 있으면 옛 글로 만들지 않고 새로 쓴다 */
+  await page.evaluate(() => { document.getElementById('hfConfirm').hidden = true; AITabs.select('chat'); });
+  await page.click('#aiChatFinalizeBtn');
+  await idle(page);
+  await expect(box(page).locator('.cam-write')).toBeVisible();
+  await page.fill('#aiChatInput', '제발 알아서 만들어줘');
+  await page.click('#aiChatSendBtn');
+  await idle(page);
+  expect(seen.drafts.length).toBeGreaterThan(drafts);
+  await expect(page.locator('#hfConfirm')).toBeHidden();
 });
 
 test('구도 고르는 칸이 길어도 그 안에서 스크롤되고 「이대로 프롬프트 쓰기」는 늘 보인다', async ({ page }) => {
