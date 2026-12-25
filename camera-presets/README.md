@@ -1,7 +1,7 @@
 # 🎥 카메라 프리셋 137개
 
 「💬 글로 시작」에서 「🎬 마무리」를 누르면 프롬프트를 쓰기 전에 AI가 주요 장면마다 후보를 추천하고 사람이 고른다 (한 편의 참고 영상 한도를 넘으면 덜 중요한 장면부터 비우고 알린다). 고른 구도를 알고 프롬프트를 쓰고, 영상을 만들 때 그 장면이 있는 편에 **참고 영상**으로 붙이는 카메라 움직임 · 구도 클립이다.
-클립은 줄무늬 캡슐(사람 대신 세운 것)과 단순한 배경만 나오는 3D 블록아웃이라, 프롬프트에는 「이 영상의 카메라 움직임 · 구도만 따르고 그 안의 것은 따르지 말라」는 한 줄이 함께 간다.
+클립은 줄무늬 캡슐(사람 대신 세운 것)과 단순한 배경만 나오는 3D 블록아웃이라, 프롬프트에는 「이 영상의 카메라 움직임 · 구도만 참고하고 그 안의 것은 따르지 말라」는 한 줄이 함께 간다. 줄의 꼴은 도구마다 그 공식 문서를 따른다 (메이커의 `lineFor`).
 
 ## 출처 · 라이선스
 
@@ -36,12 +36,18 @@
 camera-presets/
   LICENSE          원본 MIT 라이선스 전문
   README.md        이 글
-  index.json       { source, licence, families: { ACT: { en, ko } … }, presets: [{ id, family, name, ko, koDesc, says, use, avoid, seconds }] }
+  index.json       { source, licence, families: { ACT: { en, ko } … }, presets: [{ id, family, name, ko, koDesc, says, use, avoid, seconds, span? }] }
   <id>/pill.mp4    참고 영상 (4~30초)
   <id>/poster.jpg  미리 보기 그림
 ```
 
 메이커(`seedance-master-builder.html`)는 `index.json`과 같은 목록을 글 안에 들고 있다 (파일로 연 페이지에서도 목록이 보이게). 목록을 바꾸면 둘 다 바꾼다 — 시험(`maker-tests/specs/camera-presets.spec.js`)이 둘이 같은지 본다.
+
+## span — 볼 구간
+
+`span: [몇 초부터, 몇 초까지]`는 클립에서 카메라가 실제로 움직이는 곳이다 (클립 속의 초). 클립은 자르지 않고 통째로 붙이고, Happy Wan · Seedance 글에서 「1–7초의 카메라만」처럼 짚는 데만 쓴다.
+없는 것은 전체를 본다 — 여러 컷(SC · STORY · SHOW), 처음부터 끝까지 움직이는 것, 뺄 곳이 1초가 안 되는 것.
+`python tools/camera-spans.py`가 재서 견주고, `--write`를 붙이면 `index.json`과 메이커 안의 목록에 같이 적는다 (ffmpeg 필요).
 
 ## words.json
 

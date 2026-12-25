@@ -60,7 +60,8 @@
    "says": "We are strapped to them: they hold still and the world lurches; panic, flight, a body out of control.",
    "use": "Flight in terror, drunkenness, a breakdown; a short burst inside a chase.",
    "avoid": "A long lens or a long arm: the subject must fill the frame so the world, not the body, moves.",
-   "seconds": 7.3
+   "seconds": 7.3,
+   "span": [0, 6]
   },
   {
    "id": "ACT03-CrashZoomFight",
@@ -71,7 +72,8 @@
    "says": "That one landed: the zoom slams in on the hit and the whip throws us after the body.",
    "use": "The decisive blow of a fight, comedy violence, a shock beat; once per sequence.",
    "avoid": "Zooming before the blow lands (it telegraphs), or whipping to a frame that is not composed.",
-   "seconds": 7.5
+   "seconds": 7.5,
+   "span": [0, 5]
   },
   {
    "id": "ACT04-SprintDollyZoom",
@@ -126,7 +128,8 @@
    "says": "We go down with them: the floor comes up, and the one left standing towers.",
    "use": "A knockout, a death, a collapse; the end of a fight from the loser's level.",
    "avoid": "Dropping before the body does: the camera follows the fall, it never leads it.",
-   "seconds": 7.5
+   "seconds": 7.5,
+   "span": [1, 4]
   },
   {
    "id": "ANG01-ExtremeWide",
@@ -137,7 +140,8 @@
    "says": "The place is the subject, and the person is small inside it.",
    "use": "Opening a scene, loneliness, scale, a journey's end.",
    "avoid": "Cutting to it with nothing to read: the figure must still be findable.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG02-Wide",
@@ -148,7 +152,8 @@
    "says": "Who they are, and where they are.",
    "use": "Establishing a person in a place, the first shot after an extreme wide.",
    "avoid": "Leaving it on screen so long nothing has changed.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG03-Full",
@@ -159,7 +164,8 @@
    "says": "The whole body, head to toe: how they stand, how they carry themselves.",
    "use": "Costume, posture, a walk, a fight stance.",
    "avoid": "Cutting the feet at the ankle: either show them or go wider.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG04-Cowboy",
@@ -170,7 +176,8 @@
    "says": "From the thigh up: the hands and the face are both in play.",
    "use": "Standoffs, gunslingers, anyone whose hands matter as much as their eyes.",
    "avoid": "Cutting at the knee: the edge should fall between joints.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG05-Medium",
@@ -181,7 +188,8 @@
    "says": "The default: person and surroundings in balance.",
    "use": "Dialogue, ordinary coverage, anything that should feel natural.",
    "avoid": "Using it for everything: it needs closer and wider shots around it.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG06-MediumCloseUp",
@@ -192,7 +200,8 @@
    "says": "Close enough to read the face, far enough to keep the body language.",
    "use": "Interviews, the heart of a scene, reaction shots.",
    "avoid": "Letting the shoulders crop awkwardly: the edge falls at the chest.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG07-CloseUp",
@@ -203,7 +212,8 @@
    "says": "Nothing but the face: this is what they feel.",
    "use": "A reaction, a choice, the line that matters.",
    "avoid": "Using it too early: a close-up has to be earned.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG08-ExtremeCloseUp",
@@ -214,7 +224,8 @@
    "says": "A detail so near it becomes the whole story: the eyes, a lip, a twitch.",
    "use": "A moment of fear, a lie, a tear, a thing about to happen.",
    "avoid": "Going beyond the eyes into a single pupil unless the story needs it.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG10-EyeLevel",
@@ -225,7 +236,8 @@
    "says": "Neutral: we stand where they stand and judge nothing.",
    "use": "Honest coverage, conversation, anything that should feel real.",
    "avoid": "Mistaking it for dull: a still, level frame is a choice.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG11-BirdsEye",
@@ -236,7 +248,8 @@
    "says": "We are above it all, looking straight down at someone crossing the ground.",
    "use": "Detachment, fate, a map of a movement, an overhead insert.",
    "avoid": "Letting it run long without a reason: it gets abstract.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [2, 5]
   },
   {
    "id": "ANG12-WormsEye",
@@ -247,7 +260,8 @@
    "says": "The camera lies on the ground and the person towers over it.",
    "use": "Power, threat, a child's view, a dramatic entrance.",
    "avoid": "Hiding the face: the eyes should still be readable.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG13-Profile",
@@ -258,7 +272,8 @@
    "says": "Seen from the side: a person in thought, in line with something else.",
    "use": "Two people facing each other, a stern portrait, a figure about to turn.",
    "avoid": "Losing the eye line: leave room in front of the face.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG14-ThreeQuarter",
@@ -269,7 +284,8 @@
    "says": "The most flattering view of a face: it has depth and still looks at us.",
    "use": "Portraits, interviews, a character introduced warmly.",
    "avoid": "Turning past 60 degrees: it becomes a profile.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG15-FromBehind",
@@ -280,7 +296,8 @@
    "says": "We stay behind them, facing what they face.",
    "use": "A decision about to be made, an entrance into a room, a long look at something we cannot see yet.",
    "avoid": "Showing the face at the end: the choice to withhold it is the point.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG16-DutchLow",
@@ -291,7 +308,8 @@
    "says": "The room is crooked and they loom: a threat who is off balance too.",
    "use": "A villain who has lost control, a hallucination, a hero in trouble.",
    "avoid": "Doing it with a calm face: the actor has to carry the unease too.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG17-UpsideDown",
@@ -302,7 +320,8 @@
    "says": "The world has flipped, and so has the person in it.",
    "use": "Dreams, falling, a mind turned over, a stunt.",
    "avoid": "Using it as a gag: it works when the story has flipped too.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG18-TwoThirdsHigh",
@@ -313,7 +332,8 @@
    "says": "We look down on them: small, watched, caught.",
    "use": "Vulnerability, defeat, being observed.",
    "avoid": "Going full overhead: that is a bird's-eye, and says something else.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG20-SuperWide",
@@ -324,7 +344,8 @@
    "says": "The lens pushes the space away from the centre and makes near things huge.",
    "use": "Cramped rooms, action that needs to feel close, a hand coming at us.",
    "avoid": "Putting a face at the edge of the frame: it stretches.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG21-UltraWideCloseUp",
@@ -335,7 +356,8 @@
    "says": "A face that is too close: grotesque, funny, frightening.",
    "use": "Comedy, paranoia, a character breaking down, a point-of-view from a hole.",
    "avoid": "Holding it past the joke or the fright.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG22-Fisheye",
@@ -346,7 +368,8 @@
    "says": "The whole world bends round the person at the centre.",
    "use": "Skate videos, hip-hop videos, panic, a character losing grip.",
    "avoid": "A fisheye on every shot: it needs a reason to bend the world.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG23-FisheyeLow",
@@ -368,7 +391,8 @@
    "says": "We are on the other side of the door, watching someone arrive.",
    "use": "A thriller, a doorstep, a character who should not open the door.",
    "avoid": "Showing the visitor's face too soon: let them grow.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [2, 5]
   },
   {
    "id": "ANG25-SecurityCam",
@@ -379,7 +403,8 @@
    "says": "Nobody is meant to see this: a camera in a corner, a person who thinks they are alone.",
    "use": "Surveillance, found footage, a crime seen afterwards.",
    "avoid": "Cutting from it to a clean shot without a reason.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [2, 5]
   },
   {
    "id": "ANG26-LongLens",
@@ -390,7 +415,8 @@
    "says": "Far away, and flattened: the person and the background are glued together.",
    "use": "Stalking, a crowd, a person lost in a city, a runner who is going nowhere.",
    "avoid": "Forgetting to leave something sharp: shallow focus does the rest.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG27-TelephotoCloseUp",
@@ -401,7 +427,8 @@
    "says": "Watched from a long way off: a stranger who does not know we are there.",
    "use": "Surveillance, a long wait, a candid portrait.",
    "avoid": "Shaking: at 200 mm every tremor becomes a swing.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG30-HipLevel",
@@ -412,7 +439,8 @@
    "says": "The camera sits where the hands are: something is about to be drawn.",
    "use": "Gunslingers, a hand on a holster, a fight about to start, a person who looks calm and is not.",
    "avoid": "Losing the face: tilt up a little so the eyes stay in the top third.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG31-KneeLevel",
@@ -423,7 +451,8 @@
    "says": "Low and close to the floor: a creeping, watchful or comic point of view.",
    "use": "A character sneaking, a pet's or child's view, a person who is bigger than the room.",
    "avoid": "Going so low the face is lost: the head must stay in frame.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG32-GroundLevelWalk",
@@ -445,7 +474,8 @@
    "says": "A natural, reportage height: slightly below the eyes, so the person is a little taller than us.",
    "use": "Everyday coverage, documentary walks, anything that should feel real but a touch heroic.",
    "avoid": "Mixing it with true eye-level shots in one scene without a reason.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG34-HighThreeQuarter",
@@ -456,7 +486,8 @@
    "says": "We look down on them from above and to one side: small, but still a person, not a symbol.",
    "use": "A character who is being watched, a figure in a courtyard, a quiet defeat with some dignity left.",
    "avoid": "Going to full overhead: the face has to stay readable.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG35-LowThreeQuarter",
@@ -467,7 +498,8 @@
    "says": "They rise above us at an angle, and the sky is behind them.",
    "use": "A hero against a skyline, a leader on a step, a person who should look larger than life.",
    "avoid": "Letting the chin hide the eyes.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG36-OverTheHead",
@@ -478,7 +510,8 @@
    "says": "We are behind and above them, looking down past their head at what they face.",
    "use": "A person at a table, a look at a map, a reveal that the viewer shares with them.",
    "avoid": "Hiding what they look at: it has to be in the frame.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG37-Symmetrical",
@@ -489,7 +522,8 @@
    "says": "Everything is balanced round the person in the middle: calm, ceremony, a trap.",
    "use": "A formal portrait, a hallway, a still moment before something breaks the balance.",
    "avoid": "Almost symmetrical: it has to be exact or it looks like a mistake.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG38-FramedShot",
@@ -500,7 +534,8 @@
    "says": "The person is held inside something else: a doorway, a gap, a pair of columns.",
    "use": "Isolation, being trapped or watched, drawing the eye to one figure.",
    "avoid": "A frame that is brighter than the subject: it pulls the eye away.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG39-LeadingLines",
@@ -511,7 +546,8 @@
    "says": "Every line in the ground runs to one person.",
    "use": "Directing the eye without a cut, a long approach, a destination.",
    "avoid": "Lines that run past the subject: they must end on them.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "ANG40-SlightLowCloseUp",
@@ -522,7 +558,8 @@
    "says": "We look up at a face a little: sure of itself, or looking at something above us.",
    "use": "Awe, hope, a hero looking at the sky, a gentle sense of power.",
    "avoid": "Going lower: it becomes a power shot and loses the tenderness.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "CAM01-LockedOff",
@@ -533,7 +570,8 @@
    "says": "Observation. The world moves, the camera does not judge it.",
    "use": "Entrances and exits, comedy timing, tableaux, any beat where the action should carry the frame.",
    "avoid": "A static frame with nothing moving in it: give it a crossing or a moving layer.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [2, 5]
   },
   {
    "id": "CAM02-PanWith",
@@ -566,7 +604,8 @@
    "says": "We discover where they are, and how small they are in it.",
    "use": "Endings, isolation, a reveal of scale or of what surrounds the subject.",
    "avoid": "Pulling out to an empty frame: the reveal needs something new at the end.",
-   "seconds": 8
+   "seconds": 8,
+   "span": [0, 7]
   },
   {
    "id": "CAM05-DollyZoom",
@@ -588,7 +627,8 @@
    "says": "Everything turns around this person: a standoff, a decision, a hero moment.",
    "use": "A character at the centre of a turning point; showing the space around them in one move.",
    "avoid": "Orbiting just for motion: it says this person is the axis of the scene.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [0, 6]
   },
   {
    "id": "CAM07-CraneUp",
@@ -599,7 +639,8 @@
    "says": "Release: we rise above them and see what they are heading into.",
    "use": "Ends of scenes, the start of a journey, showing the destination.",
    "avoid": "Craning with no destination to reveal at the top.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [0, 6]
   },
   {
    "id": "CAM08-CraneDown",
@@ -610,7 +651,8 @@
    "says": "We arrive in the world from above and come down to meet the person in it.",
    "use": "Openings and establishing shots: geography first, then the subject.",
    "avoid": "Landing on nothing: the move must end on the subject of the next beat.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [1, 7]
   },
   {
    "id": "CAM09-SteadicamFollow",
@@ -665,7 +707,8 @@
    "says": "Sudden attention: something pulls our eyes, or one thought snaps to another.",
    "use": "Joining two people or places with energy; a hidden cut; comedy timing.",
    "avoid": "Whipping to a frame that is not composed: the landing must be a clean shot.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [2, 4]
   },
   {
    "id": "CAM14-Handheld",
@@ -709,7 +752,8 @@
    "says": "Something is closing in on them, and they do not know it.",
    "use": "Dread, a held thought, a stare that goes on a beat too long (the Kubrick creep).",
    "avoid": "A fast zoom (that is a crash zoom) or a zoom while the subject walks at us: it reads as a mistake.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [1, 7]
   },
   {
    "id": "CAM18-SlowZoomOut",
@@ -720,7 +764,8 @@
    "says": "We pull back from the thought and see the room it happens in.",
    "use": "Isolation, a reveal of who else is there, the end of a scene.",
    "avoid": "Stopping half way. The move has to land on a composed wide.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [0, 6]
   },
   {
    "id": "CAM19-TiltUp",
@@ -731,7 +776,8 @@
    "says": "We meet them from the ground up: boots, body, then the face.",
    "use": "A hero introduction, a character entrance, scale.",
    "avoid": "Tilting past the head into empty sky.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [1, 4]
   },
   {
    "id": "CAM20-TiltDown",
@@ -742,7 +788,8 @@
    "says": "We start on the face and are taken down to what they are standing on, or holding.",
    "use": "Revealing a weapon, a gift, a body, a clue below the eyeline.",
    "avoid": "Showing the answer at the start: the face has to give nothing away.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [1, 4]
   },
   {
    "id": "CAM21-PanReveal",
@@ -753,7 +800,8 @@
    "says": "We look away from the person, and the turn of the camera brings them in.",
    "use": "Introducing someone who has been there all along; a hidden presence.",
    "avoid": "Panning past the subject and coming back: land on them once.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [1, 4]
   },
   {
    "id": "CAM22-PedestalUp",
@@ -775,7 +823,8 @@
    "says": "We drop from above their eyes to meet them, or to sit beneath their weight.",
    "use": "Someone sitting, losing, lowering, giving in.",
    "avoid": "Ending lower than the chin: the frame turns into a power shot you did not mean.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [0, 6]
   },
   {
    "id": "CAM24-ShortArc",
@@ -797,7 +846,8 @@
    "says": "We circle them and lift away at once: a moment growing into a landscape.",
    "use": "The end of a big beat, a character left alone in the world, a hero reveal.",
    "avoid": "Rising first and arcing second: both axes have to start and stop together.",
-   "seconds": 8
+   "seconds": 8,
+   "span": [1, 5]
   },
   {
    "id": "CAM26-DutchAngle",
@@ -808,7 +858,8 @@
    "says": "The world is tilted, and so is whoever is in it.",
    "use": "Unease, madness, a threat, a drug or a drink gone wrong.",
    "avoid": "Using it for a whole scene: it turns into wallpaper. A beat, then back to level.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "CAM27-DutchPush",
@@ -830,7 +881,8 @@
    "says": "The whole world turns over around them.",
    "use": "Disorientation, a fall, a crash, a leap into something new.",
    "avoid": "Doing it fast: a slow roll reads as a dream, a quick one as a stunt.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [2, 5]
   },
   {
    "id": "CAM29-LowAngleHero",
@@ -841,7 +893,8 @@
    "says": "They are bigger than the room: strength, threat, a hero.",
    "use": "A leader, a villain's entrance, anyone who should loom.",
    "avoid": "Going so low the face is all chin: keep the eyes in the frame.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "CAM30-HighAngle",
@@ -852,7 +905,8 @@
    "says": "They are small, watched, or about to be caught.",
    "use": "Vulnerability, surveillance, a character who has lost.",
    "avoid": "Going to a full top-down: that is a map, not a power shot.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [0, 3]
   },
   {
    "id": "CAM31-OverheadRise",
@@ -863,7 +917,8 @@
    "says": "We lift off them and look straight down at where they stand.",
    "use": "A character left alone, a map of a place, an ending that goes cold.",
    "avoid": "Losing the subject at the top: keep them in the middle of the frame as it climbs.",
-   "seconds": 8
+   "seconds": 8,
+   "span": [1, 6]
   },
   {
    "id": "CAM32-RunAndGun",
@@ -896,7 +951,8 @@
    "says": "Someone standing still turns their head, and we turn with it.",
    "use": "Entering a room, checking for danger, a search from one spot.",
    "avoid": "A whip: heads turn, then stop, then turn again.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [2, 5]
   },
   {
    "id": "CAM35-OTSPushIn",
@@ -918,7 +974,8 @@
    "says": "We slide along the space between two people and see who is closer.",
    "use": "Dialogue in profile, a stand-off, a negotiation.",
    "avoid": "Letting one person leave the frame: both stay in for the whole move.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [1, 6]
   },
   {
    "id": "CAM37-SliderPortrait",
@@ -929,7 +986,8 @@
    "says": "A small, slow slide across a face: the thought moving behind the eyes.",
    "use": "Close-ups that need life without a push: interviews, quiet beats.",
    "avoid": "A fast slide: it should be felt, not noticed.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [1, 6]
   },
   {
    "id": "CAM38-PushToCloseUp",
@@ -940,7 +998,8 @@
    "says": "We go in until nothing is left but the face.",
    "use": "The moment of decision, a lie being told, a tear.",
    "avoid": "Pushing past the face into a detail: stop while both eyes are still in frame.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [1, 7]
   },
   {
    "id": "CAM39-WhipTilt",
@@ -951,7 +1010,8 @@
    "says": "The eye is dragged up and away: a thought snapping to somewhere else.",
    "use": "A transition to the sky, a hidden cut up into the next scene.",
    "avoid": "Slowing down: a whip is a whip only at speed.",
-   "seconds": 4.5
+   "seconds": 4.5,
+   "span": [2, 4]
   },
   {
    "id": "CAM40-ReverseDollyZoom",
@@ -962,7 +1022,8 @@
    "says": "The room opens up behind them while they stay the same size: the world is leaving.",
    "use": "Release, shock after the event, someone stepping out of something.",
    "avoid": "Letting the subject change size: that is the whole trick.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [2, 4]
   },
   {
    "id": "CAM41-DroneOrbitHigh",
@@ -973,7 +1034,8 @@
    "says": "We circle above the place and the person is where everything meets.",
    "use": "Establishing a location, a gathering, an arrival from above.",
    "avoid": "Orbiting too fast: a drone orbit should feel like weather.",
-   "seconds": 9
+   "seconds": 9,
+   "span": [1, 8]
   },
   {
    "id": "CAM42-DroneDive",
@@ -984,7 +1046,8 @@
    "says": "We fall out of the sky onto them.",
    "use": "A reveal of the hero, an arrival, a rooftop to a face.",
    "avoid": "Stopping short: the dive ends on the subject, composed.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [2, 7]
   },
   {
    "id": "CAM43-DroneRevealOverTerrace",
@@ -995,7 +1058,8 @@
    "says": "We rise over the edge of something and the place is revealed.",
    "use": "The first view of a location, a reveal of scale, a journey's end.",
    "avoid": "Revealing the subject first: the place comes before the person.",
-   "seconds": 9
+   "seconds": 9,
+   "span": [3, 6]
   },
   {
    "id": "CAM44-DroneRiseUp",
@@ -1006,7 +1070,8 @@
    "says": "We lift straight up off the spot and see how small it all is.",
    "use": "Endings, a character in a vast place, a long look at the ground.",
    "avoid": "Drifting sideways while it rises: the lift is vertical.",
-   "seconds": 9
+   "seconds": 9,
+   "span": [1, 7]
   },
   {
    "id": "CAM45-LowFollow",
@@ -1094,7 +1159,8 @@
    "says": "A jump there is no taking back. They dive off a tower and drop at full speed; the camera dives after them and the world turns over. Time stretches only on the frame where the fall becomes a rise: the city hangs from the top of the picture and they float up through it. Then we close on their face, still falling.",
    "use": "A first leap, a point of no return, any fall the story turns on. Once per film. Let the inverted frame have its moment before the push-in.",
    "avoid": "Slow motion before the inverted frame: the fall has to be a real fall. A roll in steps, or a cut into the inverted frame: it is one turn about the figure. Towers behind the figure in the wide: keep open sky under them. Any tumble once the push-in starts: the face must hold still in frame.",
-   "seconds": 13.1
+   "seconds": 13.1,
+   "span": [1, 12]
   },
   {
    "id": "FAM05-Bay360",
@@ -1127,7 +1193,8 @@
    "says": "This thing matters: the clue, the weapon, the letter.",
    "use": "Plant an object the story will pay off; turn attention from people to a thing.",
    "avoid": "An insert with no geography first: the audience must know where the object is.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [1, 6]
   },
   {
    "id": "OBJ02-OrbitHero",
@@ -1138,7 +1205,8 @@
    "says": "Admire it: the reveal of a hero vehicle, a product, a prize.",
    "use": "Introducing a vehicle, a machine or a product; showing every side in one move.",
    "avoid": "Orbiting so fast the background smears; keep it under about 30°/s.",
-   "seconds": 8
+   "seconds": 8,
+   "span": [1, 7]
   },
   {
    "id": "OBJ03-CraneUpStatue",
@@ -1149,7 +1217,8 @@
    "says": "Scale and awe: we rise with it to see how big it is, and what it watches over.",
    "use": "Monuments, buildings, giant machines; the arrival at a destination.",
    "avoid": "Starting high: the rise is the reveal.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [1, 6]
   },
   {
    "id": "OBJ04-TruckPastParallax",
@@ -1160,7 +1229,8 @@
    "says": "Depth and travel: the world is layered, and we are moving through it.",
    "use": "Establishing a space with depth; passing foreground that frames the subject; showing speed.",
    "avoid": "An empty foreground: parallax needs near objects to pass the lens.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [1, 6]
   },
   {
    "id": "OBJ05-TrackingCarLow",
@@ -1171,7 +1241,8 @@
    "says": "Speed and power: low to the ground, matched to it, the road streaming past.",
    "use": "Car chases, vehicles at speed, a character on a bike or horse.",
    "avoid": "Matching too exactly with nothing in the background: speed reads from what streams past.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [0, 6]
   },
   {
    "id": "OBJ06-TopDown",
@@ -1193,7 +1264,8 @@
    "says": "Look here, now there: the lens moves our attention without the camera moving.",
    "use": "Linking a clue to a person, revealing who is behind, a shift in what matters.",
    "avoid": "Racking with deep focus (wide lens, small stop): nothing changes.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [3, 5]
   },
   {
    "id": "OBJ08-WipeReveal",
@@ -1204,7 +1276,8 @@
    "says": "A curtain opens: something near the lens passes and the subject is there.",
    "use": "Hidden cuts, reveals, transitions between scenes or times.",
    "avoid": "A wipe object that is too far: it must fill the frame to hide or reveal.",
-   "seconds": 6
+   "seconds": 6,
+   "span": [1, 5]
   },
   {
    "id": "OBJ09-ThroughDoorway",
@@ -1215,7 +1288,8 @@
    "says": "Crossing a threshold: we enter their world, their room, their story.",
    "use": "Entering a space, discovering someone inside, transitions from outside to in.",
    "avoid": "Stopping in the doorway: the move is the crossing.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [2, 5]
   },
   {
    "id": "OBJ10-CrashZoom",
@@ -1226,7 +1300,8 @@
    "says": "Shock or punchline: the lens slams in on the thing that matters.",
    "use": "Comedy beats, sudden realisations, 70s-style energy; a deliberate stylistic flourish.",
    "avoid": "Using it as a dolly: a zoom flattens space and reads as a style choice.",
-   "seconds": 5
+   "seconds": 5,
+   "span": [2, 4]
   },
   {
    "id": "OBJ11-TiltUpTall",
@@ -1237,7 +1312,8 @@
    "says": "How tall it is: from the base, we look up and up.",
    "use": "Trees, towers, giants, buildings; the first sight of something huge.",
    "avoid": "Tilting past the top into empty sky; land on the top.",
-   "seconds": 9
+   "seconds": 9,
+   "span": [1, 7]
   },
   {
    "id": "OBJ12-FlybyPan",
@@ -1259,7 +1335,8 @@
    "says": "Look closely: a small thing, made precious by the time we take over it.",
    "use": "Product details, clues, keepsakes; the insert before someone opens or takes it.",
    "avoid": "Sliding past nothing: without foreground or background layers a slider reads as a pan.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [1, 6]
   },
   {
    "id": "OBJ14-FlyThroughWindow",
@@ -1270,7 +1347,8 @@
    "says": "We cross from outside to in without a cut: the threshold is the moment.",
    "use": "Entering a building, a reveal of what is inside, a transition from a public space to a private one.",
    "avoid": "Slowing in the opening: the frame edge sells the crossing only at speed.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [2, 5]
   },
   {
    "id": "OBJ15-TopDownSpiral",
@@ -1292,7 +1370,8 @@
    "says": "Look at it from every side, fast, then let it settle: this is the one.",
    "use": "Product and vehicle reveals, the hero object of an ad, the end card before a logo.",
    "avoid": "A spin that stops on a side-on or a rear angle: the brake lands on the beauty angle, decided first.",
-   "seconds": 7
+   "seconds": 7,
+   "span": [0, 4]
   },
   {
    "id": "ONE01-CraneToFollowWhip",
@@ -1303,7 +1382,8 @@
    "says": "We arrive from above, fall in with them, and turn to see what they are walking toward.",
    "use": "Openings that hand geography to a character, then the destination: arrivals, discoveries, the first sight of the goal.",
    "avoid": "A whip onto a frame that is not composed, or a crane that lands on nothing: each stage of the take must end on a frame you could cut on.",
-   "seconds": 13.5
+   "seconds": 13.5,
+   "span": [1, 13]
   },
   {
    "id": "ONE02-DroneDiveChase",
@@ -1325,7 +1405,8 @@
    "says": "We walk the space with them, in real time: no cuts, so nothing is hidden and nobody can leave.",
    "use": "Arrivals into a room, a reveal of who is waiting, tension that should not be relieved by a cut.",
    "avoid": "Losing the subject in the swing, or a camera that fits through the door only because the walls are fake: the rig's path has to clear the frame.",
-   "seconds": 14
+   "seconds": 14,
+   "span": [0, 13]
   },
   {
    "id": "ONE04-OrbitPushRack",
@@ -1347,7 +1428,8 @@
    "says": "A bottle or can drops onto a wet table, time stops on the splash, the camera circles it 270 degrees at its own height, then time resumes.",
    "use": "A drink or splash shot that needs a bullet-time hero frame. The bullet-time orbit for liquids.",
    "avoid": "Never sent to the model: the first render hid the pill behind the splash. Check the frame at the freeze before you send it.",
-   "seconds": 8
+   "seconds": 8,
+   "span": [0, 6]
   },
   {
    "id": "PRD02-RobotArmSnap",
@@ -1358,7 +1440,8 @@
    "says": "Three angles on three beats: the camera crosses the studio in under a second, stops dead on the product, then snaps twice more.",
    "use": "Launch films cut to music (sneakers, phones, drinks): any product that should feel fast and exact. The stops land at 2.0, 4.0 and 6.0 s, so a 120 bpm track drops straight under it.",
    "avoid": "A soft landing or a settle after the stop: the frame on the beat is already still. Three stops that look alike: change distance, height and lens every time.",
-   "seconds": 8
+   "seconds": 8,
+   "span": [1, 6]
   },
   {
    "id": "PRD03-ExplodedBuild",
@@ -1369,7 +1452,8 @@
    "says": "It is made of parts and every part has its place: we go through the middle of it, and it closes into one thing behind us.",
    "use": "A product whose build is the selling point (layers, ingredients, components). The reveal after the features, ending on the pack shot.",
    "avoid": "A tight gap or a slow pass: the fly-through reads only when both cut faces streak past the lens. Never end on a side the front is not facing.",
-   "seconds": 8
+   "seconds": 8,
+   "span": [1, 6]
   },
   {
    "id": "PRD04-ProbeFlyThrough",
@@ -1380,7 +1464,8 @@
    "says": "We are small enough to fly through what it is made of: the ingredients are a landscape, and the product is where it leads.",
    "use": "Food, drink, supplement and beauty spots where the ingredients are the story; an opening that travels through them and lands on the pack.",
    "avoid": "Flying over an empty table: without things a few centimetres from the lens on both sides it is only a low dolly. Keep the product in the arch's opening, never behind one of its legs.",
-   "seconds": 9
+   "seconds": 9,
+   "span": [0, 8]
   },
   {
    "id": "PRD05-SkylineDive",
@@ -1391,7 +1476,8 @@
    "says": "The whole city narrows to one object: from the skyline to a table in one breath, and the product is where it lands.",
    "use": "Launches and reveals where the product is a destination: a venue, a shop, a table worth crossing a city for.",
    "avoid": "Slowing for the window, or cutting anywhere: the frame edge sells the crossing only at speed, and the take only counts unbroken. No drift in the last frame.",
-   "seconds": 11.7
+   "seconds": 11.7,
+   "span": [0, 10]
   },
   {
    "id": "PRD06-Glambot",
