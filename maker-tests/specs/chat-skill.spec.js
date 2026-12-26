@@ -59,7 +59,9 @@ test('대화하는 동안 도우미는 말만 한다 — 카드 규칙이 없고
   await expect(page.locator('#aiChatLog')).toContainText('퇴근길 버스 정류장 이야기로 갈게요');
   await page.waitForFunction(() => !AITabs.isBusy());
   const sys = seen.talk[0].messages[0].content;
-  expect(sys).toContain('{"reply":"사용자에게 보일 한국어 답","suggestions":["답1","답2"]}');
+  expect(sys).toContain('[출력] 사용자에게 보일 한국어 답을 보통 글로만 쓴다(JSON·코드 블록 금지)');
+  expect(sys).toContain('맨 마지막 줄에 「▶ 답1 | 답2 | 답3」 꼴 한 줄로 적는다');
+  expect(seen.talk[0].response_format).toBeUndefined();   // 보통 글로 묻는다 (아래 「보통 글로」 시험)
   expect(sys).not.toMatch(/"plan"|plan\.|plan\.duration|plan\.total|축 메뉴|cuts\[\]/);
   for (const rule of ['역인터뷰', '초안 먼저', '토막 — 초 — 까닭', '1초에 한글 4자', '1초에 5단어', '질문은 한 번에 하나만', '이미 답한 것은 다시 묻지 않는다']) expect(sys).toContain(rule);
   expect(seen.talk[0].messages.at(-1).content).toContain('영상 도구: Happy Wan (한 번에 4~45초)');
@@ -67,6 +69,87 @@ test('대화하는 동안 도우미는 말만 한다 — 카드 규칙이 없고
   expect(after).toEqual({ ...before, applied: 0 });
   await expect(page.locator('#aiChatSuggest .ai-chip')).toHaveCount(2);
   expect(errors).toEqual([]);
+});
+
+/* 2026-12-25: 대화를 JSON 모드로 물으면 두 번째 말부터 첫 답이 거의 매번 공백이었다 (실제 시험 6번 중 5번). 보통 글로 묻고, 빠른 답은 맨 끝 ▶ 줄로 받는다 */
+async function say(page, text) {
+  await page.fill('#aiChatInput', text);
+  await page.click('#aiChatSendBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy());
+}
+test('대화는 보통 글로 묻고 받는다 — 맨 끝 ▶ 줄은 빠른 답 단추가 되고, 앞 답도 그 꼴 그대로 다시 보낸다 (JSON 모드 없음)', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openMaker(page);
+  const seen = await fake(page, { talk: [
+    '서두르지 않으려면 36초쯤 필요해요.\n▶ 표시는 본문에도 쓸 수 있어요.\n\n늘릴까요, 줄일까요?\n\n▶ 36초로 늘리기 | 30초로 줄이기｜네가 정해 줘',
+    '[정한 것] 36초로 갈게요.',
+    { ...TALK, suggestions: ['JSON 으로 온 답도 읽는다'] }
+  ] });
+  await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker', persist: false }); AITabs.select('chat'); });
+  await say(page, '버스 정류장 이야기 30초');
+  const bubble = page.locator('#aiChatLog .ai-msg.assistant').last(), chips = page.locator('#aiChatSuggest .ai-chip');
+  await expect(bubble).toContainText('늘릴까요, 줄일까요?');
+  await expect(bubble).toContainText('▶ 표시는 본문에도 쓸 수 있어요.');   // 가운데 줄은 그대로 — 맨 끝 줄만 단추가 된다
+  await expect(bubble).not.toContainText('36초로 늘리기');
+  await expect(chips).toHaveText(['36초로 늘리기', '30초로 줄이기', '네가 정해 줘']);
+  await chips.first().click();                                             // 빠른 답을 누르면 그대로 보낸다
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy());
+  expect(seen.talk).toHaveLength(2);
+  expect(seen.talk[1].messages.at(-1).content).toContain('36초로 늘리기');
+  expect(seen.talk[1].messages.at(-2)).toEqual({ role: 'assistant', content: '서두르지 않으려면 36초쯤 필요해요.\n▶ 표시는 본문에도 쓸 수 있어요.\n\n늘릴까요, 줄일까요?\n▶ 36초로 늘리기 | 30초로 줄이기 | 네가 정해 줘' });
+  await expect(page.locator('#aiChatLog .ai-msg.assistant').last()).toContainText('[정한 것] 36초로 갈게요.');   // 「[」로 시작해도 깨진 JSON 이 아니다 — 다시 묻지 않는다
+  await expect(chips).toHaveCount(0);
+  await say(page, '좋아');
+  expect(seen.talk).toHaveLength(3);
+  await expect(page.locator('#aiChatLog .ai-msg.assistant').last()).toContainText('퇴근길 버스 정류장 이야기로 갈게요');
+  await expect(chips).toHaveText(['JSON 으로 온 답도 읽는다']);
+  for (const body of seen.talk) { expect(body.response_format).toBeUndefined(); expect(body.reasoning_effort).toBe('high'); }
+  expect(JSON.stringify(seen.talk[2].messages)).not.toContain('\\"reply\\"');
+  expect(errors).toEqual([]);
+});
+
+test('▶ 를 글머리로 쓴 이야기 토막은 글에 남는다 — 단추가 되는 것은 맨 끝의 「▶ 답1 | 답2」 한 줄뿐이고, 글로 쓰는 AI 도 토막을 본다', async ({ page }) => {
+  await openMaker(page);
+  const seen = await fake(page, { talk: ['초안이에요.\n▶ 민지가 빈 정류장에 앉는다 — 3초\n▶ 가로등이 꺼진다 — 2초\n▶ 민지가 웃는다 — 3초\n\n▶️ 좋아 | 더 짧게'], drafts: [part(1, 12, '9:16', BODY1)], refines: [part(1, 12, '9:16', BODY1)] });
+  await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker', persist: false }); AITabs.select('chat'); });
+  await say(page, '버스 정류장 이야기. 대사는 「오늘도 수고했어」');
+  await expect(page.locator('#aiChatLog .ai-msg.assistant').last()).toContainText('가로등이 꺼진다 — 2초');
+  await expect(page.locator('#aiChatSuggest .ai-chip')).toHaveText(['좋아', '더 짧게']);
+  await page.click('#aiChatFinalizeBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
+  expect(seen.drafts[0].messages[1].content).toContain('▶ 가로등이 꺼진다 — 2초');
+  expect(await page.evaluate(texts => texts.map(text => { const read = window.SeedanceChatSkill.__test.plain(text); return [read.text, read.chips]; }), [
+    '늘릴까요?\n**▶ 43초로 늘릴게 | 30초로 두고 줄일래**', '늘릴까요?\n「▶ 43초로 늘릴게 | 30초로 둘게」', '늘릴까요?\n▶ 60초(두 편)로 늘리기 | 43초 (추천)',
+    '어느 쪽이 좋을까요?\n▶ 가안 | 나안\n\n편하게 말씀해 주세요.', '늘릴까요?\n▶ 43초로 늘릴게\n▶ 30초로 둘게',
+    '정했어요.\n▶ 「🎬 마무리」를 누르면 프롬프트를 써요', '{제목}은 나중에 정해요.', '비율은 9:16 | 16:9 중에서요.', '▶ 첫 장면 | 5초\n▶ 둘째 | 4초'
+  ])).toEqual([
+    ['늘릴까요?', ['43초로 늘릴게', '30초로 두고 줄일래']], ['늘릴까요?', ['43초로 늘릴게', '30초로 둘게']], ['늘릴까요?', ['60초(두 편)로 늘리기', '43초 (추천)']],
+    ['어느 쪽이 좋을까요?\n\n편하게 말씀해 주세요.', ['가안', '나안']], ['늘릴까요?\n▶ 43초로 늘릴게\n▶ 30초로 둘게', ['43초로 늘릴게', '30초로 둘게']],
+    ['정했어요.\n▶ 「🎬 마무리」를 누르면 프롬프트를 써요', []], ['{제목}은 나중에 정해요.', []], ['비율은 9:16 | 16:9 중에서요.', []], ['▶ 첫 장면 | 5초\n▶ 둘째 | 4초', []]
+  ]);
+});
+
+test('대화: 빈 답이나 깨진 답은 한 번 더 묻고, 마무리 요약의 메이커 단추는 AI 에게 빠른 답으로 보내지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const seen = await fake(page, { talk: [' \n ', '좋아요. 정류장 이야기로 갈게요.\n▶ 좋아 | 더 짧게', '{"reply":"잘린', '다시 받은 답이에요.'], drafts: [part(1, 12, '9:16', BODY1)], refines: [part(1, 12, '9:16', BODY1)] });
+  await page.evaluate(() => { setMakerTool('happy_wan', { source: 'picker', persist: false }); AITabs.select('chat'); });
+  await say(page, '버스 정류장에서 민지가 혼잣말을 하는 영상. 대사는 「오늘도 수고했어」');
+  expect(seen.talk).toHaveLength(2);
+  await expect(page.locator('#aiChatSuggest .ai-chip')).toHaveText(['좋아', '더 짧게']);
+  await page.click('#aiChatFinalizeBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
+  await expect(page.locator('#aiChatSuggest .ai-chip', { hasText: '프롬프트 복사' })).toBeVisible();
+  await say(page, '비를 눈으로 바꿔 줘');
+  expect(seen.talk).toHaveLength(4);                                        // 깨진 JSON 한 번 + 다시 물은 답
+  await expect(page.locator('#aiChatLog .ai-msg.assistant').last()).toContainText('다시 받은 답이에요.');
+  await expect(page.locator('#aiChatLog')).not.toContainText('잘린');
+  const sent = JSON.stringify(seen.talk[3].messages.slice(1));
+  expect(sent).toContain('▶ 좋아 | 더 짧게');
+  for (const own of ['📋 프롬프트 복사', '🎞 바로 영상 만들기', '바꾸고 싶은 게 있어']) expect(sent).not.toContain(own);
 });
 
 test('마무리: 스킬 전문 + 메이커 덧붙임 + 대화 전체로 초안을 쓰고, 한 번 다듬은 글이 프롬프트 칸에 · Settings 가 길이 · 비율을 맞춘다', async ({ page }) => {
@@ -79,6 +162,7 @@ test('마무리: 스킬 전문 + 메이커 덧붙임 + 대화 전체로 초안�
   expect(seen.tools).toBe(0);                              // 구성 AI(기획 카드 → 메이커 칸)는 부르지 않는다
   expect(seen.other).toEqual([]);                          // 기획 대조 · 이야기 글 같은 예전 길도 없다
   expect(seen.camera).toHaveLength(0);                    // 파일로 연 페이지: 카메라 구도는 추천하지 않고 바로 쓴다
+  expect([seen.drafts[0], seen.refines[0], seen.checks[0]].map(body => body.reasoning_effort)).toEqual(['max', 'max', 'high']);   // 쓰기는 가장 깊게, 마지막 확인은 서버 한계(385초) 안에서
   const draft = seen.drafts[0];
   expect(draft.response_format).toBeUndefined();          // 글로 답한다 (JSON 아님)
   const sys = draft.messages[0].content;
@@ -163,12 +247,83 @@ test('샷 번호 · 초 구간 · 붙이지 않은 @ 재료는 코드가 잡아 
   const bad = part(1, 12, '9:16', `Shot 1 (0–4s): ${BODY1} @Image2 lights the room.`);
   const seen = await fake(page, { drafts: [bad, part(1, 12, '9:16', BODY1)], refines: [part(1, 12, '9:16', `${BODY1} done`)] });
   await talkThenFinalize(page);
-  expect(seen.drafts).toHaveLength(2);
+  expect(seen.drafts.map(body => body.reasoning_effort)).toEqual(['max', 'high']);   // 걸린 곳만 고치는 두 번째는 덜 깊게
   const asked = seen.drafts[1].messages.at(-1).content;
   expect(asked).toContain('take out shot numbers and the times in seconds that the user did not give');
   expect(asked).toContain('@Image2 is not attached (attached: none)');
   expect(await page.evaluate(() => lastPromptCn)).toBe(`${BODY1} done`);
   await expect(page.locator('#aiChatLog')).not.toContainText('⚠ 확인해 주세요');
+});
+
+test('오래 생각하다 서버 한계(6분)에 걸리면 조금 짧게 생각하고 한 번 더 쓴다 — 다른 오류는 되풀이하지 않는다', async ({ page }) => {
+  await openMaker(page);
+  await fake(page, { drafts: [part(1, 12, '9:16', BODY1)], refines: [part(1, 12, '9:16', `${BODY1} done`)] });
+  const asked = [];
+  let status = 504;
+  await page.route('https://api.deepseek.com/**', async route => {
+    const body = route.request().postDataJSON(), sys = String(body.messages[0].content);
+    const step = sys.includes('=== CHECK PASS ===') ? 'check' : sys.includes('Work as this official skill says') ? 'refine' : sys.startsWith(SKILL.slice(0, 200)) ? 'draft' : '';
+    if (step) asked.push(`${step} ${body.reasoning_effort}`);
+    /* 중계 서버는 이미 200 으로 답을 시작했으므로 실패를 본문에 적는다 (supabase/functions/seedance-maker/slow.ts) */
+    if (step === 'draft' && body.reasoning_effort === 'max') return route.fulfill({ status: 200, contentType: 'application/json', body: `   ${JSON.stringify({ error: { message: '답이 6분 넘게 걸려 서버가 더 기다릴 수 없어요. 다시 보내 주세요.', status } })}` });
+    return route.fallback();
+  });
+  await talkThenFinalize(page);
+  expect(asked).toEqual(['draft max', 'draft high', 'refine high', 'check high']);   // 한 번 걸렸으면 남은 글도 조금 짧게 — 또 6분을 기다리게 하지 않는다
+  expect(await page.evaluate(() => lastPromptCn)).toBe(`${BODY1} done`);
+  await expect(page.locator('#aiChatLog')).not.toContainText('⚠ 확인해 주세요');
+  status = 402;
+  asked.length = 0;
+  await page.click('#aiChatFinalizeBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
+  expect(asked).toEqual(['draft max']);
+  expect(await page.evaluate(() => lastPromptCn)).toBe(`${BODY1} done`);   // 앞서 쓴 글은 그대로
+});
+
+test('다듬기를 끝내 마치지 못해도 쓴 글은 버리지 않는다 — 건너뛰었다고 알리고, 뒤 편은 조금 짧게 생각한다', async ({ page }) => {
+  await openMaker(page);
+  const seen = await fake(page, { drafts: [`${part(1, 45, '16:9', BODY1)}\n\n${part(2, 25, '16:9', BODY2)}`], refines: [part(2, 25, '16:9', `${BODY2} R2`)] });
+  const asked = [];
+  await page.route('https://api.deepseek.com/**', async route => {
+    const body = route.request().postDataJSON();
+    if (!String(body.messages[0].content).includes('Work as this official skill says')) return route.fallback();
+    asked.push(body.reasoning_effort);
+    if (body.messages[1].content.includes('THIS IS PART 1 OF 2.')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: { message: '답이 6분 넘게 걸려 서버가 더 기다릴 수 없어요.', status: 504 } }) });
+    return route.fallback();
+  });
+  await talkThenFinalize(page, '70초짜리로 만들어 줘. 대사는 「오늘도 수고했어」');
+  expect(seen.drafts.map(body => body.reasoning_effort)).toEqual(['high']);   // 여러 편을 한 번에 쓰는 첫 글은 서버 한계에 걸리기 쉽다
+  expect(asked).toEqual(['max', 'high', 'high']);
+  expect((await page.evaluate(() => window.SeedanceVideoPlan())).parts.map(p => p.prompt)).toEqual([BODY1, `${BODY2} R2`]);
+  expect(seen.checks).toHaveLength(1);
+  await expect(page.locator('#aiChatLog')).toContainText('1편: 다듬는 단계를 마치지 못해 건너뛰었어요');
+  await expect(page.locator('#aiChatLog')).not.toContainText('2편: 다듬는 단계');
+});
+
+test('다듬다가 잔액이 떨어지면(402) 쓴 글은 남기고 남은 단계를 부르지 않는다 — 까닭도 알린다', async ({ page }) => {
+  await openMaker(page);
+  const seen = await fake(page, { drafts: [`${part(1, 45, '16:9', BODY1)}\n\n${part(2, 25, '16:9', BODY2)}`] });
+  let asked = 0;
+  await page.route('https://api.deepseek.com/**', async route => {
+    if (!String(route.request().postDataJSON().messages[0].content).includes('Work as this official skill says')) return route.fallback();
+    asked++;
+    return route.fulfill({ status: 402, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Insufficient Balance' } }) });
+  });
+  await talkThenFinalize(page, '70초짜리로 만들어 줘. 대사는 「오늘도 수고했어」');
+  expect(asked).toBe(1);
+  expect(seen.checks).toHaveLength(0);
+  expect((await page.evaluate(() => window.SeedanceVideoPlan())).parts.map(p => p.prompt)).toEqual([BODY1, BODY2]);
+  await expect(page.locator('#aiChatLog')).toContainText('다듬는 단계를 마치지 못해 건너뛰었어요');
+  await expect(page.locator('#aiChatLog')).toContainText('초안을 썼어요 (다듬기는 마치지 못했어요)');
+  expect(await page.evaluate(() => window.SeedanceVideoPlan().parts.flatMap(p => p.warn || []).join('\n') + document.getElementById('formatMemo').textContent)).not.toMatch(/와 달리 모두|2편: 하신 대사/);   // 건너뛴 편을 영상 전체로 보고 틀린 ⚠ 를 붙이지 않는다
+});
+
+test('분으로 말한 긴 영상(「1분 영상」)도 여러 편이다 — 첫 글을 max 로 부르지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const seen = await fake(page, { drafts: [`${part(1, 30, '16:9', BODY1)}\n\n${part(2, 30, '16:9', BODY2)}`], refines: [part(1, 30, '16:9', BODY1), part(2, 30, '16:9', BODY2)] });
+  await talkThenFinalize(page, '1분 영상 만들어줘. 대사는 「오늘도 수고했어」');
+  expect(seen.drafts.map(body => body.reasoning_effort)).toEqual(['high']);
 });
 
 test('형식이 두 번 다 틀리면(45초 넘는 편) 멈추고 한국어로 알린다 — 편도 프롬프트도 만들지 않는다', async ({ page }) => {
@@ -502,6 +657,8 @@ test('[길이 권하기] 규칙: Happy Wan 은 서버가 받는 4~45초 · 토�
   await page.waitForFunction(() => !AITabs.isBusy());
   const sys = seen.talk[0].messages[0].content;
   expect(sys).toContain('[길이 권하기] 이번 영상은 Happy Wan로 만든다 — 한 번에 4~45초를 만들고');
+  /* 2026-12-25: 말한 길이에 맞춰 토막의 초를 깎고 「딱 들어가요」라고 하던 것 — 먼저 재고, 넘치면 첫 줄에 알리고, 고르는 것은 사용자 */
+  for (const rule of ['길이는 이야기에서 나온다', '먼저 그 길이를 보지 않고', '말한 길이에 맞추려고 토막의 초를 깎지 않는다', '1.2배', '서두르지 않으려면 N초쯤 필요해요', '다시 묻지 않는다', '정하는 것은 사용자다']) expect(sys).toContain(rule);
   for (const rule of ['토막 — 초 — 까닭', '1초에 한글 4자', '1초에 5단어', '줄마다 앞뒤 숨·반응 1초', '[대사 다듬기]', '「원래 문장」 → 「수정 문장」', '그 말이 허락이다']) expect(sys).toContain(rule);
 });
 
@@ -610,6 +767,7 @@ for (const [tool, body, korean] of [['seedance_2_5', ZH, '一位三十多岁的�
     expect(sys).toContain('written for a model that reads only that part\'s text');
     expect(sys).toContain('add up to exactly the film\'s length');
     expect(seen.checks).toHaveLength(1);
+    expect([(seen.writes[0] || seen.drafts[0]).reasoning_effort, seen.checks[0].reasoning_effort]).toEqual(['max', 'high']);
     expect(seen.checks[0].messages[1].content).toContain(`DRAFT PROMPT TO CHECK:\n=== Part 1 ===\nSettings: 12s, 9:16\n${body}`);
     expect(out.text).toBe(fixed);
     expect(out.log).not.toContain('⚠');
@@ -647,7 +805,92 @@ test('사용자가 말한 전체 길이와 편 길이의 합이 다르면 한 �
   expect(seen.writes[1].messages.at(-1).content).toContain('must add up to exactly 40 seconds (they add up to 38)');
   expect(out.parts.map(p => p[0])).toEqual([20, 20]);
   expect(await page.evaluate(() => [['40초 가로 실사 느낌의 SF'], ['30초짜리로'], ['20초 영상', '30초로 만들어 줘'], ['처음 5초 영상은 어둡게'], ['30초 영상 두 편'], ['1분 영상'], ['5초에 문이 열려'], ['a 30-second film'], ['첨부한 15초 영상을 참고해서'], ['20~30초 영상'], ['마지막 컷 길이는 3초로 해줘'], ['편마다 15초 영상으로'], ['15초 영상을 참고해서 만들어줘'], ['20초 영상인데 30초로 늘려줘'], ['15초 영상 말고 더 길게'], ['30초 영상을 20초로 줄여줘'], ['20초 세로 영상. 5초에 김이 오르고 12초에 비가 그쳐']].map(window.SeedanceChatSkill.__test.saidLength))).toEqual([40, 30, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0, 0, 0, 0, 0, 20]);
+  /* 이야기 속의 영상 · 묻는 말은 만들 영상의 길이가 아니다 */
+  const length = texts => page.evaluate(list => list.map(text => window.SeedanceChatSkill.__test.saidLength([text])), texts);
+  expect(await length(['휴대폰으로 15초 영상을 찍는 카페 이야기', '15초 광고를 보는 남자 이야기를 만들어줘', '20초 영상 통화를 하는 커플', '30초 광고 모델이 된 배우', '총 20초 만에 끝난 경기', '20초 세로 영상을 찍는 학생들', '30초 가로 광고판 앞에서 춤추는 사람', '45초로 만들면 얼마나 걸려?', '45초로 만들지 마'])).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(await length(['30초 영상을 만들어 줘', '30초 영상을 하나 만들어줘', '30초 광고를 찍고 싶어', '30초 영상이고 세로로', '카페 이야기. 30초로 만들어줘', '15초 쇼츠로 만들고 싶어', '저희 홍보영상 컨셉 길이 15초입니다', '삼촌 이야기를 30초 분량으로 만들고 싶어요'])).toEqual([30, 30, 30, 30, 30, 15, 15, 30]);
+  expect(await length(['아이가 태블릿으로 20초 영상 보며 밥 먹는 이야기', '30초 홍보 영상 납품하는 날 컴퓨터가 고장난 디자이너 이야기', '총 50초 걸리는 엘리베이터 안에서 벌어지는 일', '40초 가로등이 꺼졌다 켜지는 골목', '할머니가 처음 만든 20초 영상 이야기', '20초 영상 보내는 남자 이야기 만들어줘', '15초 광고 계약을 따낸 회사 이야기', '삼촌이 만들어 준 20초 영상', '심판이 외친다. 10초로 줄여!', '그의 기록은 총 40초.'])).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 });
+
+/* 2026-12-25: 대화가 「서두르지 않으려면 N초쯤 필요해요」라고 길이를 권한다 — 그 답(「43초로 늘릴게」)을 고른 길이로 못 읽어 다 쓴 글의 길이를 점검하지 않았다 */
+test('도우미가 권한 길이에 한 답도 고른 길이로 읽는다 — 장면의 초 · 분명하지 않은 답 · 그 뒤 바뀐 길이는 짐작하지 않는다', async ({ page }) => {
+  await openMaker(page);
+  const out = await page.evaluate(() => {
+    const chosen = window.SeedanceChatSkill.__test.chosen, u = text => ({ role: 'user', text }), a = text => ({ role: 'assistant', text });
+    const first = u('30초 가로 영상. 가운데서 5초쯤 멈춰 서.'), offer = a('서두르지 않으려면 43초쯤 필요해요. 말씀하신 30초보다 13초 길어요.\n43초로 늘릴까요, 30초로 두고 짧게 지나갈까요?');
+    const after = (...rows) => chosen([first, offer, ...rows]);
+    return {
+      picked: ['43초로 늘릴게', '39초로 늘려줘', '30초로 두고 줄일래', '30초로 짧게 지나가기', '네, 36초로 늘려 주세요', '30초에서 43초로 늘려', '43초 말고 36초로', '43초', '그대로 30초', '43초가 좋아', '43초로 하고 5초에 문이 열려', '늘려 줘', '응 늘리자', '그대로 갈게', '40초로 해 줘'].map(text => after(u(text))),
+      unclear: ['좋아', '좋아. 옷은 남색으로', '5초로 늘려 줘', '43초는 너무 길어', '43초로 늘리지 마', '늘려도 돼?', '20초 뒤에 문이 열려', '1분으로 늘려 줘', '옷은 남색으로 해 줘'].map(text => after(u(text))),
+      /* 잘못 읽으면 고르지 않은 길이로 고쳐 쓰게 된다 — 받아들이는 말 · 싫다는 말 · 묻는 말은 어느 쪽으로도 못 박지 않는다 */
+      vague: ['네네', '넹', '알겠어', '부탁해', '추천대로 가자', '두 편으로 나눠줘', '30초씩 두 편으로', '30초로 두 편', '늘리기 싫어', '늘리는 건 좀...', '늘리는 것보다 빼는 게 나아', '43초로 늘리기 싫어', '43초로 늘리는 건 부담돼', '43초? 너무 길어', '43초도 좋은데 30초가 더 좋아', '43초로 늘리면 비싸져?', '43초로 만들면 얼마나 걸려?', '43초가 좋은 이유를 말해줘', '늘리는 게 나을까?', '43초로 늘리자니 돈이 아깝다', '43초로 늘리기는 힘들어', '43초로 만들 필요 없어', '43초로 가기 전에 이야기를 다시 보자', '늘려 줘 편지 장면만', '늘려 줘 조금만', '43초로 할게. 잠깐, 원래대로 하자'].map(text => [after(u(text)), after(u(text), a('네. 옷은 무슨 색이 좋을까요?'), u('남색'))]).flat(),
+      other: chosen([first, a('이 이야기는 43초가 알맞아요. 43초로 늘릴까요, 아니면 30초로 둘까요?'), u('네네')]),   // 다른 말투로 권해도
+      minutes: ['좋아', '늘려 줘', '그대로 갈게'].map(text => chosen([first, a('서두르지 않으려면 1분쯤 필요해요. 1분으로 늘릴까요, 30초로 두고 줄일까요?'), u(text), a('네.')])),
+      parts: ['60초로 늘려 두 편으로', '60초(두 편)로 늘리기'].map(text => chosen([first, a('서두르지 않으려면 60초쯤 필요해요. 60초로 늘릴까요, 30초로 두고 줄일까요?'), u(text)])),
+      withdrawn: ['시간은 네가 정해줘', '시간은 상관없어', '몇 초든 괜찮아', '좀 더 길어도 돼', '30초는 취소할게', '30초 넘어도 돼', '시간은 나중에 다시 정할게요', '손자가 보낸 25초 영상 틀어 놓고 웃는 걸로', '더 긴 걸로 해줘', '두 배로 해줘', '45로 해줘'].map(text => chosen([first, a('좋아요. 이렇게 잡아 봤어요.'), u(text)])),
+      later: [
+        after(u('43초로 늘릴게'), a('좋아요, 43초로 잡을게요. 옷은 무슨 색이 좋을까요?'), u('남색')),
+        after(u('43초로 늘릴게'), a('뒤돌아보는 걸 넣으면 45초가 돼요.'), u('좋아')),
+        after(u('43초로 늘릴게'), a('네.'), u('조금 더 짧게 해 줘')),
+        after(u('43초로 늘릴게'), a('네.'), u('7초에 전화가 울려'))
+      ],
+      first: [chosen([first]), chosen([first, a('합 35초라 말씀하신 30초로 될 것 같아요.')]), chosen([first, a('합 35초라 말씀하신 30초로 될 것 같아요.'), u('옷은 남색으로 해 줘')])],
+      scene: [chosen([u('강아지 영상'), a('마지막 정적은 몇 초로 할까요?'), u('5초로 늘려 줘')]), chosen([u('강아지 영상'), a('서두르지 않으려면 1분 10초쯤 필요해요.'), u('늘려 줘')])],
+      beat: chosen([first, a('마지막 정적은 얼마나 길게 갈까요?'), u('12초로 해줘')]),   // 한 장면의 길이를 물은 것
+      back: ['그냥 원래대로', '방금 늘린 거 취소'].map(text => after(u('43초로 늘릴게'), a('네.'), u(text))),
+      done: chosen([first, { role: 'assistant', text: '메이커의 길이를 45초로 맞췄어요.', done: true }, u('옷은 남색으로 해 줘')])   // 마무리 요약은 대화가 아니다
+    };
+  });
+  expect(out.picked).toEqual([43, 39, 30, 30, 36, 43, 36, 43, 30, 43, 43, 43, 43, 30, 40]);
+  expect(out.unclear).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(out.vague).toEqual(out.vague.map(() => 0));
+  expect(out.other).toBe(0);
+  expect(out.minutes).toEqual([0, 0, 30]);
+  expect(out.parts).toEqual([60, 60]);
+  expect(out.withdrawn).toEqual(out.withdrawn.map(() => 0));
+  expect(out.later).toEqual([43, 0, 0, 43]);
+  expect(out.first).toEqual([30, 30, 30]);
+  expect(out.scene).toEqual([0, 0]);
+  expect(out.beat).toBe(30);
+  expect(out.back).toEqual([0, 0]);
+  expect(out.done).toBe(30);
+});
+test('화면에서 20초를 고른 뒤 도우미의 권유에 「늘려 줘」라고 하면 대화가 이긴다 — 20초로 되돌리지 않고 권한 길이로 쓰는지 본다', async ({ page }) => {
+  await openMaker(page);
+  const seen = await fake(page, { talk: ['서두르지 않으려면 24초쯤 필요해요. 24초로 늘릴까요, 20초로 두고 줄일까요?\n▶ 24초로 늘리기 | 20초로 두기', '좋아요, 24초로 잡을게요.'], writes: [part(1, 20, '9:16', ZH), part(1, 24, '9:16', ZH)] });
+  await page.evaluate(() => toggleOpt('duration', 'custom'));
+  await page.locator('#durCustomInput').evaluate(input => { input.value = '20'; input.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.evaluate(() => { setMakerTool('seedance_2_5', { source: 'picker', persist: false }); AITabs.select('chat'); });
+  await say(page, '버스 정류장. 대사는 「오늘도 수고했어」');
+  await say(page, '응 늘려 줘');
+  await page.click('#aiChatFinalizeBtn');
+  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
+  expect(seen.writes[0].messages[1].content).not.toContain('length 20 seconds');
+  expect(seen.writes).toHaveLength(2);
+  expect(seen.writes[1].messages.at(-1).content).toContain('must add up to exactly 24 seconds (they add up to 20)');
+  expect((await page.evaluate(() => window.SeedanceVideoPlan())).parts[0].seconds).toBe(24);
+  await expect(page.locator('#aiChatLog')).toContainText('ℹ 화면에서 고르신 길이(20초) 대신, 그 뒤 대화에서 하신 말을 따라 써요.');
+});
+
+for (const [answer, seconds] of [['추천대로 가자', 24], ['24초로 늘리기 싫어', 20], ['20초로 두기', 20]]) {
+  test(`화면에서 20초를 고른 뒤 권유에 「${answer}」 — 분명히 못 읽은 답으로 길이를 고치게 하지 않는다`, async ({ page }) => {
+    await openMaker(page);
+    const seen = await fake(page, { talk: ['서두르지 않으려면 24초쯤 필요해요. 24초로 늘릴까요, 20초로 두고 줄일까요?\n▶ 24초로 늘리기 | 20초로 두기', '네, 알겠어요.'], writes: [part(1, seconds, '9:16', ZH)] });
+    await page.evaluate(() => toggleOpt('duration', 'custom'));
+    await page.locator('#durCustomInput').evaluate(input => { input.value = '20'; input.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.evaluate(() => { setMakerTool('seedance_2_5', { source: 'picker', persist: false }); AITabs.select('chat'); });
+    await say(page, '버스 정류장. 대사는 「오늘도 수고했어」');
+    await say(page, answer);
+    await page.click('#aiChatFinalizeBtn');
+    await page.waitForTimeout(150);
+    await page.waitForFunction(() => !AITabs.isBusy(), null, { timeout: 45000 });
+    expect(seen.writes).toHaveLength(1);
+    expect(seen.writes[0].messages[1].content).toContain('length 20 seconds');   // 고른 길이는 그대로 알리고, 그 뒤의 말은 AI 가 읽는다
+    expect((await page.evaluate(() => window.SeedanceVideoPlan())).parts[0].seconds).toBe(seconds);
+    await expect(page.locator('#aiChatLog')).not.toContainText('화면에서 고르신 길이');
+  });
+}
 
 test('말한 시간 읽기와 견주기', async ({ page }) => {
   await openMaker(page);

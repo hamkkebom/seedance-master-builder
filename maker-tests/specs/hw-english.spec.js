@@ -447,7 +447,7 @@ test('DeepSeek 요청에 시간 제한이 없다 — 오래 걸려도 답이 올
   await expect.poll(() => page.evaluate(() => window.__got)).toBe('{"ok":true}');
 });
 
-test('긴 대화의 가운데 부탁과 긴 도우미 답이 프롬프트를 쓰는 AI(공식 스킬 초안)에게 그대로 가고, 생각 깊이는 high 다', async ({ page }) => {
+test('긴 대화의 가운데 부탁과 긴 도우미 답이 프롬프트를 쓰는 AI(공식 스킬 초안)에게 그대로 가고, 가장 깊이 생각하게 한다', async ({ page }) => {
   await openMaker(page);
   let draft = null;
   await page.route('https://api.deepseek.com/**', route => {
@@ -467,7 +467,7 @@ test('긴 대화의 가운데 부탁과 긴 도우미 답이 프롬프트를 쓰
   const sent = JSON.stringify(draft.messages);
   expect(sent).toContain('가운데부탁표시');
   expect(sent).toContain('끝소리표시');
-  expect(draft).toMatchObject({ reasoning_effort: 'high', max_tokens: 393216 });
+  expect(draft).toMatchObject({ reasoning_effort: 'max', max_tokens: 393216 });   // 2026-12-25: 첫 글은 max (chat-skill.spec.js)
 });
 
 test('서버가 먼저 200 으로 시작한 뒤의 실패도 까닭을 보여 준다', async ({ page }) => {

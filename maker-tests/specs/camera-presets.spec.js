@@ -24,8 +24,13 @@ const BODY1 = 'A rainy bus stop at night in Seoul. Minji (Korean) [tired but war
 const BODY2 = 'Continuing from the bus doors opening, Minji steps inside and sits by the window as the city lights pass.';
 const ZH = '首尔夜晚的公交站，敏智疲惫地坐在长椅上。台词语言：韩语，自然的首尔口音，她轻声说：{오늘도 수고했어}<公交车驶来的刹车声>。';
 const LINE = n => `Follow the camera movement and framing of @Video${n} only; ignore its subject and set. The plain 3D shapes in @Video${n} are only stand-ins.`;
-const SCENE = n => `For this scene, follow${LINE(n).slice(6)}`;
-const SCENE_ZH = n => `这一场以白模参考视频${n}作为运镜和构图的参考，不参考视频${n}中的主体和场景；视频${n}中的简单3D模型只是替身。`;
+/* 글 속 장면 줄 — 도구마다 그 공식 문서의 꼴 (2026-12-25). 볼 구간(span)은 클립마다 다르다 */
+const spanOf = id => INDEX.presets.find(p => p.id === id).span || null;
+const cast = n => `The plain 3D shapes in @Video${n} are only stand-ins.`, castZh = n => `视频${n}中的简单3D模型只是替身。`;
+const SCENE = (n, id = 'CAM06-Orbit') => `For this scene, use only the camera movement and framing ${spanOf(id) ? `shown at ${spanOf(id).join('–')} seconds in` : 'of'} @Video${n}; ignore its subject and set. ${cast(n)}`;
+const SCENE_MUSE = n => `This scene recreates only the framing and camera move of @Video${n}; ignore its subject and set. ${cast(n)}`;
+const SCENE_ZH = (n, id = 'CAM06-Orbit') => `这一场以白模参考视频${n}${spanOf(id) ? `中第${spanOf(id).join('至')}秒` : ''}的运镜和构图作为参考，不参考视频${n}中的主体和场景；${castZh(n)}`;
+const SCENE_MAGI = n => `这一场只参考视频${n}的运镜和构图，不参考视频${n}中的主体、场景、光线和声音；${castZh(n)}`;
 const MAGI = '【整体内容】12秒，9:16，写实。首尔夜晚的公交站，敏智坐在长椅上。\n【画面过程】\n0.0—12.0秒\n敏智用韩语轻声说：“오늘도 수고했어”。公交车从左侧驶来停下，她站起来。\n【声音】\n公交车刹车声由远到近。';   // MAGI-2: 시간 구간 · 따옴표 대사 (2026-12-22)
 
 /* 가짜 DeepSeek — 대화 · 스킬 초안 · 다듬기 · 다른 도구 쓰기 · 카메라 고르기를 system 글로 나눈다 */
@@ -113,6 +118,8 @@ test('저장소의 137개: index.json = 메이커 안의 목록 · 편마다 pil
   expect(INDEX.presets).toHaveLength(137);
   expect(new Set(INDEX.presets.map(p => p.id)).size).toBe(137);
   for (const p of INDEX.presets) {
+    /* 볼 구간(span · tools/camera-spans.py 가 잰 값): 클립 안의 정수 초, 2초 이상, 여러 컷(SC · STORY · SHOW)에는 없다 */
+    if (p.span) { expect(p.span.every(Number.isInteger), p.id).toBe(true); expect(p.span[0], p.id).toBeGreaterThanOrEqual(0); expect(p.span[1] - p.span[0], p.id).toBeGreaterThanOrEqual(2); expect(p.span[1], p.id).toBeLessThanOrEqual(p.seconds); expect(p.id, p.id).not.toMatch(/^(SC|STORY|SHOW)\d/); }
     for (const f of ['pill.mp4', 'poster.jpg']) expect(statSync(join(ROOT, 'camera-presets', p.id, f)).size, `${p.id}/${f}`).toBeGreaterThan(1000);
     for (const k of ['family', 'name', 'ko', 'koDesc', 'says', 'use', 'avoid']) expect(String(p[k] || '').trim(), `${p.id}.${k}`).not.toBe('');
     expect(INDEX.families[p.family], p.id).toBeTruthy();
@@ -205,8 +212,8 @@ test('마무리를 누르면 글보다 먼저 추천한다 — 대화 전체와 
 });
 
 for (const [tool, model, body, line] of [
-  ['happy_wan', 'happy_wan', BODY1, n => SCENE(n)], ['muse_video_2_0', 'muse_video_2_0', BODY1, n => SCENE(n)],
-  ['seedance_2_5', 'seedance_2_5', ZH, n => SCENE_ZH(n)], ['magi_2', 'magi_2', MAGI, n => SCENE_ZH(n)]]) {
+  ['happy_wan', 'happy_wan', BODY1, n => SCENE(n, 'CAM03-PushIn')], ['muse_video_2_0', 'muse_video_2_0', BODY1, SCENE_MUSE],
+  ['seedance_2_5', 'seedance_2_5', ZH, n => SCENE_ZH(n, 'CAM03-PushIn')], ['magi_2', 'magi_2', MAGI, SCENE_MAGI]]) {
   test(`${tool}: 추천 → 다른 후보 고르기 → 글 → 만들기 — 고른 클립 그대로 · 번호가 맞고 · 복사한 글 = 보낸 글`, async ({ page }) => {
     let seen, sent;
     const text = `${T1} ${body}`;
@@ -349,7 +356,7 @@ test('한 편에 구도 둘 · 사용자 영상까지: 번호는 사용자 영�
   await finalize(page);
   await press(page, '.cam-write');
   const shown = await page.evaluate(() => lastPromptCn);
-  expect(shown).toBe(`She walks like @Video1. ${SCENE(2)} Minji sits on the bench.\n${SCENE(3)}\n${BODY1}`);
+  expect(shown).toBe(`She walks like @Video1. ${SCENE(2, 'CAM03-PushIn')} Minji sits on the bench.\n${SCENE(3)}\n${BODY1}`);
   await page.click('#hfMakeBtn');
   await expect.poll(() => sent.costs.some(q => q.model === 'happy_wan' && q.videos === '3')).toBe(true);
   await page.click('#hfGo');
@@ -380,8 +387,8 @@ test('두 편을 이어 만들기: 뒤 편은 앞 편 이음(1번) → 사용자
     return { text: got.text, videos: got.videos.length, user: user.videos.length, zh: zhGot.text };
   });
   expect(out).toMatchObject({ videos: 1, user: 1 });
-  expect(out.text).toBe(`Extend @Video1 forward: @Video1 is the last 15 seconds of finished part 1. Go on.\n${BODY2} ${SCENE(3)} She waves like @Video2.`);
-  expect(out.zh).toBe(`【参考素材】视频1是第1段成片的最后15秒。\n${SCENE_ZH(3)}她挥手，动作参考视频2。`);
+  expect(out.text).toBe(`Extend @Video1 forward: @Video1 is the last 15 seconds of finished part 1. Go on.\n${BODY2} ${SCENE(3, 'CAM03-PushIn')} She waves like @Video2.`);
+  expect(out.zh).toBe(`【参考素材】视频1是第1段成片的最后15秒。\n${SCENE_ZH(3, 'CAM03-PushIn')}她挥手，动作参考视频2。`);
 });
 
 test('한도를 넘으면 저절로 빼고 알린다 — 만들기를 막지 않고, 붙인 것만 글과 요청에 간다 · 바꾸기에는 남은 자리만', async ({ page }) => {
@@ -400,7 +407,7 @@ test('한도를 넘으면 저절로 빼고 알린다 — 만들기를 막지 않
   await expect(left).toHaveCount(1);
   await expect(left).toContainText('참고 영상이 모두 35초예요 — Muse Video 2는 합쳐서 30초까지예요');
   const shown = await page.evaluate(() => lastPromptCn);
-  expect(shown).toBe(`${SCENE(2)} ${BODY1} The bus leaves.`);
+  expect(shown).toBe(`${SCENE_MUSE(2)} ${BODY1} The bus leaves.`);
   await left.locator('.cam-change').click();
   await expect(page.locator('#camPickerNote')).toContainText('이 편에는 5초까지의 클립을 붙일 수 있어요');
   await page.click('#camPickerClose');
@@ -430,7 +437,7 @@ test('47초를 고른 45초 편(2026-12-24 팀원 화면): 덜 중요한 장면�
   const left = box(page).locator('.cam-row', { has: page.locator('.cam-left') });
   await expect(left).toHaveCount(1);
   await expect(left).toContainText('장면 3');                                  // 순위가 가장 낮은 장면 (맨 뒤 장면이 아니다)
-  const want = drop => { let n = 0; return `${ids.map((id, i) => (i + 1 === drop ? `Beat ${i + 1}.` : `${SCENE(n += 1)} Beat ${i + 1}.`)).join(' ')}\n${BODY1}`; };
+  const want = drop => { let n = 0; return `${ids.map((id, i) => (i + 1 === drop ? `Beat ${i + 1}.` : `${SCENE(n += 1, id)} Beat ${i + 1}.`)).join(' ')}\n${BODY1}`; };
   expect(await page.evaluate(() => lastPromptCn)).toBe(want(3));
   /* 저절로 뺀 줄에는 「빼기」가 없다 — 보내는 것은 같은데 다른 편으로 보여 또 사게 된다 */
   await expect(left.locator('.cam-drop')).toHaveCount(0);
@@ -576,7 +583,7 @@ test('글을 쓴 뒤 구도 바꾸기: 클립만 바뀌고 글은 그대로라�
   await expect(row).toContainText(ko('CAM03-PushIn'));
   await expect(box(page).locator('.cam-moved')).toContainText(`글은 「${ko('CAM06-Orbit')}」에 맞춰 쓴 그대로예요`);
   expect(seen.drafts).toHaveLength(1);
-  expect(await page.evaluate(() => lastPromptCn)).toBe(`${SCENE(1)} ${BODY1}`);
+  expect(await page.evaluate(() => lastPromptCn)).toBe(`${SCENE(1, 'CAM03-PushIn')} ${BODY1}`);
   await press(page, '.cam-rewrite');
   expect(seen.camera).toHaveLength(1);
   expect(seen.drafts).toHaveLength(2);
@@ -998,7 +1005,9 @@ test('카메라 표시의 「: 누구」 — 클립 속 3D 모형이 누구인�
       heading: tag.strip('【CAMERA 1】\n【画面过程】她走。'),
       strip: [tag.strip('[[CAMERA 1: the robot]]\nGo.'), tag.strip('Go. [[CAMERA 1: the robot]] Stop.')],
       moved: t.inScene('阶段一：开门。\n[[CAMERA 1: 机器人]]\n阶段二：灯灭。'), kept: t.inScene('阶段一：[[CAMERA 1: 机器人]]开门。'),
-      lines: [window.SeedanceCameraPresets.lineFor('en', 1, true, 'the robot'), window.SeedanceCameraPresets.lineFor('zh', 2, true, '机器人（左）。')]
+      lines: [['en', 'happy_wan', [1, 7]], ['en', 'happy_wan', null], ['en', 'muse_video_2_0', [1, 7]], ['zh', 'seedance_2_5', [1, 7]], ['zh', 'seedance_2_5', null], ['zh', 'magi_2', [1, 7]]]
+        .map(([lang, tool, span]) => window.SeedanceCameraPresets.lineFor(lang, 2, true, lang === 'zh' ? '机器人（左）。' : 'the robot', { tool, preset: { span } })),
+      bare: window.SeedanceCameraPresets.lineFor('en', 1, true, '', { tool: 'happy_wan', preset: { span: [1, 7] } }), old: window.SeedanceCameraPresets.lineFor('en', 1)
     };
   });
   expect(out.read).toEqual([[1, 'the robot'], [2, ''], [3, '机器人'], [4, 'the woman [Mina]'], [5, 'the\nman']]);
@@ -1006,8 +1015,17 @@ test('카메라 표시의 「: 누구」 — 클립 속 3D 모형이 누구인�
   expect(out.strip).toEqual(['Go.', 'Go. Stop.']);
   expect(out.moved).toBe('阶段一：开门。\n阶段二：[[CAMERA 1: 机器人]]灯灭。');
   expect(out.kept).toBe('阶段一：[[CAMERA 1: 机器人]]开门。');
-  expect(out.lines).toEqual(['For this scene, follow the camera movement and framing of @Video1 only; ignore its subject and set. The plain 3D shapes in @Video1 stand for the robot.',
-    '这一场以白模参考视频2作为运镜和构图的参考，不参考视频2中的主体和场景；视频2中的简单3D模型对应机器人 左。']);
+  /* 도구마다 그 공식 문서의 꼴 — 볼 구간은 Happy Wan · Seedance 만 (문서에 그렇게 적는 법이 있는 두 도구) */
+  const who = 'The plain 3D shapes in @Video2 stand for the robot.', whoZh = '视频2中的简单3D模型对应机器人 左。';
+  expect(out.lines).toEqual([
+    `For this scene, use only the camera movement and framing shown at 1–7 seconds in @Video2; ignore its subject and set. ${who}`,
+    `For this scene, use only the camera movement and framing of @Video2; ignore its subject and set. ${who}`,
+    `This scene recreates only the framing and camera move of @Video2; ignore its subject and set. ${who}`,
+    `这一场以白模参考视频2中第1至7秒的运镜和构图作为参考，不参考视频2中的主体和场景；${whoZh}`,
+    `这一场以白模参考视频2的运镜和构图作为参考，不参考视频2中的主体和场景；${whoZh}`,
+    `这一场只参考视频2的运镜和构图，不参考视频2中的主体、场景、光线和声音；${whoZh}`]);
+  expect(out.bare).toBe('For this scene, use only the camera movement and framing shown at 1–7 seconds in @Video1; ignore its subject and set. The plain 3D shapes in @Video1 are only stand-ins.');
+  expect(out.old).toBe(LINE(1));                                               // 옛 저장본의 한 줄은 예전 그대로
 });
 
 test('구도를 고르지 않은 채 만들기를 누르면 빈 양식을 보내지 않는다 — 까닭을 말하고 고르기 화면으로 데려간다 (2026-12-22 팀 기록)', async ({ page }) => {
