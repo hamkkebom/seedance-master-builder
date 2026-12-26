@@ -13,7 +13,9 @@ const BLOCKS = ['const AI_SYSTEM_CONTRACT', 'const READ_SYSTEM', 'const CHAT_SYS
   /* 2026-12-15 자유 기획: 음악 탭 보기 답(코드가 넣는 것 포함)과 🎙 목소리 바꾸기 첫 줄도 본다 */
   'const MU_SONG_STARTERS', 'async function muSend', 'function buildPrompt(plan)',
   /* tool-first(2026-12-15): 도구별 기획 규칙 조각 · 공식 가이드 창 요약 · Happy Wan 뜻풀이 지시 */
-  'const TOOL_RULES', 'const GUIDE_INFO', 'const GLOSS_SYSTEM'];
+  'const TOOL_RULES', 'const GUIDE_INFO', 'const GLOSS_SYSTEM',
+  /* 2026-12-25: 「글로 시작」이 실제로 쓰는 규칙 — 대화 · 역할 · 다듬기 · 시간 · 마지막 확인 */
+  'function chatTalkRules', 'function chatSkillAdditions', 'const CHAT_MAGI_FRAME', 'const CHAT_SKILL_CREW', 'const CHAT_SKILL_REFINE', 'const chatTimeRule', 'const CHAT_MAGI_CHECK', 'const CHAT_FINAL_CHECK', 'const CHAT_KLING_CHECK'];
 const JOB_WORDS = /마담K|Madame K|내담자|타로|별 카드|가온|할머니께|할머니와|보리차|연필선|습식|쫀득|팀장님|도장」|纸牌|女咨询师|茶杯|猫咪呼噜|엄마 생신|commercial dubbing/;
 
 test('AI 규칙 예시에 특정 작업의 이름·물건이 없다', () => {

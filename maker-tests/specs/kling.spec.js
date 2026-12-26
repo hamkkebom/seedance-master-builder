@@ -113,7 +113,7 @@ test('글로 시작: 안내 글 전문 + 카메라 설명을 주고, 초 · 카�
   expect(rules).not.toMatch(/Leave camera work|leave (?:the )?(?:camera|timing)/i);
   expect(rules).toContain('takes no reference video');
   expect(seen.writes).toHaveLength(1);                                 // 고칠 것이 없으면 다시 부르지 않는다
-  expect(seen.checks[0].messages[0].content).toContain('8 Segments:');
+  expect(seen.checks[0].messages[0].content).toContain('9 Segments:');
   const copy = await shown(page);
   expect(copy).toBe(text());
   await expect(page.locator('#aiChatLog')).toContainText('글에 말로 적었어요');
