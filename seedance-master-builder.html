@@ -881,6 +881,15 @@
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
   .toast.toast-err { border-color: rgba(248,113,113,.45); box-shadow: var(--shadow), 0 0 22px rgba(248,113,113,.2); }
   .toast .t-ico { font-size: 14px; }
+  /* 새 버전 알림 — 맨 끝의 독립 스크립트가 띄운다 */
+  .fresh-bar {
+    position: fixed; left: 50%; top: calc(var(--header-h) + 8px); z-index: 190; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(520px, calc(100vw - 24px)); box-sizing: border-box;
+    padding: 8px 8px 8px 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel3); color: var(--text);
+    box-shadow: var(--shadow); font-size: 13px; line-height: 1.45;
+  }
+  .fresh-bar span { min-width: 0; word-break: keep-all; }
+  .fresh-bar .btn { flex: none; }
 
   @media (max-width: 1000px) {
     header { position: static; }
@@ -30912,6 +30921,51 @@ if (window.SeedanceTestWorksMs) window.__works = { idle: async () => { flush(); 
 paint();
 start();
 } catch (error) { console.warn('[작업 기록] 준비하지 못했어요 — 작업은 예전처럼 이 브라우저에 남아요:', error && error.message); }
+})();
+</script>
+
+<script>
+/* ================================================================
+   새 버전 알림 (독립 스크립트, 2026-12-26)
+   켜 둔 창은 새로 배포된 것을 모른 채 옛 메이커로 돈다 — 기록을 보니 고친 버전이 나온 뒤에도 다섯 시간 넘게 옛 창을 쓴 일이 있었다.
+   · 창으로 돌아올 때와 10분마다(보고 있을 때만) 이 페이지가 배포된 때(Last-Modified)만 묻는다 — HEAD 라 본문은 받지 않고, 아무것도 보내지 않는다
+   · 더 새것이 있으면 위에 한 줄로 알린다. 저절로 새로고침하지 않는다 — 쓰던 것이 있을 수 있으니 사람이 누른다
+   · AI 가 답을 쓰는 동안에는 띄우지 않는다. 이 스크립트가 고장 나도 메이커는 그대로다
+   ================================================================ */
+(() => {
+try {
+  if (!/^https?:$/.test(location.protocol)) return;   // 파일로 연 메이커는 물어볼 곳이 없다
+  const EVERY = 10 * 60 * 1000, GAP = 60 * 1000, LATER = 60 * 60 * 1000;
+  const SLACK = 2 * 60 * 1000;   // 같은 배포도 GitHub Pages 서버마다 몇 초씩 다른 때를 알려 준다
+  const mine = Date.parse(document.lastModified);
+  let asked = Date.now(), quiet = 0, bar = null;
+  const busy = () => { try { return AITabs.isBusy(); } catch (e) { return false; } };
+  const button = (text, cls, run) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.addEventListener('click', run); return b; };
+  function show() {
+    if (bar || Date.now() < quiet) return;
+    if (busy()) { setTimeout(show, 5000); return; }
+    bar = document.createElement('div');
+    bar.className = 'fresh-bar';
+    bar.setAttribute('role', 'status');
+    const text = document.createElement('span');
+    text.textContent = '메이커가 새로워졌어요. 하던 일을 마치고 새로고침해 주세요. 쓴 글과 작업 기록은 그대로 남아요.';
+    bar.append(text,
+      button('새로고침', 'btn primary', () => { if (busy()) showToast('AI 가 답을 쓰고 있어요. 끝난 뒤에 눌러 주세요', true); else location.reload(); }),
+      button('나중에', 'btn ghost', () => { quiet = Date.now() + LATER; bar.remove(); bar = null; }));
+    document.body.append(bar);
+  }
+  async function look() {
+    const now = Date.now();
+    if (bar || document.visibilityState !== 'visible' || now - asked < GAP || now < quiet) return;
+    asked = now;
+    try {
+      const res = await fetch(location.href.split('#')[0], { method: 'HEAD', cache: 'no-store' });
+      if (res.ok && Date.parse(res.headers.get('Last-Modified') || '') - mine > SLACK) show();
+    } catch (e) { /* 인터넷이 끊겼다 — 다음에 다시 묻는다 */ }
+  }
+  document.addEventListener('visibilitychange', look);
+  setInterval(look, EVERY);
+} catch (error) { console.warn('[새 버전 알림] 준비하지 못했어요:', error && error.message); }
 })();
 </script>
 </body>
