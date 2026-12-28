@@ -189,12 +189,11 @@ test('마무리를 누르면 글보다 먼저 추천한다 — 대화 전체와 
   await expect(second).toContainText('평범한 구도가 나아요');
   await expect(second.locator('.cam-cand[data-id="none"] input')).toBeChecked();
   await expect(page.locator('#aiChatLog')).not.toContainText('🎬 대화로 프롬프트를 썼어요');
-  /* 고르기를 기다리는데 마무리를 또 누르면 추천을 다시 부르지 않는다 (요금) */
+  await expect(page.locator('#aiStatus')).toContainText('「🎬 마무리」를 한 번 더 누르세요');
+  /* 고른 것을 보면서 마무리를 또 누르면 그 구도로 바로 쓴다 — 추천을 다시 부르지 않는다 (2026-12-28) */
   await page.click('#aiChatFinalizeBtn');
   await idle(page);
   expect(seen.camera).toHaveLength(1);
-  await expect(page.locator('#aiStatus')).toContainText('카메라 구도를 먼저 골라 주세요');
-  await press(page, '.cam-write');
   expect(seen.drafts).toHaveLength(1);
   const rules = seen.drafts[0].messages[0].content;
   expect(rules).toContain('- CHOSEN CAMERAS:');
@@ -305,19 +304,72 @@ test('고르는 중에 새로 고쳐도 추천과 고른 것이 남는다 · 추
   expect(await page.evaluate(() => localStorage.getItem('seedanceCameraPending'))).toBeNull();
 });
 
-test('고르지 않고 대화를 이어 가거나 도구를 바꾸면 추천을 접고 알린다 · 새 대화 · 로그아웃은 말끔히', async ({ page }) => {
+test('고르지 않고 대화를 이어 가도 고른 구도는 그대로 — 마무리를 누르면 그 구도로 쓰고, 「다시 추천」은 눌러야만 (2026-12-28 팀 기록)', async ({ page }) => {
   let seen;
   await openWeb(page, async () => { seen = await fake(page, { ...one(TAGGED), camera: [ORBIT] }); });
   await finalize(page);
-  await page.fill('#aiChatInput', '비가 오는 날로 바꿔 줘');
-  await page.click('#aiChatSendBtn');
-  await idle(page);
-  await expect(box(page)).toBeHidden();
-  await expect(page.locator('#aiChatLog')).toContainText('대화를 이어 가서 카메라 구도 추천은 접었어요');
+  await expect(box(page).locator('.cam-again')).toHaveCount(0);
+  const say = async text => { await page.fill('#aiChatInput', text); await page.click('#aiChatSendBtn'); await idle(page); };
+  await say('마지막은 조금 더 조용하게 해 줘');
+  await expect(box(page).locator('.cam-cand[data-id="CAM06-Orbit"] input')).toBeChecked();
+  await expect(box(page).locator('.cam-talked')).toContainText('고른 구도는 그대로 뒀어요');
+  await expect(page.locator('#aiStatus')).toContainText('고른 카메라 구도는 그대로 있어요');
+  expect(seen.chat[1].messages.at(-1).content).toContain('프롬프트를 아직 쓰지 않았다 (카메라 구도를 골라 두고 기다리는 중)');
+  await press(page, '.cam-again');                                              // 장면이 바뀌었을 때만 사람이 누른다
+  expect(seen.camera).toHaveLength(2);
+  expect(seen.camera[1].messages[1].content).toContain('마지막은 조금 더 조용하게 해 줘');
+  await expect(box(page).locator('.cam-talked')).toHaveCount(0);
+  await say('비가 오면 좋겠어');
+  expect(seen.drafts).toHaveLength(0);
   await page.click('#aiChatFinalizeBtn');
   await idle(page);
-  expect(seen.camera).toHaveLength(2);                                         // 다음 마무리는 새로 추천
-  expect(seen.camera[1].messages[1].content).toContain('비가 오는 날로 바꿔 줘');
+  expect(seen.camera).toHaveLength(2);
+  expect(seen.drafts).toHaveLength(1);
+  expect(await page.evaluate(() => lastPromptCn)).toBe(`${SCENE(1)} ${BODY1}`);
+});
+
+test('고르는 중에 「그대로 하고 싶어」 · 「마무리 눌렀어」라고 쓰면 그 구도로 쓴다 — 다른 말이 섞이면 대화로 보낸다', async ({ page }) => {
+  let seen;
+  await openWeb(page, async () => { seen = await fake(page, { ...one(TAGGED), camera: [ORBIT] }); });
+  for (const [i, text] of ['그래 그대로 하고 싶어', '마무리 눌렀어'].entries()) {
+    await finalize(page);
+    await page.fill('#aiChatInput', text);
+    await page.click('#aiChatSendBtn');
+    await idle(page);
+    expect(seen.drafts).toHaveLength(i + 1);
+    await page.click('#aiChatResetBtn');
+  }
+  await finalize(page);
+  const talks = seen.chat.length;
+  await page.fill('#aiChatInput', '그대로 하고 비만 빼 줘');
+  await page.click('#aiChatSendBtn');
+  await idle(page);
+  expect(seen.chat).toHaveLength(talks + 1);
+  expect(seen.drafts).toHaveLength(2);
+});
+
+test('쓰다가 실패하면 대화에 남기고 고른 구도도 그대로 — 마무리를 다시 누르면 추천 없이 이어서 쓴다', async ({ page }) => {
+  let seen, broken = true;
+  await openWeb(page, async () => { seen = await fake(page, { ...one(TAGGED), camera: [ORBIT] }); });
+  await finalize(page);
+  const cut = route => (broken ? route.fulfill({ status: 200, contentType: 'application/json', body: '   ' }) : route.fallback());   // 빈칸만 오고 끊겼다
+  for (const url of ['https://api.deepseek.com/**', '**/deepseek/**']) await page.route(url, cut);
+  await page.click('#aiChatFinalizeBtn');
+  await idle(page);
+  await expect(page.locator('#aiChatLog')).toContainText('⚠ 프롬프트를 다 쓰지 못했어요 — 답이 오래 걸려 중간에 연결이 끊겼어요');
+  await expect(box(page).locator('.cam-write')).toBeVisible();
+  broken = false;
+  await page.click('#aiChatFinalizeBtn');
+  await idle(page);
+  expect(seen.camera).toHaveLength(1);
+  await expect(page.locator('#aiChatLog')).not.toContainText('다 쓰지 못했어요');
+  expect(await page.evaluate(() => lastPromptCn)).toBe(`${SCENE(1)} ${BODY1}`);
+});
+
+test('고르다가 도구를 바꾸면 추천을 접고 알린다 · 새 대화 · 로그아웃은 말끔히', async ({ page }) => {
+  let seen;
+  await openWeb(page, async () => { seen = await fake(page, { ...one(TAGGED), camera: [ORBIT] }); });
+  await finalize(page);
   await expect(box(page).locator('.cam-scene')).toHaveCount(1);
   await page.evaluate(() => setMakerTool('magi_2', { source: 'picker', persist: false }));
   await expect(box(page)).toBeHidden();
@@ -706,8 +758,9 @@ test('휴대폰: 「프롬프트」 칸에서 다시 마무리하면 고르기 �
   await idle(page);
   await expect(box(page).locator('.cam-write')).toBeInViewport();
   await out();
-  await byCode(page);                                                           // 받아 둔 추천이 기다린다
+  await page.evaluate(() => document.getElementById('aiChatFinalizeBtn').click());   // 받아 둔 추천이 기다린다 — 안 보이던 것이라 쓰지 않고 먼저 보여 준다
   await expect(box(page).locator('.cam-write')).toBeVisible();
+  await expect(page.locator('#aiStatus')).toContainText('한 번 더 누르세요');
 });
 
 test('다듬다가 다른 편의 표시가 섞이면 그 편에서 지우고 한 줄로 알린다 — 「두 번 있어요」로 헷갈리게 하지 않는다', async ({ page }) => {
@@ -1044,10 +1097,9 @@ test('구도를 고르지 않은 채 만들기를 누르면 빈 양식을 보내
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/blank-dialog.png` });
   await page.click('#hfFinish');
   await expect(page.locator('#hfConfirm')).toBeHidden();
-  expect(seen.camera.length).toBe(1);                     // 요금이 드는 추천을 또 부르지 않는다
-  await expect(page.locator('#aiStatus')).toContainText('카메라 구도를 먼저 골라 주세요');
+  await idle(page);
+  expect(seen.camera.length).toBe(1);                     // 요금이 드는 추천을 또 부르지 않고, 보이는 대로 바로 쓴다
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/blank-after.png` });
-  await press(page, '.cam-none');
   await page.click('#hfMakeBtn');
   await expect(page.locator('#hfFinish')).toBeHidden();
   await page.click('#hfGo');

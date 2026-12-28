@@ -17,7 +17,9 @@
 //   GET  /session                    (Authorization: Bearer <통행증>) → { ok, app, expiresAt, teamLogin, user? } — 영상 서버가 통행증을 확인할 때
 //                                    user = { id, login, name, role, accounts, dailyCredits, monthlyCredits } (사람의 통행증일 때만)
 //   POST /deepseek/chat/completions  (Authorization: Bearer <통행증>) — 주소 뒤의 ?log=<대화>~<브라우저>~<탭>~<단계>~<메이커 판> 이 있으면 보낸 글과 답을 내부 과정으로 적는다 (steps.ts)
+//                                    ?ticket=1 이면 100초 안에 끝나지 않은 답을 번호표로 준다 → 202 { ticket } (answers.ts · Gemini 의 :generateContent 도)
 //   POST /deepseek/beta/chat/completions
+//   GET  /answers/<번호표>            (Authorization: Bearer <통행증>) → 202 { wait } · 200 { done, status, body } · POST …/stop 그만 기다리기
 //   *    /gemini/v1beta/...           (x-goog-api-key: <통행증>)
 //   POST /gemini/upload/v1beta/files
 //   GET  /suno/status                (Authorization: Bearer <통행증>) → { configured, credits, usedToday, dailyLimit }
@@ -47,6 +49,7 @@ import { makeUsers, maySpend, type MakerUser } from './users.ts';
 import { slowJson } from './slow.ts';
 import { MAX_BODY, rewrite } from './bigbody.ts';
 import { keepRequest, makeSteps, traceOf } from './steps.ts';
+import { makeAnswers } from './answers.ts';
 import { readPage } from './page.ts';
 import { makeWorks } from './works.ts';
 
@@ -595,11 +598,18 @@ async function sunoList(req: Request, user: MakerUser | null) {
 }
 
 const convo = makeConvo({ db, json, tokenValid, env, sha256, sameBytes, clientId, userOf: async (token: string | null) => (await users.passOf(token))?.user ?? null });
+// 답을 보낸 뒤에도 끝까지 하게 함수를 살려 둔다 (supabase.com/docs/guides/functions/background-tasks)
+const later = (work: Promise<unknown>) => { const rt = (globalThis as any).EdgeRuntime; if (rt && rt.waitUntil) rt.waitUntil(work); };
 const steps = makeSteps({
-  db, json, tokenValid, sha256, userOf: async (token: string | null) => (await users.passOf(token))?.user ?? null, admin: (req: Request) => convo.admin(req),
-  // 답을 보낸 뒤에도 기록을 마칠 때까지 함수를 살려 둔다 (supabase.com/docs/guides/functions/background-tasks)
-  later: (work: Promise<unknown>) => { const rt = (globalThis as any).EdgeRuntime; if (rt && rt.waitUntil) rt.waitUntil(work); },
+  db, json, tokenValid, sha256, userOf: async (token: string | null) => (await users.passOf(token))?.user ?? null, admin: (req: Request) => convo.admin(req), later,
 });
+const answers = makeAnswers({
+  db, json, later,
+  ownerOf: async (token: string) => { const pass = await users.passOf(token); return !pass ? null : pass.user ? `u:${pass.user.id}` : `t:${hex(await sha256(token))}`; },
+});
+/* 번호표를 아는 메이커(?ticket=1)에게만 — 예전 화면은 하던 대로 */
+const slowly = (req: Request, url: URL, token: string, call: (signal: AbortSignal) => Promise<Response>) => slowJson(call, new Headers(cors(req)), url.searchParams.get('ticket') === '1'
+  ? { left: req.signal, park: (upstream, stop, leftMs) => answers.park(req, token, new Headers(cors(req)), upstream, stop, leftMs) } : {});
 const users = makeUsers({
   db, json, env, clientId, teamTokenExp,
   sign: async (text: string) => hex(new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(), enc.encode(text)))),
@@ -652,11 +662,12 @@ Deno.serve(async (req) => {
       if (body === null) return json(req, 400, { error: { message: '요청 본문이 JSON이 아닙니다.' } });
       if (typeof body === 'string') return json(req, 400, { error: { message: body } });
       const headers = new Headers({ 'Content-Type': 'application/json', 'Authorization': `Bearer ${env('DEEPSEEK_API_KEY')}` });
-      return await slowJson((signal) => {
+      return await slowly(req, url, bearer, (signal) => {
         const answer = fetch(`https://api.deepseek.com/${rest}`, { method: 'POST', headers, body, signal });
         return trace && kept ? steps.watch(trace, kept, bearer, answer) : answer;
-      }, new Headers(cors(req)));
+      });
     }
+    if (path.startsWith('answers/')) return await answers.route(req, path.slice('answers/'.length));
 
     if (path.startsWith('gemini/')) {
       const rest = path.slice('gemini/'.length);
@@ -668,11 +679,12 @@ Deno.serve(async (req) => {
       if (type) headers.set('Content-Type', type);
       const query = new URLSearchParams(url.search);
       query.delete('key');   // 키는 서버가 헤더로만 붙인다
+      query.delete('ticket');
       const qs = query.toString();
       const upstream = `https://generativelanguage.googleapis.com/${rest}${qs ? '?' + qs : ''}`;
       // 긴 영상을 보는 답은 오래 걸린다 — DeepSeek 처럼 끊기지 않게 넘겨준다
       // @ts-ignore Deno 스트림 전달
-      if (rest.endsWith(':generateContent')) return await slowJson((signal) => fetch(upstream, { method: 'POST', headers, body: req.body, duplex: 'half', signal }), new Headers(cors(req)));
+      if (rest.endsWith(':generateContent')) return await slowly(req, url, req.headers.get('x-goog-api-key') || '', (signal) => fetch(upstream, { method: 'POST', headers, body: req.body, duplex: 'half', signal }));
       for (const name of GEMINI_UPLOAD_HEADERS) { const value = req.headers.get(name); if (value) headers.set(name, value); }
       return await relay(req, upstream, headers);
     }
