@@ -32,7 +32,7 @@ export function makeAnswers({ db, json, ownerOf, later, times }: Deps) {
       try { if (!(await db()`update maker.ai_answers set beat_at = now() where id = ${id} and status is null returning id`).length) stop.abort(); } catch { /* 다음 번에 */ }
     }, beatMs);
     const tooLong = new Promise<{ status: number; body: string }>((resolve) => {
-      end = setTimeout(() => { resolve(failure(504, '답이 6분 넘게 걸려 서버가 더 기다릴 수 없어요. 다시 보내 주세요.')); stop.abort(); }, Math.max(0, leftMs));
+      end = setTimeout(() => { resolve(failure(504, '답이 6분 30초 넘게 걸려 서버가 더 기다릴 수 없어요. 다시 보내 주세요.')); stop.abort(); }, Math.max(0, leftMs));
     });
     const answer = await Promise.race([
       upstream.then(async (res) => ({ status: res.status, body: await res.text() })).catch(() => failure(502, 'AI 서버와 연결이 끊겼어요. 다시 보내 주세요.')),

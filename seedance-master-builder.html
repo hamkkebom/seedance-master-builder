@@ -12572,7 +12572,7 @@ function chatSkillProblems(parts, ctx, want) {
 /* 글쓰기의 생각 깊이(depth): 첫 글과 다듬기는 가장 깊게 — reasoning_effort max (api-docs.deepseek.com/guides/thinking_mode), 마지막 확인은 high.
    2026-12-25, 이야기 셋 × 도구 둘의 글을 이름을 가리고 견주었다(심사도 AI): 지시문이 같으면 max 로 쓴 글이 high 로 쓴 글을 16번 중 15번 이겼다.
    여기 넣은 꼴(쓰기만 max)은 그전 메이커의 글을 18번 중 11번 이겼다 — 차이는 그보다 작다.
-   마지막 확인은 빼지 않고(뺀 글은 18번 중 13번 졌다) high 로 둔다 — max 로 하면 한 번에 395초가 걸린 일이 있어 중계 서버의 한계 385초(slow.ts)를 넘는다.
+   마지막 확인은 빼지 않고(뺀 글은 18번 중 13번 졌다) high 로 둔다 — max 로 하면 한 번에 395초가 걸린 일이 있어 중계 서버의 한계 390초(slow.ts)를 넘는다.
    여러 편으로 나누는 긴 영상의 첫 글도 high — 모든 편을 한 번에 쓰느라 그 한계에 걸리기 쉽다 (max 로 재 본 것은 15~30초 한 편뿐이다) */
 /* 한 번 부르고, 코드 점검에 걸리면 문제 목록과 함께 한 번만 다시 → { parts, warn, slow: 서버 한계에 걸렸다 }. signal: 새 대화 · 로그아웃 · 도구 바꿈에 요청을 끊는다 */
 async function chatSkillAsk(credentials, system, user, check, note, signal, step, depth = 'high') {

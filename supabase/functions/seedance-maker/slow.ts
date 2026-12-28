@@ -6,7 +6,7 @@
 //   · 이미 200 으로 시작한 뒤의 실패는 본문에 { error: { message, status } } 로 적는다 (메이커가 읽는다)
 export const HOLD_MS = 100_000;
 export const BEAT_MS = 10_000;
-export const END_MS = 385_000;
+export const END_MS = 390_000;   // 6분 30초 (2026-12-28 사용자 결정) — 400초에 함수가 꺼지기 전에 까닭을 적을 10초를 남긴다
 
 /* park: 제때 끝나지 않은 답을 맡기고 돌려줄 번호표 (못 만들면 null) · left: 요청한 쪽이 떠났다 */
 type Park = (upstream: Promise<Response>, stop: AbortController, leftMs: number) => Promise<Response | null>;
@@ -53,7 +53,7 @@ export async function slowJson(call: (signal: AbortSignal) => Promise<Response>,
       const finish = (bytes: Uint8Array) => { if (closed) return; closed = true; quiet(); ctl.enqueue(bytes); ctl.close(); };
       ctl.enqueue(utf8.encode(' '));
       beat = setInterval(() => { if (!closed) ctl.enqueue(utf8.encode(' ')); }, beatMs);
-      end = setTimeout(() => { finish(failure(504, '답이 6분 넘게 걸려 서버가 더 기다릴 수 없어요. 다시 보내 주세요.')); stop.abort(); }, Math.max(0, endMs - (Date.now() - started)));
+      end = setTimeout(() => { finish(failure(504, '답이 6분 30초 넘게 걸려 서버가 더 기다릴 수 없어요. 다시 보내 주세요.')); stop.abort(); }, Math.max(0, endMs - (Date.now() - started)));
       // 답을 다 받은 뒤에 한 번에 보낸다 — 받다가 끊기면 반쪽 JSON 대신 까닭이 간다
       upstream.then(async (res) => {
         const bytes = new Uint8Array(await res.arrayBuffer());
