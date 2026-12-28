@@ -7,7 +7,7 @@ const later = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(v
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const fast = { holdMs: 30, beatMs: 10, endMs: 400 };
 
-test('기다리는 시간이 Supabase 한계(150초 · 400초) 안쪽이다', () => { assert.ok(HOLD_MS < 150_000); assert.ok(END_MS < 400_000); });
+test('기다리는 시간이 Supabase 한계(150초 · 400초) 안쪽이다', () => { assert.ok(HOLD_MS < 150_000); assert.equal(END_MS, 390_000); assert.ok(END_MS < 400_000); });
 
 test('제때 온 답은 상태 번호와 본문을 그대로 넘긴다', async () => {
   const ok = await slowJson(async () => answer({ a: 1 }), new Headers({ 'X-Cors': '1' }), fast);
