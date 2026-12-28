@@ -4111,6 +4111,33 @@ function deepSeekUrl(beta) {
   if (proxy) return `${proxy}/deepseek/${beta ? 'beta/' : ''}chat/completions`;
   return beta ? DEEPSEEK_BETA_ENDPOINT : DEEPSEEK_ENDPOINT;
 }
+/* AI 를 부른다. 중계 서버의 요청 하나는 150초에 끊기므로, 오래 걸리는 답은 번호표를 받아 다 될 때까지 찾아간다 (supabase/functions/seedance-maker/answers.ts).
+   예전 서버는 번호표를 모르고 답을 그대로 준다. 기다리기를 그만두면(init.signal) 서버에도 알려 AI 요청을 끊는다 */
+async function longFetch(url, init) {
+  const proxy = window.SeedanceRoute && window.SeedanceRoute.proxy;
+  if (!proxy || !String(url).startsWith(proxy)) return fetch(url, init);
+  const first = await fetch(`${url}${String(url).includes('?') ? '&' : '?'}ticket=1`, init);
+  if (first.status !== 202) return first;
+  const { ticket } = await first.json();
+  const sent = new Headers(init.headers), signal = init.signal, at = `${proxy}/answers/${ticket}`;
+  const headers = { 'Authorization': sent.get('authorization') || `Bearer ${sent.get('x-goog-api-key') || ''}` };
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  try {
+    for (let misses = 0; ;) {
+      let reply = null, data = null;
+      try { reply = await fetch(at, { headers, signal, cache: 'no-store' }); data = await reply.json(); }
+      catch (error) { if ((signal && signal.aborted) || misses >= 9) throw error; }   // 인터넷이 잠깐 끊겨도 서버는 답을 받아 두고 있다
+      if (signal && signal.aborted) throw new DOMException('aborted', 'AbortError');
+      if (reply && reply.status === 200 && data && data.done) return new Response(data.body, { status: data.status, headers: { 'Content-Type': 'application/json' } });
+      if (reply && (reply.status === 401 || reply.status === 404 || misses >= 9)) return new Response(JSON.stringify(data || {}), { status: reply.status === 404 ? 504 : reply.ok ? 502 : reply.status, headers: { 'Content-Type': 'application/json' } });
+      if (reply && reply.status === 202) { misses = 0; await pause(300); } else { misses++; await pause(Number(window.SeedanceTestPollMs) || 3000); }
+    }
+  } catch (error) {
+    if (signal && signal.aborted) fetch(`${at}/stop`, { method: 'POST', headers, keepalive: true }).catch(() => {});
+    throw error;
+  }
+}
+window.SeedanceLongFetch = longFetch;
 const AI_TASKS = Object.freeze(['t2v', 'r2v', 'edit', 'ext', 'fl']);
 /* 한 번에 쓸 수 있는 글의 한계 = 모델의 공식 한계 384K (api-docs.deepseek.com/api/create-chat-completion). 생각 글도 여기에 들어간다.
    16000으로 묶었을 때 깊게 생각하던 답이 잘려 생각 없이 다시 쓰는 일이 있었다 → 따로 줄이지 않는다 (2026-12-17 사용자 결정) */
@@ -4791,7 +4818,7 @@ async function callDeepSeekOnce(apiKey, model, messages, opts) {
   body.max_tokens = DEEPSEEK_MAX_OUTPUT;
   if (opts.tools) { body.tools = opts.tools; body.tool_choice = 'auto'; }
   try {
-    const response = await fetch(deepSeekUrl(!!opts.tools) + aiTrace(opts.step || 'maker.other'), {
+    const response = await longFetch(deepSeekUrl(!!opts.tools) + aiTrace(opts.step || 'maker.other'), {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
@@ -4810,7 +4837,10 @@ async function callDeepSeekOnce(apiKey, model, messages, opts) {
     try {
       envelope = JSON.parse(responseText);
     } catch (error) {
-      throw new Error('DeepSeek 응답 본문이 올바른 JSON API 응답이 아닙니다.');
+      if (responseText.trim()) throw new Error('DeepSeek 응답 본문이 올바른 JSON API 응답이 아닙니다.');
+      const cut = new Error('답이 오래 걸려 중간에 연결이 끊겼어요. 다시 해 주세요.');   // 빈칸만 오고 끝났다 = 기다리다 끊겼다
+      cut.status = 504;
+      throw cut;
     }
     /* 오래 걸린 답은 서버가 먼저 200 으로 시작하므로, 그 뒤의 실패는 본문의 error 로 온다 (supabase/functions/seedance-maker/slow.ts) */
     if (envelope && envelope.error && !envelope.choices) {
@@ -10501,6 +10531,7 @@ function chatContextBlock() {
     if (note) talk.push(`내 기본값 메모(사용자가 저장해 둔 취향): ${note}`);
     /* 지금 어디까지 왔는지 — 모르면 다 쓴 뒤에도 「마무리」를 누르라고 되풀이했다 (2026-12-24 기록) */
     if (chatParts) talk.push(`지금 상태: 프롬프트를 이미 써 두었다 (${chatParts.map(part => `${part.n}편 ${part.seconds}초`).join(' · ')}). 바꾸는 것 없이 만들어 달라는 말이면 「🎞 영상 만들기」를 누르라고 한다. 「🎬 마무리」는 바꾼 내용으로 프롬프트를 다시 쓸 때만 누른다.`);
+    else talk.push(`지금 상태: 프롬프트를 아직 쓰지 않았다${(() => { try { return window.SeedanceCameraPresets.waiting(getMakerTool()); } catch (error) { return false; } })() ? ' (카메라 구도를 골라 두고 기다리는 중)' : ''}. 네가 쓰거나 마무리할 수는 없다 — 사용자가 「마무리」를 눌렀다고 해도 다 됐다고 하지 말고, 「🎬 마무리」를 한 번 더 눌러 달라고 한다. 새로 고치라고 하지 않는다`);
     talk.push('[사용자 메시지]');
     return talk.join('\n');
   }
@@ -11574,7 +11605,7 @@ async function sendChatMessage(presetText) {
     if (planLost) chatMessages.push({ role: 'note', images: [], text: CHAT_PLAN_LOST_NOTE });
     const fitNote = card && !chatIsMV() && JSON.stringify(chatPlan) !== planBefore ? chatPlanSpeechNote(chatPlan) : '';   // 노래를 붙인 대화: 대사 어림 (AI 대화에는 넘기지 않는 안내 줄)
     if (fitNote) chatMessages.push({ role: 'note', images: [], text: fitNote });
-    chatDropCameras('대화를 이어 가서 카메라 구도 추천은 접었어요. 「🎬 마무리」를 누르면 다시 추천해요.');   // 답을 받은 뒤에만 — 보내기가 실패하면 요금이 든 추천이 그대로 남는다
+    const picking = !chatIsMV() && !chatCardMode() && (() => { try { return window.SeedanceCameraPresets.talked(getMakerTool()); } catch (error) { return false; } })();   // 고르던 카메라 구도는 접지 않는다 (2026-12-28 팀 기록: 한마디 했더니 처음부터 다시 골라야 했다)
     chatMessages.push(assistantMessage);
     let previewed = false;
     const before = makerDigest();
@@ -11594,6 +11625,7 @@ async function sendChatMessage(presetText) {
     if (refinalize) { setAIStatus('loading', '바뀐 내용을 프롬프트 전체에 다시 반영하고 있습니다...'); return; }
     setAIStatus('default', previewed
       ? '정해진 내용을 프롬프트에 바로 반영했습니다. 장면 문장까지 채우려면 「🎬 마무리」를 누르세요.'
+      : picking ? '고른 카메라 구도는 그대로 있어요 — 「🎬 마무리」를 누르면 그 구도로 바로 써요.'
       : !chatCardMode() && chatParts ? '바꿀 것을 다 말했으면 「🎬 마무리」를 다시 누르세요 — 바뀐 대화로 새로 써요.' : '다 말했으면 「🎬 마무리」를 누르세요.');
   }, [credentials.apiKey], {
     onStart() { chatThinking = '생각하며 답을 쓰고 있어요'; renderChatLog(); },
@@ -11761,8 +11793,8 @@ function chatAppliedSummary(result) {
 /* 글로 친 「채워서 만들어줘 / 어울리게 / 알아서 해줘 / 마무리」는 버튼을 누른 것과 같게 본다. 'force' = 마무리 · 'trust' = 모두 맡김(카메라 구도도 묻지 않고 추천한 대로 쓴다 — 2026-12-24)
    다른 요청이 섞인 긴 글(예: "어울리게 만들고 효과음도 넣어줘")은 대화로 보낸다 */
 const chatBareWords = text => String(text || '').replace(/[\s.!?~,·…^ㅠㅜㅋㅎ]+/g, '');
-/* 카메라 구도 추천이 떠 있을 때만: 「그럼 네가 추천한 대로 해줘」 · 「이대로 써줘」 = 「이대로 프롬프트 쓰기」 (추천이 없으면 대화 속 제안을 고른 말이라 대화로 보낸다) */
-const chatTakesPicks = text => { try { return !!(window.SeedanceCameraPresets && window.SeedanceCameraPresets.waiting(getMakerTool())) && /^(?:네|넵|응|어|그래|좋아|그럼|그러면|그냥|너가|네가|니가|AI가)*(?:추천한대로|추천해준대로|추천대로|이대로|그대로)(?:다|전부|바로)?(?:해|써|만들어|진행해)(?:줘|주세요|달라고)?요?$/i.test(chatBareWords(text)); } catch (error) { return false; } };
+/* 카메라 구도 추천이 떠 있을 때만: 「그럼 네가 추천한 대로 해줘」 · 「이대로 써줘」 · 「그대로 하고 싶어」 · 「마무리 눌렀어」 = 「이대로 프롬프트 쓰기」 (추천이 없으면 대화 속 제안을 고른 말이라 대화로 보낸다) */
+const chatTakesPicks = text => { try { return !!(window.SeedanceCameraPresets && window.SeedanceCameraPresets.waiting(getMakerTool())) && /^(?:네|넵|응|어|그래|좋아|그럼|그러면|그냥|너가|네가|니가|AI가)*(?:추천한대로|추천해준대로|추천대로|이대로|그대로)(?:다|전부|바로)?(?:(?:해|써|만들어|진행해)(?:줘|주세요|달라고)?|할게|할래|하자|갈게|가자|쓸게|진행할게|하고싶어|좋아)요?$|^(?:마무리)(?:버튼|단추)?(?:을|를)?(?:눌렀(?:어|는데)|누를게)요?$/i.test(chatBareWords(text)); } catch (error) { return false; } };
 /* 다 쓴 뒤 아무것도 바꾸지 않고 「(알아서) 만들어줘」 = 영상 만들기 창을 연다 — 같은 대화로 또 쓰지 않는다. 크레딧은 그 창의 단추를 눌러야 든다 */
 const chatWantsMake = text => {
   const last = chatMessages.filter(message => message.role !== 'note').pop(), t = chatBareWords(text);
@@ -12972,7 +13004,7 @@ async function chatAskCameras(credentials, cam, trust) {
   if (!done || chatConvoId !== convo) return '';
   saveChatSession();
   if (trust) return state;
-  if (state === 'ready') setAIStatus('success', '카메라 구도를 고르고 「이대로 프롬프트 쓰기」나 「구도 없이 쓰기」를 눌러 주세요.');
+  if (state === 'ready') setAIStatus('success', '카메라 구도를 골라 뒀어요 — 이대로 좋으면 「🎬 마무리」를 한 번 더 누르세요. 바꿀 것은 아래에서 고르세요.');
   else if (state === 'failed') setAIStatus('error', '카메라 구도를 추천받지 못했어요 — 「다시 추천」이나 「구도 없이 쓰기」를 눌러 주세요.');
   if (state) { chatShowPane(); cam.focus(); }
   return state;
@@ -12991,13 +13023,23 @@ window.addEventListener('seedance:tool-change', () => setTimeout(() => {
 }, 0));
 /* 구도를 바꾸거나 뺐다 — 떠 있는 글의 구도 줄도 따라 바뀐다 */
 window.addEventListener('seedance:camera-changed', () => { if (chatShowsPart()) renderPrompt(); });
-window.addEventListener('seedance:camera-again', () => finalizeChatPlan(true));
+window.addEventListener('seedance:camera-again', () => {
+  if (AITabs.isBusy()) return;
+  try { window.SeedanceCameraPresets.drop(); } catch (error) { /* 없으면 그대로 */ }
+  finalizeChatPlan(true);
+});
 window.addEventListener('seedance:camera-write', event => {
   const d = (event && event.detail) || {};
   if (chatIsMV() || chatCardMode() || !Array.isArray(d.cameras)) return;
   if (d.tool !== getMakerTool()) { showToast('영상 도구가 바뀌었어요 — 「🎬 마무리」를 다시 눌러 주세요', true); return; }
   finalizeChatPlan(true, d.cameras);
 });
+/* 마무리가 실패하면 대화에도 남긴다 — 위쪽 상태 줄만 바뀌어 「아무 일도 없다」로 보였다 (2026-12-28 팀 기록). 다시 시작하면(why 없음) 지난 안내를 지운다 */
+const CHAT_FINISH_FAILED = '⚠ 프롬프트를 다 쓰지 못했어요';
+function chatFinishFailed(why) {
+  for (let i = chatMessages.length - 1; i >= 0; i--) if (chatMessages[i].role === 'note' && String(chatMessages[i].text || '').startsWith(CHAT_FINISH_FAILED)) chatMessages.splice(i, 1);
+  if (why) chatMessages.push({ role: 'note', images: [], text: `${CHAT_FINISH_FAILED} — ${why} 대화와 고른 카메라 구도는 그대로 있어요. 「🎬 마무리」를 다시 누르면 이어서 써요.` });
+}
 /* cameras: 고른 카메라 구도 (빈 목록 = 구도 없이). 없으면 먼저 추천받는다
    trust: 사용자가 「알아서 해줘」라고 모두 맡겼다 — 고르기를 기다리지 않고 추천한 구도로 쓴다 (추천을 못 받으면 구도 없이 쓰고 알린다) */
 async function finalizeChatPlan(force, cameras, trust) {
@@ -13014,7 +13056,7 @@ async function finalizeChatPlan(force, cameras, trust) {
   if (!chatCardMode()) {
     const cam = window.SeedanceCameraPresets;
     if (!cameras && cam && cam.asks()) {
-      if (trust && cam.waiting(getMakerTool())) return cam.go();
+      if (cam.waiting(getMakerTool()) && (trust || cam.seen())) return cam.go();   // 고른 것을 보면서 마무리를 또 눌렀다 = 이대로 쓴다 (2026-12-28 사용자)
       if (!cam.waiting(getMakerTool())) {
         const state = await chatAskCameras(credentials, cam, trust);
         if (!trust) return;
@@ -13023,7 +13065,7 @@ async function finalizeChatPlan(force, cameras, trust) {
         chatDropCameras('카메라 구도를 추천받지 못해 구도 없이 써요 — 카메라는 영상 모델이 정해요.');
         return finalizeChatPlan(true, []);
       }
-      setAIStatus('default', '카메라 구도를 먼저 골라 주세요 — 「이대로 프롬프트 쓰기」나 「구도 없이 쓰기」를 누르면 프롬프트를 써요.');   // 이미 추천했다 — 요금이 드는 추천을 또 부르지 않는다
+      setAIStatus('default', '카메라 구도를 골라 뒀어요 — 이대로 좋으면 「🎬 마무리」를 한 번 더 누르세요.');   // 다른 칸을 보고 있었다: 고른 것부터 보여 준다. 추천은 또 부르지 않는다 (요금)
       renderChatLog();
       chatShowPane();
       cam.focus();
@@ -13032,7 +13074,8 @@ async function finalizeChatPlan(force, cameras, trust) {
     /* 어느 영상 도구든 카드 없이 그 도구의 공식 쓰는 법으로 (2026-12-22 사용자 결정 — 예전 「Happy Wan 으로만」을 바꿨다) */
     let wrote = false;
     const done = await runAIJob(async () => { wrote = await finalizeWithSkill(credentials, cameras) === true; }, [credentials.apiKey], {
-      onStart() { chatThinking = getMakerTool() === 'happy_wan' ? '마무리하는 중 — 공식 프롬프트 스킬을 읽고 있어요' : '마무리하는 중'; renderChatLog(); },
+      onStart() { chatFinishFailed(); chatThinking = getMakerTool() === 'happy_wan' ? '마무리하는 중 — 공식 프롬프트 스킬을 읽고 있어요 (몇 분 걸려요)' : '마무리하는 중 (몇 분 걸려요)'; renderChatLog(); },
+      onError(error) { chatFinishFailed(redactSecret(String((error && error.message) || error), credentials.apiKey).split('\n')[0].slice(0, 200)); saveChatSession(); },
       onFinally() { chatThinking = ''; renderChatLog(); }
     });
     if (!done) return;
@@ -13969,7 +14012,7 @@ async function upGeminiFetch(url, init, label) {
     let response, text;
     try {
       const asked = Date.now(), place = logPlace({ tab: 'upgrade' });
-      response = await fetch(url, init);
+      response = await (window.SeedanceLongFetch && /:generateContent$/.test(url) ? window.SeedanceLongFetch : fetch)(url, init);
       text = await response.text();
       toLog('gemini', 'upgrade', label, url, init, text, response.status, asked, place);
     } catch (error) {
@@ -20960,7 +21003,7 @@ async function call(url, init, label) {
   for (let attempt = 1; ; attempt++) {
     let response, text;   // 시간 제한은 두지 않는다 — 긴 파일은 오래 봐야 잘 본다 (2026-12-17 사용자 결정)
     const asked = Date.now(), place = logPlace({ open: true });
-    try { response = await fetch(url, init); text = await response.text(); }
+    try { response = await (window.SeedanceLongFetch && /:generateContent$/.test(url) ? window.SeedanceLongFetch : fetch)(url, init); text = await response.text(); }
     catch (error) {
       throw new Error(`Gemini에 연결하지 못했어요 (${label}). 인터넷 연결을 확인해 주세요.`);
     }
@@ -22272,6 +22315,7 @@ function addBox(p) {
   box.append(words, button('ghost cam-add-go', '구도 고르기', go));
   return box;
 }
+const againButton = look => button(`${look} cam-again`, '다시 추천', () => window.dispatchEvent(new CustomEvent('seedance:camera-again')));
 const noneButton = (p, main) => button(`${main ? 'primary' : 'ghost'} cam-none`, '구도 없이 쓰기', () => write([], p.tool));
 /* 이미 쓴 프롬프트가 있으면: 추천을 접고 그 글과 구도로 돌아간다 (다시 쓰지 않는다) */
 function keepButton(p) {
@@ -22297,7 +22341,7 @@ function choiceFoot(p) {
   });
   if (L && many && unknown.length) foot.appendChild(el('div', 'cam-note cam-unknown', '몇 편에 들어갈지 아직 모르는 장면은 길이에 세지 않았어요. 넘치면 저절로 빼고, 뺀 구도를 알려 드려요.'));
   if (chosen.length) go.appendChild(button('primary cam-write', '이대로 프롬프트 쓰기', () => write(picksOf(p), p.tool)));
-  go.append(noneButton(p, !chosen.length), ...keepButton(p));
+  go.append(noneButton(p, !chosen.length), ...(p.talked ? [againButton('ghost')] : []), ...keepButton(p));
   foot.appendChild(go);
   return foot;
 }
@@ -22309,11 +22353,12 @@ function renderPending(box, p) {
   if (p.state === 'failed') {
     box.appendChild(el('div', 'cam-note bad', `⚠ 카메라 구도를 추천받지 못했어요 — ${p.why}`));
     const go = el('div', 'cam-go');
-    go.append(button('primary cam-again', '다시 추천', () => window.dispatchEvent(new CustomEvent('seedance:camera-again'))), noneButton(p, false), ...keepButton(p));
+    go.append(againButton('primary'), noneButton(p, false), ...keepButton(p));
     box.appendChild(go);
     return;
   }
   head.appendChild(el('span', 'cam-sub', p.scenes.length ? '주요 장면마다 어울리는 구도를 골랐어요. 필요 없는 장면은 「없음」으로 빼세요. 그림에 마우스를 올리거나 누르면 움직임이 보여요 (3D 모형은 대역이에요)' : `이 영상에는 구도 참고가 없어도 좋대요${p.why ? ` — ${p.why}` : ''}`));
+  if (p.talked) box.appendChild(el('div', 'cam-note cam-talked', '고른 구도는 그대로 뒀어요. 방금 이야기의 장면이 바뀌었으면 「다시 추천」을 누르세요.'));
   p.scenes.forEach((scene, i) => box.appendChild(sceneBox(scene, i)));
   box.append(addBox(p), choiceFoot(p));
 }
@@ -22506,6 +22551,9 @@ window.SeedanceCameraPresets = Object.freeze({
   /* 대화 엔진: 추천할 수 있는가(파일로 연 페이지는 클립을 읽지 못해 추천하지 않는다) · 추천 · 고르기를 기다리는가 · 접기 · 화면에 보이는 글 */
   asks: () => !fileOpened(), chosen, recommend, waiting: tool => { const p = waitingFor(info()); return !!p && p.state === 'ready' && p.tool === tool; },
   go: () => { const p = waitingFor(info()); if (p && p.state === 'ready') write(picksOf(p), p.tool); },   // 「알아서 해줘」 — 지금 골라진 구도로 바로 쓴다
+  /* 고르기 화면이 지금 보이는가 (휴대폰에서 다른 칸을 보고 있으면 아니다) · 고르는 중에 대화를 이어 갔다 → 구도는 두고 「다시 추천」을 알려 준다 */
+  seen: () => { const box = $('camChatBox'); return !!box && !box.hidden && box.getClientRects().length > 0; },
+  talked: tool => { const p = waitingFor(info()); if (!p || p.state !== 'ready' || p.tool !== tool) return false; if (!p.talked) setPend(Object.assign({}, p, { talked: true })); return true; },
   pendingTool: () => (pend ? pend.tool : ''), drop, text,
   focus: () => { const box = $('camChatBox'); if (box && !box.hidden && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
   /* 「내 작업 기록」: 그 묶음들의 고른 구도를 내주고 받는다 */
