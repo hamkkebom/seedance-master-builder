@@ -19521,7 +19521,7 @@ function muTrack(scope, track, index, done) {
 /* ---------- ✂ 끝부분만 다시 만들기 (2026-12-11) ----------
    「기존 노래의 마지막만 고치려는데 통째로 새 노래가 나온다」(팀 제보) — 수노의 이어 만들기(Extend Music)로 푼다:
    고른 초까지는 원래 곡 그대로 두고, 그 뒤만 새로 만든다. 이 서버로 만든 곡(목록에 있는 곡)만 된다 (수노는 파일을 받지 않는다).
-   새 곡은 목록에 따로 나오고 원래 곡은 그대로 남는다. 한 번 = 오늘 팀 한도 1번.
+   새 곡은 목록에 따로 나오고 원래 곡은 그대로 남는다.
    펼친 칸의 값은 muRedo 에 둔다 — 화면을 다시 그려도(만드는 중 확인) 쓰던 글이 남게 */
 const muRedo = new Map();   // `${scope}|${곡 id}` → { open, at, lyrics }
 const MU_REDO_MIN = 1;
@@ -19562,7 +19562,7 @@ function muRedoUi(wrap, scope, taskId, track, kind, job, saved, src) {   // src:
   const go = muEl('button', 'btn mu-redo-go', '🎵 여기부터 다시 만들기');
   go.type = 'button';
   box.appendChild(go);
-  box.appendChild(muEl('small', '', '한 번에 오늘 팀 한도 1번을 써요. 원래 곡은 그대로 남고, 새 곡이 목록에 따로 나와요.'));
+  box.appendChild(muEl('small', '', '원래 곡은 그대로 남고, 새 곡이 목록에 따로 나와요.'));
   wrap.appendChild(box);
   const keep = () => { st.at = at.value; if (words) st.lyrics = words.value; muRedo.set(key, st); };
   open.addEventListener('click', () => { st.open = !st.open; box.hidden = !st.open; open.setAttribute('aria-expanded', st.open ? 'true' : 'false'); keep(); if (st.open) at.focus(); });
@@ -19678,7 +19678,7 @@ function muLyricUi(wrap, scope, taskId, track, job, saved, src) {   // src: 밖�
   const go = muEl('button', 'btn mu-lyric-go', '🎵 이 가사로 다시 부르기');
   go.type = 'button';
   box.appendChild(go);
-  box.appendChild(muEl('small', '', '한 번에 오늘 팀 한도 1번을 써요. 원래 곡은 그대로 남고, 새 곡이 목록에 따로 나와요.'));
+  box.appendChild(muEl('small', '', '원래 곡은 그대로 남고, 새 곡이 목록에 따로 나와요.'));
   wrap.appendChild(box);
   const half = Math.floor(track.duration / 2);
   const show = () => {

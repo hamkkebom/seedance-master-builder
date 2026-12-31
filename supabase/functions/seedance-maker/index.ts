@@ -7,7 +7,7 @@
 //   DEEPSEEK_API_KEY   DeepSeek 키
 //   GEMINI_API_KEY     Gemini 키 (없으면 영상 업그레이드만 못 씀)
 //   SUNO_API_KEY       sunoapi.org 키 (없으면 음악 탭만 못 씀)
-//   SUNO_DAILY_LIMIT   하루 음악 만들기 횟수 — 팀 전체, 한 번에 2곡 (없으면 20, 0이면 막음)
+//   SUNO_DAILY_LIMIT   0 이면 음악 만들기를 끈다 (하루 횟수 한도는 없다)
 //   MAKER_ADMIN_PASSWORD  대화 기록을 볼 때와 마스터가 처음 로그인할 때 쓰는 비밀번호 — 팀 비밀번호와 다르게, 12자 이상 (없으면 기록은 쌓이고 보기만 막힘)
 //
 // 경로 (함수 주소 뒤)
@@ -26,11 +26,11 @@
 //   POST /suno/generate              { kind, title, style, lyrics?, duration, vocalGender?, negativeTags?,
 //                                      variety?(0~4), styleWeight?(0~1), weirdnessConstraint?(0~1) } → { taskId, usedToday, dailyLimit }
 //   POST /suno/extend                { taskId, audioId, continueAt(초), title, style?, lyrics?(노래는 필수), negativeTags?, vocalGender?, model?(곡 정보에 모델이 없을 때만 쓴다) }
-//                                    → { taskId, usedToday, dailyLimit } (이 서버로 만든 곡의 그 초 뒤만 새로 — 한도 1번)
+//                                    → { taskId, usedToday, dailyLimit } (이 서버로 만든 곡의 그 초 뒤만 새로)
 //   generate·extend 에 personaId? 를 함께 보내면 등록한 목소리 느낌으로 부른다 (노래만). extend 는 audioWeight?·styleWeight?(0~1)도 받는다
 //   POST /suno/persona               { taskId, audioId, name, description, start?, end?(초, 10~30초 구간), style? } → { personaId } (목소리 등록 · suno-persona.ts)
 //   POST /suno/relyric               { mode: 'section'|'whole', taskId, audioId, title, style?, lyrics, negativeTags?,
-//                                      section: start, end(초), fullLyrics · whole: vocalGender? } → { taskId, usedToday, dailyLimit } (노래만 — 한도 1번)
+//                                      section: start, end(초), fullLyrics · whole: vocalGender? } → { taskId, usedToday, dailyLimit } (노래만)
 //   POST /suno/upload?name=<파일 이름>  (본문 = 소리 파일, 25MB까지) → { uploadUrl, uploadSig } — 밖에서 만든 노래. extend·relyric 에 taskId·audioId 대신
 //                                    uploadUrl·uploadSig(+ extend 는 kind)를 보내면 그 파일로 한다
 //   GET  /suno/task?id=<taskId>      → { status, done, failed, error, model, tracks[{ id, title, audioUrl, streamUrl, imageUrl, duration, tags, lyrics }] }
@@ -89,7 +89,6 @@ const GEMINI_UPLOAD_ANSWERS = ['x-goog-upload-url', 'x-goog-upload-status', 'x-g
 
 // 수노(sunoapi.org) — 메이커가 쓰는 만들기(사용자 지정 모드)와 끝부분 다시 만들기(확장)·가사만 바꾸기(구간 교체·커버)를 연다 — 이 서버로 만든 곡과, 이 서버로 올린 소리 파일(서명 확인)만
 const SUNO_BASE = 'https://api.sunoapi.org';
-const SUNO_DEFAULT_DAILY = 20;
 const SUNO_TIMEOUT_MS = 30000;
 const SUNO_INFO_MS = 8000;
 const SUNO_TASK_ID = /^[A-Za-z0-9_-]{6,80}$/;
@@ -231,12 +230,9 @@ async function relay(req: Request, upstream: string, headers: Headers, body?: st
 /* ---------- 수노 (음악) ---------- */
 const sunoError = (req: Request, status: number, message: string) => json(req, status, { error: { message } });
 
-function sunoDailyLimit() {
-  const raw = env('SUNO_DAILY_LIMIT');
-  if (!raw) return SUNO_DEFAULT_DAILY;
-  const n = Number(raw);
-  return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : SUNO_DEFAULT_DAILY;
-}
+// 하루 횟수 한도는 없다 (2026-12-31 사용자: 「한도 없애」). 0 이면 음악 만들기를 끄고, 그 밖의 값은 보지 않는다
+// 메이커는 dailyLimit 이 -1 이면 한도를 보이지도 막지도 않는다
+const sunoDailyLimit = () => (env('SUNO_DAILY_LIMIT') === '0' ? 0 : -1);
 
 // 오늘(한국 시간 0시부터) 팀이 만든 수 — 접수 전 자리 잡은 것도 센다
 const TODAY_KST = `date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul'`;
@@ -357,20 +353,20 @@ async function sunoGenerate(req: Request, user: MakerUser | null) {
   });
 }
 
-// 만들기·끝부분 다시 만들기가 함께 쓴다: 오늘 한도 자리 잡기 → 수노에 부탁 → 작업 번호 적기
+// 만들기·끝부분 다시 만들기가 함께 쓴다: 자리 잡기 → 수노에 부탁 → 작업 번호 적기
 async function sunoSubmit(req: Request, user: MakerUser | null, kind: string, title: string, path: string, fields: Record<string, unknown>) {
-  // 한도: 자리를 먼저 잡고(잠금 안에서 세기), 수노가 받으면 작업 번호를 적고, 못 받으면 자리를 지운다
+  // 자리를 먼저 잡고(잠금 안에서 오늘 만든 수 세기), 수노가 받으면 작업 번호를 적고, 못 받으면 자리를 지운다
   const dailyLimit = sunoDailyLimit();
   const seat = await db().begin(async (t) => {
     await t`select pg_advisory_xact_lock(727275)`;
     const [{ n }] = await t.unsafe(`select count(*)::int as n from maker.suno_jobs where at >= ${TODAY_KST}`);
-    if (n >= dailyLimit) return { id: 0, used: n };
+    if (dailyLimit === 0) return { id: 0, used: n };
     const [row] = await t`insert into maker.suno_jobs (kind, title, user_id) values (${kind}, ${title}, ${user ? user.id : null}::bigint) returning id`;
     await t`delete from maker.suno_jobs where at < now() - interval '60 days'`;
     return { id: Number(row.id), used: n + 1 };
   });
   if (!seat.id) {
-    return sunoError(req, 429, dailyLimit ? `오늘 팀 음악 한도(${dailyLimit}번)를 다 썼어요. 내일 다시 하거나 관리자에게 한도를 늘려 달라고 해 주세요.` : '음악 만들기가 꺼져 있어요 (SUNO_DAILY_LIMIT = 0).');
+    return sunoError(req, 429, '음악 만들기가 꺼져 있어요 (SUNO_DAILY_LIMIT = 0).');
   }
   const release = () => db()`delete from maker.suno_jobs where id = ${seat.id} and task_id is null`.catch(() => {});
   // 완성 알림 주소에 이 자리 번호와 서명을 붙인다 — 답을 못 받아도(시간 초과) 수노가 알림을 보내면 그 자리에 작업 번호가 채워져 목록에 나온다
@@ -441,7 +437,7 @@ async function sunoUpload(req: Request, url: URL) {
 }
 
 // 끝부분 다시 만들기 (2026-12-11) — 이 서버로 만든 곡을 continueAt 초까지 그대로 두고 그 뒤만 새로 만든다 (수노 Extend Music).
-// 종류(배경음악·노래)는 원래 곡의 것을 쓴다. 새 곡은 목록에 따로 나오고 원래 곡은 그대로 남는다. 한 번 = 오늘 한도 1번.
+// 종류(배경음악·노래)는 원래 곡의 것을 쓴다. 새 곡은 목록에 따로 나오고 원래 곡은 그대로 남는다.
 // 근거: docs.sunoapi.org 「Extend Music」 — audioId·model·callBackUrl 필수, continueAt 는 0 보다 크고 곡 길이보다 짧은 초, 모델은 원래 곡과 같아야 한다
 async function sunoExtend(req: Request, user: MakerUser | null) {
   if (!env('SUNO_API_KEY')) return sunoError(req, 503, '서버에 수노 키가 아직 없어요. 관리자가 Supabase 에 SUNO_API_KEY 를 넣어야 해요.');
@@ -492,7 +488,7 @@ async function sunoExtend(req: Request, user: MakerUser | null) {
   });
 }
 
-// 목소리 등록 (2026-12-31) — 이 서버로 만든 노래의 한 구간을 수노에 등록하고 그 번호를 돌려준다. 곡을 만들지 않으니 오늘 한도를 쓰지 않는다.
+// 목소리 등록 (2026-12-31) — 이 서버로 만든 노래의 한 구간을 수노에 등록하고 그 번호를 돌려준다.
 // 한 곡은 한 번만 등록되고 번호를 다시 물을 길이 없어서, 답을 넉넉히 기다린다
 const SUNO_PERSONA_MS = 100000;
 async function sunoPersona(req: Request) {
@@ -523,7 +519,7 @@ async function sunoPersona(req: Request) {
   return json(req, 200, { personaId }, { 'Cache-Control': 'no-store' });
 }
 
-// 가사만 바꾸기 (2026-12-12) — 이 서버로 만든 「노래」의 멜로디는 두고 가사를 바꿔 다시 부르게 한다. 한 번 = 오늘 한도 1번.
+// 가사만 바꾸기 (2026-12-12) — 이 서버로 만든 「노래」의 멜로디는 두고 가사를 바꿔 다시 부르게 한다.
 //   section: 한 구간만 (수노 Replace Section) — start~end 초(10초 이상, 곡의 절반까지)를 새 가사로. fullLyrics = 바꾼 뒤의 전체 가사
 //   whole:   곡 전체 (수노 Upload And Cover 의 「있는 곡」 방식) — 멜로디를 지키며 새 가사로 통째로 다시 부른다
 // 근거: docs.sunoapi.org 「Replace Section」(taskId·audioId·prompt·tags·title·infillStartS·infillEndS·fullLyrics 필수, model 은 보내지 않는다)
