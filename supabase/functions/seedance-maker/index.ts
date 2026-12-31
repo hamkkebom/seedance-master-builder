@@ -30,7 +30,7 @@
 //   generate·extend 에 personaId? 를 함께 보내면 등록한 목소리 느낌으로 부른다 (노래만). extend 는 audioWeight?·styleWeight?(0~1)도 받는다
 //   POST /suno/persona               { taskId, audioId, name, description, start?, end?(초, 10~30초 구간), style? } → { personaId } (목소리 등록 · suno-persona.ts)
 //   POST /suno/relyric               { mode: 'section'|'whole', taskId, audioId, title, style?, lyrics, negativeTags?,
-//                                      section: start, end(초), fullLyrics · whole: vocalGender? } → { taskId, usedToday, dailyLimit } (노래만)
+//                                      vocalGender?, section: start, end(초), fullLyrics, personaId?, audioWeight?, styleWeight? } → { taskId, usedToday, dailyLimit } (노래만)
 //   POST /suno/upload?name=<파일 이름>  (본문 = 소리 파일, 25MB까지) → { uploadUrl, uploadSig } — 밖에서 만든 노래. extend·relyric 에 taskId·audioId 대신
 //                                    uploadUrl·uploadSig(+ extend 는 kind)를 보내면 그 파일로 한다
 //   GET  /suno/task?id=<taskId>      → { status, done, failed, error, model, tracks[{ id, title, audioUrl, streamUrl, imageUrl, duration, tags, lyrics }] }
@@ -540,6 +540,12 @@ async function sunoRelyric(req: Request, user: MakerUser | null) {
   if (!title || title.length > 80) return sunoError(req, 400, '제목은 1~80자로 써 주세요.');
   if (style.length > 1000 || negativeTags.length > 1000) return sunoError(req, 400, '스타일·빼고 싶은 요소는 1000자까지예요.');
   if (!lyrics || lyrics.length > 5000) return sunoError(req, 400, '새 가사를 적어 주세요 (5000자까지).');
+  const vocalGender = b.vocalGender === 'm' || b.vocalGender === 'f' ? b.vocalGender : '';
+  // 등록한 목소리·세기는 한 구간 바꾸기에서만 쓴다
+  const persona = personaFields(mode === 'section' ? 'song' : '', b.personaId);
+  if (!persona) return sunoError(req, 400, '목소리 번호가 맞지 않아요. 등록한 목소리는 한 구간 바꾸기에만 쓸 수 있어요.');
+  const audioWeight = unit(b.audioWeight), styleWeight = unit(b.styleWeight);
+  if (Number.isNaN(audioWeight) || Number.isNaN(styleWeight)) return sunoError(req, 400, '닮게 부르는 세기·스타일 세기는 0~1 사이의 숫자예요.');
   if (!upload) {
     const [row] = await db()`select kind from maker.suno_jobs where task_id = ${taskId}`;
     if (!row) return sunoError(req, 404, '이 서버로 만든 곡이 아니에요.');
@@ -555,10 +561,13 @@ async function sunoRelyric(req: Request, user: MakerUser | null) {
     if (!style) return sunoError(req, 400, '이 곡의 스타일을 몰라 구간을 바꿀 수 없어요. 스타일을 적거나 곡 전체 바꾸기를 써 주세요.');
     return await sunoSubmit(req, user, 'song', title, '/api/v1/generate/replace-section', {
       ...source, ...(upload ? { model: SUNO_MODEL } : {}), title, tags: style, prompt: lyrics, lyrics, infillStartS: start, infillEndS: end, fullLyrics,
+      ...persona,
+      ...(audioWeight !== undefined ? { audioWeight } : {}),
+      ...(styleWeight !== undefined ? { styleWeight } : {}),
       ...(negativeTags ? { negativeTags } : {}),
+      ...(vocalGender ? { vocalGender } : {}),
     });
   }
-  const vocalGender = b.vocalGender === 'm' || b.vocalGender === 'f' ? b.vocalGender : '';
   return await sunoSubmit(req, user, 'song', title, '/api/v1/generate/upload-cover', {
     ...source, model: SUNO_MODEL, instrumental: false, title, lyrics,
     ...(lyrics.length <= 3000 ? { prompt: lyrics } : {}),
