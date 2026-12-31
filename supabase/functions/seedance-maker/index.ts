@@ -28,6 +28,7 @@
 //   POST /suno/extend                { taskId, audioId, continueAt(초), title, style?, lyrics?(노래는 필수), negativeTags?, vocalGender?, model?(곡 정보에 모델이 없을 때만 쓴다) }
 //                                    → { taskId, usedToday, dailyLimit } (이 서버로 만든 곡의 그 초 뒤만 새로)
 //   generate·extend 에 personaId? 를 함께 보내면 등록한 목소리 느낌으로 부른다 (노래만). extend 는 audioWeight?·styleWeight?(0~1)도 받는다
+//   generate·extend 에 maxMode: true 를 함께 보내면 고음질(Max Mode)로 만든다 (크레딧 2배)
 //   POST /suno/persona               { taskId, audioId, name, description, start?, end?(초, 10~30초 구간), style? } → { personaId } (목소리 등록 · suno-persona.ts)
 //   POST /suno/relyric               { mode: 'section'|'whole', taskId, audioId, title, style?, lyrics, negativeTags?,
 //                                      vocalGender?, section: start, end(초), fullLyrics, personaId?, audioWeight?, styleWeight? } → { taskId, usedToday, dailyLimit } (노래만)
@@ -313,6 +314,12 @@ async function sunoStatus(req: Request) {
   return json(req, 200, { configured: true, credits, usedToday, dailyLimit });
 }
 
+// 고음질 (수노 Max Mode) — 처음부터 끝까지 목소리·분위기를 고르게 지킨다. 크레딧이 2배 들어서 보낸 쪽이 켤 때만 붙인다.
+// 근거: docs.sunoapi.org 「Generate Music」·「Extend Music」 — maxMode(참·거짓), V6 계열에서만. 모양이 틀리면 null
+function maxFields(value: unknown): { maxMode?: true } | null {
+  return value === undefined || value === false ? {} : value === true ? { maxMode: true } : null;
+}
+
 async function sunoGenerate(req: Request, user: MakerUser | null) {
   if (!env('SUNO_API_KEY')) return sunoError(req, 503, '서버에 수노 키가 아직 없어요. 관리자가 Supabase 에 SUNO_API_KEY 를 넣어야 해요.');
   const raw = await req.text();
@@ -340,8 +347,12 @@ async function sunoGenerate(req: Request, user: MakerUser | null) {
   const persona = personaFields(kind, b.personaId);
   if (!persona) return sunoError(req, 400, '목소리 번호가 맞지 않아요. 등록한 목소리는 노래에만 쓸 수 있어요.');
 
+  const max = maxFields(b.maxMode);
+  if (!max) return sunoError(req, 400, '고음질(maxMode)은 켜기(true)나 끄기(false)로만 보내 주세요.');
+
   return await sunoSubmit(req, user, kind, title, '/api/v1/generate', {
     ...persona,
+    ...max,
     customMode: true, instrumental: kind === 'bgm', model: SUNO_MODEL, title, style, duration,
     // V6 부터 가사를 lyrics 칸으로 받는다. 예전 방식(prompt = 가사)도 3000자까지는 함께 보낸다 (lyrics 가 먼저 쓰인다)
     ...(kind === 'song' ? { lyrics, ...(lyrics.length <= 3000 ? { prompt: lyrics } : {}) } : {}),
@@ -469,6 +480,8 @@ async function sunoExtend(req: Request, user: MakerUser | null) {
   // 앞부분을 얼마나 닮게 이을지(audioWeight) · 스타일 글을 얼마나 따를지(styleWeight) — 보낸 것만 쓴다
   const audioWeight = unit(b.audioWeight), styleWeight = unit(b.styleWeight);
   if (Number.isNaN(audioWeight) || Number.isNaN(styleWeight)) return sunoError(req, 400, '닮게 잇는 세기·스타일 세기는 0~1 사이의 숫자예요.');
+  const max = maxFields(b.maxMode);
+  if (!max) return sunoError(req, 400, '고음질(maxMode)은 켜기(true)나 끄기(false)로만 보내 주세요.');
   // 원래 곡의 모델 — 곡 정보를 읽는 것은 돈이 들지 않는다. 메이커는 45초만 기다리니 짧게 읽고, 못 읽으면 부탁하지 않는다 (모델이 다르면 곡을 버린다)
   let model = SUNO_MODEL;
   if (!upload) {
@@ -479,6 +492,7 @@ async function sunoExtend(req: Request, user: MakerUser | null) {
   return await sunoSubmit(req, user, kind, title, upload ? '/api/v1/generate/upload-extend' : '/api/v1/generate/extend', {
     ...(upload ? { uploadUrl: upload } : { audioId, taskId }), model, instrumental: kind === 'bgm', title, continueAt,
     ...persona,
+    ...max,
     ...(audioWeight !== undefined ? { audioWeight } : {}),
     ...(styleWeight !== undefined ? { styleWeight } : {}),
     ...(style ? { style } : {}),
