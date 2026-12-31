@@ -18602,20 +18602,19 @@ const MU_MSG = Object.freeze({
    보기는 예시일 뿐이다 (보기에서만 고르게 하면 오히려 정하기 어렵다 — 2026-12-04 사용자).
    수노에 정해진 값으로 가야 하는 것(종류·모델·길이·목소리·수노 변주·스타일 세기·실험성)만 보기 key로 고른다.
    메이커는 칸을 정해진 순서로 이어 수노 스타일 프롬프트를 만들고, 카드에 그대로 보이고, 그대로 보낸다.
-   근거 (2026-12 확인): docs.sunoapi.org 「Generate Music」 — 최신 모델 V6(기본)·V6_WILD·V6_MINI, duration 10~360초(안 보내면 20초),
+   근거 (2026-12 확인): docs.sunoapi.org 「Generate Music」 — 모델은 V6.1(V6_1) 하나만 쓴다 (2026-12-31 사용자), duration 10~360초(안 보내면 20초),
    variety 0~4(0 = 스타일 문장을 고쳐 쓰지 않음), styleWeight·weirdnessConstraint 0~1.
    help.suno.com — 장르는 구체적으로, 악기 이름을 대고, 분위기·템포·목소리 음색·짜임·소리 질감을 쓴다. 가사에는 [Verse] [Chorus] 같은 꼬리표.
    실제 가수·밴드 이름, 상표, 남의 가사는 쓰지 않는다 (수노가 거부한다).
    only: 'song' | 'bgm' — 그 종류에서만 쓰는 축·칸. sec: 길이(초). param: 수노 설정값. required: 꼭 채울 칸. ---------- */
+const MU_MODEL = 'V6_1';   // 새 곡은 언제나 이 모델로 — 서버(suno-model.ts)도 같은 값을 쓴다
 /* 고정 축 — 보기 key만 고른다 */
 const MU_AXES = Object.freeze([
   { id: 'kind', title: '종류', type: 'single', core: true, options: [
     { k: 'bgm', label: '배경음악 — 가사·목소리 없음', text: 'instrumental, no vocals' },
     { k: 'song', label: '노래 — 가사 있음', text: '' }] },
   { id: 'model', title: '수노 모델', type: 'single', core: true, options: [
-    { k: 'v6', label: 'V6 — 최신 기본 (추천)', param: 'V6' },
-    { k: 'v6wild', label: 'V6 Wild — 더 과감하고 개성 있게', param: 'V6_WILD' },
-    { k: 'v6mini', label: 'V6 Mini — 가볍고 빠르게 (시안용)', param: 'V6_MINI' }] },
+    { k: 'v61', label: 'V6.1', param: MU_MODEL }] },
   { id: 'length', title: '길이', type: 'single', core: true, options: [
     { k: 'auto', label: '자동 — 배경음악은 영상 길이, 노래는 가사·템포로 계산 (기본)' },
     { k: '15', label: '15초', sec: 15 }, { k: '30', label: '30초', sec: 30 }, { k: '60', label: '1분', sec: 60 },
@@ -18660,7 +18659,7 @@ const MU_SLOTS = Object.freeze([
 ]);
 const MU_SLOT = new Map(MU_SLOTS.map(slot => [slot.id, slot]));
 /* 비었을 때 메이커가 넣는 기본값 — 가사 언어는 한국어가 기본일 뿐, 사용자가 다른 언어를 말하면 AI가 lang 칸을 바꾼다 (D1) */
-const MU_DEFAULTS = Object.freeze({ kind: 'bgm', model: 'v6', length: 'auto', variety: 'exact' });
+const MU_DEFAULTS = Object.freeze({ kind: 'bgm', model: 'v61', length: 'auto', variety: 'exact' });
 const MU_SLOT_DEFAULTS = Object.freeze({ lang: 'Korean lyrics' });
 /* 스타일 프롬프트를 잇는 순서 — 수노 안내대로 장르 → 분위기 → 템포 → 악기 → 목소리 → 짜임·흐름 → 소리 질감 → 쓰임 */
 const MU_STYLE_ORDER = ['kind', 'genre', 'era', 'mood', 'tempo', 'key', 'inst', 'vocal', 'timbre', 'delivery', 'lang', 'form', 'flow', 'ending', 'prod', 'use'];
@@ -19078,7 +19077,7 @@ function muCompose(source) {
   return Object.assign({}, source, {
     kind,
     autoTitle,
-    model: param('model') || 'V6',
+    model: MU_MODEL,
     style: (cut => {   // 수노 한도를 넘어 끝이 잘리면 말없이 자르지 않고 알린다
       if (cut.length < style.length) { const note = `스타일이 수노 한도(${MU_LIMITS.style}자)를 넘어 끝부분 「${style.slice(cut.length).replace(/^[\s,]+/, '').slice(0, 30)}」을 뺐어요`; if (!muTidyNotes.includes(note)) muTidyNotes.push(note); }
       return cut;
@@ -19404,7 +19403,7 @@ function muBriefReady(b) {
 }
 /* 서버에 보내는 값 — 카드에 보인 그대로 (배경음악에는 가사·목소리를 넣지 않는다, 정하지 않은 수노 설정은 보내지 않는다) */
 function muRequestBody(b) {
-  const body = { kind: b.kind, model: b.model, title: b.title || b.autoTitle || '', style: b.style, duration: b.duration, variety: b.variety };   // 제목이 비면 메이커가 지은 제목
+  const body = { kind: b.kind, model: MU_MODEL, title: b.title || b.autoTitle || '', style: b.style, duration: b.duration, variety: b.variety };   // 제목이 비면 메이커가 지은 제목
   if (b.kind === 'song') { body.lyrics = b.lyrics; if (b.vocalGender) body.vocalGender = b.vocalGender; }
   if (b.negativeTags) body.negativeTags = b.negativeTags;
   if (typeof b.styleWeight === 'number') body.styleWeight = b.styleWeight;
@@ -19413,7 +19412,7 @@ function muRequestBody(b) {
 }
 /* 카드·대화에 쓰는 한국어 이름 */
 function muAxisLabels(axes, id) { return muPick(axes, id).map(key => (muOption(id, key) || {}).label || key); }
-function muModelLabel(model) { return model === 'V6_WILD' ? 'V6 Wild' : model === 'V6_MINI' ? 'V6 Mini' : 'V6 (최신)'; }
+function muModelLabel() { return 'V6.1'; }
 
 /* ---------- 중계 서버 (/suno/*) ---------- */
 function muHttpError(status, data) {
@@ -19586,11 +19585,11 @@ function muRedoUi(wrap, scope, taskId, track, kind, job, saved, src) {   // src:
       key, taskId, audioId: track.id, continueAt: sec, kind: isSong ? 'song' : 'bgm', lyrics,
       title: muText(track.title || job.title || '', MU_LIMITS.title) || '끝부분 다시',
       style: muText(job.style || saved.style || track.tags || '', MU_LIMITS.style),
-      model: brief.model || '', negativeTags: brief.negativeTags || '', vocalGender: brief.vocalGender || ''
+      model: src ? MU_MODEL : job.model || brief.model || '', negativeTags: brief.negativeTags || '', vocalGender: brief.vocalGender || ''
     };
     if (src) {   // 올린 파일: 곡 번호 대신 종류를 보내고, 보내기 직전에 파일을 올려 주소·서명을 붙인다
       const body = muRedoBody(d);
-      delete body.taskId; delete body.audioId;
+      delete body.taskId; delete body.audioId; delete body.model;   // 올린 파일의 모델은 서버가 정한다 (V6.1)
       body.kind = d.kind;
       d.body = body;
       d.prepare = async pass => { Object.assign(body, await src.upload(pass)); };
@@ -19711,7 +19710,7 @@ function muLyricUi(wrap, scope, taskId, track, job, saved, src) {   // src: 밖�
     /* 올린 파일은 보내기 직전에 올려 주소·서명을 본문에 붙인다 */
     const send = (label, body) => muRedoMake(Object.assign(common, { label, body }, src ? { prepare: async pass => { Object.assign(body, await src.upload(pass)); }, forget: src.forget } : {}));
     if (brief.negativeTags) base.negativeTags = brief.negativeTags;
-    const common = { key, kind: 'song', title: base.title, style: base.style, path: '/suno/relyric', what: '가사 바꿔 다시 부르기', started: '가사를 바꿔 다시 부르기 시작했어요', event: 'music_relyric', done: () => muLyric.delete(key) };
+    const common = { key, kind: 'song', model: src || st.mode !== 'section' ? MU_MODEL : job.model || brief.model || '', title: base.title, style: base.style, path: '/suno/relyric', what: '가사 바꿔 다시 부르기', started: '가사를 바꿔 다시 부르기 시작했어요', event: 'music_relyric', done: () => muLyric.delete(key) };
     if (st.mode === 'section') {
       const from = Number(start.value), to = Number(end.value);
       if (start.value === '' || end.value === '' || !Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > last || to - from < MU_LYRIC_MIN_SEC) { showToast(`바꿀 구간을 ${MU_LYRIC_MIN_SEC}초 이상으로 적어 주세요 (0~${last}초).`, true); start.focus(); return; }
@@ -19723,7 +19722,6 @@ function muLyricUi(wrap, scope, taskId, track, job, saved, src) {   // src: 밖�
       return;
     }
     const body = Object.assign({ mode: 'whole', lyrics: text }, base);
-    if (brief.model) body.model = brief.model;
     if (brief.vocalGender) body.vocalGender = brief.vocalGender;
     send('가사 바꿔 다시 부름', body);
   });
@@ -19733,7 +19731,7 @@ function muRedoBody(d) {
   if (d.style) body.style = d.style;
   if (d.kind === 'song') { body.lyrics = d.lyrics; if (d.vocalGender) body.vocalGender = d.vocalGender; }
   if (d.negativeTags) body.negativeTags = d.negativeTags;
-  if (d.model) body.model = d.model;   // 수노: 원래 곡과 같은 모델이어야 한다 — 모르면 서버 기본(V6)
+  if (d.model) body.model = d.model;   // 수노: 원래 곡과 같은 모델이어야 한다 — 서버가 곡 정보에서 다시 확인한다
   return body;
 }
 async function muRedoMake(d) {
@@ -19790,7 +19788,8 @@ async function muRedoMake(d) {
     const taskId = muText(String(r.taskId == null ? '' : r.taskId), 120);
     if (!taskId) throw muError('서버가 작업 번호를 주지 않았어요. 잠시 뒤 「🎵 음악」 목록을 확인해 주세요.', { unsure: true });
     try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.event(d.event || 'music_redo_ending', Object.assign({ newTaskId: taskId }, body, body.uploadUrl ? { uploadUrl: '(올린 파일)', uploadSig: undefined } : {}), { tab: 'music' }); } catch (e2) { /* 기록은 덤 */ }
-    muJobs.set(taskId, { taskId, kind: d.kind, title: d.title, duration: 0, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: '', style: d.style, redo: { label: d.label || `${d.continueAt}초부터 다시` }, errs: 0, warn: '', concept: '' });
+    /* model — 이어 만든 곡을 또 이어 만들 때 쓴다. 가사를 곡 전체로 바꾼 것과 올린 파일은 V6.1, 한 구간만 바꾼 것은 원래 곡의 모델 */
+    muJobs.set(taskId, { taskId, kind: d.kind, model: d.model || '', title: d.title, duration: 0, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: '', style: d.style, redo: { label: d.label || `${d.continueAt}초부터 다시` }, errs: 0, warn: '', concept: '' });
     muSaveLyrics(taskId, '', d.style, '');   // 가사는 수노가 돌려주는 것을 쓴다 (앞부분 + 새 끝부분)
     muTalk.push({ role: 'assistant', job: taskId });
     if (typeof d.done === 'function') d.done(); else muRedo.delete(d.key);
@@ -20185,7 +20184,7 @@ async function muMake(again) {   // again: 지난 곡의 「다시 만들기」 
     if (!taskId) throw muError('서버가 작업 번호를 주지 않았어요. 잠시 뒤 「🎵 음악」 목록을 확인해 주세요.', { unsure: true });
     const conceptNote = `${brief.concept || ''}${brief.hook ? ` · 훅 「${brief.hook}」` : ''}`.replace(/^ · /, '');   // 노래 영상 기획 AI에게 이벤트로만 넘긴다
     try { if (window.SeedanceConvoLog) window.SeedanceConvoLog.event('music_make', Object.assign({ taskId, again: !!again }, muRequestBody(brief)), { tab: 'music' }); } catch (e2) { /* 기록은 덤 */ }
-    muJobs.set(taskId, { taskId, kind: brief.kind, title: brief.title || brief.autoTitle || '', duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: brief.lyrics || '', style: brief.style || '', brief: Object.assign({}, brief), errs: 0, warn: '', concept: conceptNote });
+    muJobs.set(taskId, { taskId, kind: brief.kind, model: MU_MODEL, title: brief.title || brief.autoTitle || '', duration: brief.duration, started: Date.now(), status: '', done: false, failed: false, error: '', tracks: [], gaveUp: false, lost: '', lyrics: brief.lyrics || '', style: brief.style || '', brief: Object.assign({}, brief), errs: 0, warn: '', concept: conceptNote });
     muSaveLyrics(taskId, brief.kind === 'song' ? brief.lyrics : '', brief.style, conceptNote);   // 배경음악도 기획 한 줄은 적어 둔다 (새로 고친 뒤 노래 영상 기획에 넘기게)
     /* 지난 곡을 그때 내용으로 다시 만들었으면 그 내용이 지금 정한 음악이 된다 — 이 곡의 고칠 점 칩·"다시 만들어 줘"가 방금 들은 곡을 고치게 (다른 카드로 만들지 않게) */
     if (again && (!muBrief || JSON.stringify(muRequestBody(brief)) !== JSON.stringify(muRequestBody(muBrief)))) {
@@ -20241,7 +20240,7 @@ const MU_NEW_SONG_RE = /느낌|비슷|다르게|참고|새\s*(?:곡|노래|음�
 const muWantsMake = text => !MU_NO_MAKE_RE.test(text) && (MU_NEW_SONG_RE.test(text) || (!MU_VIDEO_TALK_RE.test(text) && !MU_OWN_SONG_RE.test(text))) && (MU_MAKE_WORDS.test(text) || MU_YES_RE.test(String(text).trim()));
 const MU_RULES = [
   '너는 짧은 영상에 쓸 음악을 함께 만드는 음악감독이다(화면 이름은 음악 도우미). 사용자는 개발자가 아닌 한국 사람이고 휴대폰으로도 쓴다. 한국어로, 짧고 친절한 해요체로, 어려운 말 없이 답한다. reply는 마크다운 없는 일반 텍스트로 짧게.',
-  '만들 수 있는 것은 두 가지다: "bgm" = 영상 배경음악(가사·목소리 없는 연주곡), "song" = 가사 있는 노래. 음악은 수노(Suno) 최신 모델 V6로 만들고, 한 번 만들면 2곡이 나온다.',
+  '만들 수 있는 것은 두 가지다: "bgm" = 영상 배경음악(가사·목소리 없는 연주곡), "song" = 가사 있는 노래. 음악은 수노(Suno) V6.1 모델로 만들고, 한 번 만들면 2곡이 나온다.',
   '[감독처럼 이끌기] 너는 받아 적는 사람이 아니라 음악감독이다. 쓸 곳(어떤 영상·누구에게)이나 느낌 중 하나라도 알면 — 또는 [컨텍스트]에 메이커 기획·컷이 있으면 — 더 묻지 말고 이번 답에서 바로 완성 초안을 낸다(brief 전체, 노래면 concept·hook·제목·가사까지). 단, 이미 있는 곡을 쓰자는 말이면 초안을 내지 않고 [있는 곡 그대로 쓰기]를 따른다. 말하지 않은 것은 네가 정하고, 결과를 크게 바꾸는 선택만 reply에 한마디로 밝힌다(예: "여자 목소리로 잡았어요"). 쓸 곳도 느낌도 전혀 모르면(예: "가사 있는 노래"만) 초안 대신 질문 하나만 하고 suggestions에 서로 다른 쓰임의 구체적인 답 3개를 넣는다(예: "졸업 축하 노래", "등산 브이로그 주제가", "새해 응원가"). 질문은 한 번에 하나만 — 네가 정하기 어렵고 결과를 크게 바꾸는 것만 묻는다. 배경음악(bgm) 길이는 auto로 둔다(메이커가 영상 길이 + 5초, 영상 길이를 모르면 30초) — 사용자가 길이를 말하면 그 길이를 고른다. 영상 길이를 몰라 30초가 되면 reply에 "30초로 잡았어요"라고 밝힌다. 가사 있는 노래(song)는 길이를 묻지 않고 length를 auto로 둔다: 노래 영상의 길이는 노래를 만든 뒤 기획에서 정한다(노래가 먼저). 사용자가 먼저 노래 길이를 말했을 때만 그 길이를 고른다.',
   '[사용자 말이 먼저] 장르·짜임·가사·분위기는 사용자 말대로 따른다. 메이커 기획·컷은 참고다 — 사용자 말이 다르면(붙여 준 가사·새 기획) 사용자 말을 따르고, 없는 것(나레이션이 있다)을 지어내지 않는다. 아래 작사·짜임 요령과 예시는 정하지 않은 곳을 채우는 기본안이다 — 사용자가 다른 형식을 원하면 따르고 고칠 점으로 들지 않으며, 예시의 장면·낱말을 끌어오지 않는다.',
   '[있는 곡 그대로 쓰기] 사용자가 이미 있는 곡(「만든 음악」 목록의 곡, 방금 붙인 음악 파일)을 그대로 써서 영상을 기획하거나 만들고 싶어 하면 새 음악을 짓지 않는다. brief는 넣지 않고, useSong에 [컨텍스트]의 "그대로 쓸 수 있는 곡" 이름 하나를 글자 그대로 적고, reply에는 그 곡으로 영상 기획 화면을 연다고 한 줄만 말한다(메이커가 연다). 어느 곡인지 모르면 이름을 들어 묻는다. "이런 느낌으로"·"비슷하게"·"참고해서"는 새 음악을 짓는 것이고, "이 노래로"·"그대로"·"이 곡에 맞춰"는 있는 곡을 쓰는 것이다. 둘 중 어느 쪽인지 정말 알 수 없을 때만 짓기 전에 그것 하나만 묻는다. 목록에 없으면 📎로 파일을 붙이거나 「📁 밖에서 만든 노래 올리기」로 올려 달라고 한다. 너는 소리를 듣지 못하지만 그것을 까닭으로 새 음악을 짓지 않는다. 같은 곡을 수노로 다시 뽑을 수는 없어도, 있는 곡에 맞춰 영상을 기획하고 만드는 것은 된다 — 안 된다고 답하지 않는다.',
@@ -20254,7 +20253,7 @@ const MU_RULES = [
   /* 듀엣 꼬리표 배역은 커뮤니티 경험 — 되면 좋고, 안 될 수 있다 */
   '목소리: 노래면 concept의 화자에 맞춰 vocal 축을 고른다. timbre 칸에는 나이·질감·거리감 같은 목소리 결 형용사만 쓰고 남녀 말은 쓰지 않는다(예: "warm mature, intimate") — 메이커가 vocal 축과 이어 한 구절로 만든다. delivery 칸은 랩·낭독·주고받기나 부분별 창법(예: "gentle verses, belted chorus")처럼 보통 노래와 다를 때만 쓴다. 듀엣이면 꼬리표에 부를 사람을 적는다(예: [Verse 1: male] [Verse 2: female] [Chorus: both]). 떼창(group)은 delivery에 "solo verses, group chorus"처럼 쓴다.',
   '빼는 소리(exclude 칸): 수노가 넣지 말아야 할 소리를 쉼표로 나눈 영어 낱말로, 1000자 안쪽(스타일 문장이 아니라 따로 가서 다른 칸보다 길게 써도 된다). 다른 칸에 쓴 소리를 빼라고 하지 않는다(서로 부딪히면 메이커가 그 말을 버린다 — 실제로 보내는 값은 [컨텍스트]의 "수노에 보낼 빼는 소리" 줄). "no drums"·"without vocals"처럼 아니라는 말은 스타일 칸에 쓰지 않고 빼는 소리 칸에 낱말로만 넣는다. detail: 칸으로 다 못 담는 소리의 특징을 짧은 영어 한 구절로, 200자 안쪽, 없으면 "".',
-  '모델(model 축): 기본은 v6(최신). 사용자가 더 과감하고 개성 있게를 원하면 v6wild, 빠른 시안이면 v6mini.',
+  '모델(model 축): v61(V6.1) 하나뿐이다. 다른 버전을 달라고 하면 6.1만 쓴다고 짧게 말한다.',
   '길이(length 축): 기본은 auto(자동) — 배경음악은 메이커 영상 길이 + 5초, 노래는 가사 줄 수와 tempo 칸의 BPM으로 메이커가 계산한다. 사용자가 길이를 말하면 맞는 보기를 고르고, 딱 맞는 보기가 없으면 custom과 durationSec(10~360 사이의 정수 초).',
   '수노 변주(variety 축): 기본은 exact(프롬프트 그대로 — 수노가 스타일 문장을 고쳐 쓰지 않는다). 사용자가 수노에게 맡기고 싶어 할 때만 바꾼다. 스타일 세기(weight)·실험성(weird)은 사용자가 원할 때만 정한다.',
   'bgm 규칙: 반드시 연주곡(instrumental, no vocals)이다 — 메이커가 스타일 맨 앞에 붙인다. lyrics는 ""로 둔다. 목소리 축과 음색·부르는 방식·가사 언어 칸은 쓰지 않는다. 빼는 소리 칸 말고는 목소리를 떠올리게 하는 말(voice, voice-over, narration, vocal, singing, humming, choir, lyrics)을 쓰지 않는다. 나레이션·대사가 있는 영상이면 목소리 자리를 소리 말로 비우는 것이 기본안이다(예: use에 "sparse arrangement, soft dynamics", 빼는 소리에 "vocals, humming"). 컷에 반전·공개 장면이 있으면 flow를 그쪽으로 키울 수 있다. 사용자가 다르게 원하면 따른다. 사용자가 배경음악에 허밍·목소리·합창을 원하면 배경음악은 목소리 없는 연주곡이라 넣을 수 없다고 한 줄로 알리고, 가사 있는 노래(song)로 바꿀지 하나만 묻는다 — 넣었다고 말하지 않는다.',
@@ -20273,7 +20272,7 @@ const MU_RULES = [
   'ready: [컨텍스트]의 "아직 정할 것"이 없어지면 true. reply는 세 줄 안쪽이다. 첫 줄에는 무엇을 어떤 느낌으로 짰는지 쓴다. 둘째 줄에는 가장 중요한 선택 한두 개와 그 까닭을 쉬운 말로 쓴다(예: "후렴 첫 줄을 제목으로 해서 한 번만 들어도 기억나게 했어요", "나레이션이 묻히지 않게 드럼을 뺐어요"). 셋째 줄에는 물을 것 하나를 쓰고, 물을 것이 없고 다 정해졌으면 "이대로 만들까요? 한 번에 2곡이 나와요"라고 쓴다. 칸의 영어 구절·BPM 숫자·악기 목록·가사는 reply에 늘어놓지 않는다(카드에 다 보인다). 음악 말은 쉬운 우리말로 쓴다(후렴·전주·빠르기). 만들기 버튼 이름은 「🎵 이대로 만들기」다.',
   'make: 사용자가 이미 본 정한 음악 카드를 지금 만들라고 분명히 말했을 때만 true(예: "이대로 만들어", "좋아요, 만들어 줘", "다시 만들어 줘"). 그 밖에는 false. [컨텍스트]의 "정한 음악 카드" 줄이 "아직 안 보여 줬다"이면(첫 카드 전) 사용자가 "노래 만들어 줘"라고 해도 그건 음악을 지어 달라는 뜻이다 — make는 false로 두고 초안을 brief로 내고 "이대로 만들까요?"라고 묻는다. 이번 답에서 종류(bgm↔song)나 가사를 바꾸면 그것도 사용자가 아직 못 본 것이니 make는 false. 음악은 비밀번호로 로그인했을 때만 만들 수 있다 — [컨텍스트]의 "음악 만들기" 줄을 본다.',
   'suggestions: 누르면 그 글이 그대로 사용자 말로 너에게 오는 짧은 부탁 0~3개다(한 개 16자 안쪽, "~로 바꿔 줘"처럼). 질문을 했으면 그 답 보기를 먼저 넣는다. 첫 초안이거나 방향을 크게 바꿨으면, 남는 자리에 이 초안과 확실히 다른 방향 2개를 넣는다 — 장르·편성·에너지가 분명히 달라야 한다(예: 잔잔한 발라드 초안이면 "어쿠스틱 포크로 바꿔 줘", "신나는 시티팝으로 바꿔 줘"). 그런 부탁이 오면 제목·가사는 그대로 두고 소리 칸만 바꾼다. 가사도 바꿔야 어울리면 바꾸고 reply에 말한다. 「🎵 이대로 만들기」는 메이커가 붙이니 넣지 않는다.',
-  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"axes":{"kind":["bgm"],"model":["v6"],"length":["auto"],"variety":["exact"]},"slots":{"genre":"lo-fi hip hop","mood":"calm, warm late-night","tempo":"relaxed, 85 BPM","inst":"electric piano, dusty drums","use":"unobtrusive background, sparse mids"},"concept":"","hook":"","title":"","lyrics":"","detail":"","durationSec":0},"ready":false,"make":false} — 있는 곡을 그대로 쓸 때는 brief 없이 {"reply":"","suggestions":[],"useSong":"곡 이름"}',
+  '[출력] json 객체 하나만: {"reply":"","suggestions":["답1"],"brief":{"axes":{"kind":["bgm"],"model":["v61"],"length":["auto"],"variety":["exact"]},"slots":{"genre":"lo-fi hip hop","mood":"calm, warm late-night","tempo":"relaxed, 85 BPM","inst":"electric piano, dusty drums","use":"unobtrusive background, sparse mids"},"concept":"","hook":"","title":"","lyrics":"","detail":"","durationSec":0},"ready":false,"make":false} — 있는 곡을 그대로 쓸 때는 brief 없이 {"reply":"","suggestions":[],"useSong":"곡 이름"}',
   (window.SeedanceLinks ? window.SeedanceLinks.rule(false) : '')
 ].join('\n');
 /* 축 계약 — AI에게 고정 축의 보기 key·한국어 이름·붙을 영어 문구와, 칸의 이름·규칙·예시를 그대로 보여 준다 */
