@@ -24,14 +24,14 @@
 //   POST /gemini/upload/v1beta/files
 //   GET  /suno/status                (Authorization: Bearer <통행증>) → { configured, credits, usedToday, dailyLimit }
 //   POST /suno/generate              { kind, title, style, lyrics?, duration, vocalGender?, negativeTags?,
-//                                      model?(V6·V6_WILD·V6_MINI, 기본 V6), variety?(0~4), styleWeight?(0~1), weirdnessConstraint?(0~1) } → { taskId, usedToday, dailyLimit }
-//   POST /suno/extend                { taskId, audioId, continueAt(초), title, style?, lyrics?(노래는 필수), negativeTags?, vocalGender?, model? }
+//                                      variety?(0~4), styleWeight?(0~1), weirdnessConstraint?(0~1) } → { taskId, usedToday, dailyLimit }
+//   POST /suno/extend                { taskId, audioId, continueAt(초), title, style?, lyrics?(노래는 필수), negativeTags?, vocalGender?, model?(곡 정보에 모델이 없을 때만 쓴다) }
 //                                    → { taskId, usedToday, dailyLimit } (이 서버로 만든 곡의 그 초 뒤만 새로 — 한도 1번)
 //   POST /suno/relyric               { mode: 'section'|'whole', taskId, audioId, title, style?, lyrics, negativeTags?,
-//                                      section: start, end(초), fullLyrics · whole: model?, vocalGender? } → { taskId, usedToday, dailyLimit } (노래만 — 한도 1번)
+//                                      section: start, end(초), fullLyrics · whole: vocalGender? } → { taskId, usedToday, dailyLimit } (노래만 — 한도 1번)
 //   POST /suno/upload?name=<파일 이름>  (본문 = 소리 파일, 25MB까지) → { uploadUrl, uploadSig } — 밖에서 만든 노래. extend·relyric 에 taskId·audioId 대신
 //                                    uploadUrl·uploadSig(+ extend 는 kind)를 보내면 그 파일로 한다
-//   GET  /suno/task?id=<taskId>      → { status, done, failed, error, tracks[{ id, title, audioUrl, streamUrl, imageUrl, duration, tags, lyrics }] }
+//   GET  /suno/task?id=<taskId>      → { status, done, failed, error, model, tracks[{ id, title, audioUrl, streamUrl, imageUrl, duration, tags, lyrics }] }
 //   GET  /suno/list                  → { items: [{ taskId, kind, title, at }] } (자기가 만든 것만 · 마스터는 주인 없는 곡도 · 공용 로그인은 모두, 14일)
 //   GET  /suno/lyrics-time?id=<taskId>&audio=<곡 id> → { words: [{ w, s, e }], cer } (수노 가사 시간 — 노래 영상 컷 맞추기)
 //   POST /suno/callback?seat=&sig=   수노가 완성 알림을 보내는 곳 — 서명이 맞으면 그 자리에 작업 번호만 채운다 (만들기 답을 못 받았을 때 대비).
@@ -52,6 +52,7 @@ import { keepRequest, makeSteps, traceOf } from './steps.ts';
 import { makeAnswers } from './answers.ts';
 import { readPage } from './page.ts';
 import { makeWorks } from './works.ts';
+import { songModel, sourceModel, SUNO_MODEL } from './suno-model.ts';
 
 const SESSION_HOURS = 12;
 const LOCK_WINDOW_MIN = 15;
@@ -85,11 +86,9 @@ const GEMINI_UPLOAD_ANSWERS = ['x-goog-upload-url', 'x-goog-upload-status', 'x-g
 
 // 수노(sunoapi.org) — 메이커가 쓰는 만들기(사용자 지정 모드)와 끝부분 다시 만들기(확장)·가사만 바꾸기(구간 교체·커버)를 연다 — 이 서버로 만든 곡과, 이 서버로 올린 소리 파일(서명 확인)만
 const SUNO_BASE = 'https://api.sunoapi.org';
-// 지금 모델만 받는다 (docs.sunoapi.org 2026-12: V6 기본·V6_WILD·V6_MINI. 그 전 모델은 지원 끝)
-const SUNO_MODEL = 'V6';
-const SUNO_MODELS = ['V6', 'V6_WILD', 'V6_MINI'];
 const SUNO_DEFAULT_DAILY = 20;
 const SUNO_TIMEOUT_MS = 30000;
+const SUNO_INFO_MS = 8000;
 const SUNO_TASK_ID = /^[A-Za-z0-9_-]{6,80}$/;
 // CALLBACK_EXCEPTION(완성 알림 실패)은 곡 실패가 아니다 — 곡이 다 있으면 끝, 아니면 아직 만드는 중으로 본다
 const SUNO_FAILED = new Set(['CREATE_TASK_FAILED', 'GENERATE_AUDIO_FAILED', 'SENSITIVE_WORD_ERROR']);
@@ -244,11 +243,11 @@ async function sunoUsedToday(): Promise<number> {
 }
 
 // 수노 호출 → { status, code, msg, data }. 답은 언제나 { code, msg, data } 봉투다 (code 200 = 성공)
-async function sunoCall(path: string, init: RequestInit = {}) {
+async function sunoCall(path: string, init: RequestInit = {}, waitMs = SUNO_TIMEOUT_MS) {
   const res = await fetch(`${SUNO_BASE}${path}`, {
     ...init,
     headers: { 'Authorization': `Bearer ${env('SUNO_API_KEY')}`, 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(SUNO_TIMEOUT_MS),
+    signal: AbortSignal.timeout(waitMs),
   });
   let body: { code?: unknown; msg?: unknown; data?: unknown } = {};
   try { body = await res.json(); } catch { /* 봉투가 아니면 HTTP 상태로만 판단 */ }
@@ -326,11 +325,9 @@ async function sunoGenerate(req: Request, user: MakerUser | null) {
   const duration = Number(b.duration);
   const vocalGender = kind === 'song' && (b.vocalGender === 'm' || b.vocalGender === 'f') ? b.vocalGender : '';
   // 수노 설정 — 보낸 것만 쓴다. variety 0 = 스타일 문장을 고쳐 쓰지 않는다 (메이커가 만든 프롬프트 그대로)
-  const model = b.model === undefined ? SUNO_MODEL : SUNO_MODELS.includes(String(b.model)) ? String(b.model) : '';
   const unit = (v: unknown) => (v === undefined ? undefined : typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? Math.round(v * 100) / 100 : NaN);
   const variety = b.variety === undefined ? undefined : Number.isInteger(b.variety) && (b.variety as number) >= 0 && (b.variety as number) <= 4 ? b.variety as number : NaN;
   const styleWeight = unit(b.styleWeight), weirdnessConstraint = unit(b.weirdnessConstraint);
-  if (!model) return sunoError(req, 400, `모델은 ${SUNO_MODELS.join('·')} 중 하나예요.`);
   if (Number.isNaN(variety)) return sunoError(req, 400, '변주(variety)는 0~4 사이의 정수예요.');
   if (Number.isNaN(styleWeight) || Number.isNaN(weirdnessConstraint)) return sunoError(req, 400, '스타일 세기·실험성은 0~1 사이의 숫자예요.');
   if (!kind) return sunoError(req, 400, '종류(배경음악·노래)를 정해 주세요.');
@@ -341,8 +338,8 @@ async function sunoGenerate(req: Request, user: MakerUser | null) {
   if (!Number.isInteger(duration) || duration < 10 || duration > 360) return sunoError(req, 400, '길이는 10~360초 사이의 정수로 정해 주세요.');
 
   return await sunoSubmit(req, user, kind, title, '/api/v1/generate', {
-    customMode: true, instrumental: kind === 'bgm', model, title, style, duration,
-    // V6 는 가사를 lyrics 칸으로 받는다. 예전 방식(prompt = 가사)도 3000자까지는 함께 보낸다 (lyrics 가 먼저 쓰인다)
+    customMode: true, instrumental: kind === 'bgm', model: SUNO_MODEL, title, style, duration,
+    // V6 부터 가사를 lyrics 칸으로 받는다. 예전 방식(prompt = 가사)도 3000자까지는 함께 보낸다 (lyrics 가 먼저 쓰인다)
     ...(kind === 'song' ? { lyrics, ...(lyrics.length <= 3000 ? { prompt: lyrics } : {}) } : {}),
     ...(negativeTags ? { negativeTags } : {}),
     ...(vocalGender ? { vocalGender } : {}),
@@ -451,18 +448,25 @@ async function sunoExtend(req: Request, user: MakerUser | null) {
   const continueAt = typeof b.continueAt === 'number' && Number.isFinite(b.continueAt) ? Math.round(b.continueAt * 100) / 100 : NaN;
   if (!(continueAt >= 1 && continueAt <= 480)) return sunoError(req, 400, '다시 만들 곳(초)은 1초보다 뒤, 곡이 끝나기 전이어야 해요.');
   const title = clip(b.title, 80), style = clip(b.style, 1000), negativeTags = clip(b.negativeTags, 1000), lyrics = clip(b.lyrics, 5000);
-  const model = b.model === undefined ? SUNO_MODEL : SUNO_MODELS.includes(String(b.model)) ? String(b.model) : '';
-  if (!model) return sunoError(req, 400, `모델은 ${SUNO_MODELS.join('·')} 중 하나예요.`);
   if (!title || title.length > 80) return sunoError(req, 400, '제목은 1~80자로 써 주세요.');
   if (style.length > 1000 || negativeTags.length > 1000) return sunoError(req, 400, '스타일·빼고 싶은 요소는 1000자까지예요.');
   let kind = b.kind === 'song' ? 'song' : 'bgm';   // 올린 파일은 메이커가 종류를 알려 준다
+  let madeAt: unknown = null;
   if (!upload) {
-    const [row] = await db()`select kind from maker.suno_jobs where task_id = ${taskId}`;
+    const [row] = await db()`select kind, at from maker.suno_jobs where task_id = ${taskId}`;
     if (!row) return sunoError(req, 404, '이 서버로 만든 곡이 아니에요.');
     kind = row.kind === 'song' ? 'song' : 'bgm';
+    madeAt = row.at;
   }
   if (kind === 'song' && (!lyrics || lyrics.length > 5000)) return sunoError(req, 400, '노래는 새 끝부분의 가사가 있어야 해요 (5000자까지).');
   const vocalGender = kind === 'song' && (b.vocalGender === 'm' || b.vocalGender === 'f') ? b.vocalGender : '';
+  // 원래 곡의 모델 — 곡 정보를 읽는 것은 돈이 들지 않는다. 메이커는 45초만 기다리니 짧게 읽고, 못 읽으면 부탁하지 않는다 (모델이 다르면 곡을 버린다)
+  let model = SUNO_MODEL;
+  if (!upload) {
+    const info = await sunoCall(`/api/v1/generate/record-info?taskId=${encodeURIComponent(taskId)}`, { method: 'GET' }, SUNO_INFO_MS).catch(() => null);
+    if (!info || info.code !== 200) return sunoError(req, 502, '원래 곡의 정보를 읽지 못해 수노에 부탁하지 않았어요. 잠시 뒤 다시 눌러 주세요.');
+    model = sourceModel(info.data, b.model, madeAt);
+  }
   return await sunoSubmit(req, user, kind, title, upload ? '/api/v1/generate/upload-extend' : '/api/v1/generate/extend', {
     ...(upload ? { uploadUrl: upload } : { audioId, taskId }), model, instrumental: kind === 'bgm', title, continueAt,
     ...(style ? { style } : {}),
@@ -511,11 +515,9 @@ async function sunoRelyric(req: Request, user: MakerUser | null) {
       ...(negativeTags ? { negativeTags } : {}),
     });
   }
-  const model = b.model === undefined ? SUNO_MODEL : SUNO_MODELS.includes(String(b.model)) ? String(b.model) : '';
-  if (!model) return sunoError(req, 400, `모델은 ${SUNO_MODELS.join('·')} 중 하나예요.`);
   const vocalGender = b.vocalGender === 'm' || b.vocalGender === 'f' ? b.vocalGender : '';
   return await sunoSubmit(req, user, 'song', title, '/api/v1/generate/upload-cover', {
-    ...source, model, instrumental: false, title, lyrics,
+    ...source, model: SUNO_MODEL, instrumental: false, title, lyrics,
     ...(lyrics.length <= 3000 ? { prompt: lyrics } : {}),
     ...(style ? { style } : {}),
     ...(negativeTags ? { negativeTags } : {}),
@@ -558,7 +560,7 @@ async function sunoTask(req: Request, url: URL) {
   const error = !failed ? '' : status === 'SENSITIVE_WORD_ERROR'
     ? '가사나 스타일에 수노가 받지 않는 말이 있어요 (가수 이름·금칙어 등). 고쳐서 다시 해 주세요.'
     : `수노가 곡을 만들지 못했어요${typeof d.errorMessage === 'string' && d.errorMessage ? ` (${d.errorMessage.slice(0, 200)})` : ''}. 다시 해 주세요.`;
-  return json(req, 200, { status, done, failed, error, tracks }, { 'Cache-Control': 'no-store' });
+  return json(req, 200, { status, done, failed, error, model: songModel(d), tracks }, { 'Cache-Control': 'no-store' });
 }
 
 // 가사 시간 — 수노가 노래에 맞춘 단어별 시간(timestamped lyrics). 메이커가 노래 영상의 컷·편 경계를 실제 가사에 맞춘다 (2026-12-08).
